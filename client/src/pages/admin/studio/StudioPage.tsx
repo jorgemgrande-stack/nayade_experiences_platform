@@ -795,7 +795,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // El estado de los planes enlazados al catálogo se pregunta al abrir la revisión; mientras no se sabe, no se avisa
   const priceRefs = useMemo(() => (confirmPublish ? collectPriceRefs(blocks) : []), [confirmPublish, blocks]);
   const priceReview = usePublishPriceReview(priceRefs, confirmPublish && priceRefs.length > 0);
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview) : []), [confirmPublish, blocks, priceReview]);
+  // Claves del antirrobots: se preguntan al abrir la revisión solo si algún formulario lo activa; mientras no se sabe, no se avisa
+  const needsCaptcha = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"captcha\":\"on\""), [confirmPublish, blocks]);
+  const captchaKey = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: needsCaptcha, staleTime: 60_000, retry: false });
+  const captchaReady = needsCaptcha && captchaKey.data ? !!captchaKey.data.siteKey : undefined;
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady) : []), [confirmPublish, blocks, priceReview, captchaReady]);
   const doPublish = async () => {
     if (!slug) return;
     if (settingsPending.current) {

@@ -53,7 +53,8 @@ export function collectPriceRefs(blocks: PageBlock[]): PriceRef[] {
   return Array.from(seen.values());
 }
 
-export function prePublishIssues(blocks: PageBlock[], price?: PriceReview): PublishIssue[] {
+/** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
+export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
   // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
@@ -87,6 +88,7 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview): Publ
       const blocker = (message: string, params?: PublishIssue["params"]) => {
         if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}), blocking: true });
       };
+      if (str(d.captcha) === "on" && captchaReady === false) add("La verificación antirrobots está activada pero la empresa no tiene sus claves en Integraciones: el servidor rechazaría todos los envíos de este formulario.");
       const real = fields.filter((f) => f.kind !== "hidden");
       if (!real.length) blocker("El formulario no tiene ningún campo que rellenar: nadie podría enviarlo.");
       const roles = (r: string) => fields.filter((f) => f.role === r).length;
