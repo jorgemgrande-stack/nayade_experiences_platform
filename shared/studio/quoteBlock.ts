@@ -52,7 +52,7 @@ export const formatQuoteTaxRate = (bp: number, lang = "es"): string => `${new In
 export function mergeQuoteSearch(currentSearch: string, input: QuoteInput): string {
   const q = new URLSearchParams(currentSearch);
   for (const p of QUOTE_URL_PARAMS) q.delete(p);
-  for (const [k, v] of new URLSearchParams(serializeQuoteState(input))) q.set(k, v);
+  new URLSearchParams(serializeQuoteState(input)).forEach((v, k) => { q.set(k, v); });
   const s = q.toString();
   return s ? `?${s}` : "";
 }

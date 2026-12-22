@@ -112,7 +112,7 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
 
   const [st, setSt] = useState<QState>(() => initialState(d.defaultPlan || "essential", isOwner));
   const patch = (p: Partial<QState>) => setSt((s) => ({ ...s, ...p, dirty: true }));
-  const setSel = (key: string, p: Partial<Sel>) => setSt((s) => ({ ...s, dirty: true, sel: { ...s.sel, [key]: { on: false, qty: "1", ...s.sel[key], ...p } } }));
+  const setSel = (key: string, p: Partial<Sel>) => setSt((s) => ({ ...s, dirty: true, sel: { ...s.sel, [key]: { ...(s.sel[key] ?? { on: false, qty: "1" }), ...p } } }));
 
   const plans = useMemo(() => (catalog ? catalog.items.filter((i) => i.family === "core_plan") : []), [catalog]);
   const visible = useMemo(() => {
