@@ -135,4 +135,11 @@ describe("la web pública usa estas decisiones", () => {
     expect(nf).not.toMatch(/Page Not Found|Go Home|Sorry/);
     expect(nf).toMatch(/<PublicLayout>/);
   });
+
+  it("la carga con cabecera centrada no reserva el margen superior (CLS de la portada)", () => {
+    const layout = read("client/src/components/PublicLayout.tsx");
+    expect(layout).toContain("!fullWidthHero && !overlaid && !(loading && centered) &&");
+    // Solo esa variante: el resto conserva su margen de siempre
+    expect(layout).toContain('centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"');
+  });
 });
