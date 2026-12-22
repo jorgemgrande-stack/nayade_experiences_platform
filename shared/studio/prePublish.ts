@@ -109,6 +109,11 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
+    // Aviso suave: las fotos sin archivo se omiten en la web 
+    if (block.type === "gallery" || block.type === "carousel") {
+      const empty = list(d.images).filter((i) => i.kind !== "video" && !str(i.url)).length;
+      if (empty) add("{n} imágenes sin archivo no se verán en la web.", { n: empty });
+    }
     if (block.type === "before_after" && !(str(d.beforeImageUrl) && str(d.afterImageUrl))) add("Faltan las dos fotos de antes y después: no se verá.");
     if (block.type === "html" && list(d.removed).length) add("El bloque de código HTML retiró contenido no admitido: {items}.", { items: (d.removed as unknown as string[]).join(", ") });
     // Un plan enlazado al catálogo con la referencia ilegible se verá «No disponible» y no se podrá contratar (nunca el precio escrito a mano).

@@ -261,6 +261,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Este plan ya no se ofrece o no se puede leer: la web no muestra precio ni permite contratar. Elige otro plan o desvincula.": "Dieser Plan wird nicht mehr angeboten oder kann nicht gelesen werden: Die Website zeigt weder Preis noch Buchung. Wählen Sie einen anderen Plan oder trennen Sie die Verknüpfung.",
   "El precio, el periodo y el IVA salen del catálogo publicado. El precio escrito a mano se conserva y vuelve si desvinculas.": "Preis, Zeitraum und MwSt. stammen aus dem veröffentlichten Katalog. Der handgeschriebene Preis bleibt erhalten und kehrt zurück, wenn Sie die Verknüpfung lösen.",
   "Desvincular": "Verknüpfung lösen",
+  "{n} imágenes sin archivo no se verán en la web.": "{n} Bilder ohne Datei werden auf der Website nicht angezeigt.",
   "Periodo del precio": "Zeitraum des Preises",
   "Versión de la referencia de precio": "Version der Preisreferenz",
 };

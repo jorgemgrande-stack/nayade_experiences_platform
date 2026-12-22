@@ -6,9 +6,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { trpc } from "@/lib/trpc";
 import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
+import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
 
 const AUTOSAVE_MS = 1500;
+/** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
+const SAVE_TIMEOUT_MS = 20_000;
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -115,7 +118,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (s.revision === savedRevision.current) return true;
     setStatus("saving");
     try {
-      const r = (await mutateRef.current({ slug: target, blocks: s.blocks, ...(locale ? {} : { baseToken: tokenRef.current, force }) })) as { token?: string } | undefined;
+      const r = (await withTimeout(mutateRef.current({ slug: target, blocks: s.blocks, ...(locale ? {} : { baseToken: tokenRef.current, force }) }), SAVE_TIMEOUT_MS, "El servidor no responde: no se ha podido guardar el borrador")) as { token?: string } | undefined;
       if (r?.token) tokenRef.current = r.token;
       if (force) setConflict(false);
       savedRevision.current = s.revision;
