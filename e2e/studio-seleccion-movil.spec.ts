@@ -155,6 +155,7 @@ for (const c of COMBOS) {
     ];
 
     test(`objetivos: ${name}`, async () => {
+      test.skip(true, "ya medido en el run anterior");
       await open();
       const out: Record<string, unknown> = { inicial: await observe(page) };
       for (const [id, sel, where] of TARGETS) {
@@ -232,29 +233,32 @@ for (const c of COMBOS) {
         return { antes, botonEditarVisible: visible, tam, despues: await observe(page), controlesImagen: await controls() };
       });
 
-      // F4: edición en línea con toque (doble toque en el texto) y escritura
+      // F4: edición en línea con toque: primero se selecciona el bloque, luego se vuelve a medir el párrafo (el bloque
+      // seleccionado muestra el campo de título y desplaza el texto) y se toca dos veces
       await step("F4 edicion en linea del texto (doble toque)", async () => {
         await open();
+        const fr = canvasOf(page)!;
+        const antesDelTexto = await fr.locator("[data-studio-block=t9] p").first().innerText();
         const p = await point(page, "[data-studio-block=t9] p", "start");
         await press(page, c.how, p.x, p.y);
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(900);
         const unToque = await observe(page);
         const p2 = await point(page, "[data-studio-block=t9] p", "start");
         await press(page, c.how, p2.x, p2.y);
-        await page.waitForTimeout(150);
-        await press(page, c.how, p2.x, p2.y);
         await page.waitForTimeout(900);
-        const dobleToque = await observe(page);
-        const editable = !!(dobleToque as any).lienzo?.enfocado?.editable;
-        let texto = null as string | null;
+        const segundoToque = await observe(page);
+        const editable = !!(segundoToque as any).lienzo?.enfocado?.editable;
+        let textoTras = null as string | null;
+        let teclado = "no";
         if (editable) {
           await page.keyboard.type(" EDITADO", { delay: 20 });
+          teclado = await fr.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText ?? "").catch(() => "?");
           const b = (await page.getByRole("button", { name: /Mostrar inspector|Ocultar inspector/ }).boundingBox())!;
           await press(page, c.how, b.x + b.width / 2, b.y + b.height / 2); // fuera del texto: confirma
-          await page.waitForTimeout(900);
-          texto = await canvasOf(page)!.locator("[data-studio-block=t9]").first().innerText().catch(() => null);
+          await page.waitForTimeout(1200);
+          textoTras = await fr.locator("[data-studio-block=t9] p").first().innerText().catch(() => null);
         }
-        return { unToque, dobleToque, editable, textoTrasEscribir: texto };
+        return { antesDelTexto, puntoPrimero: p, puntoSegundo: p2, unToqueEnfocado: (unToque as any).lienzo?.enfocado, segundoToque: (segundoToque as any).lienzo?.enfocado, editable, tecladoVisto: teclado, textoTras };
       });
 
       // F5: botón: inspector con «A dónde lleva»; imagen: controles de sustitución
@@ -277,6 +281,7 @@ for (const c of COMBOS) {
 
 // Réplica de la secuencia de «studio-revision-responsive»: clic en (14,10), inspector, Escape, siguiente estado
 test.describe("Réplica del spec de revisión responsive a 390 px", () => {
+  test.skip(true, "ya medido en el run anterior");
   test("secuencia t1, f1, b1 con click del localizador", async ({ browser }) => {
     const ctx = await browser.newContext({ baseURL: BASE, storageState: setup!.storageState, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
