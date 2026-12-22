@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldParam, formPrefill, hashQuery } from "../shared/studio/formPrefill";
+import { fieldParam, formPrefill, hashQuery, searchQuery } from "../shared/studio/formPrefill";
 import { hashTarget } from "../client/src/lib/scrollToHash";
 
 const fields = [
@@ -32,6 +32,12 @@ describe("formulario rellenado desde el enlace", () => {
     // «te» está en una sola pregunta; «que» también, pero dos campos con la misma palabra no se adivinan
     const dup = [...f, { kind: "select", label: "Otra experiencia", options: "Viaje del Alma" }];
     expect(formPrefill(dup, "experiencia=Viaje del Alma")).toEqual({});
+  });
+  it("la dirección con «?» (enlaces de la web antigua) rellena igual que el ancla, sin escribir texto libre ni marcas de campaña", () => {
+    expect(searchQuery("?experiencia=viaje%20del%20alma&modalidad=Individual")).toBe("experiencia=viaje%20del%20alma&modalidad=Individual");
+    expect(searchQuery("")).toBe("");
+    expect(formPrefill(fields, searchQuery("?experiencia=viaje%20del%20alma&modalidad=Individual&utm_source=qa&nombre=Ana"))).toEqual({ f1: "Viaje del Alma", f2: "Individual" });
+    expect(formPrefill(fields, searchQuery("?utm_source=qa&utm_campaign=x"))).toEqual({});
   });
   it("no escribe en campos de texto ni acepta valores que no son una opción", () => {
     expect(formPrefill(fields, "nombre=Ana&experiencia=Otra cosa&modalidad=")).toEqual({});

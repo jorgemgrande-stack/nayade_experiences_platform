@@ -25,6 +25,15 @@ export function hashQuery(hash: string): string {
   return i >= 0 ? hash.slice(i + 1) : "";
 }
 
+/**
+ * Lo que va tras «?» en la dirección de la página (`/prueba-gratuita?plan=essential`): los enlaces de la web antigua llevan la
+ * elección así. Se aplican las mismas reglas que con el ancla (solo selectores y botones de opción, valor igual a una opción).
+ * Las marcas de campaña (`utm_*`) no nombran ningún campo, así que no rellenan nada.
+ */
+export function searchQuery(search: string): string {
+  return search.startsWith("?") ? search.slice(1) : search;
+}
+
 /** Valores por posición de campo (`f0`, `f1`…) que el enlace deja elegidos. */
 export function formPrefill(fields: PrefillField[], query: string): Record<string, string> {
   const out: Record<string, string> = {};
