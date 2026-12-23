@@ -36,7 +36,7 @@ const formData = (title: string) => ({
 
 const ALL = ["desktop", "tablet", "mobile"];
 const BLOCKS = [
-  { id: "col1", type: "columns", style: { hideOn: [] }, data: { title: "Producto de prueba", html: "<p>Texto de ejemplo para la columna.</p>", imageUrl: "", imageAlt: "Imagen de prueba", imagePosition: "right", buttonLabel: "Pedir demostración", buttonUrl: "/demo" } },
+  { id: "col1", type: "columns", style: { hideOn: [] }, data: { title: "Producto de prueba", html: "<p>Texto de ejemplo para la columna.</p>", imageUrl: "/files/qa-ficticio/columna.png", imageAlt: "Imagen de prueba", imagePosition: "right", buttonLabel: "Pedir demostración", buttonUrl: "/demo" } },
   {
     id: "btn1", type: "button_group", style: { hideOn: [], anchor: "acciones" },
     data: {
@@ -67,7 +67,7 @@ const BLOCKS = [
       ],
     },
   },
-  { id: "img1", type: "image", style: { hideOn: [], background: "gradient", gradient: "night", padTop: "m", padBottom: "m" }, data: { url: "", alt: "Logo ficticio", caption: "", link: "" } },
+  { id: "img1", type: "image", style: { hideOn: [], background: "gradient", gradient: "night", padTop: "m", padBottom: "m" }, data: { url: "/files/qa-ficticio/logo.png", alt: "Logo ficticio", caption: "", link: "" } },
   { id: "form-oculto", type: "form", style: { hideOn: ALL, anchor: "formulario-oculto" }, data: formData("Formulario oculto") },
   { id: "form-visible", type: "form", style: { hideOn: [], anchor: "formulario-visible" }, data: formData("Formulario visible") },
 ];
@@ -107,12 +107,14 @@ test("los bloques se guardan y se ven en la vista previa del borrador sin public
     await expect(table).toContainText("Contractual");
 
     // Logo sobre fondo oscuro: el contenedor lleva un degradado
-    const hasGradient = await page.locator("img[alt='Logo ficticio']").first().evaluate((el) => {
+    const logo = page.locator("img[alt='Logo ficticio']").first();
+    await expect(logo).toHaveCount(1, { timeout: 15_000 });
+    const hasGradient = await logo.evaluate((el) => {
       for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
         if (getComputedStyle(n).backgroundImage.includes("gradient")) return true;
       }
       return false;
-    });
+    }, undefined, { timeout: 15_000 });
     expect(hasGradient).toBe(true);
 
     // Anclas
