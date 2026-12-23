@@ -13,6 +13,7 @@ vi.mock("../db", async (importOriginal) => ({ ...(await importOriginal<Record<st
 import { MemoryCapabilityStore } from "../_core/capabilities/store";
 import { configureCapabilityAccess, _resetCapabilityAccessForTests } from "../_core/capabilities/access";
 import { runWithTenant } from "../_core/tenant";
+import { loadCentralConfig, setCentralReader } from "./centralConfig";
 import type { TrpcContext } from "../_core/context";
 import { zadarmaRouter } from "./router";
 import { connectChannel, partnerCredentials, partnerOperatorTenant, partnerRegistrationOpen, zadarmaDeps } from "./runtime";
@@ -37,9 +38,11 @@ async function licence(tenants: string[]) {
 beforeEach(() => {
   process.env.TENANT_MODE = "multi";
   process.env.ZADARMA_MODE = "simulated";
+  setCentralReader(async () => null);
 });
 afterEach(() => {
   _resetCapabilityAccessForTests();
+  setCentralReader(null);
   process.env = { ...env };
 });
 
@@ -196,6 +199,8 @@ describe("variables del socio y separación de credenciales", () => {
 
   it("las claves del socio NO sirven como credenciales de una empresa ni de consulta de catálogo", async () => {
     process.env.ZADARMA_MODE = "live";
+    process.env.ZADARMA_PILOT_TENANTS = "emp-a";
+    await loadCentralConfig();
     process.env.ZADARMA_PARTNER_KEY = "clave-socio-ficticia";
     process.env.ZADARMA_PARTNER_SECRET = "secreto-socio-ficticio";
     delete process.env.ZADARMA_CATALOG_KEY;
@@ -213,12 +218,16 @@ describe("variables del socio y separación de credenciales", () => {
     await runWithTenant("emp-a", async () => expect(await zadarmaDeps().partnerApi()).toBeNull());
   });
 
-  it("el canal con el registro central es en memoria salvo en modo real (nada sale en simulación)", () => {
-    process.env.ZADARMA_MODE = "simulated";
-    expect(connectChannel()).toBe(connectChannel());
-    expect(connectChannel()).toBeInstanceOf(MemoryConnectRequestChannel);
-    process.env.ZADARMA_MODE = "live";
-    expect(connectChannel()).not.toBeInstanceOf(MemoryConnectRequestChannel);
+  it("el canal con el registro central es en memoria salvo en modo real (nada sale en simulación)", async () => {
+    await runWithTenant("emp-a", async () => {
+      process.env.ZADARMA_MODE = "simulated";
+      expect(connectChannel()).toBe(connectChannel());
+      expect(connectChannel()).toBeInstanceOf(MemoryConnectRequestChannel);
+      process.env.ZADARMA_MODE = "live";
+      process.env.ZADARMA_PILOT_TENANTS = "emp-a";
+      await loadCentralConfig();
+      expect(connectChannel()).not.toBeInstanceOf(MemoryConnectRequestChannel);
+    });
   });
 });
 
