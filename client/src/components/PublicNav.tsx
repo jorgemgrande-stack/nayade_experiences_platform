@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import { Link, useLocation } from "wouter";
 import { isContactUrl } from "@shared/tenantNav";
+import { isRouteActive, isToggleOnly, nextMenuIndex, ownMenuUrl } from "@/lib/navMenu";
 import { Menu, X, ChevronDown, Phone, Sun, Moon } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,13 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [location, setLocation] = useLocation();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const openedByHover = useRef(false);
+  const focusOnOpen = useRef<"first" | "last" | null>(null);
+  // Sin URL propia: el nombre solo despliega o cierra las opciones; nunca navega a "/"
+  const toggleOnly = isToggleOnly(href, true);
+  const menuId = useId();
 
   const cancelClose = useCallback(() => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
@@ -104,9 +112,78 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
     setLocation(to);
   };
 
+  const items = () => Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-nav-item]") ?? []);
+
+  // Tras abrir con teclado, el foco pasa a la opción pedida (cuando ya no están inertes)
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return;
+    const which = focusOnOpen.current;
+    focusOnOpen.current = null;
+    const list = items();
+    (which === "last" ? list[list.length - 1] : list[0])?.focus();
+  }, [open]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (!open) return;
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const list = items();
+    const idx = list.findIndex((el) => el === document.activeElement);
+    if (!open) {
+      focusOnOpen.current = e.key === "ArrowUp" || e.key === "End" ? "last" : "first";
+      setOpen(true);
+      return;
+    }
+    list[nextMenuIndex(idx, list.length, e.key)]?.focus();
+  };
+
+  // Cierra al salir el foco del grupo con Tab
+  const onBlur = (e: React.FocusEvent) => {
+    if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+  };
+
+  const triggerCls = cn(
+    "flex items-center gap-1 px-3 py-2 rounded-lg font-display text-sm font-medium transition-all duration-200",
+    "text-foreground hover:text-primary hover:bg-primary/8",
+    isActive && "text-primary font-semibold"
+  );
+  const chevron = <ChevronDown className={cn("w-3.5 h-3.5 opacity-70 transition-transform duration-200", open && "rotate-180")} />;
+
   return (
-    <div className="relative" onPointerEnter={() => { cancelClose(); setOpen(true); }} onPointerLeave={scheduleClose}>
-      {isExternalUrl(href) ? (
+    <div
+      ref={rootRef}
+      className="relative"
+      onPointerEnter={(e) => { cancelClose(); if (e.pointerType === "mouse") { if (!open) openedByHover.current = true; setOpen(true); } }}
+      onPointerLeave={scheduleClose}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
+      {toggleOnly ? (
+        <button
+          type="button"
+          ref={(el) => { triggerRef.current = el; }}
+          className={triggerCls}
+          aria-expanded={open}
+          aria-haspopup="true"
+          aria-controls={menuId}
+          onClick={() => {
+            cancelClose();
+            // Un clic justo tras abrir con el ratón (hover) lo deja fijo; el siguiente lo cierra
+            if (openedByHover.current && open) { openedByHover.current = false; return; }
+            openedByHover.current = false;
+            setOpen((v) => !v);
+          }}
+        >
+          {label}
+          {chevron}
+        </button>
+      ) : isExternalUrl(href) ? (
         <a href={href} target={target ?? "_self"} rel={target === "_blank" ? "noreferrer" : undefined}>
           <button className={cn(
             "flex items-center gap-1 px-3 py-2 rounded-lg font-display text-sm font-medium transition-all duration-200",
@@ -132,7 +209,9 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
       {/* Bridge invisible para evitar el gap entre botón y dropdown */}
       {open && <div className="absolute top-full left-0 w-full h-3 z-40" onPointerEnter={cancelClose} />}
       <div
+        id={menuId}
         data-site-surface
+        inert={!open || undefined}
         className={cn(
           "absolute top-[calc(100%+0.5rem)] left-0 w-56 bg-white rounded-xl shadow-2xl border border-border/50 py-2 z-50",
           "transition-all duration-200 origin-top",
@@ -149,6 +228,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
               href={child.href}
               target={child.target ?? "_self"}
               rel={child.target === "_blank" ? "noreferrer" : undefined}
+              data-nav-item
               onClick={() => setOpen(false)}
               className="w-full text-left px-4 py-2.5 text-sm font-display text-foreground hover:bg-primary/8 hover:text-primary cursor-pointer transition-colors border-b border-border/20 last:border-0 block"
             >
@@ -157,6 +237,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
           ) : (
             <button
               key={child.href}
+              data-nav-item
               onClick={() => navigate(child.href)}
               className="w-full text-left px-4 py-2.5 text-sm font-display text-foreground hover:bg-primary/8 hover:text-primary cursor-pointer transition-colors border-b border-border/20 last:border-0 block"
             >
@@ -267,11 +348,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       const children = menuData
         .filter((item: any) => item.parentId === root.id && item.isActive)
         .sort((a: any, b: any) => a.sortOrder - b.sortOrder)
-        .map((child: any) => ({ label: child.label, href: child.url ?? "/", target: child.target }));
+        .map((child: any) => ({ label: child.label, href: ownMenuUrl(child.url) || "/", target: child.target }));
 
       return {
         label: root.label,
-        href: root.url ?? "/",
+        // Sin URL propia: ""; si tiene subelementos solo despliega (no navega a "/")
+        href: children.length > 0 ? ownMenuUrl(root.url) : ownMenuUrl(root.url) || "/",
         target: root.target,
         ...(children.length > 0 ? { children } : {}),
       };
@@ -320,7 +402,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const currentCls = editorial ? "underline underline-offset-8 decoration-1 text-foreground font-semibold" : "text-primary";
   const renderCentered = (link: NavItem) =>
     link.children ? (
-      <NavDropdown key={link.href} label={link.label} href={link.href} target={link.target} children={link.children} isActive={location.startsWith(link.href)} />
+      <NavDropdown key={link.href || link.label} label={link.label} href={link.href} target={link.target} children={link.children} isActive={isRouteActive(location, link.href)} />
     ) : isExternalUrl(link.href) ? (
       <a key={link.href} href={link.href} target={link.target ?? "_self"} rel={link.target === "_blank" ? "noreferrer" : undefined} className={centeredLinkCls}>{link.label}</a>
     ) : (
@@ -440,12 +522,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             {navLinks.map((link) =>
               link.children ? (
                 <NavDropdown
-                  key={link.href}
+                  key={link.href || link.label}
                   label={link.label}
                   href={link.href}
                   target={link.target}
                   children={link.children}
-                  isActive={location.startsWith(link.href)}
+                  isActive={isRouteActive(location, link.href)}
                 />
               ) : isExternalUrl(link.href) ? (
                 <a key={link.href} href={link.href} target={link.target ?? "_self"} rel={link.target === "_blank" ? "noreferrer" : undefined}>
@@ -560,10 +642,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       >
         <div className="container py-4 space-y-1">
           {navLinks.map((link) => (
-            <div key={link.href}>
+            <div key={link.href || link.label}>
               <div className="flex items-center justify-between">
                 {/* El label siempre navega a la ruta principal del ítem */}
-                {isExternalUrl(link.href) ? (
+                {isToggleOnly(link.href, !!link.children) ? (
+                  <button
+                    type="button"
+                    className="flex-1 text-left px-4 py-3 rounded-xl hover:bg-muted font-display font-medium text-foreground cursor-pointer"
+                    aria-expanded={expandedMobile === link.label}
+                    onClick={() => setExpandedMobile(expandedMobile === link.label ? null : link.label)}
+                  >
+                    {link.label}
+                  </button>
+                ) : isExternalUrl(link.href) ? (
                   <a
                     href={link.href}
                     target={link.target ?? "_self"}
@@ -585,6 +676,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                 {link.children && (
                   <button
                     className="p-3 text-muted-foreground hover:text-primary"
+                    aria-label={link.label}
+                    aria-expanded={expandedMobile === link.label}
                     onClick={(e) => {
                       e.stopPropagation();
                       setExpandedMobile(expandedMobile === link.label ? null : link.label);
