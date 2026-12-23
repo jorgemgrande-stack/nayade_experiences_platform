@@ -50,7 +50,7 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
     }
   }
 
-  const field = "w-full rounded-xl border border-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
+  const field = "w-full rounded-xl border border-border bg-background px-4 py-3 text-base text-foreground placeholder:font-normal placeholder:text-muted-foreground/80 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
   return (
     <form onSubmit={submit} noValidate className="space-y-5" aria-busy={busy}>
       {cancelled && <p role="status" className="rounded-xl bg-background px-4 py-3 text-sm text-foreground/85">{data.cancelledMessage}</p>}
