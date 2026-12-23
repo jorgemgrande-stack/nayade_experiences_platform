@@ -28,6 +28,7 @@ import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
 import { SipCredentialsService } from "./sipCredentials";
+import { readyForWebhook } from "./webhookReadiness";
 import { receptionLicensed } from "../receptionAi/runtime";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 
@@ -215,6 +216,8 @@ export const zadarmaRouter = router({
   catalogCountries: adminSetup(...ANY).query(() => handle(() => catalog().countries())),
   catalogDestinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
+  /** ¿Se puede registrar ya el aviso de llamadas? Motivos concretos si no (numeración sincronizada, cuenta, autorización). Solo lectura. */
+  webhookReadiness: adminSetup(...ANY).query(() => handle(() => readyForWebhook(zadarmaDeps()))),
   checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
