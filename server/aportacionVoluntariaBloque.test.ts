@@ -57,6 +57,16 @@ describe("importes de las aportaciones", () => {
     expect(parseAmountToCents("75 €")).toBe(7500);
     for (const bad of ["", "abc", "12,345", "-5", "1e3", "--"]) expect(parseAmountToCents(bad), bad).toBeNull();
   });
+  it("la fotografía tiene punto focal editable y no activa la cabecera transparente", () => {
+    const def = moduleDef("contribution")!;
+    expect(def.fields.some((f) => f.key === "focusX")).toBe(true);
+    expect(def.fields.some((f) => f.key === "focusY")).toBe(true);
+    const view = readFileSync(new URL("../client/src/components/site/PageBlocksView.tsx", import.meta.url), "utf8");
+    const i = view.indexOf("function ContributionBlock");
+    const body = view.slice(i, view.indexOf("function NewsletterBlock"));
+    expect(body).toContain("data-solid-header");
+    expect(body).toContain("objectPosition");
+  });
   it("da formato en alemán y en español", () => {
     expect(formatAmount(7500, "es").replace(/\s/g, " ")).toBe("75 €");
     expect(formatAmount(7550, "de").replace(/\s/g, " ")).toBe("75,50 €");

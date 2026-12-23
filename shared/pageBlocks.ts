@@ -210,6 +210,8 @@ export interface BlockDataMap {
   /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
   contribution: {
     eyebrow: string; title: string; subtitle: string; body: string; signature: string; imageUrl: string; imageAlt: string;
+    /** Punto focal de la fotografía (0–100, como el bloque Imagen); sin valor, el centro */
+    focusX?: ImageFocus; focusY?: ImageFocus;
     ctaLabel: string; formTitle: string; amounts: string; otherLabel: string; otherPlaceholder: string; nameLabel: string; emailLabel: string;
     messageLabel: string; messagePlaceholder: string; payLabel: string; payLabelEmpty: string; note: string;
     cancelledMessage: string; invalidAmountMessage: string; invalidDataMessage: string; errorMessage: string; unavailableMessage: string;

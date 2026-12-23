@@ -2308,9 +2308,9 @@ function ContributionBlock({ b, first, preview }: { b: BlockOf<"contribution">; 
     <section className="container py-10 md:py-16">
       <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start md:gap-12">
         {(d.imageUrl || ed) && (
-          <div className="md:sticky md:top-28">
+          <div className="md:sticky md:top-28" data-solid-header>
             {d.imageUrl ? (
-              <img src={d.imageUrl} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" />
+              <img src={d.imageUrl} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" style={{ objectPosition: `${d.focusX ?? "50"}% ${d.focusY ?? "50"}%` }} />
             ) : (
               <div className="flex aspect-[4/5] w-full items-center justify-center rounded-[2rem] border border-dashed border-border bg-muted/40 p-6 text-center text-sm text-muted-foreground">Añade una fotografía en el panel derecho</div>
             )}
