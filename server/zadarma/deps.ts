@@ -60,6 +60,8 @@ export interface ZadarmaDeps {
   /** Resuelve el cliente de la ficha de contactos por teléfono (null si no existe). */
   contactLookup: (phone: string) => Promise<{ ref: string; name: string } | null>;
   now: () => Date;
+  /** Zona IANA de la cuenta de Zadarma, en la que llegan las horas sin zona de los avisos (por defecto Europe/Madrid). */
+  accountTimeZone?: () => string;
 }
 
 /** Corta cualquier operación con efecto real si el modo es real y la empresa no está autorizada para el piloto. Simulado: nunca corta. */
