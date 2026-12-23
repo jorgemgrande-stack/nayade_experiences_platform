@@ -5,6 +5,7 @@
  */
 import { cleanText } from "../../shared/receptionAi";
 import { WHATSAPP_LIMITS } from "../../shared/whatsappCloud";
+import { toWhatsappText } from "../../shared/whatsappFormat";
 
 export type AiDecision = { decision: "respond"; reply: string } | { decision: "handoff" };
 
@@ -43,7 +44,7 @@ export function parseAiDecision(raw: string | null | undefined): AiDecision | nu
   const { decision, reply } = value as { decision?: unknown; reply?: unknown };
   if (decision === "handoff") return { decision: "handoff" };
   if (decision !== "respond" || typeof reply !== "string") return null;
-  const clean = cleanText(reply, WHATSAPP_LIMITS.textMax);
+  const clean = cleanText(reply == null ? reply : toWhatsappText(reply), WHATSAPP_LIMITS.textMax);
   if (!clean || clean.includes(LEGACY_MARK)) return null;
   return { decision: "respond", reply: clean };
 }
