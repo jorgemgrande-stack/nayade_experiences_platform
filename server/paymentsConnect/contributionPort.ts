@@ -6,10 +6,16 @@
 import { claimNotice, formatEuro, getContribution, markContributionClosed, markContributionPaid, type ContributionRow } from "../contributionsDb";
 import { sendEmail } from "../mailer";
 import { buildNoticeHtml } from "../emailTemplates";
-import { companyName } from "../tenantBrand";
+import { companyName, brandSetting } from "../tenantBrand";
 import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
 import type { ContributionPort } from "./service";
+
+/** Firma del correo: ajuste `contribution_signature` (y `contribution_signature_de` para alemán); sin ajuste, el nombre de la empresa. */
+export function contributionSignature(locale: string, fallback: string): string {
+  const de = locale === "de" ? brandSetting("contribution_signature_de", "").trim() : "";
+  return de || brandSetting("contribution_signature", "").trim() || fallback;
+}
 
 /** Textos del correo de agradecimiento (la persona elige el idioma en la landing). */
 export function contributionEmail(c: Pick<ContributionRow, "name" | "amountCents" | "locale">, company: string): { subject: string; badge: string; title: string; paragraphs: string[]; note: string } {
@@ -46,7 +52,7 @@ async function noticesFor(reference: string): Promise<void> {
   // Cada aviso se reclama una sola vez: un reintento del webhook no repite correos
   if (await claimNotice(reference, "customer")) {
     try {
-      const mail = contributionEmail(c, companyName());
+      const mail = contributionEmail(c, contributionSignature(c.locale, companyName()));
       const ok = await sendEmail({
         to: c.email,
         subject: mail.subject,
