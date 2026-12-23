@@ -20,6 +20,12 @@ on:
         type: choice
         options: [todos, crm, web]
         default: todos
+      # Política Dirección 23/12: production solo se publica si quien lanza el flujo a mano escribe «si» aquí. Por defecto no.
+      production:
+        required: false
+        type: choice
+        options: [no, si]
+        default: no
   workflow_call:
 
 permissions:
@@ -71,10 +77,10 @@ jobs:
   production:
     name: Publicar en production (ordinario)
     needs: [live]
-    # POLÍTICA (Dirección, 23/12): production NO se publica solo. Solo una persona que lance este flujo a mano con el flujo completo (solo=todos).
+    # POLÍTICA (Dirección, 23/12): production NO se publica solo. Solo corre si una persona lanza este flujo a mano con production=si y solo=todos.
     # Quedan fuera la publicación automática tras Railway (la lanza github-actions[bot]) y la del CI del CRM o la web (solo=crm|web).
-    # Para revertir: quitar las dos últimas condiciones del «if».
-    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source' && github.triggering_actor != 'github-actions[bot]' && (inputs.solo == '' || inputs.solo == 'todos')
+    # Cubre también la llamada reutilizable desde ci.yml (sin el input, queda omitido). Para revertir: quitar las condiciones añadidas del «if».
+    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source' && inputs.production == 'si' && github.triggering_actor != 'github-actions[bot]' && (inputs.solo == '' || inputs.solo == 'todos')
     permissions:
       contents: read
       checks: read
