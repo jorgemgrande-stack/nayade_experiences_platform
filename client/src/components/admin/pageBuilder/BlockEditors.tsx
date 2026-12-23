@@ -177,6 +177,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Comparativa de planes";
     case "quote":
       return b.data.title || "Cotizador";
+    case "configurator":
+      return b.data.title || "Configurador";
     case "icon":
       return b.data.label || b.data.alt || "Icono";
     case "spacer":
