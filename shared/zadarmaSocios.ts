@@ -78,6 +78,8 @@ export interface SpainFacts {
   funded: boolean | null;
   numberOrdered: boolean | null;
   numberActive: boolean | null;
+  /** Numeración registrada a nombre del cliente (documentación aceptada). Si no se informa, se toma `numberActive`. */
+  numberRegistered?: boolean | null;
   servicesConfigured: boolean | null;
 }
 
@@ -87,6 +89,7 @@ export interface SpainStep {
   n: number;
   label: string;
   owner: StepOwner;
+  verification: StepVerification;
   state: SpainStepState;
   /** El hecho de este paso no se conoce: el estado es una deducción de los pasos siguientes o «pendiente de comprobar». */
   known: boolean;
