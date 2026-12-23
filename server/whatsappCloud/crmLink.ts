@@ -69,7 +69,7 @@ export async function createLeadFromWhatsapp(
 // ── Puerto SQL: BD de la empresa en curso (tablas `leads` y `clients` del Core) ──────────────────────────────────────
 
 type Row = Record<string, unknown>;
-const rowsOf = (res: unknown): Row[] => (res as [Row[]])[0];
+const rowsOf = (res: unknown): Row[] => (res as unknown as [Row[]])[0];
 
 async function db() {
   const d = await getTenantDatabase();
@@ -101,7 +101,7 @@ export const tenantCrmPort: CrmPort = {
   async insertLead(l) {
     const d = await db();
     const res = await d.execute(sql`INSERT INTO leads (name, email, phone, message, source, status) VALUES (${l.name}, ${l.email}, ${l.phone}, ${l.message}, ${l.source}, 'nuevo')`);
-    return Number((res as [{ insertId: number }])[0].insertId ?? 0);
+    return Number((res as unknown as [{ insertId: number }])[0].insertId ?? 0);
   },
 };
 
