@@ -174,11 +174,11 @@ export default function LegoPacksManager() {
 
   // Queries
   const { data: packs = [], refetch, isLoading: packsLoading, isError: packsError, error: packsErr } = trpc.legoPacks.list.useQuery({});
-  const { data: editingPack, refetch: refetchEditingPack } = trpc.legoPacks.get.useQuery(
+  const { data: editingPack, refetch: refetchEditingPack, isError: editingPackError, error: editingPackErr } = trpc.legoPacks.get.useQuery(
     { id: editId! },
     { enabled: editId !== null }
   );
-  const { data: pricing, refetch: refetchPricing } = trpc.legoPacks.calculatePrice.useQuery(
+  const { data: pricing, refetch: refetchPricing, isError: pricingError, error: pricingErr } = trpc.legoPacks.calculatePrice.useQuery(
     { legoPackId: editId! },
     { enabled: editId !== null }
   );
@@ -375,6 +375,8 @@ export default function LegoPacksManager() {
   };
 
   const lines = editingPack?.lines ?? [];
+  // Un pack existente no se guarda sin lectura valida de sus datos y totales (evita sobrescribir lo que no se ha leido).
+  const readBlocked = editId !== null && (editingPackError || pricingError || !editingPack);
 
   return (
     <AdminLayout>
@@ -515,6 +517,9 @@ export default function LegoPacksManager() {
             <DialogTitle>{editId ? t("productsPacks.editTitle", { title: form.title || "Lego Pack" }) : t("productsPacks.new")}</DialogTitle>
           </DialogHeader>
 
+          {editId !== null && (editingPackError || pricingError) && (
+            <PanelError error={editingPackError ? editingPackErr : pricingErr} onRetry={() => { void refetchEditingPack(); void refetchPricing(); }} />
+          )}
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="general">{t("productsPacks.tab.general")}</TabsTrigger>
@@ -642,7 +647,7 @@ export default function LegoPacksManager() {
 
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <Button variant="outline" onClick={() => { setShowForm(false); setEditId(null); }}>{t("productsPacks.cancel")}</Button>
-                <Button onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
+                <Button onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending || readBlocked}>
                   <Save className="w-4 h-4 mr-2" />
                   {editId ? t("productsPacks.saveChanges") : t("productsPacks.create")}
                 </Button>
@@ -667,7 +672,7 @@ export default function LegoPacksManager() {
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <Button variant="outline" onClick={() => { setShowForm(false); setEditId(null); }}>{t("productsPacks.close")}</Button>
-                <Button onClick={handleSave} disabled={updateMutation.isPending}>
+                <Button onClick={handleSave} disabled={updateMutation.isPending || readBlocked}>
                   <Save className="w-4 h-4 mr-2" /> {t("productsPacks.saveChanges")}
                 </Button>
               </div>
@@ -939,7 +944,7 @@ export default function LegoPacksManager() {
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <Button variant="outline" onClick={() => { setShowForm(false); setEditId(null); }}>{t("productsPacks.cancel")}</Button>
-                <Button onClick={handleSave} disabled={updateMutation.isPending}>
+                <Button onClick={handleSave} disabled={updateMutation.isPending || readBlocked}>
                   <Save className="w-4 h-4 mr-2" /> {t("productsPacks.saveChanges")}
                 </Button>
               </div>
