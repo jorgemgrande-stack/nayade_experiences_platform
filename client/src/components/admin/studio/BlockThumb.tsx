@@ -322,6 +322,7 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
         </span>
       );
     case "quote":
+    case "configurator":
       return (
         <span className="flex gap-[4px]">
           <span className="flex w-[60%] flex-col gap-[3px]">

@@ -518,6 +518,19 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
     { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
   ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Sin catálogo disponible se muestra «Consultar precio». El botón solo lleva a la página de contratación; no se crea ningún pedido ni se envía nada. Si hay varios cotizadores en una página, solo el primero guarda su configuración en la dirección." }),
+  mod("configurator", "marketing", "quote", "configurador configurar elephant plan modulos sectores paquetes items precio total prueba gratuita contratacion solicitud presupuesto", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "text", max: 64, hint: "Clave del plan en el catálogo (por ejemplo «essential»). La dirección puede traer otro (?plan=…). Si no existe, se elige el primero." },
+    { key: "visibleKeys", label: "Productos que se pueden elegir", kind: "text", max: 6500, multiline: true, hint: "Una clave del catálogo por línea. Déjalo vacío para ofrecer todos los módulos, sectores y paquetes publicados." },
+    { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
+    { key: "trialLabel", label: "Texto del botón de prueba gratuita", kind: "text", max: 60 },
+    { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
+    { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
+    { key: "trialPath", label: "Página de la prueba gratuita", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /prueba-gratuita. Recibe el plan elegido." },
+    { key: "contractPath", label: "Página de contratación", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /contratacion. Recibe la configuración completa." },
+    { key: "requestPath", label: "Página de solicitud de presupuesto", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /contratacion. Recibe la configuración completa y la marca de solicitud." },
+  ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Acepta en la dirección los parámetros del configurador original (plan, periodo, items, usuarios, sedes, almacenamiento) y los conserva, con la procedencia comercial (utm…), al pasar a la prueba gratuita, la solicitud o la contratación. Sin catálogo disponible se muestra «Consultar precio». No se crea ningún pedido ni se envía nada desde este bloque." }),
   mod("logos", "marketing", "logos", "logos clientes marcas partners confian", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "logos", label: "Logos", kind: "images", max: 24 },
@@ -965,7 +978,7 @@ export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "contribution", "cta", "announcement", "countdown"] },
-  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison", "quote"] },
+  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison", "quote", "configurator"] },
 ];
 
 export interface LibraryCategory {
