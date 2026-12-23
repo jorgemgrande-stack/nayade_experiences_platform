@@ -22,8 +22,8 @@ import { whatsappService } from "../whatsappCloud/runtime";
 import { CatalogService } from "./catalog";
 import { WebPhoneService } from "./webPhone";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
-import { isPartnerOperator, moduleAccess, partnerDeps, partnerRegistrationOpen, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
-import { PartnerService, tenantSpainJourney } from "./partnerClients";
+import { connectChannel, isPartnerOperator, moduleAccess, partnerDeps, partnerRegistrationOpen, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { PartnerService, requestConnect, tenantSpainJourney } from "./partnerClients";
 import { TENANT_SLUG_RE } from "../../shared/zadarmaSocios";
 import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
@@ -242,7 +242,12 @@ export const zadarmaRouter = router({
 
   // ── Programa de socios (reseller) y recorrido de España ─────────────────────────────
   /** Recorrido de contratación de España visto desde la propia empresa: qué se ha hecho y qué le toca a cada parte. Solo datos de esta empresa. */
-  spainJourney: adminSetup(...ANY).query(() => handle(() => tenantSpainJourney(zadarmaDeps()))),
+  spainJourney: adminSetup(...ANY).query(() => handle(() => {
+    const d = zadarmaDeps();
+    return tenantSpainJourney(d, (facts) => connectChannel().sync({ tenantId: d.tenantId(), service: "telephony", by: d.tenantId(), facts }).then(() => undefined));
+  })),
+  /** La empresa pide Elephant Connect (telefonía): se anota en el registro central de solicitudes, sin duplicar. No contrata ni cobra nada. */
+  requestConnect: adminSetup(...ANY).input(z.object({ locale: z.enum(["es", "de"]).default("es") }).optional()).mutation(({ ctx, input }) => handle(() => requestConnect(zadarmaDeps(), connectChannel(), ctx.user as { name?: string | null; email?: string | null }, input?.locale ?? "es"))),
   /** ¿Es esta empresa la operadora del programa de socios? (solo para mostrar el acceso; cada procedimiento lo comprueba por su cuenta). */
   partnerAccess: adminProcedure.query(() => ({ operator: isPartnerOperator(), registrationOpen: isPartnerOperator() && partnerRegistrationOpen(), mode: zadarmaMode() })),
   partnerAccount: partnerOperator.query(() => handle(() => partner().account())),

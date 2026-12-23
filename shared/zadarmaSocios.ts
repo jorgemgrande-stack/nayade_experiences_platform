@@ -36,6 +36,33 @@ export const SPAIN_STEP_LABELS: Record<SpainStepId, string> = {
   services: "El cliente configura los servicios disponibles",
 };
 
+/**
+ * Cómo se comprueba cada paso. `api`: Elephant lo verifica solo con la API del proveedor (nada que confirmar a mano).
+ * `client`: solo lo sabe el cliente: lo confirma él o lo anota el operador con su palabra. `operator`: lo confirma el operador
+ * de Big Elephant (la API no lo expone). Lo que la API no expone NO se infiere: queda pendiente de confirmación.
+ */
+export type StepVerification = "api" | "client" | "operator";
+export const SPAIN_STEP_VERIFICATION: Record<SpainStepId, StepVerification> = {
+  request: "client",
+  registration: "api",
+  confirmation: "api",
+  recharge: "api",
+  number_order: "client",
+  number_registered: "operator",
+  activation: "api",
+  services: "client",
+};
+export const VERIFICATION_LABELS: Record<StepVerification, string> = {
+  api: "Se verifica por API",
+  client: "Lo confirma el cliente",
+  operator: "Lo confirma el operador",
+};
+/** Pasos que una persona puede dar por hechos en el registro central (los de API solo los fija la lectura del proveedor). */
+export const MANUAL_STEP_IDS = ["registration", "number_order", "number_registered", "services"] as const;
+export type ManualStepId = (typeof MANUAL_STEP_IDS)[number];
+/** Área oficial de socios del proveedor: ahí se consultan recargas, comisiones y liquidaciones (la API oficial no las ofrece). */
+export const PARTNER_AREA_URL = "https://my.zadarma.com/resellers/";
+
 export const OWNER_LABELS: Record<StepOwner, string> = {
   client: "Lo haces tú en Elephant",
   big_elephant: "Lo hace Big Elephant",
@@ -51,6 +78,8 @@ export interface SpainFacts {
   funded: boolean | null;
   numberOrdered: boolean | null;
   numberActive: boolean | null;
+  /** Numeración registrada a nombre del cliente (documentación aceptada). Si no se informa, se toma `numberActive`. */
+  numberRegistered?: boolean | null;
   servicesConfigured: boolean | null;
 }
 
@@ -60,6 +89,7 @@ export interface SpainStep {
   n: number;
   label: string;
   owner: StepOwner;
+  verification: StepVerification;
   state: SpainStepState;
   /** El hecho de este paso no se conoce: el estado es una deducción de los pasos siguientes o «pendiente de comprobar». */
   known: boolean;
@@ -67,7 +97,7 @@ export interface SpainStep {
 
 const FACT_OF: Record<SpainStepId, keyof SpainFacts> = {
   request: "requested", registration: "registrationFiled", confirmation: "confirmed", recharge: "funded", number_order: "numberOrdered",
-  number_registered: "numberActive", activation: "numberActive", services: "servicesConfigured",
+  number_registered: "numberRegistered", activation: "numberActive", services: "servicesConfigured",
 };
 
 /**
@@ -75,14 +105,14 @@ const FACT_OF: Record<SpainStepId, keyof SpainFacts> = {
  * cuenta confirmada). El primer paso que no consta como hecho es el actual; el resto, pendientes.
  */
 export function spainJourney(f: SpainFacts): SpainStep[] {
-  const raw = SPAIN_STEP_IDS.map((id) => f[FACT_OF[id]]);
+  const raw = SPAIN_STEP_IDS.map((id) => (id === "number_registered" ? (f.numberRegistered ?? f.numberActive) : f[FACT_OF[id]]));
   let lastDone = -1;
   raw.forEach((v, i) => { if (v === true) lastDone = i; });
   let currentTaken = false;
   return SPAIN_STEP_IDS.map((id, i): SpainStep => {
     const implied = i < lastDone && raw[i] !== true;
     const done = raw[i] === true || implied;
-    const base = { id, n: i + 1, label: SPAIN_STEP_LABELS[id], owner: SPAIN_STEP_OWNER[id], known: raw[i] !== null || implied };
+    const base = { id, n: i + 1, label: SPAIN_STEP_LABELS[id], owner: SPAIN_STEP_OWNER[id], verification: SPAIN_STEP_VERIFICATION[id], known: raw[i] !== null || implied };
     if (done) return { ...base, state: "done" };
     if (!currentTaken) { currentTaken = true; return { ...base, state: "current" }; }
     return { ...base, state: "todo" };

@@ -27,6 +27,7 @@ export const REGISTRY_FEATURE_TABLES = [
   "tenant_payment_accounts",
   "tenant_quota_exceptions",
   "tenant_sites",
+  "connect_requests", // 0026 (solicitudes de Elephant Connect)
 ] as const;
 
 export async function missingTables(db: MigrationProbe, tables: readonly string[]): Promise<string[]> {

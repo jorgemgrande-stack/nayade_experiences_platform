@@ -16,6 +16,7 @@ import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../../../server/routers";
+import { PARTNER_AREA_URL } from "@shared/zadarmaSocios";
 import { Field, Section, SimulatedBanner, money, when } from "./telefoniaUi";
 
 type Out = inferRouterOutputs<AppRouter>["zadarma"]["partnerClients"];
@@ -37,6 +38,10 @@ function AccountBlock() {
           {([["topups", a.topups], ["commissions", a.commissions], ["settlements", a.settlements]] as const).map(([k, v]) => (
             <div key={k} className="rounded-lg border border-border p-3 sm:col-span-1"><dt className="text-xs uppercase text-muted-foreground">{t(`telefoniaA.socios.${k}`)}</dt><dd className="text-sm">{MISSING(t)}</dd><dd className="text-xs text-muted-foreground">{v.reason}</dd></div>
           ))}
+          <div className="sm:col-span-3 text-sm">
+            <p className="text-xs text-muted-foreground">{t("telefoniaA.socios.officialAreaHelp")}</p>
+            <a className="underline" href={PARTNER_AREA_URL} target="_blank" rel="noopener noreferrer">{t("telefoniaA.socios.officialArea")}</a>
+          </div>
         </dl>
       )}
     </Section>
