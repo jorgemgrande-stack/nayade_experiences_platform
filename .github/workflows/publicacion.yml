@@ -71,7 +71,10 @@ jobs:
   production:
     name: Publicar en production (ordinario)
     needs: [live]
-    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source'
+    # POLÍTICA (Dirección, 23/12): production NO se publica solo. Solo una persona que lance este flujo a mano con el flujo completo (solo=todos).
+    # Quedan fuera la publicación automática tras Railway (la lanza github-actions[bot]) y la del CI del CRM o la web (solo=crm|web).
+    # Para revertir: quitar las dos últimas condiciones del «if».
+    if: github.event_name != 'deployment_status' && github.ref == 'refs/heads/integration/elephant-source' && github.triggering_actor != 'github-actions[bot]' && (inputs.solo == '' || inputs.solo == 'todos')
     permissions:
       contents: read
       checks: read
