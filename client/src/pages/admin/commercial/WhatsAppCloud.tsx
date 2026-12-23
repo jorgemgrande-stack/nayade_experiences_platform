@@ -31,6 +31,7 @@ import { toastError } from "@/lib/errorMessage";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePanelText } from "@/i18n/usePanelText";
 import { translateInboundMarker } from "@shared/i18n/panelTextWhatsappDe";
+import { explainWhatsappError } from "@shared/whatsappErrorCodes";
 import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS, isHumanHoursNow, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
@@ -154,6 +155,13 @@ function copy(text: string, t: (key: string) => string) {
 }
 
 // ─── Bandeja ──────────────────────────────────────────────────────────────────
+
+/** Fallo de un mensaje: explicación propia del código de Meta en el idioma del panel; si no, el título de Meta. */
+function failureNote(code: string | null, title: string | null, locale: string): string {
+  const x = explainWhatsappError(code, locale === "de" ? "de" : "es");
+  if (x?.known) return ` (${x.text})`;
+  return title ? ` (${title})` : "";
+}
 
 function TemplateSender({ conversationId, onSent }: { conversationId: number; onSent: () => void }) {
   const { t: tr } = useI18n();
@@ -338,7 +346,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
               <p className={`mt-1 text-xs ${m.direction === "out" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
                 {fmt(m.createdAt)}
                 {m.direction === "out" && ` · ${t(`whatsappCloud.origin.${m.origin}`)}${m.templateName ? t("whatsappCloud.conversation.templateTag") : ""} · ${t(`whatsappCloud.msgStatus.${m.status}`)}`}
-                {m.status === "failed" && m.errorTitle ? ` (${m.errorTitle})` : ""}
+                {m.status === "failed" ? failureNote(m.errorCode, m.errorTitle, locale) : ""}
               </p>
             </div>
           </div>
