@@ -8,7 +8,7 @@
 import {
   ZadarmaError, toE164,
   type AvailableNumber, type CallStat, type TariffInfo, type TariffCatalog, type Destination, type DocumentGroupInput, type DocumentGroupValidity, type IvrScenarioInput, type UploadFile, type OrderInput, type ProviderCredentials, type ProviderNumber, type ProviderUser, type RedirectionInput,
-  type RegisterInput, type RegistrationResult, type SmsSendResult, type ZadarmaApi,
+  type RegisterInput, type RegistrationResult, type ResellerAccount, type ResellerClient, type ResellerClientPage, type SmsSendResult, type ZadarmaApi,
 } from "./client";
 import { meterSms } from "./usageMeter";
 
@@ -287,6 +287,17 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
     return { messages: ok, cost: ok * 0.06, currency: "EUR", denied };
   }
   async resellerInfo() { this.guard(true); return { balance: 100, currency: "EUR" }; }
+  async resellerAccount(): Promise<ResellerAccount> { this.guard(true); return { balance: 100, credit: 0, currency: "EUR", resellerFee: 10, userFee: 0 }; }
+  async resellerUsers(page: number): Promise<ResellerClientPage> {
+    this.guard(true);
+    const all = this.users.filter((u) => u.confirmed);
+    const per = 50;
+    const p = Math.max(1, Math.floor(page));
+    return {
+      total: all.length, totalPages: Math.ceil(all.length / per), page: p,
+      clients: all.slice((p - 1) * per, p * per).map((u): ResellerClient => ({ id: u.id, email: u.email, firstName: null, lastName: null, organization: null, phone: null, createdAt: null, lastLoginAt: null, balance: u.balance, currency: u.currency, sipsCount: null, active: u.active, allowTopup: true, allowApi: u.allowApi })),
+    };
+  }
   async registerUser(i: RegisterInput): Promise<RegistrationResult> {
     this.guard(true);
     const t = this.scenario.nextRegistrationTimeout;
