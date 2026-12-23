@@ -7,6 +7,7 @@
  */
 import crypto from "node:crypto";
 import type { MessageStatus } from "../../shared/whatsappCloud";
+import { isDownloadableKind, type MediaKind } from "../../shared/whatsappMedia";
 import { usableWebhookSecret, webhookSecretMatches } from "../_core/webhookSecret";
 
 export const WEBHOOK_MAX_BYTES = 512 * 1024;
@@ -41,6 +42,14 @@ export interface InboundMessage {
   at: string;
   kind: string;
   text: string;
+  /** Fichero adjunto que se puede descargar con el id de Meta (imagen, audio, vídeo o documento). */
+  media?: InboundMedia;
+}
+export interface InboundMedia {
+  kind: MediaKind;
+  mediaId: string;
+  mime: string | null;
+  fileName: string | null;
 }
 /** Avisos de WhatsApp y tipos que no se muestran: se guardan, pero no cuentan como no leídos ni abren la ventana ni la IA. */
 export const QUIET_KINDS: ReadonlySet<string> = new Set(["system", "unsupported"]);
@@ -66,6 +75,15 @@ const tsIso = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString();
 };
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").slice(0, max) : "");
+
+/** Id de Meta del fichero de un mensaje con adjunto descargable; los demás tipos (sticker, ubicación…) no llevan. */
+function mediaOf(m: any): InboundMedia | undefined {
+  const type = str(m?.type, 16);
+  if (!isDownloadableKind(type)) return undefined;
+  const mediaId = str(m[type]?.id, 128);
+  if (!/^[A-Za-z0-9_-]{5,128}$/.test(mediaId)) return undefined;
+  return { kind: type, mediaId, mime: str(m[type]?.mime_type, 100) || null, fileName: type === "document" ? str(m[type]?.filename, 200) || null : null };
+}
 
 /** Texto que se guarda para cada tipo de mensaje (los adjuntos no se descargan: se indica qué llegó). */
 function textOf(m: any): { kind: string; text: string } {
@@ -113,7 +131,7 @@ export function parseWebhook(payload: any, phoneNumberId: string): ParsedWebhook
         if (!wamid || !WA_ID_RE.test(from)) continue;
         // Las reacciones (un emoji sobre otro mensaje) no son mensajes: no se guardan ni cuentan
         if (m.type === "reaction") continue;
-        out.messages.push({ wamid, from, name: names.get(from) || null, at: tsIso(m.timestamp), ...textOf(m) });
+        out.messages.push({ wamid, from, name: names.get(from) || null, at: tsIso(m.timestamp), ...textOf(m), ...(mediaOf(m) ? { media: mediaOf(m) } : {}) });
       }
       for (const s of Array.isArray(v.statuses) ? v.statuses.slice(0, 200) : []) {
         const wamid = str(s?.id, 160);

@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AiCreditsCard } from "@/components/ai/AiCreditsCard";
 import { WhatsAppMetaConnect } from "@/components/WhatsAppMetaConnect";
+import { AttachmentItem, AttachmentNote, AttachmentSender } from "@/components/WhatsAppAttachments";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge } from "@/components/admin/PanelUi";
 import { confirmAction } from "@/components/admin/ConfirmHost";
@@ -47,7 +48,7 @@ import {
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const sectionClass = "space-y-4 rounded-xl border border-border bg-card p-4";
-/** Tipos de mensaje entrante que son un adjunto: el servidor solo guarda un marcador de texto («[Imagen]»), no el archivo. */
+/** Tipos de mensaje entrante que son un adjunto. Si el archivo no se pudo guardar (o es una pegatina), queda el marcador de texto y un aviso. */
 const ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["image", "video", "document", "audio", "sticker"]);
 /** Resultado de la IA en el idioma del panel; un resultado desconocido se muestra tal cual. */
 function outcomeLabel(t: (key: string) => string, outcome: string): string {
@@ -328,8 +329,20 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
         {d.messages.map((m) => (
           <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.direction === "out" ? "bg-primary text-primary-foreground" : "bg-card text-foreground border border-border"}`}>
-              <p className="whitespace-pre-wrap break-words">{m.direction === "in" ? translateInboundMarker(m.body, locale) : m.body}</p>
-              {m.direction === "in" && ATTACHMENT_KINDS.has(m.kind) && (
+
+              {(() => {
+                // Con el archivo a la vista, el marcador «[Imagen]» sobra: queda solo el texto que lo acompaña
+                const mine = d.attachments.filter((a) => a.messageId === m.id);
+                const body = mine.length ? m.body.replace(/^\[[^\]]+\]\s?/, "") : m.direction === "in" ? translateInboundMarker(m.body, locale) : m.body;
+                return (
+                  <>
+                    {body && <p className="whitespace-pre-wrap break-words">{body}</p>}
+                    {mine.map((a) => <AttachmentItem key={a.objectId} conversationId={id} a={a} />)}
+                    {m.direction === "in" && mine.length === 0 && m.errorCode?.startsWith("media_") && <AttachmentNote messageId={m.id} code={m.errorCode} mediaRef={m.errorTitle} readOnly={readOnly} onDone={refresh} />}
+                  </>
+                );
+              })()}
+              {m.direction === "in" && ATTACHMENT_KINDS.has(m.kind) && !d.attachments.some((a) => a.messageId === m.id) && !m.errorCode?.startsWith("media_") && (
                 <p role="note" data-attachment-notice={m.kind} className="mt-1 flex items-start gap-1 rounded-md bg-warning/10 p-2 text-xs text-foreground">
                   <Paperclip className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>{t("whatsappCloud.conversation.attachmentNotice")}</span>
@@ -354,6 +367,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
           {fromSuggestion && <p className="text-xs text-muted-foreground">{t("whatsappCloud.conversation.suggestionNote")}</p>}
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => reply.mutate({ id, text, fromSuggestion })} disabled={reply.isPending || !text.trim()}>{reply.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}{reply.isPending ? t("whatsappCloud.conversation.sending") : t("whatsappCloud.conversation.send")}</Button>
+            <AttachmentSender conversationId={id} caption={text} onSent={() => { setText(""); setFromSuggestion(false); refresh(); }} />
             {aiMode !== "off" && (
               <Button variant="outline" onClick={() => suggest.mutate({ id })} disabled={suggest.isPending}><Sparkles className="mr-2 h-4 w-4" />{suggest.isPending ? t("whatsappCloud.conversation.thinking") : t("whatsappCloud.conversation.suggest")}</Button>
             )}
