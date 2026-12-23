@@ -26,6 +26,7 @@ export function QuoteParticipantsManager({ quoteId, seats, onChanged }: { quoteI
   const [busy, setBusy] = useState(false);
   const active = (q.data ?? []).filter((p) => p.status === "active");
   const full = active.length + 1 >= seats;
+  const unreadable = q.isError && !q.data;
   async function submit() {
     setBusy(true);
     try {
@@ -68,7 +69,8 @@ export function QuoteParticipantsManager({ quoteId, seats, onChanged }: { quoteI
           ))}
         </ul>
       )}
-      {!full && (
+      {unreadable && <PanelError error={q.error} onRetry={() => { void q.refetch(); }} />}
+      {!full && !unreadable && q.data && (
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label={t("learningAdmin.participants.name")} placeholder={t("learningAdmin.participants.name")} className="h-8 w-44" value={name} onChange={(e) => setName(e.target.value)} />
           <Input aria-label={t("learningAdmin.participants.email")} placeholder={t("learningAdmin.participants.email")} className="h-8 w-56" value={email} onChange={(e) => setEmail(e.target.value)} />
