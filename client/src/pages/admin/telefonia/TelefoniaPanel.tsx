@@ -20,6 +20,14 @@ import { UPGRADE_PATH } from "@shared/adminNav";
 import { NumberStatusBadge, SimulatedBanner, money, when } from "./telefoniaUi";
 import { forbiddenCause } from "./forbidden";
 import { ForbiddenState } from "./ForbiddenState";
+import SpainJourneyCard from "./SpainJourneyCard";
+
+function PartnerProgramLink() {
+  const { t } = useI18n();
+  const q = trpc.zadarma.partnerAccess.useQuery(undefined, { retry: false });
+  if (!q.data?.operator) return null;
+  return <Button asChild size="sm" variant="outline"><Link href="/admin/atencion-comercial/telefonia/socios">{t("telefoniaA.socios.operatorLink")}</Link></Button>;
+}
 
 type Panel = inferRouterOutputs<AppRouter>["zadarma"]["panel"];
 

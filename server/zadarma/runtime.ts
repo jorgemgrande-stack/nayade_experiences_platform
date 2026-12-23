@@ -25,6 +25,7 @@ import { LINK_MODALITIES, MAIN_MODALITIES, effectivePolicy, type EffectivePolicy
 import { guardApi, providerGuard } from "./protection";
 import { SimDirectory, SimulatedZadarmaClient, applySimScenarios } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
+import { TenantDbPartnerClientStore, type PartnerDeps } from "./partnerClients";
 
 export type ZadarmaMode = "off" | "simulated" | "live";
 const envMode = (): ZadarmaMode => {
@@ -216,4 +217,17 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     }
   }
   return out;
+}
+
+// ── Programa de socios ───────────────────────────────────────────────────────────
+
+/** Empresa que opera el programa de socios (la de Big Elephant). Solo ella ve los clientes asociados y puede vincularlos. */
+export const partnerOperatorTenant = (): string => (process.env.ZADARMA_PARTNER_TENANT ?? "big-elephant").trim().toLowerCase();
+export const isPartnerOperator = (tenant: string = getTenantId()): boolean => zadarmaMode() !== "off" && tenant.toLowerCase() === partnerOperatorTenant();
+/** Interruptor del registro REAL de clientes asociados: apagado salvo ZADARMA_PARTNER_REGISTRATION=1. */
+export const partnerRegistrationOpen = (): boolean => process.env.ZADARMA_PARTNER_REGISTRATION === "1";
+const partnerStore = new TenantDbPartnerClientStore();
+export function partnerDeps(): PartnerDeps {
+  const d = zadarmaDeps();
+  return { store: partnerStore, partnerApi: d.partnerApi, mode: d.mode, realActionsOpen: d.realActionsOpen, registrationSwitch: partnerRegistrationOpen, now: d.now };
 }

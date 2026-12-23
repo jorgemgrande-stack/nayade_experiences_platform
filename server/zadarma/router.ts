@@ -21,7 +21,9 @@ import { getVoiceSetup, defaultVoiceSetupDeps } from "../voiceSetup";
 import { whatsappService } from "../whatsappCloud/runtime";
 import { CatalogService } from "./catalog";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
-import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { isPartnerOperator, moduleAccess, partnerDeps, partnerRegistrationOpen, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { PartnerService, tenantSpainJourney } from "./partnerClients";
+import { TENANT_SLUG_RE } from "../../shared/zadarmaSocios";
 import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
@@ -87,6 +89,12 @@ const needModule = async (module: ZadarmaModule | undefined, write: boolean) => 
   if (!acc[module].allowed) throw new TRPCError({ code: "FORBIDDEN", message: acc[module].reason ?? "No está incluido en tu plan." });
 };
 
+const partner = () => new PartnerService(partnerDeps());
+/** Programa de socios: solo la empresa operadora (la de Big Elephant), con administración y la integración encendida. */
+const partnerOperator = adminProcedure.use(async ({ next }) => {
+  if (!isPartnerOperator()) throw new TRPCError({ code: "FORBIDDEN", message: "El programa de socios solo lo gestiona la empresa operadora." });
+  return next();
+});
 const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
 const callUsage = () => new CallUsageService(zadarmaDeps());
@@ -226,6 +234,25 @@ export const zadarmaRouter = router({
   /** Ocho estados independientes y el estado general de Elephant Voice con su detalle (solo lectura). */
   diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false)))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
+
+  // ── Programa de socios (reseller) y recorrido de España ─────────────────────────────
+  /** Recorrido de contratación de España visto desde la propia empresa: qué se ha hecho y qué le toca a cada parte. Solo datos de esta empresa. */
+  spainJourney: adminSetup(...ANY).query(() => handle(() => tenantSpainJourney(zadarmaDeps()))),
+  /** ¿Es esta empresa la operadora del programa de socios? (solo para mostrar el acceso; cada procedimiento lo comprueba por su cuenta). */
+  partnerAccess: adminProcedure.query(() => ({ operator: isPartnerOperator(), registrationOpen: isPartnerOperator() && partnerRegistrationOpen(), mode: zadarmaMode() })),
+  partnerAccount: partnerOperator.query(() => handle(() => partner().account())),
+  partnerClients: partnerOperator.input(z.object({ page: z.number().int().min(1).max(1000).default(1) }).optional()).query(({ input }) => handle(() => partner().clients(input?.page ?? 1))),
+  partnerLinkClient: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE), providerUserId: z.string().regex(/^\d{1,12}$/) })).mutation(({ ctx, input }) => handle(() => partner().link(input, ctx.user.id))),
+  /** Registra a un cliente como cliente asociado. En modo real exige además el interruptor ZADARMA_PARTNER_REGISTRATION=1 y la autorización de acciones reales. */
+  partnerRegisterClient: partnerOperator
+    .input(z.object({
+      tenantSlug: z.string().regex(TENANT_SLUG_RE), email: z.string().email().max(255), firstName: z.string().min(1).max(80), lastName: z.string().max(80).optional(), organization: z.string().max(160).optional(),
+      country: z.string().length(2).default("ES"), city: z.string().max(100).optional(), phone: z.string().max(30).optional(), language: z.enum(["es", "de", "en"]).default("es"), confirm: z.literal(true),
+    }))
+    .mutation(({ ctx, input }) => handle(() => partner().register(input, { confirm: input.confirm, by: ctx.user.id }))),
+  partnerConfirmCode: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE), code: z.string().min(4).max(20), confirm: z.literal(true) })).mutation(({ input }) => handle(() => partner().confirmWithCode(input.tenantSlug, input.code, { confirm: input.confirm }))),
+  partnerRefreshClient: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE) })).mutation(({ input }) => handle(() => partner().refresh(input.tenantSlug))),
+  partnerSync: partnerOperator.mutation(() => handle(() => partner().sync())),
 
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
   whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),
