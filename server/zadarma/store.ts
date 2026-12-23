@@ -188,7 +188,7 @@ export interface ZadarmaStore {
   setSetting(key: SettingKey, value: unknown): Promise<void>;
 }
 
-export type SettingKey = "onboarding" | "alerts" | "snapshot";
+export type SettingKey = "onboarding" | "alerts" | "snapshot" | "numbering";
 
 export type DocGroupRow = DocGroup & { providerGroupId: string | null };
 

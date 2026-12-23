@@ -231,6 +231,8 @@ export default {
     works: "Funciona",
     needsAction: "Necesita tu intervención",
     webhookHint: "Dirección para los avisos de llamadas y SMS en tu cuenta de Zadarma:",
+    webhookReady: "La numeración está sincronizada: ya se puede registrar el aviso de llamadas en tu cuenta de Zadarma.",
+    webhookNotReady: "Antes de registrar el aviso de llamadas falta:",
     lastCheck: "Última comprobación: {date}",
     step: {
       cuenta: { label: "Elige tu cuenta", intro: "La cuenta del proveedor es de tu empresa: la confirmas y la recargas tú." },
