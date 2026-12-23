@@ -22,6 +22,7 @@ import {
   type WhatsappSettings,
   type WhatsappSettingsInput,
 } from "../../shared/whatsappCloud";
+import type { MediaKind } from "../../shared/whatsappMedia";
 
 export class WhatsappNotInstalled extends Error {
   constructor() {
@@ -85,7 +86,7 @@ export interface InboundInput {
 }
 export interface OutboundInput {
   wamid: string | null;
-  kind: "text" | "template";
+  kind: "text" | "template" | MediaKind;
   body: string;
   templateName: string | null;
   origin: MessageOrigin;
@@ -128,6 +129,8 @@ export interface WhatsappStore {
    */
   updateMessageStatus(id: number, p: { status: MessageStatus; at: string | null; errorCode?: string | null; errorTitle?: string | null; wamid?: string | null }): Promise<boolean>;
   messages(conversationId: number, limit: number): Promise<WaMessage[]>;
+  /** Anota en un mensaje ENTRANTE por qué su adjunto no se ha podido guardar (código y, si se puede reintentar, el id del archivo en Meta). */
+  noteMessage(id: number, note: { code: string | null; title: string | null }): Promise<void>;
   markRead(conversationId: number): Promise<void>;
   activity(phoneNumberId: string): Promise<WhatsappActivity>;
   /**
@@ -299,6 +302,13 @@ export class MemoryWhatsappStore implements WhatsappStore {
   }
   async messages(conversationId: number, limit: number) {
     return this.msgs.filter((m) => m.conversationId === conversationId).slice(-limit).map((m) => ({ ...m }));
+  }
+  async noteMessage(id: number, note: { code: string | null; title: string | null }) {
+    const m = this.msgs.find((x) => x.id === id && x.direction === "in");
+    if (m) {
+      m.errorCode = note.code;
+      m.errorTitle = note.title;
+    }
   }
   async markRead(conversationId: number) {
     const c = this.convs.find((x) => x.id === conversationId);
@@ -498,6 +508,9 @@ export class TenantDbWhatsappStore implements WhatsappStore {
       );
       return { lastInboundAt: iso(i?.at), lastDeliveredAt: iso(o?.delivered), lastReadAt: iso(o?.seen) };
     });
+  }
+  noteMessage(id: number, note: { code: string | null; title: string | null }) {
+    return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_messages SET error_code = ${note.code}, error_title = ${note.title} WHERE id = ${id} AND direction = 'in'`)));
   }
   markRead(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET unread_count = 0 WHERE id = ${conversationId}`)));
