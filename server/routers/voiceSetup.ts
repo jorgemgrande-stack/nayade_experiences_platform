@@ -8,6 +8,8 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
+import { mintWebTestToken } from "../voiceWebTest";
+import { applyAssistant, buildEleaAssistant, ELEA_PROFILE } from "../voiceElea";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
 function mapError(e: unknown): never {
@@ -34,5 +36,17 @@ export const voiceSetupRouter = router({
   connect: admin
     .input(z.object({ assistantId: vapiId, phoneNumberId: vapiId, replaceExisting: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }).catch(mapError)),
+  /** «Probar mi asistente»: token de vida corta para el SDK web (la clave privada no sale del servidor). */
+  webToken: admin.mutation(async ({ ctx }) => {
+    const req: any = ctx.req;
+    const origin = (req?.headers?.origin as string | undefined) || (req?.headers?.host ? `https://${req.headers.host}` : null);
+    return mintWebTestToken(await defaultVoiceSetupDeps(), origin, { id: ctx.user.id }).catch(mapError);
+  }),
+  /** Vista previa del asistente piloto (sin llamar a Vapi). */
+  eleaPreview: admin.query(() => buildEleaAssistant(ELEA_PROFILE)),
+  /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
+  eleaApply: admin
+    .input(z.object({ confirm: z.literal(true) }))
+    .mutation(async ({ ctx }) => applyAssistant(await defaultVoiceSetupDeps(), ELEA_PROFILE, { id: ctx.user.id }).catch(mapError)),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });
