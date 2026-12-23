@@ -161,7 +161,8 @@
                     "spacer",
                     "button_group",
                     "accordion",
-                    "map"
+                    "map",
+                    "configurator"
                   ]
                 },
                 "data": {

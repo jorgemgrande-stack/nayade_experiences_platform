@@ -12,6 +12,7 @@ import { useQuoteCatalog } from "@/lib/quoteCatalogSource";
 import { computeQuote, type QuoteInput, type QuoteLine, type QuoteResult } from "@shared/studio/quoteEngine";
 import { QUOTE_LIMITS, type QuoteCatalogView, type QuoteItemView, type QuoteMetric } from "@shared/studio/quoteCatalogView";
 import { parseQuoteState } from "@shared/studio/quoteUrlState";
+import { CONFIGURATOR_ITEM_FAMILIES, configuratorLinks, mergeConfiguratorSearch, parseConfiguratorQuery, type ConfiguratorPaths } from "@shared/studio/configuratorUrl";
 import { QUOTE_DEFAULT_NOTICE, formatQuoteMoney, formatQuoteTaxRate, mergeQuoteSearch, visibleKeyList } from "@shared/studio/quoteBlock";
 import type { BlockDataMap } from "@shared/pageBlocks";
 
@@ -62,10 +63,11 @@ let urlOwner: string | null = null;
 interface Sel { on: boolean; qty: string }
 interface QState { plan: string; interval: "month" | "year"; sel: Record<string, Sel>; users: string; sites: string; storageGb: string; dirty: boolean }
 
-function initialState(defaultPlan: string, readUrl: boolean): QState {
+function initialState(defaultPlan: string, readUrl: boolean, configurator = false): QState {
   const base: QState = { plan: defaultPlan, interval: "month", sel: {}, users: "", sites: "", storageGb: "", dirty: false };
   if (!readUrl || typeof window === "undefined") return base;
-  const { input } = parseQuoteState(window.location.search, defaultPlan);
+  // El configurador entiende los parámetros de la web original (periodo, usuarios, items=clave*cantidad…) y también los del cotizador
+  const input = configurator ? parseConfiguratorQuery(window.location.search, defaultPlan) : parseQuoteState(window.location.search, defaultPlan).input;
   const sel: Record<string, Sel> = {};
   for (const it of input.items ?? []) sel[it.key] = { on: true, qty: String(it.quantity ?? 1) };
   return { plan: input.plan, interval: input.interval, sel, users: input.users === undefined ? "" : String(input.users), sites: input.sites === undefined ? "" : String(input.sites), storageGb: input.storageGb === undefined ? "" : String(input.storageGb), dirty: false };
@@ -83,8 +85,15 @@ function quotaOf(catalog: QuoteCatalogView, plan: QuoteItemView | undefined, met
   return undefined;
 }
 
+/** Modo configurador: parámetros de la dirección de la web original, solo las familias que ofrecía, enlace de prueba gratuita y enlaces con la configuración completa. */
+export interface ConfiguratorMode {
+  trialLabel: string;
+  paths: ConfiguratorPaths;
+}
+
 export interface QuoteCalculatorProps {
   d: BlockDataMap["quote"];
+  configurator?: ConfiguratorMode;
   blockId: string;
   lang?: string;
   /** Editor o vista previa: no se lee ni se escribe la dirección. */
@@ -96,7 +105,7 @@ export interface QuoteCalculatorProps {
   renderLink?: (href: string, children: ReactNode, className?: string) => ReactNode;
 }
 
-export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, heading, intro, noticeNode, renderLink }: QuoteCalculatorProps) {
+export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, heading, intro, noticeNode, renderLink, configurator }: QuoteCalculatorProps) {
   const lang = (langIn ?? (typeof document === "undefined" ? "es" : document.documentElement.lang) ?? "es").slice(0, 2).toLowerCase();
   const w: Words = WORDS[lang as keyof typeof WORDS] ?? WORDS.es;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -110,7 +119,7 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
     return () => { if (urlOwner === blockId) urlOwner = null; };
   }, [editing, blockId]);
 
-  const [st, setSt] = useState<QState>(() => initialState(d.defaultPlan || "essential", isOwner));
+  const [st, setSt] = useState<QState>(() => initialState(d.defaultPlan || "essential", isOwner, !!configurator));
   const patch = (p: Partial<QState>) => setSt((s) => ({ ...s, ...p, dirty: true }));
   const setSel = (key: string, p: Partial<Sel>) => setSt((s) => ({ ...s, dirty: true, sel: { ...s.sel, [key]: { ...(s.sel[key] ?? { on: false, qty: "1" }), ...p } } }));
 
@@ -118,8 +127,8 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
   const visible = useMemo(() => {
     if (!catalog) return [] as QuoteItemView[];
     const only = visibleKeyList(d.visibleKeys);
-    return catalog.items.filter((i) => i.family !== "core_plan" && i.family !== "addon" && (only.length === 0 || only.includes(i.key)));
-  }, [catalog, d.visibleKeys]);
+    return catalog.items.filter((i) => i.family !== "core_plan" && i.family !== "addon" && (!configurator || CONFIGURATOR_ITEM_FAMILIES.includes(i.family)) && (only.length === 0 || only.includes(i.key)));
+  }, [catalog, d.visibleKeys, configurator]);
   const byKey = useMemo(() => new Map((catalog?.items ?? []).map((i) => [i.key, i])), [catalog]);
 
   const planKey = plans.some((p) => p.key === st.plan) ? st.plan : plans.some((p) => p.key === d.defaultPlan) ? d.defaultPlan : plans[0]?.key ?? st.plan;
@@ -158,15 +167,17 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
     }
     const num = (v: number | undefined) => (v !== undefined && Number.isInteger(v) ? v : undefined);
     const url: QuoteInput = { plan: planKey, interval: st.interval, items, users: num(intOrUndef(st.users)), sites: num(intOrUndef(st.sites)), storageGb: num(intOrUndef(st.storageGb)) };
-    const search = mergeQuoteSearch(window.location.search, url);
+    const search = configurator ? mergeConfiguratorSearch(window.location.search, url) : mergeQuoteSearch(window.location.search, url);
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
-  }, [isOwner, st, visible, planKey]);
+  }, [isOwner, st, visible, planKey, configurator]);
 
   const money = (c: number | null | undefined, cur: string | null | undefined) => formatQuoteMoney(c, cur, lang);
   const link = (href: string, label: string, primary: boolean, testId: string) => {
     const cls = cn(buttonVariants({ variant: primary ? "default" : "outline", size: "lg" }), "min-h-11 w-full justify-center whitespace-normal text-center", FOCUS);
     return renderLink ? <span data-testid={testId} className="block">{renderLink(href, label, cls)}</span> : <a data-testid={testId} href={href} className={cls}>{label}</a>;
   };
+  // Enlaces del recorrido con la configuración completa y la procedencia comercial (solo en el configurador y fuera del editor)
+  const cfgLinks = configurator && result?.available ? configuratorLinks(input, configurator.paths, editing || typeof window === "undefined" ? "" : window.location.search) : null;
   const notice = noticeNode ?? <p className="text-sm text-muted-foreground">{d.notice === QUOTE_DEFAULT_NOTICE ? w.notice : d.notice}</p>;
 
   const header = (heading || intro) && <div className="mb-6 text-center">{heading}{intro}</div>;
@@ -360,8 +371,9 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
         <div data-testid="cotizador-contratacion" data-estado={result.contracting.state} className="space-y-3 border-t border-border pt-4">
           <p className="font-semibold">{stateText}</p>
           {result.contracting.blocking.length > 0 && <p data-testid="cotizador-bloqueo" className="text-sm text-muted-foreground">{fill(w.blocking, { names: result.contracting.blocking.join(", ") })}</p>}
-          {result.contracting.links.contract && link(result.contracting.links.contract, d.contractLabel || "Contratar", true, "cotizador-enlace-contratar")}
-          {result.contracting.links.request && link(result.contracting.links.request, d.requestLabel || "Solicitar presupuesto", result.contracting.state === "request", "cotizador-enlace-solicitud")}
+          {result.contracting.links.contract && link(cfgLinks?.contract ?? result.contracting.links.contract, d.contractLabel || "Contratar", true, "cotizador-enlace-contratar")}
+          {result.contracting.links.request && link(cfgLinks?.request ?? result.contracting.links.request, d.requestLabel || "Solicitar presupuesto", result.contracting.state === "request", "cotizador-enlace-solicitud")}
+          {cfgLinks && configurator && link(cfgLinks.trial, configurator.trialLabel || "Probar gratis 15 días", false, "configurador-enlace-prueba")}
           <div data-testid="cotizador-aviso">{notice}</div>
         </div>
       </aside>
