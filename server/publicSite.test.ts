@@ -158,14 +158,14 @@ describe("la web pública usa estas decisiones", () => {
 });
 
 describe("estabilidad visual: reservas de espacio mientras llegan los datos (CLS)", () => {
-  it("las opiniones reservan tantas tarjetas como su límite, con la altura de una tarjeta", () => {
+  it("las opiniones dejan hueco para tantas tarjetas como su límite, con la altura de una tarjeta", () => {
     const src = read("client/src/components/site/SiteReviews.tsx");
     expect(src).toContain("Array.from({ length: Math.min(limit, 12) }");
     expect(src).toContain("h-[21.5rem] animate-pulse");
   });
-  it("la tienda reserva el sitio del buscador y de las categorías mientras carga el catálogo", () => {
+  it("la tienda deja el hueco del buscador y de las categorías mientras carga el catálogo", () => {
     const src = read("client/src/pages/Shop.tsx");
-    expect(src).toContain('data-testid="filtros-reservados"');
+    expect(src).toContain('data-testid="filtros-hueco"');
     expect(src).toMatch(/isLoading && \(\s*<div className="mt-4 space-y-3" aria-hidden="true"/);
   });
 });

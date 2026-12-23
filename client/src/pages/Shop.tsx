@@ -229,9 +229,9 @@ export default function Shop() {
     <PublicLayout loading={isLoading}>
       <section className={cn(WIDE, "pt-6 pb-4")}>
         <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground">{title}</h1>
-        {/* Mientras llega el catálogo se reserva el sitio del buscador y de las categorías: al aparecer, el listado no salta (CLS) */}
+        {/* Mientras llega el catálogo se deja libre el hueco del buscador y de las categorías: al aparecer, el listado no salta (CLS) */}
         {isLoading && (
-          <div className="mt-4 space-y-3" aria-hidden="true" data-testid="filtros-reservados">
+          <div className="mt-4 space-y-3" aria-hidden="true" data-testid="filtros-hueco">
             <div className="h-9 max-w-md rounded-md bg-muted/60" />
             <div className="h-11" />
           </div>

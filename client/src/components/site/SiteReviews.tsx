@@ -104,7 +104,7 @@ export function SiteReviewsView({ data, preview, editing }: { data: Data; previe
     <div>
       {q.isLoading ? (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-hidden>
-          {/* Reserva el espacio real (tantas tarjetas como el límite, de la altura de una tarjeta): al llegar los datos, lo de debajo no salta (CLS) */}
+          {/* Deja el hueco real (tantas tarjetas como el límite, de la altura de una tarjeta): al llegar los datos, lo de debajo no salta (CLS) */}
           {Array.from({ length: Math.min(limit, 12) }, (_, i) => (
             <div key={i} className="h-[21.5rem] animate-pulse rounded-2xl bg-muted" />
           ))}
