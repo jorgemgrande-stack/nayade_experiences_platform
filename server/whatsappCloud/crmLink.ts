@@ -100,7 +100,7 @@ export function classifyPhone(waE164: string, contactPhone: string | null | unde
   const nat = digitsOf(raw.replace(/\(0\)/g, ""));
   if (nat.length < 6 || raw.startsWith("+") || raw.startsWith("00")) return null;
   const cc = defaultCountry ? CALLING_CODES[defaultCountry.trim().toUpperCase()] : undefined;
-  for (const n of new Set([nat, nat.replace(/^0+/, "")])) {
+  for (const n of [nat, nat.replace(/^0+/, "")]) {
     if (n.length < 6 || !wa.endsWith(n)) continue;
     const prefix = wa.slice(0, wa.length - n.length);
     if (prefix.length < 1 || prefix.length > 3) continue;
