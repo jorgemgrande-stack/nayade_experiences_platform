@@ -42,13 +42,13 @@ describe("revisión del 22/12/2026: textos persistidos de Elephant Voice", () =>
     const text = JSON.stringify(d.commercial);
     expect(text).not.toMatch(/Ninguna llamada sin atender/);
     expect(text).not.toMatch(/Netelip/i);
-    expect(d.commercial!.benefits).toEqual(["Atiende llamadas con un asistente de IA", "Llamadas atendidas con IA"]);
-    expect(d.commercial!.integrations).toEqual(["VAPI"]);
+    expect(d.commercial!.benefits).toEqual(["Atención telefónica inteligente con asistentes de IA mediante tu cuenta de Vapi"]);
+    expect(d.commercial!.integrations).toEqual(["Vapi"]);
     expect(JSON.stringify(await k.store.listPrices())).toBe(prices);
     expect(d.catalog).toEqual(before.catalog);
     expect(d.technicalStatus).toBe(before.technicalStatus);
     expect({ ...d.commercial, benefits: 0, integrations: 0 }).toEqual({ ...before.commercial, benefits: 0, integrations: 0 });
-    expect(PANEL_TEXT_DE["Atiende llamadas con un asistente de IA"]).toBeTruthy();
+    expect(PANEL_TEXT_DE["Atención telefónica inteligente con asistentes de IA mediante tu cuenta de Vapi"]).toBeTruthy();
   });
   it("es idempotente: la segunda ejecución no cambia nada", async () => {
     const k = await production();
