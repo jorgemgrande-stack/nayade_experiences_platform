@@ -38,10 +38,10 @@ export interface CheckoutRow {
   sessionId: string;
   mode: PaymentMode;
   accountId: string;
-  kind: "quote" | "shop_order";
+  kind: "quote" | "shop_order" | "contribution";
   /** Presupuesto (kind = quote); null en un pedido de la tienda. */
   quoteId: number | null;
-  /** Pedido de la tienda (kind = shop_order); null en un presupuesto. */
+  /** Pedido de la tienda (kind = shop_order) o referencia de la aportación voluntaria (kind = contribution); null en un presupuesto. */
   merchantOrder: string | null;
   amountCents: number;
   currency: string;
@@ -131,7 +131,7 @@ function toCheckout(r: Row): CheckoutRow {
     sessionId: String(r.session_id),
     mode: r.mode,
     accountId: String(r.account_id),
-    kind: r.kind === "shop_order" ? "shop_order" : "quote",
+    kind: r.kind === "shop_order" ? "shop_order" : r.kind === "contribution" ? "contribution" : "quote",
     quoteId: r.quote_id == null ? null : Number(r.quote_id),
     merchantOrder: r.merchant_order ?? null,
     amountCents: Number(r.amount_cents),

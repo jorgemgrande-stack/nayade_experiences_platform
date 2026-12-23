@@ -71,12 +71,23 @@ export interface ShopPort {
   applyIncident(merchantOrder: string, incident: PaymentIncident): Promise<void>;
 }
 
+/** Aportaciones voluntarias: no son reservas ni pedidos; solo se registran, se confirman y se avisan. Sin documentos fiscales. */
+export interface ContributionPort {
+  applyPaid(reference: string, p: { amountCents: number; sessionId: string; paymentIntent: string | null }): Promise<void>;
+  applyFailed(reference: string, p: { sessionId: string }): Promise<void>;
+  applyExpired(reference: string, p: { sessionId: string }): Promise<void>;
+  /** Reembolso o disputa: deja constancia y avisa a la administración. No emite abonos. */
+  applyIncident(reference: string, incident: PaymentIncident): Promise<void>;
+}
+
 export interface PaymentsDeps {
   store: PaymentStore;
   gateway: ConnectGateway;
   config: ConnectConfig;
   quotes: QuotePort;
   shop: ShopPort;
+  /** Opcional: solo lo necesitan las aportaciones voluntarias (si falta, un evento de ese tipo no se aplica y Stripe lo reintenta). */
+  contributions?: ContributionPort;
   /** Reserva global de la cuenta (una cuenta, una empresa). */
   index: AccountIndexWriter;
   tenantId: string;
@@ -266,6 +277,42 @@ export async function startShopCheckout(
   return { url: session.url, sessionId: session.id };
 }
 
+/**
+ * Sesión de pago de una aportación voluntaria: importe libre elegido por la persona y VALIDADO aquí (entero, entre el mínimo
+ * de Stripe y su máximo). Sin reservas ni plazas. La clave de idempotencia es la referencia: repetir la llamada con la misma
+ * referencia devuelve la misma sesión.
+ */
+export const CONTRIBUTION_MAX_AMOUNT_CENTS = 99_999_999;
+export async function startContributionCheckout(
+  d: PaymentsDeps,
+  p: { reference: string; amountCents: number; description: string; email?: string | null; locale?: "de" | "es" | null; successUrl: string; cancelUrl: string },
+): Promise<{ url: string; sessionId: string }> {
+  const account = await d.store.getAccount(d.config.mode);
+  if (!account) throw new PaymentsError("not_connected", "Esta empresa aún no tiene cobros en línea");
+  if (account.status !== "verificada") throw new PaymentsError("not_verified", "La cuenta de cobros de la empresa no está verificada");
+  if (!account.onlineEnabled) throw new PaymentsError("online_disabled", "Los cobros en línea no están activados");
+  if (!Number.isInteger(p.amountCents) || p.amountCents < STRIPE_MIN_AMOUNT_CENTS || p.amountCents > CONTRIBUTION_MAX_AMOUNT_CENTS) throw new PaymentsError("bad_amount", "El importe de la aportación no es válido");
+  if (!/^[A-Za-z0-9_-]{4,32}$/.test(p.reference)) throw new PaymentsError("bad_amount", "Referencia de aportación no válida");
+  const now = (d.now ?? Date.now)();
+  const session = await d.gateway.createCheckoutSession({
+    accountId: account.accountId,
+    idempotencyKey: `contrib-${d.tenantId}-${p.reference}-${p.amountCents}`,
+    amountCents: p.amountCents,
+    currency: "eur",
+    description: p.description,
+    customerEmail: p.email ?? null,
+    locale: p.locale ?? undefined,
+    successUrl: p.successUrl,
+    cancelUrl: p.cancelUrl,
+    expiresAtSeconds: Math.floor(now / 1000) + 31 * 60,
+    metadata: { tenant_id: d.tenantId, merchant_order: p.reference, kind: "contribution" },
+  });
+  if (!(await d.store.getCheckout(session.id))) {
+    await d.store.insertCheckout({ sessionId: session.id, mode: d.config.mode, accountId: account.accountId, kind: "contribution", quoteId: null, merchantOrder: p.reference, amountCents: p.amountCents, currency: "eur", createdAt: now });
+  }
+  return { url: session.url, sessionId: session.id };
+}
+
 // ─── Eventos ──────────────────────────────────────────────────────────────────
 
 /** Forma mínima del evento de Stripe que usamos (el SDK la cumple). */
@@ -356,6 +403,11 @@ async function closeOtherQuoteSessions(d: PaymentsDeps, accountId: string, quote
   }
 }
 
+function requireContributions(d: PaymentsDeps): ContributionPort {
+  if (!d.contributions) throw new PaymentsError("quote_unavailable", "Las aportaciones voluntarias no están disponibles en este entorno");
+  return d.contributions;
+}
+
 async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promise<EventOutcome> {
   const o = ev.data.object;
   if (ev.type === "account.application.deauthorized") {
@@ -377,11 +429,13 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
     await d.store.setCheckoutStatus(sessionId, "expired");
     // Pedido de la tienda: sus líneas pendientes se cancelan y las plazas se liberan YA (sin esperar a la limpieza periódica)
     if (checkout.kind === "shop_order" && checkout.merchantOrder && checkout.status !== "paid") await d.shop.applyExpired(checkout.merchantOrder, { sessionId });
+    if (checkout.kind === "contribution" && checkout.merchantOrder && checkout.status !== "paid") await requireContributions(d).applyExpired(checkout.merchantOrder, { sessionId });
     return "applied";
   }
   if (ev.type === "checkout.session.async_payment_failed") {
     await d.store.setCheckoutStatus(sessionId, "failed");
     if (checkout.kind === "shop_order" && checkout.merchantOrder) await d.shop.applyFailed(checkout.merchantOrder, { sessionId });
+    if (checkout.kind === "contribution" && checkout.merchantOrder) await requireContributions(d).applyFailed(checkout.merchantOrder, { sessionId });
     return "applied";
   }
   // checkout.session.completed / async_payment_succeeded: solo cuenta con el pago realmente cobrado
@@ -397,6 +451,10 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
     if (checkout.kind === "shop_order") {
       if (!checkout.merchantOrder) throw new PaymentsError("quote_unavailable", "Sesión de pedido sin referencia");
       await d.shop.applyPaid(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, paymentIntent: pi });
+    } else if (checkout.kind === "contribution") {
+      // Una aportación NUNCA se trata como presupuesto (no tiene quoteId): solo se registra, se confirma y se avisa
+      if (!checkout.merchantOrder) throw new PaymentsError("quote_unavailable", "Sesión de aportación sin referencia");
+      await requireContributions(d).applyPaid(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, paymentIntent: pi });
     } else {
       const r = await d.quotes.markPaid(checkout.quoteId!, `stripe:${pi ?? sessionId}`);
       // Se cobró una sesión de un presupuesto que ya estaba pagado: no se factura de nuevo (la factura ya existe) y el
@@ -458,6 +516,9 @@ async function applyPostPayment(d: PaymentsDeps, ev: ConnectEvent): Promise<Even
   if (checkout.kind === "shop_order") {
     if (!checkout.merchantOrder) return "ignored";
     await d.shop.applyIncident(checkout.merchantOrder, incident);
+  } else if (checkout.kind === "contribution") {
+    if (!checkout.merchantOrder) return "ignored";
+    await requireContributions(d).applyIncident(checkout.merchantOrder, incident);
   } else if (checkout.quoteId != null) {
     await d.quotes.noteIncident(checkout.quoteId, incident);
   }

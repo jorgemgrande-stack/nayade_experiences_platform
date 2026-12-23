@@ -21,6 +21,8 @@ export interface CheckoutParams {
   amountCents: number;
   currency: string;
   description: string;
+  /** Idioma de la página de pago de Stripe (aportaciones voluntarias); sin valor, el que elija Stripe. */
+  locale?: "de" | "es";
   customerEmail?: string | null;
   successUrl: string;
   cancelUrl: string;
@@ -123,6 +125,7 @@ export function stripeConnectGateway(config: ConnectConfig, sdkOptions: Partial<
             mode: "payment",
             line_items: [{ quantity: 1, price_data: { currency: p.currency, unit_amount: p.amountCents, product_data: { name: p.description.slice(0, 250) } } }],
             customer_email: p.customerEmail || undefined,
+            ...(p.locale ? { locale: p.locale } : {}),
             success_url: p.successUrl,
             cancel_url: p.cancelUrl,
             client_reference_id: p.metadata.quote_id ?? p.metadata.merchant_order,
