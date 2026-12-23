@@ -26,6 +26,7 @@ import { readActivationRequest, requestActivation } from "./activationRequest";
 import { exportConversationData, metaSignupDeps, privacyDeps, whatsappCredentials, whatsappService } from "./runtime";
 import { RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, eraseConversation, parseRetentionDays } from "./privacy";
 import { WhatsappNotInstalled } from "./store";
+import { CrmLinkError, createLeadFromWhatsapp, matchContacts, tenantCrmPort } from "./crmLink";
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
   invalid_input: "BAD_REQUEST",
@@ -214,6 +215,20 @@ export const whatsappCloudRouter = router({
   reply: staff
     .input(z.object({ id, text: z.string().max(L.textMax + 100), fromSuggestion: z.boolean().default(false) }))
     .mutation(({ ctx, input }) => handle(() => svc().reply(input.id, input.text, ctx.user.id, input.fromSuggestion))),
+  retryFailed: staff.input(z.object({ messageId: id })).mutation(({ ctx, input }) => handle(() => svc().retryFailed(input.messageId, ctx.user.id))),
+  // ── Contactos de la empresa (leads y clientes): coincidencia por teléfono y alta asistida; sin enviar nada ──
+  contactMatches: staff.input(z.object({ id })).query(({ input }) => handle(async () => matchContacts(tenantCrmPort, (await svc().conversation(input.id)).conversation.waId))),
+  createContact: staff.input(z.object({ id, email: z.string().max(255), name: z.string().max(200).optional() })).mutation(({ input }) =>
+    handle(async () => {
+      const { conversation: c } = await svc().conversation(input.id);
+      try {
+        return await createLeadFromWhatsapp(tenantCrmPort, { waId: c.waId, customerName: c.customerName, email: input.email, name: input.name });
+      } catch (e) {
+        if (e instanceof CrmLinkError) throw new TRPCError({ code: e.code === "conflict" ? "CONFLICT" : "BAD_REQUEST", message: e.message });
+        throw e;
+      }
+    }),
+  ),
   sendTemplate: staff
     .input(z.object({ id, name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(L.templateParamMax + 50)).max(L.templateParamsMax) }))
     .mutation(({ ctx, input }) => handle(() => svc().sendTemplate(input.id, { name: input.name, language: input.language, params: input.params }, ctx.user.id))),
