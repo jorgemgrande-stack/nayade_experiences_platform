@@ -7,10 +7,6 @@
 import type { Locale } from "./core";
 
 const DE: Record<string, string> = {
-  "Días hasta eliminar las credenciales": "Tage bis zum Löschen der Zugangsdaten",
-  "Respuestas automáticas por conversación": "Automatische Antworten pro Unterhaltung",
-  "Días de retención de conversaciones": "Aufbewahrungsdauer der Unterhaltungen in Tagen",
-  "Correos de aviso de derivación": "E-Mail-Adressen für Weiterleitungshinweise",
   // Grupos
   "Cobrar con tarjeta": "Mit Karte bezahlen lassen",
   "Para que tus clientes paguen en línea con tu propio contrato de cobro.": "Damit deine Kunden online mit deinem eigenen Zahlungsvertrag bezahlen können.",
