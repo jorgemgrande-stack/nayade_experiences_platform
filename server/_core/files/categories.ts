@@ -64,6 +64,10 @@ export const CATEGORIES = {
   coupon: { visibility: "private", permission: "crm.view", fallbackRoles: ["admin"], maxBytes: 10 * MB, types: PROOFS },
   // Adjuntos que envía un visitante en un formulario de la web (factura, CV…): solo el equipo con acceso al CRM
   "form-attachment": { visibility: "private", ...STAFF, maxBytes: 10 * MB, types: [...PROOFS, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
+  // Adjuntos de WhatsApp Business (WA05): fotos, documentos, audios y vídeos de las conversaciones de la empresa. Solo el equipo
+  // con acceso al CRM, por enlace firmado de corta duración o sesión; nunca públicos. El tamaño por tipo (límites de Meta) se
+  // controla en server/whatsappCloud/media.ts; aquí el máximo es el del tipo más grande (documentos, 100 MB).
+  "whatsapp-media": { visibility: "private", ...STAFF, maxBytes: 100 * MB, types: ["image/jpeg", "image/png", "audio/aac", "audio/amr", "audio/mpeg", "audio/mp4", "audio/ogg", "video/mp4", "video/3gpp", "application/pdf", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain"] },
   // Privados: contabilidad
   expense: { visibility: "private", ...ACCOUNTING, maxBytes: 20 * MB, types: ATTACHMENTS },
   settlement: { visibility: "private", ...ACCOUNTING, maxBytes: 20 * MB, types: GENERATED_DOCS },
