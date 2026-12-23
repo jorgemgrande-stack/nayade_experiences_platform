@@ -29,6 +29,7 @@ import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } 
 import { AI_DECISION_SCHEMA } from "./aiDecision";
 import { WhatsappService, type LlmMessage } from "./service";
 import { TenantDbWhatsappStore } from "./store";
+import { WhatsappMedia, defaultMediaDeps } from "./media";
 
 /** Tope de tokens de salida de cada respuesta de WhatsApp (el texto se recorta además a 4096 caracteres). */
 export const WHATSAPP_MAX_TOKENS = 400;
@@ -126,9 +127,13 @@ export function lifecycleDeps(o: { fetch?: GraphFetch; now?: () => number } = {}
   };
 }
 
+/** Adjuntos de la empresa en curso: su almacenamiento de objetos, el antivirus del entorno (si está) y ningún acceso de la IA. */
+export const whatsappMedia = () => new WhatsappMedia(defaultMediaDeps());
+
 export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService {
   return new WhatsappService({
     store,
+    media: whatsappMedia(),
     credentials: whatsappCredentials,
     fetch: o.fetch ?? realFetch,
     llm: async (messages: LlmMessage[], o?: { structured: "decision" }) => {
@@ -168,8 +173,15 @@ export async function whatsappHealthSnapshot(): Promise<WhatsappHealthView | nul
 
 /** Dependencias de privacidad de la empresa en curso (eliminación, exportación y retención). La auditoría no lleva datos personales. */
 export function privacyDeps(): PrivacyDeps & { store: TenantDbWhatsappStore } {
+  // Eliminar o caducar una conversación borra también los archivos de sus mensajes (antes que las filas, que dicen cuáles son)
+  const media = whatsappMedia();
+  const withMedia = Object.create(store) as TenantDbWhatsappStore;
+  withMedia.deleteConversation = async (id: number) => {
+    await media.purge(await store.messages(id, 100_000)).catch(() => undefined);
+    return store.deleteConversation(id);
+  };
   return {
-    store,
+    store: withMedia,
     now: () => Date.now(),
     credentials: whatsappCredentials,
     audit: async (e) => {
@@ -188,5 +200,7 @@ export async function exportConversationData(id: number) {
   const c = await store.conversation(id);
   if (!c) return null;
   const [messages, aiLog] = await Promise.all([store.messages(id, 5000), store.aiLog({ conversationId: id, limit: 5000 })]);
-  return { exportedAt: new Date().toISOString(), conversation: c, messages, aiLog };
+  // Los archivos no van en el JSON: solo su descripción (tipo, tamaño y nombre); se descargan desde la conversación
+  const attachments = await whatsappMedia().viewsFor(messages).catch(() => []);
+  return { exportedAt: new Date().toISOString(), conversation: c, messages, attachments, aiLog };
 }

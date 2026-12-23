@@ -11,7 +11,7 @@
 import { type MetaRequirement, type MetaRequirements, GRAPH_BASE, templateParamCount, type WhatsappTemplate } from "../../shared/whatsappCloud";
 import { scrub } from "../adsManager/connectors";
 
-export type GraphFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: "error" }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
+export type GraphFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string | FormData; signal?: AbortSignal; redirect?: "error" }) => Promise<{ ok: boolean; status: number; json(): Promise<any>; arrayBuffer?(): Promise<ArrayBuffer>; headers?: { get(name: string): string | null } }>;
 
 export interface WhatsappCredentials {
   phoneNumberId: string;
@@ -57,7 +57,7 @@ export function usableCredentials(v: Record<string, string | undefined>): Whatsa
   return c;
 }
 
-async function call(fetchImpl: GraphFetch, token: string, method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<any> {
+async function call(fetchImpl: GraphFetch, token: string, method: "GET" | "POST" | "DELETE", path: string, body?: unknown, o: { timeoutMs?: number } = {}): Promise<any> {
   const url = `${GRAPH_BASE}/${path}`;
   const u = new URL(url);
   if (u.hostname !== "graph.facebook.com" || u.protocol !== "https:") throw new GraphError("invalid", "Destino no permitido.");
@@ -65,9 +65,10 @@ async function call(fetchImpl: GraphFetch, token: string, method: "GET" | "POST"
   try {
     res = await fetchImpl(url, {
       method,
-      headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // Un FormData (subida de un fichero) lleva su propio Content-Type con el límite de las partes
+      headers: { Authorization: `Bearer ${token}`, ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS),
       redirect: "error",
     });
   } catch {
@@ -264,4 +265,79 @@ export async function registerPhone(fetchImpl: GraphFetch, c: Pick<WhatsappCrede
     if (e instanceof GraphError) throw new GraphError(e.kind, e.message.split(pin).join("••••••"), e.code);
     throw e;
   }
+}
+
+// ── Adjuntos (WA05) ───────────────────────────────────────────────────────────
+
+const MEDIA_ID_RE = /^[A-Za-z0-9_-]{5,128}$/;
+/** Servidores desde los que Meta entrega los ficheros de un medio (descarga con la clave de la empresa). */
+const MEDIA_HOST_RE = /(^|\.)(facebook\.com|fb\.com|fbcdn\.net|whatsapp\.net|whatsapp\.com|fbsbx\.com)$/i;
+const MEDIA_TIMEOUT_MS = 60_000;
+
+export interface MediaInfo {
+  url: string;
+  mimeType: string | null;
+  sha256: string | null;
+  fileSize: number | null;
+}
+
+/** Datos de un medio recibido (dirección temporal de descarga, tipo y tamaño). Solo lectura. */
+export async function getMediaInfo(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "accessToken">, mediaId: string): Promise<MediaInfo> {
+  if (!MEDIA_ID_RE.test(mediaId)) throw new GraphError("invalid", "Identificador de archivo no válido.");
+  const j = await call(fetchImpl, c.accessToken, "GET", encodeURIComponent(mediaId));
+  const url = typeof j?.url === "string" ? j.url : "";
+  const size = Number(j?.file_size);
+  return { url, mimeType: typeof j?.mime_type === "string" ? j.mime_type.slice(0, 100) : null, sha256: typeof j?.sha256 === "string" ? j.sha256.slice(0, 64) : null, fileSize: Number.isFinite(size) && size >= 0 ? size : null };
+}
+
+/**
+ * Descarga el fichero de un medio con la clave de la empresa. Solo https y solo servidores de Meta, sin redirecciones; el
+ * tamaño se comprueba ANTES de aceptar el cuerpo (cabecera) y después (bytes reales): `maxBytes` nunca se supera.
+ */
+export async function downloadMedia(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "accessToken">, url: string, maxBytes: number): Promise<Buffer> {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new GraphError("invalid", "Dirección de descarga no válida.");
+  }
+  if (u.protocol !== "https:" || u.username || u.password || !MEDIA_HOST_RE.test(u.hostname)) throw new GraphError("invalid", "Destino no permitido.");
+  let res: Awaited<ReturnType<GraphFetch>>;
+  try {
+    res = await fetchImpl(u.toString(), { method: "GET", headers: { Authorization: `Bearer ${c.accessToken}` }, signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS), redirect: "error" });
+  } catch {
+    throw new GraphError("unavailable", "No se ha podido descargar el archivo de Meta.");
+  }
+  if (!res.ok || !res.arrayBuffer) throw new GraphError(res.status >= 500 ? "unavailable" : "invalid", `Meta no ha entregado el archivo (HTTP ${res.status}).`);
+  const declared = Number(res.headers?.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new GraphError("invalid", "El archivo supera el tamaño permitido.");
+  let buf: Buffer;
+  try {
+    buf = Buffer.from(await res.arrayBuffer());
+  } catch {
+    throw new GraphError("unavailable", "No se ha podido descargar el archivo de Meta.");
+  }
+  if (buf.length > maxBytes) throw new GraphError("invalid", "El archivo supera el tamaño permitido.");
+  return buf;
+}
+
+/** Sube un fichero al número de la empresa y devuelve el id del medio para enviarlo (no envía nada al cliente). */
+export async function uploadMedia(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "accessToken">, f: { data: Buffer; contentType: string; fileName: string }): Promise<string> {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", f.contentType);
+  form.append("file", new Blob([new Uint8Array(f.data)], { type: f.contentType }), f.fileName);
+  const j = await call(fetchImpl, c.accessToken, "POST", `${encodeURIComponent(c.phoneNumberId)}/media`, form, { timeoutMs: MEDIA_TIMEOUT_MS });
+  const id = j?.id;
+  if (typeof id !== "string" || !MEDIA_ID_RE.test(id)) throw new GraphError("unavailable", "Meta no ha devuelto el identificador del archivo.");
+  return id;
+}
+
+/** Envía al cliente un medio ya subido (imagen, audio, vídeo o documento); devuelve el wamid. */
+export function sendMedia(fetchImpl: GraphFetch, c: Pick<WhatsappCredentials, "phoneNumberId" | "accessToken">, to: string, m: { kind: "image" | "audio" | "video" | "document"; mediaId: string; caption?: string | null; fileName?: string | null }): Promise<string> {
+  const body: Record<string, unknown> = { id: m.mediaId };
+  // El audio no admite texto; el documento lleva el nombre del fichero
+  if (m.caption && m.kind !== "audio") body.caption = m.caption;
+  if (m.kind === "document" && m.fileName) body.filename = m.fileName;
+  return send(fetchImpl, c, { to, type: m.kind, [m.kind]: body });
 }
