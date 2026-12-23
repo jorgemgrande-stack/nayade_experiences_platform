@@ -767,7 +767,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "messagePlaceholder", label: "Ayuda del mensaje", kind: "text", max: 120, advanced: true },
     { key: "payLabel", label: "Texto del botón de pago", kind: "text", max: 60, hint: "Usa {amount} donde deba ir el importe elegido. Ejemplo: Aportar {amount}." },
     { key: "payLabelEmpty", label: "Texto del botón sin importe elegido", kind: "text", max: 60, advanced: true },
-    { key: "monthlyEnabled", label: "Ofrecer también la aportación mensual", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }], hint: "Añade al módulo la elección «Una sola vez / Cada mes». Solo funciona si la empresa tiene activadas las aportaciones mensuales (Tienda › Aportaciones voluntarias); si no, la opción no se muestra." },
+    { key: "monthlyEnabled", label: "Ofrecer también la aportación mensual", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "monthlyChoiceLabel", label: "Mensual: título de la elección (opcional)", kind: "text", optional: true, max: 80, advanced: true, hint: "Si lo dejas vacío se usa un texto de serie en cada idioma." },
     { key: "onceLabel", label: "Mensual: texto de «una sola vez» (opcional)", kind: "text", optional: true, max: 60, advanced: true },
     { key: "monthlyLabel", label: "Mensual: texto de «cada mes» (opcional)", kind: "text", optional: true, max: 60, advanced: true },
