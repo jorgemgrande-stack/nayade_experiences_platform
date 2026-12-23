@@ -159,8 +159,23 @@ describe("4. horarios: marca temporal de los avisos (cuenta en UTC+1, sin confir
     await calls.handle(callEvent("NOTIFY_START", "t1", { caller_id: "1", called_did: A_DID, call_start }));
     return (await calls.list({}))[0];
   };
-  it("sin zona (formato de Zadarma) se trata como UTC: «2026-12-12 10:00:00» → 10:00Z (SUPUESTO documentado: si la hora fuera de la cuenta, UTC+1, habría una hora de desfase)", async () => {
-    expect((await start("2026-12-12 10:00:00")).startedAt).toBe("2026-12-12T10:00:00.000Z");
+  it("sin zona (formato de Zadarma) es la hora de la CUENTA (Europe/Madrid por defecto): invierno «10:00:00» → 09:00Z, verano → 08:00Z", async () => {
+    expect((await start("2026-12-12 10:00:00")).startedAt).toBe("2026-12-12T09:00:00.000Z");
+    expect((await start("2026-07-12 10:00:00")).startedAt).toBe("2026-07-12T08:00:00.000Z");
+  });
+  it("cambio de horario: la hora que no existe o se repite no lanza y queda en un instante válido", async () => {
+    expect((await start("2026-03-29 02:30:00")).startedAt).toMatch(/^2026-03-29T0[01]:30:00\.000Z$/);
+    expect((await start("2026-10-25 02:30:00")).startedAt).toMatch(/^2026-10-25T0[01]:30:00\.000Z$/);
+  });
+  it("la zona de la cuenta es configurable por cuenta (accountTimeZone)", async () => {
+    const a = await company("a@x.example", A_DID, "3001");
+    a.deps.accountTimeZone = () => "UTC";
+    const calls = new CallsService(a.deps);
+    await calls.handle(callEvent("NOTIFY_START", "tz", { caller_id: "1", called_did: A_DID, call_start: "2026-12-12 10:00:00" }));
+    expect((await calls.list({}))[0].startedAt).toBe("2026-12-12T10:00:00.000Z");
+    a.deps.accountTimeZone = () => "America/New_York";
+    await calls.handle(callEvent("NOTIFY_START", "tz2", { caller_id: "1", called_did: A_DID, call_start: "2026-12-12 10:00:00" }));
+    expect((await calls.list({})).find((c) => c.key === "tz2")!.startedAt).toBe("2026-12-12T15:00:00.000Z");
   });
   it("con zona explícita se respeta: «+01:00» → 09:00Z; «Z» y formato ISO también", async () => {
     expect((await start("2026-12-12 10:00:00+01:00")).startedAt).toBe("2026-12-12T09:00:00.000Z");
@@ -173,14 +188,42 @@ describe("4. horarios: marca temporal de los avisos (cuenta en UTC+1, sin confir
     expect((await start("ayer por la tarde")).startedAt ?? null).toBeNull();
     expect((await start(undefined)).startedAt ?? null).toBeNull();
   });
-  it("«contestada a las» usa la hora de recepción (el aviso de respuesta no trae hora propia)", async () => {
+  it("el aviso de respuesta no trae hora de contestación: no se inventa con la de recepción", async () => {
     const a = await company("a@x.example", A_DID, "3001");
     const calls = new CallsService(a.deps);
     await calls.handle(callEvent("NOTIFY_START", "t2", { caller_id: "1", called_did: A_DID, call_start: "2026-12-12 09:00:00" }));
     await calls.handle(callEvent("NOTIFY_ANSWER", "t2", { caller_id: "1", destination: A_DID, internal: "100", call_start: "2026-12-12 09:00:00" }));
     const [c] = await calls.list({});
-    expect(c.startedAt).toBe("2026-12-12T09:00:00.000Z");
-    expect(c.answeredAt).toBe("2026-12-12T10:00:00.000Z"); // d.now() del montaje de pruebas
+    expect(c.startedAt).toBe("2026-12-12T08:00:00.000Z");
+    expect(c.state).toBe("answered");
+    expect(c.answeredAt).toBeNull();
+  });
+});
+
+describe("5. fin sin motivo, orden inverso y numeración sin sincronizar", () => {
+  it("un aviso de fin SIN disposition termina la llamada sin darla por contestada ni por perdida, y no mide minutos", async () => {
+    const a = await company("a@x.example", A_DID, "3001");
+    const calls = new CallsService(a.deps);
+    await calls.handle(callEvent("NOTIFY_START", "sd", { caller_id: "1", called_did: A_DID }));
+    const r = await calls.handleDetailed(callEvent("NOTIFY_END", "sd", { caller_id: "1", called_did: A_DID, duration: 30 }));
+    const [c] = await calls.list({});
+    expect(c).toMatchObject({ state: "ended", disposition: null, missed: false });
+    expect(r.billable?.extraSeconds ?? 0).toBe(0);
+  });
+  it("orden inverso: el fin llega antes que el inicio; el estado no retrocede y se completan los datos", async () => {
+    const a = await company("a@x.example", A_DID, "3001");
+    const calls = new CallsService(a.deps);
+    await calls.handle(callEvent("NOTIFY_END", "inv", { caller_id: "34600000001", called_did: A_DID, duration: 7, disposition: "answered" }));
+    await calls.handle(callEvent("NOTIFY_START", "inv", { caller_id: "34600000001", called_did: A_DID }));
+    const list = await calls.list({});
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ state: "ended", disposition: "answered", durationSeconds: 7, startedAt: "2026-12-12T09:00:00.000Z" });
+  });
+  it("sin numeración sincronizada, un aviso con número de destino no se asocia a la empresa (nunca a otra por defecto)", async () => {
+    const k = makeKit();
+    const calls = new CallsService(k.deps);
+    expect(await calls.handle(callEvent("NOTIFY_START", "nosync", { caller_id: "1", called_did: A_DID }))).toBe("foreign");
+    expect(await calls.list({})).toHaveLength(0);
   });
 });
 
