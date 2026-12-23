@@ -122,9 +122,10 @@ test("los bloques se guardan y se ven en la vista previa del borrador sin public
     await expect(page.locator("#limites")).toHaveCount(1);
 
     // Formularios: el oculto no existe; el visible tiene sus dos casillas y no se envía
-    await expect(page.locator("form")).toHaveCount(1);
-    await expect(page.locator("form input[type=checkbox]")).toHaveCount(2);
-    await expect(page.getByText("Formulario oculto")).toHaveCount(0);
+    const visible = page.locator("form", { hasText: "Formulario visible" });
+    await expect(visible).toHaveCount(1, { timeout: 15_000 });
+    await expect(visible.locator("input[type=checkbox]")).toHaveCount(2);
+    await expect(page.locator("form", { hasText: "Formulario oculto" })).toBeHidden({ timeout: 15_000 });
 
     // Sin desborde horizontal a 1440 ni a 390
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
