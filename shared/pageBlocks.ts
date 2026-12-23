@@ -42,6 +42,8 @@ export const BLOCK_TYPES = [
   "map",
   // Cotizador (CAP-09): calcula con el catálogo publicado, sin contratar nada (shared/studio/quoteEngine.ts)
   "quote",
+  // Configurador comercial: el cotizador con el contrato de la web original (parámetros plan/items…, prueba gratuita y contratación)
+  "configurator",
   // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
   "filter_list",
 ] as const;
@@ -127,6 +129,8 @@ export interface BlockDataMap {
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
   /** Cotizador (CAP-09): `defaultPlan` = clave de plan del catálogo; `visibleKeys` = claves visibles (una por línea; vacío = todos) */
   quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string };
+  /** Configurador comercial: como el Cotizador, más el texto del botón de prueba gratuita y las rutas de contratación, solicitud y prueba (del propio sitio o https) */
+  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string };
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
@@ -660,6 +664,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
   { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara varias opciones, con grupos y diferencias clave" },
   { type: "quote", label: "Cotizador", description: "Calcula la cuota con el catálogo: plan, usuarios, sedes y módulos, sin contratar nada" },
+  { type: "configurator", label: "Configurador", description: "Elige plan, módulos, sectores y paquetes y calcula el total con el catálogo; lleva a la prueba gratuita, la solicitud o la contratación" },
   { type: "icon", label: "Icono", description: "Un icono suelto, con texto y enlace si quieres" },
   { type: "spacer", label: "Espaciador", description: "Un hueco entre bloques con la altura que elijas" },
   { type: "button_group", label: "Grupo de botones", description: "Varios botones juntos en la misma fila" },
@@ -741,6 +746,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
     comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", cols: [{ name: "Básico", summary: "" }, { name: "Completo", summary: "" }], startOpen: "open", rows: [{ kind: "text", feature: "Primera característica", a: "sí", b: "sí", c: "" }, { kind: "text", feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
     quote: { title: "Calcula tu cuota", intro: "", defaultPlan: "essential", visibleKeys: "", notice: "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones", requestLabel: "Solicitar presupuesto", contractLabel: "Contratar" },
+    configurator: { title: "Configura tu Elephant", intro: "", defaultPlan: "essential", visibleKeys: "", notice: "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones", requestLabel: "Solicitar presupuesto", contractLabel: "Contratar", trialLabel: "Probar gratis 15 días", contractPath: "/contratacion", requestPath: "/contratacion", trialPath: "/prueba-gratuita" },
     icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
     spacer: { size: "m", mobileSize: "same" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
