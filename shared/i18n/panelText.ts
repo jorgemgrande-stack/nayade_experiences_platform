@@ -19,8 +19,9 @@ import type { Locale } from "./core";
 import { PANEL_TEXT_DE as PANEL_TEXT_DE_BASE } from "./panelTextDe";
 import { PANEL_TEXT_NEWSLETTER_DE } from "./panelTextNewsletterDe";
 import { PANEL_TEXT_RECURRING_DE } from "./panelTextRecurringDe";
+import { PANEL_PATTERNS_WHATSAPP_DE, PANEL_TEXT_WHATSAPP_DE } from "./panelTextWhatsappDe";
 
-const PANEL_TEXT_DE: Record<string, string> = { ...PANEL_TEXT_NEWSLETTER_DE, ...PANEL_TEXT_RECURRING_DE, ...PANEL_TEXT_DE_BASE };
+const PANEL_TEXT_DE: Record<string, string> = { ...PANEL_TEXT_WHATSAPP_DE, ...PANEL_TEXT_NEWSLETTER_DE, ...PANEL_TEXT_RECURRING_DE, ...PANEL_TEXT_DE_BASE };
 
 const MONTHS_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -78,7 +79,8 @@ const PATTERNS: Array<[RegExp, string]> = [
 ];
 
 function applyPattern(es: string): string | null {
-  for (const [re, tpl] of PATTERNS) {
+  const all = [...PATTERNS, ...PANEL_PATTERNS_WHATSAPP_DE];
+  for (const [re, tpl] of all) {
     const m = re.exec(es);
     if (!m) continue;
     if (tpl.startsWith("#TAX#")) {

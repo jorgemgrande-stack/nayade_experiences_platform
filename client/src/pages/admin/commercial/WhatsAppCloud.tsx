@@ -29,6 +29,8 @@ import { integrationsHref, modulePhase, type ModuleLicence, type ModuleStep, typ
 import { HeroCard, MetricCard, PersonAvatar } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
 import { useI18n } from "@/i18n/I18nProvider";
+import { usePanelText } from "@/i18n/usePanelText";
+import { translateInboundMarker } from "@shared/i18n/panelTextWhatsappDe";
 import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS, isHumanHoursNow, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
@@ -199,7 +201,7 @@ function TemplateSender({ conversationId, onSent }: { conversationId: number; on
 }
 
 function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings }: { id: number; aiMode: WhatsappAiMode; onBack?: () => void; readOnly?: boolean; onOpenSettings?: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const fmt = useFmt();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.conversation.useQuery({ id }, { retry: false, refetchInterval: 15_000 });
@@ -326,7 +328,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
         {d.messages.map((m) => (
           <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.direction === "out" ? "bg-primary text-primary-foreground" : "bg-card text-foreground border border-border"}`}>
-              <p className="whitespace-pre-wrap break-words">{m.body}</p>
+              <p className="whitespace-pre-wrap break-words">{m.direction === "in" ? translateInboundMarker(m.body, locale) : m.body}</p>
               {m.direction === "in" && ATTACHMENT_KINDS.has(m.kind) && (
                 <p role="note" data-attachment-notice={m.kind} className="mt-1 flex items-start gap-1 rounded-md bg-warning/10 p-2 text-xs text-foreground">
                   <Paperclip className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
@@ -381,7 +383,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
 }
 
 function Inbox({ readOnly = false, onOpenSettings }: { readOnly?: boolean; onOpenSettings?: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const fmt = useFmt();
   const [search, setSearch] = useState("");
   const [onlyHuman, setOnlyHuman] = useState(false);
@@ -421,7 +423,7 @@ function Inbox({ readOnly = false, onOpenSettings }: { readOnly?: boolean; onOpe
                         <span className="min-w-0 break-words text-sm font-medium text-foreground">{c.customerName || `+${c.waId}`}</span>
                         {c.unreadCount > 0 && <StatusBadge tone="brand">{c.unreadCount}</StatusBadge>}
                       </span>
-                      <span className="line-clamp-1 block break-words text-xs text-muted-foreground">{c.lastPreview ?? ""}</span>
+                      <span className="line-clamp-1 block break-words text-xs text-muted-foreground">{translateInboundMarker(c.lastPreview ?? "", locale)}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <span>{fmt(c.lastMessageAt)}</span>
                         {c.needsHuman && (c.awaitingHuman ? <StatusBadge tone="danger">{t("whatsappCloud.inbox.awaitingHuman")}</StatusBadge> : <StatusBadge tone="warning">{t("whatsappCloud.inbox.aiPaused")}</StatusBadge>)}
@@ -506,6 +508,7 @@ const ACTIVATION_STATUS_KEYS = ["open", "in_progress", "waiting_customer"];
 /** Conexión con Meta, un paso cada vez, con el estado real de cada comprobación. */
 function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpenInbox: () => void }) {
   const { t, locale } = useI18n();
+  const px = usePanelText();
   const metaApp = t("whatsappCloud.connection.metaApp");
   const pending = licence === "pending_setup";
   const utils = trpc.useUtils();
@@ -526,7 +529,8 @@ function ConnectionTab({ licence, onOpenInbox }: { licence: ModuleLicence; onOpe
   };
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
-  const r = q.data!;
+  // El servidor envía los pasos en español: se traducen aquí según el idioma de la interfaz
+  const r = { ...q.data!, steps: q.data!.steps.map((s) => ({ ...s, title: px(s.title), detail: px(s.detail), fix: s.fix ? px(s.fix) : s.fix })) };
   const of = (key: SetupStep["key"]) => r.steps.find((s) => s.key === key)!;
   const [number, subscription, account, keys] = [of("number"), of("subscription"), of("account"), of("webhook")];
   const integrations = (paso: string) => integrationsHref(WHATSAPP_PROVIDER, "whatsapp", paso);
