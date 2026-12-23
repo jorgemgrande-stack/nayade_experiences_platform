@@ -382,7 +382,7 @@ export class PartnerService {
   }
 
   /** Hechos que el proveedor confirma de un usuario (solo true/false/null; nada se supone). */
-  private async report(tenantSlug: string, u: ResellerClient | null, registrationFiled: boolean) {
+  private async report(tenantSlug: string, u: { active: boolean; balance: number | null } | null, registrationFiled: boolean) {
     if (!this.d.report) return;
     const f = u ? factsFromProviderClient(u) : null;
     await this.d.report(tenantSlug, { registrationFiled, confirmed: f ? f.confirmed : null, funded: f ? f.funded : null }).catch(() => undefined);
