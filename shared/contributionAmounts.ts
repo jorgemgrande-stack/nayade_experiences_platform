@@ -19,6 +19,38 @@ export function formatAmount(cents: number, locale: string): string {
   return new Intl.NumberFormat(locale === "de" ? "de-DE" : "es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(cents / 100);
 }
 
+/** Textos de serie de la modalidad mensual (el bloque puede sobrescribirlos; neutros, sin nombres de empresa). */
+export const MONTHLY_TEXT = {
+  es: {
+    choiceLabel: "¿Cómo quieres aportar?",
+    onceLabel: "Una sola vez",
+    monthlyLabel: "Cada mes",
+    info: "Se cobrará {amount} cada mes de forma automática con el mismo medio de pago, hasta que lo canceles. Puedes cancelar cuando quieras respondiendo al correo que recibirás; no hay permanencia.",
+    consentLabel: "Entiendo y acepto que se me cobre {amount} cada mes hasta que cancele.",
+    consentMessage: "Marca la casilla para confirmar el cobro mensual.",
+    payLabel: "Aportar {amount} al mes",
+  },
+  de: {
+    choiceLabel: "Wie möchtest du beitragen?",
+    onceLabel: "Einmalig",
+    monthlyLabel: "Jeden Monat",
+    info: "Dir werden jeden Monat automatisch {amount} mit derselben Zahlungsart berechnet, bis du kündigst. Du kannst jederzeit kündigen, indem du auf die E-Mail antwortest, die du erhältst; es gibt keine Mindestlaufzeit.",
+    consentLabel: "Ich verstehe und akzeptiere, dass mir jeden Monat {amount} berechnet werden, bis ich kündige.",
+    consentMessage: "Bitte bestätige die monatliche Abbuchung mit dem Kästchen.",
+    payLabel: "{amount} monatlich beitragen",
+  },
+} as const;
+
+type MonthlyKey = "choiceLabel" | "onceLabel" | "monthlyLabel" | "info" | "consentLabel" | "consentMessage" | "payLabel";
+const MONTHLY_DATA_KEY: Record<MonthlyKey, string> = { choiceLabel: "monthlyChoiceLabel", onceLabel: "onceLabel", monthlyLabel: "monthlyLabel", info: "monthlyInfo", consentLabel: "monthlyConsentLabel", consentMessage: "monthlyConsentMessage", payLabel: "monthlyPayLabel" };
+
+/** Texto de la modalidad mensual: el del bloque si lo hay; si no, el de serie del idioma. {amount} se sustituye por el importe ya formateado. */
+export function monthlyText(data: object, lang: "de" | "es", key: MonthlyKey, amount = ""): string {
+  const own = (data as Record<string, unknown>)[MONTHLY_DATA_KEY[key]];
+  const base = typeof own === "string" && own.trim() ? own : MONTHLY_TEXT[lang][key];
+  return base.replace(/\{amount\}/g, amount);
+}
+
 /** «20, 50, 100, 150» → [2000, 5000, 10000, 15000] (sin repetidos, solo importes válidos, como mucho 6). */
 export function parseSuggestedAmounts(raw: string): number[] {
   const out = raw

@@ -8,7 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
-import { CONTRIBUTION_MAX_CENTS, CONTRIBUTION_MIN_CENTS, formatAmount, parseAmountToCents, parseSuggestedAmounts } from "@shared/contributionAmounts";
+import { CONTRIBUTION_MAX_CENTS, CONTRIBUTION_MIN_CENTS, formatAmount, monthlyText, parseAmountToCents, parseSuggestedAmounts } from "@shared/contributionAmounts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_CENTS = CONTRIBUTION_MIN_CENTS;
@@ -27,6 +27,9 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Modalidad: «una vez» de entrada. La mensual solo existe si el bloque la activa Y la empresa la tiene encendida en el servidor
+  const [mode, setMode] = useState<"once" | "monthly">("once");
+  const [consent, setConsent] = useState(false);
   const cancelled = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cancelado") === "1";
 
   const otherCents = other.trim() ? parseAmountToCents(other) : null;
@@ -34,7 +37,10 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
   const validAmount = cents != null && cents >= MIN_CENTS && cents <= MAX_CENTS;
   const unavailable = !preview && avail.data?.available === false;
   const busy = start.isPending;
-  const payText = validAmount ? data.payLabel.replace("{amount}", formatAmount(cents!, lang)) : data.payLabelEmpty;
+  const monthlyOffered = data.monthlyEnabled === "on" && (!!preview || avail.data?.monthlyAvailable === true);
+  const monthly = monthlyOffered && mode === "monthly";
+  const amountText = validAmount ? formatAmount(cents!, lang) : "";
+  const payText = validAmount ? (monthly ? monthlyText(data, lang, "payLabel", amountText) : data.payLabel.replace("{amount}", amountText)) : data.payLabelEmpty;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,8 +48,9 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
     setError(null);
     if (!validAmount) return setError(data.invalidAmountMessage);
     if (!name.trim() || !EMAIL_RE.test(email.trim())) return setError(data.invalidDataMessage);
+    if (monthly && !consent) return setError(monthlyText(data, lang, "consentMessage"));
     try {
-      const r = await start.mutateAsync({ amountCents: cents!, name: name.trim(), email: email.trim(), message: message.trim() || null, locale: lang });
+      const r = await start.mutateAsync({ amountCents: cents!, name: name.trim(), email: email.trim(), message: message.trim() || null, locale: lang, ...(monthly ? { recurring: true, recurringConsent: true } : {}) });
       window.location.href = r.url;
     } catch {
       setError(data.errorMessage);
@@ -54,6 +61,18 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
   return (
     <form onSubmit={submit} noValidate className="space-y-5" aria-busy={busy}>
       {cancelled && <p role="status" className="rounded-xl bg-background px-4 py-3 text-sm text-foreground/85">{data.cancelledMessage}</p>}
+      {monthlyOffered && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 block text-sm font-medium text-foreground">{monthlyText(data, lang, "choiceLabel")}</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {(["once", "monthly"] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(null); }} className={cn("min-h-12 rounded-xl border px-3 py-3 text-base font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary", mode === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary")}>
+                {monthlyText(data, lang, m === "once" ? "onceLabel" : "monthlyLabel")}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div role="group" aria-label={data.formTitle} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {suggested.map((c) => (
           <button
@@ -88,6 +107,15 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
         <label htmlFor={`${id}-msg`} className="mb-1.5 block text-sm font-medium text-foreground">{data.messageLabel}</label>
         <textarea id={`${id}-msg`} rows={3} maxLength={1000} value={message} placeholder={data.messagePlaceholder} onChange={(e) => setMessage(e.target.value)} className={cn(field, "resize-y")} />
       </div>
+      {monthly && (
+        <div className="space-y-3 rounded-xl border border-border bg-background px-4 py-3">
+          <p className="text-sm text-foreground/85">{monthlyText(data, lang, "info", amountText || (lang === "de" ? "den gewählten Betrag" : "el importe elegido"))}</p>
+          <label className="flex items-start gap-3 text-sm text-foreground">
+            <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setError(null); }} className="mt-0.5 h-5 w-5 shrink-0 accent-primary" />
+            <span>{monthlyText(data, lang, "consentLabel", amountText || (lang === "de" ? "den gewählten Betrag" : "el importe elegido"))}</span>
+          </label>
+        </div>
+      )}
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       {unavailable && <p role="status" className="text-sm text-foreground/85">{data.unavailableMessage}</p>}
       <button type="submit" disabled={busy || unavailable} className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-base font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">

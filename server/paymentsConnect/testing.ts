@@ -130,6 +130,15 @@ export class FakeConnectGateway implements ConnectGateway {
     this.expired.push(p.sessionId);
     return "expired" as const;
   }
+  /** Cancelaciones de suscripción pedidas al doble (nunca se llama a Stripe). */
+  cancellations: Array<{ accountId: string; subscriptionId: string; atPeriodEnd: boolean }> = [];
+  failCancel = false;
+  async cancelSubscription(p: { accountId: string; subscriptionId: string; atPeriodEnd: boolean; idempotencyKey: string }) {
+    this.calls.push(`cancelSubscription:${p.subscriptionId}`);
+    if (this.failCancel) throw new Error("fallo de la pasarela");
+    this.cancellations.push({ accountId: p.accountId, subscriptionId: p.subscriptionId, atPeriodEnd: p.atPeriodEnd });
+    return { status: p.atPeriodEnd ? "active" : "canceled", cancelAtPeriodEnd: p.atPeriodEnd, currentPeriodEnd: p.atPeriodEnd ? 1_702_000_000_000 : null };
+  }
 }
 
 export class FakeQuotes implements QuotePort {
