@@ -22,6 +22,7 @@ import { ZadarmaError, type CallStat, type TariffInfo } from "./client";
 import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 import { NumbersService } from "./numbers";
 import { PbxService } from "./pbx";
+import { readyForWebhook } from "./webhookReadiness";
 import { diagnoseTelephony, rollup, type TelephonyFacts } from "../../shared/telephonyDiagnosis";
 
 export const TELEPHONY_SERVICES = ["pbx", "crm", "whatsapp", "voice", "sms"] as const;
@@ -323,6 +324,7 @@ export class OnboardingService {
       partnerPublicUrl: policy.modalities.includes("partner_link") ? policy.partnerPublicUrl : null,
       orderingCountries: policy.orderingCountries,
       webhookUrl: this.d.webhookUrl(),
+      webhookReadiness: await readyForWebhook(this.d),
     };
   }
 

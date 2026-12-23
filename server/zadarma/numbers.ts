@@ -161,6 +161,9 @@ export class NumbersService {
     await this.claim("user", ref);
     await this.d.saveCredentials({ userKey, userSecret }, "system:zadarma");
     await this.d.store.saveAccount({ state: "active", providerUserId: ref, mode: this.d.mode(), balance: bal.balance, currency: bal.currency });
+    // Requisito previo del aviso de llamadas: la numeración se sincroniza justo al conectar (un fallo aquí no deshace la conexión;
+    // la guarda `readyForWebhook` seguirá diciendo que falta la sincronización).
+    await this.syncNumbers().catch(() => undefined);
     return { state: "active" as AccountState };
   }
 
@@ -258,6 +261,7 @@ export class NumbersService {
     await this.d.saveCredentials(keys, "system:zadarma");
     await this.d.store.saveAccount({ state: "active", providerUserId: userId, mode: this.d.mode() });
     await this.refreshBalance().catch(() => undefined);
+    await this.syncNumbers().catch(() => undefined);
   }
 
   async refreshBalance() {
@@ -307,6 +311,8 @@ export class NumbersService {
         if (o.module) await this.d.store.assign(id, o.module, null, o.requestedBy);
       }
     }
+    // Marca de la última sincronización completa: la exige la guarda del aviso de llamadas (webhookReadiness.ts).
+    await this.d.store.setSetting("numbering", { syncedAt: this.d.now().toISOString(), count: provider.length });
     return { updated };
   }
 

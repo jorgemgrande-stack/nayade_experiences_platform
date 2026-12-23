@@ -234,6 +234,8 @@ export default {
     works: "Funktioniert",
     needsAction: "Erfordert Ihr Handeln",
     webhookHint: "Adresse für die Anruf- und SMS-Benachrichtigungen in Ihrem Zadarma-Konto:",
+    webhookReady: "Die Nummerierung ist synchronisiert: Die Anrufbenachrichtigung kann jetzt in Ihrem Zadarma-Konto registriert werden.",
+    webhookNotReady: "Vor der Registrierung der Anrufbenachrichtigung fehlt noch:",
     lastCheck: "Letzte Prüfung: {date}",
     step: {
       cuenta: { label: "Konto wählen", intro: "Das Anbieterkonto gehört Ihrem Unternehmen: Sie bestätigen und laden es selbst auf." },
