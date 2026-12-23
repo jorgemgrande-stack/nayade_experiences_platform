@@ -248,6 +248,11 @@ export default function TelefoniaAsistente() {
           </section>
         ))}
         {d.webhookUrl && selected.some((s) => s.module !== "whatsapp") && <p className="break-all text-xs text-muted-foreground">{t("telefoniaA.wizard.webhookHint")} <span className="font-mono">{d.webhookUrl}</span></p>}
+        {d.account.state === "active" && selected.some((s) => s.module !== "whatsapp") && d.webhookReadiness && (
+          d.webhookReadiness.ready
+            ? <div className="text-xs text-muted-foreground"><p>{t("telefoniaA.wizard.webhookReady")}</p>{d.webhookReadiness.warnings.map((w) => <p key={w}>{w}</p>)}</div>
+            : <div className="text-xs text-muted-foreground"><p className="font-semibold">{t("telefoniaA.wizard.webhookNotReady")}</p><ul className="list-disc pl-5">{d.webhookReadiness.reasons.map((w) => <li key={w}>{w}</li>)}</ul></div>
+        )}
         {d.data.checkedAt && <p className="text-xs text-muted-foreground">{t("telefoniaA.wizard.lastCheck", { date: format.dateTime(d.data.checkedAt, { dateStyle: "short", timeStyle: "medium" }) })}</p>}
       </div>
     );
