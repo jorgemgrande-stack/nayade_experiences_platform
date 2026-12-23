@@ -1,0 +1,118 @@
+/**
+ * voiceElea.ts — asistente piloto «Elea» de Big Elephant (Elephant Connect Voice).
+ *
+ * `buildEleaAssistant` solo CONSTRUYE la configuración (nombre, voz, idioma, personalidad, mensajes y conocimiento); no
+ * llama a Vapi. `applyAssistant` la envía a la cuenta de Vapi de la empresa (POST /assistant, o PATCH si ya hay uno
+ * conectado) y solo se invoca desde una acción explícita del administrador. Nada de esto toca la clave privada fuera del
+ * servidor ni activa grabaciones (`artifactPlan.recordingEnabled: false`).
+ *
+ * El conocimiento es SOLO información comercial aprobada: sin precios, descuentos ni condiciones. Lo que el asistente no
+ * sepa, lo reconoce y ofrece contacto humano.
+ */
+import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
+
+export interface AssistantProfile {
+  name: string;
+  company: string;
+  language: "es-ES" | "de-DE";
+  voiceId: string;
+  firstMessage: string;
+  endCallMessage: string;
+  personality: string;
+  knowledge: string;
+  webhookUrl?: string;
+  webhookSecret?: string;
+}
+
+export const ELEA_KNOWLEDGE = `
+Big Elephant es una plataforma SaaS multiempresa para gestionar un negocio: web, clientes, ventas, comunicaciones y operaciones, en un solo sitio.
+Familias de producto:
+- Elephant Core: la base de la plataforma (administración, reservas, ventas, facturación y cobros de la empresa).
+- Elephant Studio: constructor de páginas web y contenidos, integrado con el resto de la plataforma.
+- Elephant CRM: gestión de clientes, oportunidades comerciales y seguimiento.
+- Elephant Connect: comunicaciones con el cliente. Incluye Phone (telefonía y centralita con Zadarma, en fase piloto), WhatsApp IA y Voice (atención telefónica inteligente con asistentes de IA mediante la cuenta de Vapi de la empresa).
+- Elephant Net: red de conexiones entre empresas de la plataforma.
+- Soluciones sectoriales: configuraciones adaptadas a cada tipo de negocio.
+Cómo se contrata: se puede solicitar una demostración comercial con el equipo; la implantación se acompaña desde Big Elephant. Los planes, precios y periodos de prueba concretos los confirma el equipo comercial: tú no los das.
+Estado de las funciones: Voice y Phone están en fase piloto; no prometas llamadas reales ni disponibilidad que no te hayan confirmado.
+`.trim();
+
+export const ELEA_PROFILE: AssistantProfile = {
+  name: "Elea",
+  company: "Big Elephant",
+  language: "es-ES",
+  // Azure «Elvira»: femenina, español de España, sin cuenta externa adicional en Vapi
+  voiceId: "es-ES-ElviraNeural",
+  firstMessage: "Hola, gracias por contactar con Big Elephant. Soy Elea, la asistente virtual de Big Elephant. ¿En qué puedo ayudarte?",
+  endCallMessage: "Gracias por contactar con Big Elephant. Que tengas un buen día.",
+  personality: "inteligente, cercana, resolutiva y comercial, sin resultar insistente",
+  knowledge: ELEA_KNOWLEDGE,
+};
+
+export function buildPrompt(p: AssistantProfile): string {
+  return [
+    `Eres ${p.name}, la asistente virtual de ${p.company}. Atiendes consultas comerciales por voz, en español de España.`,
+    `Personalidad: ${p.personality}. Frases cortas y naturales, un solo tema por turno, sin listas largas ni leer símbolos.`,
+    "Objetivo: entender qué necesita la persona, informar con claridad y, si hay interés, recoger una solicitud de demostración o de llamada.",
+    "Para registrar una solicitud pide, uno a uno y confirmando cada dato en voz alta: nombre y apellidos, correo electrónico, teléfono, empresa y producto de interés.",
+    "Reglas estrictas:",
+    "- Usa SOLO la información de la sección «Conocimiento». No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.",
+    "- Si no sabes algo, dilo con naturalidad y ofrece que una persona del equipo contacte con él o ella.",
+    "- Si piden hablar con una persona, ofrece tomar sus datos para que el equipo les llame.",
+    "- No insistas ni presiones. Si la persona no quiere dejar datos, despídete con amabilidad.",
+    "- No des datos personales de nadie ni confirmes si alguien es cliente.",
+    "",
+    "Conocimiento:",
+    p.knowledge,
+  ].join("\n");
+}
+
+/** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
+export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
+  return {
+    name: p.name,
+    firstMessage: p.firstMessage,
+    firstMessageMode: "assistant-speaks-first",
+    endCallMessage: p.endCallMessage,
+    maxDurationSeconds: 600,
+    transcriber: { provider: "deepgram", model: "nova-2", language: p.language === "de-DE" ? "de" : "es" },
+    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: buildPrompt(p) }] },
+    voice: { provider: "azure", voiceId: p.voiceId },
+    // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
+    artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
+    ...(p.webhookUrl && p.webhookSecret
+      ? { server: { url: p.webhookUrl, secret: p.webhookSecret, timeoutSeconds: 20 }, serverMessages: ["end-of-call-report"] }
+      : {}),
+  };
+}
+
+/**
+ * Crea (o actualiza el ya conectado) el asistente en la cuenta de Vapi de la empresa. Operación de escritura externa:
+ * solo desde una acción explícita del administrador.
+ */
+export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean }> {
+  if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
+  const v = await deps.vault().resolve("vapi");
+  if (!v.apiKey) throw new VoiceSetupError("PRECONDITION_FAILED", "Guarda antes la clave privada de tu cuenta de Vapi.");
+  if (!deps.allow(`assistant-apply:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
+  await deps.beforeVapi();
+  const existing = v.setupAssistantId || "";
+  const body = buildEleaAssistant({ ...profile, webhookUrl: deps.webhookUrl() || undefined, webhookSecret: v.webhookSecret || undefined });
+  const send = (method: "POST" | "PATCH", path: string) =>
+    deps.vapiFetch(`${VAPI_API}${path}`, { method, headers: { Authorization: `Bearer ${v.apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(VAPI_TIMEOUT_MS) });
+  let res: Response;
+  try {
+    res = existing ? await send("PATCH", `/assistant/${encodeURIComponent(existing)}`) : await send("POST", "/assistant");
+  } catch {
+    throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
+  }
+  if (res.status === 401 || res.status === 403) throw new VoiceSetupError("PRECONDITION_FAILED", "Vapi ha rechazado la clave guardada.");
+  const json: any = await res.json().catch(() => null);
+  if (res.status >= 400 || typeof json?.id !== "string") throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
+  // Queda elegido para «Probar mi asistente» (el número se conecta después, si se quiere)
+  await deps.vault().save("vapi", { setupAssistantId: json.id, setupAssistantName: String(json.name ?? profile.name).slice(0, 120) }, `user:${actor.id}`).catch(() => {
+    throw new VoiceSetupError("BAD_GATEWAY", "El asistente se ha creado en Vapi, pero no se ha podido guardar la elección en tu panel. Elígelo en «Conecta tu asistente».");
+  });
+  console.warn(JSON.stringify({ ctx: "VoiceSetup", event: "assistant_applied", created: !existing, user: actor.id }));
+  return { assistantId: json.id, created: !existing };
+}
