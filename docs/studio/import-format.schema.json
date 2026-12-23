@@ -149,6 +149,7 @@
                     "modal",
                     "upcoming_dates",
                     "newsletter",
+                    "contribution",
                     "site_reviews",
                     "before_after",
                     "announcement",
@@ -161,7 +162,9 @@
                     "spacer",
                     "button_group",
                     "accordion",
-                    "map"
+                    "map",
+                    "quote",
+                    "filter_list"
                   ]
                 },
                 "data": {
