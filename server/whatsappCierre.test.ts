@@ -124,7 +124,7 @@ function memoryCrm(seed: { leads?: any[]; clients?: any[] } = {}) {
   const clients = [...(seed.clients ?? [])];
   const inserted: any[] = [];
   const port: CrmPort = {
-    findByPhoneTail: async (tail) => [...clients.map((c) => ({ ...c, kind: "client" as const, status: null })), ...leads.map((l) => ({ ...l, kind: "lead" as const }))].filter((c) => phoneTail(c.phone) === tail),
+    findByPhoneTail: async (tail) => [...clients.map((c) => ({ ...c, kind: "client" as const, status: null })), ...leads.map((l) => ({ ...l, kind: "lead" as const }))].filter((c) => String(c.phone ?? "").replace(/\D/g, "").endsWith(tail)),
     findByEmail: async (email) => [...clients.map((c) => ({ ...c, kind: "client" as const, status: null })), ...leads.map((l) => ({ ...l, kind: "lead" as const }))].filter((c) => c.email.toLowerCase() === email),
     insertLead: async (l) => {
       inserted.push(l);
@@ -135,14 +135,14 @@ function memoryCrm(seed: { leads?: any[]; clients?: any[] } = {}) {
 }
 
 describe("vínculo de la bandeja con contactos (CRM)", () => {
-  it("compara los últimos 9 dígitos, sin importar prefijo ni formato", async () => {
-    expect(phoneTail("34600000101")).toBe("600000101");
+  it("vincula por E.164 completo; sin prefijo es solo coincidencia posible", async () => {
     expect(phoneTail("+34 600-000-101")).toBe("600000101");
     expect(phoneTail("123")).toBe("");
-    const { port } = memoryCrm({ clients: [{ id: 5, name: "Ana", email: "ana@example.invalid", phone: "600 000 101" }] });
+    const { port } = memoryCrm({ clients: [{ id: 5, name: "Ana", email: "ana@example.invalid", phone: "+34 600 000 101" }, { id: 6, name: "Luis", email: "luis@example.invalid", phone: "600 000 101" }] });
     const m = await matchContacts(port, "34600000101");
-    expect(m).toHaveLength(1);
-    expect(m[0]).toMatchObject({ kind: "client", id: 5 });
+    expect(m).toHaveLength(2);
+    expect(m[0]).toMatchObject({ kind: "client", id: 5, confidence: "exact" });
+    expect(m[1]).toMatchObject({ id: 6, confidence: "possible" });
     expect(await matchContacts(port, "34699999999")).toEqual([]);
   });
 

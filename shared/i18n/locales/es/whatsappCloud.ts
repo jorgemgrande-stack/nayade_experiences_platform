@@ -114,6 +114,8 @@ export default {
     create: "Crear contacto",
     created: "Contacto creado.",
     kind: { lead: "Contacto", client: "Cliente" },
+    linked: "Vinculado (mismo número internacional)",
+    possible: "Coincidencia posible: elige a mano (no se vincula solo)",
   },
   inbox: {
     connectedNoReply: "Ya recibes los mensajes, pero aún no puedes responder desde aquí.",

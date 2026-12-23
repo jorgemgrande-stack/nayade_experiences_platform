@@ -310,7 +310,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
         {contacts.data && contacts.data.length > 0 ? (
           <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
             {contacts.data.map((m) => (
-              <li key={`${m.kind}-${m.id}`}>{t(`whatsappCloud.contact.kind.${m.kind}`)}: {m.name} · {m.email}</li>
+              <li key={`${m.kind}-${m.id}`} data-match={m.confidence}>{t(`whatsappCloud.contact.kind.${m.kind}`)}: {m.name} · {m.email} · <span className={m.confidence === "exact" ? "font-medium text-foreground" : "font-medium text-amber-700"}>{t(m.confidence === "exact" ? "whatsappCloud.contact.linked" : "whatsappCloud.contact.possible")}</span></li>
             ))}
           </ul>
         ) : contacts.data && !readOnly ? (

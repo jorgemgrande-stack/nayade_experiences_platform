@@ -117,6 +117,8 @@ export default {
     create: "Kontakt anlegen",
     created: "Kontakt angelegt.",
     kind: { lead: "Kontakt", client: "Kunde" },
+    linked: "Verknüpft (gleiche internationale Nummer)",
+    possible: "Mögliche Übereinstimmung: bitte manuell wählen (wird nicht automatisch verknüpft)",
   },
   inbox: {
     connectedNoReply: "Du empfängst bereits Nachrichten, kannst aber hier noch nicht antworten.",
