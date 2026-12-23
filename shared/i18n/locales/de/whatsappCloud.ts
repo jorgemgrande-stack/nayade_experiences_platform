@@ -98,6 +98,7 @@ export default {
     reasonUnknown: "Grund: nicht erfasst (eine Person hat die Unterhaltung manuell übergeben oder es geschah, bevor die Gründe protokolliert wurden).",
     noMessages: "Keine Nachrichten.",
     templateTag: " · Vorlage",
+    retry: "Senden wiederholen",
     attachmentNotice: "Anhang empfangen: Der Download von Dateien ist in diesem Panel noch nicht verfügbar.",
     readOnly: "Das Abonnement ist nicht aktiv: Du kannst die Unterhaltung einsehen, aber nicht antworten. Reaktiviere es, um wieder zu schreiben.",
     replyPlaceholder: "Antwort eingeben …",
@@ -108,6 +109,14 @@ export default {
     thinking: "KI denkt nach …",
     outOfWindow: "Seit der letzten Nachricht des Kunden sind mehr als 24 Stunden vergangen: WhatsApp erlaubt nur noch eine von Meta genehmigte Vorlage.",
     aiLogSummary: "Was die KI in dieser Unterhaltung getan hat ({n})",
+  },
+  contact: {
+    title: "Kontakt in Ihrem CRM",
+    none: "Es gibt keinen Kontakt mit dieser Telefonnummer. Mit der E-Mail-Adresse wird ein neuer Kontakt angelegt (es wird nichts gesendet).",
+    emailPlaceholder: "E-Mail des Kontakts",
+    create: "Kontakt anlegen",
+    created: "Kontakt angelegt.",
+    kind: { lead: "Kontakt", client: "Kunde" },
   },
   inbox: {
     connectedNoReply: "Du empfängst bereits Nachrichten, kannst aber hier noch nicht antworten.",

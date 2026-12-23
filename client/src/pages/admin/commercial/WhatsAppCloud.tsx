@@ -221,6 +221,17 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
     },
     onError: (e) => toastError(e),
   });
+  const retry = trpc.whatsappCloud.retryFailed.useMutation({ onSuccess: () => refresh(), onError: (e) => toastError(e) });
+  const contacts = trpc.whatsappCloud.contactMatches.useQuery({ id }, { retry: false });
+  const [contactEmail, setContactEmail] = useState("");
+  const createContact = trpc.whatsappCloud.createContact.useMutation({
+    onSuccess: (r) => {
+      setContactEmail("");
+      if (r.created) toast.success(t("whatsappCloud.contact.created"));
+      void utils.whatsappCloud.contactMatches.invalidate({ id });
+    },
+    onError: (e) => toastError(e),
+  });
   const suggest = trpc.whatsappCloud.suggest.useMutation({
     onSuccess: (r) => {
       setText(r.reply);
@@ -294,6 +305,22 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
           )}
         </p>
       )}
+      <section className={sectionClass} data-whatsapp-contact>
+        <p className="text-sm font-medium text-foreground">{t("whatsappCloud.contact.title")}</p>
+        {contacts.data && contacts.data.length > 0 ? (
+          <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
+            {contacts.data.map((m) => (
+              <li key={`${m.kind}-${m.id}`}>{t(`whatsappCloud.contact.kind.${m.kind}`)}: {m.name} · {m.email}</li>
+            ))}
+          </ul>
+        ) : contacts.data && !readOnly ? (
+          <div className="mt-1 flex flex-wrap items-end gap-2">
+            <p className="w-full text-sm text-muted-foreground">{t("whatsappCloud.contact.none")}</p>
+            <Input type="email" className="max-w-xs" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder={t("whatsappCloud.contact.emailPlaceholder")} aria-label={t("whatsappCloud.contact.emailPlaceholder")} />
+            <Button type="button" variant="outline" size="sm" disabled={createContact.isPending || !contactEmail.trim()} onClick={() => createContact.mutate({ id, email: contactEmail })}>{t("whatsappCloud.contact.create")}</Button>
+          </div>
+        ) : null}
+      </section>
       <div className="max-h-[28rem] space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3">
         {d.messages.length === 0 && <p className="text-sm text-muted-foreground">{t("whatsappCloud.conversation.noMessages")}</p>}
         {d.messages.map((m) => (
