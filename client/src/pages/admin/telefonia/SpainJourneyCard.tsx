@@ -4,15 +4,22 @@
  * se dice, no se supone.
  */
 import { CheckCircle2, Circle, CircleDot } from "lucide-react";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { PanelLoading } from "@/components/admin/PanelStates";
+import { Button } from "@/components/ui/button";
+import { PanelLoading, toastError } from "@/components/admin/PanelStates";
 import { StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Section, money } from "./telefoniaUi";
 
 export default function SpainJourneyCard() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const utils = trpc.useUtils();
   const q = trpc.zadarma.spainJourney.useQuery(undefined, { retry: false });
+  const request = trpc.zadarma.requestConnect.useMutation({
+    onSuccess: (r) => { toast.success(t(r.created ? "telefoniaA.socios.requestSent" : "telefoniaA.socios.requestExists")); void utils.zadarma.spainJourney.invalidate(); },
+    onError: (e) => toastError(e),
+  });
   if (q.isLoading) return <PanelLoading />;
   if (q.error || !q.data) return null;
   const d = q.data;
@@ -25,7 +32,7 @@ export default function SpainJourneyCard() {
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{s.n}. {t(`telefoniaA.socios.step.${s.id}`)}</p>
               <p className="text-xs text-muted-foreground">
-                {t(`telefoniaA.socios.owner.${s.owner}`)}
+                {t(`telefoniaA.socios.owner.${s.owner}`)} · {t(`telefoniaA.socios.verification.${s.verification}`)}
                 {s.state !== "done" && !s.known ? ` · ${t("telefoniaA.socios.unknownStep")}` : ""}
               </p>
             </div>
@@ -33,6 +40,12 @@ export default function SpainJourneyCard() {
           </li>
         ))}
       </ol>
+      {d.steps[0]?.state !== "done" && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">{t("telefoniaA.socios.requestConnectHelp")}</p>
+          <Button size="sm" disabled={request.isPending} onClick={() => request.mutate({ locale: locale === "de" ? "de" : "es" })}>{t("telefoniaA.socios.requestConnect")}</Button>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         {t("telefoniaA.socios.numbersLine", { total: d.numbers.total, active: d.numbers.active })}
         {d.balance != null ? ` ${t("telefoniaA.socios.balanceLine", { amount: money(d.balance, d.currency ?? "EUR") })}` : ""}

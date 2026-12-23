@@ -17,6 +17,8 @@ import {
   PARTNER_STAGES, PARTNER_UNAVAILABLE, TENANT_SLUG_RE, factsFromProviderClient, spainJourney, stageOf,
   type PartnerStage, type SpainFacts, type SpainStep,
 } from "../../shared/zadarmaSocios";
+import type { ApiFacts, ConnectLocale } from "../../shared/connectRequests";
+import { ConnectChannelUnavailable, type ConnectRequestChannel } from "./connectChannel";
 import { ZadarmaError, type RegisterInput, type ResellerClient, type ZadarmaApi } from "./client";
 import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 
@@ -149,6 +151,8 @@ export interface PartnerDeps {
   /** Interruptor del registro real de clientes (ZADARMA_PARTNER_REGISTRATION=1). Apagado por defecto. */
   registrationSwitch: () => boolean;
   now: () => Date;
+  /** Comunica al registro central lo leído del proveedor para una empresa (opcional; los fallos no se propagan). */
+  report?: (tenantSlug: string, facts: ApiFacts) => Promise<void>;
 }
 
 export type PartnerAccountView =
@@ -305,9 +309,13 @@ export class PartnerService {
       if (res.kind === "created") {
         const taken = await this.d.store.byProviderUser(res.userId);
         if (taken && taken.tenantSlug !== i.tenantSlug) throw new ZadarmaServiceError("conflict", "Ese correo ya es cliente asociado vinculado a otra empresa.");
-        return (await this.d.store.update(i.tenantSlug, { providerUserId: res.userId, stage: "confirmed", confirmation: "created", lastSyncedAt: this.d.now().toISOString() }))!;
+        const created = (await this.d.store.update(i.tenantSlug, { providerUserId: res.userId, stage: "confirmed", confirmation: "created", lastSyncedAt: this.d.now().toISOString() }))!;
+        await this.report(i.tenantSlug, null, true);
+        return created;
       }
-      return (await this.d.store.update(i.tenantSlug, { stage: "awaiting_confirmation", confirmation: res.kind }))!;
+      const waiting = (await this.d.store.update(i.tenantSlug, { stage: "awaiting_confirmation", confirmation: res.kind }))!;
+      await this.report(i.tenantSlug, null, true);
+      return waiting;
     } catch (e) {
       if (e instanceof ZadarmaServiceError) { await this.d.store.update(i.tenantSlug, { stage: "requested" }); throw e; }
       // Sin respuesta clara: se queda «registrando» y «Actualizar» localiza al cliente por correo. Un rechazo claro devuelve la solicitud a pendiente.
@@ -343,7 +351,9 @@ export class PartnerService {
     if (!u) return row;
     const taken = await this.d.store.byProviderUser(u.id);
     if (taken && taken.tenantSlug !== tenantSlug) throw new ZadarmaServiceError("conflict", "Ese usuario de Zadarma ya está vinculado a otra empresa.");
-    return (await this.d.store.update(tenantSlug, { providerUserId: u.id, stage: stageOf(factsFromProviderClient(u)), lastActive: u.active, lastBalance: u.balance, lastCurrency: u.currency, lastSyncedAt: this.d.now().toISOString() }))!;
+    const updated = (await this.d.store.update(tenantSlug, { providerUserId: u.id, stage: stageOf(factsFromProviderClient(u)), lastActive: u.active, lastBalance: u.balance, lastCurrency: u.currency, lastSyncedAt: this.d.now().toISOString() }))!;
+    await this.report(tenantSlug, u, true);
+    return updated;
   }
 
   /** Sincroniza (solo lectura) el estado de todas las empresas vinculadas recorriendo la lista del socio. Máximo 20 páginas por pasada. */
@@ -361,6 +371,7 @@ export class PartnerService {
           if (!l) continue;
           await this.d.store.update(l.tenantSlug, { stage: stageOf(factsFromProviderClient(u)), lastActive: u.active, lastBalance: u.balance, lastCurrency: u.currency, lastSyncedAt: this.d.now().toISOString() });
           updated++;
+          await this.report(l.tenantSlug, u, true);
         }
         if (page >= p.totalPages) break;
       }
@@ -368,6 +379,13 @@ export class PartnerService {
       throw this.fail(e);
     }
     return { pages, updated };
+  }
+
+  /** Hechos que el proveedor confirma de un usuario (solo true/false/null; nada se supone). */
+  private async report(tenantSlug: string, u: ResellerClient | null, registrationFiled: boolean) {
+    if (!this.d.report) return;
+    const f = u ? factsFromProviderClient(u) : null;
+    await this.d.report(tenantSlug, { registrationFiled, confirmed: f ? f.confirmed : null, funded: f ? f.funded : null }).catch(() => undefined);
   }
 
   private checkSlug(slug: string) {
@@ -398,14 +416,14 @@ export interface TenantJourneyView {
  * al socio ni a otras empresas. Mientras la empresa no ha vinculado su cuenta, los hechos del lado de Big Elephant y de Zadarma
  * constan como no disponibles (`null`) en lugar de suponerse.
  */
-export async function tenantSpainJourney(d: Pick<ZadarmaDeps, "store">): Promise<TenantJourneyView> {
-  const [account, numbers, onboarding] = await Promise.all([d.store.account(), d.store.numbers(), d.store.getSetting<{ accountPath?: string | null; services?: string[] }>("onboarding")]);
+export async function tenantSpainJourney(d: Pick<ZadarmaDeps, "store">, report?: (facts: ApiFacts) => Promise<void>): Promise<TenantJourneyView> {
+  const [account, numbers, onboarding, connectRequest] = await Promise.all([d.store.account(), d.store.numbers(), d.store.getSetting<{ accountPath?: string | null; services?: string[] }>("onboarding"), d.store.getSetting<{ id: number; reported?: string }>("connectRequest")]);
   const linked = account.state === "active";
   const active = numbers.filter((n) => n.status === "active").length;
   const pendingNumbers = numbers.some((n) => ["requested", "docs_pending", "reserved", "pending_activation"].includes(n.status));
   const assigned = numbers.some((n) => n.assignments.length > 0);
   const facts: SpainFacts = {
-    requested: account.state !== "none" || onboarding?.accountPath === "create" || numbers.length > 0 ? true : null,
+    requested: connectRequest || account.state !== "none" || onboarding?.accountPath === "create" || numbers.length > 0 ? true : null,
     registrationFiled: account.state === "none" ? null : true,
     confirmed: linked ? true : account.state === "pending_code" || account.state === "pending_link" ? false : null,
     funded: linked && account.balance != null ? account.balance > 0 : null,
@@ -413,5 +431,35 @@ export async function tenantSpainJourney(d: Pick<ZadarmaDeps, "store">): Promise
     numberActive: active > 0 ? true : linked ? false : null,
     servicesConfigured: active > 0 ? assigned : null,
   };
+  // Lo que la empresa ve en SU numeración se comunica al registro central (solo si ya pidió Connect y solo cuando cambia)
+  if (report && connectRequest) {
+    const mine: ApiFacts = { numberOrdered: facts.numberOrdered, numberActive: facts.numberActive };
+    const key = JSON.stringify(mine);
+    if (key !== (connectRequest as { reported?: string }).reported && (mine.numberOrdered != null || mine.numberActive != null)) {
+      const ok = await report(mine).then(() => true, () => false);
+      if (ok) await d.store.setSetting("connectRequest", { ...connectRequest, reported: key }).catch(() => undefined);
+    }
+  }
   return { steps: spainJourney(facts), accountState: account.state, balance: linked ? account.balance : null, currency: linked ? account.currency : null, numbers: { total: numbers.length, active } };
+}
+
+/**
+ * La empresa pide Elephant Connect (telefonía). La solicitud se anota en el registro CENTRAL (plano de control), que impide
+ * duplicados: pedirlo dos veces devuelve la misma solicitud abierta. Si el registro central no responde, la solicitud NO se da por
+ * hecha (la empresa puede repetirla). En modo simulado el canal es en memoria: no sale ninguna petición.
+ */
+export async function requestConnect(
+  d: Pick<ZadarmaDeps, "store" | "tenantId">,
+  channel: ConnectRequestChannel,
+  user: { name?: string | null; email?: string | null },
+  locale: ConnectLocale,
+): Promise<{ id: number; status: string; created: boolean }> {
+  try {
+    const r = await channel.submit({ tenantId: d.tenantId(), service: "telephony", locale, name: user.name?.trim() || null, email: user.email?.trim().toLowerCase() || null });
+    await d.store.setSetting("connectRequest", { id: r.id, requestedAt: new Date().toISOString() });
+    return r;
+  } catch (e) {
+    if (e instanceof ConnectChannelUnavailable) throw new ZadarmaServiceError("unavailable", "No hemos podido registrar tu solicitud ahora mismo. Inténtalo de nuevo en unos minutos.");
+    throw e;
+  }
 }
