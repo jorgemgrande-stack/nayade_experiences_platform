@@ -203,6 +203,7 @@ const PrimerosPasos = lazy(() => import("./pages/admin/setup/PrimerosPasos"));
 const CRMDashboard = lazy(() => import("./pages/admin/crm/CRMDashboard"));
 const ClientsManager = lazy(() => import("./pages/admin/crm/ClientsManager"));
 const ClientDetail = lazy(() => import("./pages/admin/crm/ClientDetail"));
+const ContributionsList = lazy(() => import("./pages/admin/shop/Contributions"));
 const OnlineOrdersList = lazy(() => import("./pages/admin/shop/OnlineOrders"));
 const OnlineOrderDetail = lazy(() => import("./pages/admin/shop/OnlineOrders").then((m) => ({ default: m.OnlineOrderDetail })));
 const CrmTags = lazy(() => import("./pages/admin/crm/CrmTags"));
@@ -608,6 +609,7 @@ function Router() {
       <Route path="/admin/crm/presupuestos">{() => <Suspense fallback={<AdminLoadingFallback />}><CRMDashboard /></Suspense>}</Route>
       <Route path="/admin/crm/reservas">{() => <Suspense fallback={<AdminLoadingFallback />}><CRMDashboard /></Suspense>}</Route>
       <Route path="/admin/tienda/pedidos/:pedido">{(params) => <Suspense fallback={<AdminLoadingFallback />}><OnlineOrderDetail key={params.pedido} merchantOrder={decodeURIComponent(params.pedido)} /></Suspense>}</Route>
+      <Route path="/admin/tienda/aportaciones">{() => <Suspense fallback={<AdminLoadingFallback />}><ContributionsList /></Suspense>}</Route>
       <Route path="/admin/tienda/pedidos">{() => <Suspense fallback={<AdminLoadingFallback />}><OnlineOrdersList /></Suspense>}</Route>
       <Route path="/admin/crm/clientes/:id">{(params) => <Suspense fallback={<AdminLoadingFallback />}><ClientDetail key={params.id} id={Number(params.id)} /></Suspense>}</Route>
       <Route path="/admin/crm/clientes">{() => <Suspense fallback={<AdminLoadingFallback />}><ClientsManager /></Suspense>}</Route>

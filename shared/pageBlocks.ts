@@ -32,6 +32,8 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Aportación voluntaria: importe libre, pago único por Stripe (no es una reserva)
+  "contribution",
   // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
   "site_reviews",
   // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
@@ -204,6 +206,13 @@ export interface BlockDataMap {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
     consentText: string; privacyLabel: string; successMessage: string; invalidEmailMessage: string; noConsentMessage: string; errorMessage: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
+  contribution: {
+    eyebrow: string; title: string; subtitle: string; body: string; signature: string; imageUrl: string; imageAlt: string;
+    ctaLabel: string; formTitle: string; amounts: string; otherLabel: string; otherPlaceholder: string; nameLabel: string; emailLabel: string;
+    messageLabel: string; messagePlaceholder: string; payLabel: string; payLabelEmpty: string; note: string;
+    cancelledMessage: string; invalidAmountMessage: string; invalidDataMessage: string; errorMessage: string; unavailableMessage: string;
   };
   /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
   site_reviews: {
@@ -676,6 +685,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
   { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
+  { type: "contribution", label: "Aportación voluntaria", description: "Landing con importe libre y pago único por Stripe, sin reservas ni plazas (para agradecer encuentros y acompañamientos)" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
@@ -811,6 +821,17 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
     upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
+    contribution: {
+      eyebrow: "Aportación voluntaria", title: "Desde el corazón", subtitle: "Hay encuentros cuyo valor solo puede medirse desde el corazón.",
+      body: "A veces, la vida nos regala espacios de encuentro, conversaciones, momentos de acompañamiento y experiencias que nacen de una conexión espontánea.\n\nSi hemos compartido uno de esos momentos y sientes el deseo de agradecerlo con una aportación económica, he creado este espacio para ti.\n\nPuedes elegir libremente la cantidad que sientas adecuada, desde tu propia realidad y desde aquello que nazca en tu corazón.\n\nCada gesto es recibido con profundo agradecimiento y me permite seguir compartiendo mi trabajo, mi tiempo y mi energía.\n\nGracias por tu confianza y por permitirme acompañarte en una parte de tu camino.",
+      signature: "Con amor,\nIndira", imageUrl: "", imageAlt: "", ctaLabel: "Quiero realizar una aportación", formTitle: "Tu aportación",
+      amounts: "20, 50, 100, 150", otherLabel: "Otro importe", otherPlaceholder: "Importe en €", nameLabel: "Tu nombre", emailLabel: "Tu correo electrónico",
+      messageLabel: "Mensaje personal (opcional)", messagePlaceholder: "Si quieres, escríbeme unas palabras", payLabel: "Aportar {amount}", payLabelEmpty: "Elige un importe",
+      note: "Pago único y seguro con Stripe. No necesitas crear una cuenta. Es una aportación voluntaria: no es una reserva ni una compra.",
+      cancelledMessage: "El pago no se ha completado. No se ha cobrado nada; puedes intentarlo de nuevo cuando quieras.",
+      invalidAmountMessage: "Introduce un importe válido (a partir de 0,50 €).", invalidDataMessage: "Escribe tu nombre y un correo electrónico válido.",
+      errorMessage: "No hemos podido iniciar el pago. Inténtalo de nuevo en unos minutos.", unavailableMessage: "Las aportaciones aún no están disponibles. Vuelve a intentarlo más adelante.",
+    },
     newsletter: {
       eyebrow: "Newsletter", title: "Recibe nuestras novedades", intro: "Suscríbete y te contaremos lo más interesante directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
