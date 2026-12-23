@@ -316,7 +316,12 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       // Web oculta a los buscadores (empresa de demostración o web en preparación)
       if (multi) {
         const { searchIndexingOff, withNoindexMeta } = await import("../searchIndexing");
+        const { isNoindexPath } = await import("../../shared/contributionPaths");
         if (await searchIndexingOff().catch(() => false)) {
+          html = withNoindexMeta(html);
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        } else if (isNoindexPath(pathname)) {
+          // Página concreta fuera de los buscadores (agradecimiento de aportaciones)
           html = withNoindexMeta(html);
           res.setHeader("X-Robots-Tag", "noindex, nofollow");
         }
