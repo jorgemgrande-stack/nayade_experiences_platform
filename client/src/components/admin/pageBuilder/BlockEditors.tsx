@@ -139,6 +139,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("Próximas fechas");
     case "newsletter":
       return b.data.title || t("Newsletter");
+    case "trial_signup":
+      return b.data.title || t("Prueba gratuita");
     case "contribution":
       return b.data.title || t("Aportación voluntaria");
     case "site_reviews":
