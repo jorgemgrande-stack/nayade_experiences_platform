@@ -10,13 +10,11 @@ import { connectConfigState } from "./config";
 import { activeConnectConfig } from "./activeConfig";
 import { realPaymentsDeps } from "./runtime";
 import { startContributionCheckout } from "./service";
+import { CONTRIBUTION_PATHS } from "../../shared/contributionPaths";
 import { stripeAvailableForPublic, translatePaymentsError } from "./publicApi";
 
 /** Rutas de vuelta por idioma (páginas Studio editables): alemán en la raíz, español bajo /es. */
-export const CONTRIBUTION_PATHS: Record<ContributionLocale, { landing: string; thanks: string }> = {
-  de: { landing: "/von-herzen", thanks: "/von-herzen-danke" },
-  es: { landing: "/es/desde-el-corazon", thanks: "/es/gracias-de-corazon" },
-};
+export { CONTRIBUTION_PATHS };
 
 export interface ContributionInput {
   amountCents: number;
