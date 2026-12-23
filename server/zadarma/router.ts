@@ -20,6 +20,7 @@ import { OnboardingService, TELEPHONY_SERVICES, type Externals } from "./onboard
 import { getVoiceSetup, defaultVoiceSetupDeps } from "../voiceSetup";
 import { whatsappService } from "../whatsappCloud/runtime";
 import { CatalogService } from "./catalog";
+import { WebPhoneService } from "./webPhone";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
 import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
 import { SIM_CONFIRM_CODE } from "./simulated";
@@ -27,6 +28,7 @@ import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
 import { voiceBridgePlan } from "./voiceBridge";
 import { SipCredentialsService } from "./sipCredentials";
+import { readyForWebhook } from "./webhookReadiness";
 import { receptionLicensed } from "../receptionAi/runtime";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 
@@ -92,6 +94,7 @@ const calls = () => new CallsService(zadarmaDeps());
 const callUsage = () => new CallUsageService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
+const webPhone = () => new WebPhoneService(zadarmaDeps());
 const sipCreds = () => new SipCredentialsService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
 const catalog = () => new CatalogService(zadarmaDeps());
@@ -213,6 +216,8 @@ export const zadarmaRouter = router({
   catalogCountries: adminSetup(...ANY).query(() => handle(() => catalog().countries())),
   catalogDestinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
+  /** ¿Se puede registrar ya el aviso de llamadas? Motivos concretos si no (numeración sincronizada, cuenta, autorización). Solo lectura. */
+  webhookReadiness: adminSetup(...ANY).query(() => handle(() => readyForWebhook(zadarmaDeps()))),
   checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
@@ -257,6 +262,11 @@ export const zadarmaRouter = router({
   authorizePbx: adminFor("pbx").input(z.object({ holderName: z.string().max(120), confirmed: z.literal(true) })).mutation(({ ctx, input }) => handle(() => pbx().authorize(input.holderName, ctx.user.id))),
   revokePbxAuthorization: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().revokeAuthorization(ctx.user.id))),
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
+  // Teléfono web (widget oficial de Zadarma): ajustes solo administración; sesión e identificación para el personal con acceso a la Centralita.
+  webPhoneSettings: adminFor("pbx").query(() => handle(() => webPhone().settings())),
+  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
+  webPhoneSession: staffFor("pbx").query(() => handle(() => webPhone().session())),
+  webPhoneIdentify: staffFor("pbx").input(z.object({ number: z.string().max(30) })).query(({ input }) => handle(() => webPhone().identify(input.number))),
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
   // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
   usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),

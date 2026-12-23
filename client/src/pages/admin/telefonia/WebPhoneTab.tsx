@@ -1,0 +1,114 @@
+/**
+ * Teléfono web = widget WebRTC oficial de Zadarma. Apagado por defecto por empresa: sin el interruptor, no se pide clave ni se
+ * carga ningún script de terceros. La clave temporal (72 h) la entrega el servidor; la contraseña SIP no pasa por el navegador.
+ */
+import { useEffect, useState } from "react";
+import { Link } from "wouter";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PanelLoading, toastError } from "@/components/admin/PanelStates";
+import { StatusBadge } from "@/components/admin/PanelUi";
+import { useI18n } from "@/i18n/I18nProvider";
+import { Section, selectClass } from "./telefoniaUi";
+
+type Phase = { s: "idle" | "loading" | "ready" } | { s: "error"; kind: "script" | "init" };
+const WIDGET_LANGS = ["ru", "en", "es", "fr", "de", "pl", "ua"];
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[data-zadarma-widget="${src}"]`);
+    if (existing?.dataset.loaded === "1") return resolve();
+    const el = existing ?? document.createElement("script");
+    el.src = src; el.async = false; el.dataset.zadarmaWidget = src;
+    el.onload = () => { el.dataset.loaded = "1"; resolve(); };
+    el.onerror = () => { el.remove(); reject(new Error("script")); };
+    if (!existing) document.head.appendChild(el);
+  });
+}
+
+function Settings() {
+  const { t } = useI18n();
+  const utils = trpc.useUtils();
+  const q = trpc.zadarma.webPhoneSettings.useQuery(undefined, { retry: false });
+  const save = trpc.zadarma.configureWebPhone.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.webSaved")); void utils.zadarma.webPhoneSettings.invalidate(); void utils.zadarma.webPhoneSession.invalidate(); }, onError: (e) => toastError(e) });
+  const [on, setOn] = useState(false);
+  const [ext, setExt] = useState("");
+  useEffect(() => { if (q.data) { setOn(q.data.enabled); setExt(q.data.extension ?? ""); } }, [q.data]);
+  if (!q.data) return null; // no administración: no ve los ajustes
+  return (
+    <Section title={t("telefoniaC.pbx.webSettings")} help={t("telefoniaC.pbx.webThirdParty")}>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("telefoniaC.pbx.webEnabled")}</label>
+      <label className="block text-sm">{t("telefoniaC.pbx.webExtension")}
+        <select className={selectClass} value={ext} onChange={(e) => setExt(e.target.value)}>
+          <option value="">{t("telefoniaC.pbx.webExtensionNone")}</option>
+          {q.data.extensions.map((x) => <option key={x.number} value={x.number}>{x.name ? `${x.name} (${x.number})` : x.number}</option>)}
+        </select>
+      </label>
+      <Button disabled={save.isPending} onClick={() => save.mutate({ enabled: on, extension: ext || null })}>{t("telefoniaC.pbx.webSave")}</Button>
+    </Section>
+  );
+}
+
+function Lookup() {
+  const { t } = useI18n();
+  const [n, setN] = useState("");
+  const [asked, setAsked] = useState("");
+  const r = trpc.zadarma.webPhoneIdentify.useQuery({ number: asked }, { enabled: asked.length >= 6, retry: false });
+  return (
+    <Section title={t("telefoniaC.pbx.webLookupTitle")}>
+      <div className="flex gap-2"><Input value={n} inputMode="tel" placeholder={t("telefoniaC.pbx.webLookupPlaceholder")} onChange={(e) => setN(e.target.value)} /><Button variant="outline" onClick={() => setAsked(n.trim())}>{t("telefoniaC.pbx.webLookupGo")}</Button></div>
+      {r.data && (r.data.found
+        ? <p className="text-sm" data-testid="webphone-contacto">{r.data.name} {r.data.path && <Link href={r.data.path} className="underline">{t("telefoniaC.pbx.webLookupOpen")}</Link>}</p>
+        : <p className="text-sm text-muted-foreground">{t("telefoniaC.pbx.webLookupNone")}</p>)}
+    </Section>
+  );
+}
+
+export function WebPhoneTab() {
+  const { t, locale } = useI18n();
+  const session = trpc.zadarma.webPhoneSession.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const [phase, setPhase] = useState<Phase>({ s: "idle" });
+  const [attempt, setAttempt] = useState(0);
+  const d = session.data;
+
+  useEffect(() => {
+    if (!d || !d.available) return;
+    let cancelled = false;
+    setPhase({ s: "loading" });
+    (async () => {
+      try { for (const src of d.scripts) await loadScript(src); } catch { if (!cancelled) setPhase({ s: "error", kind: "script" }); return; }
+      if (cancelled) return;
+      try {
+        const fn = (window as unknown as { zadarmaWidgetFn?: (...a: unknown[]) => void }).zadarmaWidgetFn;
+        if (typeof fn !== "function") throw new Error("init");
+        // Argumentos según el ejemplo oficial; el 5.º y el 6.º no están documentados por Zadarma (se usan los del ejemplo).
+        fn(d.key, d.login, "rounded", WIDGET_LANGS.includes(String(locale)) ? String(locale) : "es", true, "{right:'10px',bottom:'5px'}");
+        setPhase({ s: "ready" });
+      } catch { setPhase({ s: "error", kind: "init" }); }
+    })();
+    return () => { cancelled = true; };
+  }, [d, attempt, locale]);
+
+  return (
+    <div className="space-y-6">
+      <Section title={t("telefoniaC.pbx.webTitle")} help={t("telefoniaC.pbx.webHelp")}>
+        {session.isLoading ? <PanelLoading /> : session.isError ? <p role="alert" className="text-sm text-destructive">{t("telefoniaC.pbx.webErrKey", { message: session.error.message })}</p> : !d ? null : !d.available ? (
+          <p role="status" className="rounded-md bg-muted p-3 text-sm" data-testid="webphone-no-disponible">{d.reason === "off" || d.reason === "no_extension" ? t("telefoniaC.pbx.webUnavailable") : d.reason === "simulated" ? t("telefoniaC.pbx.webSimulated") : d.reason === "provider" ? t("telefoniaC.pbx.webErrKey", { message: d.message }) : d.message}</p>
+        ) : (
+          <div className="space-y-2 text-sm" role="status">
+            {phase.s === "loading" && <p>{t("telefoniaC.pbx.webLoading")}</p>}
+            {phase.s === "ready" && <p><StatusBadge tone="success">{t("telefoniaC.pbx.webLoaded", { ext: d.login })}</StatusBadge></p>}
+            {phase.s === "error" && <div role="alert" className="space-y-2"><p className="text-destructive">{phase.kind === "script" ? t("telefoniaC.pbx.webErrScript") : t("telefoniaC.pbx.webErrInit")}</p><Button variant="outline" onClick={() => setAttempt((x) => x + 1)}>{t("telefoniaC.pbx.webRetry")}</Button></div>}
+            <p className="text-muted-foreground">{t("telefoniaC.pbx.webStatusUnknown")}</p>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">{t("telefoniaC.pbx.webPendingReal")}</p>
+        <p className="text-xs text-muted-foreground">{t("telefoniaC.pbx.webHistoryNote")}</p>
+      </Section>
+      {d?.available && <Lookup />}
+      <Settings />
+    </div>
+  );
+}

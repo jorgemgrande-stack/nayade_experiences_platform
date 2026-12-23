@@ -13,12 +13,41 @@ import { eventHash, type CallPatch, type CallRow } from "./store";
 import { ZadarmaError } from "./client";
 
 const s = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : String(v));
-/** Zadarma envía la hora como «2026-12-12 10:00:00» (hora de la cuenta); sin zona documentada se trata como UTC. NO CONFIRMADO. */
-const at = (v: unknown): string | null => {
+/** Zona por defecto de la cuenta de Zadarma (la de /v1/info/timezone/ de la cuenta piloto). Configurable por cuenta en `ZadarmaDeps.accountTimeZone`. */
+export const DEFAULT_ACCOUNT_TIME_ZONE = "Europe/Madrid";
+
+/** Milisegundos UTC de una hora «de pared» (sin zona) en la zona IANA indicada; null si la zona no es válida. */
+function wallTimeToUtcMs(y: number, mo: number, d: number, h: number, mi: number, sec: number, zone: string): number | null {
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi, sec);
+  try {
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const offsetAt = (ms: number) => {
+      const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+      return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms;
+    };
+    // Dos pasadas: la segunda corrige el cambio de horario entre la hora supuesta y la real.
+    const first = asUtc - offsetAt(asUtc);
+    return asUtc - offsetAt(first);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zadarma envía la hora como «2026-12-12 10:00:00»: es la hora de la CUENTA (zona de /v1/info/timezone/), no UTC. Con zona explícita
+ * (Z, +01:00) se respeta; sin ella se convierte a UTC desde la zona de la cuenta. Hora no interpretable → null.
+ */
+const at = (v: unknown, zone: string = DEFAULT_ACCOUNT_TIME_ZONE): string | null => {
   const t = s(v);
   if (!t) return null;
-  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  if (/[zZ]|[+-]\d\d:?\d\d$/.test(t)) {
+    const d = new Date(t.replace(" ", "T"));
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(t);
+  if (!m) return null;
+  const ms = wallTimeToUtcMs(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6], zone);
+  return ms === null || Number.isNaN(ms) ? null : new Date(ms).toISOString();
 };
 const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
 
@@ -51,32 +80,36 @@ export class CallsService {
 
     const mine = (await this.d.store.numbers()).map((n) => digits(n.e164));
     const did = s(body.called_did);
-    if (did && mine.length && !mine.includes(digits(did))) return none("foreign");
+    // Resolución estricta: un número que no está en la numeración SINCRONIZADA de esta empresa no se le asocia, tampoco mientras
+    // aún no se ha sincronizado ninguna (sin numeración conocida no se puede acreditar que sea suya).
+    if (did && !mine.includes(digits(did))) return none("foreign");
 
+    const zone = this.d.accountTimeZone?.() ?? DEFAULT_ACCOUNT_TIME_ZONE;
+    const when = (v: unknown) => at(v, zone);
     let direction: CallDirection = "in";
     const patch: CallPatch = {};
     const ext = s(body.internal);
     switch (ev) {
       case "NOTIFY_START":
-        Object.assign(patch, { from: s(body.caller_id), did, startedAt: at(body.call_start), state: "ringing" });
+        Object.assign(patch, { from: s(body.caller_id), did, startedAt: when(body.call_start), state: "ringing" });
         break;
       case "NOTIFY_INTERNAL":
-        Object.assign(patch, { from: s(body.caller_id), did, startedAt: at(body.call_start), state: "ringing", addExtension: ext ?? undefined });
+        Object.assign(patch, { from: s(body.caller_id), did, startedAt: when(body.call_start), state: "ringing", addExtension: ext ?? undefined });
         break;
       case "NOTIFY_ANSWER":
         direction = "internal"; // se corrige cuando llegue el inicio
-        Object.assign(patch, { from: s(body.caller_id), to: s(body.destination), startedAt: at(body.call_start), answeredAt: this.d.now().toISOString(), state: "answered", addExtension: ext ?? undefined });
+        Object.assign(patch, { from: s(body.caller_id), to: s(body.destination), startedAt: when(body.call_start), state: "answered", addExtension: ext ?? undefined });
         break;
       case "NOTIFY_END":
-        Object.assign(patch, this.endPatch(body, ext), { from: s(body.caller_id), did, startedAt: at(body.call_start) });
+        Object.assign(patch, this.endPatch(body, ext), { from: s(body.caller_id), did, startedAt: when(body.call_start) });
         break;
       case "NOTIFY_OUT_START":
         direction = "out";
-        Object.assign(patch, { direction: "out", from: ext, to: s(body.destination), startedAt: at(body.call_start), state: "ringing", addExtension: ext ?? undefined });
+        Object.assign(patch, { direction: "out", from: ext, to: s(body.destination), startedAt: when(body.call_start), state: "ringing", addExtension: ext ?? undefined });
         break;
       case "NOTIFY_OUT_END":
         direction = "out";
-        Object.assign(patch, this.endPatch(body, ext), { direction: "out", from: ext ?? s(body.caller_id), to: s(body.destination), startedAt: at(body.call_start) });
+        Object.assign(patch, this.endPatch(body, ext), { direction: "out", from: ext ?? s(body.caller_id), to: s(body.destination), startedAt: when(body.call_start) });
         break;
       case "NOTIFY_RECORD":
         patch.recordingRef = s(body.call_id_with_rec) ?? undefined;
@@ -134,7 +167,7 @@ export class CallsService {
 
   /** Llamada saliente desde una extensión (devolución de llamada de Zadarma). Cerrada con dinero real: solo simulada. */
   async place(from: string, to: string) {
-    assertRealActions(this.d, "Hacer llamadas reales");
+    assertRealActions(this.d, "Hacer llamadas reales", "calls");
     if (!/^\+?\d{6,15}$/.test(to.replace(/[\s-]/g, ""))) throw new ZadarmaServiceError("invalid_input", "Número de destino no válido.");
     try {
       return await (await this.d.api()).callback(from, to);
