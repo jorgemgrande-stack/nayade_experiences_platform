@@ -15,6 +15,7 @@ import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/a
 import { PanelPageHeader, StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
+import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
 
@@ -186,16 +187,6 @@ function CallsTab() {
         )}
       </Section>
     </div>
-  );
-}
-
-/** El teléfono web aún no está integrado (no hay widget ni audio): se dice tal cual, sin botones que no hacen nada. */
-function WebPhoneTab() {
-  const { t } = useI18n();
-  return (
-    <Section title={t("telefoniaC.pbx.webTitle")}>
-      <p role="status" className="rounded-md bg-muted p-3 text-sm text-foreground" data-testid="webphone-no-disponible">{t("telefoniaC.pbx.webUnavailable")}</p>
-    </Section>
   );
 }
 
