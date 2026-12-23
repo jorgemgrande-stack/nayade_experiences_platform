@@ -665,6 +665,13 @@ export const appRouter = router({
       return { siteKey: cfg?.siteKey ?? null };
     }),
 
+    /** Bloque «Prueba gratuita»: dirección pública del plano de control si ESTA empresa puede ofrecer el alta (server/_core/studioTrial.ts); si no, null. */
+    studioTrialConfig: publicProcedure.query(async () => {
+      const { resolveTrialEndpoint } = await import("./_core/studioTrial");
+      const { peekTenantContext } = await import("./_core/tenant");
+      return resolveTrialEndpoint(process.env, peekTenantContext()?.tenantId ?? "single");
+    }),
+
     getLocations: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
       const rows = await getPublicLocations();
       if (!input?.locale) return rows;

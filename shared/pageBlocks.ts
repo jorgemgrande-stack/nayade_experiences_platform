@@ -32,6 +32,8 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Prueba gratuita: alta con verificación del correo en el plano de control (shared/trialSignup.ts)
+  "trial_signup",
   // Aportación voluntaria: importe libre, pago único por Stripe (no es una reserva)
   "contribution",
   // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
@@ -209,6 +211,20 @@ export interface BlockDataMap {
   newsletter: {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
     consentText: string; privacyLabel: string; successMessage: string; invalidEmailMessage: string; noConsentMessage: string; errorMessage: string;
+    tone: "soft" | "dark" | "brand";
+  };
+  /**
+   * Alta de la prueba gratuita (15 días, sin tarjeta) con verificación del correo: lo hace el plano de control con sus servicios
+   * de siempre (shared/trialSignup.ts). `mode` «signup» pinta el formulario y «verify» la página a la que llega el enlace del correo.
+   * Todos los textos son editables y traducibles; las versiones de las condiciones y de la privacidad se registran con cada alta.
+   */
+  trial_signup: {
+    mode: "signup" | "verify";
+    eyebrow: string; title: string; intro: string;
+    fullNameLabel: string; emailLabel: string; emailHint: string; companyLabel: string; sectorLabel: string; sectorPlaceholder: string; countryLabel: string; phoneLabel: string;
+    buttonLabel: string; consentText: string; privacyLabel: string; termsLabel: string; termsUrl: string; marketingText: string; termsVersion: string; privacyVersion: string;
+    successTitle: string; successMessage: string; invalidMessage: string; closedMessage: string; rateLimitedMessage: string; errorMessage: string; fallbackLabel: string; fallbackUrl: string;
+    checkingText: string; readyTitle: string; readyText: string; readyLinkLabel: string; readyEndsText: string; pendingTitle: string; pendingText: string; invalidLinkTitle: string; invalidLinkText: string; resendLabel: string; resendDone: string;
     tone: "soft" | "dark" | "brand";
   };
   /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
@@ -694,6 +710,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "contribution", label: "Aportación voluntaria", description: "Landing con importe libre y pago único por Stripe, sin reservas ni plazas (para agradecimientos, apoyo o propinas)" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "trial_signup", label: "Prueba gratuita (alta con verificación)", description: "Registro de la empresa y la persona, verificación del correo y alta automática de la prueba de 15 días en la plataforma, sin tarjeta" },
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
@@ -846,6 +863,24 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
+    },
+    trial_signup: {
+      mode: "signup",
+      eyebrow: "Prueba gratuita", title: "Prueba la plataforma 15 días, sin tarjeta", intro: "Crea tu empresa, verifica tu correo y empieza a usarla. Sin cargos ni compromiso.",
+      fullNameLabel: "Nombre y apellidos", emailLabel: "Correo electrónico de trabajo", emailHint: "Te enviaremos un enlace para verificarlo.", companyLabel: "Nombre comercial o empresa",
+      sectorLabel: "Sector", sectorPlaceholder: "Elige tu sector", countryLabel: "País", phoneLabel: "Teléfono (opcional)",
+      buttonLabel: "Crear mi prueba gratuita", consentText: "Acepto la política de privacidad y las condiciones de la prueba gratuita.", privacyLabel: "Política de privacidad", termsLabel: "Condiciones de la prueba", termsUrl: "",
+      marketingText: "Quiero recibir novedades y ofertas (opcional, puedes darte de baja cuando quieras).", termsVersion: "2026-10-21", privacyVersion: "2026-12-11",
+      successTitle: "Revisa tu correo", successMessage: "Si los datos son correctos, recibirás un correo con un enlace para verificar la dirección y empezar la prueba. Mira también en la carpeta de correo no deseado.",
+      invalidMessage: "Revisa los datos: no los hemos podido aceptar. Usa un correo permanente (no temporal) y escribe tu nombre completo.",
+      closedMessage: "El registro automático de la prueba no está disponible ahora mismo. Escríbenos y te abrimos la prueba con alta asistida.",
+      rateLimitedMessage: "Has hecho varios intentos seguidos. Vuelve a intentarlo dentro de un rato; tus datos siguen aquí.",
+      errorMessage: "No hemos podido registrar la prueba ahora mismo. Tus datos siguen aquí: vuelve a intentarlo en unos segundos.",
+      fallbackLabel: "Solicitar la prueba por otra vía", fallbackUrl: "",
+      checkingText: "Comprobando tu enlace…", readyTitle: "¡Tu prueba está lista!", readyText: "Hemos verificado tu correo y preparado tu entorno. Te hemos enviado un correo con el acceso.", readyLinkLabel: "Tu plataforma:", readyEndsText: "La prueba termina el {date}.",
+      pendingTitle: "Estamos preparando tu entorno", pendingText: "Tu correo está verificado. Tu plataforma se está creando y te avisaremos por correo en cuanto esté lista.",
+      invalidLinkTitle: "Este enlace no es válido o ha caducado", invalidLinkText: "Puedes pedir un enlace nuevo con tu correo.", resendLabel: "Enviarme otro enlace", resendDone: "Si hay una solicitud pendiente con esa dirección, te hemos enviado un enlace nuevo.",
+      tone: "soft",
     },
     site_reviews: {
       eyebrow: "", title: "Lo que dicen nuestros clientes", intro: "", limit: "6", emptyText: "",

@@ -45,6 +45,7 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getSlideshowItems",
   "public.getMenuItems",
   "public.submitLead",
+  "public.studioTrialConfig",
   "public.submitBudget",
   "public.getPublicPage",
   "public.getPublicPageBlocks",
