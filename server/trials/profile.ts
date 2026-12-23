@@ -57,6 +57,9 @@ export interface TrialAttribution {
    * Nunca se guarda el identificador: solo de qué red viene.
    */
   adClick?: AdClick | null;
+  /** Plan elegido en el configurador o en el comparador (`?plan=`) y módulos, sectores o paquetes elegidos (`?items=a,b`): solo informan al equipo comercial; la prueba es siempre la del plan con prueba (Essential). */
+  plan?: string | null;
+  items?: string | null;
 }
 
 export const AD_CLICKS = ["google", "meta", "microsoft"] as const;
@@ -159,6 +162,14 @@ const tag = (v: string | null | undefined, max = 60): string | null => {
   return s;
 };
 
+/** Lista de items elegidos (`a,b,c`): claves cortas separadas por comas, sin duplicados ni datos personales; máximo 12. */
+function cleanItems(v: string | null | undefined): string | null {
+  if (typeof v !== "string") return null;
+  const parts = v.split(",").map((p) => tag(p, 40)).filter((p): p is string => !!p);
+  const out = Array.from(new Set(parts)).slice(0, 12).join(",");
+  return out || null;
+}
+
 /** Normaliza la procedencia (todo opcional). Devuelve null si no queda nada. */
 export function normalizeAttribution(input: TrialAttributionInput | null | undefined): TrialAttribution | null {
   if (!input) return null;
@@ -176,6 +187,11 @@ export function normalizeAttribution(input: TrialAttributionInput | null | undef
     landingPath,
     adClick: typeof input.adClick === "string" && (AD_CLICKS as readonly string[]).includes(input.adClick) ? (input.adClick as AdClick) : null,
   };
+  // Plan e items del configurador: claves opcionales (solo si vienen y encajan), para no cambiar la forma de lo guardado hasta ahora
+  const plan = tag(input.plan, 40);
+  if (plan) out.plan = plan;
+  const items = cleanItems(input.items);
+  if (items) out.items = items;
   return Object.values(out).some((v) => v !== null) ? out : null;
 }
 
@@ -219,7 +235,7 @@ export const TRIAL_SECTOR_LABEL: Record<TrialSector, string> = {
 const describeAttribution = (a: TrialAttribution | null) => {
   if (!a) return "Procedencia: directo.";
   const utm = [a.source && `origen ${a.source}`, a.medium && `medio ${a.medium}`, a.campaign && `campaña ${a.campaign}`].filter(Boolean).join(", ");
-  return `Procedencia: ${utm || (a.referrerHost ? `desde ${a.referrerHost}` : "directo")}${a.adClick ? `, clic de anuncio de ${a.adClick}` : ""}${a.landingPath ? ` (entrada ${a.landingPath})` : ""}.`;
+  return `Procedencia: ${utm || (a.referrerHost ? `desde ${a.referrerHost}` : "directo")}${a.adClick ? `, clic de anuncio de ${a.adClick}` : ""}${a.landingPath ? ` (entrada ${a.landingPath})` : ""}${a.plan ? `; plan elegido ${a.plan}` : ""}${a.items ? `; items ${a.items}` : ""}.`;
 };
 
 /** Campos de la empresa del CRM que salen del formulario de la prueba (nunca datos fiscales). */

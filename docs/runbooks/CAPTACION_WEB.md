@@ -52,3 +52,13 @@ La web comercial envía las solicitudes de sus formularios a una API pública de
 ## Retención
 
 Las solicitudes viven mientras viva su lead. Queda pendiente definir con asesoría legal el plazo de conservación de leads no convertidos y la purga correspondiente. No se activa ninguna eliminación automática sin autorización expresa.
+
+## Prueba gratuita desde una página del Studio (bloque «Prueba gratuita»)
+
+Una página de Studio (p. ej. `prueba-gratuita`) puede dar de alta la prueba de 15 días sin tarjeta con el MISMO recorrido que la web comercial: registro de la empresa y la persona, verificación del correo, empresa y plataforma, plan en prueba, acceso inicial y bienvenida. La lógica es del plano de control (`/cp/v1/public/trial`); el bloque solo la muestra (shared/trialSignup.ts, client/src/components/site/TrialSignup.tsx).
+
+- **Cómo se monta (sin código):** Studio → añadir bloque «Prueba gratuita (alta con verificación)» en la página del formulario y otro, en modo «Página del enlace del correo (verificación)», en la página a la que apunta el enlace del correo (`/prueba-gratuita/verificar`). Todos los textos, las versiones de condiciones y privacidad y la dirección alternativa se editan en el panel del bloque.
+- **Configuración de la plataforma (Core):** `STUDIO_TRIAL_CP_URL` = dirección pública del plano de control (`https://…/cp/v1/public`, solo https) y `STUDIO_TRIAL_TENANT_IDS` = empresas que pueden ofrecer el alta (p. ej. `big-elephant`). Sin ellas el bloque muestra el mensaje de «registro no disponible» y la vía alternativa.
+- **Plano de control:** `CP_PUBLIC_TRIAL_ENABLED=1` (y `CP_TRIAL_AUTO_PROVISION=1` para activar al verificar) y el origen de la web en `CP_PUBLIC_ORIGINS` (CORS); el enlace del correo debe apuntar a la página de verificación.
+- **Procedencia:** UTM, referencia, página de entrada, red del anuncio, `plan` e `items` de la dirección viajan con el alta (sin identificadores de clic ni datos personales).
+- **Probar sin clientes reales:** server/studioTrialJourney.test.ts levanta el plano de control en memoria con un buzón de correo en memoria y recorre alta → verificación → empresa → prueba de 15 días → acceso → bienvenida, duplicados y errores.

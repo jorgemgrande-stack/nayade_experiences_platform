@@ -619,6 +619,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "newsletter":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         break;
+      case "trial_signup":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        break;
       case "contribution":
         parts.push(h(1, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...String(b.data.body ?? "").split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`));
         break;
