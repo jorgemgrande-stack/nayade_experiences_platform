@@ -102,7 +102,7 @@ export class PbxService {
     const [saved, nums] = await Promise.all([this.d.store.pbxConfig(), this.d.store.numbers()]);
     const options = nums.filter((n) => n.status === "active" && n.capabilities.voiceIn).map((n) => n.e164);
     const assigned = nums.find((n) => n.assignments.some((a) => a.module === "pbx"));
-    const { authorization: _auth, ...rest } = (saved?.config ?? {}) as Partial<PbxConfig> & { authorization?: unknown };
+    const { authorization: _auth, webPhone: _wp, ...rest } = (saved?.config ?? {}) as Partial<PbxConfig> & { authorization?: unknown; webPhone?: unknown };
     const config: PbxConfig = { ...EMPTY_PBX, ...rest, mainNumber: (rest.mainNumber ?? assigned?.e164) ?? null };
     return { config, appliedAt: saved?.appliedAt ?? null, mainNumberOptions: options };
   }
@@ -120,8 +120,8 @@ export class PbxService {
 
   /** Guarda la configuración conservando siempre el registro de autorización (que el cliente nunca envía ni puede sobrescribir). */
   private async persist(config: PbxConfig, actor: number | null) {
-    const auth = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
-    await this.d.store.savePbxConfig({ ...config, authorization: auth }, actor);
+    const cur = (await this.d.store.pbxConfig())?.config as { authorization?: unknown; webPhone?: unknown } | undefined;
+    await this.d.store.savePbxConfig({ ...config, authorization: parseAuth(cur?.authorization), webPhone: cur?.webPhone }, actor);
   }
 
   async authorization(): Promise<PbxAuthorizationState & { requiredForRealApply: boolean }> {
@@ -137,7 +137,7 @@ export class PbxService {
     const st = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
     const at = new Date().toISOString();
     const next: PbxAuthorizationState = { current: { holderName: name, grantedAt: at, grantedBy: actor }, history: [...st.history, { action: "granted" as const, at, by: actor, holderName: name }].slice(-AUTH_HISTORY_MAX) };
-    await this.d.store.savePbxConfig({ ...config, authorization: next }, actor);
+    await this.d.store.savePbxConfig({ ...config, authorization: next, webPhone: ((await this.d.store.pbxConfig())?.config as { webPhone?: unknown } | undefined)?.webPhone }, actor);
     return next;
   }
 
@@ -146,7 +146,7 @@ export class PbxService {
     const st = parseAuth(((await this.d.store.pbxConfig())?.config as { authorization?: unknown } | undefined)?.authorization);
     if (!st.current) return st;
     const next: PbxAuthorizationState = { current: null, history: [...st.history, { action: "revoked" as const, at: new Date().toISOString(), by: actor, holderName: st.current.holderName }].slice(-AUTH_HISTORY_MAX) };
-    await this.d.store.savePbxConfig({ ...config, authorization: next }, actor);
+    await this.d.store.savePbxConfig({ ...config, authorization: next, webPhone: ((await this.d.store.pbxConfig())?.config as { webPhone?: unknown } | undefined)?.webPhone }, actor);
     return next;
   }
 
