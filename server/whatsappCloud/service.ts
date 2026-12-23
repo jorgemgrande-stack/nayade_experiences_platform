@@ -276,6 +276,30 @@ export class WhatsappService {
     return m;
   }
 
+  /**
+   * Reintento MANUAL de un envío del equipo que quedó «No entregado» (nunca automático: un reintento solo lo decide una
+   * persona). Solo texto escrito por una persona (o una sugerencia revisada), dentro de la ventana de 24 h y desde el
+   * mismo número. Las plantillas no se reenvían (no se guardan sus variables) y la respuesta automática de la IA nunca
+   * se reintenta desde aquí. Si ese mismo texto ya salió después, no se envía otra vez. El intento fallido queda en el historial.
+   */
+  async retryFailed(messageId: number, actor: number | null): Promise<WaMessage> {
+    const failed = await this.d.store.message(messageId);
+    if (!failed) throw new WhatsappError("not_found", "Ese mensaje no existe.");
+    if (failed.direction !== "out" || failed.status !== "failed") throw invalid("Solo se pueden reintentar los mensajes enviados que quedaron «No entregado».");
+    if (failed.kind !== "text" || (failed.origin !== "agent" && failed.origin !== "ai_suggested"))
+      throw invalid("Solo se reintentan los textos escritos por una persona del equipo. Las plantillas se envían de nuevo desde «Plantillas» y la IA no se reintenta.");
+    const c = await this.conv(failed.conversationId);
+    if (!windowOpen(c.lastInboundAt, this.now()))
+      throw new WhatsappError("outside_window", "Han pasado más de 24 horas desde el último mensaje del cliente: WhatsApp solo permite escribirle con una plantilla aprobada.");
+    const later = (await this.d.store.messages(c.id, 200)).some((m) => m.id > failed.id && m.direction === "out" && m.status !== "failed" && m.body === failed.body);
+    if (later) throw invalid("Ese mensaje ya se envió después: no se envía otra vez.");
+    const cr = this.sameNumber(c, await this.creds());
+    await this.d.store.setNeedsHuman(c.id, true);
+    const m = await this.deliver(c, { kind: "text", body: failed.body, templateName: null, origin: failed.origin, sentBy: actor }, (k) => sendText(this.d.fetch, k, c.waId, failed.body), cr);
+    await this.d.store.markRead(c.id);
+    return m;
+  }
+
   /** Plantilla aprobada de la WABA (se comprueba en Meta que existe, está aprobada y lleva sus variables). */
   async sendTemplate(id: number, t: { name: string; language: string; params: string[] }, actor: number | null): Promise<WaMessage> {
     const c = await this.conv(id);
