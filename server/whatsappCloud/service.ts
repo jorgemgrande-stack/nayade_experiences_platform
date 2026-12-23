@@ -41,6 +41,8 @@ import { parseAiDecision, type AiDecision } from "./aiDecision";
 import { QUIET_KINDS, parseWebhook } from "./webhook";
 import { connectionSetup } from "./setup";
 import type { ConversationListFilter, WaConversation, WaMessage, WhatsappStore } from "./store";
+import { MediaError, type IngestJob, type WhatsappMedia } from "./media";
+import { OUTBOUND_CAPTION_MAX, RETRYABLE_MEDIA_NOTES, MEDIA_ERROR_TEXT, isDownloadableKind, type WaAttachmentView } from "../../shared/whatsappMedia";
 
 export class WhatsappError extends Error {
   constructor(
@@ -71,6 +73,8 @@ export interface WhatsappDeps {
   /** Avisa al equipo de que una conversación ha pasado sola a una persona (sin datos del cliente). */
   notifyTeam?: (h: { conversationId: number; reason: HandoffReason }) => Promise<unknown>;
   now?: () => Date;
+  /** Adjuntos (WA05). Sin él, los adjuntos siguen siendo un marcador de texto. */
+  media?: WhatsappMedia;
 }
 
 export interface ConnectionStatus {
@@ -93,6 +97,15 @@ export interface ConnectionStatus {
 }
 
 export const HANDOFF_REPLY: string = HANDOFF_NOTICES.es;
+
+/** Un problema de adjunto es una entrada no válida del equipo (salvo el almacenamiento, que no está disponible). */
+function mediaError(e: MediaError): WhatsappError {
+  if (e.code === "outside_window") return new WhatsappError("outside_window", e.message);
+  if (e.code === "not_found") return new WhatsappError("not_found", e.message);
+  if (e.code === "not_configured") return new WhatsappError("not_configured", e.message);
+  if (e.code === "storage_unavailable" || e.code === "scan_unavailable") return new WhatsappError("unavailable", e.message);
+  return invalid(e.message);
+}
 
 function graphError(e: unknown): never {
   if (e instanceof GraphError) {
@@ -223,7 +236,8 @@ export class WhatsappService {
   async conversation(id: number) {
     const c = await this.conv(id);
     const [messages, aiLog] = await Promise.all([this.d.store.messages(id, 200), this.d.store.aiLog({ conversationId: id, limit: 50 })]);
-    return { conversation: c, messages, aiLog, windowOpen: windowOpen(c.lastInboundAt, this.now()), windowEndsAt: windowEndsAt(c.lastInboundAt) };
+    const attachments: WaAttachmentView[] = this.d.media ? await this.d.media.viewsFor(messages).catch(() => []) : [];
+    return { conversation: c, messages, aiLog, attachments, windowOpen: windowOpen(c.lastInboundAt, this.now()), windowEndsAt: windowEndsAt(c.lastInboundAt) };
   }
 
   async markRead(id: number) {
@@ -247,14 +261,15 @@ export class WhatsappService {
   }
 
   /** Envía y registra; un fallo de Meta queda registrado como «No entregado» y se informa al agente. */
-  private async deliver(c: WaConversation, m: Omit<Parameters<WhatsappStore["addOutbound"]>[1], "wamid" | "status">, send: (cr: WhatsappCredentials) => Promise<string>, cr: WhatsappCredentials): Promise<WaMessage> {
+  private async deliver(c: WaConversation, m: Omit<Parameters<WhatsappStore["addOutbound"]>[1], "wamid" | "status">, send: (cr: WhatsappCredentials, messageId: number) => Promise<string>, cr: WhatsappCredentials): Promise<WaMessage> {
     const id = await this.d.store.addOutbound(c.id, { ...m, wamid: null, status: "pending" });
     try {
-      const wamid = await send(cr);
+      const wamid = await send(cr, id);
       await this.d.store.updateMessageStatus(id, { status: "sent", at: this.now().toISOString(), wamid });
     } catch (e) {
-      const msg = e instanceof GraphError ? e.message : "No se ha podido enviar el mensaje.";
+      const msg = e instanceof GraphError ? e.message : e instanceof MediaError ? e.message : "No se ha podido enviar el mensaje.";
       await this.d.store.updateMessageStatus(id, { status: "failed", at: this.now().toISOString(), errorCode: e instanceof GraphError ? e.code : null, errorTitle: msg.slice(0, 200) });
+      if (e instanceof MediaError) throw mediaError(e);
       graphError(e instanceof GraphError ? e : new GraphError("unavailable", msg));
     }
     return (await this.d.store.message(id))!;
@@ -311,6 +326,72 @@ export class WhatsappService {
     const cr = this.sameNumber(c, await this.creds());
     await this.d.store.setNeedsHuman(id, true);
     return this.deliver(c, { kind: "template", body: renderTemplate(tpl.body || `[Plantilla ${tpl.name}]`, params), templateName: `${tpl.name}:${tpl.language}`, origin: "agent", sentBy: actor }, (k) => sendTemplate(this.d.fetch, k, c.waId, { name: tpl.name, language: tpl.language, params }), cr);
+  }
+
+  // ── Adjuntos (WA05) ───────────────────────────────────────────────────────────
+
+  private mediaOrFail(): WhatsappMedia {
+    if (!this.d.media) throw new WhatsappError("not_configured", MEDIA_ERROR_TEXT.not_configured);
+    return this.d.media;
+  }
+
+  /**
+   * Archivo del equipo para el cliente (imagen, audio, vídeo o documento), solo dentro de la ventana de 24 h. Se valida por su
+   * contenido (tipo, familia y tamaño oficiales de WhatsApp), se analiza, se guarda en el almacenamiento de la empresa y se
+   * envía por su número. Un fallo de Meta deja el mensaje «No entregado», con el archivo guardado.
+   */
+  async sendAttachment(id: number, f: { fileName: string; data: Buffer; caption?: string | null; declaredType?: string | null }, actor: number | null): Promise<WaMessage> {
+    const media = this.mediaOrFail();
+    if (!f.data?.length) throw invalid(MEDIA_ERROR_TEXT.no_file);
+    const caption = cleanText(f.caption ?? "", OUTBOUND_CAPTION_MAX + 1) || null;
+    if (caption && caption.length > OUTBOUND_CAPTION_MAX) throw invalid(`El texto que acompaña al archivo ocupa como mucho ${OUTBOUND_CAPTION_MAX} caracteres.`);
+    const c = await this.conv(id);
+    if (!windowOpen(c.lastInboundAt, this.now())) throw new WhatsappError("outside_window", MEDIA_ERROR_TEXT.outside_window);
+    const cr = this.sameNumber(c, await this.creds());
+    let vetted: Awaited<ReturnType<WhatsappMedia["vet"]>>;
+    try {
+      vetted = await media.vet(f.data, { declaredType: f.declaredType ?? null });
+    } catch (e) {
+      if (e instanceof MediaError) throw mediaError(e);
+      throw e;
+    }
+    const fileName = (f.fileName ?? "").replace(/[\u0000-\u001f\u007f\\/]/g, "_").trim().slice(0, 120) || "archivo";
+    await this.d.store.setNeedsHuman(id, true);
+    const m = await this.deliver(c, { kind: vetted.kind, body: caption ?? `[${fileName}]`, templateName: null, origin: "agent", sentBy: actor }, (k, messageId) => media.sendStored(this.d.fetch, k, { to: c.waId, messageId, data: f.data, declaredType: vetted.type, kind: vetted.kind, fileName, caption, actor }), cr);
+    await this.d.store.markRead(id);
+    return m;
+  }
+
+  /** Enlace firmado y de pocos minutos a un adjunto de una conversación (el mensaje debe ser de ELLA). */
+  async attachmentLink(conversationId: number, messageId: number, objectId: string) {
+    const media = this.mediaOrFail();
+    await this.conv(conversationId);
+    const msg = await this.d.store.message(messageId);
+    if (!msg || msg.conversationId !== conversationId) throw new WhatsappError("not_found", MEDIA_ERROR_TEXT.not_found);
+    try {
+      return await media.link(msg, objectId, this.now().getTime());
+    } catch (e) {
+      if (e instanceof MediaError) throw mediaError(e);
+      throw e;
+    }
+  }
+
+  /** Reintento manual de la descarga de un adjunto entrante que falló por un motivo transitorio. */
+  async retryMedia(messageId: number): Promise<{ outcome: string }> {
+    const media = this.mediaOrFail();
+    const m = await this.d.store.message(messageId);
+    if (!m || m.direction !== "in" || !isDownloadableKind(m.kind)) throw new WhatsappError("not_found", MEDIA_ERROR_TEXT.not_found);
+    if (!m.errorCode || !RETRYABLE_MEDIA_NOTES.has(m.errorCode) || !m.errorTitle) throw invalid("Este adjunto no se puede volver a descargar.");
+    const cr = usableCredentials(await this.d.credentials());
+    const outcome = await media.ingest(this.d.store, this.d.fetch, cr, { messageId, media: { kind: m.kind, mediaId: m.errorTitle, mime: null, fileName: null } });
+    return { outcome };
+  }
+
+  /** Descarga de los adjuntos de mensajes nuevos (tras responder a Meta). Nunca lanza. */
+  async handleMedia(jobs: readonly IngestJob[]): Promise<void> {
+    if (!this.d.media) return;
+    const cr = usableCredentials(await this.d.credentials().catch(() => ({}) as Record<string, string>));
+    for (const j of jobs) await this.d.media.ingest(this.d.store, this.d.fetch, cr, j).catch(() => undefined);
   }
 
   // ── IA ─────────────────────────────────────────────────────────────────────────
@@ -542,12 +623,13 @@ export class WhatsappService {
    * Cambios de un webhook ya autenticado (firma con el App Secret de la empresa). Solo se aceptan los del número de la
    * empresa. Devuelve los mensajes entrantes NUEVOS (para la respuesta automática) y cuántos estados se aplicaron.
    */
-  async handleWebhook(payload: unknown): Promise<{ inbound: Array<{ conversationId: number; messageId: number }>; duplicates: number; statuses: number; foreign: number }> {
+  async handleWebhook(payload: unknown): Promise<{ inbound: Array<{ conversationId: number; messageId: number }>; media: IngestJob[]; duplicates: number; statuses: number; foreign: number }> {
     // Recibir no exige la clave de acceso ni la WABA: solo el número (el webhook ya comprobó la firma)
     const c = receivingCredentials(await this.d.credentials());
-    if (!c) return { inbound: [], duplicates: 0, statuses: 0, foreign: 0 };
+    if (!c) return { inbound: [], media: [], duplicates: 0, statuses: 0, foreign: 0 };
     const p = parseWebhook(payload, c.phoneNumberId);
     const inbound: Array<{ conversationId: number; messageId: number }> = [];
+    const media: IngestJob[] = [];
     let duplicates = 0;
     for (const m of p.messages) {
       const conv = await this.d.store.ensureConversation(c.phoneNumberId, m.from, m.name);
@@ -555,7 +637,10 @@ export class WhatsappService {
       const id = await this.d.store.addInbound(conv.id, { wamid: m.wamid, kind: m.kind, body: m.text || "[Mensaje vacío]", at: m.at, quiet });
       if (id == null) duplicates++;
       // Solo los mensajes reales del cliente pasan a la respuesta automática
-      else if (!quiet) inbound.push({ conversationId: conv.id, messageId: id });
+      else if (!quiet) {
+        inbound.push({ conversationId: conv.id, messageId: id });
+        if (m.media) media.push({ messageId: id, media: m.media });
+      }
     }
     let statuses = 0;
     for (const s of p.statuses) {
@@ -566,7 +651,7 @@ export class WhatsappService {
       // La tienda solo deja avanzar el estado (atómico): dos webhooks a la vez o desordenados no lo hacen retroceder
       if (await this.d.store.updateMessageStatus(msg.id, { status: s.status, at: s.at, ...(s.status === "failed" ? { errorCode: s.errorCode, errorTitle: s.errorTitle } : {}) })) statuses++;
     }
-    return { inbound, duplicates, statuses, foreign: p.foreign };
+    return { inbound, media, duplicates, statuses, foreign: p.foreign };
   }
 }
 

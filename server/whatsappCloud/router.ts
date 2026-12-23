@@ -27,6 +27,10 @@ import { exportConversationData, metaSignupDeps, privacyDeps, whatsappCredential
 import { RETENTION_MAX_DAYS, RETENTION_MIN_DAYS, eraseConversation, parseRetentionDays } from "./privacy";
 import { WhatsappNotInstalled } from "./store";
 import { CrmLinkError, createLeadFromWhatsapp, matchContacts, tenantCrmPort } from "./crmLink";
+import { OUTBOUND_CAPTION_MAX } from "../../shared/whatsappMedia";
+
+/** Tope del archivo en base64 (~25 MB de archivo, el techo por fichero de la plataforma; el cuerpo general admite 50 MB). */
+const ATTACHMENT_B64_MAX = 36_000_000;
 
 const CODES: Record<WhatsappError["code"], TRPCError["code"]> = {
   invalid_input: "BAD_REQUEST",
@@ -232,6 +236,12 @@ export const whatsappCloudRouter = router({
   sendTemplate: staff
     .input(z.object({ id, name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(L.templateParamMax + 50)).max(L.templateParamsMax) }))
     .mutation(({ ctx, input }) => handle(() => svc().sendTemplate(input.id, { name: input.name, language: input.language, params: input.params }, ctx.user.id))),
+  // ── Adjuntos (WA05): envío del equipo, enlace firmado de pocos minutos y reintento manual de una descarga ──
+  sendAttachment: staff
+    .input(z.object({ id, fileName: z.string().min(1).max(200), contentBase64: z.string().min(4).max(ATTACHMENT_B64_MAX), mimeType: z.string().max(100).optional(), caption: z.string().max(OUTBOUND_CAPTION_MAX + 50).optional() }))
+    .mutation(({ ctx, input }) => handle(() => svc().sendAttachment(input.id, { fileName: input.fileName, data: Buffer.from(input.contentBase64, "base64"), caption: input.caption ?? null, declaredType: input.mimeType ?? null }, ctx.user.id))),
+  attachmentLink: staff.input(z.object({ conversationId: id, messageId: id, objectId: z.string().regex(/^[0-9a-z]{26}$/) })).query(({ input }) => handle(() => svc().attachmentLink(input.conversationId, input.messageId, input.objectId))),
+  retryMedia: staff.input(z.object({ messageId: id })).mutation(({ input }) => handle(() => svc().retryMedia(input.messageId))),
   // Pedir una sugerencia consume IA (y la registra): es una operación de escritura, bloqueada en solo lectura
   suggest: staff.input(z.object({ id })).mutation(({ ctx, input }) => handle(() => svc().suggest(input.id, ctx.user.id))),
   // ── Base de conocimiento de la empresa (la misma que usa Reception AI): editable también con whatsapp-ai ──
