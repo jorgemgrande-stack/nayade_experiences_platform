@@ -15,13 +15,17 @@ import type { NextFunction, Request, Response } from "express";
 /** Orígenes externos que pueden usar el micrófono desde la página (iframe del widget oficial de Zadarma). Nada de `*`. */
 export const MICROPHONE_ORIGINS = ["https://my.zadarma.com"] as const;
 export const PERMISSIONS_POLICY = `camera=(), microphone=(self${MICROPHONE_ORIGINS.map((o) => ` "${o}"`).join("")}), geolocation=(), payment=(self)`;
+/** Webs públicas de las empresas y resto de rutas: el micrófono sigue prohibido (nadie lo necesita ahí). */
+export const PERMISSIONS_POLICY_PUBLIC = "camera=(), microphone=(), geolocation=(), payment=(self)";
+/** Solo el panel (Telefonía, Voice IA, pruebas de voz) necesita audio. */
+export const needsMicrophone = (path: string): boolean => path === "/admin" || path.startsWith("/admin/");
 
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
+  res.setHeader("Permissions-Policy", needsMicrophone(req.path ?? "") ? PERMISSIONS_POLICY : PERMISSIONS_POLICY_PUBLIC);
   if (process.env.NODE_ENV === "production" && req.secure) {
     res.setHeader("Strict-Transport-Security", "max-age=15552000");
   }
