@@ -78,10 +78,6 @@ export default {
     refresh: "Actualizar estado",
     seeCalls: "Ver las llamadas",
     verifyOk: "Todo correcto en Vapi: el asistente envía sus avisos a tu panel y el número lo tiene asignado.",
-    create: "Crear asistente «Elea» en mi cuenta de Vapi",
-    creating: "Creando…",
-    createOk: "Asistente creado en tu cuenta de Vapi.",
-    createConfirm: "Se creará el asistente «Elea» en tu cuenta de Vapi (crear un asistente no tiene coste; las conversaciones sí). Sin grabaciones. ¿Continuar?",
     cost: "Coste: los minutos de cada llamada los factura Vapi en tu propia cuenta (consúltalos en dashboard.vapi.ai). La plataforma no cobra nada por llamada; en «Llamadas» tienes la duración de cada una.",
   },
   disconnect: {
@@ -94,6 +90,10 @@ export default {
     error: "No se pudo desconectar",
   },
   webTest: {
+    create: "Crear asistente «Elea» en mi cuenta de Vapi",
+    creating: "Creando…",
+    createOk: "Asistente creado en tu cuenta de Vapi.",
+    createConfirm: "Se creará el asistente «Elea» en tu cuenta de Vapi (crear un asistente no tiene coste; las conversaciones sí). Sin grabaciones. ¿Continuar?",
     title: "Probar mi asistente",
     help: "Habla con {name} desde este ordenador, con el micrófono. Es una conversación de voz real con tu cuenta de Vapi.",
     yourAssistant: "tu asistente",

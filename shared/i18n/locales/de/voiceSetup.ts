@@ -81,10 +81,6 @@ export default {
     refresh: "Status aktualisieren",
     seeCalls: "Anrufe ansehen",
     verifyOk: "In Vapi ist alles in Ordnung: Der Assistent sendet seine Meldungen an dein Panel und hat die Nummer zugewiesen.",
-    create: "Assistent „Elea“ in meinem Vapi-Konto anlegen",
-    creating: "Wird angelegt …",
-    createOk: "Assistent in deinem Vapi-Konto angelegt.",
-    createConfirm: "Der Assistent „Elea“ wird in deinem Vapi-Konto angelegt (das Anlegen kostet nichts; Gespräche schon). Ohne Aufzeichnungen. Fortfahren?",
     cost: "Kosten: Die Minuten jedes Anrufs stellt Vapi in deinem eigenen Konto in Rechnung (siehe dashboard.vapi.ai). Die Plattform berechnet nichts pro Anruf; unter «Anrufe» siehst du die Dauer jedes Anrufs.",
   },
   disconnect: {
@@ -97,6 +93,10 @@ export default {
     error: "Das Trennen war nicht möglich",
   },
   webTest: {
+    create: "Assistent „Elea“ in meinem Vapi-Konto anlegen",
+    creating: "Wird angelegt …",
+    createOk: "Assistent in deinem Vapi-Konto angelegt.",
+    createConfirm: "Der Assistent „Elea“ wird in deinem Vapi-Konto angelegt (das Anlegen kostet nichts; Gespräche schon). Ohne Aufzeichnungen. Fortfahren?",
     title: "Meinen Assistenten testen",
     help: "Sprich mit {name} von diesem Computer aus, mit dem Mikrofon. Es ist ein echtes Sprachgespräch mit deinem Vapi-Konto.",
     yourAssistant: "deinem Assistenten",
