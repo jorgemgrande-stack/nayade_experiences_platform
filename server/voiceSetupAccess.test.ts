@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { setupAllowed } from "./_core/capabilities/setupAccess";
 import { voiceSetupRouter } from "./routers/voiceSetup";
@@ -54,5 +54,19 @@ describe("Voice IA: clasificación de errores del SDK en el navegador", () => {
     expect(sdkErrorKey({ error: { message: "Origin not allowed (403)" } })).toBe("errorDomain");
     expect(sdkErrorKey({ message: "WebRTC connection failed" })).toBe("errorNetwork");
     expect(sdkErrorKey({ message: "otra cosa" })).toBeNull();
+  });
+});
+
+import { ensureMicrophone } from "../client/src/pages/admin/commercial/VoiceWebTest";
+describe("Voice IA: comprobación previa del micrófono", () => {
+  it("falla sin crear llamada cuando no hay dispositivos o el navegador los bloquea", async () => {
+    await expect(ensureMicrophone()).rejects.toThrow(/microphone/);
+    const stop = vi.fn();
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) } });
+    await expect(ensureMicrophone()).resolves.toBeUndefined();
+    expect(stop).toHaveBeenCalled();
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); } } });
+    await expect(ensureMicrophone()).rejects.toThrow();
+    vi.unstubAllGlobals();
   });
 });
