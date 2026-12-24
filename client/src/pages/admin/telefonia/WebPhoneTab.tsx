@@ -35,7 +35,8 @@ function Settings() {
   const save = trpc.zadarma.configureWebPhone.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.webSaved")); void utils.zadarma.webPhoneSettings.invalidate(); void utils.zadarma.webPhoneSession.invalidate(); }, onError: (e) => toastError(e) });
   const [on, setOn] = useState(false);
   const [ext, setExt] = useState("");
-  useEffect(() => { if (q.data) { setOn(q.data.enabled); setExt(q.data.extension ?? ""); } }, [q.data]);
+  const [acc, setAcc] = useState("");
+  useEffect(() => { if (q.data) { setOn(q.data.enabled); setExt(q.data.extension ?? ""); setAcc(q.data.sipAccount ?? ""); } }, [q.data]);
   if (!q.data) return null; // no administración: no ve los ajustes
   return (
     <Section title={t("telefoniaC.pbx.webSettings")} help={t("telefoniaC.pbx.webThirdParty")}>
@@ -46,7 +47,11 @@ function Settings() {
           {q.data.extensions.map((x) => <option key={x.number} value={x.number}>{x.name ? `${x.name} (${x.number})` : x.number}</option>)}
         </select>
       </label>
-      <Button disabled={save.isPending} onClick={() => save.mutate({ enabled: on, extension: ext || null })}>{t("telefoniaC.pbx.webSave")}</Button>
+      <label className="block text-sm">{t("telefoniaC.pbx.webSipAccount")}
+        <Input value={acc} inputMode="numeric" placeholder="612724" onChange={(e) => setAcc(e.target.value.replace(/\D/g, ""))} />
+        <span className="text-xs text-muted-foreground">{t("telefoniaC.pbx.webSipAccountHelp")}</span>
+      </label>
+      <Button disabled={save.isPending} onClick={() => save.mutate({ enabled: on, extension: ext || null, sipAccount: acc || null })}>{t("telefoniaC.pbx.webSave")}</Button>
     </Section>
   );
 }

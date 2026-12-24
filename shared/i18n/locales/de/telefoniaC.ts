@@ -309,6 +309,8 @@ export default {
     webExtensionNone: "Nebenstelle wählen",
     webSave: "Speichern",
     webSaved: "Einstellungen gespeichert.",
+    webSipAccount: "SIP-Konto der Telefonanlage",
+    webSipAccountHelp: "Die Zahl vor dem Bindestrich im Login der Nebenstelle (bei 612724-100 ist es 612724). Sichtbar in Zadarma unter Telefonanlage → Nebenstellen.",
     webrtcTitle: "WebRTC-Integration bei Zadarma",
     webrtcCheck: "Prüfen",
     webrtcFix: "Diese Domain freigeben",

@@ -96,11 +96,15 @@ export type ApplyState = "applied" | "simulated" | "panel_only" | "pending_valid
 export interface ApplyItem { item: string; state: ApplyState; note: string }
 
 /** Login SIP completo de una extensión a partir de la lista de la cuenta: «<cuenta>-100»; si solo hay la cuenta, se compone. */
-export function pickSipLogin(logins: string[], extension: string): string | null {
+/**
+ * Login SIP completo de una extensión. Orden: (1) un login ya listado por el proveedor que acabe en «-<extensión>»;
+ * (2) la cuenta que fija la administración («<cuenta>-<extensión>»). Nunca se compone a partir de una línea SIP suelta:
+ * una línea numérica del listado NO es el prefijo de las extensiones de la centralita.
+ */
+export function pickSipLogin(logins: string[], extension: string, account?: string | null): string | null {
   const exact = logins.find((l) => l.endsWith(`-${extension}`));
   if (exact) return exact;
-  const accounts = logins.filter((l) => /^\d+$/.test(l));
-  return accounts.length === 1 ? `${accounts[0]}-${extension}` : null;
+  return account && /^\d{4,10}$/.test(account) ? `${account}-${extension}` : null;
 }
 
 export class PbxService {
@@ -268,7 +272,7 @@ export class PbxService {
   }
 
   /** Clave de 72 h para el widget de teléfono web (WebRTC) de una extensión. */
-  async webPhoneKey(extension: string) {
+  async webPhoneKey(extension: string, account?: string | null) {
     if (!/^\d{3}$/.test(extension)) throw new ZadarmaServiceError("invalid_input", "Extensión no válida.");
     assertRealActions(this.d, "La emisión de claves del teléfono web", "webphone_key");
     const { config } = await this.get();
@@ -276,8 +280,8 @@ export class PbxService {
     try {
       const api = await this.d.api();
       // El widget y la clave exigen el login completo de la extensión («<cuenta>-<extensión>»), no solo los tres dígitos.
-      const login = pickSipLogin(await api.listSipLogins(), extension);
-      if (!login) throw new ZadarmaServiceError("not_found", "Zadarma no devuelve el login SIP de esa extensión.");
+      const login = pickSipLogin(await api.listSipLogins(), extension, account);
+      if (!login) throw new ZadarmaServiceError("not_found", "Falta la cuenta SIP de la centralita (el número que precede al guion en el login de la extensión, p. ej. 612724 en 612724-100): indícala en los ajustes del teléfono web.");
       return { ...(await api.webrtcKey(login)), login, simulated: this.d.mode() === "simulated", validForHours: 72 };
     } catch (e) {
       throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;

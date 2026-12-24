@@ -42,7 +42,7 @@ describe("servicio: apagado por defecto y sesión", () => {
   });
   it("real y autorizado: clave de la extensión fijada, sin contraseñas, con los scripts oficiales", async () => {
     const { wp, sim } = await kit({ mode: "live", realActionsOpen: true });
-    await wp.configure({ enabled: true, extension: "102" }, 1);
+    await wp.configure({ enabled: true, extension: "102", sipAccount: "000000" }, 1);
     const s = await wp.session();
     expect(s).toMatchObject({ available: true, login: "000000-102", validForHours: 72 });
     expect(s.available && s.scripts).toEqual(WEB_PHONE_SCRIPTS);
@@ -107,5 +107,17 @@ describe("rutas: permisos y empresa", () => {
       await forbidden(caller(admin).webPhoneSession());
       await forbidden(caller(admin).configureWebPhone({ enabled: false, extension: null }));
     });
+  });
+});
+
+describe("cuenta SIP del teléfono web", () => {
+  it("sin cuenta ni login listado no emite clave y lo explica", async () => {
+    const { wp } = await kit({ mode: "live", realActionsOpen: true });
+    await wp.configure({ enabled: true, extension: "102" }, 1);
+    expect(await wp.session()).toMatchObject({ available: false, reason: "provider", message: expect.stringMatching(/cuenta SIP/) });
+  });
+  it("rechaza una cuenta con letras", async () => {
+    const { wp } = await kit({ mode: "live", realActionsOpen: true });
+    await expect(wp.configure({ enabled: true, extension: "102", sipAccount: "61a724" }, 1)).rejects.toThrow(/cifras/);
   });
 });
