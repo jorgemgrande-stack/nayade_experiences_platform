@@ -17,6 +17,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   "Seguimiento comercial": "Vertriebsnachverfolgung",
   Pedidos: "Bestellungen",
   "Pedidos de la tienda": "Shop-Bestellungen",
+  "Aportaciones voluntarias": "Freiwillige Beiträge",
   "Todos los pedidos": "Alle Bestellungen",
   "Agenda y reservas": "Kalender und Buchungen",
   Agenda: "Kalender",
