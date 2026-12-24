@@ -205,6 +205,8 @@ export interface ZadarmaApi {
   setCallWebhook(url: string, notify: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }): Promise<void>;
   setSmsWebhook(url: string): Promise<void>;
   webrtcKey(sipOrExtension: string): Promise<{ key: string }>;
+  /** Logins SIP de la cuenta (solo lectura): las extensiones de la centralita figuran como «<cuenta>-<extensión>». */
+  listSipLogins(): Promise<string[]>;
   // SMS
   smsSenders(phone: string): Promise<string[]>;
   sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult>;
@@ -470,6 +472,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
     await this.call("POST", "/v1/pbx/webhooks/url/", { url });
     await this.call("POST", "/v1/pbx/webhooks/hooks/", { sms: true });
   }
+  async listSipLogins() { return ((await this.call("GET", "/v1/sip/")).sips ?? []).map((x: { id?: unknown }) => String(x.id ?? "")).filter(Boolean); }
   async webrtcKey(sip: string) { return { key: String((await this.call("GET", "/v1/webrtc/get_key/", { sip })).key) }; }
   async smsSenders(phone: string) { return ((await this.call("GET", "/v1/sms/senderid/", { phones: digits(phone) })).senders ?? []).map(String); }
   async sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult> {
