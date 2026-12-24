@@ -13,6 +13,7 @@ import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
 import { CallUsageService } from "./callUsage";
+import { getAllUsers } from "../db";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
@@ -264,12 +265,13 @@ export const zadarmaRouter = router({
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
   // Teléfono web (widget oficial de Zadarma): ajustes solo administración; sesión e identificación para el personal con acceso a la Centralita.
   webPhoneSettings: adminFor("pbx").query(() => handle(() => webPhone().settings())),
-  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable(), sipAccount: z.string().max(10).nullable().optional() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
+  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable(), sipAccount: z.string().max(10).nullable().optional(), userExtensions: z.record(z.string().max(10), z.string().max(3)).optional() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
   webPhoneWebrtcStatus: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).query(({ input }) => handle(() => pbx().webrtcStatus(input.domain))),
   webPhoneAuthorizeHost: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).mutation(({ input }) => handle(() => pbx().webrtcEnsureDomain(input.domain))),
   webPhoneCallHookStatus: adminFor("pbx").query(() => handle(() => pbx().callWebhookStatus())),
   webPhoneRegisterCallHook: adminFor("pbx").mutation(() => handle(() => pbx().registerCallWebhook())),
-  webPhoneSession: staffFor("pbx").query(() => handle(() => webPhone().session())),
+  webPhoneSession: staffFor("pbx").query(({ ctx }) => handle(() => webPhone().session(ctx.user.id))),
+  webPhoneStaff: adminFor("pbx").query(() => handle(async () => (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}`, email: u.email ?? null })))),
   webPhoneIdentify: staffFor("pbx").input(z.object({ number: z.string().max(30) })).query(({ input }) => handle(() => webPhone().identify(input.number))),
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
   // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
