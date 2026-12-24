@@ -215,6 +215,12 @@ export interface BlockDataMap {
     ctaLabel: string; formTitle: string; amounts: string; otherLabel: string; otherPlaceholder: string; nameLabel: string; emailLabel: string;
     messageLabel: string; messagePlaceholder: string; payLabel: string; payLabelEmpty: string; note: string;
     cancelledMessage: string; invalidAmountMessage: string; invalidDataMessage: string; errorMessage: string; unavailableMessage: string;
+    /**
+     * Modalidad mensual (suscripción de Stripe). Apagada por defecto: solo aparece con «on» Y con el ajuste de empresa
+     * `contributions_monthly_enabled` encendido en el servidor. Los textos son opcionales: sin valor, se usan los de serie de cada idioma.
+     */
+    monthlyEnabled?: "off" | "on";
+    monthlyChoiceLabel?: string; onceLabel?: string; monthlyLabel?: string; monthlyInfo?: string; monthlyConsentLabel?: string; monthlyConsentMessage?: string; monthlyPayLabel?: string;
   };
   /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
   site_reviews: {
