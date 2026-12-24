@@ -268,6 +268,7 @@ export const zadarmaRouter = router({
   configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable(), sipAccount: z.string().max(10).nullable().optional(), userExtensions: z.record(z.string().max(10), z.string().max(3)).optional() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
   webPhoneWebrtcStatus: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).query(({ input }) => handle(() => pbx().webrtcStatus(input.domain))),
   webPhoneAuthorizeHost: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).mutation(({ input }) => handle(() => pbx().webrtcEnsureDomain(input.domain))),
+  importPbxExtensions: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().importExtensionsFromProvider(ctx.user.id))),
   webPhoneCallHookStatus: adminFor("pbx").query(() => handle(() => pbx().callWebhookStatus())),
   webPhoneRegisterCallHook: adminFor("pbx").mutation(() => handle(() => pbx().registerCallWebhook())),
   webPhoneSession: staffFor("pbx").query(({ ctx }) => handle(() => webPhone().session(ctx.user.id))),

@@ -102,10 +102,12 @@ function CallHook() {
   const [asked, setAsked] = useState(false);
   const q = trpc.zadarma.webPhoneCallHookStatus.useQuery(undefined, { enabled: asked, retry: false, refetchOnWindowFocus: false });
   const reg = trpc.zadarma.webPhoneRegisterCallHook.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.hookDone")); void utils.zadarma.webPhoneCallHookStatus.invalidate(); }, onError: (e) => toastError(e) });
+  const imp = trpc.zadarma.importPbxExtensions.useMutation({ onSuccess: (r) => { toast.success(r.added.length ? t("telefoniaC.pbx.importDone", { list: r.added.join(", ") }) : t("telefoniaC.pbx.importNone")); void utils.zadarma.webPhoneSettings.invalidate(); void utils.zadarma.pbx.invalidate(); }, onError: (e) => toastError(e) });
   const d = q.data;
   if (!isAdmin) return null;
   return (
     <Section title={t("telefoniaC.pbx.hookTitle")}>
+      <div className="flex items-center gap-2"><Button variant="outline" disabled={imp.isPending} onClick={() => imp.mutate()}>{t("telefoniaC.pbx.importExt")}</Button><span className="text-xs text-muted-foreground">{t("telefoniaC.pbx.importHelp")}</span></div>
       <div className="flex gap-2">
         <Button variant="outline" disabled={q.isFetching} onClick={() => (asked ? void q.refetch() : setAsked(true))}>{t("telefoniaC.pbx.webrtcCheck")}</Button>
         {d && !d.registered && !d.foreign && <Button disabled={reg.isPending} onClick={() => reg.mutate()}>{t("telefoniaC.pbx.hookRegister")}</Button>}
