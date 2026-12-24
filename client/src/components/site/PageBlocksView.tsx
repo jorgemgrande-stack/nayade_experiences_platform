@@ -801,7 +801,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [open, setOpen] = useState<number | null>(null);
   const { layout } = b.data;
-  // En la web una imagen sin archivo no se pinta (ni <img src=""> ni ranura vacía); en el editor se ve su ranura
+  // En la web una imagen sin archivo no se pinta (ni una etiqueta de imagen vacía ni ranura vacía); en el editor se ve su ranura
   const images = ed ? b.data.images : b.data.images.filter((g) => (g.url ?? "").trim());
   if (!images.length && !ed) return null;
   const zoom = b.data.lightbox === "on" && !ed;
