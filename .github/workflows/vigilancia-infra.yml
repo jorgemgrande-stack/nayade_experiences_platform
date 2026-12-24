@@ -1,0 +1,67 @@
+name: vigilancia-infra
+
+# Vigilancia programada y de solo lectura: salud de los tres hosts públicos y señal de que
+# production no se ha movido de forma inesperada. Sustituye a los procesos locales.
+# No usa secretos, no despliega y no publica nada. Si algo falla, la ejecución falla y
+# GitHub avisa por correo al propietario del repositorio.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  deployments: read
+
+concurrency:
+  group: vigilancia-infra
+  cancel-in-progress: true
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VENTANA_MIN: "40"
+    steps:
+      - name: Salud de los hosts públicos
+        run: |
+          fallo=0
+          for h in big-elephant.app.bigelephant.es admin.bigelephant.es app.bigelephant.es; do
+            ok=0
+            for i in 1 2 3; do
+              c=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$h/readyz" || true)
+              [ "$c" = "200" ] && { ok=1; break; }
+              sleep 10
+            done
+            echo "$h readyz=$c"
+            [ "$ok" = 1 ] || { echo "::error::$h no responde 200 en /readyz"; fallo=1; }
+          done
+          exit $fallo
+
+      - name: Production no se ha movido de forma inesperada
+        run: |
+          limite=$(date -u -d "-${VENTANA_MIN} minutes" +%Y-%m-%dT%H:%M:%SZ)
+          fallo=0
+          # 1) Publicaciones recientes cuyo job de production se haya ejecutado
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow publicacion.yml --limit 20 \
+              --json databaseId,createdAt --jq ".[]|select(.createdAt>\"$limite\")|.databaseId"); do
+            n=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json jobs \
+              --jq '[.jobs[]|select((.name|test("production";"i")) and .conclusion!="skipped" and .conclusion!=null)]|length')
+            echo "publicacion run $id jobs de production ejecutados: $n"
+            [ "$n" = "0" ] || { echo "::error::Se ejecutó un job de production en el run $id"; fallo=1; }
+          done
+          # 2) Nuevos despliegues de los entornos de production
+          for env in "elephant-source-production" "Nayade Experiences / production"; do
+            enc=$(printf '%s' "$env" | sed 's/ /%20/g')
+            gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$enc&per_page=1" \
+              --jq ".[]|select(.created_at>\"$limite\")|\"$env: despliegue \\(.id) sha \\(.sha[0:8]) a las \\(.created_at)\"" | tee /tmp/dep.txt
+            # los despliegues de elephant-source-production los crean también las acciones de solo lectura (estado, comprobar-salud)
+            if [ -s /tmp/dep.txt ] && [ "$env" != "elephant-source-production" ]; then
+              echo "::error::Nuevo despliegue en $env"; fallo=1
+            fi
+          done
+          exit $fallo
