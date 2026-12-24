@@ -1,0 +1,48 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { setupAllowed } from "./_core/capabilities/setupAccess";
+import { voiceSetupRouter } from "./routers/voiceSetup";
+import es from "../shared/i18n/locales/es/voiceSetup";
+import de from "../shared/i18n/locales/de/voiceSetup";
+
+const get = (o: any, path: string): unknown => path.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
+
+describe("Voice IA: acceso de puesta en marcha con la licencia pendiente de configurar", () => {
+  it("abre Elea (vista previa, crear/actualizar y prueba web) y la puesta en marcha", () => {
+    for (const p of ["voiceSetup.saveKey", "voiceSetup.connect", "voiceSetup.disconnect", "voiceSetup.eleaApply", "voiceSetup.webToken"]) {
+      expect(setupAllowed("voice-ai", p, "mutation"), p).toBe(true);
+    }
+    for (const p of ["voiceSetup.status", "voiceSetup.resources", "voiceSetup.verify", "voiceSetup.eleaPreview"]) {
+      expect(setupAllowed("voice-ai", p, "query"), p).toBe(true);
+    }
+  });
+  it("no abre nada más y respeta el tipo de procedimiento", () => {
+    expect(setupAllowed("voice-ai", "voiceSetup.eleaApply", "query")).toBe(false);
+    expect(setupAllowed("voice-ai", "voiceSetup.eleaPreview", "mutation")).toBe(false);
+    expect(setupAllowed("voice-ai", "receptionAi.something", "mutation")).toBe(false);
+    expect(setupAllowed("otra-capacidad", "voiceSetup.eleaApply", "mutation")).toBe(false);
+  });
+  it("todos los procedimientos del router de Voice están clasificados como configuración (ninguno se queda sin abrir)", () => {
+    const names = Object.keys((voiceSetupRouter as any)._def.procedures ?? (voiceSetupRouter as any)._def.record ?? {});
+    expect(names.length).toBeGreaterThan(5);
+    for (const n of names) {
+      const type = (voiceSetupRouter as any)._def.procedures?.[n]?._def?.type ?? (voiceSetupRouter as any)._def.record?.[n]?._def?.type;
+      expect(setupAllowed("voice-ai", `voiceSetup.${n}`, type), `${n} (${type})`).toBe(true);
+    }
+  });
+});
+
+describe("Voice IA: las claves de traducción que usa VoiceWebTest existen en ES y DE", () => {
+  const src = readFileSync(new URL("../client/src/pages/admin/commercial/VoiceWebTest.tsx", import.meta.url), "utf8");
+  const keys = Array.from(new Set(Array.from(src.matchAll(/t\("voiceSetup\.([A-Za-z0-9_.]+)"/g)).map((m) => m[1])));
+  it("encuentra claves en el componente", () => expect(keys.length).toBeGreaterThan(10));
+  for (const [name, loc] of [["es", es], ["de", de]] as const) {
+    it(`${name}: todas las claves existen y son texto`, () => {
+      for (const k of keys) {
+        const v = get(loc, k);
+        expect(typeof v, `${name}:${k}`).toBe("string");
+        expect((v as string).length, `${name}:${k}`).toBeGreaterThan(0);
+      }
+    });
+  }
+});
