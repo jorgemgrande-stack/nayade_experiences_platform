@@ -5,8 +5,8 @@
  * analítica y pago); solo `frame-ancestors`, que impide incrustar la aplicación en otro sitio
  * (clickjacking del panel) sin afectar a lo que la página carga.
 
- *  - Permissions-Policy: el micrófono se permite a la propia aplicación y al widget oficial del teléfono web de Zadarma (origen
- *    exacto, sin comodines): con `microphone=()` el navegador lo bloqueaba antes de preguntar (teléfono web y Voice IA). Cámara y
+ *  - Permissions-Policy: el micrófono se permite a la propia aplicación en el panel (el widget de Zadarma y el SDK de Vapi
+ *    corren en la propia página, sin iframe): con `microphone=()` el navegador lo bloqueaba antes de preguntar (teléfono web y Voice IA). Cámara y
  *    geolocalización siguen prohibidas.
  *  - HSTS solo en producción y sobre HTTPS (detrás del proxy, `req.secure` con `trust proxy`).
  */

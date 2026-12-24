@@ -8,13 +8,13 @@ function run(path: string) {
 }
 
 describe("Permissions-Policy: micrófono para el teléfono web y Voice IA", () => {
-  it("en el panel permite el micrófono a la propia página y solo al origen oficial de Zadarma", () => {
+  it("en el panel permite el micrófono a la propia página, sin delegarlo a terceros", () => {
     for (const path of ["/admin", "/admin/atencion-comercial/centralita", "/admin/voz/prueba"]) {
       const p = run(path)["Permissions-Policy"];
       expect(p).toBe(PERMISSIONS_POLICY);
-      expect(p).toContain('microphone=(self "https://my.zadarma.com")');
+      expect(p).toContain("microphone=(self)");
     }
-    expect(MICROPHONE_ORIGINS).toEqual(["https://my.zadarma.com"]);
+    expect(MICROPHONE_ORIGINS).toEqual([]);
   });
   it("las webs públicas y el resto de rutas siguen sin micrófono", () => {
     for (const path of ["/", "/contacto", "/pagina/algo", "/api/trpc/x", "/administrador", "/adminx"]) {
