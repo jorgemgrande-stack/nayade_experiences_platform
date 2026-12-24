@@ -30,6 +30,15 @@ export interface CheckoutParams {
   expiresAtSeconds?: number;
   /** Metadatos NUESTROS (empresa y presupuesto); el webhook los contrasta con la base de la empresa. */
   metadata: Record<string, string>;
+  /** Aportación mensual: la sesión se abre en modo suscripción con un precio recurrente mensual (los metadatos viajan también a la suscripción). */
+  recurring?: { interval: "month" };
+}
+
+export interface SubscriptionCancelResult {
+  status: string;
+  cancelAtPeriodEnd: boolean;
+  /** Fin del periodo ya pagado (milisegundos desde 1970), si Stripe lo informa. */
+  currentPeriodEnd: number | null;
 }
 
 export interface ConnectGateway {
@@ -47,6 +56,8 @@ export interface ConnectGateway {
    * «completed» = YA se pagó (o se está pagando): no se puede cerrar y quien llama no debe abrir otra.
    */
   expireCheckoutSession(p: { accountId: string; sessionId: string }): Promise<"expired" | "closed" | "completed">;
+  /** Cancela una suscripción de la cuenta conectada: al final del periodo pagado (`atPeriodEnd`) o ya. */
+  cancelSubscription(p: { accountId: string; subscriptionId: string; atPeriodEnd: boolean; idempotencyKey: string }): Promise<SubscriptionCancelResult>;
 }
 
 export function factsFromStripeAccount(a: Pick<Stripe.Account, "charges_enabled" | "payouts_enabled" | "details_submitted" | "requirements">): StripeAccountFacts {
@@ -122,8 +133,17 @@ export function stripeConnectGateway(config: ConnectConfig, sdkOptions: Partial<
       try {
         const s = await stripe.checkout.sessions.create(
           {
-            mode: "payment",
-            line_items: [{ quantity: 1, price_data: { currency: p.currency, unit_amount: p.amountCents, product_data: { name: p.description.slice(0, 250) } } }],
+            ...(p.recurring
+              ? {
+                  mode: "subscription" as const,
+                  line_items: [{ quantity: 1, price_data: { currency: p.currency, unit_amount: p.amountCents, recurring: { interval: p.recurring.interval }, product_data: { name: p.description.slice(0, 250) } } }],
+                  subscription_data: { metadata: p.metadata },
+                }
+              : {
+                  mode: "payment" as const,
+                  line_items: [{ quantity: 1, price_data: { currency: p.currency, unit_amount: p.amountCents, product_data: { name: p.description.slice(0, 250) } } }],
+                  payment_intent_data: { metadata: p.metadata },
+                }),
             customer_email: p.customerEmail || undefined,
             ...(p.locale ? { locale: p.locale } : {}),
             success_url: p.successUrl,
@@ -131,7 +151,6 @@ export function stripeConnectGateway(config: ConnectConfig, sdkOptions: Partial<
             client_reference_id: p.metadata.quote_id ?? p.metadata.merchant_order,
             ...(p.expiresAtSeconds ? { expires_at: p.expiresAtSeconds } : {}),
             metadata: p.metadata,
-            payment_intent_data: { metadata: p.metadata },
           },
           { stripeAccount: p.accountId, idempotencyKey: p.idempotencyKey },
         );
@@ -154,6 +173,19 @@ export function stripeConnectGateway(config: ConnectConfig, sdkOptions: Partial<
         } catch {
           /* sin lectura: se trata como error de la pasarela */
         }
+        return wrap(e);
+      }
+    },
+    async cancelSubscription(p) {
+      try {
+        const opts = { stripeAccount: p.accountId, idempotencyKey: p.idempotencyKey };
+        // Lectura laxa: la forma exacta del periodo depende de la versión de la API de Stripe
+        const s: any = p.atPeriodEnd
+          ? await stripe.subscriptions.update(p.subscriptionId, { cancel_at_period_end: true }, opts)
+          : await stripe.subscriptions.cancel(p.subscriptionId, {}, { stripeAccount: p.accountId, idempotencyKey: p.idempotencyKey });
+        const end = s.current_period_end ?? s.items?.data?.[0]?.current_period_end ?? null;
+        return { status: String(s.status), cancelAtPeriodEnd: !!s.cancel_at_period_end, currentPeriodEnd: typeof end === "number" ? end * 1000 : null };
+      } catch (e) {
         return wrap(e);
       }
     },
