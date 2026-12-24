@@ -168,7 +168,7 @@ export class PbxService {
   async apply(): Promise<ApplyItem[]> {
     const { config } = await this.get();
     if (!config.mainNumber) throw new ZadarmaServiceError("precondition", "Elige primero el número principal.");
-    assertRealActions(this.d, "La aplicación de la centralita en Zadarma");
+    assertRealActions(this.d, "La aplicación de la centralita en Zadarma", "pbx_apply");
     if (this.d.mode() !== "simulated" && !(await this.authorization()).current) throw new ZadarmaServiceError("precondition", "Falta la autorización del titular de la cuenta de Zadarma. Regístrala en Centralita antes de aplicar cambios.");
     const sim = this.d.mode() === "simulated";
     const done: ApplyState = sim ? "simulated" : "applied";
@@ -236,7 +236,7 @@ export class PbxService {
   /** Clave de 72 h para el widget de teléfono web (WebRTC) de una extensión. */
   async webPhoneKey(extension: string) {
     if (!/^\d{3}$/.test(extension)) throw new ZadarmaServiceError("invalid_input", "Extensión no válida.");
-    assertRealActions(this.d, "La emisión de claves del teléfono web");
+    assertRealActions(this.d, "La emisión de claves del teléfono web", "webphone_key");
     const { config } = await this.get();
     if (!config.extensions.some((e) => e.number === extension)) throw new ZadarmaServiceError("not_found", "Esa extensión no está en tu centralita.");
     try {
