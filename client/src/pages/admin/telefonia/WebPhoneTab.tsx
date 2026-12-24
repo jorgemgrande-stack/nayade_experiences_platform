@@ -13,8 +13,32 @@ import { StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Section, selectClass } from "./telefoniaUi";
 
-type Phase = { s: "idle" | "loading" | "ready" } | { s: "error"; kind: "script" | "init" };
+type Phase = { s: "idle" | "loading" | "ready" | "hidden" } | { s: "error"; kind: "script" | "init" };
 const WIDGET_LANGS = ["ru", "en", "es", "fr", "de", "pl", "ua"];
+
+/** El widget se monta en <body> con position:fixed arriba a la izquierda y z-index 5: queda tapado por la cabecera y el menú del panel. Se reubica abajo a la derecha, por encima de todo. */
+function placeWidget(show: boolean): HTMLElement | null {
+  const el = document.getElementById("zdrmWPhI");
+  if (!el) return null;
+  el.style.setProperty("position", "fixed", "important");
+  el.style.setProperty("top", "auto", "important");
+  el.style.setProperty("left", "auto", "important");
+  el.style.setProperty("right", "16px", "important");
+  el.style.setProperty("bottom", "16px", "important");
+  el.style.setProperty("z-index", "2147483000", "important");
+  el.style.setProperty("display", show ? "block" : "none", "important");
+  return el;
+}
+
+/** El marcador es accesible si existe, tiene tamaño, está dentro de la pantalla y nada lo tapa en su centro. */
+function widgetReachable(): boolean {
+  const el = document.getElementById("zdrmWPhI");
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 20 || r.height < 20 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return false;
+  const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+  return !!top && el.contains(top);
+}
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -139,6 +163,30 @@ export function WebPhoneTab() {
   const [phase, setPhase] = useState<Phase>({ s: "idle" });
   const [attempt, setAttempt] = useState(0);
   const d = session.data;
+  const [reachable, setReachable] = useState(false);
+  const [mic, setMic] = useState<string>("prompt");
+
+  // Comprobación periódica de que el marcador está realmente a la vista y del permiso del micrófono
+  useEffect(() => {
+    if (phase.s !== "ready" && phase.s !== "hidden") { setReachable(false); return; }
+    const tick = () => {
+      setReachable(phase.s === "hidden" ? false : widgetReachable());
+      navigator.permissions?.query({ name: "microphone" as PermissionName }).then((p) => setMic(p.state)).catch(() => {});
+    };
+    tick();
+    const id = window.setInterval(tick, 1500);
+    return () => window.clearInterval(id);
+  }, [phase.s]);
+
+  // Al salir de la pantalla el widget se retira: no debe quedar flotando en otras páginas
+  useEffect(() => () => { document.getElementById("zdrmWPhI")?.style.setProperty("display", "none", "important"); }, []);
+
+  const openPhone = () => {
+    placeWidget(true);
+    setPhase({ s: "ready" });
+    window.setTimeout(() => (document.getElementById("zdrm-webphone-phonenumber-input") as HTMLInputElement | null)?.focus(), 100);
+  };
+  const hidePhone = () => { placeWidget(false); setPhase({ s: "hidden" }); };
 
   useEffect(() => {
     if (!d || !d.available) return;
@@ -166,7 +214,16 @@ export function WebPhoneTab() {
         ) : (
           <div className="space-y-2 text-sm" role="status">
             {phase.s === "loading" && <p>{t("telefoniaC.pbx.webLoading")}</p>}
-            {phase.s === "ready" && <p><StatusBadge tone="success">{t("telefoniaC.pbx.webLoaded", { ext: d.login })}</StatusBadge></p>}
+            {(phase.s === "ready" || phase.s === "hidden") && (
+              <div className="space-y-2">
+                <p>{reachable ? <StatusBadge tone="success">{t("telefoniaC.pbx.webLoaded", { ext: d.login })}</StatusBadge> : <StatusBadge tone="warning">{t("telefoniaC.pbx.webNotReachable")}</StatusBadge>}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={openPhone} data-testid="webphone-abrir">{t("telefoniaC.pbx.webOpen")}</Button>
+                  {phase.s === "ready" && <Button type="button" variant="outline" onClick={hidePhone}>{t("telefoniaC.pbx.webHide")}</Button>}
+                </div>
+                {mic === "denied" && <p role="alert" className="text-destructive">{t("telefoniaC.pbx.webMicDenied")}</p>}
+              </div>
+            )}
             {phase.s === "error" && <div role="alert" className="space-y-2"><p className="text-destructive">{phase.kind === "script" ? t("telefoniaC.pbx.webErrScript") : t("telefoniaC.pbx.webErrInit")}</p><Button variant="outline" onClick={() => setAttempt((x) => x + 1)}>{t("telefoniaC.pbx.webRetry")}</Button></div>}
             <p className="text-muted-foreground">{t("telefoniaC.pbx.webStatusUnknown")}</p>
           </div>
