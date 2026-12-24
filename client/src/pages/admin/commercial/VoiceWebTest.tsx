@@ -23,6 +23,13 @@ export function sdkErrorKey(e: any): "errorMic" | "errorDomain" | "errorNetwork"
   if (/network|webrtc|ice|connection|timeout|failed to fetch/.test(txt)) return "errorNetwork";
   return null;
 }
+/** Pide permiso de micrófono y suelta el dispositivo (lanza si el navegador o la política de la página lo bloquean). */
+export async function ensureMicrophone(): Promise<void> {
+  const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+  if (!md?.getUserMedia) throw new Error("microphone unavailable");
+  const stream = await md.getUserMedia({ audio: true });
+  stream.getTracks().forEach((tr) => tr.stop());
+}
 interface VapiLike { on(ev: string, cb: (...a: any[]) => void): void; start(id: string): Promise<unknown>; stop(): void; setMuted(m: boolean): void }
 
 export function VoiceWebTest({ enabled, assistantName, hasKey, onChanged }: { enabled: boolean; assistantName: string | null; hasKey: boolean; onChanged: () => void }) {
@@ -42,11 +49,14 @@ export function VoiceWebTest({ enabled, assistantName, hasKey, onChanged }: { en
     setError(null);
     setLines([]);
     setPhase("connecting");
+    // Antes de pedir token y crear la llamada: comprobar el micrófono (un bloqueo del navegador no debe dejar una llamada facturable a medias).
+    try { await ensureMicrophone(); } catch { setError(t("voiceSetup.webTest.errorMic")); setPhase("idle"); return; }
+    let live = false;
     try {
       const [{ default: Vapi }, tk] = await Promise.all([import("@vapi-ai/web"), token.mutateAsync()]);
       const v = new (Vapi as any)(tk.token) as VapiLike;
       vapi.current = v;
-      v.on("call-start", () => setPhase("live"));
+      v.on("call-start", () => { live = true; setPhase("live"); });
       v.on("call-end", () => { setPhase("ended"); setVolume(0); });
       v.on("volume-level", (n: number) => setVolume(Math.min(1, Number(n) || 0)));
       v.on("message", (m: any) => {
@@ -55,7 +65,7 @@ export function VoiceWebTest({ enabled, assistantName, hasKey, onChanged }: { en
       v.on("error", (e: any) => {
         const k = sdkErrorKey(e);
         setError(k ? t(`voiceSetup.webTest.${k}`) : e?.error?.message || e?.message || t("voiceSetup.webTest.errorGeneric"));
-        setPhase("ended");
+        setPhase(live ? "ended" : "idle");
       });
       await v.start(tk.assistantId);
     } catch (e) {
