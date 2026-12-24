@@ -51,3 +51,53 @@ describe("Elea", () => {
     expect(buildPrompt(ELEA_PROFILE)).not.toMatch(/\d+\s?€|EUR/);
   });
 });
+
+import { applyAssistant } from "./voiceElea";
+
+describe("Elea: crear sin número de teléfono", () => {
+  const URL_ = "https://x.example/api/vapi/webhook";
+  function harness(existing: any[], vaultInit: Record<string, string> = {}) {
+    const saved: Record<string, string>[] = [];
+    const calls: Array<{ method: string; url: string; body?: any }> = [];
+    const vapiFetch = vi.fn(async (url: string, init: any) => {
+      const method = init.method ?? "GET";
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      calls.push({ method, url, body });
+      if (method === "GET") return new Response(JSON.stringify(existing), { status: 200 });
+      return new Response(JSON.stringify({ id: "99999999-aaaa-4bbb-8ccc-dddddddddddd", name: body.name }), { status: 201 });
+    });
+    const d = {
+      multi: () => true, tenantId: () => "t1", webhookUrl: () => URL_,
+      vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", ...vaultInit }), save: async (_p: string, v: Record<string, string>) => { saved.push(v); return { saved: Object.keys(v) }; } }), // gitleaks:allow
+      vapiFetch, beforeVapi: async () => undefined, allow: () => true, newSecret: () => "s".repeat(40), now: () => new Date(),
+    } as any;
+    return { d, saved, calls };
+  }
+  it("genera y guarda la clave de verificación y configura el webhook del asistente nuevo", async () => {
+    const h = harness([]);
+    const r = await applyAssistant(h.d, ELEA_PROFILE, { id: 1 });
+    expect(r).toMatchObject({ created: true, secretGenerated: true });
+    const post = h.calls.find((c) => c.method === "POST")!;
+    expect(post.body.server).toMatchObject({ url: URL_, secret: "s".repeat(40) });
+    expect(post.body.serverMessages).toEqual(["end-of-call-report"]);
+    expect(h.saved[0]).toEqual({ webhookSecret: "s".repeat(40) });
+    expect(h.saved[1]).toMatchObject({ setupAssistantName: "Elea" });
+  });
+  it("reutiliza la clave existente y no duplica: si ya hay una Elea la actualiza (PATCH)", async () => {
+    const h = harness([{ id: "11111111-aaaa-4bbb-8ccc-dddddddddddd", name: "Elea", server: { url: URL_ } }], { webhookSecret: "k".repeat(30) });
+    const r = await applyAssistant(h.d, ELEA_PROFILE, { id: 1 });
+    expect(r.created).toBe(false);
+    expect(h.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(h.calls.find((c) => c.method === "PATCH")!.url).toContain("11111111-aaaa-4bbb-8ccc-dddddddddddd");
+    expect(h.saved.some((s) => "webhookSecret" in s)).toBe(false);
+  });
+  it("no pisa asistentes ajenos: otro nombre no se toca; una Elea con avisos a otra dirección da conflicto", async () => {
+    const ajeno = harness([{ id: "22222222-aaaa-4bbb-8ccc-dddddddddddd", name: "Riley" }], { setupAssistantId: "22222222-aaaa-4bbb-8ccc-dddddddddddd" });
+    await applyAssistant(ajeno.d, ELEA_PROFILE, { id: 1 });
+    expect(ajeno.calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    expect(ajeno.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    const otra = harness([{ id: "33333333-aaaa-4bbb-8ccc-dddddddddddd", name: "Elea", server: { url: "https://otro.example/hook" } }]);
+    await expect(applyAssistant(otra.d, ELEA_PROFILE, { id: 1 })).rejects.toThrow(/otra dirección/);
+    expect(otra.calls.filter((c) => c.method !== "GET")).toHaveLength(0);
+  });
+});

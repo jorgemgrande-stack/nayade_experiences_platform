@@ -9,7 +9,9 @@
  * El conocimiento es SOLO información comercial aprobada: sin precios, descuentos ni condiciones. Lo que el asistente no
  * sepa, lo reconoce y ofrece contacto humano.
  */
+import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
+import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
 
 export interface AssistantProfile {
   name: string;
@@ -81,38 +83,75 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
     ...(p.webhookUrl && p.webhookSecret
-      ? { server: { url: p.webhookUrl, secret: p.webhookSecret, timeoutSeconds: 20 }, serverMessages: ["end-of-call-report"] }
+      ? { server: { url: p.webhookUrl, secret: p.webhookSecret, timeoutSeconds: 20 } }
       : {}),
   };
 }
 
+
+const idRe = /^[A-Za-z0-9-]{8,80}$/;
+
+const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
+
 /**
- * Crea (o actualiza el ya conectado) el asistente en la cuenta de Vapi de la empresa. Operación de escritura externa:
- * solo desde una acción explícita del administrador.
+ * Crea a Elea en la cuenta de Vapi de la empresa, o actualiza la que ya existe (mismo nombre). Operación de escritura
+ * externa: solo desde una acción explícita del administrador.
+ *
+ *  - Sin duplicados: si ya hay un asistente con el nombre del perfil se reutiliza; no se crea otro.
+ *  - Sin pisar asistentes ajenos: nunca se modifica un asistente con otro nombre (aunque esté «conectado»), ni uno cuyos
+ *    avisos van a otra dirección que no sea la de esta empresa.
+ *  - Webhook SIN número de teléfono: si la empresa aún no tiene clave de verificación utilizable, se genera aquí (mínimo
+ *    24 caracteres), se guarda en su bóveda y se configura el asistente con ella. Así las conversaciones desde el
+ *    navegador quedan en el historial sin contratar ningún número.
  */
-export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean }> {
+export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
+  const webhookUrl = deps.webhookUrl();
+  if (!/^https:\/\//.test(webhookUrl)) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu empresa aún no tiene una dirección pública con https: no se puede crear el asistente todavía.");
   const v = await deps.vault().resolve("vapi");
   if (!v.apiKey) throw new VoiceSetupError("PRECONDITION_FAILED", "Guarda antes la clave privada de tu cuenta de Vapi.");
   if (!deps.allow(`assistant-apply:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
   await deps.beforeVapi();
-  const existing = v.setupAssistantId || "";
-  const body = buildEleaAssistant({ ...profile, webhookUrl: deps.webhookUrl() || undefined, webhookSecret: v.webhookSecret || undefined });
-  const send = (method: "POST" | "PATCH", path: string) =>
-    deps.vapiFetch(`${VAPI_API}${path}`, { method, headers: { Authorization: `Bearer ${v.apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(VAPI_TIMEOUT_MS) });
-  let res: Response;
-  try {
-    res = existing ? await send("PATCH", `/assistant/${encodeURIComponent(existing)}`) : await send("POST", "/assistant");
-  } catch {
-    throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
+  const headers = { Authorization: `Bearer ${v.apiKey}`, "Content-Type": "application/json" };
+  const call = async (method: "GET" | "POST" | "PATCH", path: string, body?: unknown) => {
+    let res: Response;
+    try {
+      res = await deps.vapiFetch(`${VAPI_API}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(VAPI_TIMEOUT_MS) });
+    } catch {
+      throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
+    }
+    if (res.status === 401 || res.status === 403) throw new VoiceSetupError("PRECONDITION_FAILED", "Vapi ha rechazado la clave guardada.");
+    return { status: res.status, json: (await res.json().catch(() => null)) as any };
+  };
+
+  // ¿Ya existe? (por nombre, sin tocar ninguno ajeno)
+  const found = await call("GET", "/assistant?limit=100");
+  if (found.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha devuelto tus asistentes (HTTP ${found.status}).`);
+  const same = listOf(found.json).filter((a) => String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase() && idRe.test(String(a?.id ?? "")));
+  const target = same[0] ?? null;
+  if (target) {
+    const url = typeof target?.server?.url === "string" ? target.server.url : "";
+    const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();
+    if (url && norm(url) !== norm(webhookUrl)) throw new VoiceSetupError("CONFLICT", `Ya existe un asistente «${profile.name}» cuyos avisos van a otra dirección: no se modifica. Elígelo o renómbralo en Vapi.`);
   }
-  if (res.status === 401 || res.status === 403) throw new VoiceSetupError("PRECONDITION_FAILED", "Vapi ha rechazado la clave guardada.");
-  const json: any = await res.json().catch(() => null);
-  if (res.status >= 400 || typeof json?.id !== "string") throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
+
+  // Clave de verificación utilizable (se guarda ANTES de tocar Vapi)
+  let secret = usableWebhookSecret(v.webhookSecret ?? "");
+  let secretGenerated = false;
+  if (!secret) {
+    secret = deps.newSecret();
+    if (!usableWebhookSecret(secret) || secret.length < MIN_WEBHOOK_SECRET_LENGTH) throw new Error("Clave de verificación generada no válida");
+    await deps.vault().save("vapi", { webhookSecret: secret }, `user:${actor.id}`);
+    secretGenerated = true;
+  }
+
+  const body = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
+  const res = target ? await call("PATCH", `/assistant/${encodeURIComponent(target.id)}`, body) : await call("POST", "/assistant", body);
+  if (res.status >= 400 || typeof res.json?.id !== "string" || !idRe.test(res.json.id)) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
   // Queda elegido para «Probar mi asistente» (el número se conecta después, si se quiere)
-  await deps.vault().save("vapi", { setupAssistantId: json.id, setupAssistantName: String(json.name ?? profile.name).slice(0, 120) }, `user:${actor.id}`).catch(() => {
-    throw new VoiceSetupError("BAD_GATEWAY", "El asistente se ha creado en Vapi, pero no se ha podido guardar la elección en tu panel. Elígelo en «Conecta tu asistente».");
+  await deps.vault().save("vapi", { setupAssistantId: res.json.id, setupAssistantName: String(res.json.name ?? profile.name).slice(0, 120) }, `user:${actor.id}`).catch(() => {
+    throw new VoiceSetupError("BAD_GATEWAY", "El asistente está en Vapi, pero no se ha podido guardar la elección en tu panel. Elígelo en «Conecta tu asistente».");
   });
-  console.warn(JSON.stringify({ ctx: "VoiceSetup", event: "assistant_applied", created: !existing, user: actor.id }));
-  return { assistantId: json.id, created: !existing };
+  console.warn(JSON.stringify({ ctx: "VoiceSetup", event: "assistant_applied", created: !target, secretGenerated, user: actor.id }));
+  return { assistantId: res.json.id, created: !target, secretGenerated };
 }
