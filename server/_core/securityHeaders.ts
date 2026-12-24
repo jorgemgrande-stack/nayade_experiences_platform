@@ -12,8 +12,12 @@
  */
 import type { NextFunction, Request, Response } from "express";
 
-/** Orígenes externos que pueden usar el micrófono desde la página (iframe del widget oficial de Zadarma). Nada de `*`. */
-export const MICROPHONE_ORIGINS = ["https://my.zadarma.com"] as const;
+/**
+ * Orígenes externos con delegación de micrófono. Vacío a propósito: el widget oficial de Zadarma (JsSIP) y el SDK de Vapi
+ * se ejecutan en la propia página, sin iframe de otro origen (comprobado en producción). Si algún día usaran un iframe, se
+ * añadiría aquí su origen exacto, nunca `*`.
+ */
+export const MICROPHONE_ORIGINS: readonly string[] = [];
 export const PERMISSIONS_POLICY = `camera=(), microphone=(self${MICROPHONE_ORIGINS.map((o) => ` "${o}"`).join("")}), geolocation=(), payment=(self)`;
 /** Webs públicas de las empresas y resto de rutas: el micrófono sigue prohibido (nadie lo necesita ahí). */
 export const PERMISSIONS_POLICY_PUBLIC = "camera=(), microphone=(), geolocation=(), payment=(self)";
