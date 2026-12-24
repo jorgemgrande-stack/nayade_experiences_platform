@@ -264,7 +264,7 @@ export const zadarmaRouter = router({
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
   // Teléfono web (widget oficial de Zadarma): ajustes solo administración; sesión e identificación para el personal con acceso a la Centralita.
   webPhoneSettings: adminFor("pbx").query(() => handle(() => webPhone().settings())),
-  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
+  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable(), sipAccount: z.string().max(10).nullable().optional() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
   webPhoneWebrtcStatus: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).query(({ input }) => handle(() => pbx().webrtcStatus(input.domain))),
   webPhoneAuthorizeHost: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).mutation(({ input }) => handle(() => pbx().webrtcEnsureDomain(input.domain))),
   webPhoneSession: staffFor("pbx").query(() => handle(() => webPhone().session())),
