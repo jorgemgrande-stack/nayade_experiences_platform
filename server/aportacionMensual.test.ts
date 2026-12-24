@@ -527,11 +527,20 @@ describe("aportación mensual: bloque, formulario y textos", () => {
   });
   it("los textos de serie existen en alemán y español, con el importe en el botón, y el bloque puede sobrescribirlos", () => {
     expect(monthlyText({}, "es", "payLabel", "25 €")).toBe("Aportar 25 € al mes");
-    expect(monthlyText({}, "de", "payLabel", "25 €")).toBe("25 € monatlich beitragen");
+    expect(monthlyText({}, "de", "payLabel", "25 €")).toBe("Monatlich 25 € beitragen");
+    expect(monthlyText({}, "de", "payLabelOnce", "25 €")).toBe("Einmalig 25 € beitragen");
+    expect(monthlyText({}, "es", "onceLabel")).toBe("Una sola vez");
+    expect(monthlyText({}, "es", "monthlyLabel")).toBe("Cada mes");
+    expect(monthlyText({}, "de", "onceLabel")).toBe("Einmalig");
+    expect(monthlyText({}, "de", "monthlyLabel")).toBe("Monatlich");
+    expect(monthlyText({}, "es", "consentLabel", "25 €")).toBe("Autorizo una aportación mensual recurrente por el importe seleccionado. Podré cancelarla en cualquier momento.");
+    expect(monthlyText({}, "de", "consentLabel", "25 €")).toMatch(/wiederkehrenden monatlichen Beitrag.*jederzeit kündigen/);
+    expect(monthlyText({}, "es", "note")).toMatch(/mensual.*cancel/i);
+    expect(monthlyText({}, "de", "note")).toMatch(/monatliche.*kündig/i);
     expect(monthlyText({}, "es", "info", "25 €")).toMatch(/25 €.*cada mes.*automática.*cancel/);
     expect(monthlyText({}, "de", "info", "25 €")).toMatch(/jeden Monat.*automatisch.*kündigen/);
     expect(monthlyText({ monthlyPayLabel: "Dar {amount}/mes" }, "es", "payLabel", "25 €")).toBe("Dar 25 €/mes");
-    for (const lang of ["de", "es"] as const) for (const k of ["choiceLabel", "onceLabel", "monthlyLabel", "info", "consentLabel", "consentMessage", "payLabel"] as const) expect(monthlyText({}, lang, k)).not.toMatch(/indira|quantum|soul ?rise|reserva/i);
+    for (const lang of ["de", "es"] as const) for (const k of ["choiceLabel", "onceLabel", "monthlyLabel", "info", "consentLabel", "consentMessage", "payLabel", "payLabelOnce", "note"] as const) expect(monthlyText({}, lang, k)).not.toMatch(k === "note" ? /indira|quantum|soul ?rise/i : /indira|quantum|soul ?rise|reserva/i);
   });
   it("el formulario deja «una vez» elegido de entrada, exige la casilla y envía recurring solo en la modalidad mensual", () => {
     const src = readFileSync("client/src/components/site/ContributionForm.tsx", "utf8");
