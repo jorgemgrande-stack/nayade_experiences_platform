@@ -20,7 +20,7 @@ const WIDGET_LANGS = ["ru", "en", "es", "fr", "de", "pl", "ua"];
 function placeWidget(show: boolean): HTMLElement | null {
   // Hoja de estilos propia (no estilos en línea): el widget vuelve a pintar su elemento y los estilos en línea se perderían
   let st = document.getElementById("be-webphone-style") as HTMLStyleElement | null;
-  if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.head.appendChild(st); }
+  if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.body.appendChild(st); }
   st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:16px!important;z-index:2147483000!important;display:" + (show ? "block" : "none") + "!important}";
   return document.getElementById("zdrmWPhI");
 }
@@ -165,6 +165,8 @@ export function WebPhoneTab() {
   useEffect(() => {
     if (phase.s !== "ready" && phase.s !== "hidden") { setReachable(false); return; }
     const tick = () => {
+      // Si algo retiró la hoja de estilos o el widget se repintó, se vuelve a colocar
+      if (phase.s === "ready" && !widgetReachable()) placeWidget(true);
       setReachable(phase.s === "hidden" ? false : widgetReachable());
       navigator.permissions?.query({ name: "microphone" as PermissionName }).then((p) => setMic(p.state)).catch(() => {});
     };
