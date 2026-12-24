@@ -78,6 +78,27 @@ function Webrtc() {
   );
 }
 
+function CallHook() {
+  const { t } = useI18n();
+  const utils = trpc.useUtils();
+  const isAdmin = !!trpc.zadarma.webPhoneSettings.useQuery(undefined, { retry: false }).data;
+  const [asked, setAsked] = useState(false);
+  const q = trpc.zadarma.webPhoneCallHookStatus.useQuery(undefined, { enabled: asked, retry: false, refetchOnWindowFocus: false });
+  const reg = trpc.zadarma.webPhoneRegisterCallHook.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.hookDone")); void utils.zadarma.webPhoneCallHookStatus.invalidate(); }, onError: (e) => toastError(e) });
+  const d = q.data;
+  if (!isAdmin) return null;
+  return (
+    <Section title={t("telefoniaC.pbx.hookTitle")}>
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={q.isFetching} onClick={() => (asked ? void q.refetch() : setAsked(true))}>{t("telefoniaC.pbx.webrtcCheck")}</Button>
+        {d && !d.registered && !d.foreign && <Button disabled={reg.isPending} onClick={() => reg.mutate()}>{t("telefoniaC.pbx.hookRegister")}</Button>}
+      </div>
+      {q.isError && <p role="alert" className="text-sm text-destructive">{q.error.message}</p>}
+      {d && <p role="status" className="text-sm" data-testid="hook-estado">{d.registered ? t("telefoniaC.pbx.hookOk") : d.foreign ? t("telefoniaC.pbx.hookForeign", { url: d.url }) : t("telefoniaC.pbx.hookNone")}</p>}
+    </Section>
+  );
+}
+
 function Lookup() {
   const { t } = useI18n();
   const [n, setN] = useState("");
@@ -137,6 +158,7 @@ export function WebPhoneTab() {
       {d?.available && <Lookup />}
       <Settings />
       <Webrtc />
+      <CallHook />
     </div>
   );
 }

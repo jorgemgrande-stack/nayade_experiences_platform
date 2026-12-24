@@ -245,6 +245,34 @@ export class PbxService {
     return out;
   }
 
+  /** Aviso de llamadas de Zadarma: dirección actual y si es la de esta empresa (solo lectura). */
+  async callWebhookStatus() {
+    assertRealActions(this.d, "La lectura del aviso de llamadas", "webphone_key");
+    const mine = this.d.webhookUrl();
+    try {
+      const i = await (await this.d.api()).callWebhookInfo();
+      return { ...i, expected: mine, registered: !!mine && i.url === mine, foreign: !!i.url && i.url !== mine };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
+  /** Registra el aviso de llamadas SOLO si la cuenta no tiene ninguno (o ya es el de esta empresa): nunca sustituye uno ajeno. */
+  async registerCallWebhook() {
+    const mine = this.d.webhookUrl();
+    if (!mine || !/^https:\/\//.test(mine)) throw new ZadarmaServiceError("invalid_input", "La empresa no tiene una dirección pública para los avisos.");
+    assertRealActions(this.d, "El registro del aviso de llamadas", "pbx_apply");
+    const before = await this.callWebhookStatus();
+    if (before.foreign) throw new ZadarmaServiceError("conflict", `La cuenta ya tiene otro aviso de llamadas (${before.url}). No se sustituye: revísalo en Zadarma.`);
+    if (before.registered && before.notifications.notify_start && before.notifications.notify_end) return { ...before, action: "none" as const };
+    try {
+      await (await this.d.api()).setCallWebhook(mine, { start: true, internal: true, end: true, outStart: true, outEnd: true, answer: true });
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+    return { ...(await this.callWebhookStatus()), action: "registered" as const };
+  }
+
   /** Estado de la integración WebRTC en Zadarma y si el dominio de la empresa está autorizado (solo lectura). */
   async webrtcStatus(domain: string) {
     assertRealActions(this.d, "La lectura de la integración del teléfono web", "webphone_key");
