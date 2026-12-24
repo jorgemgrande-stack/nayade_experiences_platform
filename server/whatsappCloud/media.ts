@@ -23,6 +23,7 @@ import type { StoredObjectRow } from "../storedObjectsDb";
 import { opsLog } from "../_core/ops/log";
 import {
   ATTACHMENT_LINK_TTL_SECONDS,
+  INBOUND_VIDEO_MAX_BYTES,
   META_MEDIA,
   MEDIA_ERROR_TEXT,
   MEDIA_NOTE_PREFIX,
@@ -37,6 +38,14 @@ import {
 import { GraphError, downloadMedia, getMediaInfo, uploadMedia, sendMedia, type GraphFetch, type WhatsappCredentials } from "./graph";
 import type { InboundMedia } from "./webhook";
 import type { WaMessage, WhatsappStore } from "./store";
+
+/**
+ * Límite de RECEPCIÓN de un adjunto: el vídeo, 64 MB (independiente del techo general STORAGE_MAX_BYTES, que no se toca);
+ * el resto, como siempre: el menor entre el de Meta y el techo del almacenamiento.
+ */
+export function inboundLimitBytes(kind: MediaKind, ceilingBytes: number): number {
+  return kind === "video" ? INBOUND_VIDEO_MAX_BYTES : Math.min(ceilingBytes, META_MEDIA[kind].maxBytes);
+}
 
 export const WA_MEDIA_OWNER = "whatsapp_message";
 export const WA_MEDIA_CATEGORY = "whatsapp-media" as const;
@@ -75,7 +84,7 @@ export interface MediaDeps {
 }
 
 export function defaultMediaDeps(): MediaDeps {
-  return { files: defaultMediaFiles(), scanner: clamdFromEnv(), log: (event, data) => opsLog("info", "WhatsAppMedia", event, data ?? {}) };
+  return { files: defaultMediaFiles(), scanner: clamdFromEnv(process.env, { maxBytes: INBOUND_VIDEO_MAX_BYTES, minTimeoutMs: 90_000 }), log: (event, data) => opsLog("info", "WhatsAppMedia", event, data ?? {}) };
 }
 
 export type IngestOutcome = "stored" | "duplicate" | "too_large" | "unsupported_type" | "kind_mismatch" | "infected" | "scan_unavailable" | "download_failed" | "integrity" | "storage_unavailable" | "not_configured";
@@ -92,9 +101,10 @@ export class WhatsappMedia {
   constructor(private readonly d: MediaDeps) {}
 
   /** Valida (tipo por contenido, familia y tamaño) y analiza un archivo. Lanza MediaError. Devuelve su tipo y familia. */
-  async vet(data: Buffer, o: { declaredType?: string | null; expected?: MediaKind | null }): Promise<{ type: string; kind: MediaKind }> {
+  async vet(data: Buffer, o: { declaredType?: string | null; expected?: MediaKind | null; inbound?: boolean }): Promise<{ type: string; kind: MediaKind }> {
     const type = detectContentType(data, o.declaredType);
-    const r = checkMedia({ type, sizeBytes: data.length, expected: o.expected ?? null, ceilingBytes: this.d.files.ceilingBytes() });
+    const ceilingBytes = this.d.files.ceilingBytes();
+    const r = checkMedia({ type, sizeBytes: data.length, expected: o.expected ?? null, ceilingBytes, limitBytes: o.inbound && o.expected ? inboundLimitBytes(o.expected, ceilingBytes) : undefined });
     if (!r.ok) throw new MediaError(r.problem);
     if (this.d.scanner) {
       const v = await this.d.scanner.scan(data);
@@ -106,9 +116,9 @@ export class WhatsappMedia {
     return { type, kind: r.kind };
   }
 
-  private async store(data: Buffer, o: { declaredType?: string | null; fileName: string | null; messageId: number; uploadedBy: number | null }): Promise<PutResult> {
+  private async store(data: Buffer, o: { declaredType?: string | null; fileName: string | null; messageId: number; uploadedBy: number | null; maxBytes?: number }): Promise<PutResult> {
     try {
-      return await this.d.files.put({ category: WA_MEDIA_CATEGORY, data, declaredType: o.declaredType ?? null, originalName: o.fileName, owner: { type: WA_MEDIA_OWNER, id: o.messageId }, uploadedBy: o.uploadedBy });
+      return await this.d.files.put({ category: WA_MEDIA_CATEGORY, data, maxBytes: o.maxBytes, declaredType: o.declaredType ?? null, originalName: o.fileName, owner: { type: WA_MEDIA_OWNER, id: o.messageId }, uploadedBy: o.uploadedBy });
     } catch (e) {
       if (e instanceof FileValidationError) throw new MediaError(/tamaño|supera|almacenamiento/i.test(e.message) ? "too_large" : "unsupported_type");
       if (e instanceof StorageUnavailableError) throw new MediaError("storage_unavailable");
@@ -139,7 +149,7 @@ export class WhatsappMedia {
     try {
       const info = await getMediaInfo(fetchImpl, cr, job.media.mediaId);
       mime = info.mimeType ?? mime;
-      const maxBytes = Math.min(ceiling, META_MEDIA[job.media.kind].maxBytes);
+      const maxBytes = inboundLimitBytes(job.media.kind, ceiling);
       // Tamaño declarado por Meta: se descarta antes de bajar nada
       if (info.fileSize != null && info.fileSize > maxBytes) return "too_large";
       data = await downloadMedia(fetchImpl, cr, info.url, maxBytes);
@@ -149,8 +159,8 @@ export class WhatsappMedia {
       return "download_failed";
     }
     try {
-      const { type } = await this.vet(data, { declaredType: mime, expected: job.media.kind });
-      await this.store(data, { declaredType: type, fileName: job.media.fileName ? safeName(job.media.fileName, "archivo") : null, messageId: job.messageId, uploadedBy: null });
+      const { type } = await this.vet(data, { declaredType: mime, expected: job.media.kind, inbound: true });
+      await this.store(data, { declaredType: type, fileName: job.media.fileName ? safeName(job.media.fileName, "archivo") : null, messageId: job.messageId, uploadedBy: null, maxBytes: job.media.kind === "video" ? INBOUND_VIDEO_MAX_BYTES : undefined });
       return "stored";
     } catch (e) {
       if (e instanceof MediaError) return e.code === "empty" ? "unsupported_type" : (e.code as IngestOutcome);

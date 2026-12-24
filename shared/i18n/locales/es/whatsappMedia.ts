@@ -24,7 +24,7 @@ export default {
     empty: "El archivo está vacío.",
   },
   note: {
-    media_too_large: "Adjunto recibido, pero supera el tamaño permitido y no se ha guardado.",
+    media_too_large: "Adjunto recibido, pero supera el tamaño permitido (vídeos hasta 64 MB, audios 16 MB, imágenes 5 MB, documentos según tu almacenamiento) y no se ha guardado.",
     media_unsupported_type: "Adjunto recibido, pero su tipo de archivo no está permitido y no se ha guardado.",
     media_kind_mismatch: "Adjunto recibido, pero su contenido no corresponde al tipo indicado y no se ha guardado.",
     media_infected: "Adjunto recibido, pero no ha superado el análisis de seguridad y no se ha guardado.",
