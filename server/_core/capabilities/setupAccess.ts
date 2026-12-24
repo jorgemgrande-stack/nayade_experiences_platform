@@ -51,6 +51,8 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.status",
   "voiceSetup.resources",
   "voiceSetup.verify",
+  // Elea: vista previa del asistente (no llama a Vapi)
+  "voiceSetup.eleaPreview",
   "receptionAi.overview",
   "receptionAi.voiceStatus",
   "adsManager.connections",
@@ -83,6 +85,10 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "voiceSetup.saveKey",
   "voiceSetup.connect",
   "voiceSetup.disconnect",
+  // Elea: crear/actualizar el asistente en la cuenta de Vapi (con confirmación expresa) y probarlo por web, que es el paso
+  // «llamada de prueba» de la propia puesta en marcha (token de vida corta, un asistente, un origen; no usa teléfono)
+  "voiceSetup.eleaApply",
+  "voiceSetup.webToken",
   // Elephant Reception AI: ajustes del asistente y enlaces
   "receptionAi.saveSettings",
   "receptionAi.syncVoice",
