@@ -18,16 +18,11 @@ const WIDGET_LANGS = ["ru", "en", "es", "fr", "de", "pl", "ua"];
 
 /** El widget se monta en <body> con position:fixed arriba a la izquierda y z-index 5: queda tapado por la cabecera y el menú del panel. Se reubica abajo a la derecha, por encima de todo. */
 function placeWidget(show: boolean): HTMLElement | null {
-  const el = document.getElementById("zdrmWPhI");
-  if (!el) return null;
-  el.style.setProperty("position", "fixed", "important");
-  el.style.setProperty("top", "auto", "important");
-  el.style.setProperty("left", "auto", "important");
-  el.style.setProperty("right", "16px", "important");
-  el.style.setProperty("bottom", "16px", "important");
-  el.style.setProperty("z-index", "2147483000", "important");
-  el.style.setProperty("display", show ? "block" : "none", "important");
-  return el;
+  // Hoja de estilos propia (no estilos en línea): el widget vuelve a pintar su elemento y los estilos en línea se perderían
+  let st = document.getElementById("be-webphone-style") as HTMLStyleElement | null;
+  if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.head.appendChild(st); }
+  st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:16px!important;z-index:2147483000!important;display:" + (show ? "block" : "none") + "!important}";
+  return document.getElementById("zdrmWPhI");
 }
 
 /** El marcador es accesible si existe, tiene tamaño, está dentro de la pantalla y nada lo tapa en su centro. */
@@ -179,7 +174,7 @@ export function WebPhoneTab() {
   }, [phase.s]);
 
   // Al salir de la pantalla el widget se retira: no debe quedar flotando en otras páginas
-  useEffect(() => () => { document.getElementById("zdrmWPhI")?.style.setProperty("display", "none", "important"); }, []);
+  useEffect(() => () => { placeWidget(false); }, []);
 
   const openPhone = () => {
     placeWidget(true);
