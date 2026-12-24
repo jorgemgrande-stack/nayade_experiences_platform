@@ -307,6 +307,7 @@ export const TASK_NAV: NavSection[] = [
         children: [
           { label: "Pedidos de la tienda", href: "/admin/tienda/pedidos", key: "t-pedidos-tienda", capabilities: ["shop-orders"] },
           { label: "Todos los pedidos", href: "/admin/crm?tab=reservations", key: "t-pedidos-todos", capabilities: ["shop-orders"] },
+          { label: "Aportaciones voluntarias", href: "/admin/tienda/aportaciones", key: "t-aportaciones", capabilities: ["shop-orders"] },
         ],
       },
       // Business: agenda de reservas y citas (las reservas de la empresa por fecha, con su estado operativo)
