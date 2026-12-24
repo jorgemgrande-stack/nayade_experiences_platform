@@ -44,6 +44,11 @@ import type { ConversationListFilter, WaConversation, WaMessage, WhatsappStore }
 import { MediaError, type IngestJob, type WhatsappMedia } from "./media";
 import { OUTBOUND_CAPTION_MAX, RETRYABLE_MEDIA_NOTES, MEDIA_ERROR_TEXT, isDownloadableKind, type WaAttachmentView } from "../../shared/whatsappMedia";
 
+/** Mensaje entrante que es solo un marcador de adjunto o aviso («[Vídeo]»): tipo distinto de texto y cuerpo sin contenido propio. */
+export function isAttachmentOnly(m: { direction: string; kind: string; body: string }): boolean {
+  return m.direction === "in" && m.kind !== "text" && /^\[[^\]]+\]$/.test(m.body.trim());
+}
+
 export class WhatsappError extends Error {
   constructor(
     public readonly code: "invalid_input" | "not_found" | "not_configured" | "unavailable" | "outside_window",
@@ -413,6 +418,7 @@ export class WhatsappService {
       "Usa SOLO la información de la sección «Conocimiento». Nunca inventes precios, horarios, plazas, políticas ni datos de contacto; los precios son los publicados y la reserva la confirma el equipo.",
       "Eres un asistente comercial: explica los productos, planes y módulos, haz una o dos preguntas aclaratorias cuando falten datos (por ejemplo, cuántas personas lo usarán o qué necesita el negocio), recomienda el plan o la combinación que mejor encaje y calcula importes sumando SOLO los precios del conocimiento (indica siempre si llevan o no IVA y que es por mes o por año según figure).",
       "Una consulta comercial ordinaria (qué ofrecéis, planes, precios, módulos, cómo contratar, qué incluye cada cosa, comparar opciones) se responde SIEMPRE con la información disponible; no la derives. Si el cliente quiere contratar, explícale los pasos que figuren en el conocimiento y pregúntale lo que necesites para recomendarle.",
+      "Responde a lo que el cliente aún no tiene contestado: identifica su última necesidad pendiente y no repitas información que el equipo o tú ya le habéis dado antes en la conversación. No ves ni interpretas adjuntos (fotos, vídeos, documentos): si el cliente los menciona, di que el equipo los revisará.",
       "No pidas ni aceptes datos de pago, contraseñas ni documentos de identidad. No hables de otros clientes.",
       'Contesta SIEMPRE con un objeto JSON {"decision": "respond" | "handoff", "reply": texto}.',
       'Usa "respond" con tu respuesta en "reply" solo cuando el conocimiento permite responder a lo que pregunta el cliente.',
@@ -430,22 +436,27 @@ export class WhatsappService {
    * inválida del modelo es una derivación. Devuelve null si el cliente aún no ha escrito nada. Lanza si la IA no está
    * disponible (sin créditos, sin proveedor o error de red): eso no es una decisión.
    */
-  private async aiReply(settings: WhatsappSettings, conversationId: number): Promise<AiDecision | null> {
-    // Un adjunto sin texto («[Vídeo]», «[Documento]») no es una pregunta: si va al final del historial el modelo lo toma
-    // por el último mensaje del cliente y deriva en vez de contestar a la consulta anterior. Se ventana sobre los
-    // mensajes con contenido (los adjuntos con pie de foto sí cuentan).
-    const history = (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax * 3))
-      .filter((m) => m.status !== "failed" && !(m.direction === "in" && /^\[[^\]]+\]\s*$/.test(m.body)))
-      .slice(-WHATSAPP_LIMITS.historyMax);
+  private async aiReply(settings: WhatsappSettings, conversationId: number, known?: WaMessage[]): Promise<AiDecision | null> {
+    const history = known ?? (await this.contextHistory(conversationId));
     // Sin ningún mensaje del cliente no hay nada a lo que responder
     if (!history.some((m) => m.direction === "in")) return null;
     const messages: LlmMessage[] = [{ role: "system", content: await this.prompt(settings) }, ...history.map((m) => ({ role: (m.direction === "in" ? "user" : "assistant") as "user" | "assistant", content: m.body.slice(0, 2000) }))];
     return parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" };
   }
 
+  /**
+   * Mensajes que ve el modelo: los últimos con contenido. Un adjunto sin texto («[Vídeo]», «[Documento]»: tipo distinto de
+   * texto y cuerpo solo marcador) no es una pregunta; si va al final, el modelo lo tomaría por el último mensaje del cliente
+   * y derivaría en vez de contestar a la consulta anterior. Los adjuntos con pie de foto y el texto legítimo entre
+   * corchetes se conservan. La ventana se completa con mensajes anteriores.
+   */
+  private async contextHistory(conversationId: number): Promise<WaMessage[]> {
+    return (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax * 3)).filter((m) => m.status !== "failed" && !isAttachmentOnly(m)).slice(-WHATSAPP_LIMITS.historyMax);
+  }
+
   private async customerTexts(conversationId: number): Promise<string[]> {
     const history = await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax);
-    return history.filter((m) => m.direction === "in" && !QUIET_KINDS.has(m.kind)).map((m) => m.body).reverse();
+    return history.filter((m) => m.direction === "in" && !QUIET_KINDS.has(m.kind) && !isAttachmentOnly(m)).map((m) => m.body).reverse();
   }
 
   /** Sugerencia para el agente (no se envía): queda en el registro de la IA. */
@@ -453,9 +464,12 @@ export class WhatsappService {
     const settings = await this.d.store.settings();
     if (settings.aiMode === "off") throw new WhatsappError("not_configured", "La IA está apagada: actívala en «Configuración de la IA».");
     await this.conv(id);
+    const context = await this.contextHistory(id);
+    if (!context.some((m) => m.direction === "in")) throw invalid("El cliente aún no ha escrito ningún texto al que responder (solo adjuntos, que la IA no interpreta).");
+    if (context[context.length - 1].direction === "out") throw invalid("No hay nada pendiente: ya se ha contestado al último mensaje de texto del cliente (los adjuntos posteriores no los interpreta la IA).");
     let decision: AiDecision | null;
     try {
-      decision = await this.aiReply(settings, id);
+      decision = await this.aiReply(settings, id, context);
     } catch (e) {
       await this.d.store.addAiLog({ conversationId: id, messageId: null, mode: "suggest", outcome: "error", reply: null, actor });
       if (isAiExhausted(e)) throw new WhatsappError("unavailable", AI_EXHAUSTED_MESSAGE);
@@ -530,7 +544,7 @@ export class WhatsappService {
       const settings = await this.d.store.settings();
       const c = await this.d.store.conversation(conversationId);
       const inbound = await this.d.store.message(messageId);
-      if (!c || !inbound || inbound.direction !== "in" || QUIET_KINDS.has(inbound.kind)) return "ignored";
+      if (!c || !inbound || inbound.direction !== "in" || QUIET_KINDS.has(inbound.kind) || isAttachmentOnly(inbound)) return "ignored";
       const auto = settings.aiMode === "auto";
       const asks = asksForHuman(inbound.body, settings.handoffKeywords);
       if (!auto && !asks) return "off";
