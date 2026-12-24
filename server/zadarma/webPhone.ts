@@ -68,7 +68,7 @@ export class WebPhoneService {
     if (!this.d.realActionsOpen()) return { available: false, reason: "closed", message: "El teléfono web está cerrado: falta la autorización de esta empresa para el piloto de telefonía." };
     try {
       const k = await this.pbx.webPhoneKey(s.extension);
-      return { available: true, key: k.key, login: s.extension, validForHours: 72, scripts: WEB_PHONE_SCRIPTS };
+      return { available: true, key: k.key, login: k.login, validForHours: 72, scripts: WEB_PHONE_SCRIPTS };
     } catch (e) {
       if (e instanceof ZadarmaServiceError) return { available: false, reason: "provider", message: e.message };
       throw e;

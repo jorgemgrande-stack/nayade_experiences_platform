@@ -44,7 +44,7 @@ describe("servicio: apagado por defecto y sesión", () => {
     const { wp, sim } = await kit({ mode: "live", realActionsOpen: true });
     await wp.configure({ enabled: true, extension: "102" }, 1);
     const s = await wp.session();
-    expect(s).toMatchObject({ available: true, login: "102", validForHours: 72 });
+    expect(s).toMatchObject({ available: true, login: "000000-102", validForHours: 72 });
     expect(s.available && s.scripts).toEqual(WEB_PHONE_SCRIPTS);
     expect(JSON.stringify(s)).not.toMatch(/password|secret/i);
     expect(sim).toBeDefined();
