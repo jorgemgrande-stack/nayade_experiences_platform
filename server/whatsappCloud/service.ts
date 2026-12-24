@@ -431,7 +431,12 @@ export class WhatsappService {
    * disponible (sin créditos, sin proveedor o error de red): eso no es una decisión.
    */
   private async aiReply(settings: WhatsappSettings, conversationId: number): Promise<AiDecision | null> {
-    const history = (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax)).filter((m) => m.status !== "failed");
+    // Un adjunto sin texto («[Vídeo]», «[Documento]») no es una pregunta: si va al final del historial el modelo lo toma
+    // por el último mensaje del cliente y deriva en vez de contestar a la consulta anterior. Se ventana sobre los
+    // mensajes con contenido (los adjuntos con pie de foto sí cuentan).
+    const history = (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax * 3))
+      .filter((m) => m.status !== "failed" && !(m.direction === "in" && /^\[[^\]]+\]\s*$/.test(m.body)))
+      .slice(-WHATSAPP_LIMITS.historyMax);
     // Sin ningún mensaje del cliente no hay nada a lo que responder
     if (!history.some((m) => m.direction === "in")) return null;
     const messages: LlmMessage[] = [{ role: "system", content: await this.prompt(settings) }, ...history.map((m) => ({ role: (m.direction === "in" ? "user" : "assistant") as "user" | "assistant", content: m.body.slice(0, 2000) }))];

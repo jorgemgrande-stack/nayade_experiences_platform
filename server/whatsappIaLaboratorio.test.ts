@@ -98,6 +98,20 @@ describe("WhatsApp IA laboratorio — la IA nunca inventa ni duplica", () => {
     expect(k.llmCalls).toHaveLength(1);
   });
 
+  it("adjuntos sin texto llegados después de la consulta no impiden responder a la consulta", async () => {
+    const k = lab({ llm: async () => respond("Te cuento qué ofrecemos.") });
+    await k.svc.saveSettings({ ...AUTO, aiMode: "suggest" as const }, 1);
+    const [m] = await receive(k, { text: "Tengo un hotel de 35 habitaciones, ¿qué me ofrecéis?" });
+    const at = NOW.toISOString();
+    await k.store.addInbound(m.conversationId, { wamid: "wamid.VID", kind: "video", body: "[Vídeo]", at, quiet: false });
+    await k.store.addInbound(m.conversationId, { wamid: "wamid.DOC", kind: "document", body: "[Documento]", at, quiet: false });
+    const s = await k.svc.suggest(m.conversationId, 1);
+    expect(s).toEqual({ reply: "Te cuento qué ofrecemos.", handoff: false });
+    const sent = k.llmCalls[0].filter((x) => x.role !== "system");
+    expect(sent[sent.length - 1].content).toContain("hotel de 35 habitaciones");
+    expect(sent.some((x) => /^\[(Vídeo|Documento)\]$/.test(x.content))).toBe(false);
+  });
+
   it("procesar dos veces el MISMO mensaje entrante no envía ni cobra dos veces", async () => {
     const k = lab();
     await k.svc.saveSettings(AUTO, 1);
