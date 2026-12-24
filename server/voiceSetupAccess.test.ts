@@ -70,3 +70,13 @@ describe("Voice IA: comprobación previa del micrófono", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("Voice IA: claves de la sección «Atención telefónica de Elea»", () => {
+  const src = readFileSync(new URL("../client/src/pages/admin/commercial/VoiceElaPhone.tsx", import.meta.url), "utf8");
+  const keys = Array.from(new Set(Array.from(src.matchAll(/t\(\s*(?:enabled \? )?"voiceSetup\.([A-Za-z0-9_.]+)"/g)).map((m) => m[1])));
+  const more = ["phone.onConfirm", "phone.offConfirm", "phone.onOk", "phone.offOk"];
+  it("existen en ES y DE", () => {
+    expect(keys.length).toBeGreaterThan(15);
+    for (const k of [...keys, ...more]) for (const [n, loc] of [["es", es], ["de", de]] as const) expect(typeof get(loc, k), `${n}:${k}`).toBe("string");
+  });
+});

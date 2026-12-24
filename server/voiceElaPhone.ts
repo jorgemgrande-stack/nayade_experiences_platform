@@ -1,0 +1,108 @@
+/**
+ * voiceElaPhone.ts — «Atención telefónica de Elea»: destino SIP propio de la empresa en su cuenta de Vapi.
+ *
+ * Arquitectura (documentación oficial de Vapi y de Zadarma, 24/12/2026): la centralita entrega la llamada a la extensión
+ * reservada de Elea y esa extensión se desvía («Siempre», «Servidor externo (SIP URI)») a un número SIP de Vapi
+ * (`provider: "vapi"`, `sipUri`), que es solo de entrada y no necesita autenticación ni registro: el propio URI es el
+ * secreto, por eso se genera con aleatoriedad y no se muestra fuera del panel del administrador. No contrata numeración,
+ * no usa Twilio/Telnyx y no toca la centralita (Zadarma lo gestiona Elephant Phone).
+ *
+ * Interruptor reversible = asignar o quitar el asistente del número SIP: apagado, Vapi rechaza la llamada sin consumo y no
+ * se borra el asistente, ni la conexión con Vapi, ni la centralita. Se crea APAGADO (sin asistente).
+ */
+import { randomBytes } from "node:crypto";
+import { VoiceSetupError, VAPI_PROVIDER, vapiCall, type VoiceSetupDeps } from "./voiceSetup";
+
+export const ELEA_SIP_DOMAIN = "sip.vapi.ai";
+export const ELEA_SIP_NAME = "Elea · atención telefónica";
+/** Segundos de timbrado humano antes de que conteste Elea (lo aplica la centralita; aquí solo se muestra). */
+export const ELEA_RING_SECONDS = 20;
+
+const idRe = /^[A-Za-z0-9-]{8,80}$/;
+const actorOf = (id: number) => `user:${id}`;
+const isEleaSip = (p: any) => p?.provider === "vapi" && typeof p?.sipUri === "string" && p.sipUri.endsWith(`@${ELEA_SIP_DOMAIN}`);
+
+export interface EleaPhoneState {
+  ready: boolean; // clave + asistente conectados
+  provisioned: boolean;
+  enabled: boolean;
+  phoneNumberId: string | null;
+  sipUri: string | null;
+  assistantId: string | null;
+  assistantName: string | null;
+  ringSeconds: number;
+  lastCall: { at: string | null; durationSeconds: number | null } | null;
+  error: string | null;
+}
+
+const empty = (over: Partial<EleaPhoneState> = {}): EleaPhoneState => ({ ready: false, provisioned: false, enabled: false, phoneNumberId: null, sipUri: null, assistantId: null, assistantName: null, ringSeconds: ELEA_RING_SECONDS, lastCall: null, error: null, ...over });
+
+export async function eleaPhoneStatus(deps: VoiceSetupDeps): Promise<EleaPhoneState> {
+  if (!deps.multi()) return empty();
+  const v = await deps.vault().resolve(VAPI_PROVIDER);
+  const assistantId = v.setupAssistantId && idRe.test(v.setupAssistantId) ? v.setupAssistantId : null;
+  const base = empty({ ready: !!v.apiKey && !!assistantId, assistantId, assistantName: v.setupAssistantName || null });
+  if (!base.ready) return base;
+  const lastCall = await deps.lastCall(assistantId).catch(() => null) as any;
+  const withCall = { ...base, lastCall: lastCall ? { at: lastCall.at ?? null, durationSeconds: lastCall.durationSeconds ?? null } : null };
+  const numberId = v.setupPhoneNumberId && idRe.test(v.setupPhoneNumberId) ? v.setupPhoneNumberId : null;
+  if (!numberId) return withCall;
+  try {
+    const r = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${encodeURIComponent(numberId)}`);
+    if (r.status === 404) return { ...withCall, error: "El número SIP guardado ya no existe en Vapi." };
+    if (r.status >= 400) return { ...withCall, error: `Vapi no ha devuelto el número SIP (HTTP ${r.status}).` };
+    if (!isEleaSip(r.json)) return { ...withCall, phoneNumberId: numberId, error: "El número conectado es un número telefónico, no el destino SIP de Elea." };
+    return { ...withCall, provisioned: true, phoneNumberId: numberId, sipUri: String(r.json.sipUri), enabled: r.json.assistantId === assistantId };
+  } catch (e) {
+    return { ...withCall, error: e instanceof VoiceSetupError ? e.message : "No se ha podido consultar Vapi." };
+  }
+}
+
+/** Crea (una sola vez) el destino SIP de Elea, apagado. Idempotente: si ya existe, lo devuelve. */
+export async function eleaPhoneProvision(deps: VoiceSetupDeps, actor: { id: number }, rand: () => string = () => randomBytes(12).toString("hex")): Promise<{ created: boolean; phoneNumberId: string; sipUri: string }> {
+  if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
+  const v = await deps.vault().resolve(VAPI_PROVIDER);
+  if (!v.apiKey) throw new VoiceSetupError("PRECONDITION_FAILED", "Guarda antes la clave privada de tu cuenta de Vapi.");
+  if (!v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Conecta antes a Elea (paso «Elige tu asistente»).");
+  if (!deps.allow(`elea-phone:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
+  await deps.beforeVapi();
+  if (v.setupPhoneNumberId && idRe.test(v.setupPhoneNumberId)) {
+    const cur = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${encodeURIComponent(v.setupPhoneNumberId)}`);
+    if (cur.status < 400 && isEleaSip(cur.json)) return { created: false, phoneNumberId: String(cur.json.id), sipUri: String(cur.json.sipUri) };
+    if (cur.status < 400) throw new VoiceSetupError("CONFLICT", "Esta empresa ya tiene un número telefónico conectado a Voice; no se sustituye. Desconéctalo antes si quieres usar el destino SIP de Elea.");
+  }
+  // Reutilizar uno ya existente de Elea en la cuenta antes de crear otro (sin duplicados)
+  const list = await vapiCall(deps, v.apiKey, "GET", "/phone-number?limit=100");
+  const arr: any[] = Array.isArray(list.json) ? list.json : Array.isArray(list.json?.results) ? list.json.results : [];
+  const found = arr.find((p) => isEleaSip(p) && p.name === ELEA_SIP_NAME);
+  let id: string; let sipUri: string; let created = false;
+  if (found) { id = String(found.id); sipUri = String(found.sipUri); }
+  else {
+    sipUri = `sip:elea-${rand()}@${ELEA_SIP_DOMAIN}`;
+    const r = await vapiCall(deps, v.apiKey, "POST", "/phone-number", { provider: "vapi", name: ELEA_SIP_NAME, sipUri });
+    if (r.status >= 400 || !r.json?.id) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha creado el destino SIP (HTTP ${r.status}).`);
+    id = String(r.json.id); created = true;
+    if (typeof r.json.sipUri === "string") sipUri = r.json.sipUri;
+  }
+  if (!idRe.test(id)) throw new VoiceSetupError("BAD_GATEWAY", "Vapi ha devuelto un identificador de número inesperado.");
+  await deps.vault().save(VAPI_PROVIDER, { setupPhoneNumberId: id, setupPhoneNumber: sipUri }, actorOf(actor.id));
+  console.warn(JSON.stringify({ ctx: "VoiceSetup", event: "elea_sip_provisioned", created, user: actor.id }));
+  return { created, phoneNumberId: id, sipUri };
+}
+
+/** Interruptor: con `enabled` el número SIP pasa a atender Elea; sin él, Vapi deja de contestar (nada se borra). */
+export async function eleaPhoneSet(deps: VoiceSetupDeps, enabled: boolean, actor: { id: number }): Promise<{ enabled: boolean }> {
+  if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
+  const v = await deps.vault().resolve(VAPI_PROVIDER);
+  if (!v.apiKey || !v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Conecta antes a Elea.");
+  if (!v.setupPhoneNumberId || !idRe.test(v.setupPhoneNumberId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Crea antes el destino SIP de Elea.");
+  if (!deps.allow(`elea-phone:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
+  await deps.beforeVapi();
+  const id = encodeURIComponent(v.setupPhoneNumberId);
+  const cur = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${id}`);
+  if (cur.status >= 400 || !isEleaSip(cur.json)) throw new VoiceSetupError("PRECONDITION_FAILED", "El número conectado no es el destino SIP de Elea: no se cambia.");
+  const r = await vapiCall(deps, v.apiKey, "PATCH", `/phone-number/${id}`, { assistantId: enabled ? v.setupAssistantId : null });
+  if (r.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el cambio (HTTP ${r.status}).`);
+  console.warn(JSON.stringify({ ctx: "VoiceSetup", event: enabled ? "elea_phone_on" : "elea_phone_off", user: actor.id }));
+  return { enabled };
+}

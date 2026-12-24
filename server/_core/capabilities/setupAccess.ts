@@ -53,6 +53,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.verify",
   // Elea: vista previa del asistente (no llama a Vapi)
   "voiceSetup.eleaPreview",
+  "voiceSetup.eleaPhoneStatus",
   "receptionAi.overview",
   "receptionAi.voiceStatus",
   "adsManager.connections",
@@ -89,6 +90,9 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   // «llamada de prueba» de la propia puesta en marcha (token de vida corta, un asistente, un origen; no usa teléfono)
   "voiceSetup.eleaApply",
   "voiceSetup.webToken",
+  // Atención telefónica de Elea: crear el destino SIP (apagado) y encender/apagar; la centralita no se toca desde aquí
+  "voiceSetup.eleaPhoneProvision",
+  "voiceSetup.eleaPhoneSet",
   // Elephant Reception AI: ajustes del asistente y enlaces
   "receptionAi.saveSettings",
   "receptionAi.syncVoice",

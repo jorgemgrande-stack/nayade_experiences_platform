@@ -21,6 +21,7 @@ import { HeroCard } from "@/components/admin/PanelVisual";
 import { FormSection } from "../accounting/shared/EconomyUi";
 import { ConnectCard, KeyCard, StepList, errMsg } from "./VoiceSetupParts";
 import { VoiceWebTest } from "./VoiceWebTest";
+import { VoiceElaPhone } from "./VoiceElaPhone";
 import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
@@ -115,6 +116,9 @@ export default function VoiceSetup() {
             </FormSection>
 
             <VoiceWebTest enabled={keyOk && !!d.assistant.id} assistantName={d.assistant.name} hasKey={keyOk} onChanged={() => q.refetch()} />
+
+            <VoiceElaPhone ready={keyOk && !!d.assistant.id} />
+
 
             <VoiceNumberCard assistantName={d.assistant.name} vapiMissing={d.missing} />
 
