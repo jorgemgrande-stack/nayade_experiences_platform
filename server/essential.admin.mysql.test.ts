@@ -35,11 +35,12 @@ describe.skipIf(!URL_)("Essential — Administración y comunicaciones (aplicaci
     expect((await ess.m("a", "config.updateSystemSetting", { key: "site_legal_name", value: "Empresa A Ejemplo SL" }, admA)).status).toBe(200);
     expect(errCode(await ess.m("a", "config.updateSystemSetting", { key: "email_reservations", value: "no-es-correo" }, admA))).toBe("BAD_REQUEST");
     expect(errCode(await ess.m("a", "config.updateSystemSetting", { key: "no_existe", value: "x" }, admA))).toBe("NOT_FOUND");
+    expect((await ess.sql("a", "SELECT value FROM system_settings WHERE `key` = 'site_legal_name'"))[0].value).toBe("Empresa A Ejemplo SL");
+    expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM config_change_logs"))[0].n).toBe(1);
     // La firma de aportaciones se crea al guardarla por primera vez (y se puede repetir); otra clave inexistente sigue sin crearse
     expect((await ess.m("a", "config.updateSystemSetting", { key: "contribution_signature", value: "Indira" }, admA)).status).toBe(200);
     expect((await ess.m("a", "config.updateSystemSetting", { key: "contribution_signature", value: "Indira" }, admA)).status).toBe(200);
-    expect((await ess.sql("a", "SELECT value FROM system_settings WHERE `key` = 'site_legal_name'"))[0].value).toBe("Empresa A Ejemplo SL");
-    expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM config_change_logs"))[0].n).toBe(1);
+    expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM system_settings WHERE `key` = 'contribution_signature'"))[0].n).toBe(1);
     // Ajustes del sitio (pantalla de configuración del sitio): ahora se guardan
     expect((await ess.m("a", "cms.updateSiteSettings", { settings: { legalCompanyCif: "B00000011", paymentVat: "21" } }, admA)).status).toBe(200);
     expect((await ess.sql("a", "SELECT value FROM system_settings WHERE `key` = 'brand_nif'"))[0].value).toBe("B00000011");
