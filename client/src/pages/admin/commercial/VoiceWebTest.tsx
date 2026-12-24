@@ -15,6 +15,14 @@ import { errMsg } from "./VoiceSetupParts";
 
 type Phase = "idle" | "connecting" | "live" | "ended";
 interface Line { role: string; text: string }
+/** Distingue el fallo del navegador/SDK: micrófono, dominio no autorizado y conexión; el resto se muestra tal cual. */
+export function sdkErrorKey(e: any): "errorMic" | "errorDomain" | "errorNetwork" | null {
+  const txt = [e?.name, e?.message, e?.error?.message, e?.errorMsg, e?.error?.name].filter(Boolean).join(" ").toLowerCase();
+  if (/notallowed|permission denied|permission dismissed|notfound|devicesnotfound|microphone|micr[oó]fono/.test(txt)) return "errorMic";
+  if (/origin|403|forbidden/.test(txt)) return "errorDomain";
+  if (/network|webrtc|ice|connection|timeout|failed to fetch/.test(txt)) return "errorNetwork";
+  return null;
+}
 interface VapiLike { on(ev: string, cb: (...a: any[]) => void): void; start(id: string): Promise<unknown>; stop(): void; setMuted(m: boolean): void }
 
 export function VoiceWebTest({ enabled, assistantName, hasKey, onChanged }: { enabled: boolean; assistantName: string | null; hasKey: boolean; onChanged: () => void }) {
@@ -45,7 +53,8 @@ export function VoiceWebTest({ enabled, assistantName, hasKey, onChanged }: { en
         if (m?.type === "transcript" && m.transcriptType === "final" && m.transcript) setLines((l) => [...l, { role: m.role === "assistant" ? "assistant" : "user", text: String(m.transcript) }]);
       });
       v.on("error", (e: any) => {
-        setError(e?.error?.message || e?.message || t("voiceSetup.webTest.errorGeneric"));
+        const k = sdkErrorKey(e);
+        setError(k ? t(`voiceSetup.webTest.${k}`) : e?.error?.message || e?.message || t("voiceSetup.webTest.errorGeneric"));
         setPhase("ended");
       });
       await v.start(tk.assistantId);

@@ -46,3 +46,13 @@ describe("Voice IA: las claves de traducción que usa VoiceWebTest existen en ES
     });
   }
 });
+
+import { sdkErrorKey } from "../client/src/pages/admin/commercial/VoiceWebTest";
+describe("Voice IA: clasificación de errores del SDK en el navegador", () => {
+  it("separa micrófono, dominio y conexión", () => {
+    expect(sdkErrorKey({ name: "NotAllowedError", message: "Permission denied" })).toBe("errorMic");
+    expect(sdkErrorKey({ error: { message: "Origin not allowed (403)" } })).toBe("errorDomain");
+    expect(sdkErrorKey({ message: "WebRTC connection failed" })).toBe("errorNetwork");
+    expect(sdkErrorKey({ message: "otra cosa" })).toBeNull();
+  });
+});

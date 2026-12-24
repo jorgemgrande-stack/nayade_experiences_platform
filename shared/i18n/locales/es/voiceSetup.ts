@@ -108,6 +108,9 @@ export default {
     ended: "Conversación terminada. Su resultado aparece en «Llamadas».",
     needsSetup: "Conecta antes tu clave y tu asistente.",
     errorGeneric: "No se pudo iniciar la conversación. Comprueba el micrófono y la conexión.",
+    errorMic: "No se pudo usar el micrófono. Permite el acceso al micrófono en el navegador y comprueba que hay uno conectado.",
+    errorDomain: "Vapi ha rechazado el dominio desde el que se hace la prueba. Recarga la página e inténtalo de nuevo.",
+    errorNetwork: "Se perdió la conexión de voz (WebRTC). Comprueba tu red e inténtalo de nuevo.",
     cost: "Cada minuto de conversación lo factura Vapi en tu cuenta (llamada de prueba incluida).",
   },
 } as const;
