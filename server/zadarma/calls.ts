@@ -167,7 +167,7 @@ export class CallsService {
 
   /** Llamada saliente desde una extensión (devolución de llamada de Zadarma). Cerrada con dinero real: solo simulada. */
   async place(from: string, to: string) {
-    assertRealActions(this.d, "Hacer llamadas reales");
+    assertRealActions(this.d, "Hacer llamadas reales", "calls");
     if (!/^\+?\d{6,15}$/.test(to.replace(/[\s-]/g, ""))) throw new ZadarmaServiceError("invalid_input", "Número de destino no válido.");
     try {
       return await (await this.d.api()).callback(from, to);
