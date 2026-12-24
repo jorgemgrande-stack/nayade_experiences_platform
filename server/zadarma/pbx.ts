@@ -95,6 +95,14 @@ export const applySignature = (c: PbxConfig) => sha({ main: c.mainNumber, ext: c
 export type ApplyState = "applied" | "simulated" | "panel_only" | "pending_validation" | "skipped" | "error";
 export interface ApplyItem { item: string; state: ApplyState; note: string }
 
+/** Login SIP completo de una extensión a partir de la lista de la cuenta: «<cuenta>-100»; si solo hay la cuenta, se compone. */
+export function pickSipLogin(logins: string[], extension: string): string | null {
+  const exact = logins.find((l) => l.endsWith(`-${extension}`));
+  if (exact) return exact;
+  const accounts = logins.filter((l) => /^\d+$/.test(l));
+  return accounts.length === 1 ? `${accounts[0]}-${extension}` : null;
+}
+
 export class PbxService {
   constructor(private readonly d: ZadarmaDeps) {}
 
@@ -240,7 +248,11 @@ export class PbxService {
     const { config } = await this.get();
     if (!config.extensions.some((e) => e.number === extension)) throw new ZadarmaServiceError("not_found", "Esa extensión no está en tu centralita.");
     try {
-      return { ...(await (await this.d.api()).webrtcKey(extension)), simulated: this.d.mode() === "simulated", validForHours: 72 };
+      const api = await this.d.api();
+      // El widget y la clave exigen el login completo de la extensión («<cuenta>-<extensión>»), no solo los tres dígitos.
+      const login = pickSipLogin(await api.listSipLogins(), extension);
+      if (!login) throw new ZadarmaServiceError("not_found", "Zadarma no devuelve el login SIP de esa extensión.");
+      return { ...(await api.webrtcKey(login)), login, simulated: this.d.mode() === "simulated", validForHours: 72 };
     } catch (e) {
       throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
     }
