@@ -125,7 +125,8 @@ describe("guardián de arranque de client/index.html", () => {
   it("almacenamiento bloqueado: nunca recarga solo, solo aviso; en alemán si el navegador es alemán", () => {
     const l = run({ storage: "rota", lang: "de-AT" });
     expect(l.reloads).toBe(0);
-    expect(l.children.map((c) => c.text)).toEqual(["Die Anwendung konnte nicht geladen werden.", "Neu laden"]);
+    // La caja contenedora (div) también se añade al raíz: se comprueban el texto y el botón, que es lo que ve la persona
+    expect(l.children.filter((c) => c.tag !== "div").map((c) => c.text)).toEqual(["Die Anwendung konnte nicht geladen werden.", "Neu laden"]);
   });
 
   it("si la app ya montó, no hace nada (ni recarga ni aviso)", () => {
