@@ -72,3 +72,31 @@ Referencia para futuras implantaciones en clientes. Procedimiento seguido el 24-
 
 Registro del caso de Big Elephant (identificadores no secretos): cuenta de pruebas WABA 2532899477197058, número
 1595009697024529; cuenta definitiva WABA 1170652655677713, número 1487130167822399.
+
+## Limitaciones encontradas en la implantación real (25/12/2026)
+
+- El asistente de Meta para crear la cuenta de WhatsApp Business solo aparece dentro del flujo de la app (Paso 2 › Agregar
+  número de teléfono). El diálogo «Cuentas de mensajes › Agregar» y «Conectar cuenta de WhatsApp» no la crean.
+- La zona horaria de la cuenta de mensajes puede quedar en la de otro país (aquí Europe/Vienna); cambiarla exige aceptar
+  condiciones de Meta y la hace la persona titular.
+- El nombre visible queda «en revisión» y limita el volumen hasta su aprobación; no se modifica mientras se revisa.
+- Meta avisa de la configuración SIP de las llamadas de WhatsApp: no se activa ni se toca.
+- La verificación por llamada la completa la persona titular delante del teléfono; el fijo debe sonar solo en un
+  teléfono accesible (en Zadarma, temporalmente a una sola extensión) y recuperar después su ruta normal.
+- Meta no permite añadir más números a la cuenta de pruebas de Meta; cada número definitivo va en una cuenta nueva.
+- Los identificadores y la clave se teclean en Configuración › Integraciones; la clave permanente la genera la persona
+  titular en el usuario del sistema y no se muestra ni se copia en informes.
+- La foto del perfil de Meta no se puede subir de forma automática (el selector de archivos es nativo): la sube la
+  persona titular. El símbolo preparado está en `docs/elephant-source/assets/whatsapp-perfil/`.
+
+## Validación en producción (Big Elephant, 25/12/2026)
+
+Se probaron con tráfico real, desde el móvil de la Dirección, las tres modalidades de atención:
+
+1. **Atención manual:** respuesta del equipo desde la Bandeja (Entregado › Leído).
+2. **Sugerencias con revisión humana:** la IA propone y una persona decide; nada se envía sin acción humana.
+3. **Respuesta automática:** probada por la Dirección, que la activó personalmente; la IA respondió sola y el mensaje
+   se entregó y se leyó.
+
+Configuración permanente tras las pruebas: modo **Sugerencias**, respuesta automática desactivada hasta nueva decisión de la
+Dirección.
