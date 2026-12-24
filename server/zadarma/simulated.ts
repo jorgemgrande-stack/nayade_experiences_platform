@@ -275,6 +275,11 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async recordingLink(pbxCallId: string) { return { links: [`https://api.zadarma.example/simulado/${pbxCallId}.mp3`], validUntil: null }; }
   async setCallWebhook() {}
   async setSmsWebhook() {}
+  async listSipLogins() { return ["000000", ...this.ext.map((e) => `000000-${e.number}`)]; }
+  private webrtc: { exists: boolean; domains: string[] } = { exists: false, domains: [] };
+  async webrtcInfo() { return { exists: this.webrtc.exists, domains: [...this.webrtc.domains], shape: null, position: null }; }
+  async webrtcCreate(domain: string) { this.webrtc = { exists: true, domains: [domain] }; this.ledger.push({ op: "webrtc_create", detail: { domain } }); }
+  async webrtcAddDomain(domain: string) { if (!this.webrtc.domains.includes(domain)) this.webrtc.domains.push(domain); this.ledger.push({ op: "webrtc_domain", detail: { domain } }); }
   async webrtcKey() { return { key: "simulado-clave-webrtc" }; }
   // Simulado: solo los números con SMS (móviles) figuran como remitente.
   async smsSenders(phone: string) { const n = this.numbers.find((x) => x.e164 === toE164(phone)); return n && n.status === "on" && n.receiveSms ? [n.e164.replace("+", "")] : []; }
