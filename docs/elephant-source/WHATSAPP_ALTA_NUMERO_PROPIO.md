@@ -100,3 +100,56 @@ Se probaron con tráfico real, desde el móvil de la Dirección, las tres modali
 
 Configuración permanente tras las pruebas: modo **Sugerencias**, respuesta automática desactivada hasta nueva decisión de la
 Dirección.
+
+## Contrato de funcionamiento de WhatsApp IA
+
+- **Modalidades** (selector «IA en WhatsApp» en la pestaña Configuración de la IA): *Apagada*; *Sugerencias* (la IA propone
+  y una persona revisa, edita y envía; nunca sale nada sin acción humana); *Sugerencias y respuesta automática en su
+  horario* (la IA contesta sola dentro del horario y con un límite de respuestas por conversación). Se recomienda
+  arrancar siempre en Sugerencias y activar la automática solo por decisión expresa del titular.
+- **Conocimiento:** pestaña Conocimiento, compartida con la Recepcionista IA, más el catálogo publicado. Solo contenido
+  autorizado por la empresa; los documentos privados recibidos de clientes no son conocimiento. Los precios que la IA da
+  salen de ahí: si hay cifras discrepantes entre fichas, corregir el conocimiento antes de activar la IA.
+- **Indicaciones para la IA** (hasta 1500 caracteres): tono, preguntas por turno, qué no prometer. No sustituyen al catálogo.
+- **Traspaso a una persona:** palabras clave y reglas en «Ajustes avanzados»; al alcanzar el límite por conversación la
+  conversación pasa a una persona.
+- **Créditos:** Elephant IA descuenta créditos por cada sugerencia o respuesta según su longitud y la información que
+  maneja; el cupo del plan se reinicia el día 1 de cada mes. El Registro de la IA lista cada sugerencia y respuesta con
+  su resultado. Cada «Sugerir respuesta con IA» consume créditos aunque no se envíe.
+- **CRM:** el contacto se vincula por número internacional con el contacto existente (sin duplicar) y cada conversación
+  conserva su canal de origen.
+- **Acceso:** Mi espacio › módulo WhatsApp AI › «Abrir WhatsApp AI» abre la Bandeja de la empresa.
+
+## Qué se ha comprobado y qué no (Big Elephant, producción)
+
+| Elemento | Estado |
+|---|---|
+| Conexión, credenciales, suscripción de la app, «Probar conexión» | Verificado en producción |
+| Recepción de texto real, Bandeja, contacto vinculado al CRM, historial anterior conservado | Verificado en producción |
+| Envío manual con «Entregado» y «Leído» | Verificado en producción |
+| Sugerencias de IA con revisión humana | Verificado en producción |
+| Respuesta automática | Verificada en producción (prueba intencionada de la Dirección, 25/12 0:35); después desactivada |
+| Contabilización de créditos | Observada en el panel (20 de 500 al cierre) |
+| Foto, PDF, vídeo, nota de voz entrantes: descarga, almacenamiento, antivirus, enlaces firmados, aislamiento entre empresas | Solo pruebas automáticas (`server/whatsappMedia.test.ts`); **sin prueba real pendiente de ejecutar con el número definitivo** |
+| Vídeo entrante de hasta 64 MB y análisis con ClamAV en producción | Desplegado y configurado; un vídeo real de 24/12 fue rechazado por el límite anterior; **sin reenvío real tras el despliegue** |
+| Envío de adjuntos por el equipo | Solo pruebas automáticas; no probado en producción con este número |
+| Llamadas de WhatsApp, plantillas, campañas | No implantado |
+
+Los adjuntos se comprobarán durante el uso ordinario; cualquier fallo se trata como mantenimiento correctivo.
+
+## Qué depende de Meta o de cada cliente (no lo garantizamos nosotros)
+
+- Aprobación del nombre visible y, hasta entonces, límites de volumen.
+- Que el fijo reciba la llamada de verificación (Zadarma no lo garantiza); que la cuenta no quede restringida.
+- Aceptación de condiciones, divisa, zona horaria y método de pago: titular de la cuenta.
+- Verificación del portfolio de negocio, validez de la clave permanente y revisión de la app.
+- Tarifa de conversaciones de Meta (se factura al titular) y consumo de créditos de IA, que varía con el uso.
+- La calidad de las respuestas depende del conocimiento que cargue cada empresa.
+
+## Mantenimiento ordinario
+
+- Estado: pestaña «Conexión con Meta» del panel (debe mostrar «Completa»); si falla, «Probar conexión» y «Suscribir la app».
+- Si la clave caduca o se revoca: generar otra en el usuario del sistema y pegarla en Integraciones.
+- Revisar créditos en la pestaña Configuración de la IA y el Registro de la IA ante cualquier respuesta dudosa.
+- Mantener el modo Sugerencias salvo decisión expresa del titular; la respuesta automática no debe quedar activada sin acuerdo.
+- Reversión: sección anterior.
