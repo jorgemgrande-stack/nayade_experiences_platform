@@ -26,23 +26,27 @@ export const MONTHLY_TEXT = {
     onceLabel: "Una sola vez",
     monthlyLabel: "Cada mes",
     info: "Se cobrará {amount} cada mes de forma automática con el mismo medio de pago, hasta que lo canceles. Puedes cancelar cuando quieras respondiendo al correo que recibirás; no hay permanencia.",
-    consentLabel: "Entiendo y acepto que se me cobre {amount} cada mes hasta que cancele.",
+    consentLabel: "Autorizo una aportación mensual recurrente por el importe seleccionado. Podré cancelarla en cualquier momento.",
     consentMessage: "Marca la casilla para confirmar el cobro mensual.",
     payLabel: "Aportar {amount} al mes",
+    payLabelOnce: "Aportar {amount}",
+    note: "Pago mensual seguro con Stripe: se renueva cada mes hasta que lo canceles, cuando quieras y sin permanencia. No necesitas crear una cuenta. Es una aportación voluntaria: no es una reserva ni una compra.",
   },
   de: {
     choiceLabel: "Wie möchtest du beitragen?",
     onceLabel: "Einmalig",
-    monthlyLabel: "Jeden Monat",
+    monthlyLabel: "Monatlich",
     info: "Dir werden jeden Monat automatisch {amount} mit derselben Zahlungsart berechnet, bis du kündigst. Du kannst jederzeit kündigen, indem du auf die E-Mail antwortest, die du erhältst; es gibt keine Mindestlaufzeit.",
-    consentLabel: "Ich verstehe und akzeptiere, dass mir jeden Monat {amount} berechnet werden, bis ich kündige.",
+    consentLabel: "Ich autorisiere einen wiederkehrenden monatlichen Beitrag in Höhe des ausgewählten Betrags. Ich kann ihn jederzeit kündigen.",
     consentMessage: "Bitte bestätige die monatliche Abbuchung mit dem Kästchen.",
-    payLabel: "{amount} monatlich beitragen",
+    payLabel: "Monatlich {amount} beitragen",
+    payLabelOnce: "Einmalig {amount} beitragen",
+    note: "Sichere monatliche Zahlung über Stripe: Der Beitrag erneuert sich jeden Monat, bis du ihn kündigst, jederzeit und ohne Mindestlaufzeit. Du brauchst kein Konto. Es handelt sich um einen freiwilligen Beitrag: keine Buchung und kein Kauf.",
   },
 } as const;
 
-type MonthlyKey = "choiceLabel" | "onceLabel" | "monthlyLabel" | "info" | "consentLabel" | "consentMessage" | "payLabel";
-const MONTHLY_DATA_KEY: Record<MonthlyKey, string> = { choiceLabel: "monthlyChoiceLabel", onceLabel: "onceLabel", monthlyLabel: "monthlyLabel", info: "monthlyInfo", consentLabel: "monthlyConsentLabel", consentMessage: "monthlyConsentMessage", payLabel: "monthlyPayLabel" };
+type MonthlyKey = "choiceLabel" | "onceLabel" | "monthlyLabel" | "info" | "consentLabel" | "consentMessage" | "payLabel" | "payLabelOnce" | "note";
+const MONTHLY_DATA_KEY: Record<MonthlyKey, string> = { choiceLabel: "monthlyChoiceLabel", onceLabel: "onceLabel", monthlyLabel: "monthlyLabel", info: "monthlyInfo", consentLabel: "monthlyConsentLabel", consentMessage: "monthlyConsentMessage", payLabel: "monthlyPayLabel", payLabelOnce: "onceLabelPay", note: "monthlyNote" };
 
 /** Texto de la modalidad mensual: el del bloque si lo hay; si no, el de serie del idioma. {amount} se sustituye por el importe ya formateado. */
 export function monthlyText(data: object, lang: "de" | "es", key: MonthlyKey, amount = ""): string {

@@ -14,6 +14,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_CENTS = CONTRIBUTION_MIN_CENTS;
 const MAX_CENTS = CONTRIBUTION_MAX_CENTS;
 
+// Modalidad e importe elegidos: fondo dorado de la marca (el acento oscurecido, para cumplir el contraste AA con texto blanco); sin elegir, fondo claro y borde dorado
+const GOLD_ON = "border-[color-mix(in_srgb,var(--accent)_72%,#000)] bg-[color-mix(in_srgb,var(--accent)_72%,#000)] text-white";
+const GOLD_OFF = "border-accent bg-background text-foreground hover:bg-accent/10";
+
 export function ContributionForm({ data, preview }: { data: BlockDataMap["contribution"]; preview?: boolean }) {
   const id = useId();
   const { locale } = useSiteLocale();
@@ -40,7 +44,12 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
   const monthlyOffered = data.monthlyEnabled === "on" && (!!preview || avail.data?.monthlyAvailable === true);
   const monthly = monthlyOffered && mode === "monthly";
   const amountText = validAmount ? formatAmount(cents!, lang) : "";
-  const payText = validAmount ? (monthly ? monthlyText(data, lang, "payLabel", amountText) : data.payLabel.replace("{amount}", amountText)) : data.payLabelEmpty;
+  // Con la elección ofrecida, el botón dice también la modalidad («Aportar 50 €» / «Aportar 50 € al mes»; en alemán «Einmalig …» / «Monatlich …»)
+  const onceText = monthlyOffered && lang === "de" ? monthlyText(data, lang, "payLabelOnce", amountText) : data.payLabel.replace("{amount}", amountText);
+  const payText = validAmount ? (monthly ? monthlyText(data, lang, "payLabel", amountText) : onceText) : data.payLabelEmpty;
+  const noteText = monthly ? monthlyText(data, lang, "note") : data.note;
+  // Cinco importes (o menos) en una sola fila en pantallas anchas; en móvil, tres por fila para que queden equilibrados
+  const cols = Math.min(Math.max(suggested.length, 1), 5);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,25 +71,25 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
     <form onSubmit={submit} noValidate className="space-y-5" aria-busy={busy}>
       {cancelled && <p role="status" className="rounded-xl bg-background px-4 py-3 text-sm text-foreground/85">{data.cancelledMessage}</p>}
       {monthlyOffered && (
-        <fieldset className="space-y-2">
-          <legend className="mb-1.5 block text-sm font-medium text-foreground">{monthlyText(data, lang, "choiceLabel")}</legend>
-          <div className="grid grid-cols-2 gap-3">
+        <fieldset>
+          <legend className="sr-only">{monthlyText(data, lang, "choiceLabel")}</legend>
+          <div className="grid grid-cols-2">
             {(["once", "monthly"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(null); }} className={cn("min-h-12 rounded-xl border px-3 py-3 text-base font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary", mode === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary")}>
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(null); }} className={cn("min-h-12 border px-3 py-3 text-base font-semibold transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary", m === "once" ? "rounded-l-xl" : "-ml-px rounded-r-xl", mode === m ? GOLD_ON : GOLD_OFF)}>
                 {monthlyText(data, lang, m === "once" ? "onceLabel" : "monthlyLabel")}
               </button>
             ))}
           </div>
         </fieldset>
       )}
-      <div role="group" aria-label={data.formTitle} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div role="group" aria-label={data.formTitle} className="grid grid-cols-3 gap-3 sm:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]" style={{ "--cols": cols } as React.CSSProperties}>
         {suggested.map((c) => (
           <button
             key={c}
             type="button"
             aria-pressed={!other.trim() && picked === c}
             onClick={() => { setPicked(c); setOther(""); setError(null); }}
-            className={cn("min-h-12 rounded-xl border px-3 py-3 text-lg font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary", !other.trim() && picked === c ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary")}
+            className={cn("min-h-12 rounded-xl border px-3 py-3 text-lg font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary", !other.trim() && picked === c ? GOLD_ON : GOLD_OFF)}
           >
             {formatAmount(c, lang)}
           </button>
@@ -121,7 +130,7 @@ export function ContributionForm({ data, preview }: { data: BlockDataMap["contri
       <button type="submit" disabled={busy || unavailable} className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-base font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         {busy ? "…" : payText}
       </button>
-      <p className="text-center text-sm text-muted-foreground">{data.note}</p>
+      <p className="text-center text-sm text-muted-foreground">{noteText}</p>
     </form>
   );
 }
