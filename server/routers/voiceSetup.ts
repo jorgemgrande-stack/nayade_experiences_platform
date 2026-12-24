@@ -10,6 +10,7 @@ import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
 import { applyAssistant, buildEleaAssistant, ELEA_PROFILE } from "../voiceElea";
+import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
 function mapError(e: unknown): never {
@@ -48,5 +49,13 @@ export const voiceSetupRouter = router({
   eleaApply: admin
     .input(z.object({ confirm: z.literal(true) }))
     .mutation(async ({ ctx }) => applyAssistant(await defaultVoiceSetupDeps(), ELEA_PROFILE, { id: ctx.user.id }).catch(mapError)),
+  /** Atención telefónica de Elea (destino SIP de Vapi + interruptor); la centralita la gestiona Elephant Phone. */
+  eleaPhoneStatus: admin.query(async () => eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError)),
+  eleaPhoneProvision: admin
+    .input(z.object({ confirm: z.literal(true) }))
+    .mutation(async ({ ctx }) => eleaPhoneProvision(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
+  eleaPhoneSet: admin
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }).catch(mapError)),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });

@@ -244,7 +244,7 @@ export async function saveVoiceKey(deps: VoiceSetupDeps, rawKey: string, actor: 
 
 // ─── API de Vapi ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-async function vapiCall(deps: VoiceSetupDeps, apiKey: string, method: "GET" | "PATCH", path: string, body?: unknown): Promise<{ status: number; json: any }> {
+export async function vapiCall(deps: VoiceSetupDeps, apiKey: string, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<{ status: number; json: any }> {
   let res: Response;
   try {
     res = await deps.vapiFetch(`${VAPI_API}${path}`, {

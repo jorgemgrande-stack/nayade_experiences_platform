@@ -29,6 +29,7 @@ import { publicBaseUrl } from "./_core/productIdentity";
 import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
+import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
 
 const _pool = legacyPool();
 const _db = legacyDb();
@@ -186,7 +187,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   try {
     const ins = await _db.insert(ghlWebhookLogs).values({
       event: "vapi_contact_created",
-      payload,
+      payload: scrubVapiPayload(payload),
       status: "recibido",
     });
     logId = Number((ins[0] as any).insertId);
@@ -208,11 +209,11 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
       durationSeconds: earlyCallData.durationSeconds ?? undefined,
       status: earlyCallData.status ?? undefined,
       endedReason: earlyCallData.endedReason ?? undefined,
-      recordingUrl: earlyCallData.recordingUrl ?? undefined,
-      transcript: earlyCallData.transcript ?? undefined,
+      recordingUrl: undefined,
+      transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
       summary: earlyCallData.summary ?? undefined,
       structuredData: earlyCallData.structuredData ?? undefined,
-      rawPayload: payload,
+      rawPayload: scrubVapiPayload(payload),
     }).onDuplicateKeyUpdate({
       set: {
         // Actualizar nombre/email si structuredData los trae (webhook end-of-call)
@@ -222,8 +223,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         durationSeconds: earlyCallData.durationSeconds ?? undefined,
         status: earlyCallData.status ?? undefined,
         endedReason: earlyCallData.endedReason ?? undefined,
-        recordingUrl: earlyCallData.recordingUrl ?? undefined,
-        transcript: earlyCallData.transcript ?? undefined,
+        recordingUrl: undefined,
+        transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
         summary: earlyCallData.summary ?? undefined,
         structuredData: earlyCallData.structuredData ?? undefined,
         updatedAt: new Date(),
@@ -315,11 +316,11 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         durationSeconds: callData.durationSeconds ?? undefined,
         status: callData.status ?? undefined,
         endedReason: callData.endedReason ?? undefined,
-        recordingUrl: callData.recordingUrl ?? undefined,
-        transcript: callData.transcript ?? undefined,
+        recordingUrl: undefined,
+        transcript: persistedTranscript(callData.transcript) ?? undefined,
         summary: callData.summary ?? undefined,
         structuredData: callData.structuredData ?? undefined,
-        rawPayload: payload,
+        rawPayload: scrubVapiPayload(payload),
         linkedLeadId: leadId,
       }).onDuplicateKeyUpdate({
         set: {
@@ -327,8 +328,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
           durationSeconds: callData.durationSeconds ?? undefined,
           status: callData.status ?? undefined,
           endedReason: callData.endedReason ?? undefined,
-          recordingUrl: callData.recordingUrl ?? undefined,
-          transcript: callData.transcript ?? undefined,
+          recordingUrl: undefined,
+          transcript: persistedTranscript(callData.transcript) ?? undefined,
           summary: callData.summary ?? undefined,
           structuredData: callData.structuredData ?? undefined,
           linkedLeadId: leadId,
