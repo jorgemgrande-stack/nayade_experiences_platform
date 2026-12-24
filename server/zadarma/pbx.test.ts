@@ -47,7 +47,7 @@ describe("Centralita: caso completo (saludo, dos extensiones, grupo, sin respues
   it("teléfono web: clave solo de extensiones de la centralita, marcada como simulada", async () => {
     const { pbx } = await kit();
     await pbx.save(CASE, 1);
-    expect(await pbx.webPhoneKey("101")).toMatchObject({ simulated: true, validForHours: 72 });
+    expect(await pbx.webPhoneKey("101", "000000")).toMatchObject({ simulated: true, validForHours: 72 });
     await expect(pbx.webPhoneKey("555")).rejects.toThrow(/centralita/);
   });
   it("sin número principal no se aplica", async () => {

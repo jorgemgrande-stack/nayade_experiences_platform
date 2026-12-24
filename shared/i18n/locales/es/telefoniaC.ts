@@ -309,6 +309,8 @@ export default {
     webExtensionNone: "Elige una extensión",
     webSave: "Guardar",
     webSaved: "Ajustes guardados.",
+    webSipAccount: "Cuenta SIP de la centralita",
+    webSipAccountHelp: "El número que precede al guion en el login de la extensión (en 612724-100 es 612724). Lo ves en Zadarma, Centralita → Extensiones.",
     webrtcTitle: "Integración WebRTC en Zadarma",
     webrtcCheck: "Comprobar",
     webrtcFix: "Autorizar este dominio",

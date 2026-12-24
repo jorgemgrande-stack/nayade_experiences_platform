@@ -18,13 +18,14 @@ export const WEB_PHONE_SCRIPTS = [
   "https://my.zadarma.com/webphoneWebRTCWidget/v8/js/loader-phone-fn.js?v=23",
 ] as const;
 
-export interface WebPhoneSettings { enabled: boolean; extension: string | null; changedAt: string | null; changedBy: number | null }
-export const EMPTY_WEB_PHONE: WebPhoneSettings = { enabled: false, extension: null, changedAt: null, changedBy: null };
+export interface WebPhoneSettings { enabled: boolean; extension: string | null; sipAccount: string | null; changedAt: string | null; changedBy: number | null }
+export const EMPTY_WEB_PHONE: WebPhoneSettings = { enabled: false, extension: null, sipAccount: null, changedAt: null, changedBy: null };
 
 export function parseWebPhone(v: unknown): WebPhoneSettings {
   const w = (v ?? {}) as Partial<WebPhoneSettings>;
   const ext = typeof w.extension === "string" && /^\d{3}$/.test(w.extension) ? w.extension : null;
-  return { enabled: w.enabled === true && !!ext, extension: ext, changedAt: typeof w.changedAt === "string" ? w.changedAt : null, changedBy: typeof w.changedBy === "number" ? w.changedBy : null };
+  const acc = typeof w.sipAccount === "string" && /^\d{4,10}$/.test(w.sipAccount) ? w.sipAccount : null;
+  return { enabled: w.enabled === true && !!ext, extension: ext, sipAccount: acc, changedAt: typeof w.changedAt === "string" ? w.changedAt : null, changedBy: typeof w.changedBy === "number" ? w.changedBy : null };
 }
 
 export type WebPhoneSession =
@@ -45,14 +46,16 @@ export class WebPhoneService {
   }
 
   /** Enciende/apaga el teléfono web de ESTA empresa y fija su extensión. Solo administración (lo garantiza el router). */
-  async configure(input: { enabled: boolean; extension: string | null }, actor: number | null): Promise<WebPhoneSettings> {
+  async configure(input: { enabled: boolean; extension: string | null; sipAccount?: string | null }, actor: number | null): Promise<WebPhoneSettings> {
     const ext = input.extension?.trim() || null;
     const { config } = await this.pbx.get();
     if (input.enabled) {
       if (!ext || !/^\d{3}$/.test(ext)) throw new ZadarmaServiceError("invalid_input", "Elige la extensión del teléfono web.");
       if (!config.extensions.some((e) => e.number === ext)) throw new ZadarmaServiceError("not_found", "Esa extensión no está en tu centralita.");
     }
-    const next: WebPhoneSettings = { enabled: input.enabled, extension: ext, changedAt: new Date().toISOString(), changedBy: actor };
+    const acc = input.sipAccount?.trim() || null;
+    if (acc && !/^\d{4,10}$/.test(acc)) throw new ZadarmaServiceError("invalid_input", "La cuenta SIP son solo cifras (4 a 10).");
+    const next: WebPhoneSettings = { enabled: input.enabled, extension: ext, sipAccount: acc, changedAt: new Date().toISOString(), changedBy: actor };
     const saved = await this.d.store.pbxConfig();
     const rest = (saved?.config ?? {}) as Record<string, unknown>;
     await this.d.store.savePbxConfig({ ...config, authorization: rest.authorization, webPhone: next }, actor);
@@ -67,7 +70,7 @@ export class WebPhoneService {
     if (this.d.mode() === "simulated") return { available: false, reason: "simulated", message: "Modo simulado: el widget real no se carga." };
     if (!this.d.realActionsOpen()) return { available: false, reason: "closed", message: "El teléfono web está cerrado: falta la autorización de esta empresa para el piloto de telefonía." };
     try {
-      const k = await this.pbx.webPhoneKey(s.extension);
+      const k = await this.pbx.webPhoneKey(s.extension, s.sipAccount);
       return { available: true, key: k.key, login: k.login, validForHours: 72, scripts: WEB_PHONE_SCRIPTS };
     } catch (e) {
       if (e instanceof ZadarmaServiceError) return { available: false, reason: "provider", message: e.message };
