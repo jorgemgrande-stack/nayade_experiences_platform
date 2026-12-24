@@ -241,6 +241,32 @@ export class PbxService {
     return out;
   }
 
+  /** Estado de la integración WebRTC en Zadarma y si el dominio de la empresa está autorizado (solo lectura). */
+  async webrtcStatus(domain: string) {
+    assertRealActions(this.d, "La lectura de la integración del teléfono web", "webphone_key");
+    try {
+      const i = await (await this.d.api()).webrtcInfo();
+      return { ...i, domain, domainAuthorized: i.domains.some((x) => x.toLowerCase() === domain.toLowerCase()) };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
+  /** Deja autorizado el dominio: crea la integración si no existe o añade el dominio si falta. Conserva lo existente y no duplica. */
+  async webrtcEnsureDomain(domain: string) {
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(domain)) throw new ZadarmaServiceError("invalid_input", "Dominio no válido.");
+    assertRealActions(this.d, "El alta del dominio del teléfono web", "pbx_apply");
+    const api = await this.d.api();
+    try {
+      const before = await this.webrtcStatus(domain);
+      if (before.domainAuthorized) return { ...before, action: "none" as const };
+      if (!before.exists) await api.webrtcCreate(domain); else await api.webrtcAddDomain(domain);
+      return { ...(await this.webrtcStatus(domain)), action: before.exists ? ("domain_added" as const) : ("created" as const) };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
   /** Clave de 72 h para el widget de teléfono web (WebRTC) de una extensión. */
   async webPhoneKey(extension: string) {
     if (!/^\d{3}$/.test(extension)) throw new ZadarmaServiceError("invalid_input", "Extensión no válida.");

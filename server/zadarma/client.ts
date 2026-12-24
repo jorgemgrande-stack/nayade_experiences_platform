@@ -205,6 +205,10 @@ export interface ZadarmaApi {
   setCallWebhook(url: string, notify: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }): Promise<void>;
   setSmsWebhook(url: string): Promise<void>;
   webrtcKey(sipOrExtension: string): Promise<{ key: string }>;
+  /** Integración del widget WebRTC: existe o no y dominios autorizados (solo lectura). */
+  webrtcInfo(): Promise<{ exists: boolean; domains: string[]; shape: string | null; position: string | null }>;
+  webrtcCreate(domain: string): Promise<void>;
+  webrtcAddDomain(domain: string): Promise<void>;
   /** Logins SIP de la cuenta (solo lectura): las extensiones de la centralita figuran como «<cuenta>-<extensión>». */
   listSipLogins(): Promise<string[]>;
   // SMS
@@ -473,6 +477,12 @@ export class HttpZadarmaClient implements ZadarmaApi {
     await this.call("POST", "/v1/pbx/webhooks/hooks/", { sms: true });
   }
   async listSipLogins() { return ((await this.call("GET", "/v1/sip/")).sips ?? []).map((x: { id?: unknown }) => String(x.id ?? "")).filter(Boolean); }
+  async webrtcInfo() {
+    const r = await this.call("GET", "/v1/webrtc/");
+    return { exists: asBool(r.is_exists), domains: Array.isArray(r.domains) ? r.domains.map(String) : [], shape: r.settings?.shape ? String(r.settings.shape) : null, position: r.settings?.position ? String(r.settings.position) : null };
+  }
+  async webrtcCreate(domain: string) { await this.call("POST", "/v1/webrtc/create/", { domain }); }
+  async webrtcAddDomain(domain: string) { await this.call("POST", "/v1/webrtc/domain/", { domain }); }
   async webrtcKey(sip: string) { return { key: String((await this.call("GET", "/v1/webrtc/get_key/", { sip })).key) }; }
   async smsSenders(phone: string) { return ((await this.call("GET", "/v1/sms/senderid/", { phones: digits(phone) })).senders ?? []).map(String); }
   async sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult> {
