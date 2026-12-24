@@ -27,3 +27,18 @@ describe("aviso de llamadas de Zadarma", () => {
     await expect(new PbxService(k.deps).registerCallWebhook()).rejects.toThrow(/No se sustituye/);
   });
 });
+
+describe("importar extensiones de Zadarma", () => {
+  it("añade solo las que faltan, sin tocar el proveedor ni duplicar", async () => {
+    const k = await kit();
+    const pbx = new PbxService(k.deps);
+    const api = await k.deps.api();
+    await api.createExtensions(101, 2);
+    const before = k.sim.ledger.length;
+    const r = await pbx.importExtensionsFromProvider(1);
+    expect(r.added).toEqual(expect.arrayContaining(["101", "102"]));
+    expect((await pbx.get()).config.extensions.map((e) => e.number)).toEqual(expect.arrayContaining(["100", "101", "102"]));
+    expect(k.sim.ledger.length).toBe(before);
+    expect((await pbx.importExtensionsFromProvider(1)).added).toEqual([]);
+  });
+});

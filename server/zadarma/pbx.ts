@@ -245,6 +245,25 @@ export class PbxService {
     return out;
   }
 
+  /**
+   * Trae a la centralita de Big Elephant las extensiones que YA existen en Zadarma y faltan aquí. Solo lee del proveedor y solo añade
+   * en local: nunca modifica ni borra nada de Zadarma ni pisa lo guardado. Así ambas configuraciones se parecen sin sobrescribir la operativa.
+   */
+  async importExtensionsFromProvider(actor: number | null) {
+    assertRealActions(this.d, "La lectura de las extensiones de Zadarma", "webphone_key");
+    const { config } = await this.get();
+    let remote: string[];
+    try {
+      remote = await (await this.d.api()).listExtensions();
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+    const known = new Set(config.extensions.map((e) => e.number));
+    const added = remote.filter((n) => /^\d{3}$/.test(n) && !known.has(n)).sort();
+    if (added.length) await this.persist({ ...config, extensions: [...config.extensions, ...added.map((n) => ({ number: n, name: `Extensión ${n}` }))] }, actor);
+    return { added, total: known.size + added.length };
+  }
+
   /** Aviso de llamadas de Zadarma: dirección actual y si es la de esta empresa (solo lectura). */
   async callWebhookStatus() {
     assertRealActions(this.d, "La lectura del aviso de llamadas", "webphone_key");

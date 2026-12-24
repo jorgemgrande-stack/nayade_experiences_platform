@@ -121,3 +121,20 @@ describe("cuenta SIP del teléfono web", () => {
     await expect(wp.configure({ enabled: true, extension: "102", sipAccount: "61a724" }, 1)).rejects.toThrow(/cifras/);
   });
 });
+
+describe("teléfono web por persona", () => {
+  it("cada usuario recibe SU extensión; sin asignación, la general; sin duplicar", async () => {
+    const { wp } = await kit({ mode: "live", realActionsOpen: true });
+    await wp.configure({ enabled: true, extension: "101", sipAccount: "000000", userExtensions: { "7": "102" } }, 1);
+    expect(await wp.session(7)).toMatchObject({ available: true, login: "000000-102" });
+    expect(await wp.session(9)).toMatchObject({ available: true, login: "000000-101" });
+    await expect(wp.configure({ enabled: true, extension: "102", userExtensions: { "7": "101", "8": "101" } }, 1)).rejects.toThrow(/ya está asignada/);
+    await expect(wp.configure({ enabled: true, extension: "102", userExtensions: { "7": "555" } }, 1)).rejects.toThrow(/centralita/);
+  });
+  it("conserva las asignaciones al guardar sin enviarlas", async () => {
+    const { wp } = await kit({ mode: "live", realActionsOpen: true });
+    await wp.configure({ enabled: true, extension: "102", sipAccount: "000000", userExtensions: { "7": "101" } }, 1);
+    await wp.configure({ enabled: true, extension: "102", sipAccount: "000000" }, 1);
+    expect(await wp.session(7)).toMatchObject({ login: "000000-101" });
+  });
+});
