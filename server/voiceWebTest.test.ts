@@ -10,7 +10,7 @@ function deps(over: Record<string, unknown> = {}, fetchImpl?: any) {
   return {
     multi: () => true, tenantId: () => "t1", webhookUrl: () => "https://x.example/api/vapi/webhook",
     vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", setupAssistantId: AST, setupAssistantName: "Elea" }) }), // gitleaks:allow
-    vapiFetch: fetchImpl ?? vi.fn(async () => new Response(JSON.stringify([{ id: ORG }]), { status: 200 })),
+    vapiFetch: fetchImpl ?? vi.fn(async () => new Response(JSON.stringify({ id: AST, orgId: ORG, name: "Elea", latestVersion: "v2" }), { status: 200 })),
     beforeVapi: async () => undefined, allow: () => true, now: () => new Date("2026-12-24T10:00:00Z"), ...over,
   } as any;
 }
@@ -34,6 +34,28 @@ describe("Probar mi asistente: token web", () => {
     const noAst = deps({ vault: () => ({ resolve: async () => ({ apiKey: "k" }) }) });
     await expect(mintWebTestToken(noAst, "https://a.es", { id: 1 })).rejects.toThrow(/asistente/);
     await expect(mintWebTestToken(deps(), "javascript:1", { id: 1 })).rejects.toThrow(/dominio/);
+  });
+  it("obtiene la organización del propio asistente (GET /assistant/{id}) y nunca llama a /org", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ id: AST, orgId: ORG }), { status: 200 }));
+    await mintWebTestToken(deps({}, fetchImpl), "https://a.es", { id: 1 });
+    const urls = fetchImpl.mock.calls.map((c: any) => c[0] as string);
+    expect(urls).toEqual([`https://api.vapi.ai/assistant/${AST}`]);
+    expect(urls.some((u) => /\/org(\b|$)/.test(u))).toBe(false);
+  });
+  it("distingue clave rechazada, permisos, asistente inexistente, fallo de Vapi y respuesta sin organización", async () => {
+    const run = (status: number, body: unknown = {}) => mintWebTestToken(deps({}, vi.fn(async () => new Response(JSON.stringify(body), { status }))), "https://a.es", { id: 1 });
+    await expect(run(401)).rejects.toThrow(/no reconoce la clave.*401/);
+    await expect(run(403)).rejects.toThrow(/permiso.*403/);
+    await expect(run(404)).rejects.toThrow(/no existe en esta cuenta.*404/);
+    await expect(run(500)).rejects.toThrow(/error \(500\)/);
+    await expect(run(200, { id: AST })).rejects.toThrow(/identificador de la organización/);
+    await expect(run(200, { orgId: "no-es-uuid" })).rejects.toThrow(/identificador de la organización/);
+    const net = deps({}, vi.fn(async () => { throw new Error("red"); }));
+    await expect(mintWebTestToken(net, "https://a.es", { id: 1 })).rejects.toThrow(/No se ha podido conectar/);
+  });
+  it("no filtra la clave en ningún mensaje de error", async () => {
+    const e = await mintWebTestToken(deps({}, vi.fn(async () => new Response("{}", { status: 401 }))), "https://a.es", { id: 1 }).catch((x) => x);
+    expect(String(e.message)).not.toContain("priv-key-123456"); // gitleaks:allow
   });
   it("cleanOrigin solo admite http(s)", () => {
     expect(cleanOrigin("https://a.es:8443/x")).toBe("https://a.es:8443");

@@ -111,6 +111,9 @@ export default {
     ended: "Gespräch beendet. Das Ergebnis erscheint unter „Anrufe“.",
     needsSetup: "Verbinde zuerst deinen Schlüssel und deinen Assistenten.",
     errorGeneric: "Das Gespräch konnte nicht gestartet werden. Prüfe Mikrofon und Verbindung.",
+    errorMic: "Das Mikrofon konnte nicht verwendet werden. Erlaube den Zugriff im Browser und prüfe, ob ein Mikrofon angeschlossen ist.",
+    errorDomain: "Vapi hat die Domain dieses Tests abgelehnt. Lade die Seite neu und versuche es erneut.",
+    errorNetwork: "Die Sprachverbindung (WebRTC) wurde unterbrochen. Prüfe dein Netzwerk und versuche es erneut.",
     cost: "Jede Gesprächsminute berechnet Vapi in deinem Konto (auch Testgespräche).",
   },
 } as const satisfies Mirror<typeof es>;
