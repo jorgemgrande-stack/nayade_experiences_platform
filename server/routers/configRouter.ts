@@ -76,6 +76,12 @@ function validateSettingValue(key: string, value: string, valueType: string): vo
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
+/** Ajustes que se pueden crear desde el panel al guardarlos por primera vez (lista cerrada; el resto exige que la fila exista). */
+const OPTIONAL_SETTINGS: Record<string, string> = {
+  contribution_signature: "Firma de los correos de aportaciones (español)",
+  contribution_signature_de: "Firma de los correos de aportaciones (alemán)",
+};
+
 export const configRouter = router({
   // Public — no auth required. Returns only isPublic=true, isSensitive=false settings.
   // Safe to call from unauthenticated pages (sidebar, public branding).
@@ -195,11 +201,17 @@ export const configRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
-      const [row] = await db
+      const findRow = async () => (await db
         .select({ isSensitive: systemSettings.isSensitive, value: systemSettings.value, valueType: systemSettings.valueType })
         .from(systemSettings)
         .where(eq(systemSettings.key, input.key))
-        .limit(1);
+        .limit(1))[0];
+      let row = await findRow();
+      // Firma de los correos de aportaciones: ajuste opcional que las empresas ya aprovisionadas no traen; se crea vacío al guardarlo
+      if (!row && Object.prototype.hasOwnProperty.call(OPTIONAL_SETTINGS, input.key)) {
+        await db.insert(systemSettings).values({ key: input.key, value: "", valueType: "string", category: "email", label: OPTIONAL_SETTINGS[input.key], isSensitive: false, isPublic: false } as typeof systemSettings.$inferInsert).onDuplicateKeyUpdate({ set: { label: OPTIONAL_SETTINGS[input.key] } });
+        row = await findRow();
+      }
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Configuración no encontrada" });
       if (row.isSensitive) throw new TRPCError({ code: "FORBIDDEN", message: "Este ajuste es sensible y no puede modificarse desde el panel" });
 
