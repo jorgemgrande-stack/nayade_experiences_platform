@@ -24,7 +24,7 @@ export default {
     empty: "Die Datei ist leer.",
   },
   note: {
-    media_too_large: "Anhang empfangen, er überschreitet jedoch die zulässige Größe und wurde nicht gespeichert.",
+    media_too_large: "Anhang empfangen, er überschreitet jedoch die zulässige Größe (Videos bis 64 MB, Audios 16 MB, Bilder 5 MB, Dokumente je nach Speicher) und wurde nicht gespeichert.",
     media_unsupported_type: "Anhang empfangen, sein Dateityp ist jedoch nicht zulässig und er wurde nicht gespeichert.",
     media_kind_mismatch: "Anhang empfangen, sein Inhalt entspricht jedoch nicht dem angegebenen Typ und er wurde nicht gespeichert.",
     media_infected: "Anhang empfangen, er hat die Sicherheitsprüfung jedoch nicht bestanden und wurde nicht gespeichert.",

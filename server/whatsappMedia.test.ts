@@ -20,7 +20,7 @@ const { MemoryWhatsappStore } = await import("./whatsappCloud/store");
 const { WhatsappService, WhatsappError } = await import("./whatsappCloud/service");
 const { WhatsappMedia, WA_MEDIA_OWNER } = await import("./whatsappCloud/media");
 const { parseWebhook } = await import("./whatsappCloud/webhook");
-const { checkMedia, mediaErrorCode, MEDIA_ERROR_TEXT, ATTACHMENT_LINK_TTL_SECONDS, META_MEDIA } = await import("../shared/whatsappMedia");
+const { checkMedia, mediaErrorCode, MEDIA_ERROR_TEXT, ATTACHMENT_LINK_TTL_SECONDS, META_MEDIA, INBOUND_VIDEO_MAX_BYTES } = await import("../shared/whatsappMedia");
 const { CATEGORIES } = await import("./_core/files/categories");
 
 type FileScanner = import("./_core/files/scan/scanner").FileScanner;
@@ -247,6 +247,79 @@ describe("recepción", () => {
       const d = await s.svc.conversation(1);
       expect(d.attachments).toHaveLength(0);
       expect(d.messages[0].errorCode).toBe("media_too_large");
+    });
+  });
+
+  describe("vídeos entrantes de hasta 64 MB (el envío sigue en 16 MB)", () => {
+    const video = (mb: number) => Buffer.concat([MP4, Buffer.alloc(mb * MB, 5)]);
+
+    it("un vídeo de 30 MB (más que el envío y que el techo general de 25 MB) se descarga, se analiza y se guarda", async () => {
+      await inA(async () => {
+        const scans: number[] = [];
+        const scanner: FileScanner = { scan: async (d: Buffer) => (scans.push(d.length), { verdict: "clean" as const }), health: async () => ({ up: true, version: null, signaturesAt: null }) } as any;
+        const s = setup({ scanner, meta: fakeMeta({ media: { MEDIAVID30: { data: video(30), mime: "video/mp4" } } }) });
+        await receive(s, mediaPayload("video", "MEDIAVID30"));
+        const d = await s.svc.conversation(1);
+        expect(d.messages[0].errorCode).toBeNull();
+        expect(d.attachments).toHaveLength(1);
+        expect(d.attachments[0]).toMatchObject({ kind: "video", contentType: "video/mp4", previewable: true });
+        expect(d.attachments[0].sizeBytes).toBeGreaterThan(30 * MB);
+        expect(scans).toHaveLength(1); // el antivirus sigue analizándolo
+      });
+    });
+
+    it("un vídeo infectado de 30 MB no se guarda", async () => {
+      await inA(async () => {
+        const scanner = { scan: async () => ({ verdict: "infected" as const, signature: "Test.Sig" }), health: async () => ({ up: true, version: null, signaturesAt: null }) } as any;
+        const s = setup({ scanner, meta: fakeMeta({ media: { MEDIAVID31: { data: video(30), mime: "video/mp4" } } }) });
+        await receive(s, mediaPayload("video", "MEDIAVID31"));
+        const d = await s.svc.conversation(1);
+        expect(d.attachments).toHaveLength(0);
+        expect(d.messages[0].errorCode).toBe("media_infected");
+      });
+    });
+
+    it("más de 64 MB anunciados por Meta: no se descarga y el mensaje lo explica", async () => {
+      await inA(async () => {
+        const meta = fakeMeta({ media: { MEDIAVID70: { data: MP4, mime: "video/mp4", size: 70 * MB } } });
+        const s = setup({ meta });
+        await receive(s, mediaPayload("video", "MEDIAVID70"));
+        const d = await s.svc.conversation(1);
+        expect(d.attachments).toHaveLength(0);
+        expect(d.messages[0].errorCode).toBe("media_too_large");
+        expect(meta.calls.some((c) => c.url.includes("lookaside"))).toBe(false);
+      });
+    });
+
+    it("más de 64 MB reales aunque Meta anuncie menos: se rechaza", async () => {
+      await inA(async () => {
+        const s = setup({ meta: fakeMeta({ media: { MEDIAVID71: { data: video(65), mime: "video/mp4", size: 1000, sha: null } } }) });
+        await receive(s, mediaPayload("video", "MEDIAVID71"));
+        const d = await s.svc.conversation(1);
+        expect(d.attachments).toHaveLength(0);
+        expect(d.messages[0].errorCode).toBe("media_too_large");
+      });
+    });
+
+    it("el resto de tipos conserva su límite: un documento de 30 MB con techo de 25 MB sigue rechazado", async () => {
+      await inA(async () => {
+        const doc = Buffer.concat([PDF, Buffer.alloc(30 * MB, 32)]);
+        const s = setup({ meta: fakeMeta({ media: { MEDIADOC30: { data: doc, mime: "application/pdf" } } }) });
+        await receive(s, mediaPayload("document", "MEDIADOC30"));
+        const d = await s.svc.conversation(1);
+        expect(d.attachments).toHaveLength(0);
+        expect(d.messages[0].errorCode).toBe("media_too_large");
+      });
+    });
+
+    it("el ENVÍO de vídeo no cambia: más de 16 MB se rechaza", async () => {
+      await inA(async () => {
+        expect(checkMedia({ type: "video/mp4", sizeBytes: 16 * MB + 1 })).toMatchObject({ ok: false, problem: "too_large", maxBytes: 16 * MB });
+        expect(checkMedia({ type: "video/mp4", sizeBytes: 40 * MB, limitBytes: INBOUND_VIDEO_MAX_BYTES })).toMatchObject({ ok: true });
+        const s = setup();
+        await s.svc.handleWebhook(mediaPayload("image", "MEDIAIMGX01"));
+        await expect(s.svc.sendAttachment(1, { fileName: "grande.mp4", data: video(17) }, 7)).rejects.toMatchObject({ code: "invalid_input", message: MEDIA_ERROR_TEXT.too_large });
+      });
     });
   });
 
