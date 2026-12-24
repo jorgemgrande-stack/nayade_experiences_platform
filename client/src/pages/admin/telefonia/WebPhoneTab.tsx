@@ -58,7 +58,7 @@ function Webrtc() {
   const domain = window.location.hostname;
   const [asked, setAsked] = useState(false);
   const q = trpc.zadarma.webPhoneWebrtcStatus.useQuery({ domain }, { enabled: asked, retry: false, refetchOnWindowFocus: false });
-  const fix = trpc.zadarma.webPhoneEnsureDomain.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.webrtcDone")); void utils.zadarma.webPhoneWebrtcStatus.invalidate(); }, onError: (e) => toastError(e) });
+  const fix = trpc.zadarma.webPhoneAuthorizeHost.useMutation({ onSuccess: () => { toast.success(t("telefoniaC.pbx.webrtcDone")); void utils.zadarma.webPhoneWebrtcStatus.invalidate(); }, onError: (e) => toastError(e) });
   const d = q.data;
   if (!isAdmin) return null;
   return (
