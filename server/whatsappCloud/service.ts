@@ -450,8 +450,8 @@ export class WhatsappService {
    * y derivaría en vez de contestar a la consulta anterior. Los adjuntos con pie de foto y el texto legítimo entre
    * corchetes se conservan. La ventana se completa con mensajes anteriores.
    */
-  private async contextHistory(conversationId: number): Promise<WaMessage[]> {
-    return (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax * 3)).filter((m) => m.status !== "failed" && !isAttachmentOnly(m)).slice(-WHATSAPP_LIMITS.historyMax);
+  private async contextHistory(conversationId: number, raw?: WaMessage[]): Promise<WaMessage[]> {
+    return (raw ?? (await this.d.store.messages(conversationId, WHATSAPP_LIMITS.historyMax * 3))).filter((m) => m.status !== "failed" && !isAttachmentOnly(m)).slice(-WHATSAPP_LIMITS.historyMax);
   }
 
   private async customerTexts(conversationId: number): Promise<string[]> {
@@ -464,9 +464,12 @@ export class WhatsappService {
     const settings = await this.d.store.settings();
     if (settings.aiMode === "off") throw new WhatsappError("not_configured", "La IA está apagada: actívala en «Configuración de la IA».");
     await this.conv(id);
-    const context = await this.contextHistory(id);
+    const raw = await this.d.store.messages(id, WHATSAPP_LIMITS.historyMax * 3);
+    const context = await this.contextHistory(id, raw);
+    // Solo adjuntos después de la última respuesta (o sin ningún texto del cliente): no hay una necesidad pendiente que la IA pueda leer
+    const attachmentsLast = raw.length > 0 && isAttachmentOnly(raw[raw.length - 1]);
     if (!context.some((m) => m.direction === "in")) throw invalid("El cliente aún no ha escrito ningún texto al que responder (solo adjuntos, que la IA no interpreta).");
-    if (context[context.length - 1].direction === "out") throw invalid("No hay nada pendiente: ya se ha contestado al último mensaje de texto del cliente (los adjuntos posteriores no los interpreta la IA).");
+    if (attachmentsLast && context[context.length - 1].direction === "out") throw invalid("No hay nada pendiente: ya se ha contestado al último mensaje de texto del cliente (los adjuntos posteriores no los interpreta la IA).");
     let decision: AiDecision | null;
     try {
       decision = await this.aiReply(settings, id, context);

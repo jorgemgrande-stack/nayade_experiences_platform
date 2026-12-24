@@ -167,6 +167,13 @@ describe("WhatsApp IA laboratorio — la IA nunca inventa ni duplica", () => {
       expect(k.llmCalls).toHaveLength(0);
     });
 
+    it("contestada la consulta y sin adjuntos nuevos, la sugerencia sigue funcionando como antes (se llama al modelo)", async () => {
+      const { k, id } = await start();
+      await staff(k, id, "Hola, te enviamos la información del plan para hoteles.");
+      expect(await sug(k, id)).toEqual({ reply: "Te cuento qué ofrecemos.", handoff: false });
+      expect(k.llmCalls).toHaveLength(1);
+    });
+
     it("varios intercambios: la IA ve el orden real y la última necesidad pendiente va al final", async () => {
       const { k, id } = await start();
       await staff(k, id, "Te cuento: Elephant Hotel Net gestiona reservas y recepción.");
