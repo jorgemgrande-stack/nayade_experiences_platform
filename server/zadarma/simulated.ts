@@ -273,7 +273,9 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   async createExtLine(name: string) { this.ledger.push({ op: "ext_line", detail: { name } }); return { id: "1" }; }
   async callback(from: string, to: string) { this.charge(0.02); this.ledger.push({ op: "callback", detail: { from, to } }); return { time: Math.floor(this.clock().getTime() / 1000) }; }
   async recordingLink(pbxCallId: string) { return { links: [`https://api.zadarma.example/simulado/${pbxCallId}.mp3`], validUntil: null }; }
-  async setCallWebhook() {}
+  private callHook = { url: "", notifications: {} as Record<string, boolean> };
+  async callWebhookInfo() { return { url: this.callHook.url, notifications: { ...this.callHook.notifications } }; }
+  async setCallWebhook(url: string, n: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }) { this.callHook = { url, notifications: { notify_start: n.start, notify_internal: n.internal, notify_end: n.end, notify_out_start: n.outStart, notify_out_end: n.outEnd, notify_answer: n.answer } }; this.ledger.push({ op: "call_webhook", detail: { url } }); }
   async setSmsWebhook() {}
   async listSipLogins() { return ["000000", ...this.ext.map((e) => `000000-${e.number}`)]; }
   private webrtc: { exists: boolean; domains: string[] } = { exists: false, domains: [] };

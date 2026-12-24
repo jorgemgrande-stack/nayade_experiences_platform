@@ -229,6 +229,7 @@ export interface ZadarmaApi {
   // Llamadas
   callback(from: string, to: string, sip?: string): Promise<{ time: number | null }>;
   recordingLink(pbxCallId: string): Promise<{ links: string[]; validUntil: string | null }>;
+  callWebhookInfo(): Promise<{ url: string; notifications: Record<string, boolean> }>;
   setCallWebhook(url: string, notify: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }): Promise<void>;
   setSmsWebhook(url: string): Promise<void>;
   webrtcKey(sipOrExtension: string): Promise<{ key: string }>;
@@ -498,6 +499,11 @@ export class HttpZadarmaClient implements ZadarmaApi {
   async recordingLink(pbxCallId: string) {
     const r = await this.call("GET", "/v1/pbx/record/request/", { pbx_call_id: pbxCallId });
     return { links: r.links ?? (r.link ? [r.link] : []), validUntil: r.lifetime_till ?? null };
+  }
+  async callWebhookInfo() {
+    const r = await this.call("GET", "/v1/pbx/callinfo/");
+    const n = (r.notifications ?? {}) as Record<string, unknown>;
+    return { url: String(r.url ?? "").trim(), notifications: Object.fromEntries(Object.entries(n).map(([k, v]) => [k, asBool(v)])) };
   }
   async setCallWebhook(url: string, n: Parameters<ZadarmaApi["setCallWebhook"]>[1]) {
     await this.call("POST", "/v1/pbx/callinfo/url/", { url });
