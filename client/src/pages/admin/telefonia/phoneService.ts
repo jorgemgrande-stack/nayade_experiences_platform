@@ -67,6 +67,7 @@ let beat: LeaderBeat | null = null;
 let lastTakeoverAt: number | null = null;
 let watchTimer: number | undefined;
 let ringDelay: number | undefined;
+let readyAt = 0;
 let lastRingTry = "";
 const silenced = new Set<string>();
 let callSeq = 0;
@@ -232,6 +233,7 @@ async function runWidget() {
     fn(d.key, d.login, "rounded", WIDGET_LANGS.includes(locale) ? locale : "es", true, { right: "10px", bottom: "5px" });
     for (let i = 0; i < 40 && !document.getElementById("zdrmWPhI"); i++) await new Promise((r) => setTimeout(r, 250));
     if (!placeWidget(state.shown)) throw new Error("init");
+    readyAt = Date.now();
     set({ phase: "ready" });
     healTimer = window.setInterval(() => { if (state.shown && !widgetReachable()) placeWidget(true); else if (!state.shown) placeWidget(false); }, 1500);
   } catch { fail("init"); }
@@ -266,7 +268,11 @@ async function tryTakeover(force: boolean): Promise<"already" | "denied" | "take
 
 /** Estado real del registro leído del UA (no solo de sus eventos, que pueden llegar antes de engancharse). */
 function pollRegistration() {
-  if (!state.leader || !uaRef || typeof uaRef.isRegistered !== "function") return;
+  if (!state.leader) return;
+  // El widget de Zadarma crea su conexión SIP bajo demanda (al avisarle su servidor de una llamada): sin UA con el widget ya cargado
+  // no hay nada que esperar; se da por preparado y el primer registro real lo confirma el propio widget al sonar.
+  if (!uaRef) { if (state.phase === "ready" && registration === "connecting" && Date.now() - readyAt > 3000) { registration = "registered"; recompute(); bus?.publish(); } return; }
+  if (typeof uaRef.isRegistered !== "function") return;
   let r: Registration;
   try { r = uaRef.isRegistered() ? "registered" : uaRef.isConnected?.() ? (registration === "failed" ? "failed" : "unregistered") : (registration === "connecting" ? "connecting" : "unregistered"); } catch { return; }
   if (r !== registration) { registration = r; recompute(); bus?.publish(); }
