@@ -174,7 +174,7 @@ const ROUTES: Record<keyof ZadarmaApi, [GuardedRequest["method"], string]> = {
   documentIssues: ["GET", "/v1/direct_numbers/checking-wrongs/"], documentGroupCreate: ["POST", "/v1/documents/groups/create/"], documentGroupUpdate: ["PUT", "/v1/documents/groups/update/"],
   documentUpload: ["POST", "/v1/documents/upload/"], documentGroupValid: ["GET", "/v1/documents/groups/valid/"], documentFiles: ["GET", "/v1/documents/files"],
   listExtensions: ["GET", "/v1/pbx/internal/"], extensionInfo: ["GET", "/v1/pbx/internal/info/"], createExtensions: ["POST", "/v1/pbx/internal/create/"],
-  setExtensionRecording: ["PUT", "/v1/pbx/internal/recording/"], setRedirection: ["POST", "/v1/pbx/redirection/"], createIvr: ["POST", "/v1/pbx/ivr/create/"],
+  setExtensionRecording: ["PUT", "/v1/pbx/internal/recording/"], setRedirection: ["POST", "/v1/pbx/redirection/"], createIvr: ["POST", "/v1/pbx/ivr/create/"], ivrMenus: ["GET", "/v1/pbx/ivr/"], ivrScenarios: ["GET", "/v1/pbx/ivr/scenario/"],
   createScenario: ["POST", "/v1/pbx/ivr/scenario/create/"], createExtLine: ["POST", "/pbx/ext_lines/create/"], callback: ["GET", "/v1/request/callback/"],
   recordingLink: ["GET", "/v1/pbx/record/request/"], callWebhookInfo: ["GET", "/v1/pbx/callinfo/"], setCallWebhook: ["POST", "/v1/pbx/callinfo/url/"], setSmsWebhook: ["POST", "/v1/pbx/webhooks/url/"],
   webrtcKey: ["GET", "/v1/webrtc/get_key/"], webrtcInfo: ["GET", "/v1/webrtc/"], webrtcCreate: ["POST", "/v1/webrtc/create/"], webrtcAddDomain: ["POST", "/v1/webrtc/domain/"], listSipLogins: ["GET", "/v1/sip/"], smsSenders: ["GET", "/v1/sms/senderid/"], sendSms: ["POST", "/v1/sms/send/"],
