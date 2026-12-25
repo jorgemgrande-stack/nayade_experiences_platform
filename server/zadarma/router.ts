@@ -299,6 +299,7 @@ export const zadarmaRouter = router({
     result: z.enum(["answered", "missed", "ai", "internal", "other"]).optional(), extension: z.string().max(10).optional(), ai: z.boolean().optional(), limit: z.number().int().min(1).max(300).optional(),
   }).default({})).query(({ input }) => handle(() => desk().history(input))),
   deskPending: staffFor("pbx", "voice").input(z.object({ state: z.enum(["pending", "resolved"]).default("pending") }).default({ state: "pending" })).query(({ input }) => handle(() => desk().pending(input.state))),
+  deskIncoming: staffFor("pbx", "voice").query(({ ctx }) => handle(() => desk().incoming(ctx.user.id))),
   deskNotes: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
   deskUpdateFollowup: staffFor("pbx", "voice").input(z.object({

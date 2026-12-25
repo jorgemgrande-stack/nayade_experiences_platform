@@ -68,3 +68,25 @@ describe("puesto de trabajo: resumen y pendientes", () => {
     expect(startOfLocalDay(new Date("2026-12-25T09:00:00Z"), "Europe/Madrid")).toBe("2026-12-24T23:00:00.000Z");
   });
 });
+
+describe("aviso de llamada entrante por avisos oficiales", () => {
+  const T = { call_start: "2026-12-12 10:59:30" }; // hora de Madrid = 09:59:30Z, 30 s antes del «ahora» de las pruebas
+  it("suena a mi extensión: aparece; contestada o terminada: desaparece; sin extensión: nada", async () => {
+    const { desk, calls, store } = await kit();
+    await store.savePbxConfig({ webPhone: { enabled: true, extension: "100", userExtensions: { "5": "101" } } }, null);
+    await calls.handle(ev("NOTIFY_START", "r1", T));
+    await calls.handle(ev("NOTIFY_INTERNAL", "r1", { ...T, internal: "101" }));
+    const mine = await desk.incoming(5);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ key: "r1", from: "34600111222", extension: "101", ringingFor: 30 });
+    expect(await desk.incoming(7)).toHaveLength(0); // sin extensión propia: usa la general 100, a la que no suena
+    await calls.handle(ev("NOTIFY_ANSWER", "r1", { ...T, internal: "100", destination: DID }));
+    expect(await desk.incoming(5)).toHaveLength(0); // contestada en otro sitio
+  });
+  it("una llamada que lleva más de 90 s sonando sin noticias no deja el aviso colgado", async () => {
+    const { desk, calls, store } = await kit();
+    await store.savePbxConfig({ webPhone: { enabled: true, extension: "100", userExtensions: {} } }, null);
+    await calls.handle(ev("NOTIFY_INTERNAL", "r2", { call_start: "2026-12-12 10:57:00", internal: "100" }));
+    expect(await desk.incoming(1)).toHaveLength(0);
+  });
+});

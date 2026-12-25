@@ -8,6 +8,7 @@
 import type { ZadarmaDeps } from "./deps";
 import { ZadarmaServiceError } from "./deps";
 import { DEFAULT_ACCOUNT_TIME_ZONE, wallTimeToUtcMs } from "./calls";
+import { WebPhoneService, parseWebPhone } from "./webPhone";
 import { isMissedCall, type CallNoteRow, type CallRow, type FollowupRow } from "./store";
 
 /** Extensión reservada a la asistente de voz (Elea). Es un valor de la empresa, no del código: por defecto 103. */
@@ -119,6 +120,25 @@ export class PhoneDeskService {
     const calls = await this.decorate(rows.filter((c): c is CallRow => !!c));
     const order = new Map(fus.map((f, i) => [f.callKey, i]));
     return calls.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0));
+  }
+
+  /**
+   * Llamadas entrantes que están sonando AHORA a la extensión de esta persona, según los avisos oficiales del proveedor.
+   * Sirve de aviso visible aunque el teléfono web no esté cargado en esta pestaña. Una llamada deja de aparecer en cuanto consta
+   * contestada (por cualquiera) o terminada, o pasados 90 s sin noticias (un aviso de fin perdido no deja el aviso colgado).
+   */
+  async incoming(userId: number) {
+    const cfg = parseWebPhone(((await this.d.store.pbxConfig())?.config as { webPhone?: unknown } | undefined)?.webPhone);
+    const mine = cfg.userExtensions[String(userId)] ?? cfg.extension;
+    if (!mine) return [];
+    const nowMs = this.d.now().getTime();
+    const rows = await this.d.store.calls({ limit: 20, since: new Date(nowMs - 300_000).toISOString() });
+    const live = rows.filter((c) => c.direction === "in" && c.state === "ringing" && !c.answeredBy && c.extensions.includes(mine) && c.startedAt && nowMs - Date.parse(c.startedAt) <= 90_000);
+    const phone = new WebPhoneService(this.d);
+    return Promise.all(live.map(async (c) => {
+      const id = c.from ? await phone.identify(c.from).catch(() => null) : null;
+      return { key: c.key, from: c.from, line: c.did, startedAt: c.startedAt, extension: mine, contactName: id?.found ? id.name : null, contactPath: id?.found ? id.path : null, ringingFor: Math.max(0, Math.round((nowMs - Date.parse(c.startedAt!)) / 1000)) };
+    }));
   }
 
   async addNote(callKey: string, author: number | null, body: string): Promise<CallNoteRow> {
