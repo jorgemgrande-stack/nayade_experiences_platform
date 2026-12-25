@@ -15,7 +15,10 @@ import { showDialer, usePhone } from "@/pages/admin/telefonia/phoneService";
 export function IncomingCallNotice() {
   const { t } = useI18n();
   const phone = usePhone();
-  const q = trpc.zadarma.deskIncoming.useQuery(undefined, { retry: false, refetchInterval: 3000, refetchOnWindowFocus: true });
+  // No se consulta si se comprobó que el esquema de la empresa aún no está preparado (evitaría un error cada 3 s).
+  const schema = trpc.zadarma.phoneSchema.useQuery(undefined, { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 });
+  const blocked = schema.data?.checked === true && schema.data.ready === false;
+  const q = trpc.zadarma.deskIncoming.useQuery(undefined, { retry: false, refetchInterval: 3000, refetchOnWindowFocus: true, enabled: !blocked });
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const lastKey = useRef<string | null>(null);
   const calls = (q.data ?? []).filter((c) => !hidden.has(c.key));
