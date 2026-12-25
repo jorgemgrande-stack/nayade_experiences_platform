@@ -49,7 +49,7 @@ type Session = {
   terminate?: (o?: unknown) => void;
 };
 type WidgetApi = { answer?: () => void; cancel?: () => void; finishCall?: () => void };
-type Ua = { stop?: () => void; on: (ev: string, cb: (e: never) => void) => void };
+type Ua = { stop?: () => void; isRegistered?: () => boolean; isConnected?: () => boolean; on: (ev: string, cb: (e: never) => void) => void };
 type Cfg = { key: string; login: string; scripts: readonly string[] };
 
 let state: PhoneState = { phase: "idle", error: null, shown: false, call: null, leader: false, registration: "connecting", soundReady: false, status: "connecting" };
@@ -264,7 +264,16 @@ async function tryTakeover(force: boolean): Promise<"already" | "denied" | "take
   return r;
 }
 
+/** Estado real del registro leído del UA (no solo de sus eventos, que pueden llegar antes de engancharse). */
+function pollRegistration() {
+  if (!state.leader || !uaRef || typeof uaRef.isRegistered !== "function") return;
+  let r: Registration;
+  try { r = uaRef.isRegistered() ? "registered" : uaRef.isConnected?.() ? (registration === "failed" ? "failed" : "unregistered") : (registration === "connecting" ? "connecting" : "unregistered"); } catch { return; }
+  if (r !== registration) { registration = r; recompute(); bus?.publish(); }
+}
+
 function watch() {
+  pollRegistration();
   recompute();
   if (state.leader || !cfg?.d.available || document.hidden) return;
   if (shouldTakeover({ isLeader: false, sessionAvailable: true, visible: true, beat, now: Date.now(), lastAttemptAt: lastTakeoverAt, localCallActive: false })) void tryTakeover(false);
@@ -336,16 +345,22 @@ export function silenceRing() {
   silenced.add(c.id); stopRing(); bus?.silence(c.id); recompute();
 }
 
+/** Si el control del widget no surte efecto (no hay error pero la llamada sigue sonando), se descuelga/rechaza con la sesión SIP. */
+function followUp(act: (s: Session) => void) {
+  const s = session, id = localCall?.id;
+  window.setTimeout(() => { if (s && session === s && localCall?.id === id && localCall?.status === "ringing") { try { act(s); } catch { /* ya resuelta */ } } }, 1500);
+}
+
 function localAnswer() {
   const w = widget();
-  if (typeof w?.answer === "function") { try { w.answer(); return; } catch { /* sigue */ } }
+  if (typeof w?.answer === "function") { try { w.answer(); followUp((s) => s.answer?.({ mediaConstraints: { audio: true, video: false } })); return; } catch { /* sigue */ } }
   if (typeof session?.answer === "function") { try { session.answer({ mediaConstraints: { audio: true, video: false } }); return; } catch { /* sigue */ } }
   showDialer(true);
 }
 function localReject() {
   const w = widget();
-  if (typeof w?.cancel === "function") { try { w.cancel(); return; } catch { /* sigue */ } }
-  if (typeof w?.finishCall === "function") { try { w.finishCall(); return; } catch { /* sigue */ } }
+  if (typeof w?.cancel === "function") { try { w.cancel(); followUp((s) => s.terminate?.({ status_code: 486 })); return; } catch { /* sigue */ } }
+  if (typeof w?.finishCall === "function") { try { w.finishCall(); followUp((s) => s.terminate?.({ status_code: 486 })); return; } catch { /* sigue */ } }
   if (typeof session?.terminate === "function") { try { session.terminate({ status_code: 486 }); return; } catch { /* sigue */ } }
   showDialer(true);
 }
