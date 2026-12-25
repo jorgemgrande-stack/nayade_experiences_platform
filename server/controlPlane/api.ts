@@ -191,6 +191,7 @@ import { CAPABILITY_STATUSES } from "../_core/capabilities/model";
 import type { CapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities, TempCapError } from "./temporaryCapabilities";
 import { LicensingError, LicensingService } from "../licensing/service";
+import { tenantSchemaGate } from "../licensing/tenantSchemaGate";
 import type { TenantLimitStore } from "../_core/limits/store";
 import { TrialService, type TrialLimits } from "../trials/service";
 import type { TrialStore } from "../trials/store";
@@ -3274,7 +3275,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     // Implantación asistida (CRM 0034): el inicio usa la suscripción del contrato (modo sombra) y sus licencias
     if (d.implementation && d.capabilities) {
       const crmD = d.crm;
-      const licensingForImplementation = new LicensingService({ capabilities: d.capabilities, subscriptions: d.subscriptions.store, crm: crmPort, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, limits: d.limits, events: d.commercialEvents?.append ? (d.commercialEvents as CommercialEventSink) : undefined });
+      const licensingForImplementation = new LicensingService({ schemaGate: tenantSchemaGate, capabilities: d.capabilities, subscriptions: d.subscriptions.store, crm: crmPort, catalog: async () => quoteCatalogFromSite(await webAdmin!.site("published")), now: d.subscriptions.now, limits: d.limits, events: d.commercialEvents?.append ? (d.commercialEvents as CommercialEventSink) : undefined });
       const provisioningForImplementation = d.provisioning;
       const implementation = new ImplementationService({
         store: d.implementation.store,

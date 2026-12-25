@@ -335,7 +335,7 @@ describe("condiciones con Connect asistido aceptadas durante la prueba", () => {
 
   it("activar licencias pendientes de una suscripción sin plataforma no falla: no hay nada que activar", async () => {
     const sub = await subs.create({ companyId, interval: "month", plan: { productKey: "essential", priceId: P.essential } } as never, A);
-    expect(await licensing.activatePendingSetup(sub.id, "connect-whatsapp-ai", { actor: A })).toEqual({ tenantId: null, activated: [] });
+    expect(await licensing.activatePendingSetup(sub.id, "connect-whatsapp-ai", { actor: A })).toEqual({ tenantId: null, activated: [], blocked: [] });
   });
 
   it("solo los productos Connect de contratación asistida abren expediente (ni el plan, ni los directos, ni las ampliaciones)", () => {
