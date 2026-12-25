@@ -141,6 +141,35 @@ export class PhoneDeskService {
     }));
   }
 
+  /**
+   * Equipo y extensiones: quién atiende qué extensión y qué actividad real tuvo cada una hoy. NUNCA devuelve contraseñas SIP ni
+   * datos de acceso. La disponibilidad en vivo (registrada / ocupada) no la informa el proveedor por avisos: se dice «desconocida».
+   */
+  async team(userId: number, staff: Array<{ id: number; name: string }>) {
+    const saved = (await this.d.store.pbxConfig())?.config as { webPhone?: unknown; extensions?: Array<{ number: string; name: string }> } | undefined;
+    const wp = parseWebPhone(saved?.webPhone);
+    const exts = (saved?.extensions ?? []).map((e) => ({ number: String(e.number), name: String(e.name ?? "") }));
+    const since = startOfLocalDay(this.d.now(), this.zone());
+    const today = await this.d.store.calls({ limit: 1000, since });
+    const nameOf = new Map(staff.map((u) => [String(u.id), u.name]));
+    const numbers = new Set([...exts.map((e) => e.number), ...(wp.extension ? [wp.extension] : []), ...Object.values(wp.userExtensions)]);
+    const list = [...numbers].sort().map((n) => {
+      const people = Object.entries(wp.userExtensions).filter(([, ext]) => ext === n).map(([uid]) => ({ id: Number(uid), name: nameOf.get(uid) ?? `#${uid}` }));
+      return {
+        number: n,
+        name: exts.find((e) => e.number === n)?.name ?? "",
+        kind: n === this.aiExtension ? ("ai" as const) : ("human" as const),
+        isGeneral: wp.extension === n,
+        people,
+        mine: (wp.userExtensions[String(userId)] ?? wp.extension) === n,
+        answeredToday: today.filter((c) => c.answeredBy === n && c.direction === "in").length,
+        ringedToday: today.filter((c) => c.extensions.includes(n)).length,
+        presence: "unknown" as const,
+      };
+    });
+    return { extensions: list, webPhoneEnabled: wp.enabled };
+  }
+
   async addNote(callKey: string, author: number | null, body: string): Promise<CallNoteRow> {
     const text = body.trim();
     if (!text) throw new ZadarmaServiceError("invalid_input", "La nota está vacía.");

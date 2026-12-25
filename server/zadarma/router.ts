@@ -300,6 +300,7 @@ export const zadarmaRouter = router({
   }).default({})).query(({ input }) => handle(() => desk().history(input))),
   deskPending: staffFor("pbx", "voice").input(z.object({ state: z.enum(["pending", "resolved"]).default("pending") }).default({ state: "pending" })).query(({ input }) => handle(() => desk().pending(input.state))),
   deskIncoming: staffFor("pbx", "voice").query(({ ctx }) => handle(() => desk().incoming(ctx.user.id))),
+  deskTeam: staffFor("pbx", "voice").query(({ ctx }) => handle(async () => desk().team(ctx.user.id, (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}` }))))),
   deskNotes: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
   deskUpdateFollowup: staffFor("pbx", "voice").input(z.object({

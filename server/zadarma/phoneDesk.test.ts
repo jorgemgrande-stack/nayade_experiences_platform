@@ -90,3 +90,20 @@ describe("aviso de llamada entrante por avisos oficiales", () => {
     expect(await desk.incoming(1)).toHaveLength(0);
   });
 });
+
+describe("equipo y extensiones", () => {
+  it("asigna personas, marca la mía, cuenta lo atendido hoy y nunca expone credenciales", async () => {
+    const { desk, calls, store } = await kit();
+    await store.savePbxConfig({ extensions: [{ number: "100", name: "Jorge" }, { number: "101", name: "iPhone" }, { number: "103", name: "Elea" }], webPhone: { enabled: true, extension: "100", userExtensions: { "5": "101" }, sipPassword: "SECRETO" } }, null);
+    const T = { call_start: "2026-12-12 10:30:00" };
+    await calls.handle(ev("NOTIFY_START", "t1", T));
+    await calls.handle(ev("NOTIFY_ANSWER", "t1", { ...T, internal: "101", destination: DID }));
+    await calls.handle(ev("NOTIFY_END", "t1", { ...T, internal: "101", duration: 20, disposition: "answered" }));
+    const t = await desk.team(5, [{ id: 5, name: "Ana" }]);
+    expect(t.extensions.map((e) => e.number)).toEqual(["100", "101", "103"]);
+    const e101 = t.extensions.find((e) => e.number === "101")!;
+    expect(e101).toMatchObject({ mine: true, answeredToday: 1, people: [{ id: 5, name: "Ana" }], presence: "unknown", kind: "human" });
+    expect(t.extensions.find((e) => e.number === "103")!.kind).toBe("ai");
+    expect(JSON.stringify(t)).not.toContain("SECRETO");
+  });
+});

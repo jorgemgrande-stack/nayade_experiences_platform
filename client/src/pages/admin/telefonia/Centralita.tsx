@@ -18,7 +18,7 @@ import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
-import { DeskHistory, DeskHome, DeskPending } from "./PhoneDesk";
+import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskTeam } from "./PhoneDesk";
 
 type Cfg = {
   mainNumber: string | null;
@@ -153,9 +153,9 @@ export default function Centralita() {
   const { t } = useI18n();
   const o = trpc.zadarma.overview.useQuery(undefined, { retry: false });
   // La pantalla por defecto es el puesto de trabajo (Inicio); la configuración técnica queda en su propia pestaña.
-  const [tab, setTab] = useState<"home" | "history" | "pending" | "settings">("home");
+  const [tab, setTab] = useState<"home" | "history" | "pending" | "team" | "elea" | "settings">("home");
   const [cfgTab, setCfgTab] = useState<"config" | "web">("config");
-  const tabs: Array<["home" | "history" | "pending" | "settings", string]> = [["home", t("telefoniaPhone.tabs.home")], ["history", t("telefoniaPhone.tabs.history")], ["pending", t("telefoniaPhone.tabs.pending")], ["settings", t("telefoniaPhone.tabs.settings")]];
+  const tabs: Array<["home" | "history" | "pending" | "team" | "elea" | "settings", string]> = [["home", t("telefoniaPhone.tabs.home")], ["history", t("telefoniaPhone.tabs.history")], ["pending", t("telefoniaPhone.tabs.pending")], ["team", t("telefoniaPhone.tabs.team")], ["elea", t("telefoniaPhone.tabs.elea")], ["settings", t("telefoniaPhone.tabs.settings")]];
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
@@ -167,6 +167,8 @@ export default function Centralita() {
             {tab === "home" && <DeskHome go={setTab} />}
             {tab === "history" && <DeskHistory />}
             {tab === "pending" && <DeskPending />}
+            {tab === "team" && <DeskTeam onManage={() => { setCfgTab("web"); setTab("settings"); }} />}
+            {tab === "elea" && <DeskElea />}
             {tab === "settings" && (
               <div className="space-y-4">
                 <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{(["config", "web"] as const).map((k) => <button key={k} role="tab" aria-selected={cfgTab === k} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>

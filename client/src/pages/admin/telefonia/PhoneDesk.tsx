@@ -225,3 +225,66 @@ export function DeskPending() {
     </Section>
   );
 }
+
+export function DeskTeam({ onManage }: { onManage: () => void }) {
+  const { t } = useI18n();
+  const q = trpc.zadarma.deskTeam.useQuery(undefined, { retry: false, refetchInterval: 60_000 });
+  return (
+    <Section icon={<Users />} title={t("telefoniaPhone.team.title")} help={t("telefoniaPhone.team.help")}>
+      {q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : !q.data.extensions.length ? <PanelEmpty title={t("telefoniaPhone.team.empty")} description={t("telefoniaPhone.team.emptyAdmin")} /> : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {q.data.extensions.map((e) => (
+            <li key={e.number} className="rounded-lg border bg-card p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{e.name || t("telefoniaPhone.team.extension", { n: e.number })}</span>
+                <span className="text-muted-foreground">{e.name ? `· ${e.number}` : ""}</span>
+                {e.mine && <StatusBadge tone="success">{t("telefoniaPhone.team.mine")}</StatusBadge>}
+                {e.isGeneral && <StatusBadge tone="neutral">{t("telefoniaPhone.team.general")}</StatusBadge>}
+                {e.kind === "ai" && <StatusBadge tone="info" icon={<Sparkles />}>{t("telefoniaPhone.team.elea")}</StatusBadge>}
+              </div>
+              <p className="mt-1 text-muted-foreground">{e.kind === "ai" ? "Elea" : e.people.length ? e.people.map((p) => p.name).join(", ") : t("telefoniaPhone.team.unassigned")}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t("telefoniaPhone.team.ringedToday", { n: e.ringedToday })} · {t("telefoniaPhone.team.answeredToday", { n: e.answeredToday })} · {t("telefoniaPhone.team.presence")}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div><Button variant="outline" size="sm" onClick={onManage}>{t("telefoniaPhone.team.manage")}</Button></div>
+    </Section>
+  );
+}
+
+/** Estado real de Elea (lo informa Voice) y sus llamadas atendidas (las guarda Phone). No mezcla «configurada», «probada» y «atendiendo al público». */
+export function DeskElea() {
+  const { t } = useI18n();
+  const when = useWhen();
+  const st = trpc.voiceSetup.eleaPhoneStatus.useQuery(undefined, { retry: false });
+  const h = trpc.zadarma.deskHistory.useQuery({ result: "ai" }, { retry: false });
+  const pend = trpc.zadarma.deskPending.useQuery({ state: "pending" }, { retry: false });
+  const s = st.data as { ready?: boolean; provisioned?: boolean; enabled?: boolean; ringSeconds?: number; error?: string | null } | undefined;
+  const aiPending = ((pend.data as DeskCall[] | undefined) ?? []).filter((c) => c.followup?.reason === "ai").length;
+  const line = (ok: boolean, yes: string, no: string) => <li className={ok ? "text-foreground" : "text-muted-foreground"}><span className="sr-only">{ok ? "✓ " : "✗ "}</span><span aria-hidden="true">{ok ? "✓ " : "· "}</span>{ok ? yes : no}</li>;
+  return (
+    <div className="space-y-4">
+      <Section icon={<Sparkles />} title={t("telefoniaPhone.elea.title")} help={t("telefoniaPhone.elea.help")}>
+        {st.isLoading ? <PanelLoading /> : st.isError || !s ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.unavailable")}</p> : (
+          <>
+            <ul className="space-y-1 text-sm">
+              {line(!!s.ready, t("telefoniaPhone.elea.ready"), t("telefoniaPhone.elea.notReady"))}
+              {line(!!s.provisioned, t("telefoniaPhone.elea.provisioned"), t("telefoniaPhone.elea.notProvisioned"))}
+              {line(!!s.enabled, t("telefoniaPhone.elea.enabled"), t("telefoniaPhone.elea.disabled"))}
+            </ul>
+            {s.ringSeconds ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.ring", { n: s.ringSeconds })}</p> : null}
+            {s.error ? <p className="text-sm text-warning">{t("telefoniaPhone.elea.error", { msg: s.error })}</p> : null}
+            <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.publicUnverified")}</p>
+          </>
+        )}
+      </Section>
+      <Section icon={<PhoneIncoming />} title={t("telefoniaPhone.elea.handled")}>
+        {aiPending > 0 && <p className="text-sm text-warning">{t("telefoniaPhone.elea.needsHuman")}: {aiPending}</p>}
+        {h.isLoading ? <PanelLoading /> : !h.data?.rows.length ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.handledEmpty")}</p> : (
+          <ul className="divide-y">{(h.data.rows as DeskCall[]).map((c) => <li key={c.key} className="flex flex-wrap items-center gap-3 py-2 text-sm"><span className="font-medium">{otherParty(c)}</span><span className="text-muted-foreground">{when(c.startedAt)}</span><span>{c.durationSeconds ? `${c.durationSeconds} s` : "—"}</span></li>)}</ul>
+        )}
+      </Section>
+    </div>
+  );
+}
