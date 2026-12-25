@@ -41,6 +41,19 @@ const listeners = new Set<() => void>();
 let session: Session | null = null;
 let started = false;
 let healTimer: number | undefined;
+let releaseLock: (() => void) | null = null;
+let retries = 0;
+
+type W = { zadarmaWidgetFn?: unknown; ZadarmaWebphoneAPI?: unknown; JsSIP?: { UA?: unknown } };
+/** El cargador del widget baja el resto de librerías (JsSIP, widget) de forma asíncrona: no se puede llamar al widget hasta que existan. */
+async function waitForWidgetLibs(): Promise<boolean> {
+  for (let i = 0; i < 80; i++) {
+    const w = window as unknown as W;
+    if (typeof w.zadarmaWidgetFn === "function" && typeof w.ZadarmaWebphoneAPI === "function" && typeof w.JsSIP?.UA === "function") return true;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
 
 function set(p: Partial<PhoneState>) {
   state = { ...state, ...p };
@@ -126,8 +139,9 @@ export function startPhone(d: { key: string; login: string; scripts: readonly st
   started = true;
   const run = async () => {
     set({ phase: "loading", error: null });
-    try { for (const src of d.scripts) await loadScript(src); } catch { set({ phase: "error", error: "script" }); started = false; return; }
+    try { for (const src of d.scripts) await loadScript(src); } catch { set({ phase: "error", error: "script" }); started = false; releaseLock?.(); releaseLock = null; if (retries++ < 3) window.setTimeout(() => startPhone(d, locale), 5000); return; }
     try {
+      if (!(await waitForWidgetLibs())) throw new Error("init");
       const fn = (window as unknown as { zadarmaWidgetFn?: (...a: unknown[]) => void }).zadarmaWidgetFn;
       if (typeof fn !== "function") throw new Error("init");
       hookJsSip();
@@ -136,12 +150,12 @@ export function startPhone(d: { key: string; login: string; scripts: readonly st
       if (!placeWidget(state.shown)) throw new Error("init");
       set({ phase: "ready" });
       healTimer = window.setInterval(() => { if (state.shown && !widgetReachable()) placeWidget(true); else if (!state.shown) placeWidget(false); }, 1500);
-    } catch { set({ phase: "error", error: "init" }); started = false; }
+    } catch { set({ phase: "error", error: "init" }); started = false; releaseLock?.(); releaseLock = null; if (retries++ < 3) window.setTimeout(() => startPhone(d, locale), 5000); }
   };
   const locks = (navigator as Navigator & { locks?: { request: (n: string, cb: () => Promise<void>) => Promise<void> } }).locks;
   if (!locks) { void run(); return; }
   set({ phase: "waiting" });
-  void locks.request("be-phone-leader", () => { void run(); return new Promise<void>(() => {}); });
+  void locks.request("be-phone-leader", () => { void run(); return new Promise<void>((res) => { releaseLock = res; }); });
 }
 
 export function showDialer(show: boolean) {
