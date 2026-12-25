@@ -118,3 +118,29 @@ describe("concesiones de Voice, Reception AI y WhatsApp AI", () => {
     expect(await held()).toEqual(["phone", "reception-ai", "whatsapp-ai"]);
   });
 });
+
+import { adjustCommsCapabilities, COMMS_SPLIT_CUTOFF_MS, effectiveProductCapabilities, isHistoricVoice, possibleCommsCapabilities } from "./commsGrants";
+
+describe("regla de correspondencia (unidad)", () => {
+  const ctx = (o: Partial<{ effectiveFrom: number; historicSubscription: boolean; holdsVoiceAi: boolean }> = {}) => ({ productKey: "connect-voice", effectiveFrom: COMMS_SPLIT_CUTOFF_MS + 1, historicSubscription: false, holdsVoiceAi: false, ...o });
+  it("el catálogo de una Voice nueva concede phone y nunca voice-ai, venga como venga el catálogo guardado", () => {
+    expect(effectiveProductCapabilities("connect-voice", ["voice-ai"])).toEqual(["phone"]);
+    expect(effectiveProductCapabilities("connect-voice", ["phone"])).toEqual(["phone"]);
+    expect(effectiveProductCapabilities("connect-reception-ai", ["reception-ai"])).toEqual(["reception-ai"]);
+    expect(effectiveProductCapabilities("connect-whatsapp-ai", ["whatsapp-ai"])).toEqual(["whatsapp-ai"]);
+  });
+  it("histórico = partida anterior al corte, renovación/cambio/reactivación de un contrato histórico, o voice-ai ya concedida por el mismo origen", () => {
+    expect(isHistoricVoice(ctx())).toBe(false);
+    expect(isHistoricVoice(ctx({ effectiveFrom: COMMS_SPLIT_CUTOFF_MS - 1 }))).toBe(true);
+    expect(isHistoricVoice(ctx({ historicSubscription: true }))).toBe(true);
+    expect(isHistoricVoice(ctx({ holdsVoiceAi: true }))).toBe(true);
+  });
+  it("un contrato histórico recibe voice-ai en lugar de phone; uno nuevo, phone; otros productos no cambian", () => {
+    expect([...adjustCommsCapabilities(new Set(["phone"]), ctx({ holdsVoiceAi: true }))]).toEqual(["voice-ai"]);
+    expect([...adjustCommsCapabilities(new Set(["phone"]), ctx())]).toEqual(["phone"]);
+    expect([...adjustCommsCapabilities(new Set(["whatsapp-ai"]), { ...ctx({ holdsVoiceAi: true }), productKey: "connect-whatsapp-ai" })]).toEqual(["whatsapp-ai"]);
+  });
+  it("para activar o retirar se consideran las dos posibles de Voice", () => {
+    expect([...possibleCommsCapabilities("connect-voice", new Set(["phone"]))].sort()).toEqual(["phone", "voice-ai"]);
+  });
+});
