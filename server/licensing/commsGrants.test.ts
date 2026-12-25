@@ -119,7 +119,7 @@ describe("concesiones de Voice, Reception AI y WhatsApp AI", () => {
   });
 });
 
-import { adjustCommsCapabilities, COMMS_SPLIT_CUTOFF_MS, effectiveProductCapabilities, isHistoricVoice, possibleCommsCapabilities } from "./commsGrants";
+import { adjustCommsCapabilities, COMMS_SPLIT_CUTOFF_MS, continuesHistoricVoice, effectiveProductCapabilities, isHistoricVoice, possibleCommsCapabilities } from "./commsGrants";
 
 describe("regla de correspondencia (unidad)", () => {
   const ctx = (o: Partial<{ effectiveFrom: number; historicSubscription: boolean; holdsVoiceAi: boolean }> = {}) => ({ productKey: "connect-voice", effectiveFrom: COMMS_SPLIT_CUTOFF_MS + 1, historicSubscription: false, holdsVoiceAi: false, ...o });
@@ -134,6 +134,21 @@ describe("regla de correspondencia (unidad)", () => {
     expect(isHistoricVoice(ctx({ effectiveFrom: COMMS_SPLIT_CUTOFF_MS - 1 }))).toBe(true);
     expect(isHistoricVoice(ctx({ historicSubscription: true }))).toBe(true);
     expect(isHistoricVoice(ctx({ holdsVoiceAi: true }))).toBe(true);
+  });
+  it("el corte es anterior a la publicación: una contratación de hoy tras la publicación no es histórica", () => {
+    expect(COMMS_SPLIT_CUTOFF_MS).toBeLessThan(Date.parse("2026-12-25T16:00:00Z"));
+  });
+  it("continuidad: renovación o cambio de plan sin hueco conserva el derecho; tras una cancelación (hueco) la contratación es nueva", () => {
+    const D = 86_400_000;
+    const old = { productKey: "connect-voice", effectiveFrom: COMMS_SPLIT_CUTOFF_MS - 30 * D, effectiveTo: COMMS_SPLIT_CUTOFF_MS + 5 * D };
+    const renewal = { productKey: "connect-voice", effectiveFrom: COMMS_SPLIT_CUTOFF_MS + 5 * D, effectiveTo: null };
+    const afterGap = { productKey: "connect-voice", effectiveFrom: COMMS_SPLIT_CUTOFF_MS + 40 * D, effectiveTo: null };
+    expect(continuesHistoricVoice([old, renewal], renewal)).toBe(true);
+    expect(continuesHistoricVoice([old, renewal, afterGap], renewal)).toBe(true);
+    expect(continuesHistoricVoice([old, afterGap], afterGap)).toBe(false);
+    expect(continuesHistoricVoice([afterGap], afterGap)).toBe(false);
+    // una partida de otro producto no cuenta
+    expect(continuesHistoricVoice([{ ...old, productKey: "connect-whatsapp-ai" }, renewal], renewal)).toBe(false);
   });
   it("un contrato histórico recibe voice-ai en lugar de phone; uno nuevo, phone; otros productos no cambian", () => {
     expect([...adjustCommsCapabilities(new Set(["phone"]), ctx({ holdsVoiceAi: true }))]).toEqual(["voice-ai"]);

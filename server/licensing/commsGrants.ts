@@ -11,15 +11,19 @@
  * COMPATIBILIDAD HISTÓRICA (no se retira ningún derecho): una partida de `connect-voice` conserva `voice-ai` y NO recibe `phone`
  * (no se convierten las licencias `voice-ai` en `phone`) si:
  *   1. empezó antes de `COMMS_SPLIT_CUTOFF_MS` (contrato histórico), o
- *   2. la suscripción tiene alguna partida de `connect-voice` anterior al corte (renovación, cambio de plan o reactivación de un
- *      contrato histórico), o
+ *   2. continúa SIN HUECO una partida histórica de la misma suscripción (renovación o cambio de plan de un contrato histórico:
+ *      `continuesHistoricVoice`); un hueco —cancelación definitiva— y una contratación posterior es una contratación NUEVA aunque
+ *      la suscripción conserve la partida antigua, o
  *   3. la propia licencia `voice-ai` ya está concedida por ese mismo origen y no está cancelada (concesión existente).
  * Una contratación nueva (partida posterior al corte, sin nada de lo anterior) no hereda derechos históricos por reutilizar la clave.
  * Una licencia `voice-ai` concedida por un operador o por cortesía conserva su origen: este módulo nunca la toca.
  *
- * Fecha de corte: 26/12/2026 00:00 UTC (el día siguiente a la orden y a la PR #1727). Es una constante: cambiarla es un cambio de código revisable.
+ * Fecha de corte: 25/12/2026 12:00 UTC, ANTERIOR a la publicación del catálogo nuevo (el corte no puede estar en el futuro: toda
+ * contratación posterior a la publicación debe recibir `phone`). Una partida del hueco entre el corte y la publicación que ya
+ * recibió `voice-ai` del catálogo antiguo la conserva por la regla 3 (concesión existente del mismo origen); una que aún no
+ * había recibido nada obtiene `phone` (no se retira ningún derecho: no existía). Es una constante: cambiarla es un cambio de código revisable.
  */
-export const COMMS_SPLIT_CUTOFF_MS = Date.parse("2026-12-26T00:00:00Z");
+export const COMMS_SPLIT_CUTOFF_MS = Date.parse("2026-12-25T12:00:00Z");
 
 export const VOICE_PRODUCT = "connect-voice";
 
@@ -34,10 +38,30 @@ export function effectiveProductCapabilities(productKey: string, caps: readonly 
 export interface GrantContext {
   productKey: string;
   effectiveFrom: number;
-  /** ¿La suscripción tiene alguna partida de `connect-voice` anterior al corte? */
+  /** ¿La partida continúa sin hueco una partida histórica de la suscripción? (`continuesHistoricVoice`) */
   historicSubscription: boolean;
   /** ¿La suscripción ya tiene `voice-ai` concedida por ella misma (no cancelada)? */
   holdsVoiceAi: boolean;
+}
+
+/** Partida de `connect-voice` (la suya y las demás de su suscripción) para decidir la continuidad histórica. */
+export interface VoiceItemSpan { productKey: string; effectiveFrom: number; effectiveTo: number | null }
+
+/**
+ * ¿La partida continúa sin hueco una partida histórica anterior de la suscripción? Se recorre la cadena hacia atrás: cada
+ * eslabón debe empezar cuando el anterior aún estaba vigente (o terminaba justo entonces) y la cadena acabar en una partida
+ * anterior al corte.
+ */
+export function continuesHistoricVoice(all: readonly VoiceItemSpan[], item: VoiceItemSpan): boolean {
+  const voice = all.filter((i) => i.productKey === VOICE_PRODUCT);
+  let cur = item;
+  for (let guard = 0; guard < 50; guard++) {
+    if (cur.effectiveFrom < COMMS_SPLIT_CUTOFF_MS) return true;
+    const prev = voice.filter((p) => p !== cur && p.effectiveFrom < cur.effectiveFrom && (p.effectiveTo === null || p.effectiveTo >= cur.effectiveFrom)).sort((a, b) => a.effectiveFrom - b.effectiveFrom)[0];
+    if (!prev) return false;
+    cur = prev;
+  }
+  return false;
 }
 
 export const isHistoricVoice = (c: Omit<GrantContext, "productKey">): boolean => c.holdsVoiceAi || c.historicSubscription || c.effectiveFrom < COMMS_SPLIT_CUTOFF_MS;
