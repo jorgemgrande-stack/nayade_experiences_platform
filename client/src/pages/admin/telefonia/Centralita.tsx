@@ -18,7 +18,7 @@ import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
-import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskTeam } from "./PhoneDesk";
+import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskRoutingEditor, DeskTeam, DeskCapabilities } from "./PhoneDesk";
 
 type Cfg = {
   mainNumber: string | null;
@@ -154,7 +154,7 @@ export default function Centralita() {
   const o = trpc.zadarma.overview.useQuery(undefined, { retry: false });
   // La pantalla por defecto es el puesto de trabajo (Inicio); la configuración técnica queda en su propia pestaña.
   const [tab, setTab] = useState<"home" | "history" | "pending" | "team" | "elea" | "settings">("home");
-  const [cfgTab, setCfgTab] = useState<"config" | "routing" | "web">("config");
+  const [cfgTab, setCfgTab] = useState<"config" | "routing" | "web" | "limits">("config");
   const tabs: Array<["home" | "history" | "pending" | "team" | "elea" | "settings", string]> = [["home", t("telefoniaPhone.tabs.home")], ["history", t("telefoniaPhone.tabs.history")], ["pending", t("telefoniaPhone.tabs.pending")], ["team", t("telefoniaPhone.tabs.team")], ["elea", t("telefoniaPhone.tabs.elea")], ["settings", t("telefoniaPhone.tabs.settings")]];
   return (
     <AdminLayout>
@@ -171,9 +171,10 @@ export default function Centralita() {
             {tab === "elea" && <DeskElea />}
             {tab === "settings" && (
               <div className="space-y-4">
-                <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{(["config", "routing", "web"] as const).map((k) => <button key={k} role="tab" aria-selected={cfgTab === k} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : k === "routing" ? t("telefoniaPhone.settingsTabs.routing") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>
+                <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{(["config", "routing", "web", "limits"] as const).map((k) => <button key={k} role="tab" aria-selected={cfgTab === k} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : k === "routing" ? t("telefoniaPhone.settingsTabs.routing") : k === "limits" ? t("telefoniaPhone.settingsTabs.limits") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>
                 {cfgTab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
-                {cfgTab === "routing" && <DeskRouting />}
+                {cfgTab === "routing" && <><DeskRoutingEditor /><DeskRouting /></>}
+                {cfgTab === "limits" && <DeskCapabilities />}
                 {cfgTab === "web" && <WebPhoneTab />}
               </div>
             )}

@@ -13,6 +13,8 @@ import { PanelEmpty, PanelError, PanelLoading, toastError } from "@/components/a
 import { StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Section, selectClass } from "./telefoniaUi";
+import { PhoneDialer } from "./PhoneDialer";
+import { Link } from "wouter";
 
 type Sync = { state: "not_connected" | "waiting_first_event" | "ok" | "no_results_for_filters"; lastEventAt: string | null; events: number };
 const ZONE = "Europe/Madrid";
@@ -92,6 +94,7 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
   return (
     <div className="space-y-4">
       <DeskSetup onSettings={onSettings} />
+      <PhoneDialer recent={Array.from(new Set((o.recent as DeskCall[]).map((r) => otherParty(r)).filter((n) => n !== "—"))).slice(0, 5)} />
       <Section icon={<Clock />} title={t("telefoniaPhone.home.title")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label={t("telefoniaPhone.home.received")} value={c.received} />
@@ -121,6 +124,46 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
   );
 }
 
+/** Acciones de CRM de una llamada: ficha, alta (sin duplicar), WhatsApp Business y responsable del seguimiento. Reutiliza el CRM. */
+function ContactActions({ c }: { c: DeskCall }) {
+  const { t } = useI18n();
+  const utils = trpc.useUtils();
+  const number = otherParty(c);
+  const m = trpc.zadarma.deskContactMatches.useQuery({ phone: number }, { enabled: number !== "—", retry: false, refetchOnWindowFocus: false });
+  const me = trpc.auth.me.useQuery(undefined, { retry: false });
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const create = trpc.crm.clients.create.useMutation({
+    onSuccess: () => { toast.success(t("telefoniaPhone.contact.created")); setOpen(false); void utils.zadarma.deskContactMatches.invalidate(); void utils.zadarma.deskHistory.invalidate(); },
+    onError: (e) => toastError(e),
+  });
+  const assign = trpc.zadarma.deskUpdateFollowup.useMutation({ onSuccess: () => { toast.success(t("telefoniaPhone.contact.assigned")); void utils.zadarma.deskPending.invalidate(); void utils.zadarma.deskHistory.invalidate(); }, onError: (e) => toastError(e) });
+  if (!m.data) return null;
+  const one = m.data.state === "one" ? m.data.matches[0] : null;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {one && <Button size="sm" variant="outline" asChild><Link href={one.path}>{t("telefoniaPhone.contact.open")}: {one.name}</Link></Button>}
+        {m.data.state === "ambiguous" && <span className="text-xs text-warning">{t("telefoniaPhone.contact.ambiguous")}</span>}
+        {m.data.state === "none" && !open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{t("telefoniaPhone.contact.create")}</Button>}
+        {m.data.normalized && <Button size="sm" variant="ghost" asChild><Link href="/admin/atencion-comercial/whatsapp-business">{t("telefoniaPhone.contact.whatsapp")}</Link></Button>}
+        {me.data && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => assign.mutate({ callKey: c.key, assignedTo: me.data!.id })}>{t("telefoniaPhone.contact.followup")}: {t("telefoniaPhone.contact.me")}</Button>}
+      </div>
+      {open && m.data.state === "none" && (
+        <div className="space-y-2 rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">{t("telefoniaPhone.contact.createHelp")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs text-muted-foreground">{t("telefoniaPhone.contact.name")}<Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>
+            <label className="text-xs text-muted-foreground">{t("telefoniaPhone.contact.email")}<Input type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} /></label>
+          </div>
+          <Button size="sm" disabled={!name.trim() || !/^\S+@\S+\.\S+$/.test(email) || create.isPending} onClick={() => create.mutate({ name: name.trim(), email: email.trim(), phone: m.data!.normalized || number })}>{t("telefoniaPhone.contact.save")}</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CallDetail({ c }: { c: DeskCall }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
@@ -134,6 +177,7 @@ function CallDetail({ c }: { c: DeskCall }) {
   return (
     <div className="space-y-2 rounded-lg bg-muted/30 p-3 text-sm">
       {c.extensions.length > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.ringedExtensions", { list: c.extensions.join(", ") })}</p>}
+      <ContactActions c={c} />
       {c.followup && c.followup.attempts > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.attempts", { n: c.followup.attempts })}</p>}
       <h4 className="font-medium">{t("telefoniaPhone.history.notes")}</h4>
       {notes.data?.length ? <ul className="space-y-1">{notes.data.map((n) => <li key={n.id}><span className="text-xs text-muted-foreground">{when(n.createdAt)} · </span>{n.body}</li>)}</ul> : <p className="text-muted-foreground">{t("telefoniaPhone.history.noNotes")}</p>}
@@ -333,6 +377,130 @@ export function DeskRouting() {
           <p className="text-xs text-muted-foreground">{t("telefoniaPhone.routing.notVerifiable")}</p>
         </div>
       ))}
+    </Section>
+  );
+}
+
+/** Capacidades del proveedor: qué hay y, de lo que no, la limitación exacta y la referencia que falta. Sin botones ficticios. */
+export function DeskCapabilities() {
+  const { t } = useI18n();
+  const q = trpc.zadarma.deskOverview.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  if (!q.data) return q.isLoading ? <PanelLoading /> : <PanelError error={q.error} onRetry={() => q.refetch()} />;
+  const caps = q.data.capabilities as Record<string, "yes" | "unverified" | "no">;
+  const limits = q.data.capabilityLimits as Record<string, { missing: string }>;
+  const order = ["webPhone", "receiveEvents", "callHistory", "extensionsRead", "routingRead", "recordingLink", "mute", "hangup", "hold", "dtmf", "transferBlind", "transferAttended", "clickToCall", "routingWrite", "presence"];
+  return (
+    <Section icon={<CheckCircle2 />} title={t("telefoniaPhone.limits.title")} help={t("telefoniaPhone.limits.help")}>
+      <ul className="divide-y text-sm">
+        {order.map((op) => (
+          <li key={op} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+            <span className="min-w-0 flex-1 font-medium">{t(`telefoniaPhone.limits.${op}` as never)}</span>
+            <StatusBadge tone={caps[op] === "yes" ? "success" : caps[op] === "unverified" ? "warning" : "neutral"}>{t(`telefoniaPhone.limits.${caps[op] ?? "no"}` as never)}</StatusBadge>
+            {caps[op] !== "yes" && limits[op] && <p className="basis-full text-xs text-muted-foreground">{t("telefoniaPhone.limits.missing", { text: limits[op].missing })}</p>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">{t("telefoniaPhone.limits.notifications")}</p>
+      <p className="text-xs text-muted-foreground">{t("telefoniaPhone.limits.simultaneous")}</p>
+    </Section>
+  );
+}
+
+type FallbackRule = { action: "voicemail" | "extension" | "hangup" | "elea"; destination: string | null };
+type Draft = {
+  mainNumber: string | null;
+  first: { extensions: string[]; ringSeconds: number; simultaneous: boolean };
+  elea: { enabled: boolean; extension: string | null; ifFails: FallbackRule };
+  schedule: { days: number[]; from: string; to: string };
+  holidays: string[]; offHours: FallbackRule; busy: FallbackRule; noAnswer: FallbackRule;
+};
+const BLANK: Draft = {
+  mainNumber: null, first: { extensions: [], ringSeconds: 20, simultaneous: true }, elea: { enabled: false, extension: null, ifFails: { action: "voicemail", destination: null } },
+  schedule: { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00" }, holidays: [], offHours: { action: "voicemail", destination: null }, busy: { action: "voicemail", destination: null }, noAnswer: { action: "voicemail", destination: null },
+};
+
+function RuleSelect({ label, rule, onChange, exts, allowElea }: { label: string; rule: FallbackRule; onChange: (r: FallbackRule) => void; exts: string[]; allowElea: boolean }) {
+  const { t } = useI18n();
+  const actions: FallbackRule["action"][] = ["voicemail", "hangup", "extension", ...(allowElea ? (["elea"] as const) : [])];
+  return (
+    <div className="space-y-1 text-sm">
+      <label className="block text-xs text-muted-foreground">{label}
+        <select className={selectClass} value={rule.action} onChange={(e) => onChange({ action: e.target.value as FallbackRule["action"], destination: e.target.value === "extension" ? rule.destination : null })}>
+          {actions.map((a) => <option key={a} value={a}>{t(`telefoniaPhone.editor.action_${a}` as never)}</option>)}
+        </select>
+      </label>
+      {rule.action === "extension" && (
+        <select className={selectClass} aria-label={t("telefoniaPhone.editor.destination")} value={rule.destination ?? ""} onChange={(e) => onChange({ ...rule, destination: e.target.value || null })}>
+          <option value="">—</option>{exts.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
+/** Editor del reparto previsto: borrador interno, validación, comparación y aplicación solo cuando todo es verificable. */
+export function DeskRoutingEditor() {
+  const { t } = useI18n();
+  const team = trpc.zadarma.deskTeam.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const saved = trpc.zadarma.routingDraft.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const [d, setD] = useState<Draft>(BLANK);
+  const [loaded, setLoaded] = useState(false);
+  const [holiday, setHoliday] = useState("");
+  if (saved.data && !loaded) { setD({ ...BLANK, ...(saved.data as Draft) }); setLoaded(true); }
+  const exts = (team.data?.extensions ?? []).map((e) => e.number);
+  const humans = (team.data?.extensions ?? []).filter((e) => e.kind === "human").map((e) => e.number);
+  const [preview, setPreview] = useState<{ problems: Array<{ field: string; code: string }>; plan: Array<{ kind: string; status: string; reason: string | null }>; currentSource: string; canApply: boolean } | null>(null);
+  const done = () => setPreview(null);
+  const save = trpc.zadarma.routingSaveDraft.useMutation({ onSuccess: () => toast.success(t("telefoniaPhone.editor.saved")), onError: (e) => toastError(e) });
+  const prev = trpc.zadarma.routingPreview.useMutation({ onSuccess: (r) => setPreview(r), onError: (e) => toastError(e) });
+  const apply = trpc.zadarma.routingApply.useMutation({ onSuccess: () => { toast.success(t("telefoniaPhone.editor.applied")); done(); }, onError: (e) => toastError(e) });
+  const set = (p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); done(); };
+  const dayNames = t("telefoniaPhone.editor.dayNames").split(",");
+  return (
+    <Section icon={<Clock />} title={t("telefoniaPhone.editor.title")} help={t("telefoniaPhone.editor.help")}>
+      <div className="grid gap-4 md:grid-cols-2">
+        <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.first")}</legend>
+          <div className="flex flex-wrap gap-3">{humans.map((n) => <label key={n} className="flex items-center gap-1"><input type="checkbox" checked={d.first.extensions.includes(n)} onChange={(e) => set({ first: { ...d.first, extensions: e.target.checked ? [...d.first.extensions, n] : d.first.extensions.filter((x) => x !== n) } })} />{n}</label>)}</div>
+          <label className="flex items-center gap-1"><input type="checkbox" checked={d.first.simultaneous} onChange={(e) => set({ first: { ...d.first, simultaneous: e.target.checked } })} />{t("telefoniaPhone.editor.simultaneous")}</label>
+          <label className="block text-xs text-muted-foreground">{t("telefoniaPhone.editor.ring")}
+            <select className={selectClass} value={d.first.ringSeconds} onChange={(e) => set({ first: { ...d.first, ringSeconds: Number(e.target.value) } })}>{[10, 15, 20, 25, 30, 45, 60].map((s) => <option key={s} value={s}>{s} s</option>)}</select></label>
+        </fieldset>
+        <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">Elea</legend>
+          <label className="flex items-center gap-1"><input type="checkbox" checked={d.elea.enabled} onChange={(e) => set({ elea: { ...d.elea, enabled: e.target.checked } })} />{t("telefoniaPhone.editor.elea")}</label>
+          {d.elea.enabled && (<>
+            <label className="block text-xs text-muted-foreground">{t("telefoniaPhone.editor.eleaExt")}
+              <select className={selectClass} value={d.elea.extension ?? ""} onChange={(e) => set({ elea: { ...d.elea, extension: e.target.value || null } })}><option value="">—</option>{exts.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+            <RuleSelect label={t("telefoniaPhone.editor.eleaFails")} rule={d.elea.ifFails} exts={exts} allowElea={false} onChange={(r) => set({ elea: { ...d.elea, ifFails: r } })} />
+          </>)}
+        </fieldset>
+        <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.schedule")}</legend>
+          <div className="flex flex-wrap gap-2">{dayNames.map((nm, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={d.schedule.days.includes(i)} onChange={(e) => set({ schedule: { ...d.schedule, days: e.target.checked ? [...d.schedule.days, i].sort() : d.schedule.days.filter((x) => x !== i) } })} />{nm}</label>)}</div>
+          <div className="flex gap-2"><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.from")}<Input type="time" value={d.schedule.from} onChange={(e) => set({ schedule: { ...d.schedule, from: e.target.value } })} /></label><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.to")}<Input type="time" value={d.schedule.to} onChange={(e) => set({ schedule: { ...d.schedule, to: e.target.value } })} /></label></div>
+        </fieldset>
+        <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.holidays")}</legend>
+          <div className="flex flex-wrap gap-1">{d.holidays.map((h) => <button key={h} type="button" className="rounded-full border px-2 py-0.5 text-xs" aria-label={`${h} ×`} onClick={() => set({ holidays: d.holidays.filter((x) => x !== h) })}>{h} ×</button>)}</div>
+          <div className="flex gap-2"><Input type="date" value={holiday} onChange={(e) => setHoliday(e.target.value)} aria-label={t("telefoniaPhone.editor.holidayAdd")} /><Button size="sm" variant="outline" disabled={!holiday || d.holidays.includes(holiday)} onClick={() => { set({ holidays: [...d.holidays, holiday].sort() }); setHoliday(""); }}>{t("telefoniaPhone.editor.holidayAdd")}</Button></div>
+        </fieldset>
+        <RuleSelect label={t("telefoniaPhone.editor.offHours")} rule={d.offHours} exts={exts} allowElea={d.elea.enabled} onChange={(r) => set({ offHours: r })} />
+        <RuleSelect label={t("telefoniaPhone.editor.busy")} rule={d.busy} exts={exts} allowElea={d.elea.enabled} onChange={(r) => set({ busy: r })} />
+        <RuleSelect label={t("telefoniaPhone.editor.noAnswer")} rule={d.noAnswer} exts={exts} allowElea={d.elea.enabled} onChange={(r) => set({ noAnswer: r })} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate(d)}>{t("telefoniaPhone.editor.save")}</Button>
+        <Button variant="outline" disabled={prev.isPending} onClick={() => prev.mutate(d)}>{t("telefoniaPhone.editor.preview")}</Button>
+        <Button disabled={!preview?.canApply || apply.isPending} onClick={() => apply.mutate(d)}>{t("telefoniaPhone.editor.apply")}</Button>
+      </div>
+      {preview && (
+        <div className="space-y-2 text-sm" aria-live="polite">
+          {preview.problems.length > 0 && (<div className="rounded-lg border border-destructive/40 p-2"><p className="font-medium">{t("telefoniaPhone.editor.problems")}</p><ul className="list-disc pl-5">{preview.problems.map((p, i) => <li key={i}>{p.field}: {t(`telefoniaPhone.editor.p_${p.code}` as never)}</li>)}</ul></div>)}
+          <p className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.comparedWith", { source: t(`telefoniaPhone.editor.src_${preview.currentSource}` as never) })}</p>
+          <h4 className="font-medium">{t("telefoniaPhone.editor.changes")}</h4>
+          {!preview.plan.length ? <p className="text-muted-foreground">{t("telefoniaPhone.editor.none")}</p> : (
+            <ul className="space-y-1">{preview.plan.map((c) => <li key={c.kind} className="flex flex-wrap items-center gap-2"><span>{t(`telefoniaPhone.editor.kind_${c.kind}` as never)}</span><StatusBadge tone={c.status === "applicable" ? "success" : "warning"}>{c.status === "applicable" ? t("telefoniaPhone.editor.applicable") : t(`telefoniaPhone.editor.blocked_${c.reason}` as never)}</StatusBadge></li>)}</ul>
+          )}
+          {!preview.canApply && <p className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.blockedExplain")}</p>}
+        </div>
+      )}
     </Section>
   );
 }

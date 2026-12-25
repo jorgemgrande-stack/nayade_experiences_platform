@@ -206,6 +206,8 @@ export interface ZadarmaApi {
   /** Lecturas de la centralita efectiva (GET /v1/pbx/ivr/ y /v1/pbx/ivr/scenario/). No modifican nada. */
   ivrMenus(): Promise<IvrMenuInfo[]>;
   ivrScenarios(menuId: string): Promise<IvrScenarioInfo[]>;
+  /** Edita un escenario existente (PUT /v1/pbx/ivr/scenario/edit/, cuerpo JSON). CERRADA con dinero/cuentas reales: la firma del cuerpo JSON no está confirmada. */
+  editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }): Promise<void>;
   createIvr(): Promise<{ menuId: string }>;
   createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]): Promise<{ scenarioId: string }>;
   createExtLine(name: string, server: { host: string; port?: number; login: string; secret: string }): Promise<{ id: string }>;
@@ -471,6 +473,9 @@ export class HttpZadarmaClient implements ZadarmaApi {
       id: String(s.id ?? ""), title: s.title ?? null, pushButton: asNum(s.push_button),
       first: list(s.first_sips), second: list(s.second_sips), secondDelay: asNum(s.second_sips_delay), third: list(s.third_sips), thirdDelay: asNum(s.third_sips_delay),
     }));
+  }
+  async editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }) {
+    await this.call("PUT", "/v1/pbx/ivr/scenario/edit/", { id, title: i.title, queue_strategy: i.queueStrategy, numbers: i.numbers });
   }
   async createIvr() { return { menuId: String((await this.call("POST", "/v1/pbx/ivr/create/")).menu_id) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]) {

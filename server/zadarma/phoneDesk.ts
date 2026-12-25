@@ -8,7 +8,7 @@
 import type { ZadarmaDeps } from "./deps";
 import { ZadarmaServiceError } from "./deps";
 import { DEFAULT_ACCOUNT_TIME_ZONE, wallTimeToUtcMs } from "./calls";
-import { PROVIDER_CAPABILITIES } from "../../shared/phoneCapabilities";
+import { CAPABILITY_LIMITS, PROVIDER_CAPABILITIES } from "../../shared/phoneCapabilities";
 import { WebPhoneService, parseWebPhone } from "./webPhone";
 import { isMissedCall, type CallNoteRow, type CallRow, type FollowupRow } from "./store";
 
@@ -91,6 +91,7 @@ export class PhoneDeskService {
       aiExtension: this.aiExtension,
       provider: "zadarma" as const,
       capabilities: PROVIDER_CAPABILITIES.zadarma,
+      capabilityLimits: CAPABILITY_LIMITS,
     };
   }
 

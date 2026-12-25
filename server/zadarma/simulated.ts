@@ -271,6 +271,19 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   /** Centralita efectiva simulada: solo lo que haya creado la propia prueba (createIvr/createScenario). */
   readonly simMenus: Array<{ id: string; title: string | null; active: boolean | null }> = [];
   readonly simScenarios: Record<string, Array<{ id: string; title: string | null; pushButton: number | null; first: string[]; second: string[]; secondDelay: number | null; third: string[]; thirdDelay: number | null }>> = {};
+  async editScenario(id: string, i: { title?: string; numbers: Array<{ number: string; delay: number; duration: number }> }) {
+    this.maybeFail("editScenario");
+    this.ledger.push({ op: "scenario_edit", detail: { id, numbers: i.numbers.map((n) => ({ ...n })) } });
+    for (const list of Object.values(this.simScenarios)) {
+      const s = list.find((x) => x.id === id);
+      if (!s) continue;
+      const by = [...i.numbers].sort((a, b) => a.delay - b.delay);
+      s.first = by.filter((n) => n.delay === 0).map((n) => n.number);
+      const later = by.filter((n) => n.delay > 0);
+      s.second = later.map((n) => n.number);
+      s.secondDelay = later.length ? later[0].delay : null;
+    }
+  }
   async ivrMenus() { return this.simMenus.map((m) => ({ ...m })); }
   async ivrScenarios(menuId: string) { return (this.simScenarios[menuId] ?? []).map((s) => ({ ...s })); }
   async createIvr() { this.maybeFail("createIvr"); this.ledger.push({ op: "ivr", detail: {} }); return { menuId: String(this.ledger.length) }; }
