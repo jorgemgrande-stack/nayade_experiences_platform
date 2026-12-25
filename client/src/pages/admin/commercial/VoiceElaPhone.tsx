@@ -20,6 +20,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   const q = trpc.voiceSetup.eleaPhoneStatus.useQuery(undefined, { enabled: ready, refetchInterval: 30_000, retry: false });
   const provision = trpc.voiceSetup.eleaPhoneProvision.useMutation();
   const setOn = trpc.voiceSetup.eleaPhoneSet.useMutation();
+  const apply = trpc.voiceSetup.eleaApply.useMutation();
   const phone = trpc.zadarma.overview.useQuery(undefined, { enabled: ready, retry: false });
   if (!ready) return null;
   const s = q.data;
@@ -30,6 +31,10 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   async function create() {
     if (!(await confirmAction({ description: t("voiceSetup.phone.createConfirm") }))) return;
     try { await provision.mutateAsync({ confirm: true }); toast.success(t("voiceSetup.phone.createOk")); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
+  }
+  async function update() {
+    if (!(await confirmAction({ description: t("voiceSetup.phone.updateConfirm") }))) return;
+    try { await apply.mutateAsync({ confirm: true }); toast.success(t("voiceSetup.phone.updateOk")); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
   async function toggle(enabled: boolean) {
     if (!(await confirmAction({ description: t(enabled ? "voiceSetup.phone.onConfirm" : "voiceSetup.phone.offConfirm"), destructive: !enabled }))) return;
@@ -53,6 +58,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         {s && !s.provisioned && <Button type="button" disabled={!s.ready || provision.isPending} onClick={create} className="gap-1.5"><PhoneIncoming className="h-4 w-4" aria-hidden="true" />{provision.isPending ? t("voiceSetup.phone.creating") : t("voiceSetup.phone.create")}</Button>}
         {s?.provisioned && !s.enabled && <Button type="button" disabled={setOn.isPending} onClick={() => toggle(true)}>{t("voiceSetup.phone.turnOn")}</Button>}
         {s?.provisioned && s.enabled && <Button type="button" variant="outline" disabled={setOn.isPending} onClick={() => toggle(false)} className="border-danger/50 text-danger hover:text-danger">{t("voiceSetup.phone.turnOff")}</Button>}
+        {s?.ready && <Button type="button" variant="outline" disabled={apply.isPending} onClick={update}>{apply.isPending ? t("voiceSetup.phone.updating") : t("voiceSetup.phone.update")}</Button>}
         <Button type="button" variant="outline" onClick={refresh}>{t("voiceSetup.status.refresh")}</Button>
         <Button asChild variant="outline"><Link href={VOICE_CALLS_PATH}>{t("voiceSetup.status.seeCalls")}</Link></Button>
       </div>
