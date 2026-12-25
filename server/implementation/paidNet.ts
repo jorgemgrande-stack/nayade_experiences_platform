@@ -107,7 +107,11 @@ export function paidNetOpener(d: PaidNetDeps) {
           // (por el expediente: así lo que quede pendiente de preparación técnica consta en él y se puede reintentar)
           if (r.order.status === "started" && i.subscriptionId !== null) {
             if (d.implementation.retryActivation && r.order.subscriptionId !== null) await d.implementation.retryActivation(r.order.id, PAID_NET_ACTOR);
-            else if (d.activateSolution) await d.activateSolution(i.subscriptionId, key, PAID_NET_ACTOR);
+            else if (d.activateSolution) {
+              // Camino residual (expediente sin suscripción propia aún): lo pendiente de preparación técnica no se ignora, consta en el registro
+              const res = await d.activateSolution(i.subscriptionId, key, PAID_NET_ACTOR);
+              if (res.blocked?.length) opsLog("warn", "Implementation", "assisted_connect_pending_technical", { companyId: i.companyId, solutionKey: key, orderId: r.order.id, blocked: res.blocked.length });
+            }
           }
         } catch (e) {
           opsLog("warn", "Implementation", "assisted_connect_open_failed", { companyId: i.companyId, solutionKey: key, error: e instanceof Error ? e.name : "error" });

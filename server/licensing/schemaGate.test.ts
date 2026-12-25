@@ -70,3 +70,27 @@ describe("activación con comprobación de esquema", () => {
     expect(await gateCapability(undefined, T, "phone")).toBeNull();
   });
 });
+
+describe("altas que no pasan por el cierre de la implantación (inicio sin pago previo)", () => {
+  it("licensing.apply con activate deja pending_setup lo que el esquema no permite y activa lo demás; lo ya activo no se rebaja", async () => {
+    const store = new MemoryCapabilityStore();
+    const gate: SchemaGate = async (_t, cap) => (cap === "phone" ? missing : cap === "reception-ai" ? { ready: false, checked: false, missing: [] } : null);
+    const svc = new LicensingService({
+      capabilities: store,
+      subscriptions: { get: async () => ({ id: 9, tenantId: T, status: "active", contractId: null }) as never, items: async () => [{ id: 1, productKey: "connect-pack-communications", effectiveFrom: 0, effectiveTo: null }] as never },
+      crm: { contract: async () => null } as never,
+      catalog: async () => ({ products: [prod("connect-voice", ["phone"]), prod("connect-pack-communications", [], ["connect-voice", "connect-reception-ai", "connect-whatsapp-ai"]), prod("connect-reception-ai", ["reception-ai"]), prod("connect-whatsapp-ai", ["whatsapp-ai"])] }) as never,
+      now: () => 10,
+      schemaGate: gate,
+    });
+    await svc.apply(9, { activate: true, actor: A });
+    const st = async () => Object.fromEntries((await store.list(T)).map((g) => [g.capabilityId, g.status]));
+    expect(await st()).toEqual({ phone: "pending_setup", "reception-ai": "pending_setup", "whatsapp-ai": "active" });
+    // Repetir no cambia nada
+    expect((await svc.apply(9, { activate: true, actor: A })).applied).toEqual([]);
+    // Una capacidad que ya estaba activa (empresa en marcha) no se rebaja aunque el esquema no se pueda comprobar
+    await store.apply(T, [{ capabilityId: "phone", siteId: "*", status: "active", validUntil: null, source: "subscription:9" } as never], { actor: A, reason: "ya operativa", now: 5 });
+    await svc.apply(9, { activate: true, actor: A });
+    expect((await st()).phone).toBe("active");
+  });
+});

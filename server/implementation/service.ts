@@ -823,7 +823,7 @@ export class ImplementationService {
       const o = await this.must(id);
       // Ya iniciado: el inicio contractual no cambia, pero si quedaron módulos pendientes de preparación técnica, repetir el inicio
       // reintenta su activación (idempotente: no duplica licencias, expedientes, avisos ni cobros)
-      if (o.status === "started") return isPaidOrder(o) && o.subscriptionId !== null && this.d.activateSolution ? this.reactivate(o, actor) : o;
+      if (o.status === "started") return o.subscriptionId !== null && this.d.activateSolution ? this.reactivate(o, actor) : o;
       if (o.status !== "available") throw new ImplementationError("invalid_state", "Primero comunica al cliente que su entorno está disponible");
       // Expediente de un pago: la suscripción pagada ya existe (no se crea otra ni se tocan sus licencias)
       const paid = isPaidOrder(o) && o.subscriptionId !== null;
@@ -840,11 +840,12 @@ export class ImplementationService {
       // darlo por iniciado: si falla, el expediente sigue «disponible» y se reintenta; repetirlo no cambia nada)
       let activated: string[] = [];
       let blocked: SchemaBlock[] = [];
-      if (paid && this.d.activateSolution) {
+      // (sin pago previo, las licencias ya se dieron al iniciar la suscripción; lo que el esquema dejó pendiente se activa y consta igual)
+      if (this.d.activateSolution) {
         try {
-          const r = await this.d.activateSolution(o.subscriptionId!, o.solutionKey, actor);
-          activated = r.activated;
-          blocked = r.blocked ?? [];
+          const res = await this.d.activateSolution(r.subscriptionId, o.solutionKey, actor);
+          activated = res.activated;
+          blocked = res.blocked ?? [];
         } catch (e) {
           return this.failed(o, "activar las licencias", e, actor);
         }
@@ -896,7 +897,7 @@ export class ImplementationService {
   async retryActivation(id: number, actor: string): Promise<ImplementationOrder> {
     return this.serial(id, async () => {
       const o = await this.must(id);
-      if (o.status !== "started" || !isPaidOrder(o) || o.subscriptionId === null) throw new ImplementationError("invalid_state", "Solo un expediente pagado ya iniciado reintenta la activación de sus módulos");
+      if (o.status !== "started" || o.subscriptionId === null) throw new ImplementationError("invalid_state", "Solo un expediente ya iniciado reintenta la activación de sus módulos");
       if (!this.d.activateSolution) throw new ImplementationError("unavailable", "La activación de licencias no está configurada");
       return this.reactivate(o, actor);
     });
