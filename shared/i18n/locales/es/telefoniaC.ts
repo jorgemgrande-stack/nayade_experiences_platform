@@ -197,8 +197,8 @@ export default {
       officialWidget: "Abrir el marcador oficial",
   },
   pbx: {
-    title: "Centralita",
-    description: "Quién contesta cuando llaman a tu empresa, y el historial de llamadas.",
+    title: "Elephant Voice",
+    description: "Tu centralita telefónica empresarial: quién contesta cuando llaman a tu empresa y el historial de llamadas.",
     unavailableTitle: "Centralita no disponible",
     unavailableDefault: "Tu licencia no incluye este módulo.",
     tabConfig: "Configuración",

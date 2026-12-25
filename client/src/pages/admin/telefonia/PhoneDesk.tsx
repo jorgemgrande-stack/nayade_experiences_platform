@@ -1,5 +1,5 @@
 /**
- * Puesto de trabajo de Elephant Phone: Inicio (resumen de hoy), Historial comercial y Pendientes de devolver.
+ * Puesto de trabajo de Elephant Voice (centralita; antes Elephant Phone): Inicio (resumen de hoy), Historial comercial y Pendientes de devolver.
  * Todo viene de datos reales de la empresa; los estados vacíos distinguen «aún no llega nada», «sin resultados con estos
  * filtros» y «sin número conectado». Sin datos de ejemplo ni botones de demostración.
  */
@@ -345,7 +345,13 @@ export function DeskElea() {
   return (
     <div className="space-y-4">
       <Section icon={<Sparkles />} title={t("telefoniaPhone.elea.title")} help={t("telefoniaPhone.elea.help")}>
-        {st.isLoading ? <PanelLoading /> : st.isError || !s ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.unavailable")}</p> : (
+        {st.isLoading ? <PanelLoading /> : st.isError || !s ? (
+          <div className="space-y-2 rounded-lg border bg-muted/30 p-4">
+            <p className="text-sm font-medium">{t("telefoniaPhone.elea.offerTitle")}</p>
+            <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.offerBody")}</p>
+            <Button asChild variant="outline"><Link href="/admin/ampliar/connect-reception-ai">{t("telefoniaPhone.elea.offerButton")}</Link></Button>
+          </div>
+        ) : (
           <>
             <ul className="space-y-1 text-sm">
               {line(!!s.ready, t("telefoniaPhone.elea.ready"), t("telefoniaPhone.elea.notReady"))}
@@ -355,6 +361,7 @@ export function DeskElea() {
             {s.ringSeconds ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.elea.ring", { n: s.ringSeconds })}</p> : null}
             {s.error ? <p className="text-sm text-warning">{t("telefoniaPhone.elea.error", { msg: s.error })}</p> : null}
             <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.publicUnverified")}</p>
+            {!s.ready && <Button asChild variant="outline"><Link href="/admin/ampliar/connect-reception-ai">{t("telefoniaPhone.elea.completeButton")}</Link></Button>}
           </>
         )}
       </Section>

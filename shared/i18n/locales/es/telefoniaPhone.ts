@@ -1,6 +1,6 @@
 /** Elephant Phone: puesto de trabajo (inicio, historial, pendientes). Lenguaje de uso diario, sin términos técnicos. */
 export default {
-  tabs: { home: "Inicio", history: "Historial", pending: "Pendientes", team: "Equipo", elea: "Elea", settings: "Configuración" },
+  tabs: { home: "Inicio", history: "Historial", pending: "Pendientes", team: "Equipo", elea: "Reception AI", settings: "Configuración" },
   settingsTabs: { pbx: "Centralita", routing: "Reparto actual", web: "Teléfono web", limits: "Funciones" },
   home: {
     title: "Hoy en tu teléfono",
@@ -109,8 +109,12 @@ export default {
     manage: "Gestionar asignaciones",
   },
   elea: {
-    title: "Elea en el teléfono",
-    help: "Elea atiende llamadas cuando nadie del equipo contesta. Aquí ves su estado real y lo que ha atendido.",
+    title: "Elephant Reception AI",
+    help: "La recepcionista virtual (Elea) atiende llamadas cuando nadie del equipo contesta. Es un módulo opcional e independiente de Elephant Voice. Aquí ves su estado real y lo que ha atendido.",
+    offerTitle: "¿Quieres atender también las llamadas que tu equipo no puede contestar?",
+    offerBody: "Incorpora Elephant Reception AI y permite que una recepcionista virtual atienda consultas y recoja solicitudes cuando tu equipo no esté disponible. Tu centralita funciona igual sin ella.",
+    offerButton: "Descubrir Elephant Reception AI",
+    completeButton: "Completar configuración",
     status: "Estado",
     ready: "Asistente configurada",
     notReady: "Asistente sin configurar",

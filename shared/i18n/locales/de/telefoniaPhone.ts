@@ -3,7 +3,7 @@ import type es from "../es/telefoniaPhone";
 
 /** Elephant Phone: Arbeitsplatz (Start, Verlauf, Offenes). Alltagssprache, keine Fachbegriffe. */
 export default {
-  tabs: { home: "Start", history: "Verlauf", pending: "Offen", team: "Team", elea: "Elea", settings: "Einstellungen" },
+  tabs: { home: "Start", history: "Verlauf", pending: "Offen", team: "Team", elea: "Reception AI", settings: "Einstellungen" },
   settingsTabs: { pbx: "Telefonzentrale", routing: "Aktuelle Verteilung", web: "Web-Telefon", limits: "Funktionen" },
   home: {
     title: "Heute an deinem Telefon",
@@ -112,8 +112,12 @@ export default {
     manage: "Zuordnungen verwalten",
   },
   elea: {
-    title: "Elea am Telefon",
-    help: "Elea nimmt Anrufe an, wenn im Team niemand abhebt. Hier siehst du ihren echten Status und was sie angenommen hat.",
+    title: "Elephant Reception AI",
+    help: "Die virtuelle Rezeptionistin (Elea) nimmt Anrufe an, wenn im Team niemand abhebt. Sie ist ein optionales, von Elephant Voice unabhängiges Modul. Hier siehst du ihren echten Status und was sie angenommen hat.",
+    offerTitle: "Möchten Sie auch Anrufe annehmen, die Ihr Team nicht beantworten kann?",
+    offerBody: "Fügen Sie Elephant Reception AI hinzu: Eine virtuelle Rezeptionistin beantwortet Anfragen und nimmt Anliegen auf, wenn Ihr Team nicht erreichbar ist. Ihre Telefonzentrale funktioniert auch ohne sie genauso.",
+    offerButton: "Elephant Reception AI entdecken",
+    completeButton: "Einrichtung abschließen",
     status: "Status",
     ready: "Assistentin eingerichtet",
     notReady: "Assistentin nicht eingerichtet",
