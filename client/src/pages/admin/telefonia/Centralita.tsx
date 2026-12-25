@@ -18,7 +18,7 @@ import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
-import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskRoutingEditor, DeskTeam, DeskCapabilities } from "./PhoneDesk";
+import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskRoutingEditor, DeskTeam, DeskCapabilities, PhoneSchemaPending, usePhoneSchemaGate } from "./PhoneDesk";
 
 type Cfg = {
   mainNumber: string | null;
@@ -155,12 +155,14 @@ export default function Centralita() {
   // La pantalla por defecto es el puesto de trabajo (Inicio); la configuración técnica queda en su propia pestaña.
   const [tab, setTab] = useState<"home" | "history" | "pending" | "team" | "elea" | "settings">("home");
   const [cfgTab, setCfgTab] = useState<"config" | "routing" | "web" | "limits">("config");
+  const gate = usePhoneSchemaGate();
   const tabs: Array<["home" | "history" | "pending" | "team" | "elea" | "settings", string]> = [["home", t("telefoniaPhone.tabs.home")], ["history", t("telefoniaPhone.tabs.history")], ["pending", t("telefoniaPhone.tabs.pending")], ["team", t("telefoniaPhone.tabs.team")], ["elea", t("telefoniaPhone.tabs.elea")], ["settings", t("telefoniaPhone.tabs.settings")]];
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
         <PanelPageHeader className="mb-0" icon={<PhoneCall />} title={t("telefoniaC.pbx.title")} description={t("telefoniaC.pbx.description")} />
         {o.isLoading ? <PanelLoading /> : o.isError || !o.data ? <PanelError error={o.error} onRetry={() => o.refetch()} /> : !o.data.access.pbx.allowed ? <PanelEmpty title={t("telefoniaC.pbx.unavailableTitle")} description={o.data.access.pbx.reason ?? t("telefoniaC.pbx.unavailableDefault")} /> : (
+          gate.notReady ? <PhoneSchemaPending missing={gate.missing} onRecheck={gate.recheck} checking={gate.checking} /> :
           <>
             <SimulatedBanner mode={o.data.mode} />
             <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>

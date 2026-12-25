@@ -139,6 +139,13 @@ export default {
     ext: "Nebenstelle von Elea: {n}",
     error: "Hinweis: {msg}",
   },
+  schema: {
+    title: "Elephant Voice wird vorbereitet",
+    body: "Ihr Unternehmen hat das Modul bereits, aber die technische Vorbereitung ist noch nicht abgeschlossen. Das ist kein Fehler Ihrerseits und es ist nichts verloren gegangen.",
+    others: "Der Rest Ihres Panels funktioniert normal. Das technische Team von Big Elephant schließt die Vorbereitung ab; danach wird diese Seite automatisch freigeschaltet.",
+    details: "Technische Details für den Support",
+    recheck: "Erneut prüfen",
+  },
   routing: {
     tab: "Aktuelle Verteilung",
     title: "Wie deine Telefonzentrale Anrufe heute verteilt",

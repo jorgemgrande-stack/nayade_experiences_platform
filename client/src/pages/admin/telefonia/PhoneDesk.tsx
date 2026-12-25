@@ -200,6 +200,30 @@ function ContactActions({ c }: { c: DeskCall }) {
   );
 }
 
+/**
+ * Estado del esquema de la empresa para la centralita. `notReady` solo es true si se COMPROBÓ y falta algo; si la comprobación no
+ * pudo hacerse, no se bloquea nada (el error real, si existe, lo muestra cada consulta). Sirve para no lanzar consultas
+ * incompatibles y para dar un mensaje claro en lugar de «algo no ha ido bien».
+ */
+export function usePhoneSchemaGate() {
+  const q = trpc.zadarma.phoneSchema.useQuery(undefined, { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 });
+  return { notReady: q.data?.checked === true && q.data.ready === false, missing: q.data?.missing ?? [], recheck: () => void q.refetch(), checking: q.isFetching, loading: q.isLoading };
+}
+
+export function PhoneSchemaPending({ missing, onRecheck, checking }: { missing: Array<{ migration: string; what: string[] }>; onRecheck: () => void; checking: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Section icon={<Clock />} title={t("telefoniaPhone.schema.title")} help={t("telefoniaPhone.schema.body")}>
+      <p className="text-sm text-muted-foreground">{t("telefoniaPhone.schema.others")}</p>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer">{t("telefoniaPhone.schema.details")}</summary>
+        <ul className="mt-1 list-disc pl-5">{missing.map((m) => <li key={m.migration}>{m.migration}: {m.what.join(", ")}</li>)}</ul>
+      </details>
+      <div><Button variant="outline" disabled={checking} onClick={onRecheck}>{t("telefoniaPhone.schema.recheck")}</Button></div>
+    </Section>
+  );
+}
+
 /** Resumen de la conversación con Reception AI (Voice), solo para llamadas atendidas por IA. Sin vínculo firme se dice con claridad. */
 function AiComplement({ c }: { c: DeskCall }) {
   const { t } = useI18n();

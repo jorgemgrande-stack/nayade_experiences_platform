@@ -34,6 +34,7 @@ import { TENANT_SLUG_RE } from "../../shared/zadarmaSocios";
 import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
+import { checkPhoneSchema } from "./schemaReady";
 import { voiceBridgePlan } from "./voiceBridge";
 import { SipCredentialsService } from "./sipCredentials";
 import { readyForWebhook } from "./webhookReadiness";
@@ -344,6 +345,8 @@ export const zadarmaRouter = router({
     .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
     .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
   // Puesto de trabajo de Elephant Phone (resumen, historial comercial, pendientes). Lectura y seguimiento: personal de la empresa.
+  // ¿Está el esquema de la empresa listo para la centralita? Nunca falla: la pantalla lo consulta ANTES de pedir datos.
+  phoneSchema: staffFor("pbx").query(() => checkPhoneSchema()),
   deskOverview: staffFor("pbx").query(() => handle(() => desk().overview())),
   deskHistory: staffFor("pbx").input(z.object({
     since: z.string().max(40).optional(), until: z.string().max(40).optional(), direction: z.enum(["in", "out", "internal"]).optional(),

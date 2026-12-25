@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import { migrationForZadarmaTable } from "../../shared/phoneSchema";
 import { decideUsage, resolveUsage, type UsageDecision, type UsageObservation, type UsageOutcome, type UsageState } from "../../shared/zadarmaCallUsage";
 import {
   ACCOUNT_STATES, NO_CAPABILITIES, NUMBER_STATUSES, ORDER_BLOCKS_RESUBMIT, ORDER_STATES, callRank,
@@ -14,8 +15,8 @@ import {
 } from "../../shared/zadarma";
 
 export class ZadarmaNotInstalled extends Error {
-  constructor() {
-    super("La telefonía aún no está preparada en tu empresa: falta aplicar la actualización 0102_zadarma_numeracion de su base de datos.");
+  constructor(migration = "0102_zadarma_numeracion") {
+    super(`La telefonía aún no está preparada en tu empresa: falta aplicar la actualización ${migration} de su base de datos.`);
     this.name = "ZadarmaNotInstalled";
   }
 }
@@ -526,6 +527,14 @@ const toUsageLog = (r: Row): UsageLogRow => ({
 });
 const dt = (s: string | null | undefined) => (s ? new Date(s) : null);
 
+/** Nombre de la tabla zadarma_* que falta (null si el error es otro). */
+export function missingZadarmaTableName(err: unknown): string | null {
+  for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) {
+    if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) return /(zadarma_[a-z_]+)/.exec(String(e.sqlMessage ?? e.message ?? ""))?.[1] ?? null;
+  }
+  return null;
+}
+
 export function isMissingZadarmaTable(err: unknown): boolean {
   for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) {
     if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) return /zadarma_/.test(String(e.sqlMessage ?? e.message ?? ""));
@@ -568,7 +577,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     try {
       return await fn(db);
     } catch (e) {
-      if (isMissingZadarmaTable(e)) throw new ZadarmaNotInstalled();
+      if (isMissingZadarmaTable(e)) throw new ZadarmaNotInstalled(migrationForZadarmaTable(missingZadarmaTableName(e) ?? ""));
       throw e;
     }
   }
