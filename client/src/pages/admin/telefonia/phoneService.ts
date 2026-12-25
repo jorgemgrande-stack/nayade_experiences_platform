@@ -280,7 +280,7 @@ function pollRegistration() {
   if (!state.leader) return;
   // El widget de Zadarma crea su conexión SIP bajo demanda (al avisarle su servidor de una llamada): sin UA con el widget ya cargado
   // no hay nada que esperar; se da por preparado y el primer registro real lo confirma el propio widget al sonar.
-  if (!uaRef) { if (state.phase === "ready" && registration === "connecting" && Date.now() - readyAt > 3000) { registration = "registered"; recompute(); bus?.publish(); } return; }
+  if (!uaRef) { if (state.phase === "ready" && registration === "connecting" && Date.now() - readyAt > 3000) { registration = "lazy"; recompute(); bus?.publish(); } return; }
   if (typeof uaRef.isRegistered !== "function") return;
   let r: Registration;
   try { r = uaRef.isRegistered() ? "registered" : uaRef.isConnected?.() ? (registration === "failed" ? "failed" : "unregistered") : (registration === "connecting" ? "connecting" : "unregistered"); } catch { return; }
