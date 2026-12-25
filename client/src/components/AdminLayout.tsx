@@ -230,9 +230,10 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const newsletterStatus = trpc.newsletter.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const recurringStatus = trpc.recurringSessions.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const telephonyStatus = trpc.zadarma.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
-  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled"]);
+  const ghlLegacyStatus = trpc.ghlInbox.legacyStatus.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
+  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled", "ghl_inbox_legacy"]);
   const isFlagVisible = (flagKey?: string) => {
-    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
+    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "ghl_inbox_legacy" ? ghlLegacyStatus.data?.available : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
     if (!flagKey || !flagsList) return true;
     return flagsMap.get(flagKey) !== false;
   };
@@ -1010,7 +1011,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       {subscription.mode !== "loading" && subscription.can("phone") && <PhoneDock />}
       {/* Aviso de llamada entrante por avisos oficiales del servidor: también con Voice sin teléfono web */}
       {subscription.mode !== "loading" && (subscription.can("phone") || subscription.can("voice-ai")) && <IncomingCallNotice />}
-      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}
+      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && ghlLegacyStatus.data?.available === true && <WhatsAppNotification />}
       {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppHandoffNotice />}
     </div>
   );

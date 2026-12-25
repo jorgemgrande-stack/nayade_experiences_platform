@@ -30,6 +30,7 @@ import { LIMIT_METRICS, type LimitChange, type LimitMetric, type TenantLimitStor
 import type { CommercialEventDraft, CommercialEventSink } from "../commercialEvents/types";
 import { cleanData } from "../commercialEvents/derive";
 import { opsLog } from "../_core/ops/log";
+import { adjustCommsCapabilities, possibleCommsCapabilities } from "./commsGrants";
 
 /** Capacidades que concede un producto (con su herencia y, en los paquetes, las de sus componentes). */
 export function capabilitiesOf(p: QuoteCatalogProduct | undefined, byKey: Map<string, QuoteCatalogProduct>, out = new Set<string>(), depth = 0): Set<string> {
@@ -98,11 +99,15 @@ export class LicensingService {
     const items = all.filter((i) => i.effectiveFrom <= now && (i.effectiveTo === null || i.effectiveTo > now));
     const catalog = await this.d.catalog();
     const byKey = new Map(catalog.products.map((p) => [p.key, p]));
-    const capsOf = (p: QuoteCatalogProduct | undefined) => capabilitiesOf(p, byKey);
+    const current = await this.d.capabilities.list(tenantId);
+    // Derecho histórico: la suscripción que ya concedió `voice-ai` lo conserva (ver commsGrants.ts)
+    const holdsVoiceAi = current.some((g) => g.capabilityId === "voice-ai" && g.source === source && g.status !== "cancelled");
+    const capsOf = (it: { productKey: string; effectiveFrom: number }) =>
+      adjustCommsCapabilities(capabilitiesOf(byKey.get(it.productKey), byKey), { productKey: it.productKey, effectiveFrom: it.effectiveFrom, holdsVoiceAi });
     const grants = new Map<string, Set<string>>();
     if (sub.status !== "canceled") {
       for (const it of items) {
-        for (const cap of Array.from(capsOf(byKey.get(it.productKey)))) {
+        for (const cap of Array.from(capsOf(it))) {
           if (!grants.has(cap)) grants.set(cap, new Set());
           grants.get(cap)!.add(it.productKey);
         }
@@ -111,7 +116,7 @@ export class LicensingService {
     // Caducidad de cada capacidad: fin de las partidas que la conceden, encadenando las ya
     // programadas que empiezan antes de ese fin (sin hueco); null si alguna no tiene fin
     const capUntil = (cap: string): number | null => {
-      const grantors = all.filter((i) => capsOf(byKey.get(i.productKey)).has(cap));
+      const grantors = all.filter((i) => capsOf(i).has(cap));
       let until: number | null = Math.max(...items.filter((i) => grantors.includes(i)).map((i) => i.effectiveTo ?? Infinity));
       for (let guard = 0; until !== Infinity && guard < 50; guard++) {
         const next = grantors.filter((i) => i.effectiveFrom > now && i.effectiveFrom <= until! && (i.effectiveTo === null || i.effectiveTo > until!));
@@ -123,7 +128,6 @@ export class LicensingService {
 
     const validUntil = sub.status === "trialing" ? sub.trialEnd : null;
     const target: CapabilityStatus = o.activate ? "active" : "contracted";
-    const current = await this.d.capabilities.list(tenantId);
     const changes: CapabilityChange[] = [];
     for (const cap of Array.from(grants.keys()).sort()) {
       const cur = current.find((g) => g.capabilityId === cap && g.siteId === COMPANY_WIDE);
@@ -215,7 +219,7 @@ export class LicensingService {
     if (sub.status === "canceled") return { tenantId, activated: [] as string[] };
     const catalog = await this.d.catalog();
     const byKey = new Map(catalog.products.map((p) => [p.key, p]));
-    const caps = capabilitiesOf(byKey.get(productKey), byKey);
+    const caps = possibleCommsCapabilities(productKey, capabilitiesOf(byKey.get(productKey), byKey));
     const source = `subscription:${sub.id}`;
     const changes: CapabilityChange[] = (await this.d.capabilities.list(tenantId))
       .filter((g) => caps.has(g.capabilityId) && g.source === source && g.status === "pending_setup")
@@ -243,7 +247,7 @@ export class LicensingService {
     const gone = new Set(cancelled);
     const drafts: CommercialEventDraft[] = all
       .filter((i) => i.effectiveTo !== null && i.effectiveTo <= now && i.family !== "core_plan" && i.lineKind !== "quantity" && !liveKeys.has(i.productKey))
-      .map((i) => ({ item: i, caps: Array.from(capabilitiesOf(byKey.get(i.productKey), byKey)).filter((c) => gone.has(c)).sort() }))
+      .map((i) => ({ item: i, caps: Array.from(possibleCommsCapabilities(i.productKey, capabilitiesOf(byKey.get(i.productKey), byKey))).filter((c) => gone.has(c)).sort() }))
       .filter((x) => x.caps.length > 0)
       .map(({ item, caps }) => ({
         key: `subscription:${sub.id}:item:${item.id}:removal_effective`,
