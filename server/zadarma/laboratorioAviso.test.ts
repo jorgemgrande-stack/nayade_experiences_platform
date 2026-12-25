@@ -293,12 +293,13 @@ describe("6. llamada contestada, perdida y colgada", () => {
     await calls.handle(callEvent("NOTIFY_END", "sm", { caller_id: "1", called_did: A_DID, duration: 3 }));
     expect((await calls.list({}))[0]).toMatchObject({ state: "ended", missed: false, disposition: null });
   });
-  it("un aviso tardío (inicio o timbre) después del fin no reabre ni cambia la llamada", async () => {
+  it("un timbre tardío después del fin no reabre ni cambia la llamada; una respuesta explícita de una extensión la deja contestada (nunca falsa perdida)", async () => {
     const a = await company("a@x.example", A_DID, "3001");
     const calls = new CallsService(a.deps);
     await calls.handle(callEvent("NOTIFY_END", "tarde", { caller_id: "1", called_did: A_DID, duration: 0, disposition: "no answer" }));
     await calls.handle(callEvent("NOTIFY_INTERNAL", "tarde", { caller_id: "1", called_did: A_DID, internal: "100" }));
-    await calls.handle(callEvent("NOTIFY_ANSWER", "tarde", { caller_id: "1", destination: A_DID, internal: "100" }));
     expect((await calls.list({}))[0]).toMatchObject({ state: "ended", missed: true, direction: "in" });
+    await calls.handle(callEvent("NOTIFY_ANSWER", "tarde", { caller_id: "1", destination: A_DID, internal: "100" }));
+    expect((await calls.list({}))[0]).toMatchObject({ state: "ended", missed: false, direction: "in", answeredBy: "100" });
   });
 });
