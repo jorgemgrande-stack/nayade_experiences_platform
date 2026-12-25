@@ -72,6 +72,20 @@ export function buildPrompt(p: AssistantProfile): string {
   ].join("\n");
 }
 
+/** Datos que Elea deja de cada conversación. Sin transcripción: solo lo que el interlocutor ha dicho que quiere que se anote. */
+export const ELEA_RESULT_SCHEMA = {
+  type: "object",
+  properties: {
+    reason: { type: "string", description: "Motivo del contacto en una frase (consulta comercial, soporte, información, otro)." },
+    callbackRequested: { type: "boolean", description: "Verdadero si la persona pide que el equipo le devuelva la llamada o se ponga en contacto." },
+    callbackNumber: { type: "string", description: "Teléfono de contacto indicado por la persona, si lo ha dado." },
+    name: { type: "string", description: "Nombre de la persona." },
+    company: { type: "string", description: "Empresa de la persona." },
+    email: { type: "string", description: "Correo de contacto, si lo ha dado." },
+    sector: { type: "string", description: "Sector de la empresa, si lo ha dicho." },
+  },
+} as const;
+
 /** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
 export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
   return {
@@ -85,6 +99,8 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     voice: { provider: "azure", voiceId: p.voiceId },
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
+    // Resultado estructurado de cada conversación (motivo, solicitud de devolución, datos de contacto): lo lee Elephant Phone
+    analysisPlan: { structuredDataPlan: { enabled: true, schema: ELEA_RESULT_SCHEMA } },
     ...(p.webhookUrl && p.webhookSecret
       ? { server: { url: p.webhookUrl, secret: p.webhookSecret, timeoutSeconds: 20 } }
       : {}),

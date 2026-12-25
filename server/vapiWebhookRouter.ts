@@ -30,6 +30,7 @@ import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
 import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
+import { recordLinkForCall } from "./voiceCallLinkDb";
 
 const _pool = legacyPool();
 const _db = legacyDb();
@@ -234,6 +235,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     }).catch((e: any) => {
       if (e.code !== "ER_DUP_ENTRY") console.warn("[VAPI Webhook] Error guardando llamada:", e.message);
     });
+    // Vínculo con la llamada comercial de Phone: solo por identificador inequívoco; un fallo aquí nunca rompe el aviso
+    await recordLinkForCall(payload, earlyCallData.vapiCallId, earlyCallData.phoneNumber ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
   }
 
   if (!email && !phone) {
