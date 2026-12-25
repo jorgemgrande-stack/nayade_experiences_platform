@@ -1,0 +1,63 @@
+/**
+ * API tRPC de Elephant Knowledge («Conocimiento de mi empresa», namespace `knowledge`). Forma parte de Elephant Core: NO
+ * está en el mapa de capacidades (sin licencia propia) y no exige WhatsApp AI, Reception AI, Elephant IA ni Copilot.
+ * Gestión: administradores de la empresa. Funciona también sin ningún asistente contratado.
+ */
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { adminProcedure, router } from "../_core/trpc";
+import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { knowledgeService } from "./runtime";
+import { KnowledgeError } from "./service";
+import { KnowledgeNotInstalled } from "./store";
+
+const CODES: Record<KnowledgeError["code"], TRPCError["code"]> = { invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", forbidden: "FORBIDDEN" };
+
+async function handle<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof KnowledgeError) throw new TRPCError({ code: CODES[e.code], message: e.message });
+    if (e instanceof KnowledgeNotInstalled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: e.message });
+    throw e;
+  }
+}
+
+const id = z.number().int().positive();
+const level = z.enum(KNOWLEDGE_LEVELS);
+const draft = z.object({
+  kind: z.enum(KNOWLEDGE_KINDS),
+  title: z.string().max(KNOWLEDGE_LIMITS.titleMax + 50),
+  question: z.string().max(KNOWLEDGE_LIMITS.questionMax + 50).nullish(),
+  answer: z.string().max(KNOWLEDGE_LIMITS.answerMax + 100).nullish(),
+  content: z.string().max(KNOWLEDGE_LIMITS.contentMax + 200).nullish(),
+  category: z.string().max(120).nullish(),
+  lang: z.string().max(8).nullish(),
+  tags: z.array(z.string().max(80)).max(30).optional(),
+  level: level.nullish(),
+  channels: z.array(z.enum(KNOWLEDGE_CHANNELS)).optional(),
+  url: z.string().max(500).nullish(),
+  priority: z.number().int().min(-3).max(3).optional(),
+  validFrom: z.number().int().nullish(),
+  validUntil: z.number().int().nullish(),
+});
+
+const svc = () => knowledgeService();
+
+export const knowledgeRouter = router({
+  summary: adminProcedure.query(() => handle(() => svc().summary())),
+  list: adminProcedure
+    .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
+    .query(({ input }) => handle(() => svc().list(input ?? {}))),
+  create: adminProcedure.input(draft).mutation(({ ctx, input }) => handle(() => svc().create(input, ctx.user.id))),
+  update: adminProcedure.input(draft.extend({ id })).mutation(({ ctx, input }) => handle(() => svc().update(input.id, input, ctx.user.id))),
+  setStatus: adminProcedure.input(z.object({ id, status: z.enum(KNOWLEDGE_STATUSES) })).mutation(({ ctx, input }) => handle(() => svc().setStatus(input.id, input.status, ctx.user.id))),
+  classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)) })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id))),
+  versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().versions(input.id))),
+  sources: adminProcedure.query(() => handle(() => svc().sources())),
+  setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
+  /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
+  simulate: adminProcedure
+    .input(z.object({ query: z.string().min(1).max(300), channel: z.enum(KNOWLEDGE_CHANNELS).default("whatsapp"), lang: z.string().max(8).nullish() }))
+    .query(({ input }) => handle(() => svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang }))),
+});

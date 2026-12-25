@@ -1,0 +1,210 @@
+/**
+ * Persistencia de Elephant Knowledge en la BD de la empresa en curso (migración 0111). SQL parametrizado, tablas fuera de
+ * drizzle/schema.ts (mismo patrón que Reception AI). Sin las tablas → `KnowledgeNotInstalled` (incidencia de preparación
+ * específica, nunca una respuesta desinformada). Las entradas históricas de `reception_knowledge` se LEEN en vivo, sin copiarlas.
+ */
+import { sql } from "drizzle-orm";
+import { getTenantDatabase } from "../_core/dbRegistry";
+import {
+  KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES,
+  type KnowledgeChannel, type KnowledgeEntry, type KnowledgeKind,
+} from "../../shared/knowledge";
+
+export class KnowledgeNotInstalled extends Error {
+  constructor(public readonly missing: string[] = ["knowledge_entries"]) {
+    super(`El conocimiento de la empresa aún no está preparado: falta aplicar la actualización 0111_elephant_knowledge en su base de datos (${missing.join(", ")}).`);
+    this.name = "KnowledgeNotInstalled";
+  }
+}
+
+export interface EntryInput {
+  kind: KnowledgeKind;
+  title: string;
+  question: string | null;
+  answer: string | null;
+  content: string | null;
+  category: string | null;
+  lang: string | null;
+  tags: string[];
+  level: KnowledgeEntry["level"];
+  channels: KnowledgeChannel[];
+  status: KnowledgeEntry["status"];
+  origin: KnowledgeEntry["origin"];
+  source: string;
+  sourceRef: string | null;
+  url: string | null;
+  priority: number;
+  validFrom: number | null;
+  validUntil: number | null;
+  conflictKey: string | null;
+  manualOverride: boolean;
+  dynamic: boolean;
+  hash: string;
+}
+
+export interface SourceRow {
+  source: string;
+  enabled: boolean;
+  lastSyncAt: string | null;
+  lastStatus: string | null;
+}
+
+export interface SchemaStatus {
+  /** null = no se pudo comprobar (BD no disponible). */
+  ready: boolean | null;
+  missing: string[];
+  /** Tablas históricas de Reception (primera fuente de lectura). */
+  legacyReady: boolean | null;
+}
+
+export interface KnowledgeStore {
+  schema(): Promise<SchemaStatus>;
+  list(): Promise<KnowledgeEntry[]>;
+  legacy(): Promise<KnowledgeEntry[]>;
+  get(id: number): Promise<KnowledgeEntry | null>;
+  create(i: EntryInput, actor: number | null): Promise<number>;
+  /** Guarda una nueva versión (la anterior queda en knowledge_versions). */
+  update(id: number, i: EntryInput, actor: number | null): Promise<boolean>;
+  versions(id: number): Promise<Array<{ version: number; snapshot: unknown; changedBy: number | null; createdAt: string }>>;
+  sources(): Promise<SourceRow[]>;
+  setSourceEnabled(source: string, enabled: boolean, actor: number | null): Promise<void>;
+}
+
+type Row = Record<string, any>;
+const rowsOf = (res: unknown): Row[] => (res as [Row[]])[0];
+const json = <T>(v: unknown, fallback: T): T => {
+  if (v == null) return fallback;
+  if (typeof v !== "string") return v as T;
+  try { return JSON.parse(v) as T; } catch { return fallback; }
+};
+const pick = <T extends string>(v: unknown, list: readonly T[], fb: T): T => (list.includes(v as T) ? (v as T) : fb);
+const ms = (v: unknown) => (v instanceof Date ? v.getTime() : v ? new Date(String(v)).getTime() : 0);
+
+export function toEntry(r: Row): KnowledgeEntry {
+  const level = KNOWLEDGE_LEVELS.includes(r.level) ? r.level : null;
+  return {
+    id: `k:${r.id}`,
+    kind: pick(r.kind, KNOWLEDGE_KINDS, "info"),
+    title: String(r.title ?? ""),
+    question: r.question ?? null,
+    answer: r.answer ?? null,
+    content: r.content ?? null,
+    category: r.category ?? null,
+    lang: r.lang ? String(r.lang) : null,
+    tags: json<string[]>(r.tags, []).filter((t) => typeof t === "string"),
+    level,
+    channels: json<string[]>(r.channels, []).filter((c): c is KnowledgeChannel => (KNOWLEDGE_CHANNELS as readonly string[]).includes(c)),
+    status: pick(r.status, KNOWLEDGE_STATUSES, "draft"),
+    origin: pick(r.origin, KNOWLEDGE_ORIGINS, "manual"),
+    source: String(r.source ?? "manual"),
+    sourceRef: r.source_ref ?? null,
+    url: r.url ?? null,
+    priority: Number(r.priority ?? 0),
+    validFrom: r.valid_from == null ? null : Number(r.valid_from),
+    validUntil: r.valid_until == null ? null : Number(r.valid_until),
+    updatedAt: ms(r.updated_at),
+    hash: String(r.hash ?? ""),
+    version: Number(r.version ?? 1),
+    conflictKey: r.conflict_key ?? null,
+    manualOverride: r.manual_override === 1 || r.manual_override === true,
+    dynamic: r.is_dynamic === 1 || r.is_dynamic === true,
+  };
+}
+
+/**
+ * Compatibilidad con el conocimiento histórico (reception_knowledge): hoy ya alimenta a WhatsApp AI y a Reception AI, así que
+ * se mantiene exactamente ese comportamiento: nivel «comercial» autorizado a los canales externos. Lo nuevo nace SIN clasificar.
+ * Las entradas archivadas no se leen. No se copia ni se reescribe ningún dato.
+ */
+export function legacyToEntry(r: Row): KnowledgeEntry {
+  const kind = r.kind === "service" ? "service" : r.kind === "faq" ? "faq" : "info";
+  const question = String(r.question ?? "");
+  return {
+    id: `r:${r.id}`, kind, title: question, question, answer: String(r.answer ?? ""), content: null, category: null, lang: null, tags: [],
+    level: "commercial", channels: ["whatsapp", "voice", "web_chat"], status: "published", origin: "manual", source: "reception_legacy",
+    sourceRef: String(r.id), url: null, priority: 0, validFrom: null, validUntil: null, updatedAt: ms(r.updated_at), hash: "", version: 1,
+    conflictKey: null, manualOverride: true, dynamic: false,
+  };
+}
+
+const MISSING = /ER_NO_SUCH_TABLE|doesn't exist|1146/i;
+export const isMissingTable = (e: unknown) => MISSING.test(String((e as any)?.code ?? "") + " " + String((e as any)?.message ?? "") + " " + String((e as any)?.cause?.message ?? "") + " " + String((e as any)?.cause?.code ?? ""));
+
+const NEW_TABLES = ["knowledge_entries", "knowledge_versions", "knowledge_sources"] as const;
+
+export class TenantDbKnowledgeStore implements KnowledgeStore {
+  private async exec<T>(fn: (db: NonNullable<Awaited<ReturnType<typeof getTenantDatabase>>>) => Promise<T>): Promise<T> {
+    const db = await getTenantDatabase();
+    if (!db) throw new Error("Base de datos no disponible");
+    try { return await fn(db); } catch (e) { if (isMissingTable(e)) throw new KnowledgeNotInstalled(); throw e; }
+  }
+
+  async schema(): Promise<SchemaStatus> {
+    const db = await getTenantDatabase();
+    if (!db) return { ready: null, missing: [], legacyReady: null };
+    const probe = async (t: string) => { try { await db.execute(sql.raw(`SELECT 1 FROM ${t} LIMIT 0`)); return true; } catch (e) { if (isMissingTable(e)) return false; throw e; } };
+    const missing: string[] = [];
+    for (const t of NEW_TABLES) if (!(await probe(t))) missing.push(t);
+    return { ready: missing.length === 0, missing, legacyReady: await probe("reception_knowledge") };
+  }
+
+  list() { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries ORDER BY priority DESC, id`)).map(toEntry)); }
+
+  async legacy() {
+    const db = await getTenantDatabase();
+    if (!db) return [];
+    try { return rowsOf(await db.execute(sql`SELECT id, kind, question, answer, updated_at FROM reception_knowledge WHERE is_archived = 0 ORDER BY sort_order, id`)).map(legacyToEntry); }
+    catch (e) { if (isMissingTable(e)) return []; throw e; }
+  }
+
+  get(id: number) { return this.exec(async (db) => { const r = rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries WHERE id = ${id}`))[0]; return r ? toEntry(r) : null; }); }
+
+  create(i: EntryInput, actor: number | null) {
+    return this.exec(async (db) => {
+      const res: any = await db.execute(sql`
+        INSERT INTO knowledge_entries (kind, title, question, answer, content, category, lang, tags, level, channels, status, origin, source, source_ref, url, priority,
+          valid_from, valid_until, hash, conflict_key, manual_override, is_dynamic, created_by, updated_by)
+        VALUES (${i.kind}, ${i.title}, ${i.question}, ${i.answer}, ${i.content}, ${i.category}, ${i.lang ?? ""}, ${JSON.stringify(i.tags)}, ${i.level}, ${JSON.stringify(i.channels)},
+          ${i.status}, ${i.origin}, ${i.source}, ${i.sourceRef}, ${i.url}, ${i.priority}, ${i.validFrom}, ${i.validUntil}, ${i.hash}, ${i.conflictKey},
+          ${i.manualOverride ? 1 : 0}, ${i.dynamic ? 1 : 0}, ${actor}, ${actor})`);
+      const id = Number(res[0]?.insertId);
+      await db.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, 1, ${JSON.stringify(i)}, ${actor})`);
+      return id;
+    });
+  }
+
+  update(id: number, i: EntryInput, actor: number | null) {
+    return this.exec(async (db) => {
+      const cur = rowsOf(await db.execute(sql`SELECT version FROM knowledge_entries WHERE id = ${id} FOR UPDATE`))[0];
+      if (!cur) return false;
+      const v = Number(cur.version) + 1;
+      await db.execute(sql`
+        UPDATE knowledge_entries SET kind=${i.kind}, title=${i.title}, question=${i.question}, answer=${i.answer}, content=${i.content}, category=${i.category}, lang=${i.lang ?? ""},
+          tags=${JSON.stringify(i.tags)}, level=${i.level}, channels=${JSON.stringify(i.channels)}, status=${i.status}, origin=${i.origin}, url=${i.url}, priority=${i.priority},
+          valid_from=${i.validFrom}, valid_until=${i.validUntil}, hash=${i.hash}, conflict_key=${i.conflictKey}, manual_override=${i.manualOverride ? 1 : 0},
+          is_dynamic=${i.dynamic ? 1 : 0}, version=${v}, updated_by=${actor} WHERE id = ${id}`);
+      await db.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, ${v}, ${JSON.stringify(i)}, ${actor})`);
+      return true;
+    });
+  }
+
+  versions(id: number) {
+    return this.exec(async (db) =>
+      rowsOf(await db.execute(sql`SELECT version, snapshot, changed_by, created_at FROM knowledge_versions WHERE entry_id = ${id} ORDER BY version DESC LIMIT 50`)).map((r) => ({
+        version: Number(r.version), snapshot: json(r.snapshot, null), changedBy: r.changed_by == null ? null : Number(r.changed_by), createdAt: new Date(ms(r.created_at)).toISOString(),
+      })));
+  }
+
+  sources() {
+    return this.exec(async (db) =>
+      rowsOf(await db.execute(sql`SELECT source, is_enabled, last_sync_at, last_status FROM knowledge_sources ORDER BY source`)).map((r) => ({
+        source: String(r.source), enabled: r.is_enabled === 1 || r.is_enabled === true, lastSyncAt: r.last_sync_at ? new Date(ms(r.last_sync_at)).toISOString() : null, lastStatus: r.last_status ?? null,
+      })));
+  }
+
+  setSourceEnabled(source: string, enabled: boolean, actor: number | null) {
+    return this.exec(async (db) => {
+      await db.execute(sql`INSERT INTO knowledge_sources (source, is_enabled, updated_by) VALUES (${source}, ${enabled ? 1 : 0}, ${actor}) ON DUPLICATE KEY UPDATE is_enabled = VALUES(is_enabled), updated_by = VALUES(updated_by)`);
+    });
+  }
+}
