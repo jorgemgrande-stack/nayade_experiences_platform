@@ -30,6 +30,7 @@ import { LIMIT_METRICS, type LimitChange, type LimitMetric, type TenantLimitStor
 import type { CommercialEventDraft, CommercialEventSink } from "../commercialEvents/types";
 import { cleanData } from "../commercialEvents/derive";
 import { opsLog } from "../_core/ops/log";
+import { gateCapability, type SchemaBlock, type SchemaGate } from "./schemaGate";
 import { adjustCommsCapabilities, continuesHistoricVoice, possibleCommsCapabilities } from "./commsGrants";
 
 /** Capacidades que concede un producto (con su herencia y, en los paquetes, las de sus componentes). */
@@ -81,6 +82,8 @@ export class LicensingService {
       limits?: Pick<TenantLimitStore, "setLimits">;
       /** Registro de eventos comerciales (entitlement.limit_changed). */
       events?: CommercialEventSink;
+      /** Requisitos de esquema por capacidad: sin él, el cierre de la implantación activa como siempre (schemaGate.ts). */
+      schemaGate?: SchemaGate;
     },
   ) {
     this.now = d.now ?? Date.now;
@@ -215,17 +218,26 @@ export class LicensingService {
     let tenantId = sub.tenantId ?? null;
     if (!tenantId && sub.contractId) tenantId = (await this.d.crm.contract(sub.contractId))?.tenantId ?? null;
     // Sin plataforma no hay licencias que esperen: nada que activar (el inicio del expediente sigue como antes)
-    if (!tenantId) return { tenantId: null, activated: [] as string[] };
-    if (sub.status === "canceled") return { tenantId, activated: [] as string[] };
+    if (!tenantId) return { tenantId: null, activated: [] as string[], blocked: [] as SchemaBlock[] };
+    if (sub.status === "canceled") return { tenantId, activated: [] as string[], blocked: [] as SchemaBlock[] };
     const catalog = await this.d.catalog();
     const byKey = new Map(catalog.products.map((p) => [p.key, p]));
     const caps = possibleCommsCapabilities(productKey, capabilitiesOf(byKey.get(productKey), byKey));
     const source = `subscription:${sub.id}`;
-    const changes: CapabilityChange[] = (await this.d.capabilities.list(tenantId))
+    const candidates: CapabilityChange[] = (await this.d.capabilities.list(tenantId))
       .filter((g) => caps.has(g.capabilityId) && g.source === source && g.status === "pending_setup")
       .map((g) => ({ capabilityId: g.capabilityId, siteId: g.siteId, status: "active" as const, validUntil: g.validUntil, source }));
+    // Un módulo no se declara operativo si el esquema de la empresa no está preparado: se queda en `pending_setup`
+    const blocked: SchemaBlock[] = [];
+    const changes: CapabilityChange[] = [];
+    for (const c of candidates) {
+      const block = await gateCapability(this.d.schemaGate, tenantId, c.capabilityId);
+      if (block) {
+        if (!blocked.some((b) => b.capabilityId === block.capabilityId)) blocked.push(block);
+      } else changes.push(c);
+    }
     if (changes.length) await this.d.capabilities.apply(tenantId, changes, { actor: o.actor, reason: o.reason ?? `Implantación de ${productKey} terminada (suscripción #${sub.id})`, now: this.now() });
-    return { tenantId, activated: Array.from(new Set(changes.map((c) => c.capabilityId))).sort() };
+    return { tenantId, activated: Array.from(new Set(changes.map((c) => c.capabilityId))).sort(), blocked };
   }
 
   /**
