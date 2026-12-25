@@ -153,7 +153,7 @@ export class PhoneDeskService {
     const today = await this.d.store.calls({ limit: 1000, since });
     const nameOf = new Map(staff.map((u) => [String(u.id), u.name]));
     const numbers = new Set([...exts.map((e) => e.number), ...(wp.extension ? [wp.extension] : []), ...Object.values(wp.userExtensions)]);
-    const list = [...numbers].sort().map((n) => {
+    const list = Array.from(numbers).sort().map((n) => {
       const people = Object.entries(wp.userExtensions).filter(([, ext]) => ext === n).map(([uid]) => ({ id: Number(uid), name: nameOf.get(uid) ?? `#${uid}` }));
       return {
         number: n,
