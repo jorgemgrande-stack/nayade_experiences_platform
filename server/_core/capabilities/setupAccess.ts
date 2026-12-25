@@ -53,7 +53,8 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.verify",
   // Elea: vista previa del asistente (no llama a Vapi)
   "voiceSetup.eleaPreview",
-  "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
+  "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview",
+  "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
   // Historial de llamadas de Voice (solo lectura de las propias llamadas): se debe poder consultar antes de dar la configuración por completada
   "vapiCalls.getStats",
   "vapiCalls.listCalls",

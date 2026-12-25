@@ -18,7 +18,7 @@ export const VOICE_SERVER_MESSAGES = ["end-of-call-report"] as const;
 
 export type VoiceStepId = "apiKey" | "assistant" | "phoneNumber" | "webhook" | "testCall";
 /** done: hecho · todo: pendiente · blocked: necesita antes otro paso · attention: algo falla */
-export type VoiceStepStatus = "done" | "todo" | "blocked" | "attention";
+export type VoiceStepStatus = "done" | "todo" | "blocked" | "attention" | "optional";
 
 export interface VoiceStep {
   id: VoiceStepId;
@@ -67,17 +67,27 @@ const fmt = (iso: string) =>
  * asistente, o anterior, no cuenta).
  */
 export function testCallReceived(f: Pick<VoiceSetupFacts, "connectedAt" | "lastCall">): boolean {
-  if (!f.connectedAt || !f.lastCall) return false;
+  if (!f.lastCall) return false;
+  // Sin fecha de «conexión» (el asistente se configuró con «Actualizar instrucciones», que no la registra) no se
+  // inventa una: cuenta cualquier llamada del asistente elegido, que ya es de la empresa y de ese asistente.
+  if (!f.connectedAt) return true;
   // Al segundo: vapi_calls.createdAt no guarda milisegundos y la conexión sí
   return Math.floor(Date.parse(f.lastCall.at) / 1000) >= Math.floor(Date.parse(f.connectedAt) / 1000);
 }
+
+/** El número elegido es el destino SIP propio (Elea por la centralita), no un número telefónico de la cuenta de Vapi. */
+export const isSipDestination = (n: string | null | undefined): boolean => /^sip:/i.test((n ?? "").trim());
 
 export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
   const keyOk = f.key.saved && f.key.check === "connected";
   const keyStatus: VoiceStepStatus = keyOk ? "done" : f.key.saved && f.key.check === "rejected" ? "attention" : "todo";
   const assistantDone = keyOk && !!f.assistant.id;
-  const phoneDone = keyOk && !!f.phoneNumber.id;
-  const webhookDone = assistantDone && phoneDone && f.secretUsable && !!f.connectedAt;
+  const phoneChosen = keyOk && !!f.phoneNumber.id;
+  // Avisos de Vapi: configurados si la conexión guiada lo registró, o si hay EVIDENCIA real de que llegan (un aviso o una
+  // llamada aceptados por el Core exigen la clave de verificación de la empresa). La fecha de «conexión» solo existe si
+  // se registró: nunca se deduce de la fecha del último aviso.
+  const evidenceAt = f.lastEventAt ?? f.lastCall?.at ?? null;
+  const webhookDone = assistantDone && f.secretUsable && (!!f.connectedAt || !!evidenceAt);
   const callDone = webhookDone && testCallReceived(f);
   const after = (cond: boolean, done: boolean): VoiceStepStatus => (done ? "done" : cond ? "todo" : "blocked");
 
@@ -100,53 +110,132 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
     {
       id: "assistant",
       title: "Elige el asistente que atiende las llamadas",
-      description: "Uno de los asistentes que ya tienes creados en Vapi.",
+      description: "Uno de los asistentes que ya tienes creados en Vapi, o el que crea la plataforma con «Crear mi recepcionista».",
       status: after(keyOk, assistantDone),
       detail: assistantDone ? `Asistente: ${f.assistant.name ?? f.assistant.id}.` : keyOk ? "Sin elegir." : "Disponible cuando Vapi acepte la clave.",
     },
     {
-      id: "phoneNumber",
-      title: "Elige el número de teléfono",
-      description: "El número de tu cuenta de Vapi al que llaman tus clientes: se le asigna el asistente elegido.",
-      status: after(keyOk, phoneDone),
-      detail: phoneDone ? `Número: ${f.phoneNumber.number ?? f.phoneNumber.id}.` : keyOk ? "Sin elegir." : "Disponible cuando Vapi acepte la clave.",
-    },
-    {
       id: "webhook",
-      title: "Conecta las llamadas con tu panel",
+      title: "Recepción de los avisos de cada conversación",
       description:
-        "La plataforma configura en Vapi la dirección de tu empresa y una clave de verificación de al menos 24 caracteres: cada llamada terminada llega a «Llamadas IA» de tu empresa (y solo de la tuya).",
-      status: f.secretTooShort && !webhookDone ? "attention" : after(assistantDone && phoneDone, webhookDone),
-      detail: webhookDone
-        ? `Configurado el ${fmt(f.connectedAt!)}.`
-        : f.secretTooShort
-          ? "La clave de verificación guardada tiene menos de 24 caracteres y la plataforma la rechaza: al conectar se genera una nueva y se configura en Vapi."
-          : assistantDone && phoneDone
-            ? "Pulsa «Conectar con Vapi»."
-            : "Disponible cuando elijas asistente y número.",
+        "Vapi envía a tu panel el informe de cada conversación terminada, con una clave de verificación de al menos 24 caracteres: llega a «Llamadas IA» de tu empresa (y solo de la tuya).",
+      status: f.secretTooShort && !webhookDone ? "attention" : after(assistantDone, webhookDone),
+      detail: f.connectedAt && webhookDone
+        ? `Configurada el ${fmt(f.connectedAt)}.`
+        : webhookDone && evidenceAt
+          ? `Verificada: ha llegado un aviso de Vapi el ${fmt(evidenceAt)}.`
+          : f.secretTooShort
+            ? "La clave de verificación guardada tiene menos de 24 caracteres y la plataforma la rechaza: «Actualizar instrucciones» o «Conectar con Vapi» generan una nueva."
+            : assistantDone
+              ? "Sin evidencia todavía: pulsa «Comprobar en Vapi» o haz una conversación de prueba."
+              : "Disponible cuando haya un asistente elegido.",
     },
     {
       id: "testCall",
-      title: "Haz una llamada de prueba",
-      description: "Llama al número elegido y cuelga cuando quieras: al terminar, Vapi envía el informe de la llamada y aparece aquí.",
+      title: "Haz una conversación de prueba",
+      description: "Habla con el asistente desde el navegador (o llama a su número) y cuelga cuando quieras: al terminar, Vapi envía el informe y aparece aquí.",
       status: after(webhookDone, callDone),
       detail: callDone
-        ? `Llamada de prueba recibida el ${fmt(f.lastCall!.at)}.`
+        ? `Conversación de prueba recibida el ${fmt(f.lastCall!.at)}.`
         : webhookDone
           ? f.lastEventAt
-            ? `Aún no ha llegado ninguna llamada de este asistente desde la conexión (último aviso: ${fmt(f.lastEventAt)}).`
-            : "Aún no ha llegado ninguna llamada."
-          : "Disponible cuando las llamadas estén conectadas.",
+            ? `Aún no ha llegado ninguna conversación de este asistente (último aviso: ${fmt(f.lastEventAt)}).`
+            : "Aún no ha llegado ninguna conversación."
+          : "Disponible cuando se reciban los avisos.",
+    },
+    {
+      id: "phoneNumber",
+      title: "Destino telefónico (opcional)",
+      description:
+        "Solo si el asistente va a recibir llamadas: un número de tu cuenta de Vapi, o el destino SIP que se entrega a tu centralita. No hace falta para las pruebas desde el navegador ni para usar la centralita por SIP.",
+      status: phoneChosen ? "done" : "optional",
+      detail: phoneChosen
+        ? isSipDestination(f.phoneNumber.number)
+          ? "Destino SIP preparado (el enlace se muestra solo a los administradores, en «Recepción de llamadas telefónicas»)."
+          : `Número: ${f.phoneNumber.number ?? f.phoneNumber.id}.`
+        : "Sin destino telefónico: no es necesario para probar desde el navegador.",
     },
   ];
 
+  const required = steps.filter((s) => s.id !== "phoneNumber");
   const missing: string[] = [];
   if (!keyOk) missing.push("Guardar la clave privada de Vapi (y que Vapi la acepte).");
-  if (!assistantDone) missing.push("Elegir el asistente.");
-  if (!phoneDone) missing.push("Elegir el número de teléfono.");
-  if (!webhookDone) missing.push("Conectar las llamadas con el panel.");
-  if (!callDone) missing.push("Recibir una llamada de prueba.");
-  return { steps, completed: steps.filter((s) => s.status === "done").length, total: steps.length, ready: missing.length === 0, missing };
+  if (!assistantDone) missing.push("Elegir o crear el asistente.");
+  if (!webhookDone) missing.push("Recibir los avisos de las conversaciones (comprobar en Vapi o hacer una prueba).");
+  if (!callDone) missing.push("Completar una conversación de prueba.");
+  return { steps, completed: required.filter((s) => s.status === "done").length, total: required.length, ready: missing.length === 0, missing };
+}
+
+// ─── Estado funcional de Elephant Reception AI ───────────────────────────────────────────────────────────────────────
+// Un indicador por cosa que se puede afirmar con evidencia real; ninguno depende de otro número en Vapi ni de Elephant
+// Voice. `unknown` = no se puede comprobar desde aquí (no se presenta como hecho ni como fallo).
+
+export type ReceptionStateId =
+  | "licence"
+  | "vapiAccount"
+  | "assistant"
+  | "instructions"
+  | "webhookConfigured"
+  | "webhookVerified"
+  | "webTestAvailable"
+  | "webConversation"
+  | "phoneTarget"
+  | "pbxIntegration"
+  | "publicServing"
+  | "phoneTested";
+export type ReceptionStateValue = "yes" | "no" | "unknown";
+export interface ReceptionState { id: ReceptionStateId; value: ReceptionStateValue; /** Fecha de la evidencia, si la hay (ISO). */ at: string | null }
+
+/** Lo que Vapi devuelve al LEER el asistente (GET): nada se escribe para obtenerlo. */
+export interface AssistantEvidence {
+  /** Los avisos del asistente van a la dirección de esta empresa y piden el informe final. */
+  webhookOk: boolean;
+  /** Resultado estructurado activo e instrucciones vigentes de la plataforma; null si el asistente es propio de la empresa (no se juzga). */
+  instructionsCurrent: boolean | null;
+  /** Sin grabaciones. */
+  recordingOff: boolean;
+}
+
+export interface ReceptionInput {
+  setup: Pick<VoiceSetupFacts, "key" | "assistant" | "secretUsable" | "connectedAt" | "lastEventAt" | "lastCall">;
+  /** null: no se pudo leer de Vapi (no se afirma ni se niega). */
+  assistantEvidence: AssistantEvidence | null;
+  phone: { provisioned: boolean; enabled: boolean; error: string | null };
+  /** null: sin datos de actividad. */
+  activity: { webTested: boolean; phoneTested: boolean } | null;
+}
+
+export function receptionAiStates(i: ReceptionInput): ReceptionState[] {
+  const keyOk = i.setup.key.saved && i.setup.key.check === "connected";
+  const assistant = keyOk && !!i.setup.assistant.id;
+  const evidenceAt = i.setup.lastEventAt ?? i.setup.lastCall?.at ?? null;
+  const yn = (b: boolean): ReceptionStateValue => (b ? "yes" : "no");
+  const e = i.assistantEvidence;
+  const webhookConfigured: ReceptionStateValue = !assistant
+    ? "no"
+    : !i.setup.secretUsable
+      ? "no"
+      : i.setup.connectedAt || evidenceAt || e?.webhookOk
+        ? "yes"
+        : e
+          ? "no"
+          : "unknown";
+  const phoneTested = i.activity?.phoneTested === true;
+  return [
+    { id: "licence", value: "yes", at: null },
+    { id: "vapiAccount", value: yn(keyOk), at: null },
+    { id: "assistant", value: yn(assistant), at: null },
+    { id: "instructions", value: !assistant ? "no" : e && e.instructionsCurrent !== null ? yn(e.instructionsCurrent) : "unknown", at: null },
+    { id: "webhookConfigured", value: webhookConfigured, at: i.setup.connectedAt },
+    { id: "webhookVerified", value: yn(assistant && !!evidenceAt), at: assistant ? evidenceAt : null },
+    { id: "webTestAvailable", value: yn(assistant && webhookConfigured === "yes"), at: null },
+    { id: "webConversation", value: i.activity ? yn(i.activity.webTested) : "unknown", at: null },
+    { id: "phoneTarget", value: yn(i.phone.provisioned && !i.phone.error), at: null },
+    // La centralita (Elephant Voice u otra) no es observable desde aquí: solo una llamada real que llegue por ella lo prueba
+    { id: "pbxIntegration", value: phoneTested ? "yes" : "unknown", at: null },
+    { id: "publicServing", value: yn(i.phone.enabled), at: null },
+    { id: "phoneTested", value: i.activity ? yn(phoneTested) : "unknown", at: null },
+  ];
 }
 
 /** Recurso de Vapi tal y como se muestra en el panel (sin secretos: ni claves ni direcciones completas de terceros). */
