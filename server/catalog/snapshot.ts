@@ -2,6 +2,7 @@
  * Catálogo publicado → formato del cotizador. Es la misma información que sale en
  * `/cp/v1/public/site` (solo lo publicado, sin datos internos).
  */
+import { effectiveProductCapabilities } from "../licensing/commsGrants";
 import type { SiteDocument } from "../web/service";
 import { effectiveOffer, type OfferConfig } from "./commercial/offer";
 import type { QuoteCatalog, QuoteCatalogProduct } from "./quote";
@@ -41,7 +42,7 @@ export function quoteCatalogFromSite(site: Pick<SiteDocument, "version" | "catal
         technicalStatus: p.technicalStatus ?? "planned",
         // Entradas anteriores al catálogo de Elephant Source: se tratan como «Solicitar activación»
         commercialStatus: p.catalog?.commercialStatus ?? "on_request",
-        capabilities: p.catalog?.capabilities ?? [],
+        capabilities: effectiveProductCapabilities(p.key, p.catalog?.capabilities ?? []),
         inherits: p.catalog?.inherits ?? null,
         group: p.catalog?.group ?? null,
         scope: p.catalog?.scope ?? "company",

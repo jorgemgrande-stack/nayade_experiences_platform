@@ -26,9 +26,15 @@ import { getCapabilityAccess } from "./access";
  * con `moduleAccess`, no con las listas de abajo.
  */
 const PHONE_SETUP_CAPABILITIES = ["phone"];
+/**
+ * `voice-ai` es la licencia histórica de la recepcionista de voz (ya no la concede ningún producto nuevo: Voice concede
+ * `phone`). Quien la conserva en `pending_setup` debe poder terminar su puesta en marcha con Vapi igual que antes.
+ */
+const HISTORIC_VOICE_SETUP_CAPABILITIES = ["voice-ai"];
 export const CONNECT_SETUP_CAPABILITIES: ReadonlySet<string> = new Set([
   ...CONNECT_ASSISTED.flatMap((a) => PRODUCTS.find((p) => p.key === a.key)?.draft.catalog.capabilities ?? []),
   ...PHONE_SETUP_CAPABILITIES,
+  ...HISTORIC_VOICE_SETUP_CAPABILITIES,
 ]);
 
 /**

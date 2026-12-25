@@ -27,6 +27,7 @@
  *  - Si la concesión del plan termina con módulos pagados: los módulos siguen mientras se paguen (su origen es la
  *    suscripción, no la concesión) y no se pueden añadir más; ver docs/elephant-source/COMPRA_MODULOS_CORTESIA.md.
  */
+import { adjustCommsCapabilities } from "../licensing/commsGrants";
 import crypto from "node:crypto";
 import { COMPANY_WIDE } from "../_core/capabilities/model";
 import type { CapabilityChange, CapabilityStore } from "../_core/capabilities/store";
@@ -525,7 +526,9 @@ export class CourtesyModuleService {
     const closing = sub.cancelAtPeriodEnd || !!sub.cancelAt;
     const current = await this.d.capabilities.list(p.tenantId);
     const desired = new Set<string>();
-    if (!ended) for (const key of Array.from((await this.productsOf(sub)).values())) for (const cap of Array.from(capabilitiesOf(byKey.get(key), byKey))) desired.add(cap);
+    // Voice: una concesión `voice-ai` que ya existe con este origen se conserva (derecho histórico); lo nuevo recibe `phone` (commsGrants.ts)
+    const holdsVoiceAi = current.some((g) => g.capabilityId === "voice-ai" && g.source === source && g.status !== "cancelled");
+    if (!ended) for (const key of Array.from((await this.productsOf(sub)).values())) for (const cap of Array.from(adjustCommsCapabilities(capabilitiesOf(byKey.get(key), byKey), { productKey: key, effectiveFrom: now, historicSubscription: false, holdsVoiceAi }))) desired.add(cap);
     const changes: CapabilityChange[] = [];
     for (const cap of Array.from(desired).sort()) {
       const cur = current.find((g) => g.capabilityId === cap && g.siteId === COMPANY_WIDE);
