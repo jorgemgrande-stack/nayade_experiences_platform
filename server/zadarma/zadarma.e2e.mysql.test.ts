@@ -193,7 +193,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const tables = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SHOW TABLES LIKE 'zadarma_%'"))[0].map((r) => String(Object.values(r)[0])).sort();
 
   it("la migración 0102 creó sus tablas en cada empresa; sin licencia, 403", async () => {
-    const want = ["zadarma_account", "zadarma_assignments", "zadarma_call_usage", "zadarma_call_usage_log", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
+    const want = ["zadarma_account", "zadarma_assignments", "zadarma_call_usage", "zadarma_call_usage_log", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_partner_clients", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
     expect(await tables(A)).toEqual(want);
     expect(await tables(B)).toEqual(want);
     expect(fail(await query(A, "zadarma.overview")).status).toBe(403);
@@ -865,9 +865,13 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     const all = loadMigrations(MIGRATIONS_DIR).migrations;
     const m = all.find((x) => x.id.endsWith("_zadarma_numeracion"))!;
     const u = all.find((x) => x.id.endsWith("_zadarma_call_usage"))!;
+    const s = all.find((x) => x.id.endsWith("_zadarma_socios"))!;
     expect(m.down).toBeTruthy();
     expect(u.down).toBeTruthy();
-    // Se revierte en orden inverso: primero el consumo de llamadas (0103) y después la numeración (0102)
+    expect(s.down).toBeTruthy();
+    // Se revierte en orden inverso: primero los socios (0107), luego el consumo de llamadas (0103) y después la numeración (0102)
+    for (const st of splitStatements(s.down!)) await dbs[B].query(st);
+    await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [s.id]);
     for (const st of splitStatements(u.down!)) await dbs[B].query(st);
     await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [u.id]);
     for (const st of splitStatements(m.down!)) await dbs[B].query(st);
@@ -879,7 +883,9 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [m.id, m.checksum]);
     for (const st of splitStatements(u.up)) await dbs[B].query(st);
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [u.id, u.checksum]);
-    expect((await tables(B)).length).toBe(14);
+    for (const st of splitStatements(s.up)) await dbs[B].query(st);
+    await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [s.id, s.checksum]);
+    expect((await tables(B)).length).toBe(15);
     expect(ok(await query(B, "zadarma.numbers"))).toEqual([]);
   }, 60_000);
 });
