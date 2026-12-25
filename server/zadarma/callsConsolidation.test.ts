@@ -99,3 +99,30 @@ describe("llamadas internas no se miden", () => {
     expect([...(store as unknown as { usage: Map<string, unknown> }).usage.keys()]).not.toContain("i2");
   });
 });
+
+describe("llamada entre extensiones: interna, no externa", () => {
+  it("101 llama a 100 y contesta: una sola llamada interna, sin consumo de telefonía externa", async () => {
+    const { calls } = await kit();
+    await calls.handle(callEvent("NOTIFY_OUT_START", "i1", { internal: "101", caller_id: "101", destination: "100" }));
+    await calls.handle(callEvent("NOTIFY_ANSWER", "i1", { internal: "100", caller_id: "101", destination: "100" }));
+    const r = await calls.handleDetailed(callEvent("NOTIFY_OUT_END", "i1", { internal: "101", caller_id: "101", destination: "100", duration: 7, disposition: "answered" }));
+    expect(r.billable).toBeNull();
+    const list = await calls.list({});
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ direction: "internal", from: "101", to: "100", disposition: "answered", answeredBy: "100" });
+  });
+  it("101 cuelga antes de que conteste la 100: interna cancelada, nunca pendiente de devolver", async () => {
+    const { calls, store } = await kit();
+    await calls.handle(callEvent("NOTIFY_OUT_START", "i2", { internal: "101", caller_id: "101", destination: "100" }));
+    await calls.handle(callEvent("NOTIFY_OUT_END", "i2", { internal: "101", caller_id: "101", destination: "100", duration: 0, disposition: "cancel" }));
+    const [c] = await calls.list({});
+    expect(c).toMatchObject({ direction: "internal", disposition: "cancel", missed: false });
+    expect(await store.followups({})).toHaveLength(0);
+  });
+  it("una saliente a un número externo sigue siendo saliente", async () => {
+    const { calls } = await kit();
+    await calls.handle(callEvent("NOTIFY_OUT_START", "o9", { internal: "100", caller_id: "100", destination: "34699000111" }));
+    const [c] = await calls.list({});
+    expect(c.direction).toBe("out");
+  });
+});
