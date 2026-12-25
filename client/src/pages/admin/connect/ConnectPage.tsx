@@ -27,7 +27,7 @@ import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { useCheckoutReturn, useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
-import { PackFeaturedCard } from "@/components/connect/PackSections";
+import { PackFeaturedCard, PackMySpace } from "@/components/connect/PackSections";
 import { isCommsKey } from "@shared/connectComms";
 import type { MarketTone } from "@shared/marketplaceVisual";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -307,6 +307,8 @@ function ConnectPageCommercial() {
                     </PanelEmpty>
                   )
                 )}
+
+                {state === "mine" && <PackMySpace items={all} />}
 
                 {featured.length > 0 && (
                   <section className="space-y-4" aria-labelledby="cx-featured">

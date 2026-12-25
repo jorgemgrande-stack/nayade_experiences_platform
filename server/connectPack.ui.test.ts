@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Router } from "wouter";
-import { PackComparison, PackCrossSell, PackFeaturedCard, PackIncluded, ownedModules, ownsPack } from "../client/src/components/connect/PackSections";
+import { PackComparison, PackCrossSell, PackFeaturedCard, PackIncluded, PackMySpace, ownedModules, ownsPack } from "../client/src/components/connect/PackSections";
 
 (globalThis as { React?: unknown }).React = React;
 
@@ -60,6 +60,18 @@ describe("Elephant Connect en pantalla", () => {
     const h = html(React.createElement(PackCrossSell, { item: it[0], items: it }));
     expect(h).toContain('data-testid="pack-owned"');
     expect(h).not.toContain("Descubrir el pack completo");
+  });
+  it("Mi espacio: el pack con sus tres módulos, «Incluido en Elephant Connect», estado de cada uno y sin recontratar", () => {
+    const it = items({ pack: "active", voice: "active", reception: "pending_setup", whatsapp: "active" }).map((x) => ({ ...x, openPath: "/admin/x" })) as never[];
+    const h = html(React.createElement(PackMySpace, { items: it }));
+    expect(h).toContain("Elephant Connect – Pack integral de comunicaciones");
+    expect((h.match(/Incluido en Elephant Connect/g) ?? []).length).toBe(3);
+    expect(h).toContain('data-pack-module-status="operative"');
+    expect(h).toContain('data-pack-module-status="pending_setup"');
+    expect(h).toContain("Configuración parcial");
+    expect(h).not.toMatch(/Solicitar|Contratar|Descubrir/);
+    // sin el pack no hay panel
+    expect(html(React.createElement(PackMySpace, { items: items({ voice: "active" }) }))).toBe("");
   });
   it("venta cruzada: con módulos propios, la comparación estándar identificada y sin cobro inmediato", () => {
     const it = items({ whatsapp: "active" });

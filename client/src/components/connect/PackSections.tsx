@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { COMMS_IDENTITY, PACK_KEY, PACK_MODULE_HIGHLIGHTS, PACK_ROUTE, RECEPTION_KEY, VOICE_KEY, WHATSAPP_KEY, commsText, type CommsKey } from "@shared/connectComms";
-import { PACK_MODULES, PACK_UI, formatCents, packAdvice, packAdviceText, packEconomics, type PackPrices } from "@shared/connectPack";
+import { PACK_MODULES, PACK_UI, formatCents, packAdvice, packAdviceText, packEconomics, packModuleStatus, packOverallStatus, type PackModuleStatus, type PackPrices } from "@shared/connectPack";
 import { ProductIcon } from "./ConnectParts";
 import type { ConnectCatalogItem } from "./useConnect";
 
@@ -201,6 +201,49 @@ export function PackCrossSell({ item, items }: { item: ConnectCatalogItem; items
           <Button asChild className="h-auto min-h-11 rounded-xl py-2 font-semibold"><Link href={PACK_ROUTE}>{commsText(PACK_UI.crossCta, locale)}<ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" /></Link></Button>
         </>
       )}
+    </section>
+  );
+}
+
+const STATUS_LABEL: Record<PackModuleStatus | "partial", string> = {
+  contracted: PACK_UI.statusContracted,
+  pending_setup: PACK_UI.statusPending,
+  operative: PACK_UI.statusOperative,
+  incident: PACK_UI.statusIncident,
+  not_held: PACK_UI.statusPending,
+  partial: PACK_UI.statusPartial,
+};
+
+/**
+ * «Mi espacio»: el pack contratado, con sus tres módulos y el estado de cada uno. Sin botones para contratar otra vez; cada módulo se
+ * abre y se configura por separado (su pantalla o su ficha). Nada si la empresa no tiene el pack.
+ */
+export function PackMySpace({ items }: { items: ConnectCatalogItem[] }) {
+  const { locale } = useI18n();
+  if (!ownsPack(items)) return null;
+  const states = PACK_MODULES.map((k) => items.find((i) => i.key === k)?.state);
+  const overall = packOverallStatus(states);
+  return (
+    <section aria-labelledby="pack-space-t" className="space-y-4 rounded-2xl border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-card p-5 sm:p-6" data-testid="pack-my-space">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="pack-space-t" className="text-xl font-bold text-foreground">{commsText(PACK_UI.packSpaceTitle, locale)}</h2>
+        <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary" data-testid="pack-overall">{commsText(STATUS_LABEL[overall], locale)}</span>
+      </header>
+      <ul className="grid gap-3 md:grid-cols-3">
+        {PACK_MODULES.map((key, i) => {
+          const item = items.find((x) => x.key === key);
+          const st = packModuleStatus(states[i]);
+          const href = item && (st === "operative" || st === "pending_setup") && item.openPath ? item.openPath : COMMS_IDENTITY[key].route;
+          return (
+            <li key={key} data-pack-module={key} data-pack-module-status={st} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
+              <p className="font-semibold text-foreground">{COMMS_IDENTITY[key].name}</p>
+              <p className="text-xs font-semibold text-primary">{commsText(PACK_UI.includedInPack, locale)}</p>
+              <p className="text-sm text-muted-foreground">{commsText(STATUS_LABEL[st], locale)}</p>
+              <Button asChild size="sm" variant="outline" className="mt-auto h-auto min-h-10 rounded-xl py-2 font-semibold"><Link href={href}>{commsText(st === "operative" ? PACK_UI.openModule : st === "pending_setup" ? PACK_UI.completeSetup : PACK_UI.includedOpen, locale)}<span className="sr-only"> · {COMMS_IDENTITY[key].name}</span></Link></Button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

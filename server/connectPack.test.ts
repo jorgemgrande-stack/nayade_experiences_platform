@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { COMMS_CONTENT, COMMS_KEYS, PACK_GRANTS, PACK_KEY, RECEPTION_KEY, VOICE_KEY, WHATSAPP_KEY, applyCommsContent, localizeCommsItem, type CommsProductFields } from "../shared/connectComms";
-import { PACK_UI, formatCents, packAdvice, packAdviceText, packEconomics, type PackPrices } from "../shared/connectPack";
+import { PACK_UI, formatCents, packAdvice, packModuleStatus, packOverallStatus, packAdviceText, packEconomics, type PackPrices } from "../shared/connectPack";
 
 /** Intl separa la cifra del símbolo con un espacio duro: se compara con espacios normales. */
 const sp = (x: string | null) => (x ?? "").replace(/\u00a0/g, " ");
@@ -57,6 +57,17 @@ describe("recomendaciones según los módulos que ya tiene la empresa (tarifas e
     expect(PACK_UI.adviceNotImmediate).toMatch(/No es un cobro inmediato/);
     expect(sp(formatCents(9900, "es"))).toBe("99 €");
     expect(sp(formatCents(9950, "es"))).toBe("99,50 €");
+  });
+});
+
+describe("estados del pack en Mi espacio", () => {
+  it("cada módulo con su estado; uno pendiente no hace que los demás dejen de estar operativos", () => {
+    expect(["active", "pending_setup", "activating", "incident", "on_request"].map(packModuleStatus)).toEqual(["operative", "pending_setup", "contracted", "incident", "not_held"]);
+    expect(packOverallStatus(["active", "active", "active"])).toBe("operative");
+    expect(packOverallStatus(["active", "pending_setup", "active"])).toBe("partial");
+    expect(packOverallStatus(["pending_setup", "pending_setup", "pending_setup"])).toBe("pending_setup");
+    expect(packOverallStatus(["activating", "activating", "activating"])).toBe("contracted");
+    expect(packOverallStatus(["active", "incident", "active"])).toBe("incident");
   });
 });
 

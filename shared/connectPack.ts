@@ -81,6 +81,29 @@ export function formatCents(cents: number, locale: Locale, currency = "EUR"): st
   return new Intl.NumberFormat(locale === "de" ? "de-DE" : "es-ES", { style: "currency", currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
 }
 
+/**
+ * Estado de cada módulo del pack y del conjunto en «Mi espacio». Un módulo pendiente no impide usar los otros.
+ * Pura: parte del estado del marketplace de cada producto (shared/connectMarketplace.ts).
+ */
+export type PackModuleStatus = "contracted" | "pending_setup" | "operative" | "incident" | "not_held";
+export function packModuleStatus(state: string | undefined): PackModuleStatus {
+  switch (state) {
+    case "active": return "operative";
+    case "pending_setup": return "pending_setup";
+    case "activating": return "contracted";
+    case "incident": return "incident";
+    default: return "not_held";
+  }
+}
+export function packOverallStatus(states: ReadonlyArray<string | undefined>): Exclude<PackModuleStatus, "not_held"> | "partial" {
+  const s = states.map(packModuleStatus);
+  if (s.includes("incident")) return "incident";
+  if (s.every((x) => x === "operative")) return "operative";
+  if (s.every((x) => x === "contracted" || x === "not_held")) return "contracted";
+  if (s.every((x) => x === "pending_setup" || x === "not_held")) return "pending_setup";
+  return "partial";
+}
+
 // ── Textos de la interfaz del pack (ES con su DE) ───────────────────────────
 
 export const PACK_UI = {
@@ -122,6 +145,8 @@ export const PACK_UI = {
   statusPartial: t("Configuración parcial", "Teilweise eingerichtet"),
   statusOperative: t("Operativo", "In Betrieb"),
   statusIncident: t("Con incidencia", "Mit Störung"),
+  openModule: t("Abrir módulo", "Modul öffnen"),
+  completeSetup: t("Completar configuración", "Einrichtung abschließen"),
   includedInPack: t("Incluido en Elephant Connect", "In Elephant Connect enthalten"),
   packSpaceTitle: t("Elephant Connect – Pack integral de comunicaciones", "Elephant Connect – Integriertes Kommunikationspaket"),
 } as const;
