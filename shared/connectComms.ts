@@ -178,7 +178,9 @@ const VOICE: CommsContent = {
     t("Reparto actual de llamadas consultable en el panel (solo lectura)", "Aktuelle Anrufverteilung im Panel einsehbar (nur Lesen)"),
     t("Enlace a la grabación cuando tu proveedor la ofrece", "Link zur Aufzeichnung, wenn dein Anbieter sie anbietet"),
     t("Medición del consumo de llamadas", "Messung des Anrufverbrauchs"),
-    t("En preparación: llamadas perdidas con devolución pendiente, notas de seguimiento y contactos del CRM", "In Vorbereitung: verpasste Anrufe mit offenem Rückruf, Nachverfolgungsnotizen und CRM-Kontakte"),
+    t("Llamadas perdidas con devolución pendiente y su seguimiento en el puesto de trabajo del panel", "Verpasste Anrufe mit offenem Rückruf und deren Nachverfolgung am Arbeitsplatz im Panel"),
+    t("Contactos del CRM vinculados a cada llamada y aviso de llamada entrante en el panel", "CRM-Kontakte zu jedem Anruf und Hinweis auf eingehende Anrufe im Panel"),
+    t("Desde la conversación de WhatsApp, un botón prepara el número en tu teléfono de Voice: tu empleado pulsa llamar, nunca llama solo. Es telefonía convencional (no llamadas nativas de WhatsApp) y pueden aplicarse las tarifas de tu proveedor de telefonía. Requiere la centralita de Voice; todavía no hay actividad de llamada dentro de la conversación", "Aus der WhatsApp-Unterhaltung bereitet ein Button die Nummer in deinem Voice-Telefon vor: Dein Mitarbeiter drückt auf Anrufen, es wird nie automatisch angerufen. Es ist herkömmliche Telefonie (keine nativen WhatsApp-Anrufe) und die Tarife deines Telefonieanbieters können anfallen. Erfordert die Voice-Telefonanlage; in der Unterhaltung selbst gibt es noch keine Anrufaktivität"),
   ],
   excludes: [
     t("Recepcionista de inteligencia artificial (es un módulo aparte: Elephant Reception AI)", "KI-Rezeptionistin (separates Modul: Elephant Reception AI)"),
