@@ -16,6 +16,10 @@ export default {
     switchOff: "Zur bisherigen Oberfläche zurückkehren (nur in diesem Browser)",
     help: "Hilfe öffnen",
     hint: "Strg+K",
+    companyOn: "Neue Oberfläche für das ganze Unternehmen aktivieren",
+    companyOff: "Neue Oberfläche für das ganze Unternehmen deaktivieren",
+    companyOnDone: "Neue Oberfläche für das Unternehmen aktiviert. Jede Person kann in ihrem Browser zur bisherigen zurückkehren.",
+    companyOffDone: "Neue Oberfläche für das Unternehmen deaktiviert.",
   },
   crumbs: {
     label: "Navigationspfad",

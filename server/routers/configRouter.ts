@@ -12,6 +12,7 @@ import { isMultiTenant } from "../_core/tenant";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
 import { INSTALL_MODE_SETTING } from "../../shared/adminNav";
 import { assertFiscalSettingValue } from "../fiscalSettingsValidation";
+import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY } from "../../shared/admin2";
 
 async function requireDb() {
   const db = await getDb();
@@ -192,6 +193,35 @@ export const configRouter = router({
       const { setSearchIndexingOff } = await import("../searchIndexing");
       const user = ctx.user as User;
       return setSearchIndexingOff(input.off, { id: user.id, name: user.name ?? user.email ?? "Admin" });
+    }),
+
+  /**
+   * Big Elephant Admin 2.0: enciende o apaga la interfaz nueva del administrador para TODA la empresa. Es solo presentación:
+   * guarda el ajuste público `admin_ui_version` (se crea la primera vez; sin migración) y lo deja en el historial de
+   * cambios. Apagarlo lo vacía; no se pierde ningún dato. Cada persona puede además fijar su preferencia en su navegador.
+   */
+  setAdminUiVersion: settingsManageProc
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const value = input.enabled ? ADMIN2_ON_VALUE : "";
+      const [old] = await db.select({ value: systemSettings.value }).from(systemSettings).where(eq(systemSettings.key, ADMIN2_SETTING_KEY)).limit(1);
+      if (old) {
+        await db.update(systemSettings).set({ value, isPublic: true, isSensitive: false }).where(eq(systemSettings.key, ADMIN2_SETTING_KEY));
+      } else {
+        await db.insert(systemSettings).values({ key: ADMIN2_SETTING_KEY, value, valueType: "string", category: "ui", label: "Interfaz del administrador (Admin 2.0)", isSensitive: false, isPublic: true } as typeof systemSettings.$inferInsert).onDuplicateKeyUpdate({ set: { value, isPublic: true, isSensitive: false } });
+      }
+      const user = ctx.user as User;
+      await db.insert(configChangeLogs).values({
+        entityType: "system_setting",
+        key: ADMIN2_SETTING_KEY,
+        oldValue: old?.value ?? null,
+        newValue: value,
+        changedById: user.id,
+        changedByName: user.name ?? user.email ?? "Admin",
+      });
+      invalidateConfigCache();
+      return { ok: true, enabled: input.enabled };
     }),
 
   updateSystemSetting: settingsManageProc

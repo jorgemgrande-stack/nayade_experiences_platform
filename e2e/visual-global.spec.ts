@@ -329,6 +329,8 @@ for (const v of VIEWS) {
       }
       // El panel guarda su tema en localStorage: emulateMedia no basta para el claro
       await page.addInitScript((t) => localStorage.setItem("nayade-admin-theme", t), process.env.VISUAL_SCHEME ?? "dark");
+      // Big Elephant Admin 2.0: VISUAL_BE=1 captura con la interfaz nueva (preferencia del navegador be.admin2); sin definir, la de siempre
+      if (process.env.VISUAL_BE) await page.addInitScript((v) => localStorage.setItem("be.admin2", v), process.env.VISUAL_BE);
       await mock(page, s.over);
       await page.setViewportSize({ width: v.width, height: v.height });
       await page.goto(s.url);

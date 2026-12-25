@@ -48,6 +48,7 @@ import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
 import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
 import { breadcrumbFor } from "@shared/adminNavSearch";
+import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY } from "@shared/admin2";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -1023,6 +1024,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             onToggleTheme={toggleTheme}
             onSwitchOff={() => setAdmin2Preference("0")}
             showHelp={isTaskNav}
+            canManageCompany={userRole === "admin"}
+            companyOn={(publicSettings?.[ADMIN2_SETTING_KEY] ?? "") === ADMIN2_ON_VALUE}
           />
         )}
         {/* Modo soporte de Big Elephant: banda permanente con operador, modo, caducidad y salida */}

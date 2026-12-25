@@ -13,6 +13,10 @@ export default {
     switchOff: "Volver a la interfaz anterior (solo en este navegador)",
     help: "Abrir la ayuda",
     hint: "Ctrl+K",
+    companyOn: "Activar la interfaz nueva para toda la empresa",
+    companyOff: "Desactivar la interfaz nueva para toda la empresa",
+    companyOnDone: "Interfaz nueva activada para la empresa. Cada persona puede volver a la anterior en su navegador.",
+    companyOffDone: "Interfaz nueva desactivada para la empresa.",
   },
   crumbs: {
     label: "Ruta de navegación",

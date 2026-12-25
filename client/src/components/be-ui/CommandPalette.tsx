@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { HelpCircle, Moon, Search, Sun, Undo2 } from "lucide-react";
+import { Building2, HelpCircle, Moon, Search, Sun, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { ResolvedSection } from "@shared/adminNav";
@@ -14,6 +16,10 @@ interface Props {
   /** Vuelve a la interfaz anterior en este navegador. */
   onSwitchOff: () => void;
   showHelp: boolean;
+  /** Solo administradores con permiso de ajustes: pueden encender o apagar la interfaz nueva para toda la empresa. */
+  canManageCompany: boolean;
+  /** ¿La empresa tiene la interfaz nueva encendida (ajuste admin_ui_version)? */
+  companyOn: boolean;
 }
 
 /** Disparador visible en la cabecera: se ve el atajo y se puede abrir con el ratón o el teclado. */
@@ -32,10 +38,18 @@ export function CommandPaletteTrigger({ onOpen }: { onOpen: () => void }) {
  * Paleta de comandos de navegación (Ctrl+K / Cmd+K). Puramente visual y local: filtra las pantallas del menú que la persona
  * ya tiene autorizadas y unas pocas acciones del propio panel. No consulta datos de la empresa ni crea endpoints.
  */
-export function CommandPalette({ sections, theme, onToggleTheme, onSwitchOff, showHelp, open, onOpenChange }: Props & { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function CommandPalette({ sections, theme, onToggleTheme, onSwitchOff, showHelp, canManageCompany, companyOn, open, onOpenChange }: Props & { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { t } = useI18n();
   const [, navigate] = useLocation();
   const entries = useMemo(() => flattenNav(sections), [sections]);
+  const utils = trpc.useUtils();
+  const setCompany = trpc.config.setAdminUiVersion.useMutation({
+    onSuccess: (r) => {
+      toast.success(r.enabled ? t("be.palette.companyOnDone") : t("be.palette.companyOffDone"));
+      void utils.config.getPublicSettings.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -68,6 +82,12 @@ export function CommandPalette({ sections, theme, onToggleTheme, onSwitchOff, sh
               <CommandItem value={t("be.palette.help")} onSelect={() => go("/admin/ayuda")}>
                 <HelpCircle className="mr-2 h-4 w-4" aria-hidden="true" />
                 {t("be.palette.help")}
+              </CommandItem>
+            )}
+            {canManageCompany && (
+              <CommandItem value={companyOn ? t("be.palette.companyOff") : t("be.palette.companyOn")} disabled={setCompany.isPending} onSelect={() => { onOpenChange(false); setCompany.mutate({ enabled: !companyOn }); }}>
+                <Building2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                {companyOn ? t("be.palette.companyOff") : t("be.palette.companyOn")}
               </CommandItem>
             )}
             <CommandItem value={t("be.palette.switchOff")} onSelect={() => { onOpenChange(false); onSwitchOff(); }}>
