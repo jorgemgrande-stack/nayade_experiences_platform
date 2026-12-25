@@ -1,6 +1,6 @@
 export default {
-  title: "Agente IA (Vapi)",
-  subtitle: "Llamadas atendidas por tu asistente de voz: revísalas, conviértelas en solicitudes y mantén la conexión con Vapi.",
+  title: "Elephant Reception AI",
+  subtitle: "Conversaciones de tu recepcionista virtual: revísalas, conviértelas en solicitudes y mantén la conexión con Vapi.",
   setup: "Puesta en marcha",
   sync: "Sincronizar",
   syncing: "Sincronizando…",

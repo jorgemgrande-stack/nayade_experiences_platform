@@ -2,8 +2,8 @@ import type { Mirror } from "../../core";
 import type es from "../es/vapiAgente";
 
 export default {
-  title: "KI-Agent (Vapi)",
-  subtitle: "Anrufe, die dein Sprachassistent entgegengenommen hat: Prüfe sie, mache Anfragen daraus und halte die Verbindung mit Vapi aktuell.",
+  title: "Elephant Reception AI",
+  subtitle: "Gespräche deiner virtuellen Rezeption: Prüfe sie, mache Anfragen daraus und halte die Verbindung mit Vapi aktuell.",
   setup: "Einrichtung",
   sync: "Synchronisieren",
   syncing: "Synchronisiere…",
