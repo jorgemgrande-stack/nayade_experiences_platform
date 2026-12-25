@@ -1,0 +1,96 @@
+/**
+ * Big Elephant Admin 2.0 · infraestructura (fase 1).
+ *  - Activación: prioridad dirección > navegador > empresa > apagada, reversible.
+ *  - Aislamiento: la hoja nueva solo actúa bajo `html[data-be-admin]` (las webs públicas nunca lo llevan).
+ *  - Paleta de comandos y migas: parten del menú ya filtrado; no añaden accesos.
+ */
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { ADMIN2_ON_VALUE, resolveAdmin2 } from "../shared/admin2";
+import { breadcrumbFor, flattenNav } from "../shared/adminNavSearch";
+import type { ResolvedSection } from "../shared/adminNav";
+
+describe("resolveAdmin2", () => {
+  it("apagada por defecto", () => {
+    expect(resolveAdmin2({})).toEqual({ active: false, source: "off" });
+    expect(resolveAdmin2({ company: "" })).toEqual({ active: false, source: "off" });
+    expect(resolveAdmin2({ company: "1" }).active).toBe(false);
+  });
+  it("la empresa la enciende con el valor acordado", () => {
+    expect(resolveAdmin2({ company: ADMIN2_ON_VALUE })).toEqual({ active: true, source: "company" });
+  });
+  it("la preferencia del navegador manda sobre la empresa, en los dos sentidos (reversible)", () => {
+    expect(resolveAdmin2({ company: "2", local: "0" })).toEqual({ active: false, source: "local" });
+    expect(resolveAdmin2({ company: "", local: "1" })).toEqual({ active: true, source: "local" });
+  });
+  it("la dirección manda sobre todo", () => {
+    expect(resolveAdmin2({ query: "0", local: "1", company: "2" })).toEqual({ active: false, source: "query" });
+    expect(resolveAdmin2({ query: "1" })).toEqual({ active: true, source: "query" });
+  });
+  it("valores desconocidos no encienden nada", () => {
+    expect(resolveAdmin2({ query: "yes", local: "true", company: "on" }).active).toBe(false);
+  });
+});
+
+const SECTIONS: ResolvedSection[] = [
+  {
+    id: "ventas",
+    label: "Ventas",
+    items: [
+      { key: "a", href: "/admin/crm", label: "CRM", icon: "target", roles: ["admin"], readOnly: false, children: [{ href: "/admin/crm?tab=leads", label: "Oportunidades", readOnly: false }] },
+      { key: "b", href: "/admin/presupuestos", label: "Presupuestos", icon: "file", roles: ["admin"], readOnly: false },
+    ],
+  },
+  { id: "x", label: null, items: [{ key: "c", href: "/admin", label: "Inicio", icon: "dashboard", roles: ["admin"], readOnly: false }] },
+] as unknown as ResolvedSection[];
+
+describe("flattenNav", () => {
+  it("lista solo lo que hay en el menú, sin duplicados y en orden", () => {
+    const e = flattenNav(SECTIONS);
+    expect(e.map((x) => x.href)).toEqual(["/admin/crm", "/admin/crm?tab=leads", "/admin/presupuestos", "/admin"]);
+    expect(e[1]).toMatchObject({ parent: "CRM", section: "Ventas" });
+    expect(flattenNav([...SECTIONS, ...SECTIONS])).toHaveLength(4);
+  });
+  it("sin menú, sin entradas (nunca inventa accesos)", () => {
+    expect(flattenNav([])).toEqual([]);
+  });
+});
+
+describe("breadcrumbFor", () => {
+  it("sección › entrada › subentrada, con la coincidencia más específica", () => {
+    expect(breadcrumbFor(SECTIONS, "/admin/crm/clientes/5").map((c) => c.label)).toEqual(["Ventas", "CRM"]);
+    expect(breadcrumbFor(SECTIONS, "/admin/crm", "?tab=leads").map((c) => c.label)).toEqual(["Ventas", "CRM", "Oportunidades"]);
+  });
+  it("Inicio no se confunde con el resto de /admin/*", () => {
+    expect(breadcrumbFor(SECTIONS, "/admin").map((c) => c.label)).toEqual(["Inicio"]);
+    expect(breadcrumbFor(SECTIONS, "/admin/otra")).toEqual([]);
+  });
+});
+
+describe("aislamiento de be-admin.css", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../client/src/components/be-ui/be-admin.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // Selectores de cada regla: lo que precede a «{» y no es una regla @ (@media solo agrupa).
+  const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => s && !s.startsWith("@"));
+  it("hay reglas que comprobar", () => expect(selectors.length).toBeGreaterThan(20));
+  it("todo selector cuelga de html[data-be-admin]", () => {
+    const loose = selectors.flatMap((s) => s.split(",").map((x) => x.trim())).filter((s) => !s.startsWith("html[data-be-admin]"));
+    expect(loose).toEqual([]);
+  });
+  it("no redefine el color de marca de la empresa ni los tokens públicos", () => {
+    for (const k of ["--primary:", "--primary-foreground:", "--ring:", "--sidebar-primary:", "--sidebar-primary-foreground:", "--sidebar-ring:", "--secondary:", "--destructive:"]) {
+      expect(css.includes(k), k).toBe(false);
+    }
+  });
+  it("sin tamaños de texto nuevos por debajo de 12 px", () => {
+    const px = [...css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+    expect(px.filter((n) => n < 12)).toEqual([]);
+    const rem = [...css.matchAll(/--be-fs-[a-z]+:\s*(\d*\.?\d+)rem/g)].map((m) => Number(m[1]) * 16);
+    expect(rem.filter((n) => n < 12)).toEqual([]);
+  });
+  it("los estilos nuevos solo se cargan desde el hook del administrador", () => {
+    const users = fs.readdirSync(path.join(__dirname, "../client/src"), { recursive: true }).map(String).filter((f) => /\.(tsx?|css)$/.test(f))
+      .filter((f) => fs.readFileSync(path.join(__dirname, "../client/src", f), "utf8").includes("be-admin.css"));
+    expect(users.map((f) => f.replace(/\\/g, "/"))).toEqual(["components/be-ui/useAdmin2.ts"]);
+  });
+});
