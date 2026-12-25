@@ -28,7 +28,7 @@ const SEGOVIA = "Buenos días. Soy propietario de un hotel de 35 habitaciones en
 
 const respond = (reply: string) => JSON.stringify({ decision: "respond", reply });
 
-function setup(o: { reading?: KnowledgeReading | (() => Promise<KnowledgeReading>); legacy?: () => Promise<string>; llm?: (m: any[]) => Promise<string> } = {}) {
+function setup(o: { reading?: KnowledgeReading | ((q: string) => Promise<KnowledgeReading>); legacy?: () => Promise<string>; llm?: (m: any[]) => Promise<string> } = {}) {
   const store = new MemoryWhatsappStore(() => NOW.getTime());
   const used = new Map<string, number>();
   const llmCalls: any[][] = [];
@@ -73,6 +73,19 @@ const inbound = (text: string, wamid = "wamid.IN1", from = "34611222333") => ({
 });
 const suggestMode = { ...DEFAULT_WHATSAPP_SETTINGS, aiMode: "suggest" as const };
 const systemOf = (calls: any[][]) => String(calls[0][0].content);
+
+describe("consulta de recuperación", () => {
+  it("se pide el conocimiento con lo último que escribió el cliente (acotado), no con datos del sistema", async () => {
+    const queries: string[] = [];
+    const { svc } = setup({ reading: async (q) => (queries.push(q), { state: "ok", block: BLOCK }) });
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await svc.suggest(1, 5);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("hotel de 35 habitaciones en Segovia");
+    expect(queries[0].length).toBeLessThanOrEqual(600);
+  });
+});
 
 describe("conocimiento suficiente: Sugerencias", () => {
   it("la consulta del hotel de Segovia llega al modelo con las fuentes del tenant y sin tocar al cliente", async () => {

@@ -76,7 +76,7 @@ export interface WhatsappDeps {
   /** Base de conocimiento de la empresa (la de Reception AI y su catálogo publicado), como texto para la IA. */
   knowledge: () => Promise<string>;
   /** Lectura con estado del conocimiento (Elephant Knowledge). Sin ella, `knowledge` se trata como `ok`; si lanza, como `error`. */
-  knowledgeReading?: () => Promise<KnowledgeReading>;
+  knowledgeReading?: (query: string) => Promise<KnowledgeReading>;
   companyName: () => string;
   /** Cupo diario atómico de respuestas automáticas (día AAAA-MM-DD en la zona de la empresa). */
   quota: { reserve: (day: string, limit: number) => Promise<boolean>; release: (day: string) => Promise<void> };
@@ -408,9 +408,9 @@ export class WhatsappService {
   // ── IA ─────────────────────────────────────────────────────────────────────────
 
   /** Lectura del conocimiento con su estado. Nunca lanza: un fallo técnico es el estado `error`, no un texto mínimo. */
-  private async readKnowledge(): Promise<KnowledgeReading> {
+  private async readKnowledge(query: string): Promise<KnowledgeReading> {
     try {
-      if (this.d.knowledgeReading) return await this.d.knowledgeReading();
+      if (this.d.knowledgeReading) return await this.d.knowledgeReading(query);
       return { state: "ok", block: await this.d.knowledge() };
     } catch {
       return { state: "error", block: "" };
@@ -455,7 +455,9 @@ export class WhatsappService {
     if (!history.some((m) => m.direction === "in")) return null;
     // Estado del conocimiento ANTES de invocar al modelo: si no es utilizable no hay llamada ni consumo de créditos
     const lastCustomer = [...history].reverse().find((m) => m.direction === "in");
-    const gate = knowledgeGate(await this.readKnowledge(), isConversationalMessage(lastCustomer?.body ?? ""));
+    // Consulta para recuperar conocimiento: lo último que ha escrito el cliente (hasta 3 mensajes, sin adjuntos), acotado
+    const query = history.filter((m) => m.direction === "in").slice(-3).map((m) => m.body).join("\n").slice(-600);
+    const gate = knowledgeGate(await this.readKnowledge(query), isConversationalMessage(lastCustomer?.body ?? ""));
     if (!gate.use) throw new KnowledgeBlockedError(gate.reason);
     const messages: LlmMessage[] = [{ role: "system", content: await this.prompt(settings, gate) }, ...history.map((m) => ({ role: (m.direction === "in" ? "user" : "assistant") as "user" | "assistant", content: m.body.slice(0, 2000) }))];
     return parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" };
