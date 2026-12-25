@@ -27,6 +27,8 @@ import { ACADEMY_PRODUCT_KEY } from "@shared/academyTiers";
 import { useCheckoutReturn, useConnectCatalog, useOpenOrders, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
 import { useConnectTrackingSender } from "@/components/connect/useConnectTracking";
 import { Rail } from "@/components/connect/Rail";
+import { PackFeaturedCard } from "@/components/connect/PackSections";
+import { isCommsKey } from "@shared/connectComms";
 import type { MarketTone } from "@shared/marketplaceVisual";
 import { useI18n } from "@/i18n/I18nProvider";
 import { panelTextNow as px } from "@/i18n/usePanelText";
@@ -345,6 +347,7 @@ function ConnectPageCommercial() {
                       {segments.map((seg) => (
                         <div key={seg.id} className="space-y-3">
                           {seg.title && <h3 className="text-base font-semibold text-foreground sm:text-lg">{seg.title}</h3>}
+                          {!filtering && seg.items.some((i) => isCommsKey(i.key)) && <PackFeaturedCard items={items} />}
                           {asGrid ? (
                             <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-5">
                               {seg.items.map((i) => (

@@ -29,6 +29,8 @@ function t(es: string, de: string): string {
   ES_TO_DE.set(es, de);
   return es;
 }
+/** Registro de textos de otros módulos de esta fuente (p. ej. shared/connectPack.ts): mismo diccionario ES→DE. */
+export const commsT = t;
 /** Texto en el idioma pedido; sin traducción, el propio texto en español. */
 export function commsText(es: string, locale: Locale): string {
   return locale === "de" ? (ES_TO_DE.get(es) ?? es) : es;
@@ -72,8 +74,8 @@ export const COMMS_IDENTITY: Readonly<Record<CommsKey, CommsIdentity>> = {
     key: VOICE_KEY,
     name: "Elephant Voice",
     route: `/admin/ampliar/${VOICE_KEY}`,
-    grants: ["voice-ai"],
-    alsoOpenedBy: ["phone"],
+    grants: ["phone"],
+    alsoOpenedBy: ["voice-ai"],
     internalNames: ["Elephant Phone", "connect-phone", "phone", "centralita", "zadarma"],
     provider: "Zadarma",
     openPath: "/admin/atencion-comercial/centralita",
@@ -388,6 +390,135 @@ const WHATSAPP: CommsContent = {
 
 export const COMMS_CONTENT: Readonly<Record<CommsKey, CommsContent>> = { [VOICE_KEY]: VOICE, [RECEPTION_KEY]: RECEPTION, [WHATSAPP_KEY]: WHATSAPP };
 
+// ── Elephant Connect: el pack integral de comunicaciones ─────────────────────
+
+/** Clave del pack en el catálogo: se reutiliza el producto existente (no hay duplicado). Incluye los tres de la familia. */
+export const PACK_KEY = "connect-pack-communications";
+export const PACK_ROUTE = `/admin/ampliar/${PACK_KEY}`;
+/** Etiqueta secundaria del pack. */
+export const PACK_LABEL = t("Pack de comunicaciones", "Kommunikationspaket");
+/** Capacidades que concede el pack: las de sus tres productos (el pack no tiene capacidades propias). */
+export const PACK_GRANTS = ["phone", "reception-ai", "whatsapp-ai"] as const;
+
+/** Qué hace cada producto dentro del pack (capacidades que existen hoy; nada anunciado que no esté en production). */
+export const PACK_MODULE_HIGHLIGHTS: Readonly<Record<CommsKey, string[]>> = {
+  [VOICE_KEY]: [
+    t("Centralita virtual con una extensión por persona", "Virtuelle Telefonanlage mit einer Nebenstelle pro Person"),
+    t("Teléfono web para llamar y contestar desde el navegador", "Webtelefon zum Anrufen und Annehmen im Browser"),
+    t("Historial de llamadas con duración y estado", "Anrufverlauf mit Dauer und Status"),
+    t("Llamadas perdidas con devolución pendiente", "Verpasste Anrufe mit offenem Rückruf"),
+    t("Contactos del CRM y aviso de llamada entrante", "CRM-Kontakte und Hinweis auf eingehende Anrufe"),
+  ],
+  [RECEPTION_KEY]: [
+    t("Recepcionista virtual de voz con inteligencia artificial", "Virtuelle Sprach-Rezeptionistin mit künstlicher Intelligenz"),
+    t("Conocimiento de tu empresa para responder con tu información", "Unternehmenswissen, um mit deinen Informationen zu antworten"),
+    t("Asistente que configuras y pruebas desde el panel", "Assistentin, die du im Panel einrichtest und testest"),
+    t("Historial de llamadas atendidas y sus resultados", "Verlauf der angenommenen Anrufe und ihrer Ergebnisse"),
+  ],
+  [WHATSAPP_KEY]: [
+    t("Bandeja compartida de WhatsApp Business para todo el equipo", "Gemeinsamer WhatsApp-Business-Posteingang für das ganze Team"),
+    t("Sugerencias de respuesta con IA que revisas antes de enviar", "KI-Antwortvorschläge, die du vor dem Senden prüfst"),
+    t("Respuesta automática en horario, con límite por conversación", "Automatische Antwort zu bestimmten Zeiten, mit Limit pro Gespräch"),
+    t("Conocimiento de empresa y registro de actividad de la IA", "Unternehmenswissen und KI-Aktivitätsprotokoll"),
+  ],
+};
+
+const PACK: CommsContent = {
+  tagline: t("Tu centralita, tu recepcionista virtual y tu WhatsApp empresarial. Todo conectado.", "Deine Telefonanlage, deine virtuelle Rezeptionistin und dein Unternehmens-WhatsApp. Alles verbunden."),
+  description: t(
+    "Tres soluciones. Una única suscripción: Elephant Voice, Elephant Reception AI y Elephant WhatsApp AI juntas, a un precio conjunto inferior a contratarlas por separado.",
+    "Drei Lösungen. Ein einziges Abonnement: Elephant Voice, Elephant Reception AI und Elephant WhatsApp AI zusammen, zu einem Gesamtpreis unter dem Einzelkauf.",
+  ),
+  headline: t("Tu centralita, tu recepcionista virtual y tu WhatsApp empresarial. Todo conectado.", "Deine Telefonanlage, deine virtuelle Rezeptionistin und dein Unternehmens-WhatsApp. Alles verbunden."),
+  valueProposition: t(
+    "Tres soluciones. Una única suscripción. Atiende a tus clientes. Organiza a tu equipo. Aprovecha la inteligencia artificial.",
+    "Drei Lösungen. Ein einziges Abonnement. Betreue deine Kunden. Organisiere dein Team. Nutze die künstliche Intelligenz.",
+  ),
+  longDescription: t(
+    "Elephant Connect reúne en una sola suscripción las tres soluciones de comunicaciones de Big Elephant: Elephant Voice (tu centralita telefónica), Elephant Reception AI (la recepcionista virtual de voz con inteligencia artificial) y Elephant WhatsApp AI (WhatsApp Business con bandeja compartida e IA). No es un cuarto motor ni duplica servicios: cada módulo sigue funcionando de forma independiente, se abre y se configura por separado, y puedes empezar por el que más te urge. Elephant Core se contrata aparte.",
+    "Elephant Connect vereint die drei Kommunikationslösungen von Big Elephant in einem Abonnement: Elephant Voice (deine Telefonanlage), Elephant Reception AI (die virtuelle Sprach-Rezeptionistin mit künstlicher Intelligenz) und Elephant WhatsApp AI (WhatsApp Business mit gemeinsamem Posteingang und KI). Es ist kein vierter Motor und doppelt keine Dienste: Jedes Modul arbeitet weiterhin eigenständig, wird separat geöffnet und eingerichtet, und du kannst mit dem beginnen, der dir am dringendsten ist. Elephant Core wird separat gebucht.",
+  ),
+  problem: t(
+    "El teléfono, la recepción de llamadas y el WhatsApp de la empresa suelen vivir en herramientas distintas, con facturas distintas y sin que nadie los vea juntos.",
+    "Telefon, Anrufannahme und WhatsApp des Unternehmens liegen oft in getrennten Werkzeugen, mit getrennten Rechnungen und ohne dass jemand sie gemeinsam sieht.",
+  ),
+  forWho: t("Empresas que atienden a sus clientes por teléfono y por WhatsApp y quieren una sola suscripción para ambos canales y su inteligencia artificial.", "Unternehmen, die Kunden per Telefon und WhatsApp betreuen und ein einziges Abonnement für beide Kanäle und ihre künstliche Intelligenz wollen."),
+  benefits: [
+    t("Tres soluciones en una única suscripción, con un precio conjunto inferior a la suma de las tres por separado", "Drei Lösungen in einem Abonnement, zu einem Gesamtpreis unter der Summe der drei Einzelprodukte"),
+    t("Cada módulo funciona por sí solo: no hay que activarlos todos a la vez", "Jedes Modul funktioniert für sich: Es müssen nicht alle gleichzeitig aktiviert werden"),
+    t("Un único acompañamiento para configurar telefonía, recepcionista y WhatsApp", "Eine einzige Begleitung für die Einrichtung von Telefonie, Rezeptionistin und WhatsApp"),
+    t("El equipo trabaja en el mismo panel de Elephant Core, con sus permisos habituales", "Das Team arbeitet im selben Elephant-Core-Panel, mit den gewohnten Berechtigungen"),
+    t("Puedes ampliar o reducir por módulo sin perder la configuración de los demás", "Du kannst pro Modul erweitern oder verkleinern, ohne die Einrichtung der anderen zu verlieren"),
+  ],
+  // Cómo trabajan juntos: cinco casos reales de uso conjunto
+  howItWorks: [
+    { title: t("Atención telefónica", "Telefonische Betreuung"), text: t("Tu equipo llama y contesta desde la centralita de Elephant Voice, con cada llamada en el historial y las perdidas con su devolución pendiente.", "Dein Team telefoniert und nimmt Anrufe über die Telefonanlage von Elephant Voice an, jeder Anruf steht im Verlauf und verpasste Anrufe haben ihren offenen Rückruf.") },
+    { title: t("Recepción inteligente", "Intelligente Rezeption"), text: t("Cuando la integración de la recepcionista con tu centralita está configurada, Elephant Reception AI atiende las llamadas que tu equipo no puede coger y deja su resultado en el panel.", "Wenn die Integration der Rezeptionistin mit deiner Telefonanlage eingerichtet ist, nimmt Elephant Reception AI Anrufe an, die dein Team nicht annehmen kann, und legt das Ergebnis im Panel ab.") },
+    { title: t("Seguimiento por WhatsApp desde el historial telefónico", "Nachverfolgung per WhatsApp aus dem Anrufverlauf"), text: t("Desde el historial de llamadas, tu empleado abre la conversación de WhatsApp con ese contacto y continúa por ahí. No se envía nada automáticamente.", "Aus dem Anrufverlauf öffnet dein Mitarbeiter die WhatsApp-Unterhaltung mit diesem Kontakt und macht dort weiter. Es wird nichts automatisch gesendet.") },
+    { title: t("Llamar desde WhatsApp", "Aus WhatsApp anrufen"), text: t("Desde la conversación, un botón prepara la llamada con tu centralita y tu empleado la confirma. Es telefonía convencional, no llamadas nativas de WhatsApp.", "Aus der Unterhaltung bereitet ein Button den Anruf über deine Telefonanlage vor, und dein Mitarbeiter bestätigt ihn. Es ist herkömmliche Telefonie, keine nativen WhatsApp-Anrufe.") },
+    { title: t("Seguimiento comercial en el CRM", "Vertriebsnachverfolgung im CRM"), text: t("Las llamadas y las conversaciones se vinculan a los contactos del CRM de Elephant Core, para que tu equipo comercial las retome donde las dejó.", "Anrufe und Unterhaltungen werden mit den Kontakten im CRM von Elephant Core verknüpft, damit dein Vertriebsteam dort weitermacht, wo es aufgehört hat.") },
+  ],
+  includes: [
+    t("Elephant Voice: centralita telefónica virtual con extensiones, teléfono web e historial de llamadas", "Elephant Voice: virtuelle Telefonanlage mit Nebenstellen, Webtelefon und Anrufverlauf"),
+    t("Elephant Reception AI: recepcionista virtual de voz con inteligencia artificial", "Elephant Reception AI: virtuelle Sprach-Rezeptionistin mit künstlicher Intelligenz"),
+    t("Elephant WhatsApp AI: WhatsApp Business con bandeja compartida e IA propia", "Elephant WhatsApp AI: WhatsApp Business mit gemeinsamem Posteingang und eigener KI"),
+    t("Acompañamiento de nuestro equipo en la configuración de los tres módulos", "Begleitung durch unser Team bei der Einrichtung der drei Module"),
+  ],
+  excludes: [
+    t("Elephant Core: se contrata aparte", "Elephant Core: wird separat gebucht"),
+    t("Numeración telefónica, minutos y tarifas del proveedor de telefonía", "Rufnummern, Minuten und Tarife des Telefonieanbieters"),
+    t("La IA de voz externa (Vapi) que utiliza la recepcionista", "Die externe Sprach-KI (Vapi), die die Rezeptionistin nutzt"),
+    t("Las tarifas de Meta por las conversaciones de WhatsApp", "Die Meta-Tarife für die WhatsApp-Gespräche"),
+    t("Recargas de créditos de Elephant IA e impuestos", "Aufladungen von Elephant-IA-Guthaben und Steuern"),
+    t("Una cronología única de llamadas y conversaciones, memoria compartida entre canales o llamadas nativas de WhatsApp", "Einen einheitlichen Verlauf aus Anrufen und Unterhaltungen, ein gemeinsames Gedächtnis über Kanäle oder native WhatsApp-Anrufe"),
+  ],
+  coreIntegration: [
+    t("Contactos y seguimiento comercial del CRM de Elephant Core", "Kontakte und Vertriebsnachverfolgung im CRM von Elephant Core"),
+    t("Permisos y roles del panel para cada módulo", "Berechtigungen und Rollen des Panels für jedes Modul"),
+  ],
+  integrations: [
+    t("Proveedor de telefonía (hoy, Zadarma), con tu propia cuenta", "Telefonieanbieter (derzeit Zadarma), mit deinem eigenen Konto"),
+    t("Vapi, para la voz de la recepcionista, con tu propia cuenta", "Vapi für die Stimme der Rezeptionistin, mit deinem eigenen Konto"),
+    t("Meta WhatsApp Cloud API, con tu número verificado", "Meta WhatsApp Cloud API, mit deiner verifizierten Nummer"),
+  ],
+  requirements: [
+    t("Tener contratado Elephant Core (se contrata aparte).", "Elephant Core gebucht haben (wird separat gebucht)."),
+    t("Una cuenta con un proveedor de telefonía, una cuenta de Vapi y una cuenta de WhatsApp Business con un número compatible verificado por Meta; cada una la conectas desde el panel.", "Ein Konto bei einem Telefonieanbieter, ein Vapi-Konto und ein WhatsApp-Business-Konto mit einer kompatiblen, von Meta verifizierten Nummer; jedes verbindest du im Panel."),
+    t("La puesta en marcha de los tres módulos se hace con el acompañamiento de nuestro equipo.", "Die Inbetriebnahme der drei Module erfolgt mit Begleitung durch unser Team."),
+  ],
+  thirdPartyCosts: t(
+    "La cuota de Elephant Connect es la del software. No incluye el plan de Elephant Core, la numeración ni los minutos de telefonía, la IA de voz externa, las tarifas de Meta por las conversaciones de WhatsApp, recargas de créditos ni impuestos. Los créditos de Elephant IA siguen siendo una bolsa mensual compartida por empresa: el pack no la multiplica ni añade créditos o minutos gratuitos.",
+    "Die Gebühr von Elephant Connect gilt für die Software. Sie enthält weder den Plan von Elephant Core noch Rufnummern und Telefonieminuten, die externe Sprach-KI, die Meta-Tarife für WhatsApp-Gespräche, Guthaben-Aufladungen noch Steuern. Die Elephant-IA-Guthaben bleiben ein gemeinsames Monatskontingent pro Unternehmen: Das Paket vervielfacht es nicht und fügt keine kostenlosen Guthaben oder Minuten hinzu.",
+  ),
+  example: t(
+    "Un cliente llama y nadie coge: la recepcionista atiende la llamada y deja el resultado en el panel. Tu empleado lo ve en el historial, abre la conversación de WhatsApp con ese contacto y continúa por ahí.",
+    "Ein Kunde ruft an und niemand nimmt ab: Die Rezeptionistin nimmt den Anruf an und legt das Ergebnis im Panel ab. Dein Mitarbeiter sieht es im Verlauf, öffnet die WhatsApp-Unterhaltung mit diesem Kontakt und macht dort weiter.",
+  ),
+  faq: [
+    { q: t("¿Qué incluye Elephant Connect?", "Was enthält Elephant Connect?"), a: t("Elephant Voice, Elephant Reception AI y Elephant WhatsApp AI en una única suscripción por empresa. Elephant Core se contrata aparte.", "Elephant Voice, Elephant Reception AI und Elephant WhatsApp AI in einem Abonnement pro Unternehmen. Elephant Core wird separat gebucht.") },
+    { q: t("¿Es un cuarto producto o un nuevo motor?", "Ist es ein viertes Produkt oder ein neuer Motor?"), a: t("No. Es una forma de contratar juntos los tres productos existentes; no duplica servicios ni añade funciones propias.", "Nein. Es ist eine Möglichkeit, die drei bestehenden Produkte zusammen zu buchen; es doppelt keine Dienste und fügt keine eigenen Funktionen hinzu.") },
+    { q: t("¿Cuánto ahorro frente a contratarlos por separado?", "Wie viel spare ich gegenüber dem Einzelkauf?"), a: t("La comparativa de esta ficha se calcula a partir de las tarifas vigentes del catálogo: cuota mensual conjunta, suma de las tres por separado y diferencia. El ahorro anual son doce mensualidades de esa diferencia, sin implicar permanencia. Si deja de haber ahorro, no se muestra.", "Der Vergleich auf dieser Seite wird aus den aktuellen Katalogtarifen berechnet: gemeinsame Monatsgebühr, Summe der drei Einzelprodukte und Differenz. Die jährliche Ersparnis sind zwölf Monatsbeträge dieser Differenz, ohne Mindestlaufzeit. Gibt es keine Ersparnis mehr, wird sie nicht angezeigt.") },
+    { q: t("¿Puedo contratar los productos por separado?", "Kann ich die Produkte einzeln buchen?"), a: t("Sí. Elephant Voice, Elephant Reception AI y Elephant WhatsApp AI siguen disponibles por separado.", "Ja. Elephant Voice, Elephant Reception AI und Elephant WhatsApp AI bleiben einzeln verfügbar.") },
+    { q: t("¿Tengo que usar los tres módulos a la vez?", "Muss ich alle drei Module gleichzeitig nutzen?"), a: t("No. Cada módulo se abre y se configura por separado, y uno pendiente de configurar no impide usar los otros.", "Nein. Jedes Modul wird separat geöffnet und eingerichtet, und ein noch nicht eingerichtetes Modul hindert nicht an der Nutzung der anderen.") },
+    { q: t("¿Cómo se contrata?", "Wie wird gebucht?"), a: t("Por solicitud y con implantación asistida: pulsas «Solicitar Elephant Connect» y nuestro equipo te acompaña en la configuración de los tres módulos. No hay cargo automático al solicitarlo.", "Auf Anfrage und mit begleiteter Einführung: Du klickst auf „Elephant Connect anfragen“ und unser Team begleitet dich bei der Einrichtung der drei Module. Beim Anfragen entsteht keine automatische Belastung.") },
+    { q: t("¿Se cobra algo al solicitarlo?", "Wird beim Anfragen etwas berechnet?"), a: t("No. La solicitud no genera ningún cargo ni activa ningún proveedor; la contratación definitiva se confirma con nuestro equipo.", "Nein. Die Anfrage löst keine Belastung aus und aktiviert keinen Anbieter; die endgültige Buchung bestätigst du mit unserem Team.") },
+    { q: t("¿Necesito Elephant Core?", "Brauche ich Elephant Core?"), a: t("Sí. Elephant Connect amplía Elephant Core; el plan de Core se contrata aparte.", "Ja. Elephant Connect erweitert Elephant Core; der Core-Plan wird separat gebucht.") },
+    { q: t("¿Incluye numeración, minutos o tarifas de telefonía?", "Sind Rufnummern, Minuten oder Telefontarife enthalten?"), a: t("No. La cuota es la del software; la numeración, los minutos y las tarifas los factura tu proveedor de telefonía.", "Nein. Die Gebühr gilt für die Software; Rufnummern, Minuten und Tarife stellt dein Telefonieanbieter in Rechnung.") },
+    { q: t("¿Incluye las conversaciones de WhatsApp?", "Sind die WhatsApp-Gespräche enthalten?"), a: t("No. Meta factura a tu empresa las conversaciones de WhatsApp según su tarifa; Elephant no las cobra ni las incluye.", "Nein. Meta berechnet deinem Unternehmen die WhatsApp-Gespräche nach seinem Tarif; Elephant berechnet und enthält sie nicht.") },
+    { q: t("¿Incluye la inteligencia artificial de voz?", "Ist die Sprach-KI enthalten?"), a: t("La recepcionista usa Vapi con tu propia cuenta; sus costes los factura Vapi y no están incluidos en la cuota.", "Die Rezeptionistin nutzt Vapi mit deinem eigenen Konto; deren Kosten stellt Vapi in Rechnung und sie sind nicht in der Gebühr enthalten.") },
+    { q: t("¿El pack multiplica los créditos de Elephant IA?", "Vervielfacht das Paket die Elephant-IA-Guthaben?"), a: t("No. Los créditos siguen siendo una bolsa mensual compartida por empresa para todas las funciones de IA de texto. El pack no añade créditos ni minutos gratuitos.", "Nein. Die Guthaben bleiben ein gemeinsames Monatskontingent pro Unternehmen für alle Text-KI-Funktionen. Das Paket fügt weder Guthaben noch kostenlose Minuten hinzu.") },
+    { q: t("¿Qué pasa si ya tengo alguno de los módulos?", "Was passiert, wenn ich schon eines der Module habe?"), a: t("No se contrata dos veces ni se duplican cobros. Si quieres pasar al pack, escríbenos y lo gestionamos de forma asistida y revisada, conservando tu configuración, tus números, tu conocimiento y tu historial.", "Es wird nicht doppelt gebucht und nichts doppelt berechnet. Wenn du auf das Paket wechseln möchtest, schreib uns: Wir wickeln es begleitet und geprüft ab und behalten deine Einrichtung, Rufnummern, dein Wissen und deinen Verlauf bei.") },
+    { q: t("¿Las llamadas y los mensajes aparecen en una única cronología?", "Erscheinen Anrufe und Nachrichten in einem einheitlichen Verlauf?"), a: t("No. Cada canal conserva su historial. Lo que sí existe son dos accesos: abrir la conversación de WhatsApp desde el historial de llamadas y preparar una llamada desde WhatsApp; el empleado confirma y nada se envía automáticamente.", "Nein. Jeder Kanal behält seinen eigenen Verlauf. Es gibt zwei Zugänge: die WhatsApp-Unterhaltung aus dem Anrufverlauf öffnen und einen Anruf aus WhatsApp vorbereiten; der Mitarbeiter bestätigt und nichts wird automatisch gesendet.") },
+    { q: t("¿Qué ocurre si cancelo el pack?", "Was passiert, wenn ich das Paket kündige?"), a: t("Lo que tengas vigente por otro origen (un módulo contratado por separado, una concesión de tu equipo comercial) no se retira. La baja y su efecto se acuerdan con nuestro equipo.", "Was du aus anderer Quelle gültig hast (ein einzeln gebuchtes Modul, eine Zusage deines Vertriebsteams), wird nicht entzogen. Die Kündigung und ihre Wirkung stimmst du mit unserem Team ab.") },
+    { q: t("¿Hay permanencia?", "Gibt es eine Mindestlaufzeit?"), a: t("El ahorro anual de la comparativa es una referencia de doce mensualidades y no implica permanencia. Las condiciones de la contratación te las confirma nuestro equipo al solicitarlo.", "Die jährliche Ersparnis im Vergleich ist ein Richtwert aus zwölf Monatsbeträgen und bedeutet keine Mindestlaufzeit. Die Vertragsbedingungen bestätigt dir unser Team bei der Anfrage.") },
+  ],
+  terms: { activation: t("Tras solicitarlo, nuestro equipo te acompaña en la configuración de los tres módulos.", "Nach der Anfrage begleitet dich unser Team bei der Einrichtung der drei Module.") },
+};
+
+/** Contenido de una ficha de la familia o del pack; null si la clave no es de esta fuente. */
+const contentOf = (key: string): CommsContent | null => (isCommsKey(key) ? COMMS_CONTENT[key] : key === PACK_KEY ? PACK : null);
+export const isCommsOrPackKey = (key: string): boolean => isCommsKey(key) || key === PACK_KEY;
+
 // ── Módulos complementarios ──────────────────────────────────────────────────
 
 export const COMPLEMENTS_TITLE = t("Potencia tu empresa con Elephant Connect", "Stärke dein Unternehmen mit Elephant Connect");
@@ -551,8 +682,8 @@ const COMMS_BLOCKS = ["problem", "benefits", "howItWorks", "features", "excludes
  * ni la modalidad de contratación (`offer`). Pura y determinista: el mismo producto da siempre el mismo resultado.
  */
 export function applyCommsContent<T extends CommsProductFields>(key: string, p: T): T {
-  if (!isCommsKey(key)) return p;
-  const c = COMMS_CONTENT[key];
+  const c = contentOf(key);
+  if (!c) return p;
   return {
     ...p,
     tagline: c.tagline,
@@ -576,14 +707,14 @@ export function applyCommsContent<T extends CommsProductFields>(key: string, p: 
       // La venta cruzada tiene su propio componente: el bloque genérico «Productos relacionados» no se repite
       related: [],
       howItWorks: c.howItWorks,
-      layout: { ...p.sheet.layout, blocks: COMMS_BLOCKS.map((id) => ({ id, visible: true })) },
+      layout: { ...p.sheet.layout, blocks: COMMS_BLOCKS.filter((id) => key !== PACK_KEY || id !== "howItWorks").map((id) => ({ id, visible: true })) },
     },
   };
 }
 
 /** Traduce al idioma pedido todos los textos de un producto de la familia (los demás productos se devuelven tal cual). */
 export function localizeCommsItem<T extends CommsProductFields & { key: string; reasons?: string[] }>(item: T, locale: Locale): T {
-  if (locale !== "de" || !isCommsKey(item.key)) return item;
+  if (locale !== "de" || !isCommsOrPackKey(item.key)) return item;
   const l = (s: string | null) => (s === null ? s : commsText(s, locale));
   const ls = (a: string[]) => a.map((s) => commsText(s, locale));
   return {

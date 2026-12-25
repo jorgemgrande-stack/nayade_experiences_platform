@@ -273,6 +273,8 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "La contratación en línea todavía no está disponible para tu empresa: contacta con tu gestor.": "Die Online-Buchung ist für dein Unternehmen noch nicht verfügbar: Wende dich an deine Ansprechperson.",
   "Contratar ahora": "Jetzt buchen",
   "Contratar e iniciar implantación": "Buchen und Einführung starten",
+  "Solicitar Elephant Connect": "Elephant Connect anfragen",
+  "Nuestro equipo te acompañará en la configuración de los tres módulos.": "Unser Team begleitet dich bei der Einrichtung der drei Module.",
   "Solicitar información": "Informationen anfordern",
   "Me interesa": "Ich bin interessiert",
   "Implantación asistida": "Begleitete Einführung",

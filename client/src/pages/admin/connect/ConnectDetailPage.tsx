@@ -30,6 +30,7 @@ import { WHATSAPP_CAPABILITY, whatsappNextStep } from "@shared/whatsappCloud";
 import { trpc } from "@/lib/trpc";
 import { NumberOptions } from "@/components/connect/CommsPilot";
 import { CommsComplements } from "@/components/connect/ComplementaryModules";
+import { PackCrossSell, PackSheetSections } from "@/components/connect/PackSections";
 import { isCommsKey, PHONE_ALIAS_KEY, VOICE_KEY } from "@shared/connectComms";
 import { ActivationActionsBar, AssistedFeatures, BigPrice, CorporatePrice, CorporateConnectContext, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
@@ -131,7 +132,9 @@ function ConnectDetailPageCommercial() {
                   {item.net && <NetFeatureAreas areas={item.net.areas} />}
                   {isCommsKey(item.key) && <NumberOptions productKey={item.key} />}
                   <SheetBlocks item={item} items={catalog.items} view={view} onAction={(it, kind) => setRelated({ item: it, kind })} />
+                  <PackSheetSections item={item} items={catalog.items} />
                   <CommsComplements item={item} items={catalog.items} />
+                  <PackCrossSell item={item} items={catalog.items} />
                 </div>
                 <ContractPanel item={item} action={action} currentPlan={data.plan?.key ?? null} currentPlanName={data.plan?.name ?? null} canRetryActivation={!!view.canRetryActivation} attemptOrdered={attemptOrdered} showBlock={showBlock} onRun={run} onOpenOrder={() => setDialog("purchase")} canUpgrade={view.canPurchase} onUpgrade={() => setDialog("purchase")} />
               </div>
