@@ -3,6 +3,7 @@
  * Datos sintéticos; nada de proveedores, cobros ni licencias reales.
  */
 import { describe, expect, it } from "vitest";
+import { AI_INCLUDED_CREDITS } from "../shared/aiCredits";
 import { buildConnectCatalog, type ChannelCatalogItem } from "./connectMarketplace";
 import type { CapabilityGrant } from "./_core/capabilities/model";
 import {
@@ -89,7 +90,11 @@ describe("las fichas: textos de la fuente de verdad sin tocar precio, estado ni 
     expect(applyCommsContent("connect-people", other as never)).toBe(other);
   });
   it("ninguna ficha repite el importe en el texto (los precios salen del catálogo)", () => {
-    for (const k of COMMS_KEYS) expect(JSON.stringify(COMMS_CONTENT[k]), k).not.toMatch(/\b(29|39|49)\s?(€|euros|EUR)|3,40|500 créditos/);
+    for (const k of COMMS_KEYS) expect(JSON.stringify(COMMS_CONTENT[k]), k).not.toMatch(/\b(29|39|49)\s?(€|euros|EUR)|3,40/);
+    // La cifra de créditos incluidos sale de la fuente de verdad del Core, nunca escrita a mano: la ficha de WhatsApp la cita y no exige tener Elephant IA
+    const wa = JSON.stringify(COMMS_CONTENT[WHATSAPP_KEY]);
+    expect(wa).toContain(String(AI_INCLUDED_CREDITS));
+    expect(wa).not.toMatch(/es obligatorio contratar Elephant IA|necesitas tener Elephant IA|tener Elephant IA activada/i);
   });
   it("sin promesas absolutas ni valores internos de Big Elephant", () => {
     // Las exclusiones («Minutos ilimitados: …») dicen lo que NO se incluye: solo se vigila lo que se promete

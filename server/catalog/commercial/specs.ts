@@ -612,7 +612,7 @@ export const PRODUCT_SPECS: readonly ProductSpec[] = [
     longDescription: "WhatsApp Business de la empresa con bandeja, plantillas y respuestas automáticas con IA.",
     problem: "Responder WhatsApp a mano fuera de horario hace perder clientes.",
     forWho: "Empresas que atienden a sus clientes por WhatsApp.",
-    includes: ["Bandeja de WhatsApp (hoy a través de GoHighLevel, sin IA)", "Por portado: bandeja directa de Meta y sugerencias de respuesta con IA (F-EXT-01)"],
+    includes: ["Bandeja compartida de WhatsApp Business con la API oficial de Meta", "Sugerencias de respuesta y respuesta automática con IA propia, con el conocimiento de la empresa"],
     excludes: ["Conversaciones de Meta (cuenta propia del cliente)", "IA por encima del límite"],
     compatibleExtensions: ["connect-voice", "connect-reception-ai"],
     capacityRules: ["Por empresa", "Límite de IA propio: pendiente"],
