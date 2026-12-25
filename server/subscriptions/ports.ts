@@ -122,7 +122,7 @@ export function catalogFromWebStore(store: WebStore): CatalogPort {
       activationRef: p.activation?.ref ?? null,
       dependencies: p.dependencies ?? [],
       compatibleWith: p.compatibleWith ?? [],
-      capabilities: effectiveProductCapabilities(p.key, p.catalog?.capabilities ?? []),
+      capabilities: effectiveProductCapabilities(e.key, p.catalog?.capabilities ?? []),
       bundleOf: p.catalog?.bundleOf ?? [],
       addonFor: p.catalog?.addonFor ? { metric: p.catalog.addonFor.metric, step: p.catalog.addonFor.step } : null,
       quotas: (p.catalog?.quotas ?? []).map((q) => ({ metric: q.metric, included: q.included })),

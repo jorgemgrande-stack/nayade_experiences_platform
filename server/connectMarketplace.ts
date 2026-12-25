@@ -189,11 +189,14 @@ export function buildConnectCatalog(
   opts: { enforcing?: boolean; /** Módulos con licencia vigente de la empresa (fila de módulo o capacidad que lo concede). */ licensedModules?: readonly string[] } = {},
 ): ConnectItem[] {
   const byKey = new Map(catalog.items.map((i) => [i.key, i]));
-  const capsOf = (key: string) => {
-    const i = byKey.get(key);
-    return i && i.capabilities.length > 0 ? i.capabilities : seedCapabilities(key);
-  };
   const capabilityStatus = (c: string) => effectiveStatus(grants, c, now);
+  const capsOf = (key: string) => {
+    // Voice con licencia histórica (`voice-ai`): se lee por esa capacidad en cualquier estado
+    const i = byKey.get(key);
+    const base = i && i.capabilities.length > 0 ? i.capabilities : seedCapabilities(key);
+    // (también en los paquetes que incluyen Voice: la telefonía histórica cuenta por `voice-ai`)
+    return base.includes("phone") && capabilityStatus("voice-ai") !== null ? base.map((c) => (c === "phone" ? "voice-ai" : c)) : base;
+  };
   const productActive = (key: string) => {
     const caps = capsOf(key);
     return caps.length > 0 && caps.every((c) => capabilityStatus(c) === "active");
