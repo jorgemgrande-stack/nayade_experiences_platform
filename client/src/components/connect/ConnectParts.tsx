@@ -83,6 +83,8 @@ import { PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { NUMBER_COPY, commsText } from "@shared/connectComms";
+import { getCurrentLocale } from "@/i18n/standalone";
 import { toast } from "sonner";
 import { CONNECT_STATE_SHORT, customTermsText, showsCustomTermsNote, type ConnectState, type PurchaseBlock } from "@shared/connectMarketplace";
 import { formatMoney, headlinePrice, periodLabel, sortPrices, taxLabel, type ConnectImage, type ConnectPrice } from "@shared/connectCard";
@@ -815,7 +817,7 @@ const PURCHASE_LEGAL = { terms: "https://www.bigelephant.es/legal/condiciones", 
 export function WhatsAppMetaLimit({ className = "" }: { className?: string }) {
   return (
     <p role="note" data-testid="whatsapp-meta-limit" className={`rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground ${className}`.trim()}>
-      <strong>Conexión con Meta:</strong> el botón «Conectar con Meta» (autorizar tu número sin crear una app) está pendiente de la aprobación de Meta y aún no está disponible. Hasta entonces, el número se conecta con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business. Las conversaciones de WhatsApp las factura Meta directamente a tu empresa.
+      <strong>{commsText(NUMBER_COPY.whatsappMetaTitle, getCurrentLocale())}</strong> {commsText(NUMBER_COPY.whatsappMeta, getCurrentLocale())}
     </p>
   );
 }
