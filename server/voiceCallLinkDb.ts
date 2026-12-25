@@ -144,8 +144,10 @@ export async function eleaActivity(): Promise<EleaActivity> {
   let phoneCalls = 0, phoneEnded = 0, pending = 0, callbacks = 0, web = false; let cost = 0, costSeen = false;
   for (const r of rows) {
     const ended = r.status === "ended";
-    if (r.callOrigin === "web" && ended) web = true;
-    if (r.callOrigin === "phone") {
+    // Las llamadas anteriores a la migración 0109 quedan como «unknown»: el origen se lee de su propio informe (solo lectura)
+    const origin = r.callOrigin !== "unknown" ? r.callOrigin : callOrigin(r.rawPayload);
+    if (origin === "web" && ended) web = true;
+    if (origin === "phone") {
       phoneCalls++;
       if (ended) phoneEnded++;
       if (r.linkState === "pending" || r.linkState === "ambiguous") pending++;

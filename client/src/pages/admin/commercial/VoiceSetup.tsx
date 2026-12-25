@@ -22,6 +22,7 @@ import { FormSection } from "../accounting/shared/EconomyUi";
 import { ConnectCard, KeyCard, StepList, errMsg } from "./VoiceSetupParts";
 import { VoiceWebTest } from "./VoiceWebTest";
 import { VoiceElaPhone } from "./VoiceElaPhone";
+import { ReceptionStates } from "./ReceptionStates";
 import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
@@ -75,6 +76,8 @@ export default function VoiceSetup() {
             </HeroCard>
 
             <StepList steps={d.steps} />
+
+            <ReceptionStates enabled={keyOk && !!d.assistant.id} />
 
             <div className="grid gap-4 lg:grid-cols-2">
               <KeyCard masked={d.keyMasked} onChanged={() => q.refetch()} />

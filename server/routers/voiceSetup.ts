@@ -13,6 +13,7 @@ import { applyAssistant, buildEleaAssistant, ELEA_PROFILE } from "../voiceElea";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
 import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
 import { LinkError } from "../voiceCallLink";
+import { receptionOverview } from "../voiceReceptionStates";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
 function mapError(e: unknown): never {
@@ -31,6 +32,8 @@ const vapiId = z.string().min(8).max(80).regex(/^[A-Za-z0-9-]+$/);
 export const voiceSetupRouter = router({
   status: admin.query(async () => getVoiceSetup(await defaultVoiceSetupDeps()).catch(mapError)),
   resources: admin.query(async () => listVoiceResources(await defaultVoiceSetupDeps()).catch(mapError)),
+  /** Estado funcional de Elephant Reception AI con evidencia real (solo lectura: lee el asistente en Vapi, no escribe nada). */
+  receptionStates: admin.query(async () => receptionOverview(await defaultVoiceSetupDeps()).catch(mapError)),
   verify: admin.query(async () => verifyVoice(await defaultVoiceSetupDeps()).catch(mapError)),
 
   saveKey: admin
