@@ -189,11 +189,14 @@ export function buildConnectCatalog(
   opts: { enforcing?: boolean; /** Módulos con licencia vigente de la empresa (fila de módulo o capacidad que lo concede). */ licensedModules?: readonly string[] } = {},
 ): ConnectItem[] {
   const byKey = new Map(catalog.items.map((i) => [i.key, i]));
-  const capsOf = (key: string) => {
-    const i = byKey.get(key);
-    return i && i.capabilities.length > 0 ? i.capabilities : seedCapabilities(key);
-  };
   const capabilityStatus = (c: string) => effectiveStatus(grants, c, now);
+  const capsOf = (key: string) => {
+    // Voice con licencia histórica (`voice-ai`): se lee por esa capacidad en cualquier estado
+    const i = byKey.get(key);
+    const base = i && i.capabilities.length > 0 ? i.capabilities : seedCapabilities(key);
+    // (también en los paquetes que incluyen Voice: la telefonía histórica cuenta por `voice-ai`)
+    return base.includes("phone") && capabilityStatus("voice-ai") !== null ? base.map((c) => (c === "phone" ? "voice-ai" : c)) : base;
+  };
   const productActive = (key: string) => {
     const caps = capsOf(key);
     return caps.length > 0 && caps.every((c) => capabilityStatus(c) === "active");
@@ -238,8 +241,10 @@ export function buildConnectCatalog(
     const capabilities = item.kind === "module" ? capsOf(item.key) : [];
     // Elephant Voice es la centralita: quien tiene la licencia de telefonía (`phone`, el nombre interno de Elephant Phone) y no
     // la histórica `voice-ai` la tiene contratada igualmente. La licencia concedida no cambia: solo cómo se lee su estado
-    const voiceViaPhone = item.key === VOICE_KEY && capabilityStatus("voice-ai") === null && capabilityStatus("phone") !== null;
-    const stateCapabilities = voiceViaPhone ? ["phone"] : capabilities;
+    // Una Voice nueva concede `phone`; la histórica, `voice-ai` (server/licensing/commsGrants.ts): cualquiera de las dos la contrata
+    const voiceHistoric = item.key === VOICE_KEY && capabilityStatus("voice-ai") !== null;
+    const voiceViaPhone = item.key === VOICE_KEY && !voiceHistoric && capabilityStatus("phone") !== null;
+    const stateCapabilities = voiceHistoric ? ["voice-ai"] : voiceViaPhone ? ["phone"] : capabilities;
     const dependencies = pick(card?.dependencies, d?.dependencies ?? []);
     // Ampliaciones: los planes a los que amplían; módulos: los planes con los que se pueden contratar
     // Ampliaciones del registro: sus planes (el de almacenamiento no se ofrece a Enterprise, sin cuota a la que sumar)

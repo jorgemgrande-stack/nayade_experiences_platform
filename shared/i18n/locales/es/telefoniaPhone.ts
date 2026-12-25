@@ -136,6 +136,13 @@ export default {
     ext: "Extensión de Elea: {n}",
     error: "Aviso: {msg}",
   },
+  schema: {
+    title: "Elephant Voice se está preparando",
+    body: "Tu empresa ya tiene el módulo, pero falta completar su preparación técnica. No es un fallo tuyo y no se ha perdido nada.",
+    others: "El resto de tu panel funciona con normalidad. El equipo técnico de Big Elephant completará la preparación; cuando termine, esta pantalla se activará sola.",
+    details: "Detalles técnicos para el equipo de soporte",
+    recheck: "Comprobar de nuevo",
+  },
   routing: {
     tab: "Reparto actual",
     title: "Cómo reparte hoy las llamadas tu centralita",

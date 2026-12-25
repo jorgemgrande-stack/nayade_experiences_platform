@@ -13,8 +13,8 @@ import { useConnectCatalog, type ConnectCatalogItem } from "./useConnect";
 export const WORKPLACE_LOCKS = {
   /** CRM y seguimiento comercial: automatizaciones, bandeja de WhatsApp con IA y asistente de IA. */
   crm: ["automations-advanced", "whatsapp-ai", "copilot-advanced"],
-  /** Comunicaciones: llamadas con IA, bandeja de WhatsApp y respuestas automáticas (recepcionista virtual). */
-  comms: ["voice-ai", "whatsapp-ai", "reception-ai"],
+  /** Comunicaciones: centralita (`phone`; la `voice-ai` histórica ya cuenta en el estado de Voice), bandeja de WhatsApp y respuestas automáticas (recepcionista virtual). */
+  comms: ["phone", "whatsapp-ai", "reception-ai"],
   /** Administración: empleados y fichajes, bancos y TPV, impuestos con la gestoría. */
   admin: ["people-hr", "bank-import-pos", "tax-filings"],
 } as const satisfies Record<string, readonly string[]>;

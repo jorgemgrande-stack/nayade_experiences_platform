@@ -30,7 +30,7 @@ import { LIMIT_METRICS, type LimitChange, type LimitMetric, type TenantLimitStor
 import type { CommercialEventDraft, CommercialEventSink } from "../commercialEvents/types";
 import { cleanData } from "../commercialEvents/derive";
 import { opsLog } from "../_core/ops/log";
-import { adjustCommsCapabilities, possibleCommsCapabilities } from "./commsGrants";
+import { adjustCommsCapabilities, continuesHistoricVoice, possibleCommsCapabilities } from "./commsGrants";
 
 /** Capacidades que concede un producto (con su herencia y, en los paquetes, las de sus componentes). */
 export function capabilitiesOf(p: QuoteCatalogProduct | undefined, byKey: Map<string, QuoteCatalogProduct>, out = new Set<string>(), depth = 0): Set<string> {
@@ -102,8 +102,8 @@ export class LicensingService {
     const current = await this.d.capabilities.list(tenantId);
     // Derecho histórico: la suscripción que ya concedió `voice-ai` lo conserva (ver commsGrants.ts)
     const holdsVoiceAi = current.some((g) => g.capabilityId === "voice-ai" && g.source === source && g.status !== "cancelled");
-    const capsOf = (it: { productKey: string; effectiveFrom: number }) =>
-      adjustCommsCapabilities(capabilitiesOf(byKey.get(it.productKey), byKey), { productKey: it.productKey, effectiveFrom: it.effectiveFrom, holdsVoiceAi });
+    const capsOf = (it: { productKey: string; effectiveFrom: number; effectiveTo: number | null }) =>
+      adjustCommsCapabilities(capabilitiesOf(byKey.get(it.productKey), byKey), { productKey: it.productKey, effectiveFrom: it.effectiveFrom, historicSubscription: continuesHistoricVoice(all, it), holdsVoiceAi });
     const grants = new Map<string, Set<string>>();
     if (sub.status !== "canceled") {
       for (const it of items) {
