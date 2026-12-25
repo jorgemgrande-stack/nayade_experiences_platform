@@ -266,7 +266,7 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   // En un conflicto resoluble, solo sobrevive el ganador; en uno no resoluble se conservan ambos y se marca para revisión.
   const losers = new Set(conflicts.filter((c) => c.winnerId).flatMap((c) => c.entryIds.filter((id) => id !== c.winnerId)));
   const kept = unique.filter((r) => !losers.has(r.entry.id));
-  for (const id of losers) dropped.push({ id, reason: "low_relevance" });
+  for (const id of Array.from(losers)) dropped.push({ id, reason: "low_relevance" });
 
   const hits: Retrieved[] = [];
   let chars = 0;
@@ -298,7 +298,7 @@ export function detectConflicts(entries: readonly KnowledgeEntry[]): KnowledgeCo
     groups.set(e.conflictKey, g);
   }
   const out: KnowledgeConflict[] = [];
-  for (const [key, g] of groups) {
+  for (const [key, g] of Array.from(groups.entries())) {
     if (g.length < 2) continue;
     // Mismo contenido ⇒ no es un conflicto.
     if (new Set(g.map((e) => e.hash)).size === 1) continue;

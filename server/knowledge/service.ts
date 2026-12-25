@@ -48,8 +48,8 @@ export function buildInput(d: DraftInput, base?: Partial<EntryInput>): EntryInpu
   if (d.kind === "faq" && (!question || !answer)) throw invalid("Una pregunta frecuente necesita pregunta y respuesta.");
   if (!answer && !content) throw invalid("Añade el contenido o la respuesta.");
   if (d.level != null && !KNOWLEDGE_LEVELS.includes(d.level)) throw invalid("Nivel de visibilidad no válido.");
-  const channels = [...new Set(d.channels ?? [])].filter((c) => EXTERNAL_CHANNELS.includes(c));
-  const tags = [...new Set((d.tags ?? []).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))].slice(0, KNOWLEDGE_LIMITS.tagsMax);
+  const channels = Array.from(new Set(d.channels ?? [])).filter((c) => EXTERNAL_CHANNELS.includes(c));
+  const tags = Array.from(new Set((d.tags ?? []).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))).slice(0, KNOWLEDGE_LIMITS.tagsMax);
   if (d.url && !/^https?:\/\//i.test(d.url)) throw invalid("El enlace debe empezar por http:// o https://.");
   if (d.validFrom != null && d.validUntil != null && d.validUntil < d.validFrom) throw invalid("La caducidad no puede ser anterior al inicio de vigencia.");
   return {
@@ -144,7 +144,7 @@ export class KnowledgeService {
   async classify(id: number, level: KnowledgeLevel, channels: KnowledgeChannel[], actor: number | null) {
     if (!KNOWLEDGE_LEVELS.includes(level)) throw invalid("Nivel de visibilidad no válido.");
     const cur = await this.mustGet(id);
-    await this.store.update(id, { ...toInput(cur), level, channels: [...new Set(channels)].filter((c) => EXTERNAL_CHANNELS.includes(c)), manualOverride: true }, actor);
+    await this.store.update(id, { ...toInput(cur), level, channels: Array.from(new Set(channels)).filter((c) => EXTERNAL_CHANNELS.includes(c)), manualOverride: true }, actor);
   }
 
   versions(id: number) { return this.store.versions(id); }
@@ -182,7 +182,7 @@ export class KnowledgeService {
       const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: entries.length, usable: usableTotal, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
       const notes: string[] = [];
       if (r.insufficient) notes.push("sin evidencia suficiente para la consulta");
-      return { state, block: r.hits.length ? renderKnowledgeBlock(r.hits) : "", notes, sources: [...new Set(r.hits.map((h) => h.entry.source))], retrieval: r };
+      return { state, block: r.hits.length ? renderKnowledgeBlock(r.hits) : "", notes, sources: Array.from(new Set(r.hits.map((h) => h.entry.source))), retrieval: r };
     } catch (e) {
       return { state: "error", block: "", notes: [e instanceof Error ? e.message.slice(0, 160) : "error"], sources: [], retrieval: null };
     }
