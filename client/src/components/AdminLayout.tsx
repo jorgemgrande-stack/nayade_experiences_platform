@@ -1008,7 +1008,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       {/* Solo con WhatsApp contratado: si no, consultaría cada 15 s una ruta que el servidor deniega */}
       {/* Teléfono persistente: solo con Elephant Phone contratado y solo dentro del panel */}
       {subscription.mode !== "loading" && subscription.can("phone") && <PhoneDock />}
-      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}
+      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && ghlLegacyStatus.data?.available === true && <WhatsAppNotification />}
       {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppHandoffNotice />}
     </div>
   );
