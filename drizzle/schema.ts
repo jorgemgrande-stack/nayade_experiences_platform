@@ -3051,7 +3051,7 @@ export const vapiCalls = mysqlTable("vapi_calls", {
   linkedBudgetId: int("linkedBudgetId"),
   linkedReservationId: int("linkedReservationId"),
   reviewed: boolean("reviewed").default(false).notNull(),
-  // Vínculo con la llamada comercial de Elephant Phone (migración 0110). Nunca por proximidad de número y hora.
+  // Vínculo con la llamada comercial de Elephant Phone (migración 0109). Nunca por proximidad de número y hora.
   callOrigin: varchar("callOrigin", { length: 16 }).default("unknown").notNull(),
   pbxCallId: varchar("pbxCallId", { length: 64 }),
   linkState: varchar("linkState", { length: 24 }).default("not_applicable").notNull(),
