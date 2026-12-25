@@ -84,7 +84,7 @@ export default {
     waitingSince: "Esperando desde {when}",
   },
   live: {
-    status: { ready: "Teléfono preparado", connecting: "Conectando…", soundPending: "Sonido pendiente de autorización", unregistered: "Extensión sin registrar", ringing: "Llamada entrante", inCall: "Conversación en curso", disconnected: "Teléfono desconectado", serverOnly: "Llamada detectada sin teléfono en este navegador" },
+    status: { ready: "Teléfono preparado", loaded: "Teléfono cargado: se conecta al llegar una llamada", connecting: "Conectando…", soundPending: "Sonido pendiente de autorización", unregistered: "Extensión sin registrar", ringing: "Llamada entrante", inCall: "Conversación en curso", disconnected: "Teléfono desconectado", serverOnly: "Llamada detectada sin teléfono en este navegador" },
     activateSound: "Activar sonido de llamadas",
     soundHint: "El navegador no deja sonar hasta que lo autorices con un clic.",
     soundOn: "Sonido de llamadas activado",

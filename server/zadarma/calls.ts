@@ -126,7 +126,13 @@ export class CallsService {
       patch.direction = internalCall ? "internal" : "in";
       if (internalCall) direction = "internal";
     }
-    const external = direction === "out" ? patch.to : patch.from;
+    // Una llamada entre extensiones llega a Zadarma como «saliente» de la extensión origen hacia el número corto de destino: no entra
+    // ni sale por ninguna línea de la empresa, así que es interna (no se mide como consumo de telefonía externa ni cuenta como comercial).
+    if ((ev === "NOTIFY_OUT_START" || ev === "NOTIFY_OUT_END") && isExtension(s(body.destination)) && isExtension(ext ?? s(body.caller_id))) {
+      direction = "internal";
+      patch.direction = "internal";
+    }
+    const external = direction === "internal" ? null : direction === "out" ? patch.to : patch.from;
     if (external) {
       const c = await this.d.contactLookup(external).catch(() => null);
       if (c) patch.contactRef = c.ref;

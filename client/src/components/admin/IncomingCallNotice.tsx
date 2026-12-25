@@ -26,7 +26,7 @@ export function IncomingCallNotice() {
   const first = calls[0];
   // Si el propio teléfono web ya muestra la llamada con sus botones, no se duplica el aviso.
   if (!calls.length || phone.call) return null;
-  const browserOk = phone.status === "ready" || phone.status === "sound_pending";
+  const browserOk = phone.status === "ready" || phone.status === "loaded" || phone.status === "sound_pending";
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[2147483002] flex flex-col items-center gap-2 px-3" data-testid="incoming-call-notice">
       {calls.map((c) => (
