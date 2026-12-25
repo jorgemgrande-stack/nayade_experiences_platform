@@ -53,7 +53,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.verify",
   // Elea: vista previa del asistente (no llama a Vapi)
   "voiceSetup.eleaPreview",
-  "voiceSetup.eleaPhoneStatus",
+  "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
   // Historial de llamadas de Voice (solo lectura de las propias llamadas): se debe poder consultar antes de dar la configuración por completada
   "vapiCalls.getStats",
   "vapiCalls.listCalls",
@@ -96,7 +96,7 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "voiceSetup.webToken",
   // Atención telefónica de Elea: crear el destino SIP (apagado) y encender/apagar; la centralita no se toca desde aquí
   "voiceSetup.eleaPhoneProvision",
-  "voiceSetup.eleaPhoneSet",
+  "voiceSetup.eleaPhoneSet", "voiceSetup.confirmLink",
   // Elephant Reception AI: ajustes del asistente y enlaces
   "receptionAi.saveSettings",
   "receptionAi.syncVoice",

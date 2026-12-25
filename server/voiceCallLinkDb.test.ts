@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { toAiResult, zadarmaCommercialLookup } from "./voiceCallLinkDb";
+
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 1, vapiCallId: "v-1", linkState: "linked", startedAt: new Date("2026-12-25T10:00:00Z"), endedAt: new Date("2026-12-25T10:01:00Z"), durationSeconds: 60,
+  endedReason: "customer-ended-call", summary: "Consulta comercial", customerName: "Ana", linkedLeadId: null, phoneNumber: "+34600111222",
+  structuredData: { reason: "Quiere información de Phone", callbackRequested: true }, rawPayload: { message: { cost: 0.07, transcript: "NO" } }, ...over,
+}) as any;
+
+describe("resultado de IA que consume Phone", () => {
+  it("devuelve motivo, devolución y coste sin transcripción", () => {
+    const r = toAiResult(row());
+    expect(r).toMatchObject({ reason: "Quiere información de Phone", callbackRequested: true, costUsd: 0.07, durationSeconds: 60, summary: "Consulta comercial" });
+    expect(JSON.stringify(r)).not.toContain("transcript");
+  });
+  it("sin análisis estructurado no inventa nada", () => {
+    expect(toAiResult(row({ structuredData: null, rawPayload: null }))).toMatchObject({ reason: null, callbackRequested: null, costUsd: null });
+  });
+});
+
+describe("lectura del historial telefónico (solo lectura)", () => {
+  const store = {
+    call: async (k: string) => (k === "pbx-1" ? ({ key: "pbx-1" } as any) : null),
+    calls: async () => [
+      { key: "a", direction: "in", from: "+34 600 111 222", startedAt: "2026-12-25T10:00:05Z" },
+      { key: "b", direction: "in", from: "600111222", startedAt: "2026-12-25T10:30:00Z" },
+      { key: "c", direction: "out", from: "600111222", startedAt: "2026-12-25T10:00:01Z" },
+      { key: "d", direction: "in", from: "611999888", startedAt: "2026-12-25T10:00:02Z" },
+    ] as any,
+  };
+  it("busca candidatas por número y ventana, solo entrantes", async () => {
+    const l = zadarmaCommercialLookup(store as any);
+    expect(await l.exists("pbx-1")).toBe(true);
+    expect(await l.exists("otra-empresa")).toBe(false);
+    const c = await l.candidates({ number: "+34600111222", around: new Date("2026-12-25T10:00:00Z"), windowSeconds: 120 });
+    expect(c.map((x) => x.pbxCallId)).toEqual(["a"]);
+  });
+});
