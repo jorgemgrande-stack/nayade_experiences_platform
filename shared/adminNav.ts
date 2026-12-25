@@ -436,11 +436,11 @@ export const TASK_NAV: NavSection[] = [
         ],
       },
       {
-        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai"],
+        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai", "reception-ai"],
         children: [
-          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai"] },
+          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai", "reception-ai"] },
           // Asistente de alta de Vapi (solo administración): clave, asistente, número, webhook y llamada de prueba
-          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai"], roles: ADMIN },
+          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai", "reception-ai"], roles: ADMIN },
         ],
       },
       // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
