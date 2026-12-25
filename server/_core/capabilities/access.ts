@@ -80,12 +80,13 @@ export class CapabilityAccess {
     return this.now();
   }
   /** Decisión para el tenant actual. Lanza si no puede verificarse (quien llama falla cerrado). */
-  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string; setup?: boolean }): Promise<Decision> {
+  /** `exact`: solo la capacidad nombrada, sin las alternativas (p. ej. la centralita se abre con `voice-ai` histórica, no con Reception AI). */
+  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string; setup?: boolean; exact?: boolean }): Promise<Decision> {
     if (!this.enforcing()) return { allowed: true, status: "active" };
     const list = await this.load(o.tenantId ?? getTenantId());
     const opts = { write: o.write, siteId: o.siteId ?? null, now: this.now(), setup: o.setup };
     const first = decide(list, capabilityId, opts);
-    if (first.allowed) return first;
+    if (first.allowed || o.exact) return first;
     // Licencias que abren también estas pantallas (Elephant Reception AI abre las de IA de voz): solo suman, nunca restan
     for (const alt of CAPABILITY_ALTERNATIVES[capabilityId] ?? []) {
       const d = decide(list, alt, opts);
