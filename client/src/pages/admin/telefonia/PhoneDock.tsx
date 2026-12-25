@@ -4,11 +4,13 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Phone, PhoneOff, Mic, MicOff, Minus, Maximize2, User } from "lucide-react";
+import { Phone, PhoneOff, Mic, MicOff, Minus, Maximize2, User, BellOff, Volume2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/I18nProvider";
-import { answerCall, canMute, hangUp, rejectCall, showDialer, startPhone, toggleMute, usePhone } from "./phoneService";
+import { answerCall, canMute, enableSound, hangUp, rejectCall, showDialer, silenceRing, startPhone, toggleMute, usePhone } from "./phoneService";
+import { ringStore } from "./phoneRing";
+import { useSyncExternalStore } from "react";
 
 function fmt(sec: number) {
   const m = Math.floor(sec / 60), s = sec % 60;
@@ -24,14 +26,18 @@ export function PhoneDock() {
   const [min, setMin] = useState(false);
   const [now, setNow] = useState(Date.now());
   const notif = useRef<Notification | null>(null);
+  const ring = useSyncExternalStore(ringStore.subscribe, ringStore.get, ringStore.get);
+  const seen = useRef<{ id: string; at: number } | null>(null);
+  if (call && seen.current?.id !== call.id) seen.current = { id: call.id, at: Date.now() };
 
   useEffect(() => { if (d && d.available) startPhone(d, String(locale)); }, [d, locale]);
   useEffect(() => { if (call?.status === "ringing") setMin(false); }, [call?.status]);
   useEffect(() => {
-    if (call?.status !== "talking") return;
+    if (call?.status !== "talking" && call?.status !== "ringing") return;
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [call?.status]);
+  const [silencedId, setSilencedId] = useState<string | null>(null);
 
   const id = trpc.zadarma.webPhoneIdentify.useQuery({ number: call?.number ?? "" }, { enabled: !!call && call.number.replace(/\D/g, "").length >= 6, retry: false, refetchOnWindowFocus: false });
 
@@ -48,20 +54,27 @@ export function PhoneDock() {
     return closeIt;
   }, [call?.dir, call?.status, t]);
 
-  if (!d || !d.available || p.phase !== "ready") return null;
+  if (!d || !d.available || (p.phase !== "ready" && p.phase !== "waiting" && !call)) return null;
 
   const known = id.data?.found ? id.data : null;
   const title = known?.name || call?.displayName || (call ? t("telefoniaC.dock.unknown") : "");
   const secs = call?.startedAt ? Math.max(0, Math.round((now - call.startedAt) / 1000)) : 0;
 
   if (!call) {
-    if (p.shown) return null;
-    return (
+    if (p.shown && p.leader) return null;
+    return (<>
+      {p.status === "sound_pending" && (
+        <button type="button" onClick={() => void enableSound()} data-testid="phone-enable-sound" title={t("telefoniaPhone.live.soundHint")}
+          className="fixed bottom-6 right-20 z-[60] flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs font-medium shadow-lg hover:bg-muted">
+          <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />{t("telefoniaPhone.live.activateSound")}
+        </button>
+      )}
       <button type="button" onClick={() => showDialer(true)} aria-label={t("telefoniaC.pbx.webOpen")} title={t("telefoniaC.pbx.webOpen")} data-testid="phone-dock-fab"
-        className="fixed bottom-4 right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="fixed bottom-4 right-4 z-[60] flex h-12 w-12 relative items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Phone className="h-5 w-5" />
+        <span aria-hidden className={`absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-card ${p.status === "ready" ? "bg-emerald-500" : p.status === "connecting" || p.status === "sound_pending" ? "bg-amber-500" : "bg-red-500"}`} />
       </button>
-    );
+    </>);
   }
 
   const statusText = call.status === "ringing" ? (call.dir === "in" ? t("telefoniaC.dock.incoming") : t("telefoniaC.dock.calling")) : call.status === "talking" ? t("telefoniaC.dock.talking") : t("telefoniaC.dock.ended");
@@ -90,6 +103,15 @@ export function PhoneDock() {
         </div>
         <button type="button" onClick={() => setMin(true)} aria-label={t("telefoniaC.dock.minimize")} className="rounded p-1 text-muted-foreground hover:bg-muted"><Minus className="h-4 w-4" /></button>
       </div>
+      {call.status === "ringing" && call.dir === "in" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span data-testid="phone-dock-wait">{t("telefoniaPhone.live.waiting", { n: Math.max(0, Math.round((now - (seen.current?.at ?? now)) / 1000)) })}</span>
+          {!ring.ready && <button type="button" onClick={() => void enableSound()} className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium text-foreground hover:bg-muted" data-testid="phone-enable-sound"><Volume2 className="h-3 w-3" aria-hidden="true" />{t("telefoniaPhone.live.activateSound")}</button>}
+          {silencedId === call.id
+            ? <span>{t("telefoniaPhone.live.silenced")}</span>
+            : <button type="button" onClick={() => { silenceRing(); setSilencedId(call.id); }} className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium text-foreground hover:bg-muted" data-testid="phone-dock-silence"><BellOff className="h-3 w-3" aria-hidden="true" />{t("telefoniaPhone.live.silence")}</button>}
+        </div>
+      )}
       <div className="mt-4 flex gap-2">
         {call.status === "ringing" && call.dir === "in" && (<>
           <Button type="button" className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={answerCall} data-testid="phone-dock-answer"><Phone className="mr-1 h-4 w-4" />{t("telefoniaC.dock.answer")}</Button>
@@ -100,7 +122,7 @@ export function PhoneDock() {
           <Button type="button" className="flex-1 bg-red-600 text-white hover:bg-red-700" onClick={hangUp} data-testid="phone-dock-hangup"><PhoneOff className="mr-1 h-4 w-4" />{t("telefoniaC.dock.hangup")}</Button>
         </>)}
       </div>
-      <button type="button" onClick={() => showDialer(true)} className="mt-2 text-xs text-muted-foreground underline">{t("telefoniaC.dock.officialWidget")}</button>
+      {p.leader && <button type="button" onClick={() => showDialer(true)} className="mt-2 text-xs text-muted-foreground underline">{t("telefoniaC.dock.officialWidget")}</button>}
     </div>
   );
 }

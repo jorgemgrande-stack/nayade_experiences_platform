@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/admin/PanelUi";
 import { useI18n } from "@/i18n/I18nProvider";
 import { Section } from "./telefoniaUi";
-import { cleanDialNumber, prefillDialer, usePhone } from "./phoneService";
+import { claimPhoneHere, cleanDialNumber, enableSound, prefillDialer, usePhone } from "./phoneService";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 
@@ -49,17 +49,19 @@ export function PhoneDialer({ recent }: { recent: string[] }) {
 
   const avail = session.data;
   const state: "ready" | "loading" | "other" | "off" | "error" =
-    avail && !avail.available ? "off" : phone.phase === "ready" ? "ready" : phone.phase === "waiting" ? "other" : phone.phase === "error" ? "error" : "loading";
+    avail && !avail.available ? "off" : phone.status === "disconnected" || phone.phase === "error" ? "error"
+      : phone.leader && phone.phase === "ready" ? "ready" : phone.phase === "waiting" ? "other" : "loading";
   const dial = (raw: string) => {
     const n = cleanDialNumber(raw);
     if (!n) return;
+    if (state === "other") { void claimPhoneHere().then((r) => toast.message(r === "denied" ? t("telefoniaPhone.live.busyElsewhere") : t("telefoniaPhone.dialer.notReady"))); return; }
     if (state !== "ready") { toast.message(t("telefoniaPhone.dialer.notReady")); return; }
     if (!prefillDialer(n)) {
       void navigator.clipboard?.writeText(n).catch(() => undefined);
       toast.message(t("telefoniaPhone.dialer.copied", { number: n }));
     }
   };
-  const stateText = state === "ready" ? t("telefoniaPhone.dialer.stReady") : state === "other" ? t("telefoniaPhone.dialer.stOther") : state === "loading" ? t("telefoniaPhone.dialer.stLoading") : state === "error" ? t("telefoniaPhone.dialer.stError") : (avail && !avail.available ? avail.message : t("telefoniaPhone.dialer.stOff"));
+  const stateText = (avail?.available ?? true) && phone.phase !== "idle" ? t(`telefoniaPhone.live.status.${phone.status === "sound_pending" ? "soundPending" : phone.status === "in_call" ? "inCall" : phone.status}`) : state === "loading" ? t("telefoniaPhone.dialer.stLoading") : state === "error" ? t("telefoniaPhone.dialer.stError") : (avail && !avail.available ? avail.message : t("telefoniaPhone.dialer.stOff"));
   const mine = team.data?.extensions.find((e) => e.mine);
   const internals = (team.data?.extensions ?? []).filter((e) => !e.mine && e.kind === "human");
 
@@ -67,6 +69,8 @@ export function PhoneDialer({ recent }: { recent: string[] }) {
     <Section icon={<Phone />} title={t("telefoniaPhone.dialer.title")} help={t("telefoniaPhone.dialer.help")}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <StatusBadge tone={state === "ready" ? "success" : state === "loading" || state === "other" ? "info" : "warning"}>{stateText}</StatusBadge>
+        {state === "other" && <Button size="sm" variant="outline" onClick={() => void claimPhoneHere().then((r) => { if (r === "denied") toast.message(t("telefoniaPhone.live.busyElsewhere")); })} data-testid="dialer-claim">{t("telefoniaPhone.live.connectHere")}</Button>}
+        {phone.status === "sound_pending" && <Button size="sm" variant="outline" onClick={() => void enableSound()} data-testid="dialer-enable-sound">{t("telefoniaPhone.live.activateSound")}</Button>}
         {mine && <StatusBadge tone="neutral">{t("telefoniaPhone.dialer.myExt", { n: mine.number })}</StatusBadge>}
         {mic === "denied" && <StatusBadge tone="danger">{t("telefoniaPhone.dialer.micDenied")}</StatusBadge>}
         {mic === "prompt" && <StatusBadge tone="neutral">{t("telefoniaPhone.dialer.micPrompt")}</StatusBadge>}

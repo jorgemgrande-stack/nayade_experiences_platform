@@ -1,16 +1,22 @@
 /**
- * Servicio único del teléfono web de Elephant Phone para todo el panel.
+ * Servicio único del teléfono web de Elephant Voice para todo el panel.
  *
- * - Carga el widget oficial de Zadarma UNA sola vez por página y solo en la pestaña «líder»
- *   (Web Locks): así no hay registros SIP duplicados ni varios timbres con varias pestañas.
- * - Observa la sesión SIP a través de JsSIP (la librería que el widget carga) para conocer las
- *   llamadas entrantes/salientes y su estado. El widget sigue haciendo el audio.
- * - Las acciones (descolgar, rechazar, colgar) usan los controles del propio widget; silenciar usa
- *   `session.mute()` de JsSIP. Si un control no existe, se muestra el marcador oficial.
+ * - El widget oficial de Zadarma se carga UNA sola vez por navegador y extensión, en la pestaña «líder» (Web Locks, ver phoneBus).
+ *   El líder ideal es la pestaña que la persona mira: si está en segundo plano (o dormida) y otra pestaña visible espera, el teléfono
+ *   pasa a la visible. Nunca se quita el teléfono a quien está en una llamada.
+ * - Todas las pestañas muestran el MISMO estado (latido del líder por BroadcastChannel) y pueden descolgar, rechazar, colgar y
+ *   silenciar: la orden viaja al líder. Un solo timbre aunque haya varias pestañas (phoneRing).
+ * - Observa la sesión SIP a través de JsSIP (la librería que el widget carga) para conocer llamadas y registro. El widget hace el audio.
  */
 import { useSyncExternalStore } from "react";
+import { callActive, leaderAlive, resolvePhoneStatus, shouldTakeover, type LeaderBeat, type PhoneStatus, type Registration, type SharedCall } from "@shared/phoneCoord";
+import { browserBusEnv, createPhoneBus, type BusCommand, type PhoneBus } from "./phoneBus";
+import { bindGestureUnlock, ringStore, startRing, stopRing, unlockSound } from "./phoneRing";
 
 export type CallInfo = {
+  id: string;
+  /** La llamada la tiene otra pestaña del navegador (se actúa sobre ella por el bus). */
+  remote?: boolean;
   dir: "in" | "out";
   number: string;
   displayName: string;
@@ -24,25 +30,47 @@ export type PhoneState = {
   error: "script" | "init" | null;
   shown: boolean;
   call: CallInfo | null;
+  /** Esta pestaña tiene el teléfono (registra la extensión). */
+  leader: boolean;
+  registration: Registration;
+  soundReady: boolean;
+  status: PhoneStatus;
 };
 
 const WIDGET_LANGS = ["ru", "en", "es", "fr", "de", "pl", "ua"];
 type Session = {
+  id?: string;
   remote_identity?: { uri?: { user?: string }; display_name?: string };
   direction?: string;
   on: (ev: string, cb: (...a: unknown[]) => void) => void;
   mute?: (o: { audio: boolean }) => void;
   unmute?: (o: { audio: boolean }) => void;
+  answer?: (o?: unknown) => void;
+  terminate?: (o?: unknown) => void;
 };
 type WidgetApi = { answer?: () => void; cancel?: () => void; finishCall?: () => void };
+type Ua = { stop?: () => void; on: (ev: string, cb: (e: never) => void) => void };
+type Cfg = { key: string; login: string; scripts: readonly string[] };
 
-let state: PhoneState = { phase: "idle", error: null, shown: false, call: null };
+let state: PhoneState = { phase: "idle", error: null, shown: false, call: null, leader: false, registration: "connecting", soundReady: false, status: "connecting" };
 const listeners = new Set<() => void>();
 let session: Session | null = null;
 let started = false;
 let healTimer: number | undefined;
-let releaseLock: (() => void) | null = null;
 let retries = 0;
+let bus: PhoneBus | null = null;
+let cfg: { d: Cfg & { available?: boolean }; locale: string } | null = null;
+let localCall: CallInfo | null = null;
+let registration: Registration = "connecting";
+let uaRef: Ua | null = null;
+let beat: LeaderBeat | null = null;
+let lastTakeoverAt: number | null = null;
+let watchTimer: number | undefined;
+let ringDelay: number | undefined;
+let lastRingTry = "";
+const silenced = new Set<string>();
+let callSeq = 0;
+const TAB_ID = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2);
 
 type W = { zadarmaWidgetFn?: unknown; ZadarmaWebphoneAPI?: unknown; JsSIP?: { UA?: unknown } };
 /** El cargador del widget baja el resto de librerías (JsSIP, widget) de forma asíncrona: no se puede llamar al widget hasta que existan. */
@@ -55,10 +83,53 @@ async function waitForWidgetLibs(): Promise<boolean> {
   return false;
 }
 
+const toShared = (c: CallInfo | null): SharedCall | null => (c ? { id: c.id, dir: c.dir, number: c.number, displayName: c.displayName, status: c.status, startedAt: c.startedAt, muted: c.muted } : null);
+
+/** La llamada que ve esta pestaña: la propia si tiene el teléfono, o la del líder (latido reciente) si no. */
+function effectiveCall(): CallInfo | null {
+  if (state.leader) return localCall;
+  if (beat && leaderAlive(beat, Date.now()) && beat.call) return { ...beat.call, remote: true };
+  return null;
+}
+
+/** Ordena el timbre: suena una sola vez por llamada entrante en una pestaña visible (o en la líder si ninguna lo está). */
+function syncRing() {
+  const c = state.call;
+  const ringing = !!c && c.dir === "in" && c.status === "ringing" && !silenced.has(c.id);
+  if (!ringing) {
+    if (ringDelay !== undefined) { window.clearTimeout(ringDelay); ringDelay = undefined; }
+    lastRingTry = "";
+    if (ringStore.get().ringing) stopRing();
+    return;
+  }
+  if (ringStore.get().ringing) return;
+  const key = `${c.id}:${document.hidden ? "h" : "v"}`;
+  if (key === lastRingTry) return;
+  if (!document.hidden) { lastRingTry = key; void startRing(c.id); return; }
+  if (state.leader && ringDelay === undefined) {
+    lastRingTry = key;
+    // Margen para que una pestaña visible (si la hay) reclame el timbre primero
+    ringDelay = window.setTimeout(() => { ringDelay = undefined; if (state.call?.id === c.id && state.call.status === "ringing" && !silenced.has(c.id)) void startRing(c.id); }, 700);
+  }
+}
+
+function recompute() {
+  const call = effectiveCall();
+  const snd = ringStore.get().ready;
+  const status = resolvePhoneStatus({
+    available: !!cfg?.d.available, isLeader: state.leader, phase: state.phase, registration, call: toShared(call), soundReady: snd, beat, now: Date.now(),
+  });
+  state = { ...state, call, registration: state.leader ? registration : (beat?.registration ?? "connecting"), soundReady: snd, status };
+  listeners.forEach((l) => l());
+  syncRing();
+}
 function set(p: Partial<PhoneState>) {
   state = { ...state, ...p };
-  listeners.forEach((l) => l());
+  recompute();
+  if (state.leader) bus?.publish();
 }
+function setLocalCall(c: CallInfo | null) { localCall = c; recompute(); bus?.publish(); }
+
 export const phoneStore = {
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
   get: () => state,
@@ -104,58 +175,123 @@ function widget(): WidgetApi | null {
   return ((window as unknown as { zdrmWebrtcPhone?: { apiWidget?: WidgetApi } }).zdrmWebrtcPhone?.apiWidget) ?? null;
 }
 
-/** Captura cada UA de JsSIP que crea el widget y escucha sus sesiones. */
+/** Captura cada UA de JsSIP que crea el widget: sesiones (llamadas) y estado real del registro de la extensión. */
 function hookJsSip() {
   const J = (window as unknown as { JsSIP?: { UA?: { prototype: { start: (...a: unknown[]) => unknown } & Record<string, unknown> } } }).JsSIP;
   const proto = J?.UA?.prototype;
   if (!proto || (proto as Record<string, unknown>).__beHooked) return;
   const orig = proto.start;
   (proto as Record<string, unknown>).__beHooked = true;
-  proto.start = function (this: { on: (ev: string, cb: (e: { session: Session; originator: string }) => void) => void }, ...a: unknown[]) {
-    try { this.on("newRTCSession", (e) => onSession(e.session, e.originator)); } catch { /* el widget sigue funcionando sin aviso propio */ }
+  proto.start = function (this: Ua, ...a: unknown[]) {
+    try {
+      uaRef = this;
+      const reg = (r: Registration) => () => { if (state.leader) { registration = r; recompute(); bus?.publish(); } };
+      this.on("newRTCSession", ((e: { session: Session; originator: string }) => onSession(e.session, e.originator)) as never);
+      this.on("registered", reg("registered") as never);
+      this.on("unregistered", reg("unregistered") as never);
+      this.on("registrationFailed", reg("failed") as never);
+      this.on("disconnected", reg("unregistered") as never);
+    } catch { /* el widget sigue funcionando sin aviso propio */ }
     return orig.apply(this, a);
   };
 }
 
 function onSession(s: Session, originator: string) {
   // Si ya hay una llamada en curso, la nueva (llamada en espera) no sustituye a la visible
-  if (state.call && state.call.status !== "ended") return;
+  if (localCall && localCall.status !== "ended") return;
   session = s;
+  const id = String(s.id ?? `c${Date.now()}-${++callSeq}`);
   const dir = originator === "remote" ? "in" : "out";
   const number = String(s.remote_identity?.uri?.user ?? "");
-  set({ call: { dir, number, displayName: String(s.remote_identity?.display_name ?? ""), status: "ringing", startedAt: null, muted: false } });
-  const talk = () => { if (session === s && state.call) set({ call: { ...state.call, status: "talking", startedAt: state.call.startedAt ?? Date.now() } }); };
+  silenced.delete(id);
+  setLocalCall({ id, dir, number, displayName: String(s.remote_identity?.display_name ?? ""), status: "ringing", startedAt: null, muted: false });
+  const talk = () => { if (session === s && localCall) setLocalCall({ ...localCall, status: "talking", startedAt: localCall.startedAt ?? Date.now() }); };
   const end = () => {
-    if (session !== s || !state.call) return;
-    set({ call: { ...state.call, status: "ended" } });
-    window.setTimeout(() => { if (session === s) { session = null; set({ call: null }); } }, 4000);
+    if (session !== s || !localCall) return;
+    setLocalCall({ ...localCall, status: "ended" });
+    window.setTimeout(() => { if (session === s) { session = null; setLocalCall(null); } }, 4000);
   };
   s.on("accepted", talk); s.on("confirmed", talk); s.on("ended", end); s.on("failed", end);
 }
 
-/** Arranca el teléfono (una vez por página). La pestaña que obtiene el cerrojo es la única que registra la extensión. */
-export function startPhone(d: { key: string; login: string; scripts: readonly string[] }, locale: string) {
+/** Arranca el widget de Zadarma en esta pestaña (solo la líder lo hace). */
+async function runWidget() {
+  const d = cfg!.d, locale = cfg!.locale;
+  registration = "connecting";
+  set({ phase: "loading", error: null });
+  const fail = (error: "script" | "init") => {
+    set({ phase: "error", error });
+    if (retries++ < 3) window.setTimeout(() => { if (state.leader) void runWidget(); }, 5000);
+  };
+  try { for (const src of d.scripts) await loadScript(src); } catch { fail("script"); return; }
+  try {
+    if (!(await waitForWidgetLibs())) throw new Error("init");
+    const fn = (window as unknown as { zadarmaWidgetFn?: (...a: unknown[]) => void }).zadarmaWidgetFn;
+    if (typeof fn !== "function") throw new Error("init");
+    hookJsSip();
+    fn(d.key, d.login, "rounded", WIDGET_LANGS.includes(locale) ? locale : "es", true, { right: "10px", bottom: "5px" });
+    for (let i = 0; i < 40 && !document.getElementById("zdrmWPhI"); i++) await new Promise((r) => setTimeout(r, 250));
+    if (!placeWidget(state.shown)) throw new Error("init");
+    set({ phase: "ready" });
+    healTimer = window.setInterval(() => { if (state.shown && !widgetReachable()) placeWidget(true); else if (!state.shown) placeWidget(false); }, 1500);
+  } catch { fail("init"); }
+}
+
+/** Esta pestaña deja de tener el teléfono (cedió o se lo relevaron): se desregistra y quita el widget. */
+function teardown() {
+  if (healTimer) { window.clearInterval(healTimer); healTimer = undefined; }
+  try { uaRef?.stop?.(); } catch { /* ya parado */ }
+  uaRef = null; session = null; localCall = null; registration = "connecting";
+  document.getElementById("zdrmWPhI")?.remove();
+  document.getElementById("be-webphone-style")?.remove();
+  state = { ...state, leader: false };
+  set({ phase: "waiting", error: null });
+}
+
+function onCommand(cmd: BusCommand, callId: string) {
+  if (!localCall || localCall.id !== callId) return; // orden sobre otra llamada: se ignora
+  if (cmd === "answer") localAnswer();
+  else if (cmd === "reject") localReject();
+  else if (cmd === "hangup") localHangUp();
+  else if (cmd === "mute") localToggleMute();
+}
+
+async function tryTakeover(force: boolean): Promise<"already" | "denied" | "taken" | "unsupported"> {
+  if (!bus) return "unsupported";
+  lastTakeoverAt = Date.now();
+  const r = await bus.takeover();
+  if (force && r === "taken") lastTakeoverAt = null;
+  return r;
+}
+
+function watch() {
+  recompute();
+  if (state.leader || !cfg?.d.available || document.hidden) return;
+  if (shouldTakeover({ isLeader: false, sessionAvailable: true, visible: true, beat, now: Date.now(), lastAttemptAt: lastTakeoverAt, localCallActive: false })) void tryTakeover(false);
+}
+
+/** Arranca el teléfono (una vez por página). Una sola pestaña por navegador y extensión registra la extensión. */
+export function startPhone(d: Cfg & { available?: boolean }, locale: string) {
   if (started) return;
   started = true;
-  const run = async () => {
-    set({ phase: "loading", error: null });
-    try { for (const src of d.scripts) await loadScript(src); } catch { set({ phase: "error", error: "script" }); started = false; releaseLock?.(); releaseLock = null; if (retries++ < 3) window.setTimeout(() => startPhone(d, locale), 5000); return; }
-    try {
-      if (!(await waitForWidgetLibs())) throw new Error("init");
-      const fn = (window as unknown as { zadarmaWidgetFn?: (...a: unknown[]) => void }).zadarmaWidgetFn;
-      if (typeof fn !== "function") throw new Error("init");
-      hookJsSip();
-      fn(d.key, d.login, "rounded", WIDGET_LANGS.includes(locale) ? locale : "es", true, { right: "10px", bottom: "5px" });
-      for (let i = 0; i < 40 && !document.getElementById("zdrmWPhI"); i++) await new Promise((r) => setTimeout(r, 250));
-      if (!placeWidget(state.shown)) throw new Error("init");
-      set({ phase: "ready" });
-      healTimer = window.setInterval(() => { if (state.shown && !widgetReachable()) placeWidget(true); else if (!state.shown) placeWidget(false); }, 1500);
-    } catch { set({ phase: "error", error: "init" }); started = false; releaseLock?.(); releaseLock = null; if (retries++ < 3) window.setTimeout(() => startPhone(d, locale), 5000); }
-  };
-  const locks = (navigator as Navigator & { locks?: { request: (n: string, cb: () => Promise<void>) => Promise<void> } }).locks;
-  if (!locks) { void run(); return; }
+  cfg = { d: { ...d, available: true }, locale };
+  bindGestureUnlock();
+  ringStore.subscribe(recompute);
+  const scope = d.login;
+  bus = createPhoneBus(browserBusEnv(), scope, TAB_ID, {
+    onLead: () => { state = { ...state, leader: true }; beat = null; set({ phase: "loading" }); void runWidget(); },
+    onLost: () => teardown(),
+    hasActiveCall: () => callActive(toShared(localCall)),
+    onCommand,
+    onBeat: (b) => { beat = b; recompute(); },
+    onSilence: (id) => { silenced.add(id); stopRing(); recompute(); },
+  });
+  bus.startBeats(() => ({ tabId: TAB_ID, at: Date.now(), visible: !document.hidden, registration, call: toShared(localCall), soundReady: ringStore.get().ready }));
   set({ phase: "waiting" });
-  void locks.request("be-phone-leader", () => { void run(); return new Promise<void>((res) => { releaseLock = res; }); });
+  document.addEventListener("visibilitychange", () => { if (state.leader) bus?.publish(); else watch(); });
+  // Margen inicial: si hay líder vivo, su latido llega en menos de 2 s; solo entonces se decide si pedir el teléfono
+  window.setTimeout(() => { watchTimer = window.setInterval(watch, 1500); watch(); }, 2500);
+  bus.join();
 }
 
 /** Normaliza lo pegado/tecleado a un número marcable: solo dígitos, «+» inicial; «00» se entiende como «+». */
@@ -184,33 +320,57 @@ export function prefillDialer(number: string): boolean {
 }
 
 export function showDialer(show: boolean) {
+  if (show && !state.leader) void tryTakeover(true); // el marcador solo existe en la pestaña que tiene el teléfono: se pide aquí
   placeWidget(show);
   set({ shown: show });
   if (show) window.setTimeout(() => (document.getElementById("zdrm-webphone-phonenumber-input") as HTMLInputElement | null)?.focus(), 100);
 }
 
-/** Descolgar con el control del widget; si no existe, se enseña el marcador oficial. */
-export function answerCall() {
+/** «Usar el teléfono en esta pestaña» (acción explícita de la persona). */
+export function claimPhoneHere() { return tryTakeover(true); }
+/** «Activar sonido de llamadas»: desbloquea el audio del navegador (necesita un gesto de la persona). */
+export function enableSound() { return unlockSound(); }
+/** Silencia el timbre de esta llamada en todas las pestañas (la llamada sigue sonando en el móvil y puede contestarse). */
+export function silenceRing() {
+  const c = state.call; if (!c) return;
+  silenced.add(c.id); stopRing(); bus?.silence(c.id); recompute();
+}
+
+function localAnswer() {
   const w = widget();
   if (typeof w?.answer === "function") { try { w.answer(); return; } catch { /* sigue */ } }
+  if (typeof session?.answer === "function") { try { session.answer({ mediaConstraints: { audio: true, video: false } }); return; } catch { /* sigue */ } }
   showDialer(true);
 }
-export function rejectCall() {
+function localReject() {
   const w = widget();
   if (typeof w?.cancel === "function") { try { w.cancel(); return; } catch { /* sigue */ } }
   if (typeof w?.finishCall === "function") { try { w.finishCall(); return; } catch { /* sigue */ } }
+  if (typeof session?.terminate === "function") { try { session.terminate({ status_code: 486 }); return; } catch { /* sigue */ } }
   showDialer(true);
 }
-export function hangUp() {
+function localHangUp() {
   const w = widget();
   if (typeof w?.finishCall === "function") { try { w.finishCall(); return; } catch { /* sigue */ } }
-  rejectCall();
+  localReject();
 }
-export function toggleMute() {
-  if (!session || !state.call || state.call.status !== "talking") return;
-  const next = !state.call.muted;
-  try { (next ? session.mute : session.unmute)?.call(session, { audio: true }); set({ call: { ...state.call, muted: next } }); } catch { /* no soportado */ }
+function localToggleMute() {
+  if (!session || !localCall || localCall.status !== "talking") return;
+  const next = !localCall.muted;
+  try { (next ? session.mute : session.unmute)?.call(session, { audio: true }); setLocalCall({ ...localCall, muted: next }); } catch { /* no soportado */ }
 }
-export function canMute() { return !!session && typeof session.mute === "function"; }
 
-export function stopHeal() { if (healTimer) window.clearInterval(healTimer); }
+function remote(cmd: BusCommand) {
+  const c = state.call;
+  if (!c?.remote || !beat) return false;
+  bus?.sendCommand(beat.tabId, cmd, c.id);
+  return true;
+}
+/** Descolgar: en esta pestaña si tiene el teléfono; si no, la orden viaja a la pestaña que lo tiene. */
+export function answerCall() { stopRing(); if (!remote("answer")) localAnswer(); }
+export function rejectCall() { stopRing(); if (!remote("reject")) localReject(); }
+export function hangUp() { if (!remote("hangup")) localHangUp(); }
+export function toggleMute() { if (!remote("mute")) localToggleMute(); }
+export function canMute() { return state.call?.remote ? true : !!session && typeof session.mute === "function"; }
+
+export function stopHeal() { if (healTimer) window.clearInterval(healTimer); if (watchTimer) window.clearInterval(watchTimer); }
