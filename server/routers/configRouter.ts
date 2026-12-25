@@ -8,11 +8,11 @@ import { invalidateConfigCache } from "../config";
 import type { User } from "../../drizzle/schema";
 import { brandName, formatLegalAddress, tenantFiscalIdentity } from "../tenantBrand";
 import { getLegalCompanySettings } from "../invoiceHtml";
-import { isMultiTenant } from "../_core/tenant";
+import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
 import { INSTALL_MODE_SETTING } from "../../shared/adminNav";
 import { assertFiscalSettingValue } from "../fiscalSettingsValidation";
-import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY } from "../../shared/admin2";
+import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY, admin2AllowedForTenant } from "../../shared/admin2";
 
 async function requireDb() {
   const db = await getDb();
@@ -103,7 +103,10 @@ export const configRouter = router({
         .select({ key: systemSettings.key, value: systemSettings.value })
         .from(systemSettings)
         .where(and(eq(systemSettings.isPublic, true), eq(systemSettings.isSensitive, false)));
-      return withName({ ...Object.fromEntries(rows.map(r => [r.key, r.value ?? ""])), ...install });
+      const all: Record<string, string> = Object.fromEntries(rows.map(r => [r.key, r.value ?? ""]));
+      // Piloto de Admin 2.0: fuera de las empresas del piloto el ajuste no existe para el cliente (aunque alguien lo hubiera escrito)
+      if (!admin2AllowedForTenant(getTenantIdOrDefault())) delete all[ADMIN2_SETTING_KEY];
+      return withName({ ...all, ...install });
     } catch {
       return install;
     }
@@ -203,6 +206,9 @@ export const configRouter = router({
   setAdminUiVersion: settingsManageProc
     .input(z.object({ enabled: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
+      if (input.enabled && !admin2AllowedForTenant(getTenantIdOrDefault())) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "La interfaz nueva está en piloto interno: todavía no se puede activar en esta empresa." });
+      }
       const db = await requireDb();
       const value = input.enabled ? ADMIN2_ON_VALUE : "";
       const [old] = await db.select({ value: systemSettings.value }).from(systemSettings).where(eq(systemSettings.key, ADMIN2_SETTING_KEY)).limit(1);

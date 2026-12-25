@@ -94,3 +94,25 @@ describe("aislamiento de be-admin.css", () => {
     expect(users.map((f) => f.replace(/\\/g, "/"))).toEqual(["components/be-ui/useAdmin2.ts"]);
   });
 });
+
+describe("piloto interno de Admin 2.0", () => {
+  it("solo big-elephant puede encender la interfaz", async () => {
+    const { admin2AllowedForTenant } = await import("../shared/admin2");
+    expect(admin2AllowedForTenant("big-elephant")).toBe(true);
+    expect(admin2AllowedForTenant("Big-Elephant")).toBe(true);
+    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2AllowedForTenant(t)).toBe(false);
+  });
+  it("fuera del laboratorio, ?be=1 y el navegador no encienden; sí apagan", () => {
+    expect(resolveAdmin2({ query: "1", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ local: "1", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ local: "1", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: true, source: "company" });
+    expect(resolveAdmin2({ local: "0", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: false, source: "local" });
+    expect(resolveAdmin2({ query: "0", allowForceOn: false }).active).toBe(false);
+  });
+  it("solo localhost cuenta como laboratorio", async () => {
+    const { isAdmin2LabHost } = await import("../shared/admin2");
+    expect(isAdmin2LabHost("localhost")).toBe(true);
+    expect(isAdmin2LabHost("127.0.0.1")).toBe(true);
+    for (const h of ["admin.bigelephant.es", "localhost.evil.com", "bigelephant.es"]) expect(isAdmin2LabHost(h)).toBe(false);
+  });
+});

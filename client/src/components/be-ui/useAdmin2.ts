@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ADMIN2_ATTRIBUTE, ADMIN2_LOCAL_KEY, ADMIN2_QUERY_PARAM, ADMIN2_SETTING_KEY, resolveAdmin2, type Admin2Decision } from "@shared/admin2";
+import { ADMIN2_ATTRIBUTE, ADMIN2_LOCAL_KEY, ADMIN2_QUERY_PARAM, ADMIN2_SETTING_KEY, isAdmin2LabHost, resolveAdmin2, type Admin2Decision } from "@shared/admin2";
 import "./be-admin.css";
 
 /** Lee una preferencia del navegador sin romper si el almacenamiento no está disponible. */
@@ -55,7 +55,7 @@ export function useAdmin2(publicSettings: Record<string, string> | undefined): A
   }, []);
   const company = publicSettings?.[ADMIN2_SETTING_KEY] ?? null;
   // La dirección solo manda mientras no haya una preferencia posterior guardada (la consumida ya está en `local`).
-  const decision = useMemo(() => resolveAdmin2({ query: query !== null && query === local ? query : null, local, company }), [query, local, company]);
+  const decision = useMemo(() => resolveAdmin2({ query: query !== null && query === local ? query : null, local, company, allowForceOn: isAdmin2LabHost(window.location.hostname) }), [query, local, company]);
   useEffect(() => {
     if (!decision.active) return;
     const root = document.documentElement;
