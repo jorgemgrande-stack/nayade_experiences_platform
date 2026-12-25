@@ -36,6 +36,9 @@ describe("estado del teléfono que ve la persona", () => {
     expect(resolvePhoneStatus({ ...lead, soundReady: false })).toBe("sound_pending");
     expect(resolvePhoneStatus({ ...lead, registration: "failed" })).toBe("unregistered");
     expect(resolvePhoneStatus({ ...lead, registration: "unregistered" })).toBe("unregistered");
+    // Widget cargado sin evidencia de registro: nunca «preparado».
+    expect(resolvePhoneStatus({ ...lead, registration: "lazy" })).toBe("loaded");
+    expect(resolvePhoneStatus({ ...lead, registration: "lazy", soundReady: false })).toBe("sound_pending");
     expect(resolvePhoneStatus({ ...lead, registration: "connecting" })).toBe("connecting");
     expect(resolvePhoneStatus({ ...lead, phase: "loading" })).toBe("connecting");
   });
