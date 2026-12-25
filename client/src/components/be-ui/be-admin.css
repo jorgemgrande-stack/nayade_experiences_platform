@@ -342,6 +342,20 @@ html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
   display: flex;
 }
 
+/* Inicio: el tramo final (actividad, configuración, suscripción) en dos columnas en escritorio, sin cambiar el orden de lectura */
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-be="home-tail"] {
+    display: block;
+    column-count: 2;
+    column-gap: var(--be-space-5, 20px);
+  }
+  html[data-be-admin] [data-be="home-tail"] > * {
+    break-inside: avoid;
+    margin-top: 0;
+    margin-bottom: var(--be-space-5, 20px);
+  }
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
