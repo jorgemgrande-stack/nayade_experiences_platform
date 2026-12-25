@@ -20,6 +20,7 @@ import { ShadowBillingService } from "./subscriptions/shadow";
 import { catalogFromWebStore, crmFromStore } from "./subscriptions/ports";
 import { LicensingService } from "./licensing/service";
 import { MemoryCapabilityStore } from "./_core/capabilities/store";
+import { COMPANY_WIDE } from "./_core/capabilities/model";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
 import { seedElephantSource } from "./catalog/seed";
 import { quote } from "./catalog/quote";
@@ -136,6 +137,38 @@ describe("aprovisionamiento de una contratación NUEVA (tras el corte)", () => {
     clock += 40 * 86_400_000;
     await licensing.apply(o.subscriptionId!, { activate: true, actor });
     expect(await held(o.tenantId!)).toEqual(["phone", "whatsapp-ai"]);
+  });
+});
+
+describe("orígenes de los derechos del pack", () => {
+  beforeEach(async () => build(NEW_ERA));
+
+  it("cancelar el pack retira lo que él concedía, pero no lo que se tiene por otro origen (concesión del equipo), y no toca a otras empresas", async () => {
+    const o = await contract("Pack Baja SL", ["connect-pack-communications"]);
+    const other = await contract("Vecina SL", ["connect-pack-communications"]);
+    // Concesión administrativa de WhatsApp AI, con su propio origen
+    await caps.apply(o.tenantId!, [{ capabilityId: "whatsapp-ai", siteId: COMPANY_WIDE, status: "active", validUntil: null, source: "operator" }], { actor, reason: "concesión de prueba", now: clock });
+    const detail = await subs.detail(o.subscriptionId!);
+    const item = detail.items.find((i) => i.productKey === "connect-pack-communications" && i.effectiveTo === null)!;
+    await subs.removeItem(o.subscriptionId!, item.id, { reason: "Baja del pack" }, (await subs.must(o.subscriptionId!)).version, actor);
+    clock += 40 * 86_400_000;
+    await licensing.apply(o.subscriptionId!, { activate: true, actor });
+    expect(await held(o.tenantId!)).toEqual(["whatsapp-ai"]);
+    expect((await caps.list(o.tenantId!)).find((g) => g.capabilityId === "whatsapp-ai" && g.status !== "cancelled")!.source).toBe("operator");
+    // Otra empresa con el mismo pack no se ve afectada
+    expect(await held(other.tenantId!)).toEqual(["phone", "reception-ai", "whatsapp-ai"]);
+  });
+  it("repetir la sincronización (evento de facturación repetido) no cambia nada", async () => {
+    const o = await contract("Pack Repetido SL", ["connect-pack-communications"]);
+    const first = (await caps.list(o.tenantId!)).map((g) => `${g.capabilityId}:${g.status}:${g.source}`).sort();
+    for (let i = 0; i < 3; i++) expect((await licensing.apply(o.subscriptionId!, { activate: true, actor })).applied).toEqual([]);
+    expect((await caps.list(o.tenantId!)).map((g) => `${g.capabilityId}:${g.status}:${g.source}`).sort()).toEqual(first);
+  });
+  it("suspender una capacidad del pack no inutiliza las otras", async () => {
+    const o = await contract("Pack Susp SL", ["connect-pack-communications"]);
+    await caps.apply(o.tenantId!, [{ capabilityId: "phone", siteId: COMPANY_WIDE, status: "suspended", validUntil: null, source: `subscription:${o.subscriptionId}` }], { actor, reason: "suspensión de prueba", now: clock });
+    const st = Object.fromEntries((await caps.list(o.tenantId!)).map((g) => [g.capabilityId, g.status]));
+    expect([st["phone"], st["reception-ai"], st["whatsapp-ai"]]).toEqual(["suspended", "active", "active"]);
   });
 });
 
