@@ -57,7 +57,7 @@ export function breadcrumbFor(sections: readonly ResolvedSection[], location: st
     const p = path(href);
     const q = href.includes("?") ? new URLSearchParams(href.slice(href.indexOf("?") + 1)) : null;
     // Una subentrada con ?tab=… solo es la pantalla actual si la dirección lleva esos mismos parámetros
-    if (q) return p === here && [...q.entries()].every(([k, v]) => current.get(k) === v);
+    if (q) return p === here && Array.from(q.entries()).every(([k, v]) => current.get(k) === v);
     return p === here || (p !== "/admin" && here.startsWith(p + "/"));
   };
   for (const s of sections) {
