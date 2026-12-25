@@ -332,6 +332,16 @@ html[data-be-admin] [data-be="sidebar"] nav span.bg-amber-600 {
   background-color: #b45309;
 }
 
+/* Enlaces de celda de tabla: objetivo mínimo 24 px (WCAG 2.2 · 2.5.8) */
+html[data-be-admin] [data-be="main"] td a:not(.sr-only),
+html[data-be-admin] [data-be="main"] [role="cell"] a:not(.sr-only) {
+  min-block-size: var(--be-hit);
+  align-items: center;
+}
+html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
+  display: flex;
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
