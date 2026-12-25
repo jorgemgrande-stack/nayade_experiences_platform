@@ -79,7 +79,7 @@ export async function syncStudio(
     counts.obsolete++;
     note(d, cur.sourceRef ?? "", cur.lang ?? "", cur.title);
     ops.push(() => deps.store.update(numericId(cur), { ...toInput(cur), status: "obsolete" }, actor));
-  }
+  });
 
   const base: SyncResult = { mode: opts.mode, applied: false, blocked: null, counts, excluded: ex.excluded, unknownBlockTypes: ex.unknownBlockTypes, items };
   if (opts.mode === "preview") return base;
