@@ -23,7 +23,7 @@ Documento operativo. Escrito el 25/12/2026 tras el error 412 de Elephant Voice e
 | Módulo | Migraciones imprescindibles | Notas |
 |---|---|---|
 | Elephant Voice (centralita) | 0102 numeración, 0103 consumo de llamadas, **0110** llamadas consolidadas | 0107 (socios) solo para el programa de socios, no para la centralita |
-| Elephant Reception AI | **0109** (columnas de vínculo en `vapi_calls`) | Su complemento en el historial lee de Voice y es tolerante a fallos |
+| Elephant Reception AI | **0109** (columnas de vínculo en `vapi_calls`) | Sin 0109 NO degrada: fallan el alta de llamadas del webhook de Vapi, el historial y la actividad de Elea (confirmado por la ventana Voice). Antes de activarlo en otra empresa hay que aplicar la 0109. El complemento en el historial de Phone sí es tolerante (try/catch). Voice añade su propia comprobación de solo lectura (`voiceSetup.receptionStates`) |
 | Aportaciones (Quantum) | 0106, 0108 | Modifican la restricción `chk_payment_checkouts_kind` de `payment_checkouts` (DROP CHECK + ADD CHECK): tabla de cobros, no se aplican en masa |
 
 ## Protección implementada (esta entrega)
