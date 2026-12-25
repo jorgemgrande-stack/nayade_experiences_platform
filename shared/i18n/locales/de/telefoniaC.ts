@@ -197,8 +197,8 @@ export default {
       officialWidget: "Offizielles Wählfeld öffnen",
   },
   pbx: {
-    title: "Centralita",
-    description: "Wer antwortet, wenn Ihr Unternehmen angerufen wird, und der Anrufverlauf.",
+    title: "Elephant Voice",
+    description: "Ihre Unternehmens-Telefonzentrale: Wer antwortet, wenn Ihr Unternehmen angerufen wird, und der Anrufverlauf.",
     unavailableTitle: "Centralita nicht verfügbar",
     unavailableDefault: "Ihre Lizenz enthält dieses Modul nicht.",
     tabConfig: "Konfiguration",

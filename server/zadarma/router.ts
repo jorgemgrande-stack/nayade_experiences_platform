@@ -12,6 +12,11 @@ import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } 
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
+import { PhoneDeskService } from "./phoneDesk";
+import { contactsWithPhone, searchContacts } from "./contacts";
+import { RoutingService } from "./routing";
+import type { RoutingDraft } from "../../shared/phoneRouting";
+import { normalizePhone } from "../clientImport";
 import { CallUsageService } from "./callUsage";
 import { getAllUsers } from "../db";
 import { ZadarmaServiceError } from "./deps";
@@ -104,6 +109,17 @@ const callUsage = () => new CallUsageService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
 const webPhone = () => new WebPhoneService(zadarmaDeps());
+const fallbackRule = z.object({ action: z.enum(["voicemail", "extension", "hangup", "elea"]), destination: z.string().max(10).nullable() });
+const routingDraftInput = z.object({
+  mainNumber: z.string().max(30).nullable(),
+  first: z.object({ extensions: z.array(z.string().max(10)).max(20), ringSeconds: z.number().int(), simultaneous: z.boolean() }),
+  elea: z.object({ enabled: z.boolean(), extension: z.string().max(10).nullable(), ifFails: fallbackRule }),
+  schedule: z.object({ days: z.array(z.number().int()).max(7), from: z.string().max(5), to: z.string().max(5) }),
+  holidays: z.array(z.string().max(10)).max(100),
+  offHours: fallbackRule, busy: fallbackRule, noAnswer: fallbackRule,
+});
+const routing = () => new RoutingService(zadarmaDeps());
+const desk = () => new PhoneDeskService(zadarmaDeps());
 const sipCreds = () => new SipCredentialsService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
 const catalog = () => new CatalogService(zadarmaDeps());
@@ -322,6 +338,41 @@ export const zadarmaRouter = router({
   usageResolve: adminFor("pbx", "voice")
     .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
     .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
+  // Puesto de trabajo de Elephant Phone (resumen, historial comercial, pendientes). Lectura y seguimiento: personal de la empresa.
+  deskOverview: staffFor("pbx").query(() => handle(() => desk().overview())),
+  deskHistory: staffFor("pbx").input(z.object({
+    since: z.string().max(40).optional(), until: z.string().max(40).optional(), direction: z.enum(["in", "out", "internal"]).optional(),
+    result: z.enum(["answered", "missed", "ai", "internal", "other"]).optional(), extension: z.string().max(10).optional(), ai: z.boolean().optional(), limit: z.number().int().min(1).max(300).optional(),
+  }).default({})).query(({ input }) => handle(() => desk().history(input))),
+  deskPending: staffFor("pbx").input(z.object({ state: z.enum(["pending", "resolved"]).default("pending") }).default({ state: "pending" })).query(({ input }) => handle(() => desk().pending(input.state))),
+  deskIncoming: staffFor("pbx").query(({ ctx }) => handle(() => desk().incoming(ctx.user.id))),
+  deskTeam: staffFor("pbx").query(({ ctx }) => handle(async () => desk().team(ctx.user.id, (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}` }))))),
+  // Centralita efectiva leída del proveedor + diferencias con el reparto objetivo. SOLO LECTURA: no existe aquí ningún procedimiento que aplique.
+  routingEffective: adminFor("pbx").query(() => handle(() => routing().effective())),
+  deskSetup: staffFor("pbx").query(() => handle(() => desk().setup())),
+  // Contactos: siempre el CRM de la empresa (tabla de clientes). La creación usa crm.clients.create; aquí solo se busca y se comprueban duplicados.
+  deskContactSearch: staffFor("pbx").input(z.object({ q: z.string().max(80) })).query(({ input }) => handle(() => searchContacts(input.q))),
+  deskContactMatches: staffFor("pbx").input(z.object({ phone: z.string().max(30) })).query(({ input }) => handle(async () => {
+    const list = await contactsWithPhone(input.phone);
+    return { normalized: normalizePhone(input.phone), matches: list, state: list.length === 0 ? ("none" as const) : list.length === 1 ? ("one" as const) : ("ambiguous" as const) };
+  })),
+  routingDraft: adminFor("pbx").query(() => handle(() => routing().draft())),
+  routingSaveDraft: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().saveDraft(input as RoutingDraft, ctx.user.id))),
+  routingPreview: adminFor("pbx").input(routingDraftInput).mutation(({ input }) => handle(() => routing().preview(input as RoutingDraft))),
+  routingApply: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().apply(input as RoutingDraft, ctx.user.id))),
+  // Complemento de Reception AI (Voice) de una llamada: solo lectura y tolerante a fallos. Sin Reception AI o con error, devuelve null y la telefonía sigue igual.
+  deskAiComplement: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(async ({ input }) => {
+    try {
+      const { getAiComplement } = await import("../voiceCallLinkDb");
+      const r = await getAiComplement(input.callKey);
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds };
+    } catch { return null; }
+  }),
+  deskNotes: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
+  deskAddNote: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
+  deskUpdateFollowup: staffFor("pbx").input(z.object({
+    callKey: z.string().min(1).max(80), state: z.enum(["pending", "resolved"]).optional(), assignedTo: z.number().int().nullable().optional(), attempt: z.boolean().optional(), reason: z.enum(["missed", "callback", "ai", "manual"]).optional(),
+  })).mutation(({ ctx, input }) => handle(() => desk().updateFollowup(input.callKey, ctx.user.id, input))),
   recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
   placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
 

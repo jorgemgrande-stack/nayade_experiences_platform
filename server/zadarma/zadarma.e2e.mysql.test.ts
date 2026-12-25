@@ -193,7 +193,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
   const tables = async (t: string) => (await dbs[t].query<mysql.RowDataPacket[]>("SHOW TABLES LIKE 'zadarma_%'"))[0].map((r) => String(Object.values(r)[0])).sort();
 
   it("la migración 0102 creó sus tablas en cada empresa; sin licencia, 403", async () => {
-    const want = ["zadarma_account", "zadarma_assignments", "zadarma_call_usage", "zadarma_call_usage_log", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_partner_clients", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
+    const want = ["zadarma_account", "zadarma_assignments", "zadarma_call_attempts", "zadarma_call_followups", "zadarma_call_notes", "zadarma_call_usage", "zadarma_call_usage_log", "zadarma_calls", "zadarma_doc_files", "zadarma_doc_groups", "zadarma_events", "zadarma_numbers", "zadarma_orders", "zadarma_partner_clients", "zadarma_pbx_config", "zadarma_settings", "zadarma_sms", "zadarma_sms_templates"];
     expect(await tables(A)).toEqual(want);
     expect(await tables(B)).toEqual(want);
     expect(fail(await query(A, "zadarma.overview")).status).toBe(403);
@@ -376,6 +376,36 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     // Aviso de un número que no es de la empresa: se ignora
     expect((await webhook(B, ev("NOTIFY_START", "wx", { caller_id: "34699000111", called_did: DID }))).json.outcome).toBe("foreign");
     expect(await callRows(B)).toHaveLength(0);
+  });
+
+  it("Phone: avisos CONCURRENTES y desordenados de una llamada con dos extensiones: una sola fila, contestada, con intentos y sin pendiente", async () => {
+    const C1 = { caller_id: "34699000444", called_did: DID, call_start: "2026-12-12 10:00:00" };
+    const batch = [
+      ev("NOTIFY_END", "cc1", { ...C1, internal: "100", duration: "0", disposition: "no answer" }),
+      ev("NOTIFY_ANSWER", "cc1", { ...C1, internal: "101", destination: DID }),
+      ev("NOTIFY_INTERNAL", "cc1", { ...C1, internal: "100" }),
+      ev("NOTIFY_END", "cc1", { ...C1, internal: "101", duration: "41", disposition: "answered" }),
+      ev("NOTIFY_START", "cc1", C1),
+      ev("NOTIFY_INTERNAL", "cc1", { ...C1, internal: "101" }),
+      ev("NOTIFY_END", "cc1", { ...C1, internal: "100", duration: "0", disposition: "cancel" }),
+    ];
+    const rs = await Promise.all(batch.map((e) => webhook(A, e)));
+    expect(rs.every((r) => r.status === 200)).toBe(true);
+    // El mismo lote otra vez (reintento del proveedor): todo duplicado
+    expect((await Promise.all(batch.map((e) => webhook(A, e)))).every((r) => r.json.outcome === "duplicate")).toBe(true);
+    const rows = (await callRows(A)).filter((r) => r.call_key === "cc1");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ direction: "in", state: "ended", disposition: "answered", duration_s: 41, answered_by: "101" });
+    const [att] = await dbs[A].query<mysql.RowDataPacket[]>("SELECT extension, outcome FROM zadarma_call_attempts WHERE call_key = 'cc1' ORDER BY extension");
+    expect(att.map((a) => a.extension)).toEqual(["100", "101"]);
+    expect(att.find((a) => a.extension === "101")!.outcome).toBe("answered");
+    const [fu] = await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS n FROM zadarma_call_followups WHERE call_key = 'cc1' AND state = 'pending'");
+    expect(Number(fu[0].n)).toBe(0);
+    const missed = ok(await query(A, "zadarma.calls", { limit: 50, missedOnly: true }));
+    expect(missed.map((c: any) => c.key)).not.toContain("cc1");
+    // Pantalla de trabajo: una llamada atendida, sin pendiente
+    const hist = ok(await query(A, "zadarma.deskHistory", { limit: 50 }));
+    expect(hist.rows.filter((c: any) => c.key === "cc1")).toHaveLength(1);
   });
 
   it("si guardar falla en la base, el aviso no queda marcado como procesado y el reintento se aplica", async () => {
@@ -866,10 +896,14 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     const m = all.find((x) => x.id.endsWith("_zadarma_numeracion"))!;
     const u = all.find((x) => x.id.endsWith("_zadarma_call_usage"))!;
     const s = all.find((x) => x.id.endsWith("_zadarma_socios"))!;
+    const ph = all.find((x) => x.id.endsWith("_zadarma_phone_llamadas"))!;
+    expect(ph.down).toBeTruthy();
     expect(m.down).toBeTruthy();
     expect(u.down).toBeTruthy();
     expect(s.down).toBeTruthy();
-    // Se revierte en orden inverso: primero los socios (0107), luego el consumo de llamadas (0103) y después la numeración (0102)
+    // Se revierte en orden inverso: primero Phone (llamadas consolidadas), luego los socios (0107), el consumo de llamadas (0103) y la numeración (0102)
+    for (const st of splitStatements(ph.down!)) await dbs[B].query(st);
+    await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [ph.id]);
     for (const st of splitStatements(s.down!)) await dbs[B].query(st);
     await dbs[B].query("DELETE FROM __elephant_migrations WHERE id = ?", [s.id]);
     for (const st of splitStatements(u.down!)) await dbs[B].query(st);
@@ -885,7 +919,9 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [u.id, u.checksum]);
     for (const st of splitStatements(s.up)) await dbs[B].query(st);
     await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [s.id, s.checksum]);
-    expect((await tables(B)).length).toBe(15);
+    for (const st of splitStatements(ph.up)) await dbs[B].query(st);
+    await dbs[B].query("INSERT INTO __elephant_migrations (id, checksum) VALUES (?, ?)", [ph.id, ph.checksum]);
+    expect((await tables(B)).length).toBe(18);
     expect(ok(await query(B, "zadarma.numbers"))).toEqual([]);
   }, 60_000);
 });
