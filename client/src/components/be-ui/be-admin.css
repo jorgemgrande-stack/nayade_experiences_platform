@@ -356,6 +356,22 @@ html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
   }
 }
 
+/* Pie del menú: la línea secundaria con contraste AA */
+html[data-be-admin] [data-be="sidebar"] span.text-sidebar-foreground\/50 {
+  color: var(--be-text-2);
+}
+
+/* Enlaces y botones sueltos del contenido: objetivo mínimo 24 px */
+html[data-be-admin] [data-be="main"] a.inline-flex:not(.sr-only),
+html[data-be-admin] [data-be="main"] button.rounded.text-muted-foreground {
+  min-block-size: var(--be-hit);
+  align-items: center;
+}
+html[data-be-admin] [data-be="main"] button.rounded.text-muted-foreground {
+  min-inline-size: var(--be-hit);
+  justify-content: center;
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
