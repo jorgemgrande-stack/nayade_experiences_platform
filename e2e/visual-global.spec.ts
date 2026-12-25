@@ -5,7 +5,7 @@
  *
  *   VISUAL_TAG=despues VISUAL_OUT=../auditoria_ux_panel/visual-global pnpm exec playwright test e2e/visual-global.spec.ts
  */
-import { test, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { auditPage } from "./admin2-audit";
 import fs from "node:fs";
 import path from "node:path";
@@ -346,4 +346,38 @@ for (const v of VIEWS) {
       await page.screenshot({ path: path.join(OUT, `${TAG}-${s.id}-${v.name}.png`), fullPage: true });
     });
   }
+}
+
+// Aislamiento de Admin 2.0 (VISUAL_ISOLATION=1): tras visitar el panel con la interfaz nueva y volver a la web pública
+// por navegación SPA, <html> no conserva data-be-admin y las variables públicas valen lo mismo que en una carga limpia.
+if (process.env.VISUAL_ISOLATION) {
+  test("aislamiento · panel nuevo → web pública sin restos", async ({ page }) => {
+    const leer = () => page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        attr: document.documentElement.hasAttribute("data-be-admin"),
+        vars: ["--background", "--foreground", "--card", "--muted", "--border", "--radius", "--primary"].map((k) => cs.getPropertyValue(k).trim()),
+        font: getComputedStyle(document.body).fontFamily,
+        bg: getComputedStyle(document.body).backgroundColor,
+      };
+    });
+    await mock(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/experiencias");
+    await page.waitForTimeout(3000);
+    const antes = await leer();
+    expect(antes.attr).toBe(false);
+    await page.addInitScript(() => localStorage.setItem("be.admin2", "1"));
+    await page.goto("/admin");
+    await page.waitForTimeout(4500);
+    expect((await leer()).attr).toBe(true);
+    // Navegación SPA (sin recarga) hacia la web pública
+    await page.evaluate(() => { history.pushState({}, "", "/experiencias"); dispatchEvent(new PopStateEvent("popstate")); });
+    await page.waitForTimeout(3000);
+    const despues = await leer();
+    expect(despues.attr).toBe(false);
+    expect(despues.vars).toEqual(antes.vars);
+    expect(despues.font).toBe(antes.font);
+    expect(despues.bg).toBe(antes.bg);
+  });
 }
