@@ -152,7 +152,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Reglas de recordatorio", href: "/admin/atencion-comercial?tab=rules", key: "ac-rules" },
       { label: "Historial", href: "/admin/atencion-comercial?tab=history", key: "ac-history" },
       { label: "Configuración", href: "/admin/atencion-comercial?tab=settings", key: "ac-settings" },
-      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message" },
+      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message", flagKey: "ghl_inbox_legacy" },
       { label: "Agente IA Vapi", href: "/admin/atencion-comercial/agente-ia", key: "ac-vapi", icon: "bot" },
       { label: "Email Comercial", href: "/admin/atencion-comercial/email", key: "ac-email", icon: "mail", flagKey: "commercial_email_enabled" },
     ],
@@ -431,8 +431,8 @@ export const TASK_NAV: NavSection[] = [
         children: [
           // WhatsApp Cloud API con el número propio de la empresa (Elephant WhatsApp AI)
           { label: "WhatsApp Business", href: "/admin/atencion-comercial/whatsapp-business", capabilities: ["whatsapp-ai"] },
-          // Bandeja heredada a través de GoHighLevel (solo para quien ya trabaja con GHL)
-          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"] },
+          // Bandeja heredada a través de GoHighLevel: solo para quien ya trabaja con GHL (no la concede una contratación nueva de WhatsApp AI)
+          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"], flagKey: "ghl_inbox_legacy" },
         ],
       },
       {
@@ -447,7 +447,7 @@ export const TASK_NAV: NavSection[] = [
       {
         label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
         children: [
-          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai"], roles: ADMIN },
           { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
           { label: "Consumo de llamadas", href: "/admin/atencion-comercial/telefonia/consumo", capabilities: ["phone", "voice-ai"], roles: ADMIN },
         ],

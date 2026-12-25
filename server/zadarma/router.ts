@@ -83,6 +83,11 @@ const adminFor = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ ty
 const staffFor = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const ANY = [...ZADARMA_MODULES] as ZadarmaModule[];
 /**
+ * Gestionar las CREDENCIALES de la cuenta de telefonía (sustituir las claves, desconectar la cuenta) es de quien tiene centralita, voz o
+ * SMS. WhatsApp AI solo consulta y elige un número compatible: no administra la cuenta de una centralita ajena a su producto.
+ */
+const ACCOUNT_ADMIN = ZADARMA_MODULES.filter((m) => m !== "whatsapp") as ZadarmaModule[];
+/**
  * Los procedimientos comunes de «Mis números» no bastan con tener acceso a ALGÚN módulo: si la petición nombra un módulo
  * (asignar, quitar, pedir un número para…), se exige la licencia de ESE módulo.
  */
@@ -170,8 +175,8 @@ export const zadarmaRouter = router({
   // ── Cuenta ───────────────────────────────────────────────────────────────────────
   registerAccount: adminSetup(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
   connectExistingAccount: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => tracked("Vinculación de la cuenta", () => numbers().connectExistingAccount(input)))),
-  replaceCredentials: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
-  disconnectAccount: adminSetup(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
+  replaceCredentials: adminSetup(...ACCOUNT_ADMIN).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
+  disconnectAccount: adminSetup(...ACCOUNT_ADMIN).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
   confirmAccount: adminSetup(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
   refreshAccount: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura de la cuenta", () => numbers().refreshAccount()))),
   refreshBalance: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura del saldo", () => numbers().refreshBalance()))),
