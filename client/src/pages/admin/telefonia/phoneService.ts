@@ -158,6 +158,31 @@ export function startPhone(d: { key: string; login: string; scripts: readonly st
   void locks.request("be-phone-leader", () => { void run(); return new Promise<void>((res) => { releaseLock = res; }); });
 }
 
+/** Normaliza lo pegado/tecleado a un número marcable: solo dígitos, «+» inicial; «00» se entiende como «+». */
+export function cleanDialNumber(raw: string): string {
+  let s = raw.trim().replace(/[\s().-]/g, "");
+  if (s.startsWith("00")) s = "+" + s.slice(2);
+  return (s.startsWith("+") ? "+" : "") + s.replace(/\D/g, "");
+}
+
+/**
+ * Deja el número escrito en el marcador oficial del widget (campo de texto visible). Mejor esfuerzo: el widget no documenta una
+ * función de marcado, así que NO se pulsa nada por la persona ni se llama a funciones internas: solo se rellena el campo y se
+ * abre el marcador. Devuelve false si no se pudo (entonces la pantalla copia el número y lo explica).
+ */
+export function prefillDialer(number: string): boolean {
+  showDialer(true);
+  const el = document.getElementById("zdrm-webphone-phonenumber-input") as HTMLInputElement | null;
+  if (!el) return false;
+  try {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(el, number);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.focus();
+    return el.value === number;
+  } catch { return false; }
+}
+
 export function showDialer(show: boolean) {
   placeWidget(show);
   set({ shown: show });
