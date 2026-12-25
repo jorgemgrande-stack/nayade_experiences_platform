@@ -506,7 +506,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
     }));
   }
   async editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }) {
-    await this.call("PUT", "/v1/pbx/ivr/scenario/edit/", { id, title: i.title, queue_strategy: i.queueStrategy, numbers: i.numbers });
+    await this.call("PUT", "/v1/pbx/ivr/scenario/edit/", { id, title: i.title, queue_strategy: i.queueStrategy, numbers: JSON.stringify(i.numbers) }); // editar con cuerpo JSON NO está verificado (routingWrite=unverified): en producción esta operación está bloqueada
   }
   async createIvr() { return { menuId: String((await this.call("POST", "/v1/pbx/ivr/create/")).menu_id) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]) {
