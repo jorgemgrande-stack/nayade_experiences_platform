@@ -178,6 +178,25 @@ function ContactActions({ c }: { c: DeskCall }) {
   );
 }
 
+/** Resumen de la conversación con Reception AI (Voice), solo para llamadas atendidas por IA. Sin vínculo firme se dice con claridad. */
+function AiComplement({ c }: { c: DeskCall }) {
+  const { t } = useI18n();
+  const q = trpc.zadarma.deskAiComplement.useQuery({ callKey: c.key }, { retry: false, enabled: c.result === "ai" || c.followup?.reason === "ai" });
+  if (c.result !== "ai" && c.followup?.reason !== "ai") return null;
+  if (q.isLoading) return null;
+  const r = q.data;
+  if (!r) return null;
+  if (r.linkState !== "linked") return <p className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiPending")}</p>;
+  return (
+    <div className="space-y-1 rounded-md border bg-background p-2">
+      <h4 className="font-medium">{t("telefoniaPhone.elea.aiSummary")}</h4>
+      {r.summary ? <p>{r.summary}</p> : <p className="text-muted-foreground">{t("telefoniaPhone.elea.aiNoSummary")}</p>}
+      {r.reason ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiReason")}: {r.reason}</p> : null}
+      {r.needsCallback ? <p className="text-xs text-warning">{t("telefoniaPhone.elea.aiCallback")}</p> : null}
+    </div>
+  );
+}
+
 function CallDetail({ c }: { c: DeskCall }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
@@ -191,6 +210,7 @@ function CallDetail({ c }: { c: DeskCall }) {
   return (
     <div className="space-y-2 rounded-lg bg-muted/30 p-3 text-sm">
       {c.extensions.length > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.ringedExtensions", { list: c.extensions.join(", ") })}</p>}
+      <AiComplement c={c} />
       <ContactActions c={c} />
       {c.followup && c.followup.attempts > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.attempts", { n: c.followup.attempts })}</p>}
       <h4 className="font-medium">{t("telefoniaPhone.history.notes")}</h4>

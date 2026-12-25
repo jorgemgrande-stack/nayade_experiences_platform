@@ -360,6 +360,14 @@ export const zadarmaRouter = router({
   routingSaveDraft: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().saveDraft(input as RoutingDraft, ctx.user.id))),
   routingPreview: adminFor("pbx").input(routingDraftInput).mutation(({ input }) => handle(() => routing().preview(input as RoutingDraft))),
   routingApply: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().apply(input as RoutingDraft, ctx.user.id))),
+  // Complemento de Reception AI (Voice) de una llamada: solo lectura y tolerante a fallos. Sin Reception AI o con error, devuelve null y la telefonía sigue igual.
+  deskAiComplement: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(async ({ input }) => {
+    try {
+      const { getAiComplement } = await import("../voiceCallLinkDb");
+      const r = await getAiComplement(input.callKey);
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds };
+    } catch { return null; }
+  }),
   deskNotes: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
   deskUpdateFollowup: staffFor("pbx", "voice").input(z.object({
