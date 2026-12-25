@@ -12,11 +12,14 @@
  */
 import { randomBytes } from "node:crypto";
 import { VoiceSetupError, VAPI_PROVIDER, vapiCall, type VoiceSetupDeps } from "./voiceSetup";
+import { ELEA_PROFILE } from "./voiceElea";
 
 export const ELEA_SIP_DOMAIN = "sip.vapi.ai";
 export const ELEA_SIP_NAME = "Elea · atención telefónica";
 /** Segundos de timbrado humano antes de que conteste Elea (lo aplica la centralita; aquí solo se muestra). */
 export const ELEA_RING_SECONDS = 20;
+/** Saludo aprobado para la llamada derivada por la centralita (el del navegador es ELEA_PROFILE.firstMessage). */
+export const ELEA_PHONE_FIRST_MESSAGE = "Hola, gracias por llamar a Big Elephant. Soy Elea, la asistente virtual del equipo. En este momento no hemos podido atenderte personalmente, pero estaré encantada de ayudarte. ¿Qué necesitas?";
 
 const idRe = /^[A-Za-z0-9-]{8,80}$/;
 const actorOf = (id: number) => `user:${id}`;
