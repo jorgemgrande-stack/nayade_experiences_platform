@@ -332,6 +332,8 @@ for (const v of VIEWS) {
       await page.addInitScript((t) => localStorage.setItem("nayade-admin-theme", t), process.env.VISUAL_SCHEME ?? "dark");
       // Big Elephant Admin 2.0: VISUAL_BE=1 captura con la interfaz nueva (preferencia del navegador be.admin2); sin definir, la de siempre
       if (process.env.VISUAL_BE) await page.addInitScript((v) => localStorage.setItem("be.admin2", v), process.env.VISUAL_BE);
+      // VISUAL_LANG=de: idioma del panel de la persona 1 (auth.me del mock)
+      if (process.env.VISUAL_LANG) await page.addInitScript((l) => localStorage.setItem("panel.uiLocale.1", l), process.env.VISUAL_LANG);
       await mock(page, s.over);
       await page.setViewportSize({ width: v.width, height: v.height });
       await page.goto(s.url);
