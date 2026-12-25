@@ -120,6 +120,10 @@ export default {
     onOk: "Elea eingeschaltet.",
     offOk: "Elea ausgeschaltet.",
     error: "Die Aktion konnte nicht abgeschlossen werden",
+    update: "Anweisungen von Elea aktualisieren",
+    updating: "Wird aktualisiert…",
+    updateConfirm: "In deinem Vapi-Konto werden Anweisungen, Wissen und Benachrichtigungen von Elea aktualisiert (derselbe Assistent, kein neuer; ohne Aufzeichnungen). Ist die telefonische Annahme eingeschaltet, wird ihre Begrüßung beim Aus- und Einschalten neu gesetzt. Fortfahren?",
+    updateOk: "Anweisungen von Elea aktualisiert.",
     note: "Es werden keine Aufzeichnungen gespeichert. Vollständige Transkripte werden nur mit ausdrücklicher Genehmigung gespeichert.",
   },
   webTest: {

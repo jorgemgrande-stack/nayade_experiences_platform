@@ -16,6 +16,10 @@ describe("Voice IA: acceso de puesta en marcha con la licencia pendiente de conf
       expect(setupAllowed("voice-ai", p, "query"), p).toBe(true);
     }
   });
+  it("el historial de llamadas de Voice se puede leer (no escribir) con la licencia pendiente", () => {
+    for (const p of ["vapiCalls.getStats", "vapiCalls.listCalls", "vapiCalls.getCall"]) expect(setupAllowed("voice-ai", p, "query"), p).toBe(true);
+    for (const p of ["vapiCalls.markReviewed", "vapiCalls.createLeadFromCall", "vapiCalls.syncCalls", "vapiCalls.saveCredentials"]) expect(setupAllowed("voice-ai", p, "mutation"), p).toBe(false);
+  });
   it("no abre nada más y respeta el tipo de procedimiento", () => {
     expect(setupAllowed("voice-ai", "voiceSetup.eleaApply", "query")).toBe(false);
     expect(setupAllowed("voice-ai", "voiceSetup.eleaPreview", "mutation")).toBe(false);

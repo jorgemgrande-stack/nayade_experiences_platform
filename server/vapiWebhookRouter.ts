@@ -59,7 +59,7 @@ function extractCallData(payload: any): {
 
   const vapiCallId = call.id ?? msg.callId ?? payload.callId ?? null;
   const assistantId = call.assistantId ?? msg.assistantId ?? null;
-  const phoneNumber = call.customer?.number ?? call.phoneNumber ?? payload.phoneNumber ?? null;
+  const phoneNumber = call.customer?.number ?? msg.customer?.number ?? call.phoneNumber ?? payload.phoneNumber ?? null;
 
   const startedAtRaw = call.startedAt ?? msg.startedAt ?? null;
   const endedAtRaw = call.endedAt ?? msg.endedAt ?? null;
