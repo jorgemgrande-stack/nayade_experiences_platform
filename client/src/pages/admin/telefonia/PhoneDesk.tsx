@@ -61,7 +61,27 @@ function Stat({ label, value, tone, onClick }: { label: string; value: number; t
     : <div className="rounded-lg border bg-card p-3">{body}</div>;
 }
 
-export function DeskHome({ go }: { go: (tab: "history" | "pending") => void }) {
+/** Asistente de primeros pasos: solo mientras falte algo real; una empresa ya configurada no lo ve. */
+function DeskSetup({ onSettings }: { onSettings: () => void }) {
+  const { t } = useI18n();
+  const q = trpc.zadarma.deskSetup.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  if (!q.data || q.data.complete) return null;
+  return (
+    <Section icon={<CheckCircle2 />} title={t("telefoniaPhone.setup.title")} help={t("telefoniaPhone.setup.help")}>
+      <ol className="space-y-1.5 text-sm">
+        {q.data.steps.map((s, i) => (
+          <li key={s.id} className={s.done ? "text-muted-foreground" : "text-foreground"}>
+            <span aria-hidden="true">{i + 1}. {s.done ? "✓ " : ""}</span><span className="sr-only">{s.done ? t("telefoniaPhone.setup.done") : t("telefoniaPhone.setup.todo")}: </span>
+            {t(`telefoniaPhone.setup.${s.id}` as never)}
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2"><Button size="sm" onClick={onSettings}>{t("telefoniaPhone.setup.goSettings")}</Button><Button size="sm" variant="outline" asChild><a href="/admin/atencion-comercial/mis-numeros">{t("telefoniaPhone.setup.goNumbers")}</a></Button></div>
+    </Section>
+  );
+}
+
+export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") => void; onSettings: () => void }) {
   const { t } = useI18n();
   const when = useWhen();
   const q = trpc.zadarma.deskOverview.useQuery(undefined, { retry: false, refetchInterval: 30_000 });
@@ -71,6 +91,7 @@ export function DeskHome({ go }: { go: (tab: "history" | "pending") => void }) {
   const c = o.counts;
   return (
     <div className="space-y-4">
+      <DeskSetup onSettings={onSettings} />
       <Section icon={<Clock />} title={t("telefoniaPhone.home.title")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label={t("telefoniaPhone.home.received")} value={c.received} />

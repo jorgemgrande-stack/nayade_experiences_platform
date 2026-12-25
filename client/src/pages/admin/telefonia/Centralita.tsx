@@ -164,7 +164,7 @@ export default function Centralita() {
           <>
             <SimulatedBanner mode={o.data.mode} />
             <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
-            {tab === "home" && <DeskHome go={setTab} />}
+            {tab === "home" && <DeskHome go={setTab} onSettings={() => setTab("settings")} />}
             {tab === "history" && <DeskHistory />}
             {tab === "pending" && <DeskPending />}
             {tab === "team" && <DeskTeam onManage={() => { setCfgTab("web"); setTab("settings"); }} />}

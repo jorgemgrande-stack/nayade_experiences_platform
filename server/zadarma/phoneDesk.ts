@@ -8,6 +8,7 @@
 import type { ZadarmaDeps } from "./deps";
 import { ZadarmaServiceError } from "./deps";
 import { DEFAULT_ACCOUNT_TIME_ZONE, wallTimeToUtcMs } from "./calls";
+import { PROVIDER_CAPABILITIES } from "../../shared/phoneCapabilities";
 import { WebPhoneService, parseWebPhone } from "./webPhone";
 import { isMissedCall, type CallNoteRow, type CallRow, type FollowupRow } from "./store";
 
@@ -88,7 +89,28 @@ export class PhoneDeskService {
       sync: this.syncState(nums.length, stats, today.length),
       recent: await this.decorate(recentRows),
       aiExtension: this.aiExtension,
+      provider: "zadarma" as const,
+      capabilities: PROVIDER_CAPABILITIES.zadarma,
     };
+  }
+
+  /**
+   * Primeros pasos: qué falta para tener el teléfono operativo, calculado con datos reales de la empresa. Una empresa ya
+   * configurada (todo hecho) no vuelve a ver el asistente.
+   */
+  async setup() {
+    const [nums, stats, saved] = await Promise.all([this.d.store.numbers(), this.d.store.eventStats(), this.d.store.pbxConfig()]);
+    const cfg = (saved?.config ?? {}) as { extensions?: unknown[]; groups?: Array<{ members?: string[] }> };
+    const wp = parseWebPhone((saved?.config as { webPhone?: unknown } | undefined)?.webPhone);
+    const steps = [
+      { id: "number", done: nums.some((n) => n.status === "active" && n.capabilities.voiceIn) },
+      { id: "extensions", done: (cfg.extensions?.length ?? 0) > 0 },
+      { id: "people", done: Object.keys(wp.userExtensions).length > 0 || !!wp.extension },
+      { id: "distribution", done: (cfg.groups ?? []).some((g) => (g.members?.length ?? 0) > 0) },
+      { id: "webPhone", done: wp.enabled },
+      { id: "testCall", done: stats.total > 0 },
+    ];
+    return { steps, complete: steps.every((s) => s.done) };
   }
 
   private syncState(numberCount: number, stats: { total: number; lastAt: string | null }, rows: number, filtered = false): { state: SyncState; lastEventAt: string | null; events: number } {

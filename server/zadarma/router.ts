@@ -305,6 +305,7 @@ export const zadarmaRouter = router({
   deskTeam: staffFor("pbx", "voice").query(({ ctx }) => handle(async () => desk().team(ctx.user.id, (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}` }))))),
   // Centralita efectiva leída del proveedor + diferencias con el reparto objetivo. SOLO LECTURA: no existe aquí ningún procedimiento que aplique.
   routingEffective: adminFor("pbx").query(() => handle(() => routing().effective())),
+  deskSetup: staffFor("pbx", "voice").query(() => handle(() => desk().setup())),
   deskNotes: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
   deskUpdateFollowup: staffFor("pbx", "voice").input(z.object({

@@ -107,3 +107,23 @@ describe("equipo y extensiones", () => {
     expect(JSON.stringify(t)).not.toContain("SECRETO");
   });
 });
+
+describe("primeros pasos y capacidades", () => {
+  it("empresa recién conectada: pasos pendientes; con todo hecho, completo", async () => {
+    const { desk, calls, store } = await kit();
+    const s0 = await desk.setup();
+    expect(s0.complete).toBe(false);
+    expect(s0.steps.find((s) => s.id === "number")!.done).toBe(true);
+    expect(s0.steps.find((s) => s.id === "testCall")!.done).toBe(false);
+    await store.savePbxConfig({ extensions: [{ number: "100", name: "A" }], groups: [{ members: ["100"] }], webPhone: { enabled: true, extension: "100", userExtensions: {} } }, null);
+    await calls.handle(ev("NOTIFY_START", "p1"));
+    expect((await desk.setup()).complete).toBe(true);
+  });
+  it("las operaciones sin confirmar con el proveedor no se ofrecen", async () => {
+    const { desk } = await kit();
+    const o = await desk.overview();
+    expect(o.capabilities.transferAttended).toBe("unverified");
+    expect(o.capabilities.hold).not.toBe("yes");
+    expect(o.capabilities.hangup).toBe("yes");
+  });
+});
