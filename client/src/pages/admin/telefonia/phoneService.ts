@@ -152,6 +152,8 @@ function loadScript(src: string): Promise<void> {
 }
 
 /** El widget se monta en <body>, arriba a la izquierda y con z-index 5: queda tapado por el panel. Se reubica con una hoja de estilos propia. */
+let ringLatchUntil = 0;
+
 export function placeWidget(show: boolean): HTMLElement | null {
   let st = document.getElementById("be-webphone-style") as HTMLStyleElement | null;
   if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.body.appendChild(st); }
@@ -235,7 +237,14 @@ async function runWidget() {
     if (!placeWidget(state.shown)) throw new Error("init");
     readyAt = Date.now();
     set({ phase: "ready" });
-    healTimer = window.setInterval(() => { if (state.shown && !widgetReachable()) placeWidget(true); else if (!state.shown) placeWidget(false); }, 1500);
+    healTimer = window.setInterval(() => {
+      // Con una llamada entrante el widget original debe verse y poder pulsarse: si no, el auricular verde no recibe el clic.
+      const ring = document.getElementById("zdrm-incomingRing") as HTMLAudioElement | null;
+      const ringing = !!ring && !ring.paused && !ring.ended;
+      if (ringing) ringLatchUntil = Date.now() + 120000;
+      const visible = state.shown || ringing || Date.now() < ringLatchUntil || !!state.call;
+      if (visible && !widgetReachable()) placeWidget(true); else if (!visible) placeWidget(false);
+    }, 400);
   } catch { fail("init"); }
 }
 
