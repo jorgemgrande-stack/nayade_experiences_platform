@@ -37,7 +37,7 @@ const _db = legacyDb();
 const VAPI_BASE_URL = "https://api.vapi.ai";
 
 // Extrae datos de llamada de forma defensiva desde el payload de Vapi
-function extractCallData(payload: any): {
+export function extractCallData(payload: any): {
   vapiCallId: string | null;
   assistantId: string | null;
   phoneNumber: string | null;
@@ -71,7 +71,8 @@ function extractCallData(payload: any): {
     durationSeconds = Math.round((endedAt.getTime() - startedAt.getTime()) / 1000);
   }
 
-  const status = call.status ?? msg.status ?? null;
+  // El informe de fin de llamada lleva una foto de la llamada tomada al crearla ("queued"): al terminar, la llamada está terminada
+  const status = msg.type === "end-of-call-report" ? "ended" : (call.status ?? msg.status ?? null);
   const endedReason = msg.endedReason ?? call.endedReason ?? null;
   const recordingUrl = msg.recordingUrl ?? msg.artifact?.recordingUrl ?? call.recordingUrl ?? null;
   const transcript = msg.transcript ?? msg.artifact?.transcript ?? null;
@@ -227,6 +228,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
         summary: earlyCallData.summary ?? undefined,
         structuredData: earlyCallData.structuredData ?? undefined,
+        ...((payload.message ?? payload)?.type === "end-of-call-report" ? { rawPayload: scrubVapiPayload(payload) } : {}),
         updatedAt: new Date(),
       },
     }).catch((e: any) => {
