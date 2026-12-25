@@ -1,0 +1,140 @@
+/**
+ * Puesto de trabajo de Elephant Phone: resumen del día, historial comercial y pendientes de devolución.
+ *
+ * Todo sale de los datos reales que ya guarda la plataforma (una fila por llamada de empresa). Nada se inventa: cuando el
+ * proveedor no informa de algo, la respuesta lo dice con un estado explícito en vez de mostrar cero o «todo bien».
+ * No depende de un proveedor concreto: solo del modelo de llamada (ver CallRow).
+ */
+import type { ZadarmaDeps } from "./deps";
+import { ZadarmaServiceError } from "./deps";
+import { DEFAULT_ACCOUNT_TIME_ZONE, wallTimeToUtcMs } from "./calls";
+import { isMissedCall, type CallNoteRow, type CallRow, type FollowupRow } from "./store";
+
+/** Extensión reservada a la asistente de voz (Elea). Es un valor de la empresa, no del código: por defecto 103. */
+export const DEFAULT_AI_EXTENSION = "103";
+
+export type CallResult = "answered" | "missed" | "ai" | "internal" | "other";
+/** Por qué la lista puede estar vacía: cada causa tiene su propio mensaje en la pantalla. */
+export type SyncState = "not_connected" | "waiting_first_event" | "ok" | "no_results_for_filters";
+
+export interface DeskCall extends CallRow {
+  missed: boolean;
+  result: CallResult;
+  followup: FollowupRow | null;
+  noteCount: number;
+  hasRecording: boolean;
+}
+export interface HistoryFilter {
+  since?: string; until?: string; direction?: "in" | "out" | "internal"; result?: CallResult; extension?: string; ai?: boolean; limit?: number;
+}
+
+/** Medianoche (hora local de la cuenta) del día de `now`, en ISO UTC. Respeta el cambio de horario. */
+export function startOfLocalDay(now: Date, zone: string): string {
+  let parts: Record<string, string>;
+  try {
+    parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
+  } catch {
+    return startOfLocalDay(now, DEFAULT_ACCOUNT_TIME_ZONE);
+  }
+  const ms = wallTimeToUtcMs(+parts.year, +parts.month, +parts.day, 0, 0, 0, zone);
+  return new Date(ms ?? now.getTime() - (now.getTime() % 86_400_000)).toISOString();
+}
+
+export const resultOf = (c: CallRow, aiExt: string): CallResult => {
+  if (c.direction === "internal") return "internal";
+  if (c.answeredBy === aiExt) return "ai";
+  if (isMissedCall(c)) return "missed";
+  if (c.disposition === "answered") return "answered";
+  return "other";
+};
+
+export class PhoneDeskService {
+  constructor(private readonly d: ZadarmaDeps, private readonly aiExtension: string = DEFAULT_AI_EXTENSION) {}
+  private zone() { return this.d.accountTimeZone?.() ?? DEFAULT_ACCOUNT_TIME_ZONE; }
+
+  private async decorate(rows: CallRow[]): Promise<DeskCall[]> {
+    const keys = rows.map((c) => c.key);
+    const [fus, notes] = await Promise.all([this.d.store.followups({ callKeys: keys, limit: 1000 }), this.d.store.callNotes(keys)]);
+    const byKey = new Map(fus.map((f) => [f.callKey, f]));
+    const counts = new Map<string, number>();
+    for (const n of notes) counts.set(n.callKey, (counts.get(n.callKey) ?? 0) + 1);
+    return rows.map((c) => ({ ...c, missed: isMissedCall(c), result: resultOf(c, this.aiExtension), followup: byKey.get(c.key) ?? null, noteCount: counts.get(c.key) ?? 0, hasRecording: !!c.recordingRef }));
+  }
+
+  /** Resumen de «hoy» (día natural de la cuenta) y estado de la recepción de avisos. */
+  async overview() {
+    const since = startOfLocalDay(this.d.now(), this.zone());
+    const [today, pending, stats, nums, recentRows] = await Promise.all([
+      this.d.store.calls({ limit: 1000, since }),
+      this.d.store.followups({ state: "pending", limit: 1000 }),
+      this.d.store.eventStats(),
+      this.d.store.numbers(),
+      this.d.store.calls({ limit: 8 }),
+    ]);
+    const res = today.map((c) => resultOf(c, this.aiExtension));
+    const count = (r: CallResult) => res.filter((x) => x === r).length;
+    return {
+      since,
+      timeZone: this.zone(),
+      counts: {
+        received: today.filter((c) => c.direction === "in").length,
+        made: today.filter((c) => c.direction === "out").length,
+        missed: count("missed"),
+        answeredByAi: count("ai"),
+        answered: count("answered"),
+        pendingCallbacks: pending.length,
+      },
+      sync: this.syncState(nums.length, stats, today.length),
+      recent: await this.decorate(recentRows),
+      aiExtension: this.aiExtension,
+    };
+  }
+
+  private syncState(numberCount: number, stats: { total: number; lastAt: string | null }, rows: number, filtered = false): { state: SyncState; lastEventAt: string | null; events: number } {
+    const base = { lastEventAt: stats.lastAt, events: stats.total };
+    if (numberCount === 0) return { state: "not_connected", ...base };
+    if (stats.total === 0) return { state: "waiting_first_event", ...base };
+    if (filtered && rows === 0) return { state: "no_results_for_filters", ...base };
+    return { state: "ok", ...base };
+  }
+
+  /** Historial comercial: una fila por llamada de empresa, con filtros de fecha, dirección, resultado, extensión y asistente. */
+  async history(f: HistoryFilter) {
+    const limit = Math.min(Math.max(f.limit ?? 100, 1), 300);
+    const [rows, stats, nums] = await Promise.all([this.d.store.calls({ limit: 1000, since: f.since }), this.d.store.eventStats(), this.d.store.numbers()]);
+    const filtered = rows.filter((c) =>
+      (!f.until || (c.startedAt ?? "") <= f.until) &&
+      (!f.direction || c.direction === f.direction) &&
+      (!f.result || resultOf(c, this.aiExtension) === f.result) &&
+      (!f.extension || c.extensions.includes(f.extension) || c.answeredBy === f.extension) &&
+      (f.ai === undefined || (c.answeredBy === this.aiExtension) === f.ai));
+    const hasFilter = !!(f.since || f.until || f.direction || f.result || f.extension || f.ai !== undefined);
+    return { rows: await this.decorate(filtered.slice(0, limit)), sync: this.syncState(nums.length, stats, filtered.length, hasFilter), total: filtered.length };
+  }
+
+  /** Pendientes de devolución (perdidas, devoluciones pedidas, revisiones de la asistente, manuales). Abrirlos NO los resuelve. */
+  async pending(state: FollowupRow["state"] = "pending") {
+    const fus = await this.d.store.followups({ state, limit: 300 });
+    const rows = await Promise.all(fus.map((f) => this.d.store.call(f.callKey)));
+    const calls = await this.decorate(rows.filter((c): c is CallRow => !!c));
+    const order = new Map(fus.map((f, i) => [f.callKey, i]));
+    return calls.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0));
+  }
+
+  async addNote(callKey: string, author: number | null, body: string): Promise<CallNoteRow> {
+    const text = body.trim();
+    if (!text) throw new ZadarmaServiceError("invalid_input", "La nota está vacía.");
+    if (!(await this.d.store.call(callKey))) throw new ZadarmaServiceError("not_found", "Llamada no encontrada.");
+    return this.d.store.addCallNote(callKey, author, text.slice(0, 2000));
+  }
+  async notes(callKey: string) { return this.d.store.callNotes([callKey]); }
+
+  /** Crea (si no existe) o actualiza el seguimiento de una llamada: asignar, anotar un intento de devolución, resolver o reabrir. */
+  async updateFollowup(callKey: string, actor: number | null, p: { state?: FollowupRow["state"]; assignedTo?: number | null; attempt?: boolean; reason?: FollowupRow["reason"] }) {
+    const c = await this.d.store.call(callKey);
+    if (!c) throw new ZadarmaServiceError("not_found", "Llamada no encontrada.");
+    await this.d.store.ensureFollowup(callKey, p.reason ?? (isMissedCall(c) ? "missed" : "manual"));
+    const r = await this.d.store.updateFollowup(callKey, { state: p.state, assignedTo: p.assignedTo, addAttempt: p.attempt, by: actor });
+    return r;
+  }
+}

@@ -19,7 +19,7 @@ const s = (v: unknown): string | null => (v === undefined || v === null || v ===
 export const DEFAULT_ACCOUNT_TIME_ZONE = "Europe/Madrid";
 
 /** Milisegundos UTC de una hora «de pared» (sin zona) en la zona IANA indicada; null si la zona no es válida. */
-function wallTimeToUtcMs(y: number, mo: number, d: number, h: number, mi: number, sec: number, zone: string): number | null {
+export function wallTimeToUtcMs(y: number, mo: number, d: number, h: number, mi: number, sec: number, zone: string): number | null {
   const asUtc = Date.UTC(y, mo - 1, d, h, mi, sec);
   try {
     const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
