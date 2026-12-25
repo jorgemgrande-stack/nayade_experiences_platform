@@ -327,6 +327,11 @@ html[data-be-admin] [data-be="palette"] [cmdk-item][data-selected="true"] {
   color: var(--be-text);
 }
 
+/* Insignias del menú: contraste AA con texto blanco (amber-700 = 5,0:1) */
+html[data-be-admin] [data-be="sidebar"] nav span.bg-amber-600 {
+  background-color: #b45309;
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,

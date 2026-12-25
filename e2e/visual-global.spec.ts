@@ -6,6 +6,7 @@
  *   VISUAL_TAG=despues VISUAL_OUT=../auditoria_ux_panel/visual-global pnpm exec playwright test e2e/visual-global.spec.ts
  */
 import { test, type Page } from "@playwright/test";
+import { auditPage } from "./admin2-audit";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -340,6 +341,8 @@ for (const v of VIEWS) {
         await page.getByRole("button", { name: s.click }).first().click();
         await page.waitForTimeout(800);
       }
+      // VISUAL_AUDIT=1: mide desborde, texto < 12 px, objetivos < 24 px, contraste real y flotantes fuera de pantalla (e2e/admin2-audit.ts)
+      if (process.env.VISUAL_AUDIT) fs.writeFileSync(path.join(OUT, `${TAG}-${s.id}-${v.name}.audit.json`), JSON.stringify(await auditPage(page), null, 1));
       await page.screenshot({ path: path.join(OUT, `${TAG}-${s.id}-${v.name}.png`), fullPage: true });
     });
   }
