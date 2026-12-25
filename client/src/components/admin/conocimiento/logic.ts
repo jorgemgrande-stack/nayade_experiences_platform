@@ -64,7 +64,7 @@ export const emptyForm = (kind: KnowledgeKind = "faq"): DraftForm => ({
 export type FormError = "title" | "question" | "answer" | "content" | "answerTooLong" | "contentTooLong" | "url" | "dates";
 
 export function parseTags(raw: string): string[] {
-  return [...new Set(raw.split(/[,\n]/).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))].slice(0, KNOWLEDGE_LIMITS.tagsMax);
+  return Array.from(new Set(raw.split(/[,\n]/).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))).slice(0, KNOWLEDGE_LIMITS.tagsMax);
 }
 
 /** Fecha «yyyy-mm-dd» → milisegundos (inicio o fin del día en hora local); vacío → null. */

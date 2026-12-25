@@ -89,7 +89,7 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
     const set = new Set<string>(["manual", "reception_legacy"]);
     for (const s of sources.data ?? []) set.add(s.source);
     for (const e of list.data ?? []) set.add(e.source);
-    return [...set];
+    return Array.from(set);
   }, [sources.data, list.data]);
   const sourceLabel = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
 
