@@ -89,3 +89,13 @@ describe("llamada de empresa consolidada: contestada prevalece", () => {
     expect((await store.eventStats()).total).toBe(1);
   });
 });
+
+describe("llamadas internas no se miden", () => {
+  it("una llamada entre extensiones no genera observación de consumo", async () => {
+    const { calls, store } = await kit();
+    await calls.handle(callEvent("NOTIFY_START", "i2", { caller_id: "100", destination: "101" }));
+    await calls.handle(callEvent("NOTIFY_END", "i2", { caller_id: "100", internal: "101", duration: 30, disposition: "answered" }));
+    expect((await store.call("i2"))!.direction).toBe("internal");
+    expect([...(store as unknown as { usage: Map<string, unknown> }).usage.keys()]).not.toContain("i2");
+  });
+});

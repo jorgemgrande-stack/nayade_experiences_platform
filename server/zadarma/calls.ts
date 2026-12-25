@@ -138,7 +138,8 @@ export class CallsService {
     // Lo contestado de un aviso de fin es una OBSERVACIÓN de consumo. La versión del proveedor es `null` mientras Zadarma no documente
     // ninguna en sus avisos (ver shared/zadarmaCallUsage.ts): sin ella, dos cifras distintas de la misma llamada quedan en conflicto.
     const answered = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
-    const observation = isEnd ? { seconds: answered, version: opts.providerVersion ?? null } : null;
+    // Una llamada entre extensiones de la propia empresa no es tráfico de red: no se mide como llamada ni minutos.
+    const observation = isEnd && direction !== "internal" ? { seconds: answered, version: opts.providerVersion ?? null } : null;
     const r = await this.d.store.processCallEvent(hash, key, direction, patch, observation);
     if (!r.fresh) return none("duplicate");
     if (r.call) await this.syncFollowup(r.call).catch(() => undefined);
