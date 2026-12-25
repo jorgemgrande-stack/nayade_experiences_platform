@@ -51,7 +51,16 @@ function ResultBadge({ c }: { c: DeskCall }) {
   return <StatusBadge tone="neutral">{t("telefoniaPhone.history.resOther")}</StatusBadge>;
 }
 
-const otherParty = (c: DeskCall) => (c.direction === "out" ? c.to : c.from) ?? "—";
+/** Número legible: «+34 611 222 333» para España; el resto con «+» y las cifras agrupadas por 3. */
+export function fmtPhone(raw: string | null | undefined): string {
+  const d = (raw ?? "").replace(/\D/g, "");
+  if (!d) return "—";
+  if (d.length <= 4) return d; // extensión
+  const cc = d.startsWith("34") && d.length === 11 ? "34" : "";
+  const rest = cc ? d.slice(2) : d;
+  return `+${cc ? cc + " " : ""}${rest.replace(/(\d{3})(?=\d)/g, "$1 ").trim()}`;
+}
+const otherParty = (c: DeskCall) => fmtPhone(c.direction === "out" ? c.to : c.from);
 function DirIcon({ d }: { d: DeskCall["direction"] }) {
   return d === "out" ? <PhoneOutgoing className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> : d === "in" ? <PhoneIncoming className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> : <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
 }
@@ -87,14 +96,17 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
   const { t } = useI18n();
   const when = useWhen();
   const q = trpc.zadarma.deskOverview.useQuery(undefined, { retry: false, refetchInterval: 30_000 });
+  const setup = trpc.zadarma.deskSetup.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   if (q.isLoading) return <PanelLoading />;
   if (q.isError || !q.data) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const o = q.data;
   const c = o.counts;
+  // Una empresa sin configurar ve primero los primeros pasos; una ya operativa solo conserva el recordatorio al final (sin empujar el trabajo).
+  // «Primero» solo si aún no hay número conectado: los demás pasos reflejan lo guardado en Elephant, que puede vivir en el proveedor.
+  const needsSetup = !!setup.data && !setup.data.steps[0]?.done;
   return (
     <div className="space-y-4">
-      <DeskSetup onSettings={onSettings} />
-      <PhoneDialer recent={Array.from(new Set((o.recent as DeskCall[]).map((r) => otherParty(r)).filter((n) => n !== "—"))).slice(0, 5)} />
+      {needsSetup && <DeskSetup onSettings={onSettings} />}
       <Section icon={<Clock />} title={t("telefoniaPhone.home.title")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label={t("telefoniaPhone.home.received")} value={c.received} />
@@ -105,6 +117,7 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
           <Stat label={t("telefoniaPhone.home.pending")} value={c.pendingCallbacks} tone="danger" onClick={() => go("pending")} />
         </div>
       </Section>
+      <PhoneDialer recent={Array.from(new Set((o.recent as DeskCall[]).map((r) => otherParty(r)).filter((n) => n !== "—"))).slice(0, 5)} />
       <Section icon={<PhoneIncoming />} title={t("telefoniaPhone.home.recent")}>
         {o.sync.state !== "ok" && !o.recent.length ? <SyncEmpty sync={o.sync} /> : !o.recent.length ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.home.recentEmpty")}</p> : (
           <ul className="divide-y">
@@ -120,6 +133,7 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
         )}
         <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => go("history")}>{t("telefoniaPhone.home.seeAll")}</Button></div>
       </Section>
+      {!needsSetup && <DeskSetup onSettings={onSettings} />}
     </div>
   );
 }
