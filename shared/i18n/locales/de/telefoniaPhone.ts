@@ -4,7 +4,7 @@ import type es from "../es/telefoniaPhone";
 /** Elephant Phone: Arbeitsplatz (Start, Verlauf, Offenes). Alltagssprache, keine Fachbegriffe. */
 export default {
   tabs: { home: "Start", history: "Verlauf", pending: "Offen", team: "Team", elea: "Elea", settings: "Einstellungen" },
-  settingsTabs: { pbx: "Telefonzentrale", web: "Web-Telefon" },
+  settingsTabs: { pbx: "Telefonzentrale", routing: "Aktuelle Verteilung", web: "Web-Telefon" },
   home: {
     title: "Heute an deinem Telefon",
     today: "Heute",
@@ -129,6 +129,27 @@ export default {
     needsHuman: "Zur menschlichen Prüfung offen",
     ext: "Nebenstelle von Elea: {n}",
     error: "Hinweis: {msg}",
+  },
+  routing: {
+    tab: "Aktuelle Verteilung",
+    title: "Wie deine Telefonzentrale Anrufe heute verteilt",
+    help: "Wird beim Anbieter gelesen, nur lesend. Hier wird nichts geändert: Eine neue Verteilung wird gemeinsam getestet.",
+    check: "Jetzt prüfen",
+    source: "Quelle: beim Anbieter gelesen",
+    notApplied: "Vorschau: nicht angewendet",
+    scenario: "Szenario {id}{title}",
+    noMenus: "Der Anbieter liefert kein eingerichtetes Sprachmenü.",
+    target: "Geplante Verteilung",
+    first: "Klingeln gleichzeitig",
+    second: "Wenn niemand abhebt, weiter an",
+    secondDelay: "Sekunden bis zur Weiterleitung an Elea",
+    colNow: "Jetzt",
+    colTarget: "Geplant",
+    same: "Gleich",
+    different: "Anders",
+    unknown: "Nicht prüfbar",
+    notVerifiable: "Mit der Anbieter-Schnittstelle nicht lesbar: Zeiten, Feiertage und Nebenstellennamen. Bitte im Anbieter-Panel prüfen.",
+    closed: "Das Lesen ist gesperrt, bis die Firma die Telefonie-Pilotphase freigibt.",
   },
   errors: { loadFailed: "Konnte nicht geladen werden. Bitte erneut versuchen." },
 } satisfies Mirror<typeof es>;

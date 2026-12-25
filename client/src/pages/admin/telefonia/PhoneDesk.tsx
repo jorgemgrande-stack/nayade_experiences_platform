@@ -288,3 +288,30 @@ export function DeskElea() {
     </div>
   );
 }
+
+/** Reparto efectivo leído del proveedor y diferencias con el previsto. Solo lectura: no hay botón de aplicar. */
+export function DeskRouting() {
+  const { t } = useI18n();
+  const [asked, setAsked] = useState(false);
+  const q = trpc.zadarma.routingEffective.useQuery(undefined, { enabled: asked, retry: false, refetchOnWindowFocus: false });
+  const tone = (s: string) => (s === "same" ? "success" : s === "different" ? "warning" : "neutral") as "success" | "warning" | "neutral";
+  const label = (s: string) => (s === "same" ? t("telefoniaPhone.routing.same") : s === "different" ? t("telefoniaPhone.routing.different") : t("telefoniaPhone.routing.unknown"));
+  const field = (f: string) => (f === "first" ? t("telefoniaPhone.routing.first") : f === "second" ? t("telefoniaPhone.routing.second") : t("telefoniaPhone.routing.secondDelay"));
+  return (
+    <Section icon={<Clock />} title={t("telefoniaPhone.routing.title")} help={t("telefoniaPhone.routing.help")}>
+      <div><Button variant="outline" disabled={q.isFetching} onClick={() => (asked ? void q.refetch() : setAsked(true))}>{t("telefoniaPhone.routing.check")}</Button></div>
+      {asked && (q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2"><StatusBadge tone="info">{t("telefoniaPhone.routing.source")}</StatusBadge><StatusBadge tone="neutral">{t("telefoniaPhone.routing.notApplied")}</StatusBadge></div>
+          {!q.data.menus.length ? <p className="text-muted-foreground">{t("telefoniaPhone.routing.noMenus")}</p> : q.data.menus.map((m) => (
+            <ul key={m.id} className="rounded-lg border p-2">{m.scenarios.map((s) => <li key={s.id}>{t("telefoniaPhone.routing.scenario", { id: s.id, title: s.title ? ` · ${s.title}` : "" })}: {s.first.join(", ") || "—"}{s.second.length ? ` → ${s.second.join(", ")} (${s.secondDelay ?? "?"} s)` : ""}</li>)}</ul>
+          ))}
+          <h4 className="font-medium">{t("telefoniaPhone.routing.target")}</h4>
+          <table className="w-full text-left"><thead><tr className="border-b text-xs text-muted-foreground"><th className="py-1"> </th><th>{t("telefoniaPhone.routing.colNow")}</th><th>{t("telefoniaPhone.routing.colTarget")}</th><th /></tr></thead>
+            <tbody>{q.data.diff.rows.map((r) => <tr key={r.field} className="border-b"><td className="py-1.5">{field(r.field)}</td><td>{r.current ?? "—"}</td><td>{r.target}</td><td><StatusBadge tone={tone(r.status)}>{label(r.status)}</StatusBadge></td></tr>)}</tbody></table>
+          <p className="text-xs text-muted-foreground">{t("telefoniaPhone.routing.notVerifiable")}</p>
+        </div>
+      ))}
+    </Section>
+  );
+}

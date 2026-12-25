@@ -1,7 +1,7 @@
 /** Elephant Phone: puesto de trabajo (inicio, historial, pendientes). Lenguaje de uso diario, sin términos técnicos. */
 export default {
   tabs: { home: "Inicio", history: "Historial", pending: "Pendientes", team: "Equipo", elea: "Elea", settings: "Configuración" },
-  settingsTabs: { pbx: "Centralita", web: "Teléfono web" },
+  settingsTabs: { pbx: "Centralita", routing: "Reparto actual", web: "Teléfono web" },
   home: {
     title: "Hoy en tu teléfono",
     today: "Hoy",
@@ -126,6 +126,27 @@ export default {
     needsHuman: "Pendientes de revisión humana",
     ext: "Extensión de Elea: {n}",
     error: "Aviso: {msg}",
+  },
+  routing: {
+    tab: "Reparto actual",
+    title: "Cómo reparte hoy las llamadas tu centralita",
+    help: "Se lee del proveedor, solo lectura. Aquí no se cambia nada: aplicar un nuevo reparto se hace con una prueba conjunta.",
+    check: "Comprobar ahora",
+    source: "Origen: leído del proveedor",
+    notApplied: "Vista previa: no aplicado",
+    scenario: "Escenario {id}{title}",
+    noMenus: "El proveedor no devuelve ningún menú de voz configurado.",
+    target: "Reparto previsto",
+    first: "Suenan a la vez",
+    second: "Si nadie contesta, pasa a",
+    secondDelay: "Segundos hasta pasar a Elea",
+    colNow: "Ahora",
+    colTarget: "Previsto",
+    same: "Igual",
+    different: "Distinto",
+    unknown: "No verificable",
+    notVerifiable: "No se puede leer con la API del proveedor: horarios, festivos y nombres de extensión. Revísalos en el panel del proveedor.",
+    closed: "La lectura está cerrada hasta que la empresa autorice el piloto de telefonía.",
   },
   errors: { loadFailed: "No se pudo cargar. Inténtalo de nuevo." },
 };

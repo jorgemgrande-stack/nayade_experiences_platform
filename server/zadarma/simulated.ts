@@ -268,6 +268,11 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   }
   async setExtensionRecording() {}
   async setRedirection(i: RedirectionInput) { this.maybeFail("setRedirection"); this.ledger.push({ op: "redirection", detail: { ...i } }); }
+  /** Centralita efectiva simulada: solo lo que haya creado la propia prueba (createIvr/createScenario). */
+  readonly simMenus: Array<{ id: string; title: string | null; active: boolean | null }> = [];
+  readonly simScenarios: Record<string, Array<{ id: string; title: string | null; pushButton: number | null; first: string[]; second: string[]; secondDelay: number | null; third: string[]; thirdDelay: number | null }>> = {};
+  async ivrMenus() { return this.simMenus.map((m) => ({ ...m })); }
+  async ivrScenarios(menuId: string) { return (this.simScenarios[menuId] ?? []).map((s) => ({ ...s })); }
   async createIvr() { this.maybeFail("createIvr"); this.ledger.push({ op: "ivr", detail: {} }); return { menuId: String(this.ledger.length) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput) { this.maybeFail("createScenario"); this.ledger.push({ op: "scenario", detail: { menuId, pushButton, title: i.title } }); return { scenarioId: String(this.ledger.length) }; }
   async createExtLine(name: string) { this.ledger.push({ op: "ext_line", detail: { name } }); return { id: "1" }; }
