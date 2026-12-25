@@ -31,6 +31,7 @@ import {
   VOICE_SERVER_MESSAGES,
   VOICE_WEBHOOK_PATH,
   voiceSetup,
+  isSipDestination,
   type VoiceAssistantOption,
   type VoicePhoneOption,
   type VoiceSetup,
@@ -105,6 +106,8 @@ export interface VoiceSetupView extends VoiceSetup {
   connectedAt: string | null;
   lastEventAt: string | null;
   lastCall: VoiceSetupFacts["lastCall"];
+  credentialsChangedAt?: string | null;
+  assistantChangedAt?: string | null;
 }
 
 /**
@@ -177,6 +180,8 @@ export async function getVoiceSetup(deps: VoiceSetupDeps): Promise<VoiceSetupVie
     connectedAt: values.setupConnectedAt ? (fields.find((f) => f.key === "setupConnectedAt")?.updatedAt ?? values.setupConnectedAt) : null,
     lastEventAt: h?.lastOkSyncAt ?? null,
     lastCall,
+    credentialsChangedAt: latest(fields, ["apiKey", "webhookSecret"]),
+    assistantChangedAt: latest(fields, ["setupAssistantId"]),
   };
   const url = deps.webhookUrl();
   return {
@@ -190,7 +195,15 @@ export async function getVoiceSetup(deps: VoiceSetupDeps): Promise<VoiceSetupVie
     connectedAt: facts.connectedAt,
     lastEventAt: facts.lastEventAt,
     lastCall,
+    credentialsChangedAt: facts.credentialsChangedAt,
+    assistantChangedAt: facts.assistantChangedAt,
   };
+}
+
+/** Fecha más reciente de cambio entre los campos de la bóveda indicados (ISO), o null si no se puede determinar. */
+function latest(fields: Array<{ key: string; updatedAt?: string | null }>, keys: string[]): string | null {
+  const ts = fields.filter((f) => keys.includes(f.key) && f.updatedAt).map((f) => Date.parse(f.updatedAt!)).filter((n) => !Number.isNaN(n));
+  return ts.length ? new Date(Math.max(...ts)).toISOString() : null;
 }
 
 function emptyFacts(available: boolean): VoiceSetupFacts {
@@ -408,13 +421,14 @@ export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, ac
 export async function verifyVoice(deps: VoiceSetupDeps): Promise<{ ok: boolean; problems: string[] }> {
   requireMulti(deps);
   const values = await savedKey(deps);
-  if (!values.setupAssistantId || !values.setupPhoneNumberId) return { ok: false, problems: ["Aún no has conectado ningún asistente."] };
+  if (!values.setupAssistantId) return { ok: false, problems: ["Aún no has elegido ningún asistente."] };
   limit(deps);
   await deps.beforeVapi();
   const url = deps.webhookUrl();
   const [a, p] = await Promise.all([
     vapiCall(deps, values.apiKey, "GET", `/assistant/${encodeURIComponent(values.setupAssistantId)}`),
-    vapiCall(deps, values.apiKey, "GET", `/phone-number/${encodeURIComponent(values.setupPhoneNumberId)}`),
+    // El destino telefónico es opcional: sin número (pruebas desde el navegador) solo se comprueba el asistente
+    values.setupPhoneNumberId ? vapiCall(deps, values.apiKey, "GET", `/phone-number/${encodeURIComponent(values.setupPhoneNumberId)}`) : Promise.resolve(null),
   ]);
   const problems: string[] = [];
   if (a.status === 404) problems.push("El asistente conectado ya no existe en Vapi.");
@@ -423,9 +437,12 @@ export async function verifyVoice(deps: VoiceSetupDeps): Promise<{ ok: boolean; 
     const t = serverTargetOf(a.json, url);
     if (t.serverTarget !== "core") problems.push(t.serverTarget === "other" ? `El asistente envía ahora sus avisos a ${t.otherHost ?? "otra dirección"}: vuelve a conectarlo.` : "El asistente ya no tiene la dirección de tu panel: vuelve a conectarlo.");
   }
-  if (p.status === 404) problems.push("El número conectado ya no existe en Vapi.");
-  else if (p.status >= 400) problems.push(`Vapi no ha devuelto el número (HTTP ${p.status}).`);
-  else if (clip(p.json?.assistantId, 80) !== values.setupAssistantId) problems.push("El número tiene ahora otro asistente (o ninguno): vuelve a conectarlo.");
+  if (p) {
+    if (p.status === 404) problems.push("El número conectado ya no existe en Vapi.");
+    else if (p.status >= 400) problems.push(`Vapi no ha devuelto el número (HTTP ${p.status}).`);
+    // El destino SIP de la centralita está apagado a propósito (sin asistente) hasta encenderlo: no es un fallo
+    else if (!isSipDestination(values.setupPhoneNumber) && clip(p.json?.assistantId, 80) !== values.setupAssistantId) problems.push("El número tiene ahora otro asistente (o ninguno): vuelve a conectarlo.");
+  }
   if (!usableWebhookSecret(values.webhookSecret ?? "")) problems.push(`La clave de verificación de llamadas no tiene al menos ${MIN_WEBHOOK_SECRET_LENGTH} caracteres: vuelve a conectar.`);
   return { ok: problems.length === 0, problems };
 }
