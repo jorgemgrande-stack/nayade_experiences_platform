@@ -49,7 +49,7 @@ export function circuitOf(o: Pick<CommercialOrder, "kind" | "idempotencyKey">): 
 }
 
 export interface PaidNetDeps {
-  implementation: Pick<ImplementationService, "openPaid">;
+  implementation: Pick<ImplementationService, "openPaid"> & Partial<Pick<ImplementationService, "retryActivation">>;
   catalog: Pick<CatalogPort, "product">;
   /** Pedido anterior de un cambio (para abrir solo lo nuevo). */
   previousOrder?: (id: number) => Promise<Pick<CommercialOrder, "request"> | null>;
@@ -57,7 +57,7 @@ export interface PaidNetDeps {
    * Activa las licencias pendientes de implantación de un producto (`LicensingService.activatePendingSetup`): para un
    * Connect asistido cuyo expediente ya estaba INICIADO (la implantación ya se hizo: no se espera a otra).
    */
-  activateSolution?: ((subscriptionId: number, solutionKey: string, actor: string) => Promise<{ activated: string[] }>) | null;
+  activateSolution?: ((subscriptionId: number, solutionKey: string, actor: string) => Promise<{ activated: string[]; blocked?: unknown[] }>) | null;
 }
 
 export function paidNetOpener(d: PaidNetDeps) {
@@ -104,7 +104,15 @@ export function paidNetOpener(d: PaidNetDeps) {
           opened.push(r.order.id);
           if (r.created) opsLog("info", "Implementation", "assisted_connect_opened", { companyId: i.companyId, solutionKey: key, orderId: r.order.id });
           // Expediente ya iniciado (implantación hecha antes): sus licencias no tienen que esperar a otro
-          if (r.order.status === "started" && i.subscriptionId !== null && d.activateSolution) await d.activateSolution(i.subscriptionId, key, PAID_NET_ACTOR);
+          // (por el expediente: así lo que quede pendiente de preparación técnica consta en él y se puede reintentar)
+          if (r.order.status === "started" && i.subscriptionId !== null) {
+            if (d.implementation.retryActivation && r.order.subscriptionId !== null) await d.implementation.retryActivation(r.order.id, PAID_NET_ACTOR);
+            else if (d.activateSolution) {
+              // Camino residual (expediente sin suscripción propia aún): lo pendiente de preparación técnica no se ignora, consta en el registro
+              const res = await d.activateSolution(i.subscriptionId, key, PAID_NET_ACTOR);
+              if (res.blocked?.length) opsLog("warn", "Implementation", "assisted_connect_pending_technical", { companyId: i.companyId, solutionKey: key, orderId: r.order.id, blocked: res.blocked.length });
+            }
+          }
         } catch (e) {
           opsLog("warn", "Implementation", "assisted_connect_open_failed", { companyId: i.companyId, solutionKey: key, error: e instanceof Error ? e.name : "error" });
         }

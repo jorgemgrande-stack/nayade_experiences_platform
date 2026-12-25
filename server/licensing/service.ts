@@ -135,7 +135,10 @@ export class LicensingService {
     for (const cap of Array.from(grants.keys()).sort()) {
       const cur = current.find((g) => g.capabilityId === cap && g.siteId === COMPANY_WIDE);
       // No se rebaja lo que un operador dejó activo con este mismo origen al pedir solo «contratado»
-      const status: CapabilityStatus = !o.activate && cur?.source === source && cur.status === "active" ? "active" : target;
+      let status: CapabilityStatus = !o.activate && cur?.source === source && cur.status === "active" ? "active" : target;
+      // Un alta que NO pasa por el cierre de la implantación (p. ej. el inicio de una prueba o de un acuerdo sin pago previo) tampoco
+      // declara operativo un módulo con el esquema de la empresa sin preparar: queda `pending_setup` (lo que ya está activo no se rebaja)
+      if (status === "active" && cur?.status !== "active" && (await gateCapability(this.d.schemaGate, tenantId, cap))) status = "pending_setup";
       const own = capUntil(cap);
       const until = own === null ? validUntil : validUntil === null ? own : Math.min(own, validUntil);
       changes.push({ capabilityId: cap, siteId: COMPANY_WIDE, status, validUntil: until, source });

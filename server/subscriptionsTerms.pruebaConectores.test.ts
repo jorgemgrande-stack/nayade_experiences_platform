@@ -60,9 +60,12 @@ let implementation: ImplementationService;
 let acceptance: TermsAcceptanceService;
 let shadow: ShadowBillingService;
 let companyId: number;
+/** Comprobación de esquema simulada por capacidad (vacía: sin requisitos, como antes). */
+let gate: Record<string, { ready: boolean; checked: boolean; missing: Array<{ migration: string; what: string[] }> }> = {};
 
 beforeEach(async () => {
   clock = T0;
+  gate = {};
   webStore = new MemoryWebStore();
   const web = new WebAdminService({ store: webStore, refs: { moduleIds: BUILTIN_MODULES.map((m) => m.id), planIds: () => null }, now: () => clock });
   await seedElephantSource(web, webStore);
@@ -85,7 +88,7 @@ beforeEach(async () => {
   subs = new SubscriptionService({ store: subsStore, catalog: catalogFromWebStore(webStore), crm: crmPort, now: () => clock });
   termsStore = new MemoryTermsStore();
   caps = new MemoryCapabilityStore();
-  licensing = new LicensingService({ capabilities: caps, subscriptions: subsStore, crm: crmPort, catalog: async () => quoteCatalogFromSite(await web.site("published")), now: () => clock, limits: new MemoryTenantLimitStore() });
+  licensing = new LicensingService({ schemaGate: async (_t, cap) => gate[cap] ?? null, capabilities: caps, subscriptions: subsStore, crm: crmPort, catalog: async () => quoteCatalogFromSite(await web.site("published")), now: () => clock, limits: new MemoryTenantLimitStore() });
   licences = new TermsLicences({ auto: true, licensing, capabilities: caps, subscriptions: subs, subscriptionStore: subsStore, termsStore, companyTenant: async () => TENANT, now: () => clock });
   terms = new CommercialTermsService({ store: termsStore, subscriptions: subs, subscriptionStore: subsStore, catalog: catalogFromWebStore(webStore), crm: crmPort, now: () => clock, afterChange: (sid, actor) => licences.afterChange(sid, actor) });
   trialStore = new MemoryTrialStore();
@@ -307,6 +310,68 @@ describe("condiciones con Connect asistido aceptadas durante la prueba", () => {
     // Nada nuevo pendiente: no se vuelve a llamar
     await licences.ensure(sub.id, A, { force: true });
     expect(opened).toHaveLength(1);
+  });
+
+  describe("esquema de la empresa incompleto o no comprobable", () => {
+    const MISSING = { ready: false, checked: true, missing: [{ migration: "0109_vapi_calls_enlace", what: ["vapi_calls.callOrigin"] }] };
+    const startWhatsapp = async () => {
+      const { sub } = await trialing();
+      await acceptOn(sub.id);
+      const wa = implStore.rows.find((o) => o.solutionKey === "connect-whatsapp-ai")!;
+      for (const m of await implStore.milestones(wa.id)) if (m.required) await implementation.setMilestoneDone(wa.id, m.id, true, A);
+      await implementation.markReady(wa.id, {}, A);
+      await implementation.enable(wa.id, A);
+      await implementation.communicate(wa.id, A);
+      return { sub, wa };
+    };
+    const notes = async (id: number) => (await implStore.events(id)).filter((e) => e.type === "note").map((e) => e.detail ?? "");
+
+    it("el expediente se inicia, el módulo queda pendiente de preparación técnica con su causa, y el resto sigue operativo", async () => {
+      gate["whatsapp-ai"] = MISSING;
+      const { sub, wa } = await startWhatsapp();
+      const order = (await implStore.get(wa.id))!;
+      expect(order.status).toBe("started");
+      expect(order.lastError).toMatch(/^Pendiente de preparación técnica: whatsapp-ai/);
+      expect(await statusOf("whatsapp-ai")).toBe("pending_setup");
+      expect(await statusOf(ESSENTIAL_CAP)).toBe("active");
+      expect((await notes(wa.id)).filter((n) => /falta aplicar 0109_vapi_calls_enlace/.test(n))).toHaveLength(1);
+      expect((await notes(wa.id)).some((n) => /Licencias activadas/.test(n))).toBe(false);
+      // Repetir el inicio sin cambiar nada: ni licencias ni notas ni suscripciones nuevas
+      const before = (await implStore.events(wa.id)).length;
+      expect(await implementation.start(wa.id, A)).toMatchObject({ status: "started" });
+      expect((await implStore.events(wa.id)).length).toBe(before);
+      expect((await subsStore.list({ companyId })).map((s) => s.id)).toEqual([sub.id]);
+    });
+
+    it("tras aplicar la migración, reintentar activa el módulo una sola vez y limpia el aviso (idempotente)", async () => {
+      gate["whatsapp-ai"] = MISSING;
+      const { wa } = await startWhatsapp();
+      delete gate["whatsapp-ai"];
+      const r = await implementation.retryActivation(wa.id, A);
+      expect(r.lastError).toBeNull();
+      expect(await statusOf("whatsapp-ai")).toBe("active");
+      expect((await notes(wa.id)).filter((n) => /Licencias activadas al terminar la implantación: whatsapp-ai/.test(n))).toHaveLength(1);
+      const before = (await implStore.events(wa.id)).length;
+      await implementation.retryActivation(wa.id, A);
+      await implementation.start(wa.id, A);
+      expect((await implStore.events(wa.id)).length).toBe(before);
+      expect((await caps.list(TENANT)).filter((g) => g.capabilityId === "whatsapp-ai")).toHaveLength(1);
+    });
+
+    it("sin poder comprobar el esquema tampoco se declara operativo, y se dice", async () => {
+      gate["whatsapp-ai"] = { ready: false, checked: false, missing: [] };
+      const { wa } = await startWhatsapp();
+      expect(await statusOf("whatsapp-ai")).toBe("pending_setup");
+      expect((await notes(wa.id)).some((n) => /no se pudo comprobar el esquema/.test(n))).toBe(true);
+      expect((await implStore.get(wa.id))!.lastError).toMatch(/Pendiente de preparación técnica/);
+    });
+
+    it("un expediente que no está iniciado no admite el reintento", async () => {
+      const { sub } = await trialing();
+      await acceptOn(sub.id);
+      const wa = implStore.rows.find((o) => o.solutionKey === "connect-whatsapp-ai")!;
+      await expect(implementation.retryActivation(wa.id, A)).rejects.toMatchObject({ code: "invalid_state" });
+    });
   });
 
   it("un expediente de implantación ya en curso sin suscripción pasa a ser el de esta contratación (al iniciarse activa sus licencias)", async () => {
