@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { KnowledgeError, KnowledgeService } from "../service";
-import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "../store";
+import { KnowledgeError } from "../service";
+import { type EntryInput, type KnowledgeStore } from "../store";
 import { containsPersonalData, redactPersonalData } from "./redactor";
 import { LearningService, MemorySuggestionStore } from "./service";
 import { MemorySignalReader, type QuestionSignal } from "./signals";
@@ -150,9 +150,5 @@ describe("supervisión humana", () => {
     await s2.svc.muteSuggestion({ question: "¿Tenéis aparcamiento para clientes?" }, 1);
     await s2.svc.refresh({ since: 0, until: T0 + 1e6 });
     expect(await s2.svc.pending()).toHaveLength(0);
-  });
-  it("la compatibilidad con KnowledgeService: la entrada creada no está visible para un asistente hasta publicarse", () => {
-    expect(KnowledgeService).toBeDefined();
-    expect(KnowledgeNotInstalled).toBeDefined();
   });
 });
