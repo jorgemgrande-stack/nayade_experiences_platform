@@ -212,6 +212,7 @@ import { marketingPackRouter } from "./routers/marketingPack";
 import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
+import { knowledgeRouter } from "./knowledge/router";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
@@ -3621,6 +3622,7 @@ export const appRouter = router({
   // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (cada bloque con su licencia; ver el router)
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
+  knowledge: knowledgeRouter,
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,
