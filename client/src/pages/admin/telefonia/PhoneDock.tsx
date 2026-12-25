@@ -72,7 +72,7 @@ export function PhoneDock() {
       <button type="button" onClick={() => showDialer(true)} aria-label={t("telefoniaC.pbx.webOpen")} title={t("telefoniaC.pbx.webOpen")} data-testid="phone-dock-fab"
         className="fixed bottom-4 right-4 z-[60] flex h-12 w-12 relative items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Phone className="h-5 w-5" />
-        <span aria-hidden className={`absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-card ${p.status === "ready" ? "bg-emerald-500" : p.status === "connecting" || p.status === "sound_pending" ? "bg-amber-500" : "bg-red-500"}`} />
+        <span aria-hidden className={`absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-card ${p.status === "ready" ? "bg-emerald-500" : p.status === "loaded" ? "bg-sky-500" : p.status === "connecting" || p.status === "sound_pending" ? "bg-amber-500" : "bg-red-500"}`} />
       </button>
     </>);
   }

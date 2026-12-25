@@ -87,7 +87,7 @@ export default {
     waitingSince: "Wartet seit {when}",
   },
   live: {
-    status: { ready: "Telefon bereit", connecting: "Verbindung wird aufgebaut …", soundPending: "Ton wartet auf Freigabe", unregistered: "Nebenstelle nicht angemeldet", ringing: "Eingehender Anruf", inCall: "Gespräch läuft", disconnected: "Telefon getrennt", serverOnly: "Anruf erkannt, aber kein Telefon in diesem Browser" },
+    status: { ready: "Telefon bereit", loaded: "Telefon geladen: verbindet sich bei einem Anruf", connecting: "Verbindung wird aufgebaut …", soundPending: "Ton wartet auf Freigabe", unregistered: "Nebenstelle nicht angemeldet", ringing: "Eingehender Anruf", inCall: "Gespräch läuft", disconnected: "Telefon getrennt", serverOnly: "Anruf erkannt, aber kein Telefon in diesem Browser" },
     activateSound: "Anruf-Ton aktivieren",
     soundHint: "Der Browser erlaubt Ton erst nach einem Klick von dir.",
     soundOn: "Anruf-Ton aktiviert",

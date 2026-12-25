@@ -8,7 +8,8 @@ export const STALE_MS = 5000;
 export const HANDOVER_ACK_MS = 1200;
 export const TAKEOVER_COOLDOWN_MS = 10_000;
 
-export type Registration = "connecting" | "registered" | "unregistered" | "failed";
+/** «lazy»: el widget del proveedor está cargado pero registra la extensión solo al llegar una llamada; no hay evidencia de registro. */
+export type Registration = "connecting" | "registered" | "lazy" | "unregistered" | "failed";
 export type SharedCall = { id: string; dir: "in" | "out"; number: string; displayName: string; status: "ringing" | "talking" | "ended"; startedAt: number | null; muted: boolean };
 export type LeaderBeat = { tabId: string; at: number; visible: boolean; registration: Registration; call: SharedCall | null; soundReady: boolean };
 
@@ -42,7 +43,7 @@ export function shouldTakeover(i: TakeoverInput): boolean {
   return !i.beat.visible; // el líder está en segundo plano: el teléfono pasa a la pestaña que se mira
 }
 
-export type PhoneStatus = "ready" | "connecting" | "sound_pending" | "unregistered" | "ringing" | "in_call" | "disconnected";
+export type PhoneStatus = "ready" | "loaded" | "connecting" | "sound_pending" | "unregistered" | "ringing" | "in_call" | "disconnected";
 
 /** Estado que ve la persona. Nunca se infiere «preparado» sin registro confirmado de la extensión. */
 export function resolvePhoneStatus(i: {
@@ -59,12 +60,14 @@ export function resolvePhoneStatus(i: {
   if (!i.available || i.phase === "error") return "disconnected";
   if (i.isLeader) {
     if (i.phase !== "ready" || i.registration === "connecting") return "connecting";
+    if (i.registration === "lazy") return i.soundReady ? "loaded" : "sound_pending";
     if (i.registration !== "registered") return "unregistered";
     return i.soundReady ? "ready" : "sound_pending";
   }
   // Pestaña no líder: lo que cuenta es el estado del líder vivo
   if (!leaderAlive(i.beat, i.now)) return "connecting"; // se está pidiendo el teléfono a esta pestaña
   if (i.beat!.registration === "connecting") return "connecting";
+  if (i.beat!.registration === "lazy") return i.soundReady ? "loaded" : "sound_pending";
   if (i.beat!.registration !== "registered") return "unregistered";
   return i.soundReady ? "ready" : "sound_pending";
 }
