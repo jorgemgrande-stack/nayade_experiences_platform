@@ -141,6 +141,13 @@ export interface ExtensionInfo {
   callerId: string | null;
   recording: string | null;
 }
+/** Menú de voz de la centralita tal como lo informa el proveedor (solo lectura). */
+export interface IvrMenuInfo { id: string; title: string | null; active: boolean | null }
+/** Escenario de un menú: a qué extensiones suena en cada nivel y tras cuántos segundos (solo lectura). */
+export interface IvrScenarioInfo {
+  id: string; title: string | null; pushButton: number | null;
+  first: string[]; second: string[]; secondDelay: number | null; third: string[]; thirdDelay: number | null;
+}
 export interface IvrScenarioInput {
   title: string;
   queueStrategy: "off" | "random" | "roundrobin" | "leastrecent" | "rrmemory" | "fewestcalls";
@@ -223,6 +230,11 @@ export interface ZadarmaApi {
   createExtensions(start: number | "any", quantity: number): Promise<Array<{ number: string }>>;
   setExtensionRecording(ext: string, on: boolean, email?: string): Promise<void>;
   setRedirection(i: RedirectionInput): Promise<void>;
+  /** Lecturas de la centralita efectiva (GET /v1/pbx/ivr/ y /v1/pbx/ivr/scenario/). No modifican nada. */
+  ivrMenus(): Promise<IvrMenuInfo[]>;
+  ivrScenarios(menuId: string): Promise<IvrScenarioInfo[]>;
+  /** Edita un escenario existente (PUT /v1/pbx/ivr/scenario/edit/, cuerpo JSON). CERRADA con dinero/cuentas reales: la firma del cuerpo JSON no está confirmada. */
+  editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }): Promise<void>;
   createIvr(): Promise<{ menuId: string }>;
   createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]): Promise<{ scenarioId: string }>;
   createExtLine(name: string, server: { host: string; port?: number; login: string; secret: string }): Promise<{ id: string }>;
@@ -481,6 +493,21 @@ export class HttpZadarmaClient implements ZadarmaApi {
   }
   async setExtensionRecording(ext: string, on: boolean, email?: string) { await this.call("PUT", "/v1/pbx/internal/recording/", { id: ext, status: on ? "on" : "off", email }); }
   async setRedirection(i: RedirectionInput) { await this.call("POST", "/v1/pbx/redirection/", { pbx_number: i.extension, status: i.status, type: i.type, destination: i.destination, condition: i.condition }); }
+  async ivrMenus(): Promise<IvrMenuInfo[]> {
+    const r = await this.call("GET", "/v1/pbx/ivr/");
+    return (Array.isArray(r.ivrs) ? r.ivrs : []).map((m: any) => ({ id: String(m.menu_id ?? m.id ?? ""), title: m.title ?? null, active: m.status === undefined ? null : m.status === true || m.status === "true" || m.status === "on" || m.status === 1 }));
+  }
+  async ivrScenarios(menuId: string): Promise<IvrScenarioInfo[]> {
+    const r = await this.call("GET", "/v1/pbx/ivr/scenario/", { menu_id: menuId });
+    const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(typeof x === "object" && x ? (x as any).number ?? (x as any).extension ?? "" : x)).filter(Boolean) : []);
+    return (Array.isArray(r.scenarios) ? r.scenarios : []).map((s: any) => ({
+      id: String(s.id ?? ""), title: s.title ?? null, pushButton: asNum(s.push_button),
+      first: list(s.first_sips), second: list(s.second_sips), secondDelay: asNum(s.second_sips_delay), third: list(s.third_sips), thirdDelay: asNum(s.third_sips_delay),
+    }));
+  }
+  async editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }) {
+    await this.call("PUT", "/v1/pbx/ivr/scenario/edit/", { id, title: i.title, queue_strategy: i.queueStrategy, numbers: JSON.stringify(i.numbers) }); // editar con cuerpo JSON NO está verificado (routingWrite=unverified): en producción esta operación está bloqueada
+  }
   async createIvr() { return { menuId: String((await this.call("POST", "/v1/pbx/ivr/create/")).menu_id) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]) {
     // La creación admite extensiones separadas por espacio; la estrategia de cola y los retardos se fijan en la edición (cuerpo JSON,
