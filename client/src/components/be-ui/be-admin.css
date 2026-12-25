@@ -372,6 +372,27 @@ html[data-be-admin] [data-be="main"] button.rounded.text-muted-foreground {
   justify-content: center;
 }
 
+/* Texto con el color de marca: siempre el tono con contraste AA garantizado (--be-accent-text), en claro y en oscuro */
+html[data-be-admin] [data-be="main"] .text-primary {
+  color: var(--be-accent-text);
+}
+
+/* Enlaces sueltos y botones de icono pequeños dentro del contenido: objetivo mínimo 24 px */
+html[data-be-admin] [data-be="main"] a.font-medium.text-primary:not(.sr-only) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+html[data-be-admin] [data-be="main"] button.p-0\.5,
+html[data-be-admin] [data-be="main"] button.mt-0\.5.text-muted-foreground {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
