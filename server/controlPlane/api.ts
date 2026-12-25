@@ -306,6 +306,9 @@ import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./
 import { pendingCount, schemaState, tenantMigrations } from "./schemaVersions";
 import { createSaleTraceRouter } from "../commerce/saleTraceApi";
 import { createTelephonyRouter } from "./telephonyApi";
+import { ConnectRequestError, ConnectRequestService, createConnectRequestsRouter, type ConnectRequestStore } from "./connectRequests";
+import { CONNECT_REQUEST_PATH, verifyConnectOp } from "../zadarma/connectChannel";
+import { connectNoticesEnabled } from "../notifications/connectNotices";
 import { issuePartnerLink } from "./telephonyPartner";
 import { PARTNER_LINK_PATH, verifyPartnerLinkRequest } from "../zadarma/partnerLink";
 import { TelephonyError } from "./telephonyStore";
@@ -410,6 +413,8 @@ export interface ControlPlaneDeps {
   paymentAccounts?: AccountIndexWriter;
   /** Índice global de cuentas de telefonía (registro 0022): una cuenta de Zadarma pertenece a una sola empresa. */
   providerAccounts?: ProviderAccountIndex;
+  /** Registro central de solicitudes de Elephant Connect (registro 0026). Sin él, ni la API de operador ni el canal firmado se montan. */
+  connectRequests?: { store: ConnectRequestStore; env?: NodeJS.ProcessEnv };
   /** Administración central de la telefonía (registro 0022). Sin él, `/telephony/…` no se monta. */
   telephony?: { store: TelephonyStore; probe?: TelephonyTenantProbe; env?: NodeJS.ProcessEnv; /** Llavero del registro: habilita la configuración privada del programa de socios y la entrega del enlace. */ ring?: () => Keyring };
   /** Accesos de las empresas (Clientes SaaS → Accesos): el Core ejecuta cada acción en el contexto de la empresa. */
@@ -812,6 +817,50 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
         const r = await d.providerAccounts.claim(c.tid, c.provider, c.kind, c.ref);
         if (!r.ok) return void res.status(409).json({ error: "conflict", reason: r.reason });
         res.status(r.alreadyOwned ? 200 : 201).json({ ok: true });
+      }),
+    );
+  }
+
+  // Registro central de solicitudes de Elephant Connect: lo pide el Core, firmado (tipo de token propio, un solo uso). Ver zadarma/connectChannel.ts
+  const connectEnv = () => d.connectRequests?.env ?? process.env;
+  const connectService = d.connectRequests
+    ? new ConnectRequestService({
+        store: d.connectRequests.store,
+        operatorTenant: () => (connectEnv().ZADARMA_PARTNER_TENANT ?? "big-elephant").trim().toLowerCase(),
+        notices: d.mail?.platform ? { send: (t, k, c, to, content) => d.mail!.platform!.send(t, k, c, to, content), enabled: () => connectNoticesEnabled(connectEnv()) } : undefined,
+        panelUrl: async (tenantId) => {
+          const host = (await d.reader.listDomains(tenantId).catch(() => [])).find((x) => x.status === "active")?.domain;
+          return host ? `https://${host}/admin/atencion-comercial/telefonia` : null;
+        },
+      })
+    : null;
+  if (d.supportSecret && connectService) {
+    const secret = d.supportSecret;
+    const seenConnectOps = new Map<string, number>();
+    app.post(
+      CONNECT_REQUEST_PATH,
+      rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? "")}` }),
+      wrap(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        const c = await verifyConnectOp(String((req.body as { token?: unknown } | undefined)?.token ?? ""), secret);
+        if (!c) return void res.status(401).json({ error: "unauthorized" });
+        const nowS = Math.floor(Date.now() / 1000);
+        seenConnectOps.forEach((exp, k) => exp < nowS && seenConnectOps.delete(k));
+        if (seenConnectOps.has(c.jti)) return void res.status(409).json({ error: "replay" });
+        seenConnectOps.set(c.jti, c.exp);
+        const t = await d.reader.getTenant(c.tid);
+        if (!t || t.status === "deleted" || t.status === "deleting") return void res.status(404).json({ error: "tenant_not_found" });
+        try {
+          if (c.op === "submit") {
+            const r = await connectService.submit({ tenantId: c.tid, service: c.service, locale: c.locale, name: c.name, email: c.email });
+            return void res.status(r.created ? 201 : 200).json(r);
+          }
+          const found = await connectService.syncApi({ tenantId: c.tid, service: c.service, by: c.by, facts: c.facts });
+          return void res.status(found ? 200 : 404).json({ ok: found });
+        } catch (e) {
+          if (e instanceof ConnectRequestError) return void res.status(e.code === "forbidden" ? 403 : 409).json({ error: e.code });
+          throw e;
+        }
       }),
     );
   }
@@ -4760,6 +4809,9 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }),
     );
   }
+
+  // Registro central de solicitudes de Elephant Connect: API de operador (CRM). Ver connectRequests.ts
+  if (connectService) router.use(createConnectRequestsRouter(connectService));
 
   app.use("/cp/v1", router);
   app.get("/healthz", (_req, res) => void res.json({ ok: true }));

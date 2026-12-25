@@ -123,7 +123,7 @@ describe("permisos", () => {
 describe("listas cerradas y entorno", () => {
   it("las listas son exactamente las autorizadas", () => {
     expect(TEMPORARY_CAPABILITY_TENANTS).toEqual([T]);
-    expect(TEMPORARY_CAPABILITY_IDS).toEqual(["accounting-general", "hotel-net", "care-net", "restaurant-net", "bill-cash", "bill-reports", "bill-invoices", "whatsapp-ai"]);
+    expect(TEMPORARY_CAPABILITY_IDS).toEqual(["accounting-general", "hotel-net", "care-net", "restaurant-net", "bill-cash", "bill-reports", "bill-invoices", "whatsapp-ai", "phone"]);
     expect(MAX_TEMP_CAPABILITY_HOURS).toBe(24);
   });
   it("otro tenant → 403; capacidad fuera de la lista → 403; formato inválido → 400", async () => {

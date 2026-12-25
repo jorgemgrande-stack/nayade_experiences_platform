@@ -48,6 +48,7 @@ import { FilterListView } from "@/components/site/FilterListView";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
+import { TrialSignupForm, TrialVerify } from "@/components/site/TrialSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { ContributionForm } from "./ContributionForm";
 import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
@@ -752,6 +753,10 @@ const RATIO_MOBILE: Record<string, string> = { auto: "", "1-1": "aspect-square",
 const RATIO_DESKTOP: Record<string, string> = { auto: "", "1-1": "md:aspect-square", "5-4": "md:aspect-[5/4]", "4-3": "md:aspect-[4/3]", "3-2": "md:aspect-[3/2]", "2-1": "md:aspect-[2/1]" };
 const cropped = (d: BlockOf<"image">["data"]): boolean => (d.ratio ?? "auto") !== "auto" || (d.ratioMobile ?? "auto") !== "auto";
 
+// Sin proporción elegida la imagen no trae sus medidas: hasta que carga se reserva una caja 3:2 (después manda su proporción real),
+// para que el contenido de debajo no salte al llegar la imagen (CLS).
+const IMG_RESERVE = "[aspect-ratio:auto_3/2]";
+
 function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
@@ -771,7 +776,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : (
             <picture>
               {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
-              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
+              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
           )}
         </ImageSlot>
@@ -796,7 +801,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [open, setOpen] = useState<number | null>(null);
   const { layout } = b.data;
-  // En la web una imagen sin archivo no se pinta (ni <img src=""> ni ranura vacía); en el editor se ve su ranura
+  // En la web una imagen sin archivo no se pinta (ni una etiqueta de imagen vacía ni ranura vacía); en el editor se ve su ranura
   const images = ed ? b.data.images : b.data.images.filter((g) => (g.url ?? "").trim());
   if (!images.length && !ed) return null;
   const zoom = b.data.lightbox === "on" && !ed;
@@ -1883,6 +1888,21 @@ function FilterListBlock({ b, first, preview }: { b: BlockOf<"filter_list">; fir
   );
 }
 
+/** Configurador comercial: el MISMO cotizador (motor y catálogo públicos) con el contrato de la web original; ver shared/studio/configuratorUrl.ts. */
+function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const siteLocale = useSiteLocale().locale;
+  const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
+  const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+  );
+  const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
+  const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
+  const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} configurator={{ trialLabel: b.data.trialLabel, paths: { contract: b.data.contractPath, request: b.data.requestPath, trial: b.data.trialPath } }} />;
+}
+
 function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
@@ -2356,6 +2376,27 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
         <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
         <div className="mx-auto mt-8 max-w-xl text-left">
           <NewsletterSignupForm blockId={b.id} data={d} preview={preview || !!ed} editing={!!ed} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Prueba gratuita: formulario de alta o página del enlace del correo (el alta la hace el plano de control; ver TrialSignup.tsx). */
+function TrialSignupBlock({ b, first, preview }: { b: BlockOf<"trial_signup">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const dark = d.tone !== "soft";
+  return (
+    <section className="container py-10 md:py-16">
+      <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
+        <div className="text-center">
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
+          <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
+        </div>
+        <div className="mx-auto mt-8 max-w-xl">
+          {d.mode === "verify" ? <TrialVerify data={d} preview={preview} editing={!!ed} /> : <TrialSignupForm data={d} preview={preview} editing={!!ed} />}
         </div>
       </div>
     </section>
@@ -3145,6 +3186,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <UpcomingDatesBlock b={b} first={first} preview={preview} />;
     case "newsletter":
       return <NewsletterBlock b={b} first={first} preview={preview} />;
+    case "trial_signup":
+      return <TrialSignupBlock b={b} first={first} preview={preview} />;
     case "contribution":
       return <ContributionBlock b={b} first={first} preview={preview} />;
     case "site_reviews":
@@ -3175,6 +3218,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <ExtraBlock b={b} first={first} preview={preview} />;
     case "quote":
       return <QuoteBlock b={b} first={first} preview={preview} />;
+    case "configurator":
+      return <ConfiguratorBlock b={b} first={first} preview={preview} />;
     case "filter_list":
       return <FilterListBlock b={b} first={first} preview={preview} />;
     case "icon":

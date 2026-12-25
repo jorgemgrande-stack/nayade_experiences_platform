@@ -52,7 +52,7 @@ export function pilotAction(m: Pick<PilotModule, "path">, o: { hasVoice: boolean
 export const PHONE_INCLUDES: ReadonlyArray<{ title: string; text: string; status: "simulated" | "planned" }> = [
   { title: "Gestión de numeración", text: "Consulta el catálogo, conecta tu cuenta, sincroniza tus números y asígnalos a cada servicio compatible.", status: "simulated" },
   { title: "Centralita virtual y extensiones", text: "Extensiones, grupo de atención, saludo y destino si nadie contesta.", status: "simulated" },
-  { title: "SMS", text: "Envío de SMS cuando el proveedor y el número lo permiten; solo se comprueba que el proveedor lo acepta, sin confirmación de entrega.", status: "simulated" },
+  { title: "SMS", text: "Envío de SMS en fase piloto, con confirmación de aceptación por el proveedor. Sin confirmación de entrega al destinatario", status: "simulated" },
   { title: "Diagnóstico de conexión", text: "Qué responde, qué falta configurar y desde cuándo se comprobó.", status: "simulated" },
   { title: "Horarios, desvíos y grupos de llamadas", text: "Horarios de atención y reglas de desvío más allá del grupo básico.", status: "planned" },
   { title: "Locuciones y menús IVR", text: "Mensajes de bienvenida y menús de opciones.", status: "planned" },

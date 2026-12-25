@@ -68,6 +68,33 @@ export interface OrderResult {
   activated: boolean;
 }
 export type RegistrationResult = { kind: "created"; userId: string } | { kind: "code" } | { kind: "link" };
+/** Cuenta del socio (GET /v1/reseller/account/info/). Los porcentajes son los literales del proveedor: cómo se aplican NO está confirmado. */
+export interface ResellerAccount {
+  balance: number | null;
+  credit: number | null;
+  currency: string;
+  resellerFee: number | null;
+  userFee: number | null;
+}
+/** Cliente asociado tal como lo lista el proveedor (GET /v1/reseller/users/list/). */
+export interface ResellerClient {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  organization: string | null;
+  phone: string | null;
+  createdAt: string | null;
+  lastLoginAt: string | null;
+  balance: number | null;
+  currency: string | null;
+  /** Número de SIP del cliente (no es numeración contratada). */
+  sipsCount: number | null;
+  active: boolean;
+  allowTopup: boolean;
+  allowApi: boolean;
+}
+export interface ResellerClientPage { total: number; totalPages: number; page: number; clients: ResellerClient[] }
 export interface ProviderUser {
   id: string;
   email: string;
@@ -93,7 +120,7 @@ export interface RegisterInput {
   lastName?: string;
   organization?: string;
   country: string;
-  city: string;
+  city?: string;
   address?: string;
   phone?: string;
   language?: string;
@@ -229,6 +256,10 @@ export interface ZadarmaApi {
   sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult>;
   // Distribuidor
   resellerInfo(): Promise<{ balance: number; currency: string }>;
+  /** Cuenta del socio completa (saldo, crédito y porcentajes). Solo lectura. */
+  resellerAccount(): Promise<ResellerAccount>;
+  /** Clientes asociados, 50 por página (la primera es la 1). Solo lectura. */
+  resellerUsers(page: number): Promise<ResellerClientPage>;
   registerUser(i: RegisterInput): Promise<RegistrationResult>;
   confirmRegistration(email: string, code: string): Promise<{ userId: string }>;
   findUser(by: { id?: string; email?: string }): Promise<ProviderUser | null>;
@@ -524,8 +555,24 @@ export class HttpZadarmaClient implements ZadarmaApi {
     return { messages: Number(r.messages ?? 0), cost: asNum(r.cost), currency: r.currency ?? null, denied: (r.denied_numbers ?? []).map((d: any) => ({ number: String(d.number), reason: String(d.message ?? "") })) };
   }
   async resellerInfo() { const r = await this.call("GET", "/v1/reseller/account/info/", {}, { user: false }); return { balance: Number(r.balance), currency: String(r.currency) }; }
+  async resellerAccount(): Promise<ResellerAccount> {
+    const r = await this.call("GET", "/v1/reseller/account/info/", {}, { user: false });
+    return { balance: asNum(r.balance), credit: asNum(r.credit), currency: String(r.currency ?? ""), resellerFee: asNum(r.reseller_fee), userFee: asNum(r.user_fee) };
+  }
+  async resellerUsers(page: number): Promise<ResellerClientPage> {
+    const r = await this.call("GET", "/v1/reseller/users/list/", { page: Math.max(1, Math.floor(page)) }, { user: false });
+    const text = (v: unknown) => (v == null || v === "" ? null : String(v));
+    return {
+      total: asNum(r.total) ?? 0, totalPages: asNum(r.total_pages) ?? 0, page: asNum(r.page) ?? page,
+      clients: (r.users ?? []).map((u: any): ResellerClient => ({
+        id: String(u.id), email: String(u.email ?? ""), firstName: text(u.first_name), lastName: text(u.last_name), organization: text(u.organization), phone: text(u.phone),
+        createdAt: text(u.created), lastLoginAt: text(u.last_login), balance: asNum(u.balance), currency: text(u.currency), sipsCount: asNum(u.sips_count),
+        active: asBool(u.is_active), allowTopup: asBool(u.allow_topup), allowApi: asBool(u.allow_api_requests),
+      })),
+    };
+  }
   async registerUser(i: RegisterInput): Promise<RegistrationResult> {
-    const r = await this.call("POST", "/v1/reseller/users/registration/new/", { email: i.email, first_name: i.firstName, last_name: i.lastName, organization: i.organization, country: i.country, city: i.city, address: i.address, phone: i.phone, language: i.language, currency: i.currency }, { user: false });
+    const r =await this.call("POST", "/v1/reseller/users/registration/new/", { email: i.email, first_name: i.firstName, last_name: i.lastName, organization: i.organization, country: i.country, city: i.city, address: i.address, phone: i.phone, language: i.language, currency: i.currency }, { user: false });
     if (r.user_id != null) return { kind: "created", userId: String(r.user_id) };
     // Tres formas de respuesta documentadas: sin id (se confirma por enlace del correo o con un código); se distingue por el texto del proveedor.
     return /code/i.test(String(r.message ?? "")) ? { kind: "code" } : { kind: "link" };

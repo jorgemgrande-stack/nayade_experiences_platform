@@ -139,6 +139,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("Próximas fechas");
     case "newsletter":
       return b.data.title || t("Newsletter");
+    case "trial_signup":
+      return b.data.title || t("Prueba gratuita");
     case "contribution":
       return b.data.title || t("Aportación voluntaria");
     case "site_reviews":
@@ -175,6 +177,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Comparativa de planes";
     case "quote":
       return b.data.title || "Cotizador";
+    case "configurator":
+      return b.data.title || "Configurador";
     case "icon":
       return b.data.label || b.data.alt || "Icono";
     case "spacer":

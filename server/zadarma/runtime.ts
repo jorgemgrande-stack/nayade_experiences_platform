@@ -26,6 +26,8 @@ import { LINK_MODALITIES, MAIN_MODALITIES, effectivePolicy, type EffectivePolicy
 import { guardApi, providerGuard } from "./protection";
 import { SimDirectory, SimulatedZadarmaClient, applySimScenarios } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
+import { TenantDbPartnerClientStore, type PartnerDeps } from "./partnerClients";
+import { MemoryConnectRequestChannel, httpConnectRequestChannel, type ConnectRequestChannel } from "./connectChannel";
 
 export type ZadarmaMode = "off" | "simulated" | "live";
 const envMode = (): ZadarmaMode => {
@@ -251,4 +253,28 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     }
   }
   return out;
+}
+
+// ── Programa de socios ───────────────────────────────────────────────────────────
+
+/** Empresa que opera el programa de socios (la de Big Elephant). Solo ella ve los clientes asociados y puede vincularlos. */
+export const partnerOperatorTenant = (): string => (process.env.ZADARMA_PARTNER_TENANT ?? "big-elephant").trim().toLowerCase();
+export const isPartnerOperator = (tenant: string = getTenantId()): boolean => zadarmaMode() !== "off" && tenant.toLowerCase() === partnerOperatorTenant();
+/** Interruptor del registro REAL de clientes asociados: apagado salvo ZADARMA_PARTNER_REGISTRATION=1. */
+export const partnerRegistrationOpen = (): boolean => process.env.ZADARMA_PARTNER_REGISTRATION === "1";
+const partnerStore = new TenantDbPartnerClientStore();
+/**
+ * Canal con el registro central de solicitudes de Connect (plano de control). Simulado: en memoria del proceso (no sale ninguna
+ * petición). Real: petición firmada con el secreto compartido; sin plano de control alcanzable, la solicitud no se da por registrada.
+ */
+const simConnectChannel = new MemoryConnectRequestChannel();
+const liveConnectChannel = httpConnectRequestChannel({ url: process.env.CONNECT_REQUEST_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
+export const connectChannel = (): ConnectRequestChannel => (zadarmaMode() === "live" ? liveConnectChannel : simConnectChannel);
+export function partnerDeps(): PartnerDeps {
+  const d = zadarmaDeps();
+  return {
+    store: partnerStore, partnerApi: d.partnerApi, mode: d.mode, realActionsOpen: d.realActionsOpen, registrationSwitch: partnerRegistrationOpen, now: d.now,
+    // Lo leído del proveedor se comunica al registro central (solo hechos true/false/null). Nunca rompe la lectura.
+    report: (tenantId, facts) => connectChannel().sync({ tenantId, service: "telephony", by: partnerOperatorTenant(), facts }).then(() => undefined, () => undefined),
+  };
 }

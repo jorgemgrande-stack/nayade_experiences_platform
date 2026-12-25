@@ -45,6 +45,7 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getSlideshowItems",
   "public.getMenuItems",
   "public.submitLead",
+  "public.studioTrialConfig",
   "public.submitBudget",
   "public.getPublicPage",
   "public.getPublicPageBlocks",
@@ -55,6 +56,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getPageAlternates",
   // Pie de la web: texto del pie en el idioma de la página
   "public.getFooterText",
+  // Clave publica (siteKey) de Turnstile de la empresa: sin ella el visitante recibia 401 y, con antirrobots activado, el formulario fallaba siempre
+  "public.studioFormCaptcha",
 
   // ── Blog público (solo entradas publicadas) ───────────────────────────────
   "blog.publicList",

@@ -178,7 +178,7 @@ const ROUTES: Record<keyof ZadarmaApi, [GuardedRequest["method"], string]> = {
   createScenario: ["POST", "/v1/pbx/ivr/scenario/create/"], createExtLine: ["POST", "/pbx/ext_lines/create/"], callback: ["GET", "/v1/request/callback/"],
   recordingLink: ["GET", "/v1/pbx/record/request/"], callWebhookInfo: ["GET", "/v1/pbx/callinfo/"], setCallWebhook: ["POST", "/v1/pbx/callinfo/url/"], setSmsWebhook: ["POST", "/v1/pbx/webhooks/url/"],
   webrtcKey: ["GET", "/v1/webrtc/get_key/"], webrtcInfo: ["GET", "/v1/webrtc/"], webrtcCreate: ["POST", "/v1/webrtc/create/"], webrtcAddDomain: ["POST", "/v1/webrtc/domain/"], listSipLogins: ["GET", "/v1/sip/"], smsSenders: ["GET", "/v1/sms/senderid/"], sendSms: ["POST", "/v1/sms/send/"],
-  resellerInfo: ["GET", "/v1/reseller/account/info/"], registerUser: ["POST", "/v1/reseller/users/registration/new/"], confirmRegistration: ["POST", "/v1/reseller/users/registration/confirm/"],
+  resellerInfo: ["GET", "/v1/reseller/account/info/"], resellerAccount: ["GET", "/v1/reseller/account/info/"], resellerUsers: ["GET", "/v1/reseller/users/list/"], registerUser: ["POST", "/v1/reseller/users/registration/new/"], confirmRegistration: ["POST", "/v1/reseller/users/registration/confirm/"],
   findUser: ["GET", "/v1/reseller/users/find/"], topupUser: ["POST", "/v1/reseller/users/topup/"], userApiKeys: ["GET", "/v1/reseller/users/api_key/"],
   addContactPhone: ["POST", "/v1/reseller/users/phones/add/"], proveContactPhone: ["POST", "/v1/reseller/users/phones/prove_by_sms"], confirmContactPhone: ["POST", "/v1/reseller/users/phones/confirm"],
 };
