@@ -117,6 +117,10 @@ export default {
     onOk: "Elea encendida.",
     offOk: "Elea apagada.",
     error: "No se ha podido completar la acción",
+    update: "Actualizar instrucciones de Elea",
+    updating: "Actualizando…",
+    updateConfirm: "Se actualizarán en tu cuenta de Vapi las instrucciones, el conocimiento y los avisos de Elea (el mismo asistente, sin crear otro; sin grabaciones). Si la atención telefónica está encendida, se vuelve a aplicar su saludo al apagar y encender. ¿Continuar?",
+    updateOk: "Instrucciones de Elea actualizadas.",
     note: "No se guardan grabaciones. Las transcripciones completas tampoco se guardan salvo autorización expresa.",
   },
   webTest: {

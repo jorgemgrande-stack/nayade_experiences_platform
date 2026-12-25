@@ -15,6 +15,7 @@ function harness(vault: Record<string, string>, numbers: any[] = []) {
     if (method === "GET" && path.startsWith("/phone-number?")) return new Response(JSON.stringify(numbers), { status: 200 });
     if (method === "GET") { const n = numbers.find((x) => path.endsWith(x.id)); return n ? new Response(JSON.stringify(n), { status: 200 }) : new Response("{}", { status: 404 }); }
     if (method === "POST") { const n = { id: NUM, ...body }; numbers.push(n); return new Response(JSON.stringify(n), { status: 201 }); }
+    if (path.startsWith("/assistant/")) return new Response(JSON.stringify({ id: AST, ...body }), { status: 200 });
     const n = numbers.find((x) => path.endsWith(x.id)); Object.assign(n, body); return new Response(JSON.stringify(n), { status: 200 });
   });
   const d = {
