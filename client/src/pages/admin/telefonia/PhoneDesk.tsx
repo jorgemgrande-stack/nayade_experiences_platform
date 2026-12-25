@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { Section, selectClass } from "./telefoniaUi";
 import { PhoneDialer } from "./PhoneDialer";
 import { Link } from "wouter";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 
 type Sync = { state: "not_connected" | "waiting_first_event" | "ok" | "no_results_for_filters"; lastEventAt: string | null; events: number };
 const ZONE = "Europe/Madrid";
@@ -139,6 +140,27 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
 }
 
 /** Acciones de CRM de una llamada: ficha, alta (sin duplicar), WhatsApp Business y responsable del seguimiento. Reutiliza el CRM. */
+/**
+ * «Enviar WhatsApp» contextual. Con WhatsApp AI contratado abre la bandeja de WhatsApp Business de esta empresa con el número preparado
+ * (NO envía nada ni crea otra bandeja; la ventana de atención, las plantillas y los permisos los resuelve esa pantalla). Sin contratar,
+ * solo los administradores ven una recomendación discreta; el resto de empleados no ve nada de contratación.
+ */
+function WhatsAppAction({ phone, role }: { phone: string; role?: string }) {
+  const { t } = useI18n();
+  const sub = usePanelSubscription();
+  if (sub.mode === "loading") return null;
+  if (sub.can("whatsapp-ai")) {
+    return <Button size="sm" variant="ghost" asChild><Link href={`/admin/atencion-comercial/whatsapp-business?phone=${encodeURIComponent(phone)}&from=voice`}>{t("telefoniaPhone.contact.whatsapp")}</Link></Button>;
+  }
+  if (role !== "admin") return null;
+  return (
+    <span className="text-xs text-muted-foreground">
+      {t("telefoniaPhone.contact.waOffer")}{" "}
+      <Link href="/admin/ampliar/connect-whatsapp-ai" className="underline">{t("telefoniaPhone.contact.waDiscover")}</Link>
+    </span>
+  );
+}
+
 function ContactActions({ c }: { c: DeskCall }) {
   const { t } = useI18n();
   const utils = trpc.useUtils();
@@ -161,7 +183,7 @@ function ContactActions({ c }: { c: DeskCall }) {
         {one && <Button size="sm" variant="outline" asChild><Link href={one.path}>{t("telefoniaPhone.contact.open")}: {one.name}</Link></Button>}
         {m.data.state === "ambiguous" && <span className="text-xs text-warning">{t("telefoniaPhone.contact.ambiguous")}</span>}
         {m.data.state === "none" && !open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{t("telefoniaPhone.contact.create")}</Button>}
-        {m.data.normalized && <Button size="sm" variant="ghost" asChild><Link href="/admin/atencion-comercial/whatsapp-business">{t("telefoniaPhone.contact.whatsapp")}</Link></Button>}
+        {m.data.normalized && <WhatsAppAction phone={m.data.normalized} role={(me.data as { role?: string } | undefined)?.role} />}
         {me.data && <Button size="sm" variant="ghost" disabled={assign.isPending} onClick={() => assign.mutate({ callKey: c.key, assignedTo: me.data!.id })}>{t("telefoniaPhone.contact.followup")}: {t("telefoniaPhone.contact.me")}</Button>}
       </div>
       {open && m.data.state === "none" && (
