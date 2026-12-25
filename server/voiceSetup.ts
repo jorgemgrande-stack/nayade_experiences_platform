@@ -106,6 +106,8 @@ export interface VoiceSetupView extends VoiceSetup {
   connectedAt: string | null;
   lastEventAt: string | null;
   lastCall: VoiceSetupFacts["lastCall"];
+  credentialsChangedAt?: string | null;
+  assistantChangedAt?: string | null;
 }
 
 /**
@@ -178,6 +180,8 @@ export async function getVoiceSetup(deps: VoiceSetupDeps): Promise<VoiceSetupVie
     connectedAt: values.setupConnectedAt ? (fields.find((f) => f.key === "setupConnectedAt")?.updatedAt ?? values.setupConnectedAt) : null,
     lastEventAt: h?.lastOkSyncAt ?? null,
     lastCall,
+    credentialsChangedAt: latest(fields, ["apiKey", "webhookSecret"]),
+    assistantChangedAt: latest(fields, ["setupAssistantId"]),
   };
   const url = deps.webhookUrl();
   return {
@@ -191,7 +195,15 @@ export async function getVoiceSetup(deps: VoiceSetupDeps): Promise<VoiceSetupVie
     connectedAt: facts.connectedAt,
     lastEventAt: facts.lastEventAt,
     lastCall,
+    credentialsChangedAt: facts.credentialsChangedAt,
+    assistantChangedAt: facts.assistantChangedAt,
   };
+}
+
+/** Fecha más reciente de cambio entre los campos de la bóveda indicados (ISO), o null si no se puede determinar. */
+function latest(fields: Array<{ key: string; updatedAt?: string | null }>, keys: string[]): string | null {
+  const ts = fields.filter((f) => keys.includes(f.key) && f.updatedAt).map((f) => Date.parse(f.updatedAt!)).filter((n) => !Number.isNaN(n));
+  return ts.length ? new Date(Math.max(...ts)).toISOString() : null;
 }
 
 function emptyFacts(available: boolean): VoiceSetupFacts {

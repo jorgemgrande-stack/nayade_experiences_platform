@@ -46,7 +46,7 @@ export default {
       webConversation: "Testgespräch abgeschlossen",
       phoneTarget: "Telefonisches Ziel vorbereitet",
       pbxIntegration: "Anbindung an die Telefonanlage eingerichtet",
-      publicServing: "Telefonische Annahme aktiv",
+      autoAttention: "Automatische Annahme aktiviert (Schalter)",
       phoneTested: "Telefonische Annahme mit echtem Anruf getestet",
     },
     hint: {
@@ -54,7 +54,8 @@ export default {
       webhookConfigured: "„In Vapi prüfen“ drücken oder ein Testgespräch führen.",
       webhookVerified: "Wird mit dem ersten eingegangenen Gespräch verifiziert.",
       pbxIntegration: "Hängt von deiner Telefonanlage ab; nur ein echter Anruf darüber bestätigt es.",
-      publicServing: "Ausgeschaltet, bis du sie einschaltest.",
+      autoAttention: "Ausgeschaltet, bis du sie einschaltest.",
+      autoAttentionUnproven: "Der Schalter beweist nicht, dass die Telefonanlage Anrufe weiterleitet: das zeigt nur ein echter Anruf.",
     },
   },
   key: {
@@ -130,7 +131,7 @@ export default {
   phone: {
     configured: "Eingerichtet",
     available: "Verfügbar",
-    serving: "Nimmt öffentliche Anrufe an",
+    serving: "Automatische Annahme aktiviert (Schalter)",
     tested: "Mit echtem Telefonanruf getestet",
     yes: "Ja",
     no: "Nein",
@@ -157,7 +158,8 @@ export default {
     state: "Status",
     stateNone: "Nicht vorbereitet",
     stateOff: "Vorbereitet · aus (nimmt nicht ab)",
-    stateOn: "Ein (nimmt Anrufe an, die ankommen)",
+    stateOn: "Schalter ein",
+    stateOnUntested: "Schalter ein, noch kein echter Anruf eingegangen: das beweist nicht, dass die Telefonanlage Anrufe weiterleitet",
     wait: "Wartezeit bis zum Eingreifen",
     waitValue: "Legt deine Telefonanlage fest (Richtwert: {seconds} Sek. ohne menschliche Antwort)",
     lastCall: "Letzter Anruf",

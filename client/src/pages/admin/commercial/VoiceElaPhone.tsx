@@ -48,7 +48,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
     try { await link.mutateAsync({ vapiCallId, pbxCallId }); toast.success(t("voiceSetup.phone.reconcileOk")); pend.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
   const yn = (v: boolean | undefined) => (v ? t("voiceSetup.phone.yes") : t("voiceSetup.phone.no"));
-  const state = !s ? "—" : !s.provisioned ? t("voiceSetup.phone.stateNone") : s.enabled ? t("voiceSetup.phone.stateOn") : t("voiceSetup.phone.stateOff");
+  const state = !s ? "—" : !s.provisioned ? t("voiceSetup.phone.stateNone") : s.enabled ? (s.phoneTested ? t("voiceSetup.phone.stateOn") : t("voiceSetup.phone.stateOnUntested")) : t("voiceSetup.phone.stateOff");
   return (
     <FormSection title={t("voiceSetup.phone.title")} description={t("voiceSetup.phone.help", { name, seconds: s?.ringSeconds ?? 20 })}>
       {q.isError && <p role="alert" className="text-sm text-danger">{errMsg(q.error, t("voiceSetup.phone.error"))}</p>}

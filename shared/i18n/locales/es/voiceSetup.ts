@@ -43,7 +43,7 @@ export default {
       webConversation: "Conversación de prueba completada",
       phoneTarget: "Destino telefónico preparado",
       pbxIntegration: "Integración con la centralita configurada",
-      publicServing: "Atención telefónica activa",
+      autoAttention: "Atención automática habilitada (interruptor)",
       phoneTested: "Atención telefónica probada con una llamada real",
     },
     hint: {
@@ -51,7 +51,8 @@ export default {
       webhookConfigured: "Pulsa «Comprobar en Vapi» o haz una conversación de prueba.",
       webhookVerified: "Se verifica con la primera conversación recibida.",
       pbxIntegration: "Depende de tu centralita; solo una llamada real que llegue por ella lo confirma.",
-      publicServing: "Está apagada hasta que decidas encenderla.",
+      autoAttention: "Está apagada hasta que decidas encenderla.",
+      autoAttentionUnproven: "Encender el interruptor no demuestra que la centralita entregue llamadas: solo lo prueba una llamada real.",
     },
   },
   key: {
@@ -127,7 +128,7 @@ export default {
   phone: {
     configured: "Configurada",
     available: "Disponible",
-    serving: "Atendiendo llamadas públicas",
+    serving: "Atención automática habilitada (interruptor)",
     tested: "Probada con una llamada telefónica real",
     yes: "Sí",
     no: "No",
@@ -154,7 +155,8 @@ export default {
     state: "Estado",
     stateNone: "Sin preparar",
     stateOff: "Preparada · apagada (no contesta)",
-    stateOn: "Encendida (contesta cuando le llegue una llamada)",
+    stateOn: "Interruptor encendido",
+    stateOnUntested: "Interruptor encendido, sin llamada real recibida todavía: no demuestra que la centralita le entregue llamadas",
     wait: "Espera hasta que interviene",
     waitValue: "La fija tu centralita (referencia: {seconds} s sin respuesta humana)",
     lastCall: "Última llamada",

@@ -45,8 +45,12 @@ export interface VoiceSetupFacts {
   secretTooShort: boolean;
   /** Cuándo se configuraron los avisos en Vapi por última vez (ISO). */
   connectedAt: string | null;
-  /** Último aviso de Vapi aceptado por el Core para esta empresa (ISO). */
+  /** Último aviso de Vapi aceptado por el Core para esta empresa (ISO). Es de la cuenta, no de un asistente: no sirve de evidencia. */
   lastEventAt: string | null;
+  /** Última vez que cambió la clave de Vapi o la clave de verificación (ISO). Una llamada anterior no prueba la configuración actual. */
+  credentialsChangedAt?: string | null;
+  /** Última vez que se eligió o reconfiguró el asistente (ISO). */
+  assistantChangedAt?: string | null;
   /** Última llamada registrada del asistente conectado (o de la empresa, si aún no hay ninguno). */
   lastCall: { at: string; durationSeconds: number | null; status: string | null } | null;
 }
@@ -57,6 +61,27 @@ export interface VoiceSetup {
   total: number;
   ready: boolean;
   missing: string[];
+}
+
+const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+
+/**
+ * Evidencia de que los avisos llegan CON LA CONFIGURACIÓN VIGENTE: una llamada del asistente elegido registrada después
+ * del último cambio de clave de Vapi, de clave de verificación o de asistente. Un aviso o llamada anteriores no se
+ * borran (siguen en el historial) pero no prueban lo actual: el estado queda «pendiente de comprobar». El aviso suelto
+ * de la cuenta (lastEventAt) no es de un asistente concreto y no cuenta. Si no se puede determinar, null.
+ */
+export function webhookEvidenceAt(f: Pick<VoiceSetupFacts, "lastCall" | "credentialsChangedAt" | "assistantChangedAt">): string | null {
+  const at = f.lastCall?.at ?? null;
+  if (!at || Number.isNaN(Date.parse(at))) return null;
+  for (const changed of [f.credentialsChangedAt, f.assistantChangedAt]) if (changed && sec(at) < sec(changed)) return null;
+  return at;
+}
+
+/** La conexión guiada sigue vigente: no se cambiaron la clave de Vapi ni la de verificación después de hacerla. */
+export function connectionStillValid(f: Pick<VoiceSetupFacts, "connectedAt" | "credentialsChangedAt">): boolean {
+  if (!f.connectedAt) return false;
+  return !f.credentialsChangedAt || sec(f.connectedAt) >= sec(f.credentialsChangedAt);
 }
 
 const fmt = (iso: string) =>
@@ -86,9 +111,10 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
   // Avisos de Vapi: configurados si la conexión guiada lo registró, o si hay EVIDENCIA real de que llegan (un aviso o una
   // llamada aceptados por el Core exigen la clave de verificación de la empresa). La fecha de «conexión» solo existe si
   // se registró: nunca se deduce de la fecha del último aviso.
-  const evidenceAt = f.lastEventAt ?? f.lastCall?.at ?? null;
-  const webhookDone = assistantDone && f.secretUsable && (!!f.connectedAt || !!evidenceAt);
-  const callDone = webhookDone && testCallReceived(f);
+  const evidenceAt = webhookEvidenceAt(f);
+  const connected = connectionStillValid(f);
+  const webhookDone = assistantDone && f.secretUsable && (connected || !!evidenceAt);
+  const callDone = webhookDone && !!evidenceAt && testCallReceived(f);
   const after = (cond: boolean, done: boolean): VoiceStepStatus => (done ? "done" : cond ? "todo" : "blocked");
 
   const steps: VoiceStep[] = [
@@ -120,8 +146,8 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
       description:
         "Vapi envía a tu panel el informe de cada conversación terminada, con una clave de verificación de al menos 24 caracteres: llega a «Llamadas IA» de tu empresa (y solo de la tuya).",
       status: f.secretTooShort && !webhookDone ? "attention" : after(assistantDone, webhookDone),
-      detail: f.connectedAt && webhookDone
-        ? `Configurada el ${fmt(f.connectedAt)}.`
+      detail: connected && webhookDone
+        ? `Configurada el ${fmt(f.connectedAt!)}.`
         : webhookDone && evidenceAt
           ? `Verificada: ha llegado un aviso de Vapi el ${fmt(evidenceAt)}.`
           : f.secretTooShort
@@ -181,7 +207,7 @@ export type ReceptionStateId =
   | "webConversation"
   | "phoneTarget"
   | "pbxIntegration"
-  | "publicServing"
+  | "autoAttention"
   | "phoneTested";
 export type ReceptionStateValue = "yes" | "no" | "unknown";
 export interface ReceptionState { id: ReceptionStateId; value: ReceptionStateValue; /** Fecha de la evidencia, si la hay (ISO). */ at: string | null }
@@ -197,7 +223,7 @@ export interface AssistantEvidence {
 }
 
 export interface ReceptionInput {
-  setup: Pick<VoiceSetupFacts, "key" | "assistant" | "secretUsable" | "connectedAt" | "lastEventAt" | "lastCall">;
+  setup: Pick<VoiceSetupFacts, "key" | "assistant" | "secretUsable" | "connectedAt" | "lastCall" | "credentialsChangedAt" | "assistantChangedAt">;
   /** null: no se pudo leer de Vapi (no se afirma ni se niega). */
   assistantEvidence: AssistantEvidence | null;
   phone: { provisioned: boolean; enabled: boolean; error: string | null };
@@ -208,14 +234,15 @@ export interface ReceptionInput {
 export function receptionAiStates(i: ReceptionInput): ReceptionState[] {
   const keyOk = i.setup.key.saved && i.setup.key.check === "connected";
   const assistant = keyOk && !!i.setup.assistant.id;
-  const evidenceAt = i.setup.lastEventAt ?? i.setup.lastCall?.at ?? null;
+  const evidenceAt = webhookEvidenceAt(i.setup);
+  const connected = connectionStillValid(i.setup);
   const yn = (b: boolean): ReceptionStateValue => (b ? "yes" : "no");
   const e = i.assistantEvidence;
   const webhookConfigured: ReceptionStateValue = !assistant
     ? "no"
     : !i.setup.secretUsable
       ? "no"
-      : i.setup.connectedAt || evidenceAt || e?.webhookOk
+      : connected || evidenceAt || e?.webhookOk
         ? "yes"
         : e
           ? "no"
@@ -226,14 +253,16 @@ export function receptionAiStates(i: ReceptionInput): ReceptionState[] {
     { id: "vapiAccount", value: yn(keyOk), at: null },
     { id: "assistant", value: yn(assistant), at: null },
     { id: "instructions", value: !assistant ? "no" : e && e.instructionsCurrent !== null ? yn(e.instructionsCurrent) : "unknown", at: null },
-    { id: "webhookConfigured", value: webhookConfigured, at: i.setup.connectedAt },
-    { id: "webhookVerified", value: yn(assistant && !!evidenceAt), at: assistant ? evidenceAt : null },
+    { id: "webhookConfigured", value: webhookConfigured, at: connected ? i.setup.connectedAt : null },
+    // Nunca «verificada» con una clave de verificación inutilizable ni con evidencia anterior a la configuración vigente
+    { id: "webhookVerified", value: yn(assistant && i.setup.secretUsable && !!evidenceAt), at: assistant && i.setup.secretUsable ? evidenceAt : null },
     { id: "webTestAvailable", value: yn(assistant && webhookConfigured === "yes"), at: null },
     { id: "webConversation", value: i.activity ? yn(i.activity.webTested) : "unknown", at: null },
     { id: "phoneTarget", value: yn(i.phone.provisioned && !i.phone.error), at: null },
     // La centralita (Elephant Voice u otra) no es observable desde aquí: solo una llamada real que llegue por ella lo prueba
     { id: "pbxIntegration", value: phoneTested ? "yes" : "unknown", at: null },
-    { id: "publicServing", value: yn(i.phone.enabled), at: null },
+    // Solo es el interruptor: no demuestra que la centralita entregue llamadas (eso lo prueban pbxIntegration y phoneTested)
+    { id: "autoAttention", value: yn(i.phone.enabled), at: null },
     { id: "phoneTested", value: i.activity ? yn(phoneTested) : "unknown", at: null },
   ];
 }

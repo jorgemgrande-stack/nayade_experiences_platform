@@ -15,7 +15,7 @@ const LOOK: Record<ReceptionStateValue, { icon: typeof Circle; tone: Tone; cls: 
   no: { icon: Circle, tone: "neutral", cls: "text-muted-foreground" },
   unknown: { icon: HelpCircle, tone: "neutral", cls: "text-muted-foreground" },
 };
-const HINTED: ReceptionStateId[] = ["instructions", "webhookConfigured", "webhookVerified", "pbxIntegration", "publicServing"];
+const HINTED: ReceptionStateId[] = ["instructions", "webhookConfigured", "webhookVerified", "pbxIntegration", "autoAttention"];
 
 export function ReceptionStates({ enabled }: { enabled: boolean }) {
   const { t } = useI18n();
@@ -46,6 +46,7 @@ export function ReceptionStates({ enabled }: { enabled: boolean }) {
                     </div>
                     {s.at && s.value === "yes" && <p className="text-xs text-muted-foreground">{t("voiceSetup.states.verifiedAt", { date: fmt(s.at) })}</p>}
                     {s.value !== "yes" && HINTED.includes(s.id) && <p className="text-xs text-muted-foreground">{t(`voiceSetup.states.hint.${s.id}`)}</p>}
+                    {s.id === "autoAttention" && s.value === "yes" && d.states.find((x) => x.id === "phoneTested")?.value !== "yes" && <p className="text-xs text-danger">{t("voiceSetup.states.hint.autoAttentionUnproven")}</p>}
                   </div>
                 </li>
               );

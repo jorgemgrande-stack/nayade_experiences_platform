@@ -10,7 +10,7 @@ import { buildPrompt, ELEA_PROFILE } from "./voiceElea";
 const WEBHOOK = "https://acme.elephantsource.es/api/vapi/webhook";
 const call = { at: "2026-12-24T22:36:00.000Z", durationSeconds: 106, status: "ended" };
 const base = (o: Partial<ReceptionInput> = {}): ReceptionInput => ({
-  setup: { key: { saved: true, check: "connected", checkMessage: null }, assistant: { id: "a1a1a1a1-0000-4000-8000-000000000001", name: "Elea" }, secretUsable: true, connectedAt: null, lastEventAt: call.at, lastCall: call },
+  setup: { key: { saved: true, check: "connected", checkMessage: null }, assistant: { id: "a1a1a1a1-0000-4000-8000-000000000001", name: "Elea" }, secretUsable: true, connectedAt: null, lastCall: call },
   assistantEvidence: { webhookOk: true, instructionsCurrent: true, recordingOff: true },
   phone: { provisioned: true, enabled: false, error: null },
   activity: { webTested: true, phoneTested: false },
@@ -23,7 +23,7 @@ describe("estado de Elephant Reception AI", () => {
     const i = base();
     const v = (id: string) => val(i, id).value;
     expect(["vapiAccount", "assistant", "instructions", "webhookConfigured", "webhookVerified", "webTestAvailable", "webConversation", "phoneTarget"].map(v)).toEqual(Array(8).fill("yes"));
-    expect(v("publicServing")).toBe("no");
+    expect(v("autoAttention")).toBe("no");
     expect(v("phoneTested")).toBe("no");
     // La centralita no es observable desde aquí: no se afirma ni se niega
     expect(v("pbxIntegration")).toBe("unknown");
@@ -64,10 +64,49 @@ describe("estado de Elephant Reception AI", () => {
   it("destino SIP con error o sin crear: no figura preparado; encendido: atención activa; llamada real: centralita probada", () => {
     expect(val(base({ phone: { provisioned: true, enabled: false, error: "El número SIP guardado ya no existe en Vapi." } }), "phoneTarget").value).toBe("no");
     expect(val(base({ phone: { provisioned: false, enabled: false, error: null } }), "phoneTarget").value).toBe("no");
-    expect(val(base({ phone: { provisioned: true, enabled: true, error: null } }), "publicServing").value).toBe("yes");
+    expect(val(base({ phone: { provisioned: true, enabled: true, error: null } }), "autoAttention").value).toBe("yes");
     const real = base({ activity: { webTested: true, phoneTested: true } });
     expect(val(real, "phoneTested").value).toBe("yes");
     expect(val(real, "pbxIntegration").value).toBe("yes");
+  });
+
+  it("evidencia anterior a un cambio de clave, de clave de verificación o de asistente: pendiente de comprobar (el historial no se toca)", () => {
+    const s0 = base().setup;
+    for (const changed of [{ credentialsChangedAt: "2026-12-25T10:00:00.000Z" }, { assistantChangedAt: "2026-12-25T10:00:00.000Z" }]) {
+      const i = base({ setup: { ...s0, ...changed } });
+      expect(val(i, "webhookVerified")).toMatchObject({ value: "no", at: null });
+      // Vapi sigue confirmando que el asistente apunta a la empresa: configurada, pero sin verificar
+      expect(val(i, "webhookConfigured").value).toBe("yes");
+    }
+    // Una llamada posterior al cambio sí prueba la configuración vigente
+    const after = base({ setup: { ...s0, credentialsChangedAt: "2026-12-24T20:00:00.000Z" } });
+    expect(val(after, "webhookVerified").value).toBe("yes");
+  });
+
+  it("el último aviso de la cuenta (otro asistente) no es evidencia del asistente elegido", () => {
+    const i = base({ setup: { ...base().setup, lastCall: null, lastEventAt: call.at } as any, assistantEvidence: null });
+    expect(val(i, "webhookVerified").value).toBe("no");
+    expect(val(i, "webhookConfigured").value).toBe("unknown");
+  });
+
+  it("conexión guiada anterior a un cambio de claves ya no vale como «configurada»; con claves intactas sí", () => {
+    const s0 = { ...base().setup, lastCall: null, connectedAt: "2026-12-20T10:00:00.000Z" };
+    expect(val(base({ setup: { ...s0, credentialsChangedAt: "2026-12-21T10:00:00.000Z" }, assistantEvidence: null }), "webhookConfigured").value).toBe("unknown");
+    const ok = val(base({ setup: { ...s0, credentialsChangedAt: "2026-12-20T09:59:00.000Z" }, assistantEvidence: null }), "webhookConfigured");
+    expect(ok).toMatchObject({ value: "yes", at: "2026-12-20T10:00:00.000Z" });
+  });
+
+  it("clave de verificación inutilizable: nunca «sin configurar» y «verificada» a la vez", () => {
+    const i = base({ setup: { ...base().setup, secretUsable: false } });
+    expect(val(i, "webhookConfigured").value).toBe("no");
+    expect(val(i, "webhookVerified")).toMatchObject({ value: "no", at: null });
+  });
+
+  it("el interruptor encendido no prueba la centralita ni una llamada real", () => {
+    const i = base({ phone: { provisioned: true, enabled: true, error: null } });
+    expect(val(i, "autoAttention").value).toBe("yes");
+    expect(val(i, "pbxIntegration").value).toBe("unknown");
+    expect(val(i, "phoneTested").value).toBe("no");
   });
 
   it("sin datos de actividad: «no comprobable»", () => {
