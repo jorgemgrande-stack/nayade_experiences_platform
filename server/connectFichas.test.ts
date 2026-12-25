@@ -171,10 +171,18 @@ describe("ficha resuelta: catálogo central, reserva de la semilla y nada invent
   });
 
   it("sin ficha: la semilla para los textos y ninguna sección comercial", () => {
-    const i = one("connect-voice");
+    const raw = { key: "connect-copilot", name: "Copilot", family: "connect", kind: "module", metric: null, step: null, commercialStatus: "on_request", capabilities: ["copilot-advanced"], monthly: null, purchasable: false, card: null } as unknown as ChannelCatalogItem;
+    const [i] = buildConnectCatalog({ items: [raw] }, [], NOW, "essential");
     expect(i.contentSource).toBe("seed");
     expect(i.sheet).toEqual(EMPTY_SHEET);
     expect(i.highlight).toBe(false);
+  });
+
+  it("Elephant Voice, Reception AI y WhatsApp AI llevan siempre los textos de la fuente de verdad comercial, con o sin ficha", () => {
+    const i = one("connect-voice");
+    expect(i.contentSource).toBe("seed");
+    expect(i.sheet.headline).toBe("Toda la telefonía de tu empresa, en un solo lugar.");
+    expect(i.sheet.related).toEqual([]);
   });
 
   it("sin ficha ni semilla: nada inventado", () => {

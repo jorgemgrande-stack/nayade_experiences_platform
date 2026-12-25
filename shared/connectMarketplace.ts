@@ -374,9 +374,9 @@ const FILTER_STATES: Record<Exclude<ConnectStateFilter, "all">, ConnectState[]> 
  */
 export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "connect-phone": "telefonía teléfono llamadas centralita sms números numeración extensiones sip ivr buzón zadarma",
-  "connect-voice": "telefonía teléfono llamadas centralita sms números numeración países tarifas zadarma voz",
+  "connect-voice": "telefonía teléfono llamadas centralita sms números numeración extensiones países tarifas zadarma voz phone",
   "connect-whatsapp-ai": "whatsapp mensajería meta chat",
-  "connect-reception-ai": "recepción recepcionista vapi",
+  "connect-reception-ai": "recepción recepcionista vapi voz ia asistente llamadas elea",
 };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

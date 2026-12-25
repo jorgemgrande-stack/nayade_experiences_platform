@@ -9,6 +9,7 @@
  */
 import type { CapabilityGrant } from "./_core/capabilities/model";
 import { consultationOf, effectiveStatus } from "./subscriptionOverview";
+import { applyCommsContent, COMMS_IDENTITY, isCommsKey, PHONE_ALIAS_KEY, VOICE_KEY } from "../shared/connectComms";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import type { PanelCatalogItemView } from "./panelModules";
 import { parseActivation, parseConnectCard, parseConnectOffer, parseConnectPrices } from "./connectCard";
@@ -219,7 +220,9 @@ export function buildConnectCatalog(
     const s = parseActivation(i.activation)?.state;
     return !!s && s !== "none";
   };
-  const shownItems = catalog.items.filter((i) => (!isLegacy(i) || kept(i)) && shownInShowcase(i.key, plan));
+  // Elephant Phone es el nombre interno de la centralita: comercialmente es Elephant Voice (decisión del 25/12/2026), así que
+  // no se muestra como producto aparte (sus licencias y su ficha siguen existiendo: la ficha redirige a Elephant Voice)
+  const shownItems = catalog.items.filter((i) => (!isLegacy(i) || kept(i)) && shownInShowcase(i.key, plan) && i.key !== PHONE_ALIAS_KEY);
   return shownItems.map((item): ConnectItem => {
     const np = netProductOf(item.key);
     // Connect de contratación asistida (12/11/2026): se contrata aunque el catálogo diga «próximamente» o «en
@@ -233,6 +236,10 @@ export function buildConnectCatalog(
     const card = parseConnectCard(item.card);
     const c = card?.commercial ?? null;
     const capabilities = item.kind === "module" ? capsOf(item.key) : [];
+    // Elephant Voice es la centralita: quien tiene la licencia de telefonía (`phone`, el nombre interno de Elephant Phone) y no
+    // la histórica `voice-ai` la tiene contratada igualmente. La licencia concedida no cambia: solo cómo se lee su estado
+    const voiceViaPhone = item.key === VOICE_KEY && capabilityStatus("voice-ai") === null && capabilityStatus("phone") !== null;
+    const stateCapabilities = voiceViaPhone ? ["phone"] : capabilities;
     const dependencies = pick(card?.dependencies, d?.dependencies ?? []);
     // Ampliaciones: los planes a los que amplían; módulos: los planes con los que se pueden contratar
     // Ampliaciones del registro: sus planes (el de almacenamiento no se ofrece a Enterprise, sin cuota a la que sumar)
@@ -265,7 +272,7 @@ export function buildConnectCatalog(
     // Paquete sin contratar cuyos componentes sí están contratados: sus capacidades activas son las de los módulos, no
     // las suyas; su estado es el comercial (se puede contratar en sustitución de los módulos)
     const derived = deriveConnectState(
-      { kind: item.kind, commercialStatus: assistedConnect ? "on_request" : item.commercialStatus, capabilities: (replaces.length > 0 && !equivalent) || heldLoose ? [] : capabilities, dependencies, plans },
+      { kind: item.kind, commercialStatus: assistedConnect ? "on_request" : item.commercialStatus, capabilities: (replaces.length > 0 && !equivalent) || heldLoose ? [] : stateCapabilities, dependencies, plans },
       { capabilityStatus, plan, productActive, productName, consultation: consultationFor(capabilities) },
     );
     // Licencia de módulo del equipo (sin capacidad): no se ofrece contratar lo que la empresa ya tiene
@@ -324,7 +331,7 @@ export function buildConnectCatalog(
       // Quien ya lo tiene no ve una oferta de implantación que no le corresponde
       offer: includedInPlan ? null : (offer?.label ?? null),
     };
-    return {
+    const built: ConnectItem = {
       key: item.key,
       name: np?.name ?? item.name,
       family: item.family,
@@ -373,5 +380,11 @@ export function buildConnectCatalog(
       legacy: legacyDecl ? { replacedBy: successor } : null,
       assisted,
     };
+    // Familia Comunicaciones (Voice, Reception AI y WhatsApp AI): los textos salen de la fuente de verdad comercial
+    // (shared/connectComms.ts). Precio, estado, licencias, capacidades e imágenes siguen siendo los del catálogo.
+    if (!isCommsKey(item.key)) return built;
+    const withText = applyCommsContent(item.key, built);
+    // «Abrir módulo» de Elephant Voice lleva a la centralita (no a «Llamadas IA», que ahora es de Reception AI)
+    return item.key === VOICE_KEY && withText.openPath ? { ...withText, openPath: COMMS_IDENTITY[VOICE_KEY].openPath } : withText;
   });
 }

@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { withPendingOrders } from "@shared/connectMarketplace";
+import { localizeCommsItem } from "@shared/connectComms";
+import { useI18n } from "@/i18n/I18nProvider";
 import {
   beginAttempt,
   checkoutReturn,
@@ -55,7 +57,9 @@ export function useConnectCatalog() {
   // Quien vuelve de pagar ve «Activándose»; en otro caso, un pedido a la espera del pago se muestra como pendiente
   const [paidReturn] = useState(() => checkoutReturn(window.location.search).outcome === "ok");
   const unpaid = useMemo(() => new Set(paidReturn ? [] : openOrders(storage, scope).filter((a) => a.status === "payment_pending").map((a) => a.productKey)), [scope, version, paidReturn]);
-  const items = useMemo(() => (query.data ? withPendingOrders(query.data.items, pending, unpaid) : []), [query.data, pending, unpaid]);
+  const { locale } = useI18n();
+  // Los textos de Voice, Reception AI y WhatsApp AI vienen del servidor en español: aquí se muestran en el idioma de la interfaz
+  const items = useMemo(() => (query.data ? withPendingOrders(query.data.items, pending, unpaid).map((i) => localizeCommsItem(i, locale)) : []), [query.data, pending, unpaid, locale]);
   return { ...query, items, pendingKeys: pending };
 }
 
