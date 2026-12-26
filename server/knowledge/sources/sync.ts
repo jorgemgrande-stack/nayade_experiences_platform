@@ -1,0 +1,136 @@
+/**
+ * Sincronización incremental e idempotente de una fuente automática («catalog», «company»…) hacia Elephant Knowledge.
+ *
+ *  - Lo nuevo nace `imported` + `pending_review` + nivel NULL (sin clasificar): nada llega a un asistente hasta que una persona lo apruebe.
+ *  - La decisión por entrada la toma `decideSync` (dominio puro): una corrección manual nunca se sobrescribe; las bajas pasan a `obsolete`.
+ *  - `preview` calcula el plan sin escribir. `apply` solo escribe si la fuente está activada en knowledge_sources (nace desactivada).
+ *  - Si el lector falla NO se da de baja nada: un fallo de lectura no equivale a «la fuente está vacía».
+ */
+import { contentHash, decideSync, type KnowledgeEntry, type SyncDecision } from "../../../shared/knowledge";
+import { KNOWLEDGE_LIMITS } from "../../../shared/knowledge";
+import type { EntryInput, KnowledgeStore } from "../store";
+
+/** Lo que una fuente propone: solo contenido documental. Nivel, canales, estado y origen los pone la sincronización. */
+export interface SourceDoc {
+  sourceRef: string;
+  kind: EntryInput["kind"];
+  title: string;
+  question?: string | null;
+  answer?: string | null;
+  content?: string | null;
+  category?: string | null;
+  lang?: string | null;
+  tags?: string[];
+  url?: string | null;
+  conflictKey?: string | null;
+  /** Solo si el texto contiene un dato dinámico copiado (las fuentes de este módulo no copian ninguno). */
+  dynamic?: boolean;
+}
+
+export type SyncMode = "preview" | "apply";
+
+export interface SyncChange {
+  sourceRef: string;
+  title: string;
+  decision: SyncDecision;
+}
+
+export interface SyncReport {
+  source: string;
+  mode: SyncMode;
+  /** `apply` pedido pero la fuente está desactivada: se devuelve el plan sin escribir. */
+  applied: boolean;
+  skippedReason: "source_disabled" | "read_failed" | null;
+  error: string | null;
+  counts: Record<SyncDecision, number>;
+  changes: SyncChange[];
+  /** Entradas con corrección manual cuya fuente ha cambiado: se conservan y quedan señaladas para revisión. */
+  needsReview: string[];
+}
+
+const emptyCounts = (): Record<SyncDecision, number> => ({ create: 0, update: 0, unchanged: 0, keep_manual_flag_review: 0, obsolete: 0, reactivate: 0 });
+
+const cut = (s: string | null | undefined, max: number) => {
+  const t = (s ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
+  return t ? t.slice(0, max) : null;
+};
+
+export function docToInput(source: string, d: SourceDoc): EntryInput {
+  const title = cut(d.title, KNOWLEDGE_LIMITS.titleMax) ?? d.sourceRef;
+  const question = cut(d.question, KNOWLEDGE_LIMITS.questionMax);
+  const answer = cut(d.answer, KNOWLEDGE_LIMITS.answerMax);
+  const content = cut(d.content, KNOWLEDGE_LIMITS.contentMax);
+  const url = d.url && /^https?:\/\//i.test(d.url) ? d.url.slice(0, 500) : null;
+  const category = cut(d.category, 80);
+  const lang = cut(d.lang, 8);
+  return {
+    kind: d.kind, title, question, answer, content, category, lang,
+    tags: (d.tags ?? []).slice(0, KNOWLEDGE_LIMITS.tagsMax), level: null, channels: [], status: "pending_review", origin: "imported",
+    source, sourceRef: d.sourceRef, url, priority: 0, validFrom: null, validUntil: null, conflictKey: d.conflictKey ?? null,
+    manualOverride: false, dynamic: d.dynamic === true,
+    hash: contentHash([title, question, answer, content, category, url, lang]),
+  };
+}
+
+const entryToInput = (e: KnowledgeEntry): EntryInput => ({
+  kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
+  channels: e.channels, status: e.status, origin: e.origin, source: e.source, sourceRef: e.sourceRef, url: e.url, priority: e.priority, validFrom: e.validFrom,
+  validUntil: e.validUntil, conflictKey: e.conflictKey, manualOverride: e.manualOverride, dynamic: e.dynamic, hash: e.hash,
+});
+
+const idOf = (e: KnowledgeEntry) => Number(e.id.replace(/^k:/, ""));
+
+export async function syncSource(args: {
+  store: KnowledgeStore;
+  source: string;
+  mode: SyncMode;
+  read: () => Promise<SourceDoc[]>;
+  actor?: number | null;
+}): Promise<SyncReport> {
+  const { store, source, mode } = args;
+  const actor = args.actor ?? null;
+  const report: SyncReport = { source, mode, applied: false, skippedReason: null, error: null, counts: emptyCounts(), changes: [], needsReview: [] };
+
+  let docs: SourceDoc[];
+  try { docs = await args.read(); } catch (e) {
+    report.skippedReason = "read_failed";
+    report.error = e instanceof Error ? e.message.slice(0, 200) : "error de lectura";
+    return report;
+  }
+  // Dos documentos con la misma referencia serían una fuente defectuosa: gana el primero.
+  const desired = new Map<string, EntryInput>();
+  for (const d of docs) if (!desired.has(d.sourceRef)) desired.set(d.sourceRef, docToInput(source, d));
+
+  const existing = (await store.list()).filter((e) => e.source === source && e.sourceRef != null);
+  const bySource = new Map(existing.map((e) => [e.sourceRef as string, e]));
+
+  type Plan = { ref: string; title: string; decision: SyncDecision; cur: KnowledgeEntry | null; next: EntryInput | null };
+  const plan: Plan[] = [];
+  desired.forEach((next, ref) => {
+    const cur = bySource.get(ref) ?? null;
+    plan.push({ ref, title: next.title, decision: decideSync(cur, next), cur, next });
+  });
+  bySource.forEach((cur, ref) => { if (!desired.has(ref)) plan.push({ ref, title: cur.title, decision: decideSync(cur, null), cur, next: null }); });
+
+  for (const p of plan) {
+    report.counts[p.decision]++;
+    if (p.decision !== "unchanged") report.changes.push({ sourceRef: p.ref, title: p.title, decision: p.decision });
+    if (p.decision === "keep_manual_flag_review") report.needsReview.push(p.ref);
+  }
+  if (mode === "preview") return report;
+
+  const enabled = (await store.sources()).some((s) => s.source === source && s.enabled);
+  if (!enabled) { report.skippedReason = "source_disabled"; return report; }
+
+  for (const p of plan) {
+    if (p.decision === "create" && p.next) await store.create(p.next, actor);
+    // Contenido nuevo ⇒ de nuevo a revisión; se conservan nivel, canales y prioridad que decidió la persona.
+    else if (p.decision === "update" && p.cur && p.next) {
+      await store.update(idOf(p.cur), { ...p.next, level: p.cur.level, channels: p.cur.channels, priority: p.cur.priority, validFrom: p.cur.validFrom, validUntil: p.cur.validUntil, status: "pending_review" }, actor);
+    } else if (p.decision === "obsolete" && p.cur) await store.update(idOf(p.cur), { ...entryToInput(p.cur), status: "obsolete" }, actor);
+    else if (p.decision === "reactivate" && p.cur) await store.update(idOf(p.cur), { ...entryToInput(p.cur), status: "pending_review" }, actor);
+    // unchanged / keep_manual_flag_review: no se escribe nada.
+  }
+  report.applied = true;
+  return report;
+}

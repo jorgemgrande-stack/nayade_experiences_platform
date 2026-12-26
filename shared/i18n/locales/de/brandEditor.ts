@@ -46,6 +46,7 @@ export default {
     font: "Schriftart",
     radius: "Eckenradius",
     seo: "Beschreibung für Suchmaschinen",
+    ogImage: "Bild beim Teilen in sozialen Netzwerken und Suchmaschinen",
     phone: "Telefon",
     email: "Kontakt-E-Mail",
     address: "Adresse",
