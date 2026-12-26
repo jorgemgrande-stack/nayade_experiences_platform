@@ -278,3 +278,27 @@ html[data-be-admin] [data-be="crm-tareas-filtros"] input[type="checkbox"] {
   inline-size: 1.5rem;
   block-size: 1.5rem;
 }
+
+/* ---------- Ficha de cliente (fase 6): laterales más compactos; título de sección 16 px, icono pequeño ---------- */
+html[data-be-admin] [data-be="main"] [data-be="crm-ficha-grid"] section.rounded-xl.border.bg-card {
+  padding: var(--be-s-4);
+}
+html[data-be-admin] [data-be="main"] [data-be="crm-ficha-grid"] section.rounded-xl.border.bg-card > div:first-child h2 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] section h2 > span {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--be-r-sm);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] section a.text-xs {
+  font-size: var(--be-fs-aux);
+  min-block-size: var(--be-hit);
+  display: inline-flex;
+  align-items: center;
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] {
+  background: transparent;
+  border-radius: 0;
+}

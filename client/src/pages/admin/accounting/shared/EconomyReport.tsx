@@ -52,13 +52,13 @@ export function KeyFigure({ label, value, detail, tone = "neutral", href, classN
     href && "transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     className,
   );
-  return href ? <Link href={href} className={base}>{body}</Link> : <div className={base}>{body}</div>;
+  return href ? <Link href={href} data-be="econ-figure" className={base}>{body}</Link> : <div data-be="econ-figure" className={base}>{body}</div>;
 }
 
 /** Banda de cifras clave: dos columnas en móvil, una fila en pantallas anchas. */
 export function KeyBand({ children, label, className, cols = 4 }: { children: ReactNode; label: string; className?: string; cols?: 3 | 4 }) {
   return (
-    <section aria-label={label} className={cn("grid grid-cols-2 gap-3", cols === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3", className)}>
+    <section data-be="econ-band" aria-label={label} className={cn("grid grid-cols-2 gap-3", cols === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3", className)}>
       {children}
     </section>
   );
@@ -74,7 +74,7 @@ export function ReportCard({ title, hint, action, children, className, id }: {
   id?: string;
 }) {
   return (
-    <section id={id} className={cn("min-w-0 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4", className)}>
+    <section id={id} data-be="econ-card" className={cn("min-w-0 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4", className)}>
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <div className="min-w-0">
@@ -124,9 +124,9 @@ export function AttentionRow({ items, label }: { items: AttentionItem[]; label: 
   const sorted = items.map((it, i) => ({ it, i })).sort((a, b) => ATTENTION_ORDER[a.it.tone] - ATTENTION_ORDER[b.it.tone] || a.i - b.i).map((x) => x.it);
   if (sorted.length === 0) return null;
   return (
-    <section aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section data-be="econ-attention" aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {sorted.map((it) => (
-        <div key={it.id} data-tone={it.tone} className={cn("flex min-w-0 flex-col rounded-xl border bg-card p-3 shadow-sm sm:p-4", ATTENTION_BORDER[it.tone])}>
+        <div key={it.id} data-be="econ-figure" data-tone={it.tone} className={cn("flex min-w-0 flex-col rounded-xl border bg-card p-3 shadow-sm sm:p-4", ATTENTION_BORDER[it.tone])}>
           <p className="text-xs font-medium text-muted-foreground">{it.label}</p>
           <div className={cn("mt-1 text-xl font-semibold leading-tight sm:text-2xl", TONE_TEXT[it.tone])}>
             <FitFigure>{it.value}</FitFigure>

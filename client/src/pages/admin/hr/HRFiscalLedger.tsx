@@ -160,7 +160,7 @@ export default function HRFiscalLedger() {
 
   return (
     <AdminLayout title="Fiscal — Personal">
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <PanelPageHeader

@@ -65,5 +65,5 @@ export function KpiRow({ days, summary: s, loading, error, onRetry, can }: {
     ),
   ].filter(Boolean);
   if (cards.length === 0) return null;
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards}</div>;
+  return <div data-be="home-kpis" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards}</div>;
 }

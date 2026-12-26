@@ -56,6 +56,17 @@ const clients = NAMES.map((n, i) => ({ id: i + 1, name: n[0], email: n[1], phone
 
 const data: Record<string, unknown> = {
   "auth.me": { id: 1, openId: "o", name: "Jorge Grande", email: "jorge@empresa.example", role: "admin" },
+  // Fases 9-10: Centralita (Voice) con datos ficticios
+  "zadarma.deskOverview": { counts: { received: 18, made: 7, missed: 3, answered: 14, answeredByAi: 4, pendingCallbacks: 2 }, sync: { state: "ok", lastEventAt: new Date(NOW - 600_000).toISOString(), events: 40 }, recent: [
+    { key: "c1", direction: "in", state: "ended", from: "34611222333", to: null, did: null, extensions: [], startedAt: new Date(NOW - 3600_000).toISOString(), durationSeconds: 84, answeredBy: "101", attempts: [], contactRef: null, hasRecording: false, missed: false, result: "answered", noteCount: 0, followup: null },
+    { key: "c2", direction: "in", state: "ended", from: "34955000321", to: null, did: null, extensions: [], startedAt: new Date(NOW - 7200_000).toISOString(), durationSeconds: 0, answeredBy: null, attempts: [], contactRef: null, hasRecording: false, missed: true, result: "missed", noteCount: 0, followup: { state: "pending", attempts: 0, reason: "missed", autoResolved: false, resolvedAt: null } },
+    { key: "c3", direction: "out", state: "ended", from: null, to: "4917055501", did: null, extensions: [], startedAt: new Date(NOW - 9000_000).toISOString(), durationSeconds: 140, answeredBy: "102", attempts: [], contactRef: "1", hasRecording: true, missed: false, result: "answered", noteCount: 1, followup: null },
+  ] },
+  "zadarma.deskSetup": { complete: true, steps: [{ id: "number", done: true }] },
+  "zadarma.deskHistory": { sync: { state: "ok", lastEventAt: null, events: 3 }, rows: [
+    { key: "c1", direction: "in", state: "ended", from: "34611222333", to: null, did: null, extensions: [], startedAt: new Date(NOW - 3600_000).toISOString(), durationSeconds: 84, answeredBy: "101", attempts: [], contactRef: null, hasRecording: true, missed: false, result: "answered", noteCount: 0, followup: null },
+    { key: "c2", direction: "in", state: "ended", from: "34955000321", to: null, did: null, extensions: [], startedAt: new Date(NOW - 7200_000).toISOString(), durationSeconds: 0, answeredBy: null, attempts: [], contactRef: null, hasRecording: false, missed: true, result: "missed", noteCount: 0, followup: { state: "pending", attempts: 0, reason: "missed", autoResolved: false, resolvedAt: null } },
+  ] },
   "subscription.overview": overview,
   "subscription.conversionStatus": { enabled: false },
   "config.getPublicSettings": { brand_name: "Casa Ejemplo", panel_install_mode: "multi" },
@@ -316,6 +327,7 @@ const VIEWS = [
 // Connect / IA / Voz: datos ficticios mínimos (los que falten se resuelven a null)
 const SCREENS: { id: string; url: string; over?: Record<string, unknown>; click?: RegExp }[] = [
   { id: "k1-centralita", url: "/admin/atencion-comercial/centralita" },
+  { id: "k1b-historial", url: "/admin/atencion-comercial/centralita", click: /Historial/ },
   { id: "k2-telefonia", url: "/admin/atencion-comercial/telefonia" },
   { id: "k3-telefonia-config", url: "/admin/atencion-comercial/telefonia/configurar" },
   { id: "k4-mis-numeros", url: "/admin/atencion-comercial/mis-numeros" },
@@ -353,7 +365,7 @@ for (const v of VIEWS) {
       if (s.url.startsWith("/admin/studio")) await page.locator("header").first().waitFor({ timeout: 40_000 }).catch(() => undefined);
       await page.waitForTimeout(4500);
       if ("click" in s && s.click) {
-        await page.getByRole("button", { name: s.click }).first().click();
+        await page.getByRole("button", { name: s.click }).or(page.getByRole("tab", { name: s.click })).first().click();
         await page.waitForTimeout(800);
       }
       if (process.env.VISUAL_DUMP) fs.writeFileSync(path.join(OUT, `${TAG}-${s.id}-${v.name}.main.html`), await page.locator("main, #root").first().evaluate((e) => e.outerHTML));
