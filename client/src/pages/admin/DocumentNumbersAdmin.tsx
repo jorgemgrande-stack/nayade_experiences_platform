@@ -89,7 +89,7 @@ export default function DocumentNumbersAdmin() {
 
   return (
     <AdminLayout>
-    <div className="space-y-6">
+    <div data-be="adm-numeracion" className="space-y-6">
       <PanelPageHeader icon={<Hash />} title={t("documentNumbers.title")} description={t("documentNumbers.subtitle")} />
 
       {/* Aviso importante */}

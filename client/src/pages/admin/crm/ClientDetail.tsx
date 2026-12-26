@@ -197,7 +197,7 @@ export default function ClientDetail({ id }: { id: number }) {
         </nav>
 
         {/* Cabecera con presencia: quién es, cómo contactarle y qué puedo hacer */}
-        <section className="mb-5 rounded-xl border border-border bg-card shadow-sm">
+        <section data-be="crm-ficha-cab" className="mb-5 rounded-xl border border-border bg-card shadow-sm">
           <header className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
             <div className="flex min-w-0 items-start gap-4">
               <PersonAvatar name={display} id={client.id} company={kind === "empresa"} size="lg" className="hidden sm:inline-flex" />
@@ -275,7 +275,7 @@ export default function ClientDetail({ id }: { id: number }) {
 
         <CustomerEmailDeliveryWarning clientId={id} email={client.email} />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start">
+        <div data-be="crm-ficha-grid" className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start">
           {/* Perfil y trabajo pendiente (a la derecha en escritorio: el historial es lo principal) */}
           <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1">
             <Card title={t("crmClientDetail.taxAddress")} icon={MapPin}>
@@ -423,7 +423,7 @@ export default function ClientDetail({ id }: { id: number }) {
 
             {view === "activity" && (
             <Card title={t("crmClientDetail.history")} icon={FileText} hideHeader>
-              <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={t("crmClientDetail.filterHistory")}>
+              <div data-be="crm-ficha-filtros" className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={t("crmClientDetail.filterHistory")}>
                 {visibleFilters.map((f) => (
                   <button
                     key={f.id}
@@ -441,7 +441,7 @@ export default function ClientDetail({ id }: { id: number }) {
                   {activity.length === 0 ? t("crmClientDetail.historyEmpty") : t("crmClientDetail.historyNothing")}
                 </p>
               ) : (
-                <ol className="relative space-y-1 before:absolute before:bottom-2 before:left-[1.05rem] before:top-2 before:w-px before:bg-border">
+                <ol data-be="crm-ficha-linea" className="relative space-y-1 before:absolute before:bottom-2 before:left-[1.05rem] before:top-2 before:w-px before:bg-border">
                   {filtered.map((a) => {
                     const Icon = KIND_ICON[a.kind];
                     return (

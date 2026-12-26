@@ -249,7 +249,7 @@ export default function CrmTasks() {
 
   return (
     <AdminLayout>
-      <div className="max-w-5xl space-y-5">
+      <div data-be="crm-tareas" className="max-w-5xl space-y-5">
         <PanelPageHeader
           className="mb-0"
           icon={<ClipboardList />}
@@ -263,7 +263,7 @@ export default function CrmTasks() {
         />
 
         {/* Filtros */}
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div data-be="crm-tareas-filtros" className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
           <div role="group" aria-label={t("crmTasks.page.whichTasks")} className="inline-flex rounded-md border border-input p-0.5">
             {([["mine", t("crmTasks.page.mine")], ["all", t("crmTasks.page.team")]] as const).map(([k, label]) => (
               <button
@@ -322,7 +322,7 @@ export default function CrmTasks() {
             {canWrite && !filtered && <Button onClick={() => setEditing(null)}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("crmTasks.page.createOne")}</Button>}
           </PanelEmpty>
         ) : (
-          <ul className="space-y-2" aria-label={t("crmTasks.page.listAria")}>
+          <ul data-be="crm-tareas-lista" className="space-y-2" aria-label={t("crmTasks.page.listAria")}>
             {rows.map((tk) => {
               const late = isTaskOverdue(tk, today);
               const dueToday = isTaskDueToday(tk, today);

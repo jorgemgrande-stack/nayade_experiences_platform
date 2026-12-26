@@ -242,8 +242,8 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
 
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @4xl:items-start">
-        <div className="space-y-5">
+      <div data-be="adm-marca" className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @4xl:items-start">
+        <div data-be="adm-marca-form" className="space-y-5">
           {/* 1 · Identidad (web y acceso) */}
           <Section id="brand-id" step={1} title={t("brandEditor.identity.title")} intro={t("brandEditor.identity.intro")}>
             <div className="space-y-1.5">
