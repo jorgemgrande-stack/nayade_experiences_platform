@@ -558,6 +558,7 @@ html[data-be-admin] #zdrmWPhI {
   box-shadow: var(--be-shadow-3);
   border-radius: var(--be-r-lg);
   max-block-size: calc(100dvh - var(--be-s-4));
+}
 
 /* ---------- Fase 11 · accesibilidad residual medida con e2e/admin2-audit.ts (WCAG 2.2 · 2.5.8 objetivo mínimo de 24 px; 1.4.3 contraste) ---------- */
 
