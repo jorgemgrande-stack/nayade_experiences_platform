@@ -154,10 +154,15 @@ function loadScript(src: string): Promise<void> {
 /** El widget se monta en <body>, arriba a la izquierda y con z-index 5: queda tapado por el panel. Se reubica con una hoja de estilos propia. */
 let ringLatchUntil = 0;
 
+/** Con la interfaz anterior el botón flotante ocupa la esquina: el widget se sitúa encima. Con Admin 2.0 el botón se oculta y el acceso es la cabecera. */
+function widgetBottomPx(): number {
+  return typeof document !== "undefined" && document.documentElement.dataset.beAdmin ? 16 : 84;
+}
+
 export function placeWidget(show: boolean): HTMLElement | null {
   let st = document.getElementById("be-webphone-style") as HTMLStyleElement | null;
   if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.body.appendChild(st); }
-  st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:84px!important;z-index:2147483000!important;"
+  st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:" + widgetBottomPx() + "px!important;z-index:2147483000!important;"
     + (show ? "display:block!important;visibility:visible!important" : "visibility:hidden!important;pointer-events:none!important") + "}";
   return document.getElementById("zdrmWPhI");
 }
