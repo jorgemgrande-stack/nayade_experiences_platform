@@ -50,6 +50,8 @@ export const BLOCK_TYPES = [
   "configurator",
   // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
   "filter_list",
+  // Listado de una colección de Studio (CAP-03): sus fichas publicadas con el mismo buscador y filtros de la lista filtrable
+  "collection_list",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string }
 export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
@@ -180,7 +182,8 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
-  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[] };
+  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[]; /** Elementos por página («Mostrar más»); sin él, todos a la vez */ pageSize?: number };
+  collection_list: { title: string; intro: string; collection: string; typeField: string; modeField: string; groupByCategory: OnOff; sort: string; maxItems: string; pageSize: string; layout: "grid" | "list"; buttonLabel: string; showIndex: OnOff };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
   carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
@@ -745,6 +748,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
   { type: "trial_signup", label: "Prueba gratuita (alta con verificación)", description: "Registro de la empresa y la persona, verificación del correo y alta automática de la prueba de 15 días en la plataforma, sin tarjeta" },
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
+  { type: "collection_list", label: "Listado de colección", description: "Las fichas publicadas de una de tus colecciones (equipo, casos, cursos…), con buscador, filtros, orden y «Mostrar más»" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
 ];
@@ -828,6 +832,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    collection_list: { title: "", intro: "", collection: "", typeField: "", modeField: "", groupByCategory: "off", sort: "", maxItems: "60", pageSize: "12", layout: "grid", buttonLabel: "Ver ficha", showIndex: "off" },
     filter_list: { title: "Todo lo que ofrecemos", intro: "", typeLabel: "Tipo", modeLabel: "Modalidad", layout: "grid", showIndex: "off", startOpen: "open", anchorPrefix: "", items: [{ group: "Primer grupo", title: "Primer elemento", text: "Describe aquí el elemento.", linkUrl: "", linkLabel: "", type: "", mode: "", tags: "" }] },
     map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },

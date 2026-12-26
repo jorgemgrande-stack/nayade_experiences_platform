@@ -154,6 +154,9 @@ export function extractBlocks(blocks: readonly WalkInput[], now: number = Date.n
           head(plain(d.title)); push(plain(d.intro));
           for (const it of arr(d.items)) push([plain(it.group), plain(it.title), plain(it.text)].filter(Boolean).join(": "));
           break;
+        case "collection_list":
+          head(plain(d.title)); push(plain(d.intro));
+          break;
         case "map":
           head(plain(d.title)); push(plain(d.address));
           break;

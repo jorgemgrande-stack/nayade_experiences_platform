@@ -16,8 +16,9 @@ import { STUDIO_DE_COMPARADOR } from "./comparador";
 import { STUDIO_DE_LISTA_FILTRABLE } from "./listaFiltrable";
 import { STUDIO_DE_CATALOGO_PROPIO } from "./catalogoPropio";
 import { STUDIO_DE_CONFIGURADOR_PROPIO } from "./configuradorPropio";
+import { STUDIO_DE_COLECCIONES } from "./colecciones";
 
-export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO };
+export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
 export const studioText = (es: string, locale: Locale): string => (locale === "de" ? STUDIO_DE[es] ?? es : es);

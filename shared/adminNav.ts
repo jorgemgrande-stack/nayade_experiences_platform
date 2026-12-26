@@ -111,6 +111,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Módulos Home", href: "/admin/cms/modulos-home" },
       { label: "Menús", href: "/admin/cms/menus" },
       { label: "Páginas", href: "/admin/cms/paginas" },
+      { label: "Colecciones", href: "/admin/cms/colecciones" },
       { label: "Multimedia", href: "/admin/cms/multimedia" },
       { label: "Galería", href: "/admin/cms/galeria" },
     ],
@@ -347,6 +348,7 @@ export const TASK_NAV: NavSection[] = [
     items: [
       { label: "Elephant Studio", href: "/admin/studio", key: "t-studio", icon: "sparkles", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Páginas", href: "/admin/cms/paginas", key: "t-paginas", icon: "globe", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Colecciones", href: "/admin/cms/colecciones", key: "t-colecciones", icon: "file", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Blog", href: "/admin/cms/blog", key: "t-blog", icon: "file", roles: ADMIN, capabilities: ["cms-blog"] },
       {
         label: "Contenido", href: "/admin/cms", key: "t-contenido", icon: "image", roles: ADMIN, capabilities: ["cms-editor"],

@@ -22,6 +22,7 @@ import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBl
 import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
+import { isCollectionTemplateSlug } from "../shared/studio/collections";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
 
 export { PageBlocksError };
@@ -69,6 +70,7 @@ export async function resolvePublicSlug(slug: string): Promise<string> {
 }
 
 export async function setHomePage(slug: string) {
+  assertNotCollectionTemplate(slug, "no puede ser la portada");
   const d = await db();
   const page = await getPage(slug);
   if (!page) throw new PageBlocksError("La página no existe.");
@@ -628,6 +630,7 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
   const target = input.newSlug && input.newSlug !== input.slug ? input.newSlug : input.slug;
   if (target !== input.slug) {
     if (input.slug === HOME_SLUG || isLegalPageSlug(input.slug)) throw new PageBlocksError("La dirección de esta página no se puede cambiar.");
+    assertNotCollectionTemplate(input.slug, "su dirección se cambia");
     await assertFreeSlug(target);
   }
   await d.update(staticPages).set({ slug: target, title, metaTitle: input.metaTitle?.trim() || null, metaDescription: input.metaDescription?.trim() || null, updatedAt: new Date() }).where(eq(staticPages.id, page.id));
@@ -667,6 +670,7 @@ export async function duplicateSitePage(slug: string) {
  */
 export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolean } = {}) {
   const pageToDelete = await requirePage(slug);
+  assertNotCollectionTemplate(slug, "se elimina");
   const home = await getHomeSlug();
   if (slug === home) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de eliminarla.");
   if (isLegalPageSlug(slug) && !opts.confirmLegal) throw new PageBlocksError("Es un texto legal que tu web enlaza en el pie. Confirma que quieres eliminarlo.");
@@ -792,4 +796,35 @@ export async function deleteSavedBlock(id: string) {
   const list = await readSavedBlocks();
   await writeSavedBlocks(list.filter((b) => b.id !== id));
   return { success: true };
+}
+
+// ─── Plantillas de ficha de colección (CAP-03) ───────────────────────────────
+
+/** Las plantillas de ficha se gestionan desde Colecciones: no se renombran, no se eliminan ni se ponen de portada desde Páginas. */
+function assertNotCollectionTemplate(slug: string, what: string) {
+  if (isCollectionTemplateSlug(slug)) throw new PageBlocksError(`Es la plantilla de una colección: ${what} desde Colecciones. Aquí solo se diseña.`);
+}
+
+/** Crea la página plantilla (en borrador, sin menú) con los bloques de partida. Si ya existe, no toca nada. */
+export async function ensureCollectionTemplate(slug: string, title: string, blocks: PageBlock[]) {
+  if (!isCollectionTemplateSlug(slug)) throw new PageBlocksError("La dirección de una plantilla de colección no es válida.");
+  if (await getPage(slug)) return;
+  const d = await db();
+  await d.insert(staticPages).values({ slug, title: title.slice(0, 200), content: "", isPublished: false, metaTitle: title.slice(0, 200), metaDescription: null });
+  await writeDraft(slug, normalizeBlocks(blocks));
+}
+
+/** Bloques de la plantilla: los publicados o, con `draft`, lo que abre su editor (borrador o lo publicado). */
+export async function getCollectionTemplateBlocks(slug: string, draft: boolean): Promise<PageBlock[] | null> {
+  if (!isCollectionTemplateSlug(slug)) return null;
+  if (draft) return (await getPageEditor(slug))?.blocks ?? null;
+  return getPublishedBlocks(slug);
+}
+
+/** Elimina la plantilla de una colección que se borra. */
+export async function removeCollectionTemplate(slug: string) {
+  if (!isCollectionTemplateSlug(slug)) return;
+  const d = await db();
+  await d.delete(pageBlocks).where(or(eq(pageBlocks.pageSlug, slug), eq(pageBlocks.pageSlug, draftKey(slug)), eq(pageBlocks.pageSlug, versionKey(slug)), eq(pageBlocks.pageSlug, pointKey(slug))));
+  await d.delete(staticPages).where(eq(staticPages.slug, slug));
 }

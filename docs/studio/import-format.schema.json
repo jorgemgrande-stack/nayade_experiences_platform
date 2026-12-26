@@ -166,7 +166,8 @@
                     "map",
                     "quote",
                     "configurator",
-                    "filter_list"
+                    "filter_list",
+                    "collection_list"
                   ]
                 },
                 "data": {

@@ -65,7 +65,9 @@ export type PublicPathKind =
   | { kind: "tenantPage"; slug: string }
   | { kind: "dynamicPage"; slug: string }
   | { kind: "blog" }
-  | { kind: "blogPost"; slug: string };
+  | { kind: "blogPost"; slug: string }
+  /** `/{prefijo}/{slug}`: posible ficha de una colección de Studio (se consulta; sin consulta disponible, no existe). */
+  | { kind: "collectionEntry"; prefix: string; slug: string };
 
 function decode(s: string): string | null {
   try {
@@ -102,6 +104,8 @@ export function classifyPublicPath(rawPathname: string, multi: boolean): PublicP
     const slug = decode(one[1]);
     return slug && PAGE_SLUG.test(slug) ? { kind: "tenantPage", slug } : { kind: "notFound" };
   }
+  const two = /^\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,80})$/.exec(p);
+  if (two) return { kind: "collectionEntry", prefix: two[1], slug: two[2] };
   return { kind: "notFound" };
 }
 
@@ -120,6 +124,8 @@ export interface PublicRouteDeps {
   /** Blog contratado (activo o en solo lectura). */
   blogLicensed: () => Promise<boolean>;
   blogPostPublished: (slug: string) => Promise<boolean>;
+  /** Ficha PUBLICADA de una colección de Studio de la empresa (`/{prefijo}/{slug}`). Sin esta comprobación, esas rutas no existen. */
+  collectionEntry?: (prefix: string, slug: string) => Promise<boolean>;
   /** Módulo sectorial contratado y activo para la empresa. */
   moduleAvailable: (moduleId: string) => Promise<boolean>;
   /** Secciones de la web según lo contratado (shared/publicSite.ts). Sin ella, existen todas. */
@@ -151,6 +157,8 @@ export async function resolvePublicRoute(pathname: string, deps: PublicRouteDeps
       }
       case "dynamicPage":
         return { status: (await deps.dynamicPageExists(k.slug)) ? 200 : 404 };
+      case "collectionEntry":
+        return { status: deps.collectionEntry && (await deps.collectionEntry(k.prefix, k.slug)) ? 200 : 404 };
       case "blog":
         return { status: (await deps.blogLicensed()) ? 200 : 404 };
       case "blogPost":
@@ -173,13 +181,20 @@ export function defaultPublicRouteDeps(multi: boolean): PublicRouteDeps {
       const { isLegalPlaceholder } = await import("../../shared/tenantNav");
       const row = await getPageBySlug(slug);
       if (!row || !row.isPublished || isLegalPlaceholder(row.slug, row.content)) return null;
+      if ((await import("../../shared/studio/collections")).isCollectionTemplateSlug(row.slug)) return null;
       return { title: row.title, metaTitle: row.metaTitle, metaDescription: row.metaDescription };
     },
     async dynamicPageExists(slug) {
       const { getPageBySlug, getPageBlocks } = await import("../db");
       const row = await getPageBySlug(slug);
+      if ((await import("../../shared/studio/collections")).isCollectionTemplateSlug(slug)) return false;
       if (row) return !!row.isPublished;
       return (await getPageBlocks(slug)).length > 0;
+    },
+    async collectionEntry(prefix, slug) {
+      const { collectionsService } = await import("../studioCollectionsRuntime");
+      // Sin las tablas (empresa sin migrar) o sin BD: no hay fichas, 404 como siempre
+      return collectionsService().publicExists(prefix, slug).catch(() => false);
     },
     async blogLicensed() {
       const { getCapabilityAccess } = await import("./capabilities/access");

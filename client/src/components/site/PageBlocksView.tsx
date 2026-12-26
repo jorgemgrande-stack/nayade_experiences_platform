@@ -45,6 +45,7 @@ import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from
 import { Lightbox } from "@/components/site/Lightbox";
 import { QuoteCalculator } from "@/components/site/QuoteCalculator";
 import { FilterListView } from "@/components/site/FilterListView";
+import { CollectionListView } from "@/components/site/CollectionListView";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
@@ -1888,6 +1889,27 @@ function FilterListBlock({ b, first, preview }: { b: BlockOf<"filter_list">; fir
   );
 }
 
+/** Listado de una colección de Studio (CAP-03): sus fichas PUBLICADAS en la lista filtrable de siempre. */
+function CollectionListBlock({ b, first, preview }: { b: BlockOf<"collection_list">; first: boolean; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const siteLocale = useSiteLocale().locale;
+  const lang = siteLocale.slice(0, 2).toLowerCase();
+  const renderLink = (href: string, children: ReactNode, className?: string) => (
+    <SmartLink href={href} preview={preview} className={className}>
+      {children}
+    </SmartLink>
+  );
+  return (
+    <section className="container py-8 md:py-10">
+      <div className="text-center">
+        <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />
+        <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />
+      </div>
+      <CollectionListView d={b.data} blockId={b.id} lang={lang} editing={!!ed} renderLink={renderLink} />
+    </section>
+  );
+}
+
 /** Configurador comercial: el MISMO cotizador (motor y catálogo públicos) con el contrato de la web original; ver shared/studio/configuratorUrl.ts. */
 function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
@@ -3222,6 +3244,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <ConfiguratorBlock b={b} first={first} preview={preview} />;
     case "filter_list":
       return <FilterListBlock b={b} first={first} preview={preview} />;
+    case "collection_list":
+      return <CollectionListBlock b={b} first={first} preview={preview} />;
     case "icon":
       return <IconBlock b={b} preview={preview} />;
     case "spacer":

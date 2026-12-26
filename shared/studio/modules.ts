@@ -49,6 +49,10 @@ type FieldDefBase =
   | { key: string; label: string; kind: "media"; max: number; advanced?: boolean }
   /** Una sede de la empresa (se guarda su dirección, «slug»; vacío = la primera con mapa) */
   | { key: string; label: string; kind: "location"; advanced?: boolean }
+  /** Una colección de Studio (se guarda su nombre interno, «slug») */
+  | { key: string; label: string; kind: "collection"; advanced?: boolean }
+  /** Un campo de selección de la colección elegida en `collectionKey` (se guarda su clave; vacío = ninguno) */
+  | { key: string; label: string; kind: "collectionField"; collectionKey: string; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
@@ -669,6 +673,20 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
   ], { note: "El buscador, los filtros, los contadores, el índice y el estado en la dirección de la página funcionan solos a partir de lo que escribas en los elementos. La búsqueda no distingue tildes ni mayúsculas." }),
+  mod("collection_list", "contenido", "cards", "colecciones listado fichas equipo casos cursos propiedades catalogo filtros buscador orden paginacion", [
+    { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
+    { key: "collection", label: "Colección", kind: "collection" },
+    { key: "typeField", label: "Filtro por tipo", kind: "collectionField", collectionKey: "collection", hint: "Un campo de selección de la colección. Sin elegir, se filtra por categoría." },
+    { key: "modeField", label: "Segundo filtro", kind: "collectionField", collectionKey: "collection", hint: "Otro campo de selección para filtrar (opcional)." },
+    { key: "groupByCategory", label: "Agrupar por categoría", kind: "select", options: ON_OFF },
+    { key: "sort", label: "Orden", kind: "select", options: [{ value: "", label: "El de la colección" }, { value: "manual", label: "Manual" }, { value: "title", label: "Título (A-Z)" }, { value: "title_desc", label: "Título (Z-A)" }, { value: "newest", label: "Más recientes primero" }, { value: "oldest", label: "Más antiguas primero" }, { value: "date_asc", label: "Por fecha (próximas primero)" }, { value: "date_desc", label: "Por fecha (recientes primero)" }] },
+    { key: "pageSize", label: "Fichas por página", kind: "select", options: [{ value: "0", label: "Todas a la vez" }, { value: "6", label: "6" }, { value: "12", label: "12" }, { value: "24", label: "24" }, { value: "48", label: "48" }] },
+    { key: "maxItems", label: "Máximo de fichas", kind: "select", options: [{ value: "12", label: "12" }, { value: "24", label: "24" }, { value: "60", label: "60" }, { value: "120", label: "120" }] },
+    { key: "layout", label: "Presentación", kind: "select", options: [{ value: "grid", label: "Tarjetas en cuadrícula" }, { value: "list", label: "Lista en una columna" }] },
+    { key: "showIndex", label: "Índice lateral de grupos", kind: "select", options: ON_OFF },
+    { key: "buttonLabel", label: "Texto del enlace a la ficha", kind: "text", max: 60 },
+  ], { note: "Solo aparecen las fichas publicadas. El buscador, los filtros y los contadores funcionan solos. Cada ficha enlaza a su página, que se diseña una sola vez en la plantilla de la colección." }),
   mod("cards", "contenido", "cards", "tarjetas cards servicios destacados carrusel", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
@@ -1058,7 +1076,7 @@ export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
-  { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "timeline", "faq", "blog_posts"] },
+  { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "collection_list", "timeline", "faq", "blog_posts"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "trial_signup", "contribution", "cta", "announcement", "countdown"] },
   { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison", "quote", "configurator"] },
