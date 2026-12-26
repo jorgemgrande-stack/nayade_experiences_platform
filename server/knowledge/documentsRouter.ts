@@ -49,7 +49,8 @@ export const documentsRouter = router({
       const data = Buffer.from(input.dataBase64, "base64");
       const r = await svc().register({ name: input.name, data, declaredMime: input.mime ?? null, actor: ctx.user.id });
       const doc = r.duplicate ? await svc().get(r.id) : await svc().process(r.id);
-      return { ...view(doc), duplicate: r.duplicate };
+      const v = (await svc().listWithVersions()).find((x) => x.doc.id === doc.id);
+      return { ...view(doc, v ?? { version: 1, versions: 1 }), duplicate: r.duplicate };
     })),
   preview: adminProcedure.input(z.object({ id })).query(({ input }) => handle(async () => svc().preview(input.id))),
   approve: adminProcedure

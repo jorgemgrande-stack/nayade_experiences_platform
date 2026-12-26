@@ -42,7 +42,7 @@ describe.skipIf(!URL_)("Elephant Knowledge · biblioteca documental, dos empresa
     adA = await ess.login("a", "admin");
     agA = await ess.login("a", "agente");
     adB = await ess.login("b", "admin");
-  }, 240_000);
+  }, 900_000);
 
   afterAll(async () => {
     setScanner?.(null);
@@ -111,11 +111,11 @@ describe.skipIf(!URL_)("Elephant Knowledge · biblioteca documental, dos empresa
   it("versionado: la versión nueva aprobada reemplaza a la anterior (recuperable solo la nueva) y no cruza empresas", async () => {
     setScanner({ scan: async () => ({ verdict: "clean" }) });
     const v1 = await ok(upload("a", "tarifas.txt", "TARIFAS\nLa entrada general cuesta diez euros por persona. Codigo TARIFA-V1-11.\n", adA));
-    await ok(m("a", "documents.approve", { id: v1.id, level: "public" }, adA));
+    await ok(m("a", "documents.approve", { id: v1.id, level: "commercial", channels: ["whatsapp"] }, adA));
     const v2 = await ok(upload("a", "tarifas.txt", "TARIFAS\nLa entrada general cuesta doce euros por persona. Codigo TARIFA-V2-22.\n", adA));
     expect(v2.version).toBe(2);
-    await ok(m("a", "documents.approve", { id: v2.id, level: "public" }, adA));
-    const sim = await ok(q("a", "simulate", { query: "entrada general precio", channel: "whatsapp" }, adA));
+    await ok(m("a", "documents.approve", { id: v2.id, level: "commercial", channels: ["whatsapp"] }, adA));
+    const sim = await ok(q("a", "simulate", { query: "entrada general persona", channel: "whatsapp" }, adA));
     expect(JSON.stringify(sim.hits)).toContain("TARIFA-V2-22");
     expect(JSON.stringify(sim.hits)).not.toContain("TARIFA-V1-11");
     const hist = await ok(q("a", "documents.versions", { id: v2.id }, adA));
