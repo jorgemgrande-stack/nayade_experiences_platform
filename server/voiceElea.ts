@@ -137,7 +137,7 @@ export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">
   if (!src) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu recepcionista aún está pendiente de puesta en marcha: personalízala antes de crearla.");
   const own = m.buildTenantAssistantProfile(src);
   // Nunca debe salir un perfil con la identidad o el texto comercial de Elea
-  if (isEleaOwnProfile(own)) throw new VoiceSetupError("FORBIDDEN", "Ese perfil de recepcionista no pertenece a tu empresa.");
+  if (isEleaOwnProfile(own)) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese perfil de recepcionista no pertenece a tu empresa.");
   return own;
 }
 
