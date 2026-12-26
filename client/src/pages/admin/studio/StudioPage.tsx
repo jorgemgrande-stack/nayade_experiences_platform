@@ -206,7 +206,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
   // Catálogo propio de la empresa: se abre desde Sitio › Catálogo y desde el selector de planes del inspector
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("catalogo"));
   useEffect(() => onOpenCatalogManager(() => setCatalogOpen(true)), []);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
   // Lo guardado del botón (borrador o, si no hay, lo publicado) es lo que pinta el lienzo; el borrador lo publica «Publicar»

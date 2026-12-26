@@ -349,6 +349,8 @@ export const TASK_NAV: NavSection[] = [
       { label: "Elephant Studio", href: "/admin/studio", key: "t-studio", icon: "sparkles", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Páginas", href: "/admin/cms/paginas", key: "t-paginas", icon: "globe", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Colecciones", href: "/admin/cms/colecciones", key: "t-colecciones", icon: "file", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Catálogo de Studio", href: "/admin/studio?catalogo=1", key: "t-studio-catalogo", icon: "package", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Bloques globales", href: "/admin/studio-globales", key: "t-bloques-globales", icon: "file", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Blog", href: "/admin/cms/blog", key: "t-blog", icon: "file", roles: ADMIN, capabilities: ["cms-blog"] },
       {
         label: "Contenido", href: "/admin/cms", key: "t-contenido", icon: "image", roles: ADMIN, capabilities: ["cms-editor"],
