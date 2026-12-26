@@ -19,7 +19,7 @@ test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.use({ trace: "off", video: "off" });
 test.setTimeout(240_000);
 
-const OUT = path.resolve(process.env.VISUAL_OUT ?? "ci-out/e2e-specs/studio-admin2");
+const OUT = path.resolve(process.env.VISUAL_OUT ?? (process.env.OUT_DIR ? path.join(process.env.OUT_DIR, "e2e-specs", "studio-admin2") : "test-results/studio-admin2"));
 fs.mkdirSync(OUT, { recursive: true });
 const text = (id: string, t: string) => ({ id, type: "text", data: { title: "Bloque " + id, html: `<p>${t}</p>`, align: "left" }, style: { hideOn: [] } });
 const BLOCKS = [text("a1", "Primer bloque de laboratorio."), text("a2", "Segundo bloque de laboratorio."), { id: "b1", type: "button", data: { label: "Contacto", url: "/contacto", variant: "primary", align: "center" }, style: { hideOn: [] } }];
