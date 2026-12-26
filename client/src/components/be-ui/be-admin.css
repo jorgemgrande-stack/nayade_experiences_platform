@@ -281,6 +281,12 @@ html[data-be-admin] [data-be="main"] {
   background: var(--be-bg);
   /* Referencia: padding 28px 2.4vw 45px (el último tramo deja sitio al widget de Zadarma abierto) */
   padding: 28px 2.4vw 45px;
+  scrollbar-gutter: auto;
+}
+/* Los avisos emergentes (sonner) salen bajo la cabecera: no tapan teléfono, tema, avisos ni usuario */
+html[data-be-admin] [data-sonner-toaster][data-y-position="top"] {
+  --offset-top: 76px;
+  top: 76px;
 }
 
 /* ---------- Superficies compartidas ---------- */
