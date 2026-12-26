@@ -129,7 +129,7 @@ export function ClientFormDialog({ client, onClose, onSaved }: { client?: Client
   const countryOptions = COUNTRIES.some(([c]) => c === form.country) || !form.country ? COUNTRIES : [...COUNTRIES, [form.country, form.country] as [string, string]];
 
   return (
-    <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+    <DialogContent data-be="crm-dialog" className="max-h-[92vh] max-w-2xl overflow-y-auto">
       <DialogHeader>
         <DialogTitle>{isEdit ? t("crmForm.form.editTitle", { name: clientDisplayName({ name: initial.name, company: initial.company }) || t("crmForm.form.fallbackName") }) : t("crmForm.form.newTitle")}</DialogTitle>
         <DialogDescription>{t("crmForm.form.requiredNote")}</DialogDescription>

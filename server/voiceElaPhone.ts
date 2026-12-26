@@ -12,7 +12,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { VoiceSetupError, VAPI_PROVIDER, vapiCall, type VoiceSetupDeps } from "./voiceSetup";
-import { ELEA_PROFILE } from "./voiceElea";
+import { isEleaTenant } from "./voiceElea";
 
 export const ELEA_SIP_DOMAIN = "sip.vapi.ai";
 export const ELEA_SIP_NAME = "Elea · atención telefónica";
@@ -23,6 +23,10 @@ export const ELEA_PHONE_FIRST_MESSAGE = "Hola, gracias por llamar a Big Elephant
 
 const idRe = /^[A-Za-z0-9-]{8,80}$/;
 const actorOf = (id: number) => `user:${id}`;
+/** Nombre del destino SIP: el de Elea solo en Big Elephant; en las demás empresas, neutro (sin identidad ajena). */
+export const SIP_NAME_NEUTRAL = "Recepción · atención telefónica";
+export const sipNameFor = (tenantId: string): string => (isEleaTenant(tenantId) ? ELEA_SIP_NAME : SIP_NAME_NEUTRAL);
+const whoFor = (tenantId: string): string => (isEleaTenant(tenantId) ? "Elea" : "tu recepcionista");
 const isEleaSip = (p: any) => p?.provider === "vapi" && typeof p?.sipUri === "string" && p.sipUri.endsWith(`@${ELEA_SIP_DOMAIN}`);
 
 export interface EleaPhoneState {
@@ -54,7 +58,7 @@ export async function eleaPhoneStatus(deps: VoiceSetupDeps): Promise<EleaPhoneSt
     const r = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${encodeURIComponent(numberId)}`);
     if (r.status === 404) return { ...withCall, error: "El número SIP guardado ya no existe en Vapi." };
     if (r.status >= 400) return { ...withCall, error: `Vapi no ha devuelto el número SIP (HTTP ${r.status}).` };
-    if (!isEleaSip(r.json)) return { ...withCall, phoneNumberId: numberId, error: "El número conectado es un número telefónico, no el destino SIP de Elea." };
+    if (!isEleaSip(r.json)) return { ...withCall, phoneNumberId: numberId, error: `El número conectado es un número telefónico, no el destino SIP de ${whoFor(deps.tenantId())}.` };
     return { ...withCall, provisioned: true, phoneNumberId: numberId, sipUri: String(r.json.sipUri), enabled: r.json.assistantId === assistantId };
   } catch (e) {
     return { ...withCall, error: e instanceof VoiceSetupError ? e.message : "No se ha podido consultar Vapi." };
@@ -66,23 +70,23 @@ export async function eleaPhoneProvision(deps: VoiceSetupDeps, actor: { id: numb
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
   const v = await deps.vault().resolve(VAPI_PROVIDER);
   if (!v.apiKey) throw new VoiceSetupError("PRECONDITION_FAILED", "Guarda antes la clave privada de tu cuenta de Vapi.");
-  if (!v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Conecta antes a Elea (paso «Elige tu asistente»).");
+  if (!v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", `Conecta antes a ${whoFor(deps.tenantId())} (paso «Elige tu asistente»).`);
   if (!deps.allow(`elea-phone:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
   await deps.beforeVapi();
   if (v.setupPhoneNumberId && idRe.test(v.setupPhoneNumberId)) {
     const cur = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${encodeURIComponent(v.setupPhoneNumberId)}`);
     if (cur.status < 400 && isEleaSip(cur.json)) return { created: false, phoneNumberId: String(cur.json.id), sipUri: String(cur.json.sipUri) };
-    if (cur.status < 400) throw new VoiceSetupError("CONFLICT", "Esta empresa ya tiene un número telefónico conectado a Voice; no se sustituye. Desconéctalo antes si quieres usar el destino SIP de Elea.");
+    if (cur.status < 400) throw new VoiceSetupError("CONFLICT", `Esta empresa ya tiene un número telefónico conectado a Voice; no se sustituye. Desconéctalo antes si quieres usar el destino SIP de ${whoFor(deps.tenantId())}.`);
   }
   // Reutilizar uno ya existente de Elea en la cuenta antes de crear otro (sin duplicados)
   const list = await vapiCall(deps, v.apiKey, "GET", "/phone-number?limit=100");
   const arr: any[] = Array.isArray(list.json) ? list.json : Array.isArray(list.json?.results) ? list.json.results : [];
-  const found = arr.find((p) => isEleaSip(p) && p.name === ELEA_SIP_NAME);
+  const found = arr.find((p) => isEleaSip(p) && p.name === sipNameFor(deps.tenantId()));
   let id: string; let sipUri: string; let created = false;
   if (found) { id = String(found.id); sipUri = String(found.sipUri); }
   else {
-    sipUri = `sip:elea-${rand()}@${ELEA_SIP_DOMAIN}`;
-    const r = await vapiCall(deps, v.apiKey, "POST", "/phone-number", { provider: "vapi", name: ELEA_SIP_NAME, sipUri });
+    sipUri = `sip:${isEleaTenant(deps.tenantId()) ? "elea" : "recepcion"}-${rand()}@${ELEA_SIP_DOMAIN}`;
+    const r = await vapiCall(deps, v.apiKey, "POST", "/phone-number", { provider: "vapi", name: sipNameFor(deps.tenantId()), sipUri });
     if (r.status >= 400 || !r.json?.id) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha creado el destino SIP (HTTP ${r.status}).`);
     id = String(r.json.id); created = true;
     if (typeof r.json.sipUri === "string") sipUri = r.json.sipUri;
@@ -97,13 +101,13 @@ export async function eleaPhoneProvision(deps: VoiceSetupDeps, actor: { id: numb
 export async function eleaPhoneSet(deps: VoiceSetupDeps, enabled: boolean, actor: { id: number }): Promise<{ enabled: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
   const v = await deps.vault().resolve(VAPI_PROVIDER);
-  if (!v.apiKey || !v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Conecta antes a Elea.");
-  if (!v.setupPhoneNumberId || !idRe.test(v.setupPhoneNumberId)) throw new VoiceSetupError("PRECONDITION_FAILED", "Crea antes el destino SIP de Elea.");
+  if (!v.apiKey || !v.setupAssistantId || !idRe.test(v.setupAssistantId)) throw new VoiceSetupError("PRECONDITION_FAILED", `Conecta antes a ${whoFor(deps.tenantId())}.`);
+  if (!v.setupPhoneNumberId || !idRe.test(v.setupPhoneNumberId)) throw new VoiceSetupError("PRECONDITION_FAILED", `Crea antes el destino SIP de ${whoFor(deps.tenantId())}.`);
   if (!deps.allow(`elea-phone:${deps.tenantId()}`)) throw new VoiceSetupError("TOO_MANY_REQUESTS", "Demasiados cambios seguidos. Espera unos minutos.");
   await deps.beforeVapi();
   const id = encodeURIComponent(v.setupPhoneNumberId);
   const cur = await vapiCall(deps, v.apiKey, "GET", `/phone-number/${id}`);
-  if (cur.status >= 400 || !isEleaSip(cur.json)) throw new VoiceSetupError("PRECONDITION_FAILED", "El número conectado no es el destino SIP de Elea: no se cambia.");
+  if (cur.status >= 400 || !isEleaSip(cur.json)) throw new VoiceSetupError("PRECONDITION_FAILED", `El número conectado no es el destino SIP de ${whoFor(deps.tenantId())}: no se cambia.`);
   const r = await vapiCall(deps, v.apiKey, "PATCH", `/phone-number/${id}`, { assistantId: enabled ? v.setupAssistantId : null });
   if (r.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el cambio (HTTP ${r.status}).`);
   console.warn(JSON.stringify({ ctx: "VoiceSetup", event: enabled ? "elea_phone_on" : "elea_phone_off", user: actor.id }));

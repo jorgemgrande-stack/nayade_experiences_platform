@@ -4,7 +4,7 @@
  * mediante `forConsumer`, que aplica la política de acceso ANTES de recuperar y devuelve un estado explícito.
  */
 import {
-  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, accessDecision, contentHash, deriveState, detectConflicts,
+  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, accessDecision, allowedLevels, isExternal, contentHash, deriveState, detectConflicts,
   renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
   type KnowledgeStatus, type RetrieveResult,
 } from "../../shared/knowledge";
@@ -191,6 +191,14 @@ export class KnowledgeService {
       }),
       conflicts: r.conflicts.map((c) => ({ key: c.key, rule: c.rule, resolved: !!c.winnerId })),
       considered: r.considered,
+      /** Política aplicada: qué niveles puede ver este canal (los externos nunca ven interno ni restringido). */
+      policy: { external: isExternal(consumer), levels: allowedLevels(consumer) as KnowledgeLevel[] },
+      /** Fuentes y documentos que intervienen en lo recuperado. */
+      sources: Array.from(r.hits.reduce((m, h) => m.set(h.entry.source.split(":")[0], (m.get(h.entry.source.split(":")[0]) ?? 0) + 1), new Map<string, number>()).entries()).map(([source, count]) => ({ source, count })),
+      documents: r.hits.filter((h) => h.entry.source.startsWith("document")).map((h) => ({ id: h.entry.id, title: h.entry.title })),
+      /** Qué falta: sin evidencia, distingue «no hay nada que este canal pueda ver» de «hay información pero no responde a la pregunta». */
+      missing: r.insufficient ? (entries.some((e) => accessDecision(e, consumer, this.now()).allowed) ? "no_match" : "nothing_accessible") : null,
+      droppedByReason: r.dropped.reduce<Record<string, number>>((m, d) => ((m[d.reason] = (m[d.reason] ?? 0) + 1), m), {}),
     };
   }
 

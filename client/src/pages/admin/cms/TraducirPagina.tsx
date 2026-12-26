@@ -46,7 +46,7 @@ export default function TraducirPagina({ slug, locale }: { slug: string; locale:
     <AdminLayout>
       <div className="space-y-6">
         <div>
-          <Link href="/admin/cms/idiomas" className="text-sm text-muted-foreground hover:underline">{tx("← Idiomas")}</Link>
+          <Link href="/admin/cms/idiomas" className="inline-flex min-h-6 items-center text-sm text-muted-foreground hover:underline">{tx("← Idiomas")}</Link>
           <h1 className="mt-1 text-2xl font-bold">{tx("{slug} en {locale}", { slug: q.data?.principal.title ?? slug, locale: localeAutonym(locale) })}</h1>
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">{tx("Estado:")}{" "}<Badge variant={t?.status === "validated" ? "default" : "secondary"}>{t ? (t.status === "validated" ? tx("Validada") : tx("Borrador")) : tx("Sin traducir")}</Badge>
             {t?.validatedBy && <span>{tx("por {validatedBy}", { validatedBy: t.validatedBy })}</span>}

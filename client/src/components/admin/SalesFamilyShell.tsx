@@ -250,7 +250,7 @@ export function SummaryStrip({ items, label, trailing, className }: { items: Sum
   // Con más de cuatro cifras (p. ej. Gastos, seis) en pantallas medianas se reparten en dos filas de tres: en una sola fila se truncaban con puntos suspensivos
   const many = items.length > 4;
   return (
-    <section aria-label={label ?? t("salesShell.summaryLabel")} className={cn("relative overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
+    <section data-be="strip" aria-label={label ?? t("salesShell.summaryLabel")} className={cn("relative overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/[0.14] via-primary/[0.04] to-transparent" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-primary/60 via-primary/15 to-transparent" />
       <div className={cn("relative -mb-px -mr-px grid grid-cols-2", many ? "sm:grid-cols-3 xl:flex" : "sm:flex")}>

@@ -8,7 +8,7 @@ const AST = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 function deps(over: Record<string, unknown> = {}, fetchImpl?: any) {
   return {
-    multi: () => true, tenantId: () => "t1", webhookUrl: () => "https://x.example/api/vapi/webhook",
+    multi: () => true, tenantId: () => "big-elephant", webhookUrl: () => "https://x.example/api/vapi/webhook",
     vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", setupAssistantId: AST, setupAssistantName: "Elea" }) }), // gitleaks:allow
     vapiFetch: fetchImpl ?? vi.fn(async () => new Response(JSON.stringify({ id: AST, orgId: ORG, name: "Elea", latestVersion: "v2" }), { status: 200 })),
     beforeVapi: async () => undefined, allow: () => true, now: () => new Date("2026-12-24T10:00:00Z"), ...over,
@@ -89,7 +89,7 @@ describe("Elea: crear sin número de teléfono", () => {
       return new Response(JSON.stringify({ id: "99999999-aaaa-4bbb-8ccc-dddddddddddd", name: body.name }), { status: 201 });
     });
     const d = {
-      multi: () => true, tenantId: () => "t1", webhookUrl: () => URL_,
+      multi: () => true, tenantId: () => "big-elephant", webhookUrl: () => URL_,
       vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", ...vaultInit }), save: async (_p: string, v: Record<string, string>) => { saved.push(v); return { saved: Object.keys(v) }; } }), // gitleaks:allow
       vapiFetch, beforeVapi: async () => undefined, allow: () => true, newSecret: () => "s".repeat(40), now: () => new Date(),
     } as any;

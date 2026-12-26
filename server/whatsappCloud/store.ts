@@ -16,6 +16,8 @@ import {
   WHATSAPP_AI_MODES,
   type AiLogMode,
   type AiLogOutcome,
+  isKnowledgeTechnicalReason,
+  type KnowledgeSkipReason,
   type MessageDirection,
   type MessageOrigin,
   type MessageStatus,
@@ -71,6 +73,8 @@ export interface WaAiLogEntry {
   messageId: number | null;
   mode: AiLogMode;
   outcome: AiLogOutcome;
+  /** Solo en `skipped_knowledge`: por qué no se usó el conocimiento (código, sin datos del cliente). */
+  reason: KnowledgeSkipReason | null;
   reply: string | null;
   actor: number | null;
   createdAt: string;
@@ -145,7 +149,7 @@ export interface WhatsappStore {
   reserveAutoReply(conversationId: number, max: number): Promise<boolean>;
   /** Devuelve la reserva si la respuesta no llegó a enviarse. */
   releaseAutoReply(conversationId: number): Promise<void>;
-  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }): Promise<void>;
+  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }): Promise<void>;
   aiLog(f: { conversationId?: number; limit: number }): Promise<WaAiLogEntry[]>;
   /** Privacidad: elimina la conversación, sus mensajes y su registro de IA. */
   deleteConversation(id: number): Promise<{ deleted: boolean; messages: number; aiLog: number }>;
@@ -217,7 +221,8 @@ function toLog(r: Row): WaAiLogEntry {
     conversationId: Number(r.conversation_id),
     messageId: num(r.message_id),
     mode: r.mode === "auto" ? "auto" : "suggest",
-    outcome: String(r.outcome) as AiLogOutcome,
+    outcome: outcomeFromDb(String(r.outcome)) as AiLogOutcome,
+    reason: r.reason == null ? null : (String(r.reason) as KnowledgeSkipReason),
     reply: str(r.reply),
     actor: num(r.actor),
     createdAt: iso(r.created_at)!,
@@ -344,8 +349,8 @@ export class MemoryWhatsappStore implements WhatsappStore {
     const c = this.convs.find((x) => x.id === conversationId);
     if (c) c.aiAutoReplies = Math.max(0, c.aiAutoReplies - 1);
   }
-  async addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }) {
-    this.logs.push({ id: this.logs.length + 1, ...e, createdAt: this.nowIso() });
+  async addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }) {
+    this.logs.push({ id: this.logs.length + 1, ...e, reason: e.reason ?? null, createdAt: this.nowIso() });
   }
   async aiLog(f: { conversationId?: number; limit: number }) {
     return this.logs.filter((l) => f.conversationId == null || l.conversationId === f.conversationId).slice(-f.limit).reverse();
@@ -381,6 +386,16 @@ export function isMissingWhatsappTable(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Código físico de `skipped_knowledge` en la columna `outcome` (VARCHAR(16) de la 0061): 14 caracteres, así la migración de
+ * conocimiento solo necesita AÑADIR la columna `reason` (aditiva) y no ensanchar `outcome`. El nombre lógico no cambia.
+ */
+const SKIP_KNOWLEDGE_DB = "skip_knowledge";
+const outcomeToDb = (o: string) => (o === "skipped_knowledge" ? SKIP_KNOWLEDGE_DB : o);
+const outcomeFromDb = (o: string) => (o === SKIP_KNOWLEDGE_DB ? "skipped_knowledge" : o);
+
+const LOG_WIDE = new WeakMap<object, { ok: boolean; at: number }>();
 
 export class TenantDbWhatsappStore implements WhatsappStore {
   private async exec<T>(fn: (db: Db) => Promise<T>): Promise<T> {
@@ -531,9 +546,34 @@ export class TenantDbWhatsappStore implements WhatsappStore {
   releaseAutoReply(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET ai_auto_replies = ai_auto_replies - 1 WHERE id = ${conversationId} AND ai_auto_replies > 0`)));
   }
-  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }) {
+  /** ¿Está aplicada la 0112 (outcome ancho + columna reason) en la base de ESTA empresa? Caché de 60 s por conexión (no por proceso: cada empresa tiene la suya). */
+  private async logWide(db: Db): Promise<boolean> {
+    const hit = LOG_WIDE.get(db);
+    if (hit && Date.now() - hit.at < 60_000) return hit.ok;
+    let ok = false;
+    try {
+      ok = rowsOf(await db.execute(sql`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'whatsapp_ai_log' AND COLUMN_NAME = 'reason'`)).length > 0;
+    } catch {
+      ok = false;
+    }
+    LOG_WIDE.set(db, { ok, at: Date.now() });
+    return ok;
+  }
+  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }) {
     return this.exec(async (db) => {
-      await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${e.reply ? e.reply.slice(0, 4096) : null}, ${e.actor})`);
+      const reply = e.reply ? e.reply.slice(0, 4096) : null;
+      // `skipped_knowledge` y `reason` exigen la columna `reason` (0112). Sin ella NUNCA se escribe en la columna antigua: se registra con
+      // un resultado histórico equivalente (error técnico → error; resto → discarded) y la atención sigue sin interrupción.
+      let outcome: AiLogOutcome = e.outcome;
+      let reason = e.reason ?? null;
+      if (outcome === "skipped_knowledge" || reason) {
+        if (!(await this.logWide(db))) {
+          outcome = reason && isKnowledgeTechnicalReason(reason) ? "error" : "discarded";
+          reason = null;
+        }
+      }
+      if (reason) await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reason, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcomeToDb(outcome)}, ${reason}, ${reply}, ${e.actor})`);
+      else await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcomeToDb(outcome)}, ${reply}, ${e.actor})`);
     });
   }
   deleteConversation(id: number) {
