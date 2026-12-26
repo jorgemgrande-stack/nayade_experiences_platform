@@ -12,7 +12,8 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { IDEMPOTENCY_KEY_RE } from "../../shared/studio/formResult";
 import { type BlockDataMap } from "../../shared/pageBlocks";
-import type { CaptchaConfig } from "./studioFormsCaptcha";
+import { CAPTCHA_MESSAGES, type CaptchaConfig, type CaptchaVerdict } from "./studioFormsCaptcha";
+import { describeLegalDocRef, type LegalDocRef } from "../../shared/studio/legalDoc";
 import { evaluateFormSubmission, FormSubmitError, formRedirect, type FormAttachment, type FormConsent, type FormSubmission } from "./studioForms";
 
 /** Dos envíos del mismo correo al mismo formulario en esta ventana no crean otra oportunidad: se anotan en la primera. */
@@ -36,6 +37,8 @@ export interface StudioSubmitInput extends Omit<FormSubmission, "files"> {
   captchaToken?: string;
   /** CAP-07: clave del intento (una por formulario abierto): repetir el envío con la misma clave no crea otra solicitud */
   idempotencyKey?: string;
+  /** IP del visitante para Turnstile (`turnstileRemoteIp`); sin ella se usa la del envío */
+  captchaIp?: string | null;
 }
 
 export interface SubmissionRecord {
@@ -65,7 +68,12 @@ export interface SubmitDeps {
   captchaConfig: () => Promise<CaptchaConfig | null>;
   /** Turnstile activado en el formulario pero no utilizable: se registra para que se vea (nunca incluye datos de la persona) */
   onCaptchaUnavailable?: (reason: "not_configured" | "vault_error") => void;
-  verifyCaptcha: (token: string, secretKey: string, ip: string) => Promise<boolean>;
+  /** boolean (simple) o veredicto con la causa del fallo (mensaje distinto por causa) */
+  verifyCaptcha: (token: string, secretKey: string, ip: string) => Promise<boolean | CaptchaVerdict>;
+  /** CAP-17: versión PUBLICADA del documento legal al que remite la casilla (por su dirección); null si no existe o no es un documento legal. Tolerante: un fallo no rompe el envío. */
+  resolveLegalDoc?: (url: string) => Promise<LegalDocRef | null>;
+  /** Se avisa de la causa de un rechazo del antirrobots (para registrarla; nunca lleva datos de la persona) */
+  onCaptchaRejected?: (reason: string) => void;
   findRecent: (email: string, slug: string, blockId: string, since: number) => Promise<{ leadId: number } | null>;
   createLead: (lead: { name: string; email: string; phone?: string; company?: string; message: string }) => Promise<number>;
   addLeadNote: (leadId: number, text: string) => Promise<void>;
@@ -90,7 +98,7 @@ export interface ConsentCapture {
   locale: string;
   source: string;
   ipHash: string | null;
-  boxes: Array<{ purpose: "privacy" | "marketing_email"; text: string; given: boolean }>;
+  boxes: Array<{ purpose: "privacy" | "marketing_email"; text: string; given: boolean; docRef?: LegalDocRef }>;
 }
 
 export interface OwnerNotice {
@@ -253,10 +261,29 @@ async function processOnce(input: StudioSubmitInput, ip: string, deps: SubmitDep
       deps.onCaptchaUnavailable?.(reason);
       return { ok: false, errors: { captcha: "La verificación antirrobots no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." } };
     }
-    const ok = input.captchaToken ? await deps.verifyCaptcha(input.captchaToken, cfg.secretKey, ip) : false;
-    if (!ok) return { ok: false, errors: { captcha: "No hemos podido comprobar que no eres un robot. Acepta las cookies, recarga la página e inténtalo de nuevo." } };
+    let verdict: boolean | CaptchaVerdict;
+    try {
+      verdict = input.captchaToken ? await deps.verifyCaptcha(input.captchaToken, cfg.secretKey, input.captchaIp === undefined ? ip : (input.captchaIp ?? "desconocida")) : { ok: false, reason: "missing" };
+    } catch {
+      verdict = { ok: false, reason: "unavailable" };
+    }
+    const passed = typeof verdict === "boolean" ? verdict : verdict.ok;
+    if (!passed) {
+      const reason = typeof verdict === "boolean" ? (input.captchaToken ? "invalid" : "missing") : (verdict as { reason: keyof typeof CAPTCHA_MESSAGES }).reason;
+      deps.onCaptchaRejected?.(reason);
+      return { ok: false, errors: { captcha: CAPTCHA_MESSAGES[reason as keyof typeof CAPTCHA_MESSAGES] ?? CAPTCHA_MESSAGES.invalid } };
+    }
   }
 
+  // CAP-17: la versión del documento que la persona aceptó se fija en el momento del envío (la PUBLICADA entonces)
+  let docRef: LegalDocRef | null = null;
+  if (result.consent && form.consentDocUrl && deps.resolveLegalDoc) {
+    try {
+      docRef = await deps.resolveLegalDoc(form.consentDocUrl);
+    } catch {
+      docRef = null;
+    }
+  }
   const now = deps.now();
   const page = cleanPath(input.meta?.page) || `/${found.slug}`;
   const utm = cleanUtm(input.meta?.utm);
@@ -266,7 +293,7 @@ async function processOnce(input: StudioSubmitInput, ip: string, deps: SubmitDep
   const title = form.title || "Formulario de la web";
   // Atribución visible en la oportunidad del CRM: referencia, página de origen, web de procedencia, etiqueta de la empresa y campaña (UTM)
   const extra = [`Referencia: ${reference}`, `Origen: ${page}`, ...(referrer ? [`Procedencia (web de la que venía): ${referrer}`] : []), ...(sourceLabel ? [`Etiqueta de procedencia: ${sourceLabel}`] : []), ...Object.entries(utm).map(([k, v]) => `UTM ${k}: ${v}`)];
-  if (result.consent) extra.push(`Consentimiento RGPD: aceptado el ${new Date(now).toISOString()} · texto v${result.consent.version}: «${result.consent.text}»`);
+  if (result.consent) extra.push(`Consentimiento RGPD: aceptado el ${new Date(now).toISOString()} · texto v${result.consent.version}: «${result.consent.text}»${docRef ? ` · documento aceptado: ${describeLegalDocRef(docRef)}` : ""}`);
   if (result.marketing) extra.push(result.marketing.given ? `Novedades comerciales (consentimiento separado): ACEPTADAS el ${new Date(now).toISOString()} · texto v${result.marketing.version}: «${result.marketing.text}»` : `Novedades comerciales (consentimiento separado): NO aceptadas · texto v${result.marketing.version}`);
   const message = [result.lead.message, "", ...extra].join("\n").slice(0, 8000);
   const lead = { ...result.lead, message };
@@ -288,7 +315,8 @@ async function processOnce(input: StudioSubmitInput, ip: string, deps: SubmitDep
   const consents = async (leadId: number) => {
     if (!deps.recordConsents) return;
     const boxes: ConsentCapture["boxes"] = [];
-    if (result.consent) boxes.push({ purpose: "privacy", text: result.consent.text, given: true });
+    // La versión del documento va en el texto registrado: cada versión del documento es una versión distinta del texto aceptado
+    if (result.consent) boxes.push({ purpose: "privacy", text: docRef ? `${result.consent.text} [Documento: ${describeLegalDocRef(docRef)}]` : result.consent.text, given: true, ...(docRef ? { docRef } : {}) });
     if (result.marketing) boxes.push({ purpose: "marketing_email", text: result.marketing.text, given: result.marketing.given });
     if (!boxes.length) return;
     try {

@@ -859,6 +859,7 @@ export const appRouter = router({
           const sf = input.studioForm;
           const { processStudioSubmission, StudioSubmitError, sameSiteRequest } = await import("./_core/studioFormsSubmit");
           const { defaultSubmitDeps } = await import("./_core/studioFormsRuntime");
+          const { turnstileRemoteIp } = await import("./_core/studioFormsCaptcha");
           // CSRF: el envío tiene que salir de esta misma web (el navegador manda siempre Origin en un POST entre sitios)
           const hdr = (n: string) => { const v = ctx.req.headers[n]; return Array.isArray(v) ? v[0] : v; };
           if (!sameSiteRequest({ origin: hdr("origin"), referer: hdr("referer"), hosts: [hdr("x-forwarded-host"), hdr("host")] })) {
@@ -866,7 +867,7 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, idempotencyKey: sf.idempotencyKey, files: sf.files }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, idempotencyKey: sf.idempotencyKey, captchaIp: turnstileRemoteIp({ reqIp: ctx.req.ip || ctx.req.socket.remoteAddress, cfConnectingIp: hdr("cf-connecting-ip"), trustCloudflare: process.env.STUDIO_TRUST_CF_IP === "1" }), files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
             return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl, reference: r.reference, duplicate: r.duplicate } };
           } catch (e) {

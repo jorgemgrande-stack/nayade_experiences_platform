@@ -128,7 +128,7 @@ describe("respuestas del plano de control", () => {
     expect(interpretSignup(400, { message: "email: Required" })).toEqual({ ok: false, error: "invalid" });
     expect(interpretSignup(404, {})).toEqual({ ok: false, error: "closed" });
     expect(interpretSignup(429, {})).toEqual({ ok: false, error: "rate_limited" });
-    expect(interpretSignup(500, {})).toEqual({ ok: false, error: "error" });
+    expect(interpretSignup(500, {})).toEqual({ ok: false, error: "error", cause: "server" });
   });
   it("verificación: lista, en preparación, enlace no válido (con renovación) y cerrada", () => {
     expect(interpretVerify(200, { state: "active", activationPending: false, domain: "mi-empresa.elephant.test", endsAt: 1_700_000_000_000 })).toEqual({ kind: "ready", url: "https://mi-empresa.elephant.test", domain: "mi-empresa.elephant.test", endsAt: 1_700_000_000_000 });

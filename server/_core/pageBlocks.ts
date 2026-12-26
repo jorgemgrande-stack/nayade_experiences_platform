@@ -33,6 +33,7 @@ import { cleanAnchorPrefix } from "../../shared/studio/filterList";
 import { fieldParam } from "../../shared/studio/formPrefill";
 import { cleanAnchor } from "../../shared/studio/anchors";
 import { migrateLegacyComparison } from "../../shared/studio/comparison";
+import { cleanUpdatedAt, cleanVersionCode, relatedDocs } from "../../shared/studio/legalDoc";
 
 export class PageBlocksError extends Error {}
 
@@ -190,6 +191,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Solo la clave del global y el acento de este uso: lo expandido (resolved/status/name) vive en el lienzo, nunca se guarda
       const key = typeof d.globalKey === "string" ? d.globalKey.trim() : "";
       return { globalKey: GLOBAL_KEY_RE.test(key) ? key : "", accent: oneOf(d.accent, GLOBAL_ACCENTS, "auto") };
+    }
+    case "legal_doc": {
+      const l = normalizeBySchema(type, d) as unknown as BlockDataMap["legal_doc"];
+      // Fecha real AAAA-MM-DD y versión corta y segura; las filas de «otros documentos» sin texto o sin destino no se guardan
+      return { ...l, updatedAt: cleanUpdatedAt(l.updatedAt), versionCode: cleanVersionCode(l.versionCode), related: relatedDocs(l.related) };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -660,6 +666,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "trial_signup":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        break;
+      case "legal_doc":
+        parts.push(h(i === 0 ? 1 : 2, b.data.title), b.data.html);
         break;
       case "contribution":
         parts.push(h(1, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...String(b.data.body ?? "").split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`));
