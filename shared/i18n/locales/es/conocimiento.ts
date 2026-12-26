@@ -155,6 +155,11 @@ export default {
     previewItems: "Qué se importaría",
     previewNothing: "No se ha encontrado información publicada que importar.",
     previewError: "No se pudo leer la web publicada",
+    syncButton: "Sincronizar ahora",
+    syncRunning: "Sincronizando…",
+    syncDone: "Sincronización hecha: lo nuevo o cambiado queda pendiente de tu revisión.",
+    syncBlockedDisabled: "Activa antes la fuente «Studio» en la tabla de abajo para poder sincronizar.",
+    syncBlockedEmpty: "La web publicada devolvió 0 páginas aprovechables y ya había contenido: no se ha cambiado nada por seguridad.",
     help: "Si desactivas una fuente, su información deja de usarse, pero no se borra.",
   },
   test: {
