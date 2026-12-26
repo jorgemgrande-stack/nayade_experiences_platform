@@ -5,10 +5,10 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { setAdmin2Preference } from "./useAdmin2";
 
 /**
- * Primera activación de la interfaz nueva desde la interfaz de siempre (piloto de Admin 2.0).
- * Solo se muestra a administradores de una empresa del piloto (el servidor añade la marca `admin_ui_pilot`) mientras la
- * interfaz nueva está apagada. Usa el mismo procedimiento que la paleta (config.setAdminUiVersion: permisos de ajustes,
- * historial de cambios y rechazo fuera del piloto) y retira la preferencia local que pudiera impedirlo.
+ * Vuelta a la interfaz nueva (predeterminada en todas las empresas) cuando alguien la apagó: por empresa o con `?be=0` / preferencia local.
+ * Solo se muestra a administradores mientras la interfaz nueva está apagada y no hay desactivación global (el servidor retira la marca
+ * `admin_ui_pilot` en ese caso). Usa el mismo procedimiento que la paleta (config.setAdminUiVersion: permisos de ajustes e historial
+ * de cambios) y retira la preferencia local que pudiera impedirlo.
  */
 export function Admin2Invite() {
   const { t } = useI18n();
