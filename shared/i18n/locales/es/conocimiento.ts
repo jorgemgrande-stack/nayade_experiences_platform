@@ -4,6 +4,12 @@ export default {
   tab: { summary: "Resumen", entries: "Preguntas e información", sources: "Fuentes", test: "Probar conocimiento", assistants: "Asistentes", documents: "Documentos" },
   common: { all: "Todos", none: "Sin clasificar", yes: "Sí", no: "No", cancel: "Cancelar", save: "Guardar", close: "Cerrar", retry: "Reintentar", never: "Nunca", unknown: "Sin dato", more: "Más opciones" },
   summary: {
+    reviewTitle: "Información que conviene revisar",
+    reviewHelp: "Detectada automáticamente: caducada, sin actualizar en más de un año o con nombres de productos anteriores. No se cambia nada sin tu decisión.",
+    reviewNone: "No se ha detectado información que revisar.",
+    reviewExpired: "Caducada",
+    reviewStale: "Sin actualizar en un año",
+    reviewLegacy: "Nombre anterior: {term}",
     entries: "Entradas",
     entriesHint: "Preguntas e información de tu empresa",
     unclassified: "Sin clasificar",

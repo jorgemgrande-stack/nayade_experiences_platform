@@ -7,6 +7,12 @@ export default {
   tab: { summary: "Übersicht", entries: "Fragen und Informationen", sources: "Quellen", test: "Wissen testen", assistants: "Assistenten", documents: "Dokumente" },
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
   summary: {
+    reviewTitle: "Zu prüfende Informationen",
+    reviewHelp: "Automatisch erkannt: abgelaufen, länger als ein Jahr nicht aktualisiert oder mit früheren Produktnamen. Ohne Ihre Entscheidung wird nichts geändert.",
+    reviewNone: "Es wurden keine zu prüfenden Informationen erkannt.",
+    reviewExpired: "Abgelaufen",
+    reviewStale: "Seit einem Jahr nicht aktualisiert",
+    reviewLegacy: "Früherer Name: {term}",
     entries: "Einträge",
     entriesHint: "Fragen und Informationen deines Unternehmens",
     unclassified: "Nicht eingestuft",

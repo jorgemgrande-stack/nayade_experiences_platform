@@ -58,6 +58,7 @@ export const knowledgeRouter = router({
   setStatus: adminProcedure.input(z.object({ id, status: z.enum(KNOWLEDGE_STATUSES) })).mutation(({ ctx, input }) => handle(() => svc().setStatus(input.id, input.status, ctx.user.id))),
   classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)) })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id))),
   versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().versions(input.id))),
+  review: adminProcedure.query(() => handle(() => svc().review())),
   sources: adminProcedure.query(() => handle(() => svc().sources())),
   /** Previsualización SOLO LECTURA de lo que se extraería de la web publicada (Studio). No escribe nada y no exige activar la fuente. */
   previewStudio: adminProcedure.mutation(() => handle(async () => {
