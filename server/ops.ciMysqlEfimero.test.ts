@@ -24,7 +24,11 @@ case "$1" in
     esac
     case "$r" in
       ok) exit 0 ;;
-      cuota) echo "Error response from daemon: toomanyrequests: Data limit exceeded" >&2 ;;
+      cuota) echo "Error response from daemon: error from registry: Data limit exceeded" >&2 ;;
+      429) echo "Error response from daemon: received unexpected HTTP status: 429 Too Many Requests" >&2 ;;
+      auth) echo "Error response from daemon: unauthorized: authentication required - incorrect username or password" >&2 ;;
+      lento) exec sleep 20 ;;
+      raro) echo "Error response from daemon: algo nunca visto" >&2 ;;
       ausente) echo "Error response from daemon: manifest unknown" >&2 ;;
       red) echo "Error response from daemon: Get https://registry: net/http: TLS handshake timeout" >&2 ;;
       integridad) echo "filesystem layer verification failed for digest" >&2 ;;
@@ -39,7 +43,7 @@ case "$1" in
   exec)
     case "$*" in
       *mysqladmin*) [ "\${F_SALUD:-ok}" = ok ] ;;
-      *) echo "\${F_VERSION:-8.4.13}" ;;
+      *) [ "\${F_CONEXION:-ok}" = ok ] || exit 1; echo "\${F_VERSION:-8.4.13}" ;;
     esac ;;
   *) exit 0 ;;
 esac
@@ -67,11 +71,30 @@ describe("MySQL efímero: recuperación ante fallos de descarga", () => {
     expect(r.salida).toContain("desde mirror.gcr.io/library");
   });
 
-  it.each(["cuota", "ausente"])("%s: pasa al siguiente proveedor sin reintentar", (fallo) => {
+  it.each([
+    ["cuota", "cuota"], // Data limit exceeded
+    ["429", "cuota"],
+    ["ausente", "ausente"],
+    ["auth", "autenticacion"],
+  ])("%s: pasa al siguiente proveedor sin reintentar", (fallo, causa) => {
     const r = correr({ F_MIRROR: fallo });
     expect(r.codigo).toBe(0);
     expect(r.pulls).toEqual(["mirror.gcr.io", "docker.io"]);
-    expect(r.salida).toContain(`mirror.gcr.io/library=${fallo}`);
+    expect(r.salida).toContain(`mirror.gcr.io/library=${causa}`);
+  });
+
+  it("descarga colgada: se corta por tiempo, reintenta una vez y pasa al siguiente", () => {
+    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_PULL: "1" });
+    expect(r.codigo).toBe(0);
+    expect(r.pulls).toEqual(["mirror.gcr.io", "mirror.gcr.io", "docker.io"]);
+    expect(r.salida).toContain("mirror.gcr.io/library=tiempo");
+  });
+
+  it("el tope total de descargas corta aunque queden alternativas", () => {
+    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_DESCARGAS: "1" });
+    expect(r.codigo).toBe(1);
+    expect(r.salida).toContain("Agotados los 1s de descarga");
+    expect(r.pulls).toEqual(["mirror.gcr.io"]);
   });
 
   it("error de red: un reintento limitado y después el siguiente", () => {
@@ -89,7 +112,7 @@ describe("MySQL efímero: recuperación ante fallos de descarga", () => {
 });
 
 describe("MySQL efímero: lo que no se puede tapar cambiando de registro", () => {
-  it.each(["integridad", "config"])("fallo de %s al descargar: se aborta", (fallo) => {
+  it.each(["integridad", "config", "raro"])("fallo de %s al descargar: se aborta, no se supone que sea la red", (fallo) => {
     const r = correr({ F_MIRROR: fallo });
     expect(r.codigo).toBe(1);
     expect(r.pulls).toEqual(["mirror.gcr.io"]);
@@ -100,10 +123,31 @@ describe("MySQL efímero: lo que no se puede tapar cambiando de registro", () =>
     ["otra plataforma", { F_PLATAFORMA: "linux/arm64" }],
     ["no responde", { F_SALUD: "mal" }],
     ["otra versión", { F_VERSION: "8.0.46" }],
+    ["sin la base pedida", { F_CONEXION: "mal" }],
   ])("imagen descargada con %s: falla sin probar otro proveedor", (_n, env) => {
     const r = correr(env as Record<string, string>);
     expect(r.codigo).toBe(1);
     expect(r.pulls).toEqual(["mirror.gcr.io"]);
+    // Si llegó a crearse el contenedor, se retira
+    const creado = r.log.findIndex((l) => l.startsWith("run "));
+    if (creado >= 0) expect(r.log.slice(creado + 1).some((l) => l.startsWith("rm -fv ci-mysql"))).toBe(true);
+  });
+
+  it("publica el puerto solo en la interfaz local y conserva el contenedor cuando todo va bien", () => {
+    const r = correr();
+    const creado = r.log.findIndex((l) => l.startsWith("run "));
+    expect(r.log[creado]).toContain("-p 127.0.0.1:3306:3306");
+    expect(r.log.slice(creado + 1).some((l) => l.startsWith("rm "))).toBe(false);
+  });
+
+  it("cada trabajo que lo usa retira el contenedor aunque fallen las pruebas", () => {
+    for (const f of [".github/workflows/ci.yml", ".github/workflows/suite-completa.yml"]) {
+      const y = fs.readFileSync(path.join(RAIZ, f), "utf8").replace(/\r\n/g, "\n");
+      const usos = y.match(/run: bash scripts\/ci\/mysql-efimero\.sh /g)!.length;
+      const retiradas = y.match(/- name: Retirar MySQL\n\s+if: always\(\)\n\s+run: docker rm -fv ci-mysql/g)!.length;
+      expect(retiradas, f).toBe(usos);
+      expect(y, f).not.toMatch(/\n\s+services:\n/);
+    }
   });
 
   it("una versión sin digest fijado no se descarga", () => {
@@ -114,30 +158,42 @@ describe("MySQL efímero: lo que no se puede tapar cambiando de registro", () =>
 
 describe("referencia verificada para el lanzamiento a mano", () => {
   const sh = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=ci", "-c", "user.email=ci@example.com", ...a], { cwd, encoding: "utf8" }).trim();
+  const OK = "success https://github.com/o/r/actions/runs/7";
 
-  function base(estados: string[]) {
+  function base(estados: string[], o: { flujo?: string; partes?: string; ref?: string } = {}) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "base-verificada-"));
     sh(tmp, "init", "-q");
     // estados[0] es el antecesor inmediato de HEAD
     const shas = [...estados].reverse().map((_, i) => (sh(tmp, "commit", "-q", "--allow-empty", "-m", `c${i}`), sh(tmp, "rev-parse", "HEAD"))).reverse();
     sh(tmp, "commit", "-q", "--allow-empty", "-m", "head");
-    const casos = shas.map((s, i) => `*${s}*) echo "${estados[i]}" ;;`).join("\n");
-    fs.writeFileSync(path.join(tmp, "gh"), `#!/usr/bin/env bash\ncase "$*" in\n${casos}\n*) echo "" ;;\nesac\n`, { mode: 0o755 });
+    const casos = shas.map((s, i) => `*${s}/status*) echo "${estados[i]}" ;;`).join("\n");
+    fs.writeFileSync(
+      path.join(tmp, "gh"),
+      `#!/usr/bin/env bash\ncase "$*" in\n${casos}\n*runs/7/jobs*) echo "${o.partes ?? "4"}" ;;\n*runs/7*) echo "${o.flujo ?? ".github/workflows/suite-completa.yml success"}" ;;\n*) echo "" ;;\nesac\n`,
+      { mode: 0o755 },
+    );
     const r = spawnSync("bash", ["-c", `PATH="$PWD:$PATH" sh "$GUION" "$(git rev-parse HEAD)"`], {
       cwd: tmp,
       encoding: "utf8",
-      env: { ...process.env, GUION: posix(path.join(RAIZ, "scripts/ci/base-verificada.sh")), GITHUB_REPOSITORY: "o/r" },
+      env: { ...process.env, GUION: posix(path.join(RAIZ, "scripts/ci/base-verificada.sh")), GITHUB_REPOSITORY: "o/r", GITHUB_REF: o.ref ?? "refs/heads/integration/elephant-source" },
     });
     return { dado: r.stdout.trim(), shas };
   }
 
-  it("toma el antecesor más cercano con la suite completa en verde", () => {
-    const r = base(["", "pending", "success", "success"]);
+  it("toma el antecesor más cercano con la suite completa ejecutada y en verde", () => {
+    const r = base(["", "pending", OK, OK]);
     expect(r.dado).toBe(r.shas[2]);
   });
 
-  it("un fallo posterior al último verde, o ningún verde, deja la validación completa", () => {
-    expect(base(["failure", "success"]).dado).toBe("");
-    expect(base(["", ""]).dado).toBe("");
+  it.each([
+    ["un fallo posterior al último verde", ["failure x", OK], {}],
+    ["ningún verde", ["", ""], {}],
+    ["estado verde sin ejecución que lo respalde", ["success"], {}],
+    ["estado anotado por otro flujo", [OK], { flujo: ".github/workflows/ci.yml success" }],
+    ["la ejecución no terminó en verde", [OK], { flujo: ".github/workflows/suite-completa.yml failure" }],
+    ["alguna parte omitida o fallida", [OK], { partes: "3" }],
+    ["otra rama", [OK], { ref: "refs/heads/otra" }],
+  ])("%s: validación completa", (_n, estados, o) => {
+    expect(base(estados, o).dado).toBe("");
   });
 });

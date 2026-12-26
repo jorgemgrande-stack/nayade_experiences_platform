@@ -99,6 +99,9 @@ jobs:
         run: bash scripts/ci/mysql-efimero.sh 8.4 registry_test
       - name: Suites de integración (en serie dentro de cada parte)
         run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 --shard=${{ matrix.parte }}/3
+      - name: Retirar MySQL
+        if: always()
+        run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
 
   resultado:
     name: Anotar el resultado en el commit

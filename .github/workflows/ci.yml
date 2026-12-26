@@ -227,6 +227,10 @@ jobs:
           pnpm exec tsx scripts/audit-schema-drift.ts --json drift.json
           node scripts/ci/assert-no-missing-columns.cjs drift.json
 
+      - name: Retirar MySQL
+        if: always()
+        run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
+
       - name: Resumen
         if: always()
         run: |
@@ -348,6 +352,10 @@ jobs:
         if: steps.arbol.outputs.probado != 'true' && steps.docs.outputs.docs_only != 'true'
         run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000
 
+      - name: Retirar MySQL
+        if: always()
+        run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
+
       # PR en verde: se anota el árbol probado (la fusión) en su commit, para no repetir las suites al fusionar
       - name: Anotar el árbol probado
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -460,6 +468,9 @@ jobs:
       - name: Impacto incierto — todas las pruebas con MySQL
         if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'completa'
         run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000
+      - name: Retirar MySQL
+        if: always()
+        run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
       - name: Anotar el árbol validado
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
