@@ -12,6 +12,8 @@ import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
 import { TenantDbStudioReader } from "./sources/studio";
+import { TenantDbCatalogReader, syncCatalog } from "./sources/catalog";
+import { TenantDbCompanyReader, syncCompany } from "./sources/company";
 import { syncStudio } from "./sync";
 
 const CODES: Record<KnowledgeError["code"], TRPCError["code"]> = { invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", forbidden: "FORBIDDEN" };
@@ -72,6 +74,22 @@ export const knowledgeRouter = router({
     await store.markSourceSynced?.("studio", r.applied ? "ok" : r.blocked ?? "blocked").catch(() => undefined);
     return { applied: r.applied, blocked: r.blocked, counts: r.counts };
   })),
+  /** Vista previa SOLO LECTURA de una fuente automática (catálogo o empresa). No escribe nada y no exige activarla. */
+  previewSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ input }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "preview" }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "preview" });
+    return { counts: r.counts, error: r.error, items: r.changes.slice(0, 100).map((c) => ({ sourceRef: c.sourceRef, title: c.title, action: c.decision, excerpt: c.excerpt ?? "" })), needsReview: r.needsReview.length };
+  })),
+  /** Aplica la sincronización de catálogo o empresa. Solo si la fuente está activada; lo nuevo o cambiado queda pendiente y sin clasificar. */
+  syncSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ ctx, input }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "apply", actor: ctx.user.id }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "apply", actor: ctx.user.id });
+    const status = r.applied ? "ok" : r.skippedReason ?? "blocked";
+    await store.markSourceSynced?.(input.source, status).catch(() => undefined);
+    return { applied: r.applied, blocked: r.skippedReason, error: r.error, counts: r.counts };
+  })),
+  /** Procedencia de una entrada (fuente, referencia, fecha, estado). Sirve a las entradas y al probador. */
+  provenance: adminProcedure.input(z.object({ id: z.string().min(1).max(40) })).query(({ input }) => handle(() => svc().provenance(input.id))),
   setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
   /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure

@@ -4,7 +4,7 @@
  * mediante `forConsumer`, que aplica la política de acceso ANTES de recuperar y devuelve un estado explícito.
  */
 import {
-  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, accessDecision, contentHash, deriveState, detectConflicts,
+  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, SOURCE_CHANGED_TAG, accessDecision, contentHash, deriveState, detectConflicts,
   renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
   type KnowledgeStatus, type RetrieveResult,
 } from "../../shared/knowledge";
@@ -143,7 +143,9 @@ export class KnowledgeService {
   /** Una edición humana de una entrada importada la protege de futuras sincronizaciones (manualOverride). */
   async update(id: number, d: DraftInput, actor: number | null) {
     const cur = await this.mustGet(id);
-    const next = buildInput(d, { status: cur.status, origin: cur.origin, source: cur.source, sourceRef: cur.sourceRef, conflictKey: cur.conflictKey, dynamic: cur.dynamic });
+    // El idioma forma parte de la identidad de lo importado (fuente + referencia + idioma): editarlo a mano no puede cambiarla, o la
+    // siguiente sincronización no reconocería la entrada, la duplicaría y perdería la protección de la corrección manual.
+    const next = buildInput(cur.sourceRef ? { ...d, lang: cur.lang } : d, { status: cur.status, origin: cur.origin, source: cur.source, sourceRef: cur.sourceRef, conflictKey: cur.conflictKey, dynamic: cur.dynamic });
     if (next.status === "published" && next.level == null) throw invalid("Para publicar hay que indicar quién puede ver esta información.");
     await this.store.update(id, next, actor);
   }
@@ -169,9 +171,35 @@ export class KnowledgeService {
   /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
   async sources() {
     const rows = await this.store.sources();
-    const known = ["studio", "catalog"];
+    const known = ["studio", "catalog", "company"];
     const extra = known.filter((k) => !rows.some((r) => r.source === k)).map((k) => ({ source: k, enabled: false, lastSyncAt: null, lastStatus: null }));
-    return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source));
+    const { entries } = await this.all();
+    return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source)).map((r) => {
+      const own = entries.filter((e) => e.source === r.source);
+      return {
+        ...r,
+        /** Qué hay ahora mismo en la base procedente de esta fuente. */
+        counts: {
+          total: own.length, pending: own.filter((e) => e.status === "pending_review").length, published: own.filter((e) => e.status === "published").length,
+          obsolete: own.filter((e) => e.status === "obsolete").length, changedAtSource: own.filter((e) => e.tags.includes(SOURCE_CHANGED_TAG)).length,
+        },
+        /** Fuentes con sincronización propia en esta pantalla (los documentos se gestionan en su pestaña). */
+        syncable: known.includes(r.source),
+      };
+    });
+  }
+
+  /** Procedencia de una entrada: de dónde viene, cuándo se actualizó y en qué estado está la fuente. Solo lectura. */
+  async provenance(rawId: string) {
+    const { entries } = await this.all();
+    const e = entries.find((x) => x.id === rawId);
+    if (!e) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
+    const src = (await this.store.sources()).find((s) => s.source === e.source) ?? null;
+    return {
+      id: e.id, title: e.title, source: e.source, sourceRef: e.sourceRef, origin: e.origin, lang: e.lang, url: e.url, status: e.status, level: e.level,
+      updatedAt: e.updatedAt, version: e.version, manualOverride: e.manualOverride, changedAtSource: e.tags.includes(SOURCE_CHANGED_TAG), conflictKey: e.conflictKey, dynamic: e.dynamic,
+      sourceEnabled: src ? src.enabled : null, sourceLastSyncAt: src?.lastSyncAt ?? null, sourceLastStatus: src?.lastStatus ?? null,
+    };
   }
   setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
 

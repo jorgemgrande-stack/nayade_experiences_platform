@@ -1,17 +1,18 @@
 /** Preguntas e información: lista con búsqueda y filtros, alta/edición, cambios de estado con confirmación e historial. */
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { Archive, ArchiveRestore, Clock, Eye, EyeOff, Lock, Pencil, Plus, Send } from "lucide-react";
+import { Archive, ArchiveRestore, Clock, Eye, EyeOff, Info, Lock, Pencil, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
-import { KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_STATUSES, type KnowledgeEntry, type KnowledgeKind } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_STATUSES, SOURCE_CHANGED_TAG, type KnowledgeEntry, type KnowledgeKind } from "../../../../../shared/knowledge";
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, confirmAction, type PanelColumn, type PanelRowAction,
 } from "./ui";
 import { ACTION_TARGET, LEVEL_TONE, STATUS_TONE, availableActions, canPublish, isLegacy, numericId, sourceKey, type EntryAction } from "./logic";
 import { EntryDialog } from "./EntryDialog";
+import { ProvenanceDialog } from "./ProvenanceDialog";
 
 const ICON: Record<EntryAction, ReactElement> = { publish: <Send />, disable: <EyeOff />, archive: <Archive />, restore: <ArchiveRestore /> };
 
@@ -58,6 +59,7 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
   const [formKind, setFormKind] = useState<KnowledgeKind>("faq");
   const [formOpen, setFormOpen] = useState(false);
   const [history, setHistory] = useState<KnowledgeEntry | null>(null);
+  const [provenance, setProvenance] = useState<string | null>(null);
 
   // Una petición desde el Resumen abre el alta con el tipo pedido.
   useEffect(() => {
@@ -105,22 +107,23 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
         />
       ),
     },
-    { key: "status", header: t("conocimiento.entries.colStatus"), cell: (e) => <StatusBadge tone={STATUS_TONE[e.status]}>{t(`conocimiento.status.${e.status}`)}</StatusBadge> },
+    { key: "status", header: t("conocimiento.entries.colStatus"), cell: (e) => <div className="flex flex-wrap gap-1"><StatusBadge tone={STATUS_TONE[e.status]}>{t(`conocimiento.status.${e.status}`)}</StatusBadge>{e.tags.includes(SOURCE_CHANGED_TAG) ? <StatusBadge tone="warning">{t("conocimiento.provenance.changedBadge")}</StatusBadge> : null}</div> },
     { key: "level", header: t("conocimiento.entries.colLevel"), cell: (e) => <StatusBadge tone={LEVEL_TONE[e.level ?? "none"]} icon={e.level === "restricted" || e.level === "internal" ? <Lock /> : undefined}>{t(`conocimiento.level.${e.level ?? "none"}`)}</StatusBadge> },
     { key: "source", header: t("conocimiento.entries.colSource"), cell: (e) => <span className="text-sm text-muted-foreground">{sourceLabel(e.source)}</span> },
     { key: "updated", header: t("conocimiento.entries.colUpdated"), cell: (e) => <span className="text-sm text-muted-foreground">{e.updatedAt ? date(e.updatedAt) : t("conocimiento.common.unknown")}</span> },
     {
       key: "actions", header: <span className="sr-only">{t("conocimiento.entries.colActions")}</span>, align: "right", headerClassName: "w-px whitespace-nowrap",
       cell: (e) => {
-        if (isLegacy(e)) return <StatusBadge tone="neutral" icon={<Lock />}>{t("conocimiento.entries.legacyBadge")}</StatusBadge>;
+        if (isLegacy(e)) return <div className="flex items-center justify-end gap-2"><StatusBadge tone="neutral" icon={<Lock />}>{t("conocimiento.entries.legacyBadge")}</StatusBadge><Button type="button" variant="ghost" size="sm" onClick={() => setProvenance(e.id)}>{t("conocimiento.provenance.open")}</Button></div>;
         const acts: PanelRowAction[] = availableActions(e).map((a) => ({ label: t(`conocimiento.action.${a}`), icon: ICON[a], onSelect: () => void run(e, a), destructive: a === "archive", separated: a === "archive", disabled: a === "publish" && !canPublish(e) }));
         const hist: PanelRowAction = { label: t("conocimiento.entries.versions"), icon: <Clock />, onSelect: () => setHistory(e) };
+        const prov: PanelRowAction = { label: t("conocimiento.provenance.open"), icon: <Info />, onSelect: () => setProvenance(e.id) };
         return (
           <PanelRowActions
             name={e.title}
             moreLabel={t("conocimiento.common.more")}
             primary={{ label: t("conocimiento.entries.edit"), icon: <Pencil />, onSelect: () => { setEditing(e); setFormOpen(true); } }}
-            menu={[...acts.filter((a) => !a.separated), hist, ...acts.filter((a) => a.separated)]}
+            menu={[...acts.filter((a) => !a.separated), prov, hist, ...acts.filter((a) => a.separated)]}
           />
         );
       },
@@ -162,6 +165,7 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
           <PanelDataList rows={rows} columns={columns} rowKey={(e) => e.id} caption={t("conocimiento.entries.caption")} />}
       <EntryDialog open={formOpen} onClose={() => setFormOpen(false)} entry={editing} initialKind={formKind} />
       <VersionsDialog entry={history} onClose={() => setHistory(null)} />
+      <ProvenanceDialog entryId={provenance} onClose={() => setProvenance(null)} />
     </div>
   );
 }

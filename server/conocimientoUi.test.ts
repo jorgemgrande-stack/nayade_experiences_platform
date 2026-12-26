@@ -43,3 +43,15 @@ describe("conocimiento UI (lógica pura)", () => {
     expect(keys(de).sort()).toEqual(keys(es).sort());
   });
 });
+
+describe("fuentes: etiquetas y estados", () => {
+  it("reconoce la fuente empresa y traduce el resultado de la última sincronización", async () => {
+    const { sourceKey, sourceStatusKey } = await import("../client/src/components/admin/conocimiento/logic");
+    expect(sourceKey("company")).toBe("company");
+    expect(sourceStatusKey("ok")).toBe("ok");
+    expect(sourceStatusKey("empty_extraction")).toBe("empty_extraction");
+    expect(sourceStatusKey("read_failed")).toBe("read_failed");
+    expect(sourceStatusKey("algo raro")).toBe("other");
+    expect(sourceStatusKey(null)).toBe("other");
+  });
+});

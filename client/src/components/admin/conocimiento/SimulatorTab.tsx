@@ -6,6 +6,7 @@ import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { KNOWLEDGE_CHANNELS, type KnowledgeChannel } from "../../../../../shared/knowledge";
 import { Button, Field, Input, Notice, PanelError, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge } from "./ui";
 import { LEVEL_TONE, isKnownDeny, sourceKey } from "./logic";
+import { ProvenanceDialog } from "./ProvenanceDialog";
 
 type Submitted = { query: string; channel: KnowledgeChannel; lang: string | null };
 
@@ -16,6 +17,7 @@ export function SimulatorTab() {
   const [channel, setChannel] = useState<KnowledgeChannel>("whatsapp");
   const [lang, setLang] = useState("auto");
   const [sent, setSent] = useState<Submitted | null>(null);
+  const [prov, setProv] = useState<string | null>(null);
   const res = trpc.knowledge.simulate.useQuery(sent ?? { query: "x", channel: "whatsapp", lang: null }, { enabled: !!sent, retry: false });
   const sourceName = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
   const deny = (r: string) => t(`conocimiento.test.deny.${isKnownDeny(r) ? r : "other"}`);
@@ -63,6 +65,7 @@ export function SimulatorTab() {
                       <StatusBadge tone={LEVEL_TONE[h.level ?? "none"]}>{t(`conocimiento.level.${h.level ?? "none"}`)}</StatusBadge>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{t("conocimiento.test.source")}: {sourceName(h.source)} · {t("conocimiento.test.updated", { date: h.updatedAt ? dateTime(h.updatedAt) : t("conocimiento.common.unknown") })} · {t("conocimiento.test.relevance", { n: h.score })}</p>
+                    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setProv(h.id)}>{t("conocimiento.provenance.open")}</Button>
                     <p className="mt-2 text-xs font-medium text-muted-foreground">{t("conocimiento.test.text")}</p>
                     <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-foreground">{h.text}</p>
                   </li>
@@ -98,6 +101,7 @@ export function SimulatorTab() {
           </section>
         </div>
       )}
+      <ProvenanceDialog entryId={prov} onClose={() => setProv(null)} />
     </div>
   );
 }

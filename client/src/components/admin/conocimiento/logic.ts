@@ -134,5 +134,17 @@ export const isKnownDeny = (r: string): boolean => (SIM_DENY_KEYS as readonly st
 /** Etiqueta de una fuente: las conocidas se traducen; el resto se muestra tal cual. */
 export function sourceKey(source: string): string | null {
   const base = source.split(":")[0];
-  return ["manual", "reception_legacy", "studio", "catalog", "document", "web"].includes(base) ? base : null;
+  return ["manual", "reception_legacy", "studio", "catalog", "company", "document", "web"].includes(base) ? base : null;
 }
+
+/** Estado de la última sincronización de una fuente → clave de texto («other» = se muestra tal cual). */
+export function sourceStatusKey(status: string | null): "ok" | "source_disabled" | "read_failed" | "empty_extraction" | "blocked" | "other" {
+  if (status == null) return "other";
+  if (status === "ok") return "ok";
+  if (status === "source_disabled" || status === "read_failed" || status === "blocked") return status;
+  if (status.startsWith("empty_extraction")) return "empty_extraction";
+  return "other";
+}
+
+/** Fuentes con descripción propia en la pantalla de Fuentes. */
+export const DESCRIBED_SOURCES = ["studio", "catalog", "company"] as const;
