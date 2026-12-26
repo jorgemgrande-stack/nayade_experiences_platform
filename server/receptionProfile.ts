@@ -1,5 +1,5 @@
 /**
- * receptionProfile.ts — perfil de recepcionista de cada empresa: persistencia (tabla `reception_profile`, migración 0114),
+ * receptionProfile.ts — perfil de recepcionista de cada empresa: persistencia (tabla `reception_profile`, migración 0117),
  * construcción del asistente a partir de la configuración propia de la empresa y resolución del perfil de la empresa en curso.
  *
  * Reglas (orden de Dirección 26/12, P1): la identidad sale SIEMPRE del contexto autenticado (la empresa en curso) y de su
