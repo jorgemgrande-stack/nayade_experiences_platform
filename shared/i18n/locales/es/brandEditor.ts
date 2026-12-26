@@ -44,6 +44,7 @@ export default {
     font: "Tipografía",
     radius: "Radio de bordes",
     seo: "Descripción para buscadores",
+    ogImage: "Imagen al compartir en redes y buscadores",
     phone: "Teléfono",
     email: "Correo de contacto",
     address: "Dirección",

@@ -171,7 +171,7 @@ function buildLogin(get: (key: string) => string | undefined, multi: boolean): P
 /** Ajustes de identidad que el administrador de la empresa edita (Marca y tema, y Primeros pasos › Marca). */
 export const THEME_EDITABLE_KEYS = [
   "brand_name", "brand_logo_url", "brand_favicon_url", "theme_primary_color", "theme_accent_color", "theme_text_color",
-  "theme_font_family", "theme_radius", "seo_description", "brand_phone", "brand_location", "email_reservations",
+  "theme_font_family", "theme_radius", "seo_description", "seo_og_image_url", "brand_phone", "brand_location", "email_reservations",
   "brand_hero_image_url", "login_background_url", "login_welcome_title", "login_welcome_message",
   "analytics_ga4_id", "analytics_meta_pixel_id", ...SITE_CHROME_KEYS,
 ] as const;
@@ -198,7 +198,7 @@ export class ThemeValueError extends Error {
   }
 }
 
-const IMAGE_KEYS = new Set(["site_header_logo_light", "brand_logo_url", "brand_favicon_url", "brand_hero_image_url"]);
+const IMAGE_KEYS = new Set(["site_header_logo_light", "brand_logo_url", "brand_favicon_url", "brand_hero_image_url", "seo_og_image_url"]);
 
 /**
  * Valida y limpia lo que envía el administrador: claves fuera de la lista se ignoran; un valor no válido
