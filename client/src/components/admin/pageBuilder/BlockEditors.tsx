@@ -151,6 +151,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("{n} imágenes", { n: b.data.images.length });
     case "map":
       return b.data.title || t("Mapa");
+    case "global_ref":
+      return b.data.name || b.data.globalKey || t("Bloque global");
     case "cards":
       return b.data.title || t("{n} tarjetas", { n: b.data.items.length });
     case "form":

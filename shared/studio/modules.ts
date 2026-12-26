@@ -925,7 +925,16 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "buttonLabel", label: "Botón al blog (opcional)", kind: "text", max: 80, inline: true },
     { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
   ], { capability: "cms-blog", note: "Muestra tus últimas entradas publicadas en el blog. Las entradas se escriben en Web › Blog; al publicar una, la web la muestra sola." }),
+  // Bloque global vinculado (CAP-20): no se inserta desde «Elementos» (LIBRARY_HIDDEN_TYPES) sino desde la pestaña «Globales» de la biblioteca;
+  // su inspector es propio (cuántas páginas lo usan, editar el global, desvincular). El contenido vive en studio_global_blocks.
+  mod("global_ref", "estructura", "global", "global vinculado referencia reutilizable compartido cta banner faq otras soluciones", [
+    { key: "globalKey", label: "Bloque global", kind: "text", max: 64, advanced: true },
+    { key: "accent", label: "Variante de acento en esta página", kind: "select", options: [{ value: "auto", label: "Como el original" }, { value: "soft", label: "Fondo suave" }, { value: "brand", label: "Color de marca" }, { value: "dark", label: "Fondo oscuro" }, { value: "none", label: "Sin fondo" }] },
+  ], { note: "Este bloque está vinculado a un bloque global: su contenido se edita una sola vez, en Bloques globales, y se actualiza en todas las páginas que lo usan. Para cambiarlo solo aquí, desvincúlalo." }),
 ];
+
+/** Módulos que existen pero no se ofrecen en «Elementos»: se insertan desde otro sitio de la biblioteca (pestaña «Globales»). */
+export const LIBRARY_HIDDEN_TYPES: readonly BlockType[] = ["global_ref"];
 
 export const moduleDef = (type: string): ModuleDef | undefined => MODULES.find((m) => m.type === type);
 
