@@ -379,7 +379,7 @@ export class CollectionsService {
     const mine = new Set((await this.store.listEntries(collectionId)).map((e) => e.id));
     if (orderedIds.some((i) => !mine.has(i))) throw new CollectionsError("Alguna ficha no pertenece a esta colección.", "forbidden");
     const now = this.ports.now();
-    for (const [i, id] of orderedIds.entries()) await this.store.updateEntry(id, { sortOrder: i + 1 }, null, now);
+    for (const [i, id] of Array.from(orderedIds.entries())) await this.store.updateEntry(id, { sortOrder: i + 1 }, null, now);
   }
 
   // ─── Público ────────────────────────────────────────────────────────────────

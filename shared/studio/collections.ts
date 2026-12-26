@@ -516,7 +516,7 @@ function bindValue(v: unknown, ctx: RenderCtx, key: string): unknown {
 export function usedFieldKeys(blocks: PageBlock[]): string[] {
   const found = new Set<string>();
   const walk = (v: unknown) => {
-    if (typeof v === "string") { for (const m of v.matchAll(TOKEN_RE)) found.add(m[1]); }
+    if (typeof v === "string") { for (const m of Array.from(v.matchAll(TOKEN_RE))) found.add(m[1]); }
     else if (Array.isArray(v)) v.forEach(walk);
     else if (isObj(v)) Object.values(v).forEach(walk);
   };

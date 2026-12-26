@@ -211,7 +211,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
         const r = await remote(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, { elapsedMs: Date.now() - shownAt.current, website: trap, captchaToken, marketing });
         if (!r.ok) { setErrors(r.errors ?? {}); return; }
         if (r.redirectUrl) navigate(r.redirectUrl);
-        else setSent(r.message || form.successMessage || ui.sent);
+        else setSent({ message: r.message || form.successMessage || ui.sent, reference: "", duplicate: false });
       } catch (err) {
         toast.error((err as Error).message || DEFAULT_FORM_ERROR_MESSAGE);
         if (window.turnstile) window.turnstile.reset();

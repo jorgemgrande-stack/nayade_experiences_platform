@@ -104,7 +104,7 @@ export class TenantDbCollectionStore implements CollectionStore {
 
   async replaceFields(id: number, fields: FieldDef[], now: number) {
     await write(sql`DELETE FROM studio_collection_fields WHERE collection_id = ${id}`);
-    for (const [i, f] of fields.entries()) {
+    for (const [i, f] of Array.from(fields.entries())) {
       await write(sql`INSERT INTO studio_collection_fields (collection_id, field_key, label, type, required, options, relation, role, help, sort_order) VALUES (${id}, ${f.key}, ${f.label}, ${f.type}, ${f.required ? 1 : 0}, ${f.options ? js(f.options) : null}, ${f.relation ?? null}, ${f.role ?? null}, ${f.help ?? null}, ${i})`);
     }
     await write(sql`UPDATE studio_collections SET updated_at = ${now}, version = version + 1 WHERE id = ${id}`);
