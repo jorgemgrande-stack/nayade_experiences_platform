@@ -5,6 +5,7 @@ import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { Button, Notice, PanelDataList, PanelEmpty, PanelError, PanelLoading, Switch, type PanelColumn } from "./ui";
 import { sourceKey } from "./logic";
+import { WebExternaPanel } from "./WebExternaPanel";
 
 type Row = { source: string; enabled: boolean; lastSyncAt: string | null; lastStatus: string | null };
 
@@ -65,7 +66,7 @@ export function SourcesTab() {
   if (q.isLoading) return <PanelLoading />;
   if (q.isError) return <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} />;
   const rows = (q.data ?? []) as Row[];
-  if (rows.length === 0) return <div className="space-y-4"><StudioPreview /><PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} /></div>;
+  if (rows.length === 0) return <div className="space-y-4"><StudioPreview /><WebExternaPanel /><PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} /></div>;
   const name = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
   const columns: PanelColumn<Row>[] = [
     { key: "source", header: t("conocimiento.sources.colSource"), cell: (r) => <span className="font-medium text-foreground">{name(r.source)}</span> },
@@ -77,6 +78,7 @@ export function SourcesTab() {
     <div className="space-y-4">
       <Notice tone="neutral">{t("conocimiento.sources.help")}</Notice>
       <StudioPreview />
+      <WebExternaPanel />
       <PanelDataList rows={rows} columns={columns} rowKey={(r) => r.source} caption={t("conocimiento.sources.caption")} />
     </div>
   );

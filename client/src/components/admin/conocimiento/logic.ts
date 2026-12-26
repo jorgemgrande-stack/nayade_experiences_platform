@@ -134,5 +134,5 @@ export const isKnownDeny = (r: string): boolean => (SIM_DENY_KEYS as readonly st
 /** Etiqueta de una fuente: las conocidas se traducen; el resto se muestra tal cual. */
 export function sourceKey(source: string): string | null {
   const base = source.split(":")[0];
-  return ["manual", "reception_legacy", "studio", "catalog", "document", "web"].includes(base) ? base : null;
+  return ["manual", "reception_legacy", "studio", "catalog", "document", "web", "web_externa"].includes(base) ? base : null;
 }
