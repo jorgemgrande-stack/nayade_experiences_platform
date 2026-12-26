@@ -103,7 +103,7 @@ export function DocumentsTab() {
   const [approving, setApproving] = useState<Row | null>(null);
   const q = trpc.knowledge.documents.list.useQuery();
   const refresh = () => { void utils.knowledge.documents.list.invalidate(); void utils.knowledge.list.invalidate(); void utils.knowledge.summary.invalidate(); };
-  const opts = { onSuccess: () => { refresh(); toast.success(t("conocimiento.action.done")); }, onError: (e: unknown) => toastError(e as never) };
+  const opts = { onSuccess: () => { refresh(); toast.success(t("conocimiento.action.done")); }, onError: (e: unknown) => toastError(e) };
   const upload = trpc.knowledge.documents.upload.useMutation({
     onSuccess: (r) => { refresh(); toast.success(r.duplicate ? t("conocimiento.documents.duplicate") : t("conocimiento.documents.uploaded")); },
     onError: (e) => toastError(e),
