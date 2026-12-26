@@ -60,7 +60,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   // Elea: vista previa del asistente (no llama a Vapi)
   "voiceSetup.eleaPreview",
   "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview",
-  "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
+  "voiceSetup.profileGet", "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
   // Historial de llamadas de Voice (solo lectura de las propias llamadas): se debe poder consultar antes de dar la configuración por completada
   "vapiCalls.getStats",
   "vapiCalls.listCalls",
@@ -99,7 +99,7 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "voiceSetup.disconnect",
   // Elea: crear/actualizar el asistente en la cuenta de Vapi (con confirmación expresa) y probarlo por web, que es el paso
   // «llamada de prueba» de la propia puesta en marcha (token de vida corta, un asistente, un origen; no usa teléfono)
-  "voiceSetup.eleaApply",
+  "voiceSetup.profileSave", "voiceSetup.eleaApply",
   "voiceSetup.webToken",
   // Atención telefónica de Elea: crear el destino SIP (apagado) y encender/apagar; la centralita no se toca desde aquí
   "voiceSetup.eleaPhoneProvision",
