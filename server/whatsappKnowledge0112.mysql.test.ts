@@ -73,6 +73,11 @@ describe.skipIf(!URL_)("whatsapp_ai_log · migración 0112 (MySQL de laboratorio
     expect(k).toEqual(["error", "unconfigured"]);
     expect(rows.filter((r) => r.outcome !== "skipped_knowledge").every((r) => r.reason === null)).toBe(true);
     expect(rows.map((r) => r.outcome).sort()).toEqual(["handoff_ai", "skipped_knowledge", "skipped_knowledge", "suggested"]);
+    // El código físico cabe en el VARCHAR(16) original: la migración puede ser solo aditiva (ADD COLUMN reason)
+    const c = await mysql.createConnection({ uri: URL_!, database: names.wide });
+    const [raw] = (await c.query("SELECT DISTINCT outcome FROM whatsapp_ai_log WHERE reason IS NOT NULL")) as any;
+    await c.end();
+    expect(raw.map((r: any) => r.outcome)).toEqual(["skip_knowledge"]);
   });
 
   it("sin 0112: no escribe skipped_knowledge en la columna antigua; degrada a error/discarded y la lectura sigue", async () => {
@@ -100,7 +105,8 @@ describe.skipIf(!URL_)("whatsapp_ai_log · migración 0112 (MySQL de laboratorio
       for (const x of logDdl()) await c.query(x);
       const s = await store(n);
       await s.addAiLog({ ...base, outcome: "skipped_knowledge", reason: "empty" });
-      for (const x of stmts("0112_ai_log_outcome_reason.sql")) await c.query(x);
+      // Variante solo aditiva (ADD COLUMN reason, sin ensanchar outcome): también basta
+      await c.query("ALTER TABLE whatsapp_ai_log ADD COLUMN reason VARCHAR(32) NULL AFTER outcome");
       vi.setSystemTime(Date.now() + 61_000);
       await s.addAiLog({ ...base, outcome: "skipped_knowledge", reason: "empty" });
       const rows = await s.aiLog({ conversationId: 1, limit: 10 });
