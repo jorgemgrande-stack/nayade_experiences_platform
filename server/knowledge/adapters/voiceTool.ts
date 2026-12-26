@@ -1,0 +1,68 @@
+/**
+ * Herramienta de voz `consultar_conocimiento` (Vapi): CONTRATO + función de servidor pura. NO está registrada en ningún
+ * asistente vivo ni en ninguna ruta pública; solo existe para que Voz la cablee tras revisión.
+ *
+ * Contrato (lo que se publicaría a Vapi): { name: "consultar_conocimiento", parameters: { pregunta: string(<=200) } }.
+ * - El tenant NUNCA lo da el modelo: se resuelve por el `assistantId` de la llamada (campo del servidor, no del modelo).
+ *   Cualquier argumento `tenant`/`empresa` que envíe el modelo se ignora.
+ * - Se exige assistantId (la guarda `belongs()` de Reception AI acepta peticiones sin él; aquí NO).
+ * - Respuesta de 1 a 3 fragmentos y como mucho ~600 caracteres; con timeout y fallback fijo.
+ */
+import { z } from "zod";
+import type { KnowledgeFlags } from "../flags";
+import type { KnowledgeService } from "../service";
+
+export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
+export const VOICE_TOOL_LIMITS = { maxChars: 600, maxFragments: 3, timeoutMs: 2500, questionMax: 200 } as const;
+export const VOICE_TOOL_FALLBACK = "No tengo ese dato; el equipo le contactará.";
+
+export const voiceToolContract = {
+  name: VOICE_KNOWLEDGE_TOOL_NAME,
+  description: "Busca en la información autorizada de la empresa la respuesta a una pregunta del cliente.",
+  parameters: { type: "object", properties: { pregunta: { type: "string", maxLength: VOICE_TOOL_LIMITS.questionMax } }, required: ["pregunta"] },
+} as const;
+
+const argsSchema = z.object({ pregunta: z.string().trim().min(2).max(VOICE_TOOL_LIMITS.questionMax) }); // claves extra (tenant, empresa…) se descartan
+
+export interface VoiceToolDeps {
+  flags: KnowledgeFlags;
+  /** Resuelve el servicio de la empresa dueña de ese assistantId; null si no es de ninguna empresa. */
+  resolveTenant: (assistantId: string) => Promise<Pick<KnowledgeService, "forConsumer"> | null>;
+  timeoutMs?: number;
+}
+
+export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args: unknown }, deps: VoiceToolDeps): Promise<string> {
+  if (!deps.flags.voiceTool) return VOICE_TOOL_FALLBACK;
+  const assistantId = typeof input.assistantId === "string" ? input.assistantId.trim() : "";
+  if (!assistantId) return VOICE_TOOL_FALLBACK;
+  const parsed = argsSchema.safeParse(input.args);
+  if (!parsed.success) return VOICE_TOOL_FALLBACK;
+  const work = (async () => {
+    const svc = await deps.resolveTenant(assistantId);
+    if (!svc) return VOICE_TOOL_FALLBACK;
+    const r = await svc.forConsumer({ channel: "voice", assistant: "voice-tool" }, parsed.data.pregunta, { limit: VOICE_TOOL_LIMITS.maxFragments, maxChars: VOICE_TOOL_LIMITS.maxChars });
+    const hits = r.retrieval?.hits ?? [];
+    if (!["ok", "stale", "conflicting"].includes(r.state) || hits.length === 0) return VOICE_TOOL_FALLBACK;
+    const parts: string[] = [];
+    let used = 0;
+    for (const h of hits.slice(0, VOICE_TOOL_LIMITS.maxFragments)) {
+      const text = (h.entry.answer ?? h.entry.content ?? "").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      const room = VOICE_TOOL_LIMITS.maxChars - used - (parts.length ? 1 : 0);
+      if (room < 20) break;
+      const cut = text.length > room ? `${text.slice(0, room - 1).trimEnd()}…` : text;
+      parts.push(cut);
+      used += cut.length + (parts.length > 1 ? 1 : 0);
+    }
+    return parts.length ? parts.join(" ") : VOICE_TOOL_FALLBACK;
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<string>((res) => { timer = setTimeout(() => res(VOICE_TOOL_FALLBACK), deps.timeoutMs ?? VOICE_TOOL_LIMITS.timeoutMs); });
+  try {
+    return await Promise.race([work, timeout]);
+  } catch {
+    return VOICE_TOOL_FALLBACK;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

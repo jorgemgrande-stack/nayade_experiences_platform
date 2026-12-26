@@ -45,6 +45,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   Galería: "Galerie",
   "Marca y tema": "Marke und Design",
   "Dominio propio": "Eigene Domain",
+  "Conocimiento de mi empresa": "Wissen über mein Unternehmen",
   Facturación: "Abrechnung",
   Facturas: "Rechnungen",
   "Anulaciones y abonos": "Stornierungen und Gutschriften",

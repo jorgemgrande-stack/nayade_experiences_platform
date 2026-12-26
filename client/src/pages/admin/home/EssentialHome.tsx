@@ -216,7 +216,8 @@ export default function EssentialHome() {
         <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
         {s && <ModuleSummaries days={days} summary={s} can={{ clients: canClients }} />}
 
-        {/* Al final: actividad, configuración y suscripción */}
+        {/* Al final: actividad, configuración y suscripción (Admin 2.0 las reparte en dos columnas en pantallas anchas) */}
+        <div data-be="home-tail" className="space-y-5">
             {/* Actividad reciente */}
             {showBusiness && (
               <Section id="home-recent" title={t("home.recent.title")}>
@@ -284,6 +285,7 @@ export default function EssentialHome() {
             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </Link>
         )}
+        </div>
       </div>
     </AdminLayout>
   );

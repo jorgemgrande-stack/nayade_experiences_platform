@@ -72,7 +72,7 @@ export function PhoneDock() {
       <button type="button" onClick={() => showDialer(true)} aria-label={t("telefoniaC.pbx.webOpen")} title={t("telefoniaC.pbx.webOpen")} data-testid="phone-dock-fab"
         className="fixed bottom-4 right-4 z-[60] flex h-12 w-12 relative items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Phone className="h-5 w-5" />
-        <span aria-hidden className={`absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-card ${p.status === "ready" ? "bg-emerald-500" : p.status === "connecting" || p.status === "sound_pending" ? "bg-amber-500" : "bg-red-500"}`} />
+        <span aria-hidden className={`absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-card ${p.status === "ready" ? "bg-success" : p.status === "loaded" ? "bg-info" : p.status === "connecting" || p.status === "sound_pending" ? "bg-warning" : "bg-danger"}`} />
       </button>
     </>);
   }
@@ -82,7 +82,7 @@ export function PhoneDock() {
   if (min) {
     return (
       <button type="button" onClick={() => setMin(false)} data-testid="phone-dock-min"
-        className="fixed bottom-4 right-4 z-[2147483001] flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-lg">
+        className="fixed bottom-4 right-4 z-[2147483001] flex items-center gap-2 rounded-full bg-success px-4 py-2 text-sm font-semibold text-background shadow-lg">
         <Phone className="h-4 w-4" /> {statusText}{call.status === "talking" ? ` · ${fmt(secs)}` : ""} <Maximize2 className="h-3.5 w-3.5" />
       </button>
     );
@@ -90,13 +90,13 @@ export function PhoneDock() {
 
   return (
     <div role="alertdialog" aria-live="assertive" aria-label={statusText} data-testid="phone-dock-call"
-      className="fixed bottom-4 right-4 z-[2147483001] w-80 rounded-xl border bg-card p-4 text-card-foreground shadow-2xl">
+      className="fixed bottom-4 right-4 z-[2147483001] w-80 rounded-xl border bg-card p-4 text-card-foreground shadow-md">
       <div className="flex items-start gap-3">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted text-lg font-semibold" aria-hidden>
           {known?.name ? known.name.trim().charAt(0).toUpperCase() : <User className="h-5 w-5" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">{statusText}{call.status === "talking" ? ` · ${fmt(secs)}` : ""}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-success">{statusText}{call.status === "talking" ? ` · ${fmt(secs)}` : ""}</p>
           <p className="truncate text-base font-semibold" data-testid="phone-dock-name">{title}</p>
           <p className="truncate text-sm text-muted-foreground" data-testid="phone-dock-number">{call.number ? `+${call.number.replace(/^\+/, "")}` : ""}</p>
           {known?.path && <Link href={known.path} className="text-xs underline">{t("telefoniaC.dock.openContact")}</Link>}
@@ -114,12 +114,12 @@ export function PhoneDock() {
       )}
       <div className="mt-4 flex gap-2">
         {call.status === "ringing" && call.dir === "in" && (<>
-          <Button type="button" className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={answerCall} data-testid="phone-dock-answer"><Phone className="mr-1 h-4 w-4" />{t("telefoniaC.dock.answer")}</Button>
-          <Button type="button" className="flex-1 bg-red-600 text-white hover:bg-red-700" onClick={rejectCall} data-testid="phone-dock-reject"><PhoneOff className="mr-1 h-4 w-4" />{t("telefoniaC.dock.reject")}</Button>
+          <Button type="button" className="flex-1 bg-success text-background hover:bg-success/90" onClick={answerCall} data-testid="phone-dock-answer"><Phone className="mr-1 h-4 w-4" />{t("telefoniaC.dock.answer")}</Button>
+          <Button type="button" className="flex-1 bg-danger text-background hover:bg-danger/90" onClick={rejectCall} data-testid="phone-dock-reject"><PhoneOff className="mr-1 h-4 w-4" />{t("telefoniaC.dock.reject")}</Button>
         </>)}
         {((call.status === "ringing" && call.dir === "out") || call.status === "talking") && (<>
           {call.status === "talking" && canMute() && <Button type="button" variant="outline" onClick={toggleMute} aria-pressed={call.muted} data-testid="phone-dock-mute">{call.muted ? <MicOff className="mr-1 h-4 w-4" /> : <Mic className="mr-1 h-4 w-4" />}{call.muted ? t("telefoniaC.dock.unmute") : t("telefoniaC.dock.mute")}</Button>}
-          <Button type="button" className="flex-1 bg-red-600 text-white hover:bg-red-700" onClick={hangUp} data-testid="phone-dock-hangup"><PhoneOff className="mr-1 h-4 w-4" />{t("telefoniaC.dock.hangup")}</Button>
+          <Button type="button" className="flex-1 bg-danger text-background hover:bg-danger/90" onClick={hangUp} data-testid="phone-dock-hangup"><PhoneOff className="mr-1 h-4 w-4" />{t("telefoniaC.dock.hangup")}</Button>
         </>)}
       </div>
       {p.leader && <button type="button" onClick={() => showDialer(true)} className="mt-2 text-xs text-muted-foreground underline">{t("telefoniaC.dock.officialWidget")}</button>}
