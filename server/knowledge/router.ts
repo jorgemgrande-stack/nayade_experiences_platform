@@ -7,7 +7,9 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
+import { KNOWLEDGE_CONSUMERS } from "./flags";
 import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
@@ -49,6 +51,9 @@ const svc = () => knowledgeService();
 
 export const knowledgeRouter = router({
   documents: documentsRouter,
+  /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
+  consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
+  setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   list: adminProcedure
     .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())

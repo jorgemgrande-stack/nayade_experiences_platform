@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COPILOT_CAPABILITY, type CopilotAccess } from "../../../shared/copilot";
 import { contentHash, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeChannel } from "../../../shared/knowledge";
 import { DEFAULT_SETTINGS, buildKnowledgeBlock, buildSystemPrompt, buildVapiAssistant, type KnowledgeItem } from "../../../shared/receptionAi";
-import { ALL_KNOWLEDGE_FLAGS_OFF, knowledgeFlags, type KnowledgeFlags } from "../flags";
+import { ALL_KNOWLEDGE_FLAGS_OFF, type KnowledgeFlags } from "../flags";
 import { KnowledgeService } from "../service";
 import { KnowledgeNotInstalled, legacyToEntry, type EntryInput, type KnowledgeStore, type SchemaStatus } from "../store";
 import { whatsappKnowledgeResult } from "./whatsapp";
@@ -37,13 +37,6 @@ async function add(svc: KnowledgeService, q: string, a: string, level: Knowledge
 }
 const mk = () => { const store = new MemStore(); return { store, svc: new KnowledgeService(store, () => NOW) }; };
 const on = (...n: Array<keyof KnowledgeFlags>): KnowledgeFlags => ({ ...ALL_KNOWLEDGE_FLAGS_OFF, ...Object.fromEntries(n.map((x) => [x, true])) });
-
-describe("banderas", () => {
-  it("todas apagadas por defecto y conmutables por separado", () => {
-    expect(knowledgeFlags({})).toEqual(ALL_KNOWLEDGE_FLAGS_OFF);
-    expect(knowledgeFlags({ ES_KNOWLEDGE_ELEA: "on", ES_KNOWLEDGE_WHATSAPP: "off" })).toEqual({ ...ALL_KNOWLEDGE_FLAGS_OFF, elea: true });
-  });
-});
 
 describe("WhatsApp", () => {
   it("apagada: devuelve el bloque histórico sin tocar el servicio", async () => {
@@ -100,12 +93,19 @@ describe("Reception: equivalencia con bandeja apagada", () => {
   });
 });
 
-describe("Reception: orden estable del conocimiento histórico", () => {
-  it("con solo entradas históricas se ordenan por su id numérico (r:2 antes que r:10), no por texto", async () => {
-    const rows = [10, 2, 1].map((id) => legacyToEntry({ id, kind: "faq", question: "P" + id, answer: "R" + id, updated_at: NOW } as any));
+describe("Reception: orden del conocimiento histórico (O1)", () => {
+  it("con solo histórico, la salida es idéntica a la de Reception hoy (orden sort_order, id del almacén; ids 10 y 2 no se reordenan por texto)", async () => {
+    // El almacén histórico entrega ORDER BY sort_order, id: aquí sortOrder contradice al id a propósito.
+    const legacyItems: KnowledgeItem[] = [
+      { id: 10, kind: "faq", question: "P10", answer: "R10", sortOrder: 0, archived: false },
+      { id: 2, kind: "faq", question: "P2", answer: "R2", sortOrder: 1, archived: false },
+      { id: 3, kind: "service", question: "S3", answer: "RS3", sortOrder: 2, archived: false },
+      { id: 1, kind: "faq", question: "P1", answer: "R1", sortOrder: 3, archived: false },
+    ];
+    const rows = legacyItems.map((i) => legacyToEntry({ id: i.id, kind: i.kind, question: i.question, answer: i.answer, updated_at: NOW } as any));
+    const expected = buildKnowledgeBlock({ ...blockParams, items: legacyItems });
     const b = await receptionKnowledgeBlock(blockParams, { flags: on("reception"), service: () => ({ list: async () => rows }), now: () => NOW });
-    expect(b.indexOf("P1")).toBeLessThan(b.indexOf("P2"));
-    expect(b.indexOf("P2")).toBeLessThan(b.indexOf("P10"));
+    expect(b).toBe(expected);
   });
 });
 
@@ -167,7 +167,7 @@ describe("Herramienta de voz", () => {
     const t = tenants();
     await add(t.a.svc, "Horario de recogida", "A-HORARIO-31", "public");
     await add(t.b.svc, "Horario de recogida", "B-HORARIO-42", "public");
-    const deps = { flags: on("voiceTool"), resolveTenant: t.resolve };
+    const deps = { flags: on("voice_tool"), resolveTenant: t.resolve };
     expect(await runVoiceKnowledgeTool({ assistantId: undefined, args: { pregunta: "horario" } }, deps)).toBe(VOICE_TOOL_FALLBACK);
     expect(await runVoiceKnowledgeTool({ assistantId: "desconocido", args: { pregunta: "horario" } }, deps)).toBe(VOICE_TOOL_FALLBACK);
     const ra = await runVoiceKnowledgeTool({ assistantId: "asst-a", args: { pregunta: "horario", tenant: "asst-b", empresa: "b" } }, deps);
@@ -178,7 +178,7 @@ describe("Herramienta de voz", () => {
     const t = tenants();
     for (let i = 0; i < 5; i++) await add(t.a.svc, `Condiciones número ${i}`, `FRAG${i} ` + "palabra ".repeat(120), "public");
     await add(t.a.svc, "Condiciones internas", "INTERNO-X", "internal");
-    const deps = { flags: on("voiceTool"), resolveTenant: t.resolve };
+    const deps = { flags: on("voice_tool"), resolveTenant: t.resolve };
     const r = await runVoiceKnowledgeTool({ assistantId: "asst-a", args: { pregunta: "condiciones" } }, deps);
     expect(r.length).toBeLessThanOrEqual(VOICE_TOOL_LIMITS.maxChars);
     expect(r).not.toContain("INTERNO-X");

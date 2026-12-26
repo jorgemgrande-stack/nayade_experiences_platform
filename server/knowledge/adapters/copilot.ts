@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { COPILOT_CAPABILITY, COPILOT_LIMITS, type CopilotAccess } from "../../../shared/copilot";
 import type { KnowledgeConsumer } from "../../../shared/knowledge";
-import type { KnowledgeFlags } from "../flags";
+import { resolveFlags, type FlagsSource, type KnowledgeFlagSet } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export const COPILOT_KNOWLEDGE_TOOL = {
@@ -27,7 +27,7 @@ export interface CopilotKnowledgeActor {
 }
 
 /** Metadato de la herramienta si la bandeja está encendida y el usuario tiene permiso + capacidad; si no, null. */
-export function copilotKnowledgeToolFor(actor: CopilotKnowledgeActor, flags: KnowledgeFlags): typeof COPILOT_KNOWLEDGE_TOOL | null {
+export function copilotKnowledgeToolFor(actor: CopilotKnowledgeActor, flags: KnowledgeFlagSet): typeof COPILOT_KNOWLEDGE_TOOL | null {
   if (!flags.copilot) return null;
   const t = COPILOT_KNOWLEDGE_TOOL;
   if (!actor.access.permissions.has(t.permission)) return null;
@@ -35,8 +35,8 @@ export function copilotKnowledgeToolFor(actor: CopilotKnowledgeActor, flags: Kno
   return t;
 }
 
-export async function runCopilotKnowledgeTool(rawArgs: unknown, actor: CopilotKnowledgeActor, deps: { flags: KnowledgeFlags; service: () => Pick<KnowledgeService, "forConsumer"> }): Promise<Record<string, unknown>> {
-  if (!copilotKnowledgeToolFor(actor, deps.flags)) return { estado: "no_disponible", nota: "Herramienta no disponible para este usuario." };
+export async function runCopilotKnowledgeTool(rawArgs: unknown, actor: CopilotKnowledgeActor, deps: { flags: FlagsSource; tenant?: string; service: () => Pick<KnowledgeService, "forConsumer"> }): Promise<Record<string, unknown>> {
+  if (!copilotKnowledgeToolFor(actor, await resolveFlags(deps.flags, deps.tenant))) return { estado: "no_disponible", nota: "Herramienta no disponible para este usuario." };
   const p = args.safeParse(rawArgs);
   if (!p.success) return { estado: "parametros_no_validos", nota: "Indica la consulta (2 a 300 caracteres)." };
   const consumer: KnowledgeConsumer = { channel: "copilot", role: actor.role, canSeeRestricted: actor.role === "admin" && !!actor.canSeeRestricted, assistant: "copilot" };

@@ -4,18 +4,20 @@
  * Un fallo de Knowledge NUNCA tumba la bandeja: se devuelve el estado `error` sin bloque.
  */
 import type { KnowledgeResult } from "../../../shared/knowledge";
-import type { KnowledgeFlags } from "../flags";
+import { resolveFlags, type FlagsSource } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export interface WhatsappKnowledgeDeps {
-  flags: KnowledgeFlags;
+  /** Banderas: conjunto ya resuelto o `knowledgeFlags` (se llama con `tenant`; sin tenant ⇒ apagado). */
+  flags: FlagsSource;
+  tenant?: string;
   /** Bloque histórico (el de `knowledge()` de runtime.ts, sin cambios). */
   legacy: () => Promise<string>;
   service: () => Pick<KnowledgeService, "forConsumer">;
 }
 
 export async function whatsappKnowledgeResult(deps: WhatsappKnowledgeDeps, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number } = {}): Promise<KnowledgeResult> {
-  if (!deps.flags.whatsapp) {
+  if (!(await resolveFlags(deps.flags, deps.tenant)).whatsapp) {
     try {
       const block = await deps.legacy();
       return { state: block.trim() ? "ok" : "empty", block, notes: ["legacy"], sources: ["reception_legacy"] };
