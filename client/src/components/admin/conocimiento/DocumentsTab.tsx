@@ -1,6 +1,6 @@
 /** Documentos: biblioteca documental de `knowledge.documents.*`. Sin antivirus conectado el documento queda en espera y no se procesa. */
 import { useRef, useState } from "react";
-import { Check, Eye, FileUp, RefreshCw, ScanSearch, Trash2, X } from "lucide-react";
+import { Check, Eye, FileUp, History, RefreshCw, ScanSearch, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
@@ -11,11 +11,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, confirmAction, type PanelColumn, type PanelRowAction,
 } from "./ui";
 import { LEVEL_TONE } from "./logic";
-import { APPROVE_CHANNELS, DOC_ACCEPT, DOC_STATE_TONE, bufferToBase64, canApprove, docActions, docKind, formatBytes, isInternalLevel, validateUpload, type DocAction } from "./documentsLogic";
+import { APPROVE_CHANNELS, DOC_ACCEPT, DOC_DISPLAY_TONE, bufferToBase64, canApprove, docActions, docDisplayState, docKind, formatBytes, isInternalLevel, validateUpload, type DocAction } from "./documentsLogic";
 
-type Row = { id: number; name: string; mime: string; size: number; state: string; reason: string | null; sections: number; entries: number; createdAt: number; updatedAt: number; reviewedBy: number | null };
+type Row = { id: number; name: string; mime: string; size: number; state: string; reason: string | null; sections: number; entries: number; createdAt: number; updatedAt: number; reviewedBy: number | null; version: number; versions: number };
 
-const ICON: Record<DocAction, React.ReactElement> = { preview: <Eye />, approve: <Check />, reject: <X />, revoke: <Trash2 />, retry: <RefreshCw />, process: <ScanSearch /> };
+const ICON: Record<DocAction, React.ReactElement> = { preview: <Eye />, approve: <Check />, reject: <X />, revoke: <Trash2 />, retry: <RefreshCw />, process: <ScanSearch />, versions: <History /> };
 
 function PreviewDialog({ doc, onClose }: { doc: Row | null; onClose: () => void }) {
   const { t } = useI18n();
@@ -35,11 +35,49 @@ function PreviewDialog({ doc, onClose }: { doc: Row | null; onClose: () => void 
                   <li key={s.index} className="rounded-lg border border-border p-3 text-sm">
                     <p className="break-words font-medium text-foreground">{s.title || t("conocimiento.documents.sectionN", { n: s.index + 1 })}</p>
                     <p className="text-xs text-muted-foreground">{t("conocimiento.documents.chars", { n: s.chars })}</p>
+                    {s.instructionLike && <Notice tone="warning">{t("conocimiento.documents.instructionLike")}</Notice>}
                     <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{s.excerpt}</p>
                   </li>
                 ))}
               </ol>
             )}
+        </div>
+        <DialogFooter className="border-t border-border p-4"><Button type="button" variant="outline" onClick={onClose}>{t("conocimiento.common.close")}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VersionsDialog({ doc, onClose, onChanged }: { doc: Row | null; onClose: () => void; onChanged: () => void }) {
+  const { t } = useI18n();
+  const { dateTime } = useFormat();
+  const q = trpc.knowledge.documents.versions.useQuery({ id: doc?.id ?? 1 }, { enabled: doc != null });
+  const del = trpc.knowledge.documents.revoke.useMutation({ onSuccess: () => { void q.refetch(); onChanged(); toast.success(t("conocimiento.action.done")); }, onError: (e) => toastError(e) });
+  return (
+    <Dialog open={!!doc} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[85vh] max-w-xl flex-col gap-0 p-0">
+        <DialogHeader className="border-b border-border p-5">
+          <DialogTitle>{t("conocimiento.documents.versionsTitle")}</DialogTitle>
+          <DialogDescription className="break-words">{t("conocimiento.documents.versionsHelp")}</DialogDescription>
+        </DialogHeader>
+        <div className="flex-1 overflow-y-auto p-5">
+          {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : (
+            <ul className="space-y-2">
+              {(q.data ?? []).map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
+                  <span className="text-foreground">{t("conocimiento.documents.version", { n: v.version })} · {dateTime(v.createdAt)}</span>
+                  <span className="flex items-center gap-2">
+                    <StatusBadge tone={v.superseded ? "neutral" : v.retired ? "neutral" : "success"}>
+                      {v.superseded ? (v.fileKept ? t("conocimiento.documents.versionReplaced") : t("conocimiento.documents.versionDeleted")) : v.retired ? t("conocimiento.documents.versionRetired") : t("conocimiento.documents.versionCurrent")}
+                    </StatusBadge>
+                    {v.superseded && v.fileKept && (
+                      <Button type="button" size="sm" variant="outline" disabled={del.isPending} onClick={async () => { if (await confirmAction({ description: t("conocimiento.documents.deleteVersionConfirm"), confirmLabel: t("conocimiento.documents.deleteVersion"), destructive: true })) del.mutate({ id: v.id }); }}>{t("conocimiento.documents.deleteVersion")}</Button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <DialogFooter className="border-t border-border p-4"><Button type="button" variant="outline" onClick={onClose}>{t("conocimiento.common.close")}</Button></DialogFooter>
       </DialogContent>
@@ -101,6 +139,8 @@ export function DocumentsTab() {
   const [reading, setReading] = useState(false);
   const [preview, setPreview] = useState<Row | null>(null);
   const [approving, setApproving] = useState<Row | null>(null);
+  const [versionsOf, setVersionsOf] = useState<Row | null>(null);
+  const scanner = trpc.knowledge.documents.scanner.useQuery(undefined, { refetchOnWindowFocus: false });
   const q = trpc.knowledge.documents.list.useQuery();
   const refresh = () => { void utils.knowledge.documents.list.invalidate(); void utils.knowledge.list.invalidate(); void utils.knowledge.summary.invalidate(); };
   const opts = { onSuccess: () => { refresh(); toast.success(t("conocimiento.action.done")); }, onError: (e: unknown) => toastError(e) };
@@ -133,6 +173,7 @@ export function DocumentsTab() {
   const run = async (d: Row, a: DocAction) => {
     if (a === "preview") { setPreview(d); return; }
     if (a === "approve") { setApproving(d); return; }
+    if (a === "versions") { setVersionsOf(d); return; }
     if (a === "retry") { retry.mutate({ id: d.id }); return; }
     if (a === "process") { process.mutate({ id: d.id }); return; }
     const ok = await confirmAction({ description: t(`conocimiento.documents.${a}Confirm`, { name: d.name }), confirmLabel: t(`conocimiento.documents.${a}`), destructive: a === "revoke" || a === "reject" });
@@ -142,18 +183,19 @@ export function DocumentsTab() {
   };
 
   const rows = (q.data ?? []) as Row[];
-  const stateLabel = (s: string) => t(`conocimiento.documents.state.${s}`);
+  const stateLabel = (d: Row) => t(`conocimiento.documents.state.${docDisplayState(d.state, d.reason)}`);
+  const noteFor = (d: Row) => { const k = docDisplayState(d.state, d.reason); return k === "infected" ? t("conocimiento.documents.infectedNote") : k === "scan_failed" ? t("conocimiento.documents.scanFailedNote") : d.reason ? t("conocimiento.documents.reason", { code: d.reason }) : undefined; };
   const columns: PanelColumn<Row>[] = [
-    { key: "name", header: t("conocimiento.documents.colName"), className: "min-w-[14rem]", cell: (d) => <PanelCellMain title={d.name} subtitle={d.reason ? t("conocimiento.documents.reason", { code: d.reason }) : undefined} /> },
+    { key: "name", header: t("conocimiento.documents.colName"), className: "min-w-[14rem]", cell: (d) => <PanelCellMain title={d.versions > 1 ? `${d.name} · ${t("conocimiento.documents.version", { n: d.version })}` : d.name} subtitle={noteFor(d)} /> },
     { key: "type", header: t("conocimiento.documents.colType"), cell: (d) => <span className="text-sm text-muted-foreground">{docKind(d.name)}</span> },
     { key: "size", header: t("conocimiento.documents.colSize"), cell: (d) => <span className="whitespace-nowrap text-sm text-muted-foreground">{formatBytes(d.size)}</span> },
-    { key: "state", header: t("conocimiento.documents.colState"), cell: (d) => <StatusBadge tone={DOC_STATE_TONE[d.state as keyof typeof DOC_STATE_TONE] ?? "neutral"}>{stateLabel(d.state)}</StatusBadge> },
+    { key: "state", header: t("conocimiento.documents.colState"), cell: (d) => <StatusBadge tone={DOC_DISPLAY_TONE[docDisplayState(d.state, d.reason)] ?? "neutral"}>{stateLabel(d)}</StatusBadge> },
     { key: "level", header: t("conocimiento.documents.colLevel"), cell: (d) => (d.state === "published" ? <StatusBadge tone={LEVEL_TONE.public}>{t("conocimiento.documents.publishedLevel")}</StatusBadge> : <span className="text-sm text-muted-foreground">{t("conocimiento.level.none")}</span>) },
     { key: "date", header: t("conocimiento.documents.colDate"), cell: (d) => <span className="whitespace-nowrap text-sm text-muted-foreground">{dateTime(d.createdAt)}</span> },
     {
       key: "actions", header: <span className="sr-only">{t("conocimiento.entries.colActions")}</span>, align: "right", headerClassName: "w-px whitespace-nowrap",
       cell: (d) => {
-        const acts = docActions(d.state);
+        const acts: DocAction[] = docActions(d.state).concat(d.versions > 1 ? ["versions" as DocAction] : []);
         if (acts.length === 0) return null;
         const toRow = (a: DocAction): PanelRowAction => ({ label: t(`conocimiento.documents.${a}`), icon: ICON[a], onSelect: () => void run(d, a), destructive: a === "revoke" || a === "reject", separated: a === "revoke" });
         const [first, ...rest] = acts;
@@ -164,7 +206,9 @@ export function DocumentsTab() {
 
   return (
     <div className="space-y-4">
-      <Notice tone="warning" title={t("conocimiento.documents.avTitle")}>{t("conocimiento.documents.avBody")}</Notice>
+      {scanner.data?.configured && scanner.data.up ? <Notice tone="info" title={t("conocimiento.documents.avOkTitle")}>{t("conocimiento.documents.avOkBody")}</Notice>
+        : scanner.data?.configured ? <Notice tone="warning" title={t("conocimiento.documents.avDownTitle")}>{t("conocimiento.documents.avDownBody")}</Notice>
+        : <Notice tone="warning" title={t("conocimiento.documents.avTitle")}>{t("conocimiento.documents.avBody")}</Notice>}
       <section className="space-y-2 rounded-lg border border-border p-4" aria-labelledby="kn-doc-upload-title">
         <h2 id="kn-doc-upload-title" className="text-base font-semibold text-foreground">{t("conocimiento.documents.uploadTitle")}</h2>
         <p className="text-sm text-muted-foreground">{t("conocimiento.documents.uploadHelp")}</p>
@@ -177,6 +221,7 @@ export function DocumentsTab() {
       {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} /> :
         rows.length === 0 ? <PanelEmpty title={t("conocimiento.documents.emptyTitle")} description={t("conocimiento.documents.emptyDescription")} /> :
           <PanelDataList rows={rows} columns={columns} rowKey={(d) => d.id} caption={t("conocimiento.documents.caption")} />}
+      <VersionsDialog key={versionsOf?.id ?? 0} doc={versionsOf} onClose={() => setVersionsOf(null)} onChanged={refresh} />
       <PreviewDialog doc={preview} onClose={() => setPreview(null)} />
       <ApproveDialog key={approving?.id ?? 0} doc={approving} onClose={() => setApproving(null)} onDone={() => { setApproving(null); refresh(); }} />
     </div>

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_LEVELS } from "../../shared/knowledge";
 import { DocumentError, type DocumentService } from "./documents/service";
-import { documentService } from "./documents/runtime";
+import { documentScannerStatus, documentService } from "./documents/runtime";
 import { DOCUMENT_LIMITS, type DocumentRecord } from "./documents/types";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled } from "./store";
@@ -27,9 +27,9 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Vista pública del documento: nunca expone la clave interna del archivo. */
-const view = (r: DocumentRecord) => ({
+const view = (r: DocumentRecord, v: { version: number; versions: number } = { version: 1, versions: 1 }) => ({
   id: r.id, name: r.name, mime: r.mime, size: r.size, state: r.state, reason: r.reason, sections: r.sections, entries: r.entryIds.length,
-  createdAt: r.createdAt, updatedAt: r.updatedAt, reviewedBy: r.reviewedBy,
+  createdAt: r.createdAt, updatedAt: r.updatedAt, reviewedBy: r.reviewedBy, signature: r.state === "quarantined" ? r.scanSignature : null, version: v.version, versions: v.versions,
 });
 
 const id = z.number().int().positive();
@@ -37,7 +37,12 @@ const svc = (): DocumentService => documentService();
 const MAX_B64 = Math.ceil((DOCUMENT_LIMITS.maxBytes * 4) / 3) + 8;
 
 export const documentsRouter = router({
-  list: adminProcedure.query(() => handle(async () => (await svc().list()).map(view))),
+  list: adminProcedure.query(() => handle(async () => (await svc().listWithVersions()).map((x) => view(x.doc, x)))),
+  /** Estado real del antivirus (configurado / responde). */
+  scanner: adminProcedure.query(() => documentScannerStatus()),
+  /** Historial de versiones del documento (incluye las reemplazadas). */
+  versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(async () =>
+    (await svc().versionsOf(input.id)).map((x) => ({ id: x.doc.id, version: x.version, state: x.doc.state, createdAt: x.doc.createdAt, superseded: x.superseded, retired: x.retired, fileKept: x.superseded && x.doc.reason !== "reemplazado_eliminado" })))),
   upload: adminProcedure
     .input(z.object({ name: z.string().min(1).max(200), dataBase64: z.string().min(1).max(MAX_B64), mime: z.string().max(120).nullish() }))
     .mutation(({ ctx, input }) => handle(async () => {
