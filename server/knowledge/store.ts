@@ -68,6 +68,8 @@ export interface KnowledgeStore {
   versions(id: number): Promise<Array<{ version: number; snapshot: unknown; changedBy: number | null; createdAt: string }>>;
   sources(): Promise<SourceRow[]>;
   setSourceEnabled(source: string, enabled: boolean, actor: number | null): Promise<void>;
+  /** Anota el resultado de la última sincronización de una fuente (opcional: los almacenes de prueba pueden no tenerlo). */
+  markSourceSynced?(source: string, status: string): Promise<void>;
 }
 
 type Row = Record<string, any>;
@@ -200,6 +202,12 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
       rowsOf(await db.execute(sql`SELECT source, is_enabled, last_sync_at, last_status FROM knowledge_sources ORDER BY source`)).map((r) => ({
         source: String(r.source), enabled: r.is_enabled === 1 || r.is_enabled === true, lastSyncAt: r.last_sync_at ? new Date(ms(r.last_sync_at)).toISOString() : null, lastStatus: r.last_status ?? null,
       })));
+  }
+
+  markSourceSynced(source: string, status: string) {
+    return this.exec(async (db) => {
+      await db.execute(sql`INSERT INTO knowledge_sources (source, is_enabled, last_sync_at, last_status) VALUES (${source}, 0, NOW(3), ${status.slice(0, 16)}) ON DUPLICATE KEY UPDATE last_sync_at = NOW(3), last_status = VALUES(last_status)`);
+    });
   }
 
   setSourceEnabled(source: string, enabled: boolean, actor: number | null) {

@@ -158,6 +158,11 @@ export default {
     previewItems: "Was übernommen würde",
     previewNothing: "Es wurden keine veröffentlichten Informationen zum Übernehmen gefunden.",
     previewError: "Die veröffentlichte Website konnte nicht gelesen werden",
+    syncButton: "Jetzt synchronisieren",
+    syncRunning: "Synchronisierung läuft …",
+    syncDone: "Synchronisierung abgeschlossen: Neues oder Geändertes wartet auf Ihre Prüfung.",
+    syncBlockedDisabled: "Aktivieren Sie zuerst die Quelle „Studio“ in der Tabelle unten, um zu synchronisieren.",
+    syncBlockedEmpty: "Die veröffentlichte Website lieferte keine verwertbaren Seiten, obwohl bereits Inhalte vorhanden sind: Aus Sicherheitsgründen wurde nichts geändert.",
     help: "Wenn du eine Quelle deaktivierst, wird ihre Information nicht mehr verwendet, aber nicht gelöscht.",
   },
   test: {

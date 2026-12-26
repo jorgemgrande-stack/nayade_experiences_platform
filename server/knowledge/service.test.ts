@@ -148,3 +148,12 @@ describe("simulador", () => {
     expect((await svc.simulate("mascotas", WA)).hits).toHaveLength(0);
   });
 });
+
+describe("fuentes conocidas visibles", () => {
+  it("studio y catalog aparecen desactivadas aunque aún no haya filas, para poder activarlas desde la pantalla", async () => {
+    const svc = new KnowledgeService(new MemStore(), () => NOW);
+    const s = await svc.sources();
+    expect(s.map((x) => x.source)).toEqual(expect.arrayContaining(["studio", "catalog"]));
+    for (const x of s) expect(x.enabled).toBe(false);
+  });
+});

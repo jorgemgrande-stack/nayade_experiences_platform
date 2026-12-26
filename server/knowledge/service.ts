@@ -148,7 +148,13 @@ export class KnowledgeService {
   }
 
   versions(id: number) { return this.store.versions(id); }
-  sources() { return this.store.sources(); }
+  /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
+  async sources() {
+    const rows = await this.store.sources();
+    const known = ["studio", "catalog"];
+    const extra = known.filter((k) => !rows.some((r) => r.source === k)).map((k) => ({ source: k, enabled: false, lastSyncAt: null, lastStatus: null }));
+    return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source));
+  }
   setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
 
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */

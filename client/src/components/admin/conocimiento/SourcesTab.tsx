@@ -11,6 +11,11 @@ type Row = { source: string; enabled: boolean; lastSyncAt: string | null; lastSt
 function StudioPreview() {
   const { t } = useI18n();
   const m = trpc.knowledge.previewStudio.useMutation({ onError: (e) => toastError(e) });
+  const utils = trpc.useUtils();
+  const sync = trpc.knowledge.syncStudio.useMutation({
+    onSuccess: (r) => { void utils.knowledge.sources.invalidate(); void utils.knowledge.list.invalidate(); void utils.knowledge.summary.invalidate(); if (r.applied) toast.success(t("conocimiento.sources.syncDone")); },
+    onError: (e) => toastError(e),
+  });
   const d = m.data;
   const c = d?.counts;
   const excluded = d ? Object.entries(d.excluded) : [];
@@ -19,6 +24,9 @@ function StudioPreview() {
       <h2 id="kn-preview-title" className="text-base font-semibold text-foreground">{t("conocimiento.sources.previewTitle")}</h2>
       <p className="text-sm text-muted-foreground">{t("conocimiento.sources.previewHelp")}</p>
       <Button type="button" variant="outline" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? t("conocimiento.sources.previewRunning") : t("conocimiento.sources.previewButton")}</Button>
+      <Button type="button" className="ml-2" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? t("conocimiento.sources.syncRunning") : t("conocimiento.sources.syncButton")}</Button>
+      {sync.data?.blocked === "source_disabled" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedDisabled")}</Notice> : null}
+      {sync.data?.blocked === "empty_extraction_guard" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedEmpty")}</Notice> : null}
       {m.isError ? <Notice tone="danger">{t("conocimiento.sources.previewError")}</Notice> : null}
       {c ? (
         <div className="space-y-3">
