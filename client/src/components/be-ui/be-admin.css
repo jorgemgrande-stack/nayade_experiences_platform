@@ -431,3 +431,10 @@ html[data-be-admin] [data-be="main"] span.bg-white\/60 {
     scroll-behavior: auto !important;
   }
 }
+
+/* Fase 5 · objetivo táctil mínimo de 24 px en las migas (medido: 37 pantallas con enlace de 20 px) */
+html[data-be-admin] [data-be="crumbs"] a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
+}
