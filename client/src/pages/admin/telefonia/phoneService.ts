@@ -157,7 +157,7 @@ let ringLatchUntil = 0;
 export function placeWidget(show: boolean): HTMLElement | null {
   let st = document.getElementById("be-webphone-style") as HTMLStyleElement | null;
   if (!st) { st = document.createElement("style"); st.id = "be-webphone-style"; document.body.appendChild(st); }
-  st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:16px!important;z-index:2147483000!important;"
+  st.textContent = "#zdrmWPhI{position:fixed!important;top:auto!important;left:auto!important;right:16px!important;bottom:84px!important;z-index:2147483000!important;"
     + (show ? "display:block!important;visibility:visible!important" : "visibility:hidden!important;pointer-events:none!important") + "}";
   return document.getElementById("zdrmWPhI");
 }
