@@ -261,6 +261,9 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
         })
         .filter((i): i is CarouselMedia => !!i);
     }
+    case "quoteCatalog":
+      // Claves del catálogo (las comprueba el servidor contra el catálogo al calcular, nunca el navegador)
+      return f.pick === "plan" ? normalizeDefaultPlan(v) : normalizeVisibleKeys(v);
     case "priceRef":
       // No se descarta lo ilegible: una referencia rota sigue siendo «enlazada e indisponible», nunca «sin referencia»
       return typeof v === "string" ? v.trim().slice(0, 64) : "";

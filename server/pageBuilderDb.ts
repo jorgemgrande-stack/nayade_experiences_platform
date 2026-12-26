@@ -19,6 +19,7 @@ import { getDb, savePageBlocks } from "./db";
 import { findBlock } from "../shared/studio/tree";
 import { prePublishIssues } from "../shared/studio/prePublish";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
+import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
@@ -440,6 +441,24 @@ export async function getPublishedFormBlock(slug: string, blockId: string) {
     }
   }
   return { slug: target, data: block.data, localized };
+}
+
+/**
+ * Cotizador o configurador PUBLICADO (CAP-09): la definición que manda al calcular y registrar una solicitud de presupuesto. Solo la versión
+ * publicada de una página publicada (nunca un borrador) y nunca un bloque oculto en todos los dispositivos. Las opciones son SIEMPRE las
+ * del idioma principal: el navegador no puede cambiarlas.
+ */
+export async function getPublishedQuoteBlock(slug: string, blockId: string) {
+  const { sqlI18nRepo } = await import("./i18nSqlRepo");
+  const { principalSlugForLocalized } = await import("./i18nService");
+  const principal = await principalSlugForLocalized(sqlI18nRepo(), slug).catch(() => null);
+  const target = await resolvePublicSlug(principal ?? slug);
+  const page = await getPage(target);
+  if (!page?.isPublished) return null;
+  const published = await getPublishedBlocks(target);
+  const block = published ? findBlock(published, blockId)?.block : undefined;
+  if (!block || (block.type !== "quote" && block.type !== "configurator") || hiddenEverywhere(block.style)) return null;
+  return { slug: target, type: block.type, data: block.data as BlockDataMap["quote"] };
 }
 
 /** Bloque de newsletter de una página PUBLICADA (texto legal y mensajes que vio la persona), o null. Misma resolución que el formulario. */

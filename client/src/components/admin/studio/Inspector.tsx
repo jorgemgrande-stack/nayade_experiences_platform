@@ -20,6 +20,7 @@ import { trpc } from "@/lib/trpc";
 import { MANUAL_PRICE_KEYS, PRICE_TARIFFS, isLinked, linkedPriceView, readPriceRef, type PriceTariff } from "@shared/priceRef";
 import { usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
 import { openCatalogManager } from "@/components/admin/studio/catalogEvents";
+import { QuoteCatalogPicker } from "@/components/admin/studio/QuoteCatalogPicker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -131,7 +132,7 @@ export function BlockInspector({
   // Solo las pestañas con opciones (Diseño y Comportamiento siempre: fondo, espacios y animación son de todos los bloques)
   const tabs: InspectorTab[] = [...(fields.length || block.type === "section" || block.type === "modal" ? (["content"] as const) : []), "design", "behavior", ...(pro ? (["advanced"] as const) : [])];
   const current: InspectorTab = tabs.includes(tab) ? tab : tabs[0];
-  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />;
+  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} block={data} />;
   const style = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   return (
     <BlockDataContext.Provider value={data}>
@@ -190,7 +191,7 @@ export function BlockInspector({
           )}
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
-              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} />
+              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} block={data} />
               {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
@@ -362,7 +363,7 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
   );
 }
 
-function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
+function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx, block }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx; /** Datos del bloque abierto (para las opciones que dependen de otra, como la fuente del catálogo) */ block?: Record<string, unknown> }) {
   const tx = useStudioText();
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
   const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
@@ -443,6 +444,8 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "quoteCatalog":
+      return <QuoteCatalogPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} pick={f.pick} value={str} source={block?.source === "own" ? "own" : "granted"} onChange={(v) => set(f.key, v, false)} />;
     case "priceRef":
       return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? {}} set={set} />;
     case "category":

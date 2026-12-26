@@ -8,7 +8,7 @@
  *
  * Importes en céntimos enteros SIN IVA; el IVA se calcula aparte con el tipo del catálogo (puntos básicos), redondeado por periodo.
  */
-import { QUOTE_BUNDLE_FAMILIES, QUOTE_LIMITS, parseQuoteCatalog, type QuoteCommercialStatus, type QuoteItemView, type QuoteMetric } from "./quoteCatalogView";
+import { QUOTE_BUNDLE_FAMILIES, QUOTE_LIMITS, QUOTE_PLAN_FAMILY, parseQuoteCatalog, type QuoteCommercialStatus, type QuoteItemView, type QuoteMetric } from "./quoteCatalogView";
 
 export type QuoteInterval = "month" | "year";
 
@@ -21,6 +21,20 @@ export interface QuoteInput {
   users?: number;
   sites?: number;
   storageGb?: number;
+  /** Totales deseados de las métricas propias del catálogo (`config.metrics`), por clave. */
+  metrics?: Record<string, number>;
+}
+
+/** Restricciones que pone quien publica el bloque (se aplican igual en el navegador y en el servidor). */
+export interface QuoteOptions {
+  /** Planes ofrecidos (vacío o ausente = todos). */
+  allowedPlans?: readonly string[];
+  /** Productos que se pueden elegir (vacío o ausente = todos). */
+  allowedItems?: readonly string[];
+  /** Métricas que no se piden al cliente: se ignoran sus entradas y se usa su valor de serie. */
+  hiddenMetrics?: readonly string[];
+  /** Rutas de salida (contratación y solicitud); de serie `/contratacion`. */
+  paths?: { contract?: string; request?: string };
 }
 
 export type LineStatus = "charged" | "bundle_adjusted" | "included_in_plan" | "included_in_bundle" | "on_quote";
@@ -34,7 +48,8 @@ export interface QuoteLine {
   quantity: number;
   unitCents: number | null;
   amountCents: number;
-  interval: QuoteInterval;
+  /** `once` = pago único (sin periodicidad). */
+  interval: QuoteInterval | "once";
   status: LineStatus;
   commercialStatus: QuoteCommercialStatus;
   note: string | null;
@@ -45,6 +60,11 @@ export interface QuoteTotals {
   yearlyCents: number;
   /** Un año completo: anual + 12 × mensual. */
   annualizedCents: number;
+  /** Pagos únicos (productos y servicios sin cuota). */
+  onceCents: number;
+  onceTaxCents: number;
+  /** true = los importes ya llevan el IVA incluido y `*TaxCents` es la parte de IVA que contienen; false = IVA aparte, a sumar. */
+  taxIncluded: boolean;
   taxRateBp: number;
   monthlyTaxCents: number;
   yearlyTaxCents: number;
@@ -82,13 +102,13 @@ export interface QuoteResult {
   };
 }
 
-const tax = (cents: number, bp: number) => Math.round((cents * bp) / 10_000);
-const isBundle = (p: QuoteItemView) => QUOTE_BUNDLE_FAMILIES.includes(p.family);
+const tax = (cents: number, bp: number, included = false) => (included ? cents - Math.round((cents * 10_000) / (10_000 + bp)) : Math.round((cents * bp) / 10_000));
+const isBundle = (p: QuoteItemView) => (QUOTE_BUNDLE_FAMILIES as readonly string[]).includes(p.family);
 /** Producto que se contrata una sola vez por empresa: ámbito empresa y sin unidad de cobro. */
-const singlePerCompany = (p: QuoteItemView) => p.scope === "company" && !["service", "addon", "core_plan"].includes(p.family) && !p.unit;
+const singlePerCompany = (p: QuoteItemView) => p.scope === "company" && !["service", "addon", "core_plan"].includes(p.family) && !p.unit && p.onceCents === null;
 
-export function contractionPath(plan: string, interval: QuoteInterval, request: boolean): string {
-  return `/contratacion?plan=${encodeURIComponent(plan)}&periodo=${interval === "year" ? "anual" : "mensual"}${request ? "&solicitud=presupuesto" : ""}`;
+export function contractionPath(plan: string, interval: QuoteInterval, request: boolean, base = "/contratacion"): string {
+  return `${base}?plan=${encodeURIComponent(plan)}&periodo=${interval === "year" ? "anual" : "mensual"}${request ? "&solicitud=presupuesto" : ""}`;
 }
 
 const emptyResult = (reason: string, over: Partial<QuoteResult> = {}): QuoteResult => ({
@@ -99,7 +119,7 @@ const emptyResult = (reason: string, over: Partial<QuoteResult> = {}): QuoteResu
 const intIn = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
 /** Cotiza una configuración contra la proyección del catálogo (cualquier valor `unknown`: se valida aquí). */
-export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResult {
+export function computeQuote(rawCatalog: unknown, input: QuoteInput, opts: QuoteOptions = {}): QuoteResult {
   const parsed = parseQuoteCatalog(rawCatalog);
   if (!parsed.ok) return emptyResult(`catalog_invalid: ${parsed.reason}`);
   const catalog = parsed.catalog;
@@ -107,22 +127,27 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
   const base = { catalogVersion: catalog.version };
 
   const plan = typeof input?.plan === "string" ? byKey.get(input.plan) : undefined;
-  if (!plan || plan.family !== "core_plan") return emptyResult("plan_unavailable", base);
+  if (!plan || plan.family !== QUOTE_PLAN_FAMILY || (opts.allowedPlans?.length && !opts.allowedPlans.includes(plan.key))) return emptyResult("plan_unavailable", base);
   if (input.interval !== "month" && input.interval !== "year") return emptyResult("interval_invalid", base);
   const planCents = input.interval === "year" ? plan.yearlyCents : plan.monthlyCents;
   if (planCents === null || plan.currency === null || plan.taxRateBp === null) return emptyResult("tariff_missing", base);
-  const currency = plan.currency, taxRateBp = plan.taxRateBp;
+  const currency = plan.currency, taxRateBp = plan.taxRateBp, taxIncluded = plan.taxIncluded;
+  const hidden = new Set(opts.hiddenMetrics ?? []);
+  const metricDefs = catalog.config.metrics;
 
   const errors: string[] = [];
   const warnings: string[] = [];
   const lines: QuoteLine[] = [];
   const flag: { fatal: string | null } = { fatal: null };
-  const line = (p: QuoteItemView, quantity: number, unitCents: number | null, interval: QuoteInterval, status: LineStatus, note: string | null): QuoteLine => ({
+  const line = (p: QuoteItemView, quantity: number, unitCents: number | null, interval: QuoteInterval | "once", status: LineStatus, note: string | null): QuoteLine => ({
     key: p.key, name: p.name, family: p.family, quantity, unitCents, amountCents: SUMS.has(status) && unitCents !== null ? unitCents * quantity : 0, interval, status, commercialStatus: p.commercialStatus, note,
   });
   /** Una tarifa solo se usa si comparte moneda e IVA con el plan: mezclar sería inventar una conversión. */
   const sameBasis = (p: QuoteItemView) => {
-    if (p.currency !== currency || p.taxRateBp !== taxRateBp) { flag.fatal = flag.fatal ?? `mixed_currency_or_tax: ${p.key}`; return false; }
+    if (p.currency !== currency || p.taxRateBp !== taxRateBp || p.taxIncluded !== taxIncluded) {
+      if (catalog.config.mixedBasis === "fatal") flag.fatal = flag.fatal ?? `mixed_currency_or_tax: ${p.key}`;
+      return false;
+    }
     return true;
   };
   lines.push(line(plan, 1, planCents, input.interval, "charged", null));
@@ -137,21 +162,28 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
     }
     return undefined;
   };
-  const byContract = (["users", "sites", "storage_gb"] as const).some((m) => quota(m) === null);
+  const byContract = metricDefs.some((m) => quota(m.key) === null);
 
-  // Rangos de las entradas
-  const { users, storageGb } = input;
-  const sites = input.sites ?? 1;
-  if (users !== undefined && !intIn(users, QUOTE_LIMITS.users.min, QUOTE_LIMITS.users.max)) errors.push(`Usuarios: valor entre ${QUOTE_LIMITS.users.min} y ${QUOTE_LIMITS.users.max.toLocaleString("es-ES")}`);
-  if (!intIn(sites, QUOTE_LIMITS.sites.min, QUOTE_LIMITS.sites.max)) errors.push(`Sedes: valor entre ${QUOTE_LIMITS.sites.min} y ${QUOTE_LIMITS.sites.max.toLocaleString("es-ES")}`);
-  if (storageGb !== undefined && !intIn(storageGb, QUOTE_LIMITS.storageGb.min, QUOTE_LIMITS.storageGb.max)) errors.push(`Almacenamiento: valor entre ${QUOTE_LIMITS.storageGb.min} y ${QUOTE_LIMITS.storageGb.max.toLocaleString("es-ES")} GB`);
+  // Rangos de las entradas (las métricas y sus límites salen del catálogo; las ocultas no se piden y valen su valor de serie)
+  const given = (m: (typeof metricDefs)[number]): number | undefined => {
+    if (hidden.has(m.key)) return undefined;
+    const legacy = m.key === "users" ? input.users : m.key === "sites" ? input.sites : m.key === "storage_gb" ? input.storageGb : undefined;
+    return legacy ?? input.metrics?.[m.key];
+  };
+  const values = new Map<string, number | undefined>();
+  for (const m of metricDefs) {
+    const v = given(m) ?? m.defaultValue;
+    if (v !== undefined && !intIn(v, m.min, m.max)) errors.push(`${m.label}: valor entre ${m.min} y ${m.max.toLocaleString("es-ES")}${m.unit ? ` ${m.unit}` : ""}`);
+    else values.set(m.key, v);
+  }
+  const sites = metricDefs.some((m) => m.key === "sites") ? values.get("sites") : 1;
 
   // Selección
   const selected = new Map<string, number>();
   for (const it of input.items ?? []) {
-    const p = typeof it?.key === "string" ? byKey.get(it.key) : undefined;
+    const p = typeof it?.key === "string" && !(opts.allowedItems?.length && !opts.allowedItems.includes(it.key)) ? byKey.get(it.key) : undefined;
     if (!p) { errors.push(`Producto no disponible: «${String(it?.key).slice(0, 64)}»`); continue; }
-    if (p.family === "core_plan") { errors.push(`«${p.name}» es un plan: elige un solo plan`); continue; }
+    if (p.family === QUOTE_PLAN_FAMILY) { errors.push(`«${p.name}» es un plan: elige un solo plan`); continue; }
     if (p.family === "addon") { errors.push(`«${p.name}» se calcula solo: indica el total de usuarios, sedes o almacenamiento`); continue; }
     const q = it.quantity ?? 1;
     if (!intIn(q, QUOTE_LIMITS.quantity.min, QUOTE_LIMITS.quantity.max)) { errors.push(`Cantidad no válida para «${p.name}» (de ${QUOTE_LIMITS.quantity.min} a ${QUOTE_LIMITS.quantity.max.toLocaleString("es-ES")})`); continue; }
@@ -170,7 +202,7 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
 
   for (const [key, qty] of Array.from(selected)) {
     const p = byKey.get(key)!;
-    if (p.scope === "site" && intIn(sites, 1, QUOTE_LIMITS.sites.max) && qty > sites) errors.push(`«${p.name}» se activa en ${qty} sedes pero la configuración tiene ${sites}`);
+    if (p.scope === "site" && sites !== undefined && qty > sites) errors.push(`«${p.name}» se activa en ${qty} sedes pero la configuración tiene ${sites}`);
     if (p.compatibleWith.length && !p.compatibleWith.includes(plan.key)) errors.push(`«${p.name}» no es compatible con el plan ${plan.name}`);
     const bundleKey = inBundle.get(key);
     if (bundleKey) {
@@ -182,6 +214,16 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
     // Tarifa anual si se pide anual y existe; si no, la mensual. Sin ninguna: a presupuesto, sin importe.
     const yearly = input.interval === "year" && p.yearlyCents !== null;
     const cents = yearly ? p.yearlyCents : p.monthlyCents;
+    if (cents === null && p.onceCents !== null) {
+      // Pago único (producto o servicio sin cuota recurrente)
+      if (!sameBasis(p)) {
+        lines.push(line(p, qty, null, "once", "on_quote", "Precio a presupuesto"));
+        warnings.push(`«${p.name}» tiene otra moneda o tratamiento del IVA: se presupuesta aparte`);
+        continue;
+      }
+      lines.push(line(p, qty, p.onceCents, "once", "charged", null));
+      continue;
+    }
     if (cents === null || !sameBasis(p)) {
       lines.push(line(p, qty, null, "month", "on_quote", "Precio a presupuesto"));
       warnings.push(`«${p.name}» no tiene tarifa publicada: se presupuesta aparte`);
@@ -193,8 +235,8 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
   }
 
   // Cuotas incluidas y ampliaciones (por exceso, redondeando hacia arriba)
-  const metricLine = (metric: QuoteMetric, wanted: number | undefined, label: string, explicit = true) => {
-    if (wanted === undefined || !intIn(wanted, 0, QUOTE_LIMITS.users.max)) return;
+  const metricLine = (metric: QuoteMetric, wanted: number | undefined, label: string, explicit = true, max: number = QUOTE_LIMITS.users.max) => {
+    if (wanted === undefined || !intIn(wanted, 0, max)) return;
     const included = quota(metric);
     if (included === undefined) return;
     if (included === null) { if (wanted > 0) warnings.push(`${label}: en ${plan.name} se fija por contrato`); return; }
@@ -210,9 +252,7 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
     const units = Math.ceil(extra / addon.addonFor!.step);
     lines.push(line(addon, units, addon.monthlyCents, "month", "charged", `${included} incluidos; ${extra} adicionales`));
   };
-  metricLine("users", users, "Usuarios");
-  metricLine("sites", intIn(sites, 1, QUOTE_LIMITS.sites.max) ? sites : undefined, "Sedes", input.sites !== undefined);
-  metricLine("storage_gb", storageGb, "Almacenamiento");
+  for (const m of metricDefs) metricLine(m.key, values.get(m.key), m.label, given(m) !== undefined, m.max);
 
   // Dependencias «X requiere Y»: Y debe estar en el plan, lo elegido o los componentes de un paquete elegido
   const present = new Set<string>([plan.key, ...Array.from(selected.keys()), ...Array.from(inBundle.keys())]);
@@ -251,9 +291,11 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
 
   const monthlyCents = lines.filter((l) => l.interval === "month").reduce((a, l) => a + l.amountCents, 0);
   const yearlyCents = lines.filter((l) => l.interval === "year").reduce((a, l) => a + l.amountCents, 0);
+  const onceCents = lines.filter((l) => l.interval === "once").reduce((a, l) => a + l.amountCents, 0);
   const totals: QuoteTotals | null = errors.length ? null : {
-    monthlyCents, yearlyCents, annualizedCents: yearlyCents + 12 * monthlyCents, taxRateBp,
-    monthlyTaxCents: tax(monthlyCents, taxRateBp), yearlyTaxCents: tax(yearlyCents, taxRateBp), annualizedTaxCents: tax(yearlyCents, taxRateBp) + 12 * tax(monthlyCents, taxRateBp),
+    monthlyCents, yearlyCents, annualizedCents: yearlyCents + 12 * monthlyCents, taxRateBp, onceCents, onceTaxCents: tax(onceCents, taxRateBp, taxIncluded), taxIncluded,
+    monthlyTaxCents: tax(monthlyCents, taxRateBp, taxIncluded), yearlyTaxCents: tax(yearlyCents, taxRateBp, taxIncluded),
+    annualizedTaxCents: tax(yearlyCents, taxRateBp, taxIncluded) + 12 * tax(monthlyCents, taxRateBp, taxIncluded),
   };
   const planYearlyCents = input.interval === "year" && plan.monthlyCents !== null && plan.yearlyCents !== null && 12 * plan.monthlyCents > plan.yearlyCents ? 12 * plan.monthlyCents - plan.yearlyCents : null;
 
@@ -266,7 +308,7 @@ export function computeQuote(rawCatalog: unknown, input: QuoteInput): QuoteResul
     contracting: {
       state,
       blocking,
-      links: state === "not_available" ? { contract: null, request: null } : { contract: state === "self_service" ? contractionPath(plan.key, input.interval, false) : null, request: contractionPath(plan.key, input.interval, true) },
+      links: state === "not_available" ? { contract: null, request: null } : { contract: state === "self_service" ? contractionPath(plan.key, input.interval, false, opts.paths?.contract) : null, request: contractionPath(plan.key, input.interval, true, opts.paths?.request) },
     },
   };
 }

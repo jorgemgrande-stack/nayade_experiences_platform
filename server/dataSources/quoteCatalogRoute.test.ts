@@ -113,7 +113,7 @@ describe("concesión, aislamiento y campos públicos", () => {
     const raw = JSON.stringify((await s.get("acme")).body);
     expect(raw).not.toMatch(/SECRETO|thirdPartyCosts|margin|acme|sortOrder|offer|draft/);
     const item = (await s.get("acme")).body!.items.find((i: { key: string }) => i.key === "essential");
-    expect(Object.keys(item).sort()).toEqual(["addonFor", "bundleOf", "commercialStatus", "compatibleWith", "currency", "family", "inherits", "key", "monthlyCents", "name", "planned", "quotas", "requires", "scope", "taxRateBp", "unit", "yearlyCents"]);
+    expect(Object.keys(item).sort()).toEqual(["addonFor", "bundleOf", "commercialStatus", "compatibleWith", "currency", "family", "inherits", "key", "monthlyCents", "name", "onceCents", "planned", "quotas", "requires", "scope", "taxIncluded", "taxRateBp", "unit", "yearlyCents"]);
   });
   it("otra empresa sin concesión no ve nada, ni eligiendo empresa por parámetro, cabecera ajena o ruta; sin Host de empresa, nada", async () => {
     const s = await setup();
