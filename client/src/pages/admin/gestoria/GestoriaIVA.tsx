@@ -58,7 +58,7 @@ export default function GestoriaIVA() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl space-y-6 p-6">
+      <div data-be="contab-page" className="mx-auto max-w-4xl space-y-6 p-6">
         <PanelPageHeader
           icon={<Percent />}
           title={t("gestoria.iva.title")}

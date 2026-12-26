@@ -223,7 +223,7 @@ export default function Settings() {
   if (sub.mode === "tasks") {
     return (
       <AdminLayout title={t("settingsGeneral.companyTitle")}>
-        <div className="max-w-3xl mx-auto px-4 py-8">
+        <div data-be="cfg-empresa" className="max-w-3xl mx-auto px-4 py-8">
           <PanelPageHeader title={t("settingsGeneral.companyTitle")} description={t("settingsGeneral.companyIntro")} />
           <CompanyData />
         </div>

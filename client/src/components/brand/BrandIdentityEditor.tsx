@@ -391,6 +391,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
                   <Input id={k} value={v[k] ?? ""} placeholder={ph} onChange={(e) => set(k, e.target.value)} />
                 </div>
               ))}
+              <ImageUploader label={t("brandEditor.more.ogImage")} value={v.seo_og_image_url ?? ""} onChange={(u) => set("seo_og_image_url", u)} />
             </Section>
           )}
 

@@ -41,3 +41,14 @@ export function applyLocaleSeo(html: string, seo: { htmlLang: string; canonical:
   }
   return out;
 }
+
+/**
+ * Una respuesta 404 no declara canonical, og:url ni alternates: apuntarían a una URL que no existe y los buscadores
+ * podrían tratarla como la versión preferente de sí misma. (Lleva `noindex`, que se añade aparte.)
+ */
+export function withoutCanonical(html: string): string {
+  return html
+    .replace(/[ \t]*<link rel="canonical" href="[^"]*"\s*\/?>\r?\n?/g, "")
+    .replace(/[ \t]*<link rel="alternate" hreflang="[^"]*" href="[^"]*"\s*\/?>\r?\n?/g, "")
+    .replace(/[ \t]*<meta property="og:url" content="[^"]*"\s*\/?>\r?\n?/g, "");
+}

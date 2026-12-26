@@ -7,7 +7,7 @@ import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { isMultiTenant } from "./tenant";
 import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenantSeo";
-import { applyHtmlLang, applyLocaleSeo } from "./i18nHtml";
+import { applyHtmlLang, applyLocaleSeo, withoutCanonical } from "./i18nHtml";
 import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
 import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
@@ -312,7 +312,7 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
         // Ajustes propios de cabecera y pie (Studio): también en el HTML inicial, para que no cambien de aspecto al cargar
         html = applyChromeHtml(html, parseChromeParts(await getSystemSetting(CHROME_SETTING, "")));
       }
-      if (route.status === 404) html = html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />');
+      if (route.status === 404) html = withoutCanonical(html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />'));
       // Web oculta a los buscadores (empresa de demostración o web en preparación)
       if (multi) {
         const { searchIndexingOff, withNoindexMeta } = await import("../searchIndexing");

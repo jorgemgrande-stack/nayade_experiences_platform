@@ -300,7 +300,7 @@ export default function Integrations() {
 
   return (
     <AdminLayout>
-      <div className="max-w-3xl space-y-6">
+      <div data-be="cfg-integraciones" className="max-w-3xl space-y-6">
         <PanelPageHeader title={t("settingsPayments.integrations.title")} description={t("settingsPayments.integrations.intro")} />
         <ModuleReturn ready={groups.length > 0} />
 

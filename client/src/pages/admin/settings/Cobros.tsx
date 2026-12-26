@@ -208,7 +208,7 @@ export default function Cobros() {
 
   return (
     <AdminLayout>
-      <div className="max-w-3xl space-y-6">
+      <div data-be="cfg-cobros" className="max-w-3xl space-y-6">
         <PanelPageHeader title={t("settingsPayments.title")} description={t("settingsPayments.intro")} />
 
         {status.isLoading ? (

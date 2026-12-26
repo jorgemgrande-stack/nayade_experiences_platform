@@ -1,0 +1,238 @@
+/* Admin 2.0 · comercial: estilos del interior de las pantallas de este grupo. Todos los selectores empiezan por html[data-be-admin] (ver docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/*
+ * Grupo: clientes, ficha de cliente, productos, facturación, presupuestos y pedidos.
+ * Criterio: sobrio y denso, la información manda. Pestañas subrayadas (no píldoras), franja de cifras plana y
+ * legible, tablas con cabecera discreta y filas que respiran, acción principal visible y sin sombras de adorno.
+ */
+
+/* ---------- Cabecera de la familia «Ventas» (presupuestos, pedidos, facturas…) ---------- */
+html[data-be-admin] [data-sales-shell] {
+  /* Menos aire muerto bajo la barra superior */
+  padding-top: var(--be-s-1);
+  row-gap: var(--be-s-3);
+}
+html[data-be-admin] [data-sales-shell] > div:first-child h1 {
+  font-size: var(--be-fs-page);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: var(--be-lh-tight);
+  color: var(--be-text);
+}
+
+/* Pestañas del flujo: texto con subrayado de acento en la activa, sin cápsula ni degradado */
+html[data-be-admin] [data-sales-shell] > nav,
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto {
+  margin-inline: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--be-border);
+  overflow-y: hidden;
+}
+html[data-be-admin] [data-sales-shell] > nav > div,
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul {
+  gap: var(--be-s-1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-be-admin] [data-sales-shell] > nav [data-active] ,
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul [data-active]  {
+  position: relative;
+  height: 40px;
+  padding-inline: var(--be-s-3);
+  border-radius: var(--be-r-sm) var(--be-r-sm) 0 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--be-text-2);
+  font-weight: 500;
+}
+html[data-be-admin] [data-sales-shell] > nav [data-active]:hover ,
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul [data-active]:hover  {
+  background: var(--be-surface-3);
+  color: var(--be-text);
+}
+html[data-be-admin] [data-sales-shell] > nav [data-active="true"],
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul [data-active="true"] {
+  background: transparent;
+  color: var(--be-text);
+  font-weight: 650;
+}
+html[data-be-admin] [data-sales-shell] > nav [data-active="true"]::after,
+html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul [data-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--be-s-2);
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--be-accent);
+}
+
+/* ---------- Franja de cifras (resumen): plana, cifras grandes, sin degradado de marca ---------- */
+html[data-be-admin] [data-be="main"] section[aria-label] > div[aria-hidden="true"].pointer-events-none {
+  display: none;
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card {
+  background: var(--be-surface-1);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * {
+  padding: var(--be-s-3) var(--be-s-5);
+  border-color: var(--be-border);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:first-child {
+  font-size: var(--be-fs-aux);
+  font-weight: 500;
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) {
+  margin-top: var(--be-s-1);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) > span:first-child {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > button:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > button[aria-pressed="true"] {
+  background: var(--be-accent-soft);
+  box-shadow: inset 0 -2px 0 0 var(--be-accent);
+}
+
+/* ---------- Barra de herramientas y campos de búsqueda ---------- */
+html[data-be-admin] [data-be="main"] input[type="search"],
+html[data-be-admin] [data-be="main"] .relative > input[aria-label][placeholder] {
+  min-height: 40px;
+  border-color: var(--be-border-strong);
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-1);
+  box-shadow: none;
+  font-size: var(--be-fs-body);
+}
+html[data-be-admin] [data-be="main"] .relative > input[aria-label][placeholder]:hover {
+  border-color: var(--be-text-3);
+}
+
+/* ---------- Tablas del grupo ---------- */
+html[data-be-admin] [data-be="main"] .overflow-hidden.rounded-xl.border.bg-card,
+html[data-be-admin] [data-be="main"] [data-slot="table-container"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"] .overflow-hidden.rounded-xl.border.bg-card {
+  background: var(--be-surface-1);
+}
+html[data-be-admin] [data-be="main"] thead tr,
+html[data-be-admin] [data-be="main"] [data-slot="table-header"] tr {
+  background: var(--be-surface-2);
+  border-bottom: 1px solid var(--be-border);
+}
+html[data-be-admin] [data-be="main"] th,
+html[data-be-admin] [data-be="main"] [data-slot="table-head"] {
+  font-size: var(--be-fs-min);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+  background: transparent;
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be="main"] tbody tr,
+html[data-be-admin] [data-be="main"] [data-slot="table-row"] {
+  border-color: var(--be-border);
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"] tbody tr:hover,
+html[data-be-admin] [data-be="main"] [data-slot="table-body"] [data-slot="table-row"]:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="main"] tbody td {
+  padding-block: var(--be-s-2);
+}
+/* Importes y referencias: cifras alineadas, referencias en tono neutro (no en color de marca) */
+html[data-be-admin] [data-be="main"] td.text-right {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="main"] td .font-mono,
+html[data-be-admin] [data-be="main"] td.font-mono {
+  font-size: var(--be-fs-aux);
+  letter-spacing: 0;
+}
+/* Casillas de selección: tamaño táctil razonable */
+html[data-be-admin] [data-be="main"] table input[type="checkbox"] {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--be-accent);
+}
+/* Pie de tabla: discreto */
+html[data-be-admin] [data-be="main"] .overflow-hidden.rounded-xl.border.bg-card > div:last-child:not(:only-child):not([class*="divide"]) {
+  background: var(--be-surface-2);
+  font-size: var(--be-fs-aux);
+}
+
+/* ---------- Productos: filtros por estado y vista ---------- */
+html[data-be-admin] [data-be="main"] [role="tablist"] {
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-3);
+  border-color: var(--be-border);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"] [role="tablist"] [role="tab"][aria-selected="true"],
+html[data-be-admin] [data-be="main"] [role="tablist"] [role="tab"][data-state="active"] {
+  background: var(--be-surface-1);
+  color: var(--be-text);
+  box-shadow: var(--be-shadow-1);
+  background-image: none;
+}
+
+/* ---------- Ficha de cliente y tarjetas del grupo ---------- */
+html[data-be-admin] [data-be="main"] [data-slot="card"] {
+  box-shadow: none;
+  background: var(--be-surface-1);
+}
+html[data-be-admin] [data-be="main"] [data-slot="card"] [data-slot="card-title"] {
+  font-size: var(--be-fs-body);
+  font-weight: 650;
+}
+/* Botón principal: presencia clara, sin brillo exterior */
+html[data-be-admin] [data-be="main"] [data-slot="button"]:not([data-variant]),
+html[data-be-admin] [data-be="main"] [data-slot="button"][data-variant="default"] {
+  min-height: 40px;
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-be-admin] [data-be="main"] [data-sales-shell] > div:first-child [data-slot="button"] {
+  min-height: 40px;
+}
+
+/* ---------- Pantallas anchas: la tabla aprovecha el ancho y el contenido no se estira sin límite ---------- */
+@media (min-width: 1920px) {
+  html[data-be-admin] [data-be="main"] [data-sales-shell] {
+    max-inline-size: 1720px;
+    margin-inline: auto;
+  }
+}
+
+/* ---------- Móvil ---------- */
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * {
+    padding: var(--be-s-3) var(--be-s-4);
+  }
+  html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) > span:first-child {
+    font-size: 1.25rem;
+  }
+  html[data-be-admin] [data-be="main"] ul.divide-y > li {
+    padding-block: var(--be-s-3);
+  }
+}

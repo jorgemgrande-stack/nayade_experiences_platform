@@ -69,7 +69,10 @@ describe("breadcrumbFor", () => {
 });
 
 describe("aislamiento de be-admin.css", () => {
-  const css = fs.readFileSync(path.join(__dirname, "../client/src/components/be-ui/be-admin.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const dir = path.join(__dirname, "../client/src/components/be-ui");
+  // be-admin.css + los ficheros por grupo de pantallas que importa (modulos/*.css): las mismas reglas de aislamiento para todos
+  const css = [fs.readFileSync(path.join(dir, "be-admin.css"), "utf8"), ...fs.readdirSync(path.join(dir, "modulos")).filter((f) => f.endsWith(".css")).map((f) => fs.readFileSync(path.join(dir, "modulos", f), "utf8"))]
+    .join("\n").replace(/@import[^;]*;/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
   // Selectores de cada regla: lo que precede a «{» y no es una regla @ (@media solo agrupa).
   const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => s && !s.startsWith("@"));
   it("hay reglas que comprobar", () => expect(selectors.length).toBeGreaterThan(20));
