@@ -22,12 +22,14 @@ export const ADMIN2_QUERY_PARAM = "be";
 export const ADMIN2_ON_VALUE = "2";
 /** Atributo que se pone en <html> mientras la interfaz nueva está activa (todos los estilos nuevos cuelgan de él). */
 export const ADMIN2_ATTRIBUTE = "data-be-admin";
+/** Marca pública (no se guarda): el servidor la añade a getPublicSettings solo en las empresas del piloto, para ofrecer la primera activación desde la interfaz anterior. */
+export const ADMIN2_PILOT_MARKER_KEY = "admin_ui_pilot";
 
 /** Empresas en las que se puede encender la interfaz nueva (piloto interno). */
 export const ADMIN2_PILOT_TENANTS: readonly string[] = ["big-elephant"];
 export const admin2AllowedForTenant = (tenantId: string | null | undefined): boolean => ADMIN2_PILOT_TENANTS.includes((tenantId ?? "").trim().toLowerCase());
 /** ¿Es un entorno de laboratorio donde la dirección / el navegador pueden forzar el encendido? */
-export const isAdmin2LabHost = (hostname: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
+export const isAdmin2LabHost = (hostname: string): boolean => /^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
 
 export type Admin2Source = "query" | "local" | "company" | "off";
 export interface Admin2Decision {
