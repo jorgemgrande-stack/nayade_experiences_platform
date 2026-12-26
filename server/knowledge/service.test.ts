@@ -163,6 +163,8 @@ describe("información que conviene revisar", () => {
     expect(by(b.id)).toMatchObject({ reason: "legacy_term", detail: "Elephant Phone" });
     expect(by(c.id)).toBeUndefined();
     expect(r.some((x) => x.title === "Horario")).toBe(false);
+  });
+});
 
 describe("fuentes conocidas visibles", () => {
   it("studio y catalog aparecen desactivadas aunque aún no haya filas, para poder activarlas desde la pantalla", async () => {
