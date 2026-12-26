@@ -212,6 +212,7 @@ import { marketingPackRouter } from "./routers/marketingPack";
 import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
+import { knowledgeRouter } from "./knowledge/router";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
@@ -663,6 +664,13 @@ export const appRouter = router({
       const { getVault } = await import("./_core/credentials/runtime");
       const cfg = await readCaptchaConfig(getVault()).catch(() => null);
       return { siteKey: cfg?.siteKey ?? null };
+    }),
+
+    /** Bloque «Prueba gratuita»: dirección pública del plano de control si ESTA empresa puede ofrecer el alta (server/_core/studioTrial.ts); si no, null. */
+    studioTrialConfig: publicProcedure.query(async () => {
+      const { resolveTrialEndpoint } = await import("./_core/studioTrial");
+      const { peekTenantContext } = await import("./_core/tenant");
+      return resolveTrialEndpoint(process.env, peekTenantContext()?.tenantId ?? "single");
     }),
 
     getLocations: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
@@ -3614,6 +3622,7 @@ export const appRouter = router({
   // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (cada bloque con su licencia; ver el router)
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
+  knowledge: knowledgeRouter,
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,

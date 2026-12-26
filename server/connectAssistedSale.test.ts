@@ -79,7 +79,9 @@ describe("Elephant Connect: contratación directa o asistida", () => {
       if (!card) continue;
       expect(card.state, p.key).toBe("on_request");
       expect(card.assisted, p.key).not.toBeNull();
-      expect(primaryAction(card, view), p.key).toEqual({ kind: "assisted", label: "Contratar e iniciar implantación", href: null });
+      // Excepción comercial aprobada: el pack Elephant Connect se pide con «Solicitar Elephant Connect» (misma modalidad asistida:
+      // sin Checkout, sin cobro y sin contratación automática); el resto de productos conserva «Contratar e iniciar implantación»
+      expect(primaryAction(card, view), p.key).toEqual({ kind: "assisted", label: p.key === "connect-pack-communications" ? "Solicitar Elephant Connect" : "Contratar e iniciar implantación", href: null });
     }
     const voice = out.find((i) => i.key === "connect-voice")!;
     expect(voice.assisted).toMatchObject({ monthly: { kind: "monthly", amountCents: 3900 } });

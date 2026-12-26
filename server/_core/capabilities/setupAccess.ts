@@ -26,9 +26,15 @@ import { getCapabilityAccess } from "./access";
  * con `moduleAccess`, no con las listas de abajo.
  */
 const PHONE_SETUP_CAPABILITIES = ["phone"];
+/**
+ * `voice-ai` es la licencia histórica de la recepcionista de voz (ya no la concede ningún producto nuevo: Voice concede
+ * `phone`). Quien la conserva en `pending_setup` debe poder terminar su puesta en marcha con Vapi igual que antes.
+ */
+const HISTORIC_VOICE_SETUP_CAPABILITIES = ["voice-ai"];
 export const CONNECT_SETUP_CAPABILITIES: ReadonlySet<string> = new Set([
   ...CONNECT_ASSISTED.flatMap((a) => PRODUCTS.find((p) => p.key === a.key)?.draft.catalog.capabilities ?? []),
   ...PHONE_SETUP_CAPABILITIES,
+  ...HISTORIC_VOICE_SETUP_CAPABILITIES,
 ]);
 
 /**
@@ -51,6 +57,14 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.status",
   "voiceSetup.resources",
   "voiceSetup.verify",
+  // Elea: vista previa del asistente (no llama a Vapi)
+  "voiceSetup.eleaPreview",
+  "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview",
+  "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
+  // Historial de llamadas de Voice (solo lectura de las propias llamadas): se debe poder consultar antes de dar la configuración por completada
+  "vapiCalls.getStats",
+  "vapiCalls.listCalls",
+  "vapiCalls.getCall",
   "receptionAi.overview",
   "receptionAi.voiceStatus",
   "adsManager.connections",
@@ -83,6 +97,13 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "voiceSetup.saveKey",
   "voiceSetup.connect",
   "voiceSetup.disconnect",
+  // Elea: crear/actualizar el asistente en la cuenta de Vapi (con confirmación expresa) y probarlo por web, que es el paso
+  // «llamada de prueba» de la propia puesta en marcha (token de vida corta, un asistente, un origen; no usa teléfono)
+  "voiceSetup.eleaApply",
+  "voiceSetup.webToken",
+  // Atención telefónica de Elea: crear el destino SIP (apagado) y encender/apagar; la centralita no se toca desde aquí
+  "voiceSetup.eleaPhoneProvision",
+  "voiceSetup.eleaPhoneSet", "voiceSetup.confirmLink",
   // Elephant Reception AI: ajustes del asistente y enlaces
   "receptionAi.saveSettings",
   "receptionAi.syncVoice",

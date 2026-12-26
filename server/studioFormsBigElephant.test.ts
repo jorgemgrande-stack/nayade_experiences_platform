@@ -5,8 +5,8 @@
  * Turnstile): no se envía ningún correo, no se llama a Cloudflare y no se usa ninguna clave real. Las claves de
  * Turnstile son las de PRUEBA públicas de Cloudflare (siempre pasa / siempre falla).
  *
- * Los cinco formularios (contacto, onboarding, solicitar-demostracion, contratacion y la portada de elephant-core)
- * se reproducen con la configuración tipo de cada página; la prueba gratuita tiene su propio bloque en otra PR.
+ * Los cinco formularios (contacto, onboarding, solicitar-demostracion, contratacion y prueba-gratuita, que son los cinco bloques form reales del tenant)
+ * se reproducen con la configuración tipo de cada página; el alta real de la prueba gratuita usa el bloque trial_signup, que se prueba en server/studioTrialJourney.test.ts.
  */
 import { describe, it, expect, vi } from "vitest";
 import { createBlock, newFormField, DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_MARKETING_TEXT, type BlockDataMap } from "../shared/pageBlocks";
@@ -84,16 +84,19 @@ const FORMS = {
     required: ["f0", "f1", "f2", "f3", "f4"],
     emailKey: "f1",
   },
-  "elephant-core": {
-    slug: "elephant-core",
-    form: mk("¿Te enseñamos Elephant Core?", [
+  "prueba-gratuita": {
+    slug: "prueba-gratuita",
+    form: mk("Empieza tu prueba gratuita", [
+      newFormField("text", "Nombre y apellidos", { required: "on", role: "name" }),
       newFormField("email", "Correo electrónico", { required: "on", role: "email" }),
-      newFormField("multi", "Módulos de interés", { options: "CRM\nFacturación\nWeb" }),
-      newFormField("textarea", "Cuéntanos tu caso"),
-    ], { marketingConsent: "on" }),
-    valid: { f0: "rosa@ejemplo.invalid", f1: ["CRM", "Web"] as unknown as string, f2: "Caso ficticio" },
-    required: ["f0"],
-    emailKey: "f0",
+      newFormField("text", "Empresa", { required: "on", role: "company" }),
+      newFormField("select", "Plan", { options: "Essential\nBusiness", required: "on" }),
+      newFormField("checkbox", "Acepto las condiciones de la prueba", { required: "on" }),
+      newFormField("phone", "Teléfono", { role: "phone" }),
+    ], { notifyOwner: "on", marketingConsent: "on" }),
+    valid: { f0: "Rosa Prueba", f1: "rosa@ejemplo.invalid", f2: "Prueba SL", f3: "Essential", f4: true as unknown as string, f5: "600000002" },
+    required: ["f0", "f1", "f2", "f3", "f4"],
+    emailKey: "f1",
   },
 } as const;
 
@@ -179,10 +182,10 @@ describe("big-elephant · formularios: validaciones y mensajes de error", () => 
     expect(t.leads).toHaveLength(0);
   });
 
-  it("elephant-core: varias opciones elegidas solo valen si están en la lista", async () => {
+  it("prueba-gratuita: la opción elegida solo vale si está en la lista", async () => {
     const t = bigElephant(publishedAll());
-    const r = await send(t, "elephant-core", { values: { ...FORMS["elephant-core"].valid, f1: ["CRM", "Inventada"] } });
-    expect(r).toMatchObject({ ok: false, errors: { f1: "Elige solo entre las opciones de la lista." } });
+    const r = await send(t, "prueba-gratuita", { values: { ...FORMS["prueba-gratuita"].valid, f3: "Inventada" } });
+    expect(r).toMatchObject({ ok: false, errors: { f3: "Elige una de las opciones de la lista." } });
   });
 
   it("formulario inexistente: NOT_FOUND; envío enorme: BAD_REQUEST", async () => {
@@ -226,7 +229,7 @@ describe("big-elephant · formularios: confirmación, destino y tratamiento de d
     expect(t.consents[0].boxes).toEqual([{ purpose: "privacy", text: DEFAULT_FORM_CONSENT_TEXT, given: true }]);
   });
 
-  it.each(["onboarding", "solicitar-demostracion", "elephant-core"] as const)("%s: consentimiento comercial SEPARADO y opcional (sin marcar: se anota que NO lo dio)", async (k) => {
+  it.each(["onboarding", "solicitar-demostracion", "prueba-gratuita"] as const)("%s: consentimiento comercial SEPARADO y opcional (sin marcar: se anota que NO lo dio)", async (k) => {
     const t = bigElephant(publishedAll(), { captchaConfig: async () => ({ siteKey: CF_SITE_PASS, secretKey: CF_SECRET_PASS }) });
     const base = { captchaToken: CF_DUMMY_TOKEN };
     // sin marcar
@@ -254,7 +257,7 @@ describe("big-elephant · formularios: confirmación, destino y tratamiento de d
     const t = bigElephant(publishedAll(), { captchaConfig: async () => ({ siteKey: CF_SITE_PASS, secretKey: CF_SECRET_PASS }) });
     for (const k of KEYS) await send(t, k, { captchaToken: CF_DUMMY_TOKEN }, `203.0.113.${KEYS.indexOf(k) + 10}`);
     await Promise.resolve();
-    expect(t.owner.map((o) => o.page).sort()).toEqual(["/contacto", "/contratacion", "/onboarding", "/solicitar-demostracion"]);
+    expect(t.owner.map((o) => o.page).sort()).toEqual(["/contacto", "/contratacion", "/onboarding", "/prueba-gratuita", "/solicitar-demostracion"]);
     expect(t.owner[0]).toMatchObject({ leadId: expect.any(Number), duplicate: false });
     const boom = bigElephant(publishedAll(), { notifyOwner: async () => { throw new Error("correo caído"); } });
     expect(await send(boom, "contacto")).toMatchObject({ ok: true });

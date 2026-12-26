@@ -7,6 +7,8 @@
  *  - Audio (incluye notas de voz): AAC, AMR, MP3, M4A y OGG con códec Opus, hasta 16 MB.
  *  - Vídeo: MP4 y 3GPP (H.264 con audio AAC), hasta 16 MB.
  *  - Documento: PDF, Word, Excel, PowerPoint y texto plano, hasta 100 MB.
+ * RECEPCIÓN (separada del envío): los vídeos que envía un cliente se aceptan hasta 64 MB (INBOUND_VIDEO_MAX_BYTES); los
+ * límites de ENVÍO (META_MEDIA) no cambian. Imágenes, audios y documentos entrantes siguen con su límite de siempre.
  * Además, el almacenamiento de la plataforma tiene su propio techo por fichero (STORAGE_MAX_BYTES): vale el menor.
  * Las pegatinas (sticker) no se descargan: se muestran como marcador de texto.
  * La IA NO lee los adjuntos: en esta fase solo ve el marcador de texto del mensaje.
@@ -36,6 +38,9 @@ export const META_MEDIA: Record<MediaKind, { maxBytes: number; types: readonly s
   },
 };
 
+/** Vídeo entrante: hasta 64 MB (un vídeo HD de menos de un minuto supera los 16 MB del envío). El envío sigue en META_MEDIA. */
+export const INBOUND_VIDEO_MAX_BYTES = 64 * MB;
+
 /** Tipos de mensaje entrante con fichero que se descargan (el resto, p. ej. sticker, queda como marcador). */
 export function isDownloadableKind(kind: string): kind is MediaKind {
   return (MEDIA_KINDS as readonly string[]).includes(kind);
@@ -54,12 +59,12 @@ export type MediaProblem = "empty" | "unsupported_type" | "kind_mismatch" | "too
  * `expected`: la familia que se espera (en un entrante, la que declara el mensaje; en un saliente, no se indica y se deduce).
  * Devuelve la familia o el problema.
  */
-export function checkMedia(o: { type: string; sizeBytes: number; expected?: MediaKind | null; ceilingBytes?: number }): { ok: true; kind: MediaKind; maxBytes: number } | { ok: false; problem: MediaProblem; kind: MediaKind | null; maxBytes: number | null } {
+export function checkMedia(o: { type: string; sizeBytes: number; expected?: MediaKind | null; ceilingBytes?: number; /** Límite explícito (recepción): sustituye al de Meta y al techo del almacenamiento. */ limitBytes?: number }): { ok: true; kind: MediaKind; maxBytes: number } | { ok: false; problem: MediaProblem; kind: MediaKind | null; maxBytes: number | null } {
   if (!o.sizeBytes || o.sizeBytes <= 0) return { ok: false, problem: "empty", kind: null, maxBytes: null };
   const kind = mediaKindOfType(o.type);
   if (!kind) return { ok: false, problem: "unsupported_type", kind: null, maxBytes: null };
   if (o.expected && o.expected !== kind) return { ok: false, problem: "kind_mismatch", kind, maxBytes: null };
-  const maxBytes = Math.min(META_MEDIA[kind].maxBytes, o.ceilingBytes ?? Number.POSITIVE_INFINITY);
+  const maxBytes = o.limitBytes ?? Math.min(META_MEDIA[kind].maxBytes, o.ceilingBytes ?? Number.POSITIVE_INFINITY);
   if (o.sizeBytes > maxBytes) return { ok: false, problem: "too_large", kind, maxBytes };
   return { ok: true, kind, maxBytes };
 }

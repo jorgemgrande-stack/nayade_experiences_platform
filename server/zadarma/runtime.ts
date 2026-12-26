@@ -241,10 +241,11 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     if (m === "sms" && !smsEnabled()) { out[m] = { module: m, allowed: false, reason: "Elephant SMS aún no está abierto: su producto comercial está pendiente de decisión." }; continue; }
     try {
       // Una licencia basta: la propia del módulo o la de telefonía convencional (`phone`)
+      // `exact` en las licencias alternativas: Reception AI abre la voz con IA, pero NO la centralita ni los SMS
       let d = await getCapabilityAccess().check(capabilitiesFor(m)[0], { write, setup: o.setup });
       for (const alt of capabilitiesFor(m).slice(1)) {
         if (d.allowed) break;
-        const a = await getCapabilityAccess().check(alt, { write, setup: o.setup });
+        const a = await getCapabilityAccess().check(alt, { write, setup: o.setup, exact: true });
         if (a.allowed) d = a;
       }
       out[m] = { module: m, allowed: d.allowed, reason: d.allowed ? null : d.reason || "No está incluido en tu plan." };

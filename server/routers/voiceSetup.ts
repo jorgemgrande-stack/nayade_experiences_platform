@@ -8,6 +8,12 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
+import { mintWebTestToken } from "../voiceWebTest";
+import { applyAssistant, buildEleaAssistant, ELEA_PROFILE } from "../voiceElea";
+import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
+import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
+import { LinkError } from "../voiceCallLink";
+import { receptionOverview } from "../voiceReceptionStates";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
 function mapError(e: unknown): never {
@@ -26,6 +32,8 @@ const vapiId = z.string().min(8).max(80).regex(/^[A-Za-z0-9-]+$/);
 export const voiceSetupRouter = router({
   status: admin.query(async () => getVoiceSetup(await defaultVoiceSetupDeps()).catch(mapError)),
   resources: admin.query(async () => listVoiceResources(await defaultVoiceSetupDeps()).catch(mapError)),
+  /** Estado funcional de Elephant Reception AI con evidencia real (solo lectura: lee el asistente en Vapi, no escribe nada). */
+  receptionStates: admin.query(async () => receptionOverview(await defaultVoiceSetupDeps()).catch(mapError)),
   verify: admin.query(async () => verifyVoice(await defaultVoiceSetupDeps()).catch(mapError)),
 
   saveKey: admin
@@ -34,5 +42,37 @@ export const voiceSetupRouter = router({
   connect: admin
     .input(z.object({ assistantId: vapiId, phoneNumberId: vapiId, replaceExisting: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }).catch(mapError)),
+  /** «Probar mi asistente»: token de vida corta para el SDK web (la clave privada no sale del servidor). */
+  webToken: admin.mutation(async ({ ctx }) => {
+    const req: any = ctx.req;
+    const origin = (req?.headers?.origin as string | undefined) || (req?.headers?.host ? `https://${req.headers.host}` : null);
+    return mintWebTestToken(await defaultVoiceSetupDeps(), origin, { id: ctx.user.id }).catch(mapError);
+  }),
+  /** Vista previa del asistente piloto (sin llamar a Vapi). */
+  eleaPreview: admin.query(() => buildEleaAssistant(ELEA_PROFILE)),
+  /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
+  eleaApply: admin
+    .input(z.object({ confirm: z.literal(true) }))
+    .mutation(async ({ ctx }) => applyAssistant(await defaultVoiceSetupDeps(), ELEA_PROFILE, { id: ctx.user.id }).catch(mapError)),
+  /** Atención telefónica de Elea (destino SIP de Vapi + interruptor); la centralita la gestiona Elephant Phone. */
+  eleaPhoneStatus: admin.query(async () => eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError)),
+  /** Estado real de Elea para Phone y para la pantalla: configurada / disponible / atendiendo / probada + actividad. Solo lectura. */
+  eleaOverview: admin.query(async () => {
+    const st = await eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError);
+    const act = await eleaActivity().catch(() => null);
+    return { ...st, configured: st.ready, available: st.ready && st.provisioned && !st.error, servingPublic: st.enabled, webTested: act?.webTested ?? false, phoneTested: act?.phoneTested ?? false, activity: act };
+  }),
+  /** Resultado de IA de una llamada comercial (solo si el vínculo es firme: por identificador, nunca por proximidad). */
+  aiResultForCall: admin.input(z.object({ pbxCallId: z.string().min(6).max(64) })).query(async ({ input }) => aiResultForCommercialCall(input.pbxCallId)),
+  unreconciled: admin.query(async () => { await reconcilePending().catch(() => undefined); return listUnreconciled(); }),
+  confirmLink: admin
+    .input(z.object({ vapiCallId: z.string().min(8).max(128), pbxCallId: z.string().min(6).max(64) }))
+    .mutation(async ({ input }) => { await confirmLink(input.vapiCallId, input.pbxCallId).catch((e) => { if (e instanceof LinkError) throw new TRPCError({ code: e.code, message: e.message }); throw e; }); return { ok: true as const }; }),
+  eleaPhoneProvision: admin
+    .input(z.object({ confirm: z.literal(true) }))
+    .mutation(async ({ ctx }) => eleaPhoneProvision(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
+  eleaPhoneSet: admin
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }).catch(mapError)),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });

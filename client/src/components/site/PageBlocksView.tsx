@@ -48,6 +48,7 @@ import { FilterListView } from "@/components/site/FilterListView";
 import { ModalDialog, usePublicModal } from "@/components/site/ModalBlock";
 import { StudioFormFields } from "@/components/site/StudioForm";
 import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
+import { TrialSignupForm, TrialVerify } from "@/components/site/TrialSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { ContributionForm } from "./ContributionForm";
 import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
@@ -800,7 +801,7 @@ function GalleryBlock({ b, first }: { b: BlockOf<"gallery">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [open, setOpen] = useState<number | null>(null);
   const { layout } = b.data;
-  // En la web una imagen sin archivo no se pinta (ni <img src=""> ni ranura vacía); en el editor se ve su ranura
+  // En la web una imagen sin archivo no se pinta (ni una etiqueta de imagen vacía ni ranura vacía); en el editor se ve su ranura
   const images = ed ? b.data.images : b.data.images.filter((g) => (g.url ?? "").trim());
   if (!images.length && !ed) return null;
   const zoom = b.data.lightbox === "on" && !ed;
@@ -2381,6 +2382,27 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
   );
 }
 
+/** Prueba gratuita: formulario de alta o página del enlace del correo (el alta la hace el plano de control; ver TrialSignup.tsx). */
+function TrialSignupBlock({ b, first, preview }: { b: BlockOf<"trial_signup">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const dark = d.tone !== "soft";
+  return (
+    <section className="container py-10 md:py-16">
+      <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
+        <div className="text-center">
+          <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
+          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
+          <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
+        </div>
+        <div className="mx-auto mt-8 max-w-xl">
+          {d.mode === "verify" ? <TrialVerify data={d} preview={preview} editing={!!ed} /> : <TrialSignupForm data={d} preview={preview} editing={!!ed} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Opiniones de clientes del sitio: las aprobadas en el idioma de la página + formulario opcional (nada se publica sin aprobar). */
 function SiteReviewsBlock({ b, first, preview }: { b: BlockOf<"site_reviews">; first: boolean; preview?: boolean }) {
   const d = b.data;
@@ -3164,6 +3186,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <UpcomingDatesBlock b={b} first={first} preview={preview} />;
     case "newsletter":
       return <NewsletterBlock b={b} first={first} preview={preview} />;
+    case "trial_signup":
+      return <TrialSignupBlock b={b} first={first} preview={preview} />;
     case "contribution":
       return <ContributionBlock b={b} first={first} preview={preview} />;
     case "site_reviews":

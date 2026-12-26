@@ -268,13 +268,38 @@ export class SimulatedZadarmaClient implements ZadarmaApi {
   }
   async setExtensionRecording() {}
   async setRedirection(i: RedirectionInput) { this.maybeFail("setRedirection"); this.ledger.push({ op: "redirection", detail: { ...i } }); }
+  /** Centralita efectiva simulada: solo lo que haya creado la propia prueba (createIvr/createScenario). */
+  readonly simMenus: Array<{ id: string; title: string | null; active: boolean | null }> = [];
+  readonly simScenarios: Record<string, Array<{ id: string; title: string | null; pushButton: number | null; first: string[]; second: string[]; secondDelay: number | null; third: string[]; thirdDelay: number | null }>> = {};
+  async editScenario(id: string, i: { title?: string; numbers: Array<{ number: string; delay: number; duration: number }> }) {
+    this.maybeFail("editScenario");
+    this.ledger.push({ op: "scenario_edit", detail: { id, numbers: i.numbers.map((n) => ({ ...n })) } });
+    for (const list of Object.values(this.simScenarios)) {
+      const s = list.find((x) => x.id === id);
+      if (!s) continue;
+      const by = [...i.numbers].sort((a, b) => a.delay - b.delay);
+      s.first = by.filter((n) => n.delay === 0).map((n) => n.number);
+      const later = by.filter((n) => n.delay > 0);
+      s.second = later.map((n) => n.number);
+      s.secondDelay = later.length ? later[0].delay : null;
+    }
+  }
+  async ivrMenus() { return this.simMenus.map((m) => ({ ...m })); }
+  async ivrScenarios(menuId: string) { return (this.simScenarios[menuId] ?? []).map((s) => ({ ...s })); }
   async createIvr() { this.maybeFail("createIvr"); this.ledger.push({ op: "ivr", detail: {} }); return { menuId: String(this.ledger.length) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput) { this.maybeFail("createScenario"); this.ledger.push({ op: "scenario", detail: { menuId, pushButton, title: i.title } }); return { scenarioId: String(this.ledger.length) }; }
   async createExtLine(name: string) { this.ledger.push({ op: "ext_line", detail: { name } }); return { id: "1" }; }
   async callback(from: string, to: string) { this.charge(0.02); this.ledger.push({ op: "callback", detail: { from, to } }); return { time: Math.floor(this.clock().getTime() / 1000) }; }
   async recordingLink(pbxCallId: string) { return { links: [`https://api.zadarma.example/simulado/${pbxCallId}.mp3`], validUntil: null }; }
-  async setCallWebhook() {}
+  private callHook = { url: "", notifications: {} as Record<string, boolean> };
+  async callWebhookInfo() { return { url: this.callHook.url, notifications: { ...this.callHook.notifications } }; }
+  async setCallWebhook(url: string, n: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }) { this.callHook = { url, notifications: { notify_start: n.start, notify_internal: n.internal, notify_end: n.end, notify_out_start: n.outStart, notify_out_end: n.outEnd, notify_answer: n.answer } }; this.ledger.push({ op: "call_webhook", detail: { url } }); }
   async setSmsWebhook() {}
+  async listSipLogins() { return ["000000", ...this.ext.map((e) => `000000-${e.number}`)]; }
+  private webrtc: { exists: boolean; domains: string[] } = { exists: false, domains: [] };
+  async webrtcInfo() { return { exists: this.webrtc.exists, domains: [...this.webrtc.domains], shape: null, position: null }; }
+  async webrtcCreate(domain: string) { this.webrtc = { exists: true, domains: [domain] }; this.ledger.push({ op: "webrtc_create", detail: { domain } }); }
+  async webrtcAddDomain(domain: string) { if (!this.webrtc.domains.includes(domain)) this.webrtc.domains.push(domain); this.ledger.push({ op: "webrtc_domain", detail: { domain } }); }
   async webrtcKey() { return { key: "simulado-clave-webrtc" }; }
   // Simulado: solo los números con SMS (móviles) figuran como remitente.
   async smsSenders(phone: string) { const n = this.numbers.find((x) => x.e164 === toE164(phone)); return n && n.status === "on" && n.receiveSms ? [n.e164.replace("+", "")] : []; }

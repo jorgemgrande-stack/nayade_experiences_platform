@@ -29,6 +29,8 @@ import { publicBaseUrl } from "./_core/productIdentity";
 import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
+import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
+import { recordLinkForCall } from "./voiceCallLinkDb";
 
 const _pool = legacyPool();
 const _db = legacyDb();
@@ -36,7 +38,7 @@ const _db = legacyDb();
 const VAPI_BASE_URL = "https://api.vapi.ai";
 
 // Extrae datos de llamada de forma defensiva desde el payload de Vapi
-function extractCallData(payload: any): {
+export function extractCallData(payload: any): {
   vapiCallId: string | null;
   assistantId: string | null;
   phoneNumber: string | null;
@@ -58,7 +60,7 @@ function extractCallData(payload: any): {
 
   const vapiCallId = call.id ?? msg.callId ?? payload.callId ?? null;
   const assistantId = call.assistantId ?? msg.assistantId ?? null;
-  const phoneNumber = call.customer?.number ?? call.phoneNumber ?? payload.phoneNumber ?? null;
+  const phoneNumber = call.customer?.number ?? msg.customer?.number ?? call.phoneNumber ?? payload.phoneNumber ?? null;
 
   const startedAtRaw = call.startedAt ?? msg.startedAt ?? null;
   const endedAtRaw = call.endedAt ?? msg.endedAt ?? null;
@@ -70,7 +72,8 @@ function extractCallData(payload: any): {
     durationSeconds = Math.round((endedAt.getTime() - startedAt.getTime()) / 1000);
   }
 
-  const status = call.status ?? msg.status ?? null;
+  // El informe de fin de llamada lleva una foto de la llamada tomada al crearla ("queued"): al terminar, la llamada está terminada
+  const status = msg.type === "end-of-call-report" ? "ended" : (call.status ?? msg.status ?? null);
   const endedReason = msg.endedReason ?? call.endedReason ?? null;
   const recordingUrl = msg.recordingUrl ?? msg.artifact?.recordingUrl ?? call.recordingUrl ?? null;
   const transcript = msg.transcript ?? msg.artifact?.transcript ?? null;
@@ -186,7 +189,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   try {
     const ins = await _db.insert(ghlWebhookLogs).values({
       event: "vapi_contact_created",
-      payload,
+      payload: scrubVapiPayload(payload),
       status: "recibido",
     });
     logId = Number((ins[0] as any).insertId);
@@ -208,11 +211,11 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
       durationSeconds: earlyCallData.durationSeconds ?? undefined,
       status: earlyCallData.status ?? undefined,
       endedReason: earlyCallData.endedReason ?? undefined,
-      recordingUrl: earlyCallData.recordingUrl ?? undefined,
-      transcript: earlyCallData.transcript ?? undefined,
+      recordingUrl: undefined,
+      transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
       summary: earlyCallData.summary ?? undefined,
       structuredData: earlyCallData.structuredData ?? undefined,
-      rawPayload: payload,
+      rawPayload: scrubVapiPayload(payload),
     }).onDuplicateKeyUpdate({
       set: {
         // Actualizar nombre/email si structuredData los trae (webhook end-of-call)
@@ -222,15 +225,18 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         durationSeconds: earlyCallData.durationSeconds ?? undefined,
         status: earlyCallData.status ?? undefined,
         endedReason: earlyCallData.endedReason ?? undefined,
-        recordingUrl: earlyCallData.recordingUrl ?? undefined,
-        transcript: earlyCallData.transcript ?? undefined,
+        recordingUrl: undefined,
+        transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
         summary: earlyCallData.summary ?? undefined,
         structuredData: earlyCallData.structuredData ?? undefined,
+        ...((payload.message ?? payload)?.type === "end-of-call-report" ? { rawPayload: scrubVapiPayload(payload) } : {}),
         updatedAt: new Date(),
       },
     }).catch((e: any) => {
       if (e.code !== "ER_DUP_ENTRY") console.warn("[VAPI Webhook] Error guardando llamada:", e.message);
     });
+    // Vínculo con la llamada comercial de Phone: solo por identificador inequívoco; un fallo aquí nunca rompe el aviso
+    await recordLinkForCall(payload, earlyCallData.vapiCallId, earlyCallData.phoneNumber ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
   }
 
   if (!email && !phone) {
@@ -315,11 +321,11 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         durationSeconds: callData.durationSeconds ?? undefined,
         status: callData.status ?? undefined,
         endedReason: callData.endedReason ?? undefined,
-        recordingUrl: callData.recordingUrl ?? undefined,
-        transcript: callData.transcript ?? undefined,
+        recordingUrl: undefined,
+        transcript: persistedTranscript(callData.transcript) ?? undefined,
         summary: callData.summary ?? undefined,
         structuredData: callData.structuredData ?? undefined,
-        rawPayload: payload,
+        rawPayload: scrubVapiPayload(payload),
         linkedLeadId: leadId,
       }).onDuplicateKeyUpdate({
         set: {
@@ -327,8 +333,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
           durationSeconds: callData.durationSeconds ?? undefined,
           status: callData.status ?? undefined,
           endedReason: callData.endedReason ?? undefined,
-          recordingUrl: callData.recordingUrl ?? undefined,
-          transcript: callData.transcript ?? undefined,
+          recordingUrl: undefined,
+          transcript: persistedTranscript(callData.transcript) ?? undefined,
           summary: callData.summary ?? undefined,
           structuredData: callData.structuredData ?? undefined,
           linkedLeadId: leadId,

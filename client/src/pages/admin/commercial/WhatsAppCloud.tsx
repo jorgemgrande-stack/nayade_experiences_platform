@@ -5,7 +5,7 @@
  * y envía; configuración de la IA (apagada por defecto, modo automático con horario, tope diario y traspaso a una
  * persona) y su registro. La autorización real (licencia `whatsapp-ai` y rol) la aplica el servidor.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, ExternalLink, Copy, Link2, Loader2, MessageSquare, Paperclip, Plus, RefreshCw, Save, Send, Sparkles, UserRound, Wifi, Building2, FileText, KeyRound, Phone, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useSearch } from "wouter";
@@ -34,6 +34,7 @@ import { usePanelText } from "@/i18n/usePanelText";
 import { translateInboundMarker } from "@shared/i18n/panelTextWhatsappDe";
 import { explainWhatsappError } from "@shared/whatsappErrorCodes";
 import { WhatsappNumberStep } from "../telefonia/WhatsappNumberStep";
+import { CallFromWhatsapp } from "@/components/whatsapp/CallFromWhatsapp";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS, isHumanHoursNow, WEEKDAY_ORDER, type HoursRange, type KnowledgeKind, type Weekday } from "@shared/receptionAi";
 import {
   AI_LOG_OUTCOMES,
@@ -277,6 +278,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
   const c = d.conversation;
+  const exactContact = contacts.data?.find((m) => m.confidence === "exact") ?? null;
   const handoffReason = c.needsHuman ? pendingHandoffReason(d.aiLog, c.lastInboundAt) : null;
   return (
     <div className="space-y-4">
@@ -291,10 +293,12 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
           <div className="min-w-0">
             <p className="break-words font-semibold text-foreground">{c.customerName || `+${c.waId}`}</p>
             <p className="text-xs text-muted-foreground">+{c.waId}</p>
+            {exactContact && <a href={exactContact.kind === "client" ? `/admin/crm/clientes/${exactContact.id}` : "/admin/crm/leads"} className="text-xs font-medium text-primary underline underline-offset-2" data-testid="whatsapp-crm-link">{t(exactContact.kind === "client" ? "whatsappCloud.call.openProfile" : "whatsappCloud.call.openLeads")}</a>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {d.windowOpen ? <StatusBadge tone="success" icon={<Clock />}>{t("whatsappCloud.conversation.windowOpen", { date: fmt(d.windowEndsAt) })}</StatusBadge> : <StatusBadge tone="neutral" icon={<Clock />}>{t("whatsappCloud.conversation.windowClosed")}</StatusBadge>}
+          <CallFromWhatsapp waId={c.waId} customerName={c.customerName} contacts={contacts.data ?? []} readOnly={readOnly} />
           <Button variant={c.needsHuman ? "default" : "outline"} size="sm" onClick={() => human.mutate({ id, value: !c.needsHuman })} disabled={human.isPending}>
             <UserRound className="mr-1 h-4 w-4" />{c.needsHuman ? returnLabel : t("whatsappCloud.conversation.toHuman")}
           </Button>
@@ -321,7 +325,7 @@ function ConversationView({ id, aiMode, onBack, readOnly = false, onOpenSettings
         {contacts.data && contacts.data.length > 0 ? (
           <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
             {contacts.data.map((m) => (
-              <li key={`${m.kind}-${m.id}`} data-match={m.confidence}>{t(`whatsappCloud.contact.kind.${m.kind}`)}: {m.name} · {m.email} · <StatusBadge tone={m.confidence === "exact" ? "success" : "warning"}>{t(m.confidence === "exact" ? "whatsappCloud.contact.linked" : "whatsappCloud.contact.possible")}</StatusBadge></li>
+              <li key={`${m.kind}-${m.id}`} data-match={m.confidence}>{t(`whatsappCloud.contact.kind.${m.kind}`)}: <a href={m.kind === "client" ? `/admin/crm/clientes/${m.id}` : "/admin/crm/leads"} className="text-primary underline underline-offset-2">{m.name}</a> · {m.email} · <StatusBadge tone={m.confidence === "exact" ? "success" : "warning"}>{t(m.confidence === "exact" ? "whatsappCloud.contact.linked" : "whatsappCloud.contact.possible")}</StatusBadge></li>
             ))}
           </ul>
         ) : contacts.data && !readOnly ? (
@@ -413,6 +417,15 @@ function Inbox({ readOnly = false, onOpenSettings }: { readOnly?: boolean; onOpe
   const status = trpc.whatsappCloud.status.useQuery(undefined, { retry: false });
   const settings = trpc.whatsappCloud.settings.useQuery(undefined, { retry: false });
   const list = trpc.whatsappCloud.conversations.useQuery({ search: search.trim() || undefined, needsHuman: onlyHuman || undefined, limit: 100 }, { retry: false, refetchInterval: 20_000 });
+  // Enlace desde el historial telefónico (?phone=+34…): abre o busca la conversación de ese número. Solo lee: no envía nada
+  const phoneParam = (new URLSearchParams(useSearch()).get("phone") ?? "").replace(/\D/g, "");
+  const opened = useRef(false);
+  useEffect(() => { if (phoneParam.length >= 6) setSearch(phoneParam); }, [phoneParam]);
+  useEffect(() => {
+    if (opened.current || phoneParam.length < 6 || !list.data) return;
+    const hit = list.data.rows.find((r) => r.waId === phoneParam);
+    if (hit) { opened.current = true; setOpenId(hit.id); }
+  }, [phoneParam, list.data]);
   if (status.error) return <PanelError error={status.error} onRetry={() => status.refetch()} />;
   return (
     <div className="space-y-4">

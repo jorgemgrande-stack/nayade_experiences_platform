@@ -18,6 +18,7 @@ import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
 import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
+import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskRoutingEditor, DeskTeam, DeskCapabilities, PhoneSchemaPending, usePhoneSchemaGate } from "./PhoneDesk";
 
 type Cfg = {
   mainNumber: string | null;
@@ -148,64 +149,37 @@ function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Arr
   );
 }
 
-function CallsTab() {
-  const { t, format } = useI18n();
-  const when = (iso: string | null | undefined) => format.dateTime(iso, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const [missed, setMissed] = useState(false);
-  const q = trpc.zadarma.calls.useQuery({ limit: 100, missedOnly: missed }, { retry: false });
-  const rec = trpc.zadarma.recording.useMutation({ onSuccess: (r) => { if (r.links[0]) window.open(r.links[0], "_blank", "noopener"); else toast.message(t("telefoniaC.pbx.noLink")); }, onError: (e) => toastError(e) });
-  const place = trpc.zadarma.placeCall.useMutation({ onSuccess: () => toast.success(t("telefoniaC.pbx.callRequested")), onError: (e) => toastError(e) });
-  const pbx = trpc.zadarma.pbx.useQuery(undefined, { retry: false });
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  return (
-    <div className="space-y-4">
-      <Section icon={<PhoneOutgoing />} title={t("telefoniaC.pbx.callFromTitle")} help={t("telefoniaC.pbx.callFromHelp")}>
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label={t("telefoniaC.pbx.extension")}><select className={selectClass} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">{t("telefoniaC.pbx.choose")}</option>{pbx.data?.config.extensions.map((e) => <option key={e.number} value={e.number}>{e.number} {e.name}</option>)}</select></Field>
-          <Field label={t("telefoniaC.pbx.targetNumber")}><Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="+34600111222" /></Field>
-          <Button disabled={!from || !to || place.isPending} onClick={() => place.mutate({ from, to })}>{t("telefoniaC.pbx.call")}</Button>
-        </div>
-      </Section>
-      <Section icon={<PhoneMissed />} title={t("telefoniaC.pbx.historyTitle")}>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={missed} onChange={(e) => setMissed(e.target.checked)} />{t("telefoniaC.pbx.onlyMissed")}</label>
-        {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : !q.data?.length ? <PanelEmpty title={t("telefoniaC.pbx.noCalls")} description={t("telefoniaC.pbx.noCallsDesc")} /> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
-            <thead><tr className="border-b text-xs text-muted-foreground"><th className="py-1.5">{t("telefoniaC.pbx.colDate")}</th><th>{t("telefoniaC.pbx.colDirection")}</th><th>{t("telefoniaC.pbx.colFromTo")}</th><th>{t("telefoniaC.pbx.colExtensions")}</th><th>{t("telefoniaC.pbx.colResult")}</th><th>{t("telefoniaC.pbx.colContact")}</th><th /></tr></thead>
-            <tbody>{q.data.map((c) => (
-              <tr key={c.key} className="border-b">
-                <td className="py-1.5">{when(c.startedAt)}</td>
-                <td>{c.direction === "in" ? t("telefoniaC.pbx.dirIn") : c.direction === "out" ? t("telefoniaC.pbx.dirOut") : t("telefoniaC.pbx.dirInternal")}</td>
-                <td>{c.from ?? "—"} → {c.to ?? c.did ?? "—"}</td>
-                <td>{c.extensions.join(", ") || "—"}</td>
-                <td>{c.state !== "ended" ? <StatusBadge tone="info">{c.state === "ringing" ? t("telefoniaC.pbx.ringing") : t("telefoniaC.pbx.inProgress")}</StatusBadge> : c.missed ? <StatusBadge tone="danger">{t("telefoniaC.pbx.missed")}</StatusBadge> : <span>{t("telefoniaC.common.seconds", { n: c.durationSeconds ?? 0 })}</span>}</td>
-                <td>{c.contactRef ?? "—"}</td>
-                <td>{c.hasRecording ? <Button size="sm" variant="outline" disabled={rec.isPending} onClick={() => rec.mutate({ callKey: c.key })}>{t("telefoniaC.pbx.recording")}</Button> : c.state === "ended" && c.disposition === "answered" ? <span className="text-xs text-muted-foreground">{t("telefoniaC.pbx.recordingPending")}</span> : null}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </Section>
-    </div>
-  );
-}
-
 export default function Centralita() {
   const { t } = useI18n();
   const o = trpc.zadarma.overview.useQuery(undefined, { retry: false });
-  const [tab, setTab] = useState<"config" | "calls" | "web">("config");
-  const tabs: Array<["config" | "calls" | "web", string]> = [["config", t("telefoniaC.pbx.tabConfig")], ["calls", t("telefoniaC.pbx.tabCalls")], ["web", t("telefoniaC.pbx.tabWeb")]];
+  // La pantalla por defecto es el puesto de trabajo (Inicio); la configuración técnica queda en su propia pestaña.
+  const [tab, setTab] = useState<"home" | "history" | "pending" | "team" | "elea" | "settings">("home");
+  const [cfgTab, setCfgTab] = useState<"config" | "routing" | "web" | "limits">("config");
+  const gate = usePhoneSchemaGate();
+  const tabs: Array<["home" | "history" | "pending" | "team" | "elea" | "settings", string]> = [["home", t("telefoniaPhone.tabs.home")], ["history", t("telefoniaPhone.tabs.history")], ["pending", t("telefoniaPhone.tabs.pending")], ["team", t("telefoniaPhone.tabs.team")], ["elea", t("telefoniaPhone.tabs.elea")], ["settings", t("telefoniaPhone.tabs.settings")]];
   return (
     <AdminLayout>
       <div className="mx-auto max-w-5xl space-y-6">
         <PanelPageHeader className="mb-0" icon={<PhoneCall />} title={t("telefoniaC.pbx.title")} description={t("telefoniaC.pbx.description")} />
         {o.isLoading ? <PanelLoading /> : o.isError || !o.data ? <PanelError error={o.error} onRetry={() => o.refetch()} /> : !o.data.access.pbx.allowed ? <PanelEmpty title={t("telefoniaC.pbx.unavailableTitle")} description={o.data.access.pbx.reason ?? t("telefoniaC.pbx.unavailableDefault")} /> : (
+          gate.notReady ? <PhoneSchemaPending missing={gate.missing} onRecheck={gate.recheck} checking={gate.checking} /> :
           <>
             <SimulatedBanner mode={o.data.mode} />
             <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
-            {tab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
-            {tab === "calls" && <CallsTab />}
-            {tab === "web" && <WebPhoneTab />}
+            {tab === "home" && <DeskHome go={setTab} onSettings={() => setTab("settings")} />}
+            {tab === "history" && <DeskHistory />}
+            {tab === "pending" && <DeskPending />}
+            {tab === "team" && <DeskTeam onManage={() => { setCfgTab("web"); setTab("settings"); }} />}
+            {tab === "elea" && <DeskElea />}
+            {tab === "settings" && (
+              <div className="space-y-4">
+                <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{(["config", "routing", "web", "limits"] as const).map((k) => <button key={k} role="tab" aria-selected={cfgTab === k} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : k === "routing" ? t("telefoniaPhone.settingsTabs.routing") : k === "limits" ? t("telefoniaPhone.settingsTabs.limits") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>
+                {cfgTab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
+                {cfgTab === "routing" && <><DeskRoutingEditor /><DeskRouting /></>}
+                {cfgTab === "limits" && <DeskCapabilities />}
+                {cfgTab === "web" && <WebPhoneTab />}
+              </div>
+            )}
           </>
         )}
       </div>

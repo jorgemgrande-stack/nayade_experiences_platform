@@ -152,7 +152,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Reglas de recordatorio", href: "/admin/atencion-comercial?tab=rules", key: "ac-rules" },
       { label: "Historial", href: "/admin/atencion-comercial?tab=history", key: "ac-history" },
       { label: "Configuración", href: "/admin/atencion-comercial?tab=settings", key: "ac-settings" },
-      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message" },
+      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message", flagKey: "ghl_inbox_legacy" },
       { label: "Agente IA Vapi", href: "/admin/atencion-comercial/agente-ia", key: "ac-vapi", icon: "bot" },
       { label: "Email Comercial", href: "/admin/atencion-comercial/email", key: "ac-email", icon: "mail", flagKey: "commercial_email_enabled" },
     ],
@@ -270,6 +270,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Onboarding", href: "/admin/onboarding" },
       { label: "Plantillas de Email", href: "/admin/plantillas-email" },
       { label: "Cuentas de Email", href: "/admin/configuracion/email", flagKey: "commercial_email_enabled" },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento" },
     ],
   },
 ];
@@ -359,6 +360,7 @@ export const TASK_NAV: NavSection[] = [
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
       { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN },
     ],
   },
   {
@@ -431,23 +433,23 @@ export const TASK_NAV: NavSection[] = [
         children: [
           // WhatsApp Cloud API con el número propio de la empresa (Elephant WhatsApp AI)
           { label: "WhatsApp Business", href: "/admin/atencion-comercial/whatsapp-business", capabilities: ["whatsapp-ai"] },
-          // Bandeja heredada a través de GoHighLevel (solo para quien ya trabaja con GHL)
-          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"] },
+          // Bandeja heredada a través de GoHighLevel: solo para quien ya trabaja con GHL (no la concede una contratación nueva de WhatsApp AI)
+          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"], flagKey: "ghl_inbox_legacy" },
         ],
       },
       {
-        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai"],
+        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai", "reception-ai"],
         children: [
-          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai"] },
+          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai", "reception-ai"] },
           // Asistente de alta de Vapi (solo administración): clave, asistente, número, webhook y llamada de prueba
-          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai"], roles: ADMIN },
+          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai", "reception-ai"], roles: ADMIN },
         ],
       },
       // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
       {
         label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
         children: [
-          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai"], roles: ADMIN },
           { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
           { label: "Consumo de llamadas", href: "/admin/atencion-comercial/telefonia/consumo", capabilities: ["phone", "voice-ai"], roles: ADMIN },
         ],
@@ -659,7 +661,8 @@ export function resolveNav(sections: NavSection[], ctx: NavContext, extensions?:
       const state = capsState(item.capabilities, ctx);
       if (!state) {
         // Contratado y sin configurar: una sola entrada que lleva a su configuración (sin las pantallas de operación)
-        const cap = item.capabilities?.length === 1 ? item.capabilities[0] : null;
+        // Varias capacidades solo si la entrada declara su propia pantalla de puesta en marcha (un resumen de varios módulos no cuenta)
+        const cap = item.capabilities?.length === 1 || item.setupHref ? (item.capabilities?.find((c) => ctx.setupPending?.(c)) ?? null) : null;
         if (role === "admin" && !forceReadOnly && cap && ctx.setupPending?.(cap) && !item.hideWhenPending) {
           items.push({ ...item, href: item.setupHref ?? item.href, readOnly: false, pendingSetup: true, children: undefined });
         }

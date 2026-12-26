@@ -267,6 +267,7 @@ const ConsumoLlamadas = lazy(() => import("./pages/admin/telefonia/ConsumoLlamad
 const SociosZadarma = lazy(() => import("./pages/admin/telefonia/Socios"));
 const VoiceSetup = lazy(() => import("./pages/admin/commercial/VoiceSetup"));
 const ReceptionAi = lazy(() => import("./pages/admin/commercial/ReceptionAi"));
+const Conocimiento = lazy(() => import("./pages/admin/conocimiento/Conocimiento"));
 const Copilot = lazy(() => import("./pages/admin/Copilot"));
 const Automatizaciones = lazy(() => import("./pages/admin/Automatizaciones"));
 const EmailInbox = lazy(() => import("./pages/admin/commercial/EmailInbox"));
@@ -599,6 +600,7 @@ function Router() {
       <Route path="/admin/copilot">{() => <Suspense fallback={<AdminLoadingFallback />}><Copilot /></Suspense>}</Route>
       <Route path="/admin/automatizaciones">{() => <Suspense fallback={<AdminLoadingFallback />}><Automatizaciones /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/recepcionista">{() => <Suspense fallback={<AdminLoadingFallback />}><ReceptionAi /></Suspense>}</Route>
+      <Route path="/admin/conocimiento">{() => <Suspense fallback={<AdminLoadingFallback />}><Conocimiento /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/email">{() => <Suspense fallback={<AdminLoadingFallback />}><EmailInbox /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial">{() => <Suspense fallback={<AdminLoadingFallback />}><CommercialFollowupDashboard /></Suspense>}</Route>
 

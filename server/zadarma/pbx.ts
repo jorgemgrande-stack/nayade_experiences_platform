@@ -95,6 +95,18 @@ export const applySignature = (c: PbxConfig) => sha({ main: c.mainNumber, ext: c
 export type ApplyState = "applied" | "simulated" | "panel_only" | "pending_validation" | "skipped" | "error";
 export interface ApplyItem { item: string; state: ApplyState; note: string }
 
+/** Login SIP completo de una extensión a partir de la lista de la cuenta: «<cuenta>-100»; si solo hay la cuenta, se compone. */
+/**
+ * Login SIP completo de una extensión. Orden: (1) un login ya listado por el proveedor que acabe en «-<extensión>»;
+ * (2) la cuenta que fija la administración («<cuenta>-<extensión>»). Nunca se compone a partir de una línea SIP suelta:
+ * una línea numérica del listado NO es el prefijo de las extensiones de la centralita.
+ */
+export function pickSipLogin(logins: string[], extension: string, account?: string | null): string | null {
+  const exact = logins.find((l) => l.endsWith(`-${extension}`));
+  if (exact) return exact;
+  return account && /^\d{4,10}$/.test(account) ? `${account}-${extension}` : null;
+}
+
 export class PbxService {
   constructor(private readonly d: ZadarmaDeps) {}
 
@@ -168,7 +180,7 @@ export class PbxService {
   async apply(): Promise<ApplyItem[]> {
     const { config } = await this.get();
     if (!config.mainNumber) throw new ZadarmaServiceError("precondition", "Elige primero el número principal.");
-    assertRealActions(this.d, "La aplicación de la centralita en Zadarma");
+    assertRealActions(this.d, "La aplicación de la centralita en Zadarma", "pbx_apply");
     if (this.d.mode() !== "simulated" && !(await this.authorization()).current) throw new ZadarmaServiceError("precondition", "Falta la autorización del titular de la cuenta de Zadarma. Regístrala en Centralita antes de aplicar cambios.");
     const sim = this.d.mode() === "simulated";
     const done: ApplyState = sim ? "simulated" : "applied";
@@ -233,14 +245,91 @@ export class PbxService {
     return out;
   }
 
+  /**
+   * Trae a la centralita de Big Elephant las extensiones que YA existen en Zadarma y faltan aquí. Solo lee del proveedor y solo añade
+   * en local: nunca modifica ni borra nada de Zadarma ni pisa lo guardado. Así ambas configuraciones se parecen sin sobrescribir la operativa.
+   */
+  async importExtensionsFromProvider(actor: number | null) {
+    assertRealActions(this.d, "La lectura de las extensiones de Zadarma", "webphone_key");
+    const { config } = await this.get();
+    let remote: string[];
+    try {
+      remote = await (await this.d.api()).listExtensions();
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+    const known = new Set(config.extensions.map((e) => e.number));
+    const added = remote.filter((n) => /^\d{3}$/.test(n) && !known.has(n)).sort();
+    if (added.length) await this.persist({ ...config, extensions: [...config.extensions, ...added.map((n) => ({ number: n, name: `Extensión ${n}` }))] }, actor);
+    return { added, total: known.size + added.length };
+  }
+
+  /** Aviso de llamadas de Zadarma: dirección actual y si es la de esta empresa (solo lectura). */
+  async callWebhookStatus() {
+    assertRealActions(this.d, "La lectura del aviso de llamadas", "webphone_key");
+    const mine = this.d.webhookUrl();
+    try {
+      const i = await (await this.d.api()).callWebhookInfo();
+      return { ...i, expected: mine, registered: !!mine && i.url === mine, foreign: !!i.url && i.url !== mine };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
+  /** Registra el aviso de llamadas SOLO si la cuenta no tiene ninguno (o ya es el de esta empresa): nunca sustituye uno ajeno. */
+  async registerCallWebhook() {
+    const mine = this.d.webhookUrl();
+    if (!mine || !/^https:\/\//.test(mine)) throw new ZadarmaServiceError("invalid_input", "La empresa no tiene una dirección pública para los avisos.");
+    assertRealActions(this.d, "El registro del aviso de llamadas", "pbx_apply");
+    const before = await this.callWebhookStatus();
+    if (before.foreign) throw new ZadarmaServiceError("conflict", `La cuenta ya tiene otro aviso de llamadas (${before.url}). No se sustituye: revísalo en Zadarma.`);
+    if (before.registered && before.notifications.notify_start && before.notifications.notify_end) return { ...before, action: "none" as const };
+    try {
+      await (await this.d.api()).setCallWebhook(mine, { start: true, internal: true, end: true, outStart: true, outEnd: true, answer: true });
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+    return { ...(await this.callWebhookStatus()), action: "registered" as const };
+  }
+
+  /** Estado de la integración WebRTC en Zadarma y si el dominio de la empresa está autorizado (solo lectura). */
+  async webrtcStatus(domain: string) {
+    assertRealActions(this.d, "La lectura de la integración del teléfono web", "webphone_key");
+    try {
+      const i = await (await this.d.api()).webrtcInfo();
+      return { ...i, domain, domainAuthorized: i.domains.some((x) => x.toLowerCase() === domain.toLowerCase()) };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
+  /** Deja autorizado el dominio: crea la integración si no existe o añade el dominio si falta. Conserva lo existente y no duplica. */
+  async webrtcEnsureDomain(domain: string) {
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(domain)) throw new ZadarmaServiceError("invalid_input", "Dominio no válido.");
+    assertRealActions(this.d, "El alta del dominio del teléfono web", "pbx_apply");
+    const api = await this.d.api();
+    try {
+      const before = await this.webrtcStatus(domain);
+      if (before.domainAuthorized) return { ...before, action: "none" as const };
+      if (!before.exists) await api.webrtcCreate(domain); else await api.webrtcAddDomain(domain);
+      return { ...(await this.webrtcStatus(domain)), action: before.exists ? ("domain_added" as const) : ("created" as const) };
+    } catch (e) {
+      throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
+    }
+  }
+
   /** Clave de 72 h para el widget de teléfono web (WebRTC) de una extensión. */
-  async webPhoneKey(extension: string) {
+  async webPhoneKey(extension: string, account?: string | null) {
     if (!/^\d{3}$/.test(extension)) throw new ZadarmaServiceError("invalid_input", "Extensión no válida.");
-    assertRealActions(this.d, "La emisión de claves del teléfono web");
+    assertRealActions(this.d, "La emisión de claves del teléfono web", "webphone_key");
     const { config } = await this.get();
     if (!config.extensions.some((e) => e.number === extension)) throw new ZadarmaServiceError("not_found", "Esa extensión no está en tu centralita.");
     try {
-      return { ...(await (await this.d.api()).webrtcKey(extension)), simulated: this.d.mode() === "simulated", validForHours: 72 };
+      const api = await this.d.api();
+      // El widget y la clave exigen el login completo de la extensión («<cuenta>-<extensión>»), no solo los tres dígitos.
+      const login = pickSipLogin(await api.listSipLogins(), extension, account);
+      if (!login) throw new ZadarmaServiceError("not_found", "Falta la cuenta SIP de la centralita (el número que precede al guion en el login de la extensión, p. ej. 612724 en 612724-100): indícala en los ajustes del teléfono web.");
+      return { ...(await api.webrtcKey(login)), login, simulated: this.d.mode() === "simulated", validForHours: 72 };
     } catch (e) {
       throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e;
     }

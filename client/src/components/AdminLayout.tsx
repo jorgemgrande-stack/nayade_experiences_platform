@@ -16,6 +16,8 @@ import { SupportModeBar, exitSupportMode, isSupportUser } from "@/components/Sup
 import { CorporateBar } from "@/components/CorporateBar";
 import { corporateNavSections } from "@shared/corporateNav";
 import { WhatsAppNotification } from "./WhatsAppNotification";
+import { PhoneDock } from "@/pages/admin/telefonia/PhoneDock";
+import { IncomingCallNotice } from "@/components/admin/IncomingCallNotice";
 import { WhatsAppHandoffNotice } from "./WhatsAppHandoffNotice";
 import { cn } from "@/lib/utils";
 import { useLocation as useWouterLocation } from "wouter";
@@ -42,6 +44,11 @@ import { ConfirmHost } from "@/components/admin/ConfirmHost";
 import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import LanguageSelect from "@/i18n/LanguageSelect";
 import { localizeNav } from "@shared/i18n/navLabels";
+import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
+import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
+import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
+import { breadcrumbFor } from "@shared/adminNavSearch";
+import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY } from "@shared/admin2";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -103,6 +110,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [location, navigate] = useWouterLocation();
   const currentSearch = useSearch();
   const { user, logout, loading, isAuthenticated } = useAuth();
@@ -211,6 +219,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   });
   const LOGO_FALLBACK = "https://d2xsxph8kpxj0f.cloudfront.net/310519663410228097/AV298FS8t5SaTurBBRqhgQ/nayade_blue_e9563f49.png";
   const brandName = publicSettings?.brand_name || "Admin";
+  // Big Elephant Admin 2.0: capa visual aditiva y reversible (shared/admin2.ts). Apagada, el panel es el de siempre.
+  const admin2 = useAdmin2(publicSettings);
 
   // Feature flags — used to hide nav items for disabled modules.
   // Defaults to showing all items when flags are not yet loaded (safe fallback).
@@ -228,9 +238,10 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const newsletterStatus = trpc.newsletter.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const recurringStatus = trpc.recurringSessions.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const telephonyStatus = trpc.zadarma.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
-  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled"]);
+  const ghlLegacyStatus = trpc.ghlInbox.legacyStatus.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
+  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled", "ghl_inbox_legacy"]);
   const isFlagVisible = (flagKey?: string) => {
-    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
+    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "ghl_inbox_legacy" ? ghlLegacyStatus.data?.available : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
     if (!flagKey || !flagsList) return true;
     return flagsMap.get(flagKey) !== false;
   };
@@ -405,6 +416,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             onClick={() => (showLabels ? toggleExpanded(id) : setSidebarOpen(true))}
             aria-expanded={showLabels ? isExpanded : undefined}
             aria-controls={showLabels ? panelId : undefined}
+            data-active={active ? "true" : undefined}
             title={showLabels ? undefined : item.label}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
@@ -539,6 +551,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       <aside
         ref={asideRef}
         id="panel-sidebar"
+        data-be="sidebar"
         role={mobileMenuOpen ? "dialog" : undefined}
         aria-modal={mobileMenuOpen ? true : undefined}
         aria-label={mobileMenuOpen ? t("shell.menu.label") : undefined}
@@ -553,7 +566,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         )}
       >
         {/* Logo */}
-        <div className="h-16 flex items-center px-4 border-b border-sidebar-border shrink-0">
+        <div data-be="sidebar-brand" className="h-16 flex items-center px-4 border-b border-sidebar-border shrink-0">
           <Link
             href={userRole === "adminrest" ? "/admin/restaurantes" : "/admin"}
             className="flex items-center gap-2 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -600,7 +613,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2" aria-label={t("shell.menu.label")}>
+        <nav className="flex-1 overflow-y-auto py-4 px-2" aria-label={t("shell.menu.label")} data-be="sidebar-nav">
           {subscription.mode === "loading" && (
             <div className="space-y-2 px-1" aria-busy="true" aria-live="polite">
               <span className="sr-only">{t("shell.menu.loading")}</span>
@@ -724,7 +737,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       <div className={cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
         {/* Top Bar */}
         <CorporateBar />
-        <header className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
+        <header data-be="header" className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
           {/* Hamburguesa — solo en móvil */}
           <button
             ref={menuButtonRef}
@@ -737,6 +750,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
+          {admin2.active && <Breadcrumbs crumbs={breadcrumbFor(navSections, location, currentSearch)} />}
           {title && (() => {
             // Móvil (320–390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
             // Mínimo 4,5 rem por debajo de sm: a 320 px los iconos de acción (idioma, avisos, usuario) no caben con 6,5 rem y la barra desbordaba 21 px.
@@ -747,6 +761,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           })()}
           {/* Acciones: desde xl con etiqueta; por debajo, solo icono (aria-label y title) para no desbordar entre 640 y 1280 px */}
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2 xl:gap-3 shrink-0">
+            {admin2.active && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
             {/* Prueba gratuita: días restantes (dato del servidor) */}
             {/* Terminada la prueba no se repite aquí: lo dice el aviso único de recuperación */}
             {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
@@ -986,7 +1001,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         </header>
 
         {/* Page Content */}
-        <main id="contenido-principal" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
+        <main id="contenido-principal" data-be="main" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
           {pendingStrip && (
             <p role="status" data-testid="pending-setup-notice" className="mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
@@ -1000,11 +1015,28 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           {children}
         </main>
         <ConfirmHost />
+        {admin2.active && (
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            sections={navSections}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onSwitchOff={() => setAdmin2Preference("0")}
+            showHelp={isTaskNav}
+            canManageCompany={userRole === "admin"}
+            companyOn={(publicSettings?.[ADMIN2_SETTING_KEY] ?? "") === ADMIN2_ON_VALUE}
+          />
+        )}
         {/* Modo soporte de Big Elephant: banda permanente con operador, modo, caducidad y salida */}
         {isSupportUser(user) && <SupportModeBar user={user} />}
       </div>
       {/* Solo con WhatsApp contratado: si no, consultaría cada 15 s una ruta que el servidor deniega */}
-      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}
+      {/* Teléfono persistente: solo con Elephant Phone contratado y solo dentro del panel */}
+      {subscription.mode !== "loading" && subscription.can("phone") && <PhoneDock />}
+      {/* Aviso de llamada entrante por avisos oficiales del servidor: también con Voice sin teléfono web */}
+      {subscription.mode !== "loading" && (subscription.can("phone") || subscription.can("voice-ai")) && <IncomingCallNotice />}
+      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && ghlLegacyStatus.data?.available === true && <WhatsAppNotification />}
       {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppHandoffNotice />}
     </div>
   );

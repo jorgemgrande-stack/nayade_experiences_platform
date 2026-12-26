@@ -8,10 +8,11 @@ import { invalidateConfigCache } from "../config";
 import type { User } from "../../drizzle/schema";
 import { brandName, formatLegalAddress, tenantFiscalIdentity } from "../tenantBrand";
 import { getLegalCompanySettings } from "../invoiceHtml";
-import { isMultiTenant } from "../_core/tenant";
+import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
 import { INSTALL_MODE_SETTING } from "../../shared/adminNav";
 import { assertFiscalSettingValue } from "../fiscalSettingsValidation";
+import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY, admin2AllowedForTenant } from "../../shared/admin2";
 
 async function requireDb() {
   const db = await getDb();
@@ -76,6 +77,12 @@ function validateSettingValue(key: string, value: string, valueType: string): vo
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
+/** Ajustes que se pueden crear desde el panel al guardarlos por primera vez (lista cerrada; el resto exige que la fila exista). */
+const OPTIONAL_SETTINGS: Record<string, string> = {
+  contribution_signature: "Firma de los correos de aportaciones (español)",
+  contribution_signature_de: "Firma de los correos de aportaciones (alemán)",
+};
+
 export const configRouter = router({
   // Public — no auth required. Returns only isPublic=true, isSensitive=false settings.
   // Safe to call from unauthenticated pages (sidebar, public branding).
@@ -96,7 +103,10 @@ export const configRouter = router({
         .select({ key: systemSettings.key, value: systemSettings.value })
         .from(systemSettings)
         .where(and(eq(systemSettings.isPublic, true), eq(systemSettings.isSensitive, false)));
-      return withName({ ...Object.fromEntries(rows.map(r => [r.key, r.value ?? ""])), ...install });
+      const all: Record<string, string> = Object.fromEntries(rows.map(r => [r.key, r.value ?? ""]));
+      // Piloto de Admin 2.0: fuera de las empresas del piloto el ajuste no existe para el cliente (aunque alguien lo hubiera escrito)
+      if (!admin2AllowedForTenant(getTenantIdOrDefault())) delete all[ADMIN2_SETTING_KEY];
+      return withName({ ...all, ...install });
     } catch {
       return install;
     }
@@ -188,6 +198,38 @@ export const configRouter = router({
       return setSearchIndexingOff(input.off, { id: user.id, name: user.name ?? user.email ?? "Admin" });
     }),
 
+  /**
+   * Big Elephant Admin 2.0: enciende o apaga la interfaz nueva del administrador para TODA la empresa. Es solo presentación:
+   * guarda el ajuste público `admin_ui_version` (se crea la primera vez; sin migración) y lo deja en el historial de
+   * cambios. Apagarlo lo vacía; no se pierde ningún dato. Cada persona puede además fijar su preferencia en su navegador.
+   */
+  setAdminUiVersion: settingsManageProc
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      if (input.enabled && !admin2AllowedForTenant(getTenantIdOrDefault())) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "La interfaz nueva está en piloto interno: todavía no se puede activar en esta empresa." });
+      }
+      const db = await requireDb();
+      const value = input.enabled ? ADMIN2_ON_VALUE : "";
+      const [old] = await db.select({ value: systemSettings.value }).from(systemSettings).where(eq(systemSettings.key, ADMIN2_SETTING_KEY)).limit(1);
+      if (old) {
+        await db.update(systemSettings).set({ value, isPublic: true, isSensitive: false }).where(eq(systemSettings.key, ADMIN2_SETTING_KEY));
+      } else {
+        await db.insert(systemSettings).values({ key: ADMIN2_SETTING_KEY, value, valueType: "string", category: "ui", label: "Interfaz del administrador (Admin 2.0)", isSensitive: false, isPublic: true } as typeof systemSettings.$inferInsert).onDuplicateKeyUpdate({ set: { value, isPublic: true, isSensitive: false } });
+      }
+      const user = ctx.user as User;
+      await db.insert(configChangeLogs).values({
+        entityType: "system_setting",
+        key: ADMIN2_SETTING_KEY,
+        oldValue: old?.value ?? null,
+        newValue: value,
+        changedById: user.id,
+        changedByName: user.name ?? user.email ?? "Admin",
+      });
+      invalidateConfigCache();
+      return { ok: true, enabled: input.enabled };
+    }),
+
   updateSystemSetting: settingsManageProc
     .input(z.object({
       key: z.string(),
@@ -195,11 +237,17 @@ export const configRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
-      const [row] = await db
+      const findRow = async () => (await db
         .select({ isSensitive: systemSettings.isSensitive, value: systemSettings.value, valueType: systemSettings.valueType })
         .from(systemSettings)
         .where(eq(systemSettings.key, input.key))
-        .limit(1);
+        .limit(1))[0];
+      let row = await findRow();
+      // Firma de los correos de aportaciones: ajuste opcional que las empresas ya aprovisionadas no traen; se crea vacío al guardarlo
+      if (!row && Object.prototype.hasOwnProperty.call(OPTIONAL_SETTINGS, input.key)) {
+        await db.insert(systemSettings).values({ key: input.key, value: "", valueType: "string", category: "email", label: OPTIONAL_SETTINGS[input.key], isSensitive: false, isPublic: false } as typeof systemSettings.$inferInsert).onDuplicateKeyUpdate({ set: { label: OPTIONAL_SETTINGS[input.key] } });
+        row = await findRow();
+      }
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Configuración no encontrada" });
       if (row.isSensitive) throw new TRPCError({ code: "FORBIDDEN", message: "Este ajuste es sensible y no puede modificarse desde el panel" });
 

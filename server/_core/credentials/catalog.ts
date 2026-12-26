@@ -181,7 +181,7 @@ export const PROVIDERS: ProviderDef[] = [
       "Configurar extensiones, grupos de atención y desvíos de la centralita",
     ],
     check: "Consulta del saldo de la cuenta con las claves (solo lectura, sin coste), al conectarla desde Telefonía",
-    panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["voice-ai", "whatsapp-ai"] },
+    panel: { group: "customer", title: "Telefonía (Zadarma)", summary: "Números, centralita, llamadas y SMS de tu empresa.", requires: ["phone", "voice-ai"] },
     fields: [
       { key: "userKey", label: "Clave de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Clave de la API", hidden: true, help: "Se conecta desde Telefonía › «Conectar mi cuenta»: así se comprueba que la cuenta no esté vinculada a otra empresa.", formatMessage: "Solo letras, números, guiones." } },
       { key: "userSecret", label: "Secreto de la API", secret: true, pattern: /^[A-Za-z0-9_-]{8,128}$/, panel: { label: "Secreto de la API", hidden: true, help: "Junto a la clave, en Zadarma. Firma las peticiones y verifica los avisos.", formatMessage: "Solo letras, números, guiones." } },
@@ -195,7 +195,7 @@ export const PROVIDERS: ProviderDef[] = [
     description: "Usuario y contraseña SIP de una extensión de la centralita, para conectar el agente de voz.",
     capabilities: ["Conectar el agente de voz (Vapi) como una extensión de la centralita por SIP"],
     check: "Sin comprobación automática: la validación del SIP exige una llamada real y no se hace desde aquí",
-    panel: { group: "customer", title: "Telefonía (extensión SIP)", summary: "Extensión SIP para el agente de voz.", requires: ["voice-ai"] },
+    panel: { group: "customer", title: "Telefonía (extensión SIP)", summary: "Extensión SIP para el agente de voz.", requires: ["voice-ai", "reception-ai"] },
     fields: [
       { key: "pbxId", label: "Centralita", secret: false, pattern: /^\d{3,10}$/, panel: { label: "Centralita", hidden: true } },
       { key: "extension", label: "Extensión", secret: false, pattern: /^\d{3,5}$/, panel: { label: "Extensión", hidden: true } },

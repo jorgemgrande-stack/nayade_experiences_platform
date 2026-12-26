@@ -6,18 +6,20 @@
  * Aislamiento: el aviso llega al dominio de CADA empresa y se firma con el secreto de SU cuenta (server/zadarma/httpRoute.ts);
  * aquí además se descarta lo que se refiera a un número que no es de la empresa.
  */
-import { callRank, isMissed, type CallDirection } from "../../shared/zadarma";
+import { callRank, type CallDirection } from "../../shared/zadarma";
 import type { UsageDecision } from "../../shared/zadarmaCallUsage";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
-import { eventHash, type CallPatch, type CallRow } from "./store";
+import { eventHash, isMissedCall, type CallPatch, type CallRow } from "./store";
 import { ZadarmaError } from "./client";
 
+/** Una extensión de la centralita son 3-4 dígitos (100, 101…); un teléfono externo trae prefijo o más cifras. */
+const isExtension = (v: string | null): boolean => !!v && /^\d{3,4}$/.test(v);
 const s = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : String(v));
 /** Zona por defecto de la cuenta de Zadarma (la de /v1/info/timezone/ de la cuenta piloto). Configurable por cuenta en `ZadarmaDeps.accountTimeZone`. */
 export const DEFAULT_ACCOUNT_TIME_ZONE = "Europe/Madrid";
 
 /** Milisegundos UTC de una hora «de pared» (sin zona) en la zona IANA indicada; null si la zona no es válida. */
-function wallTimeToUtcMs(y: number, mo: number, d: number, h: number, mi: number, sec: number, zone: string): number | null {
+export function wallTimeToUtcMs(y: number, mo: number, d: number, h: number, mi: number, sec: number, zone: string): number | null {
   const asUtc = Date.UTC(y, mo - 1, d, h, mi, sec);
   try {
     const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -94,11 +96,12 @@ export class CallsService {
         Object.assign(patch, { from: s(body.caller_id), did, startedAt: when(body.call_start), state: "ringing" });
         break;
       case "NOTIFY_INTERNAL":
-        Object.assign(patch, { from: s(body.caller_id), did, startedAt: when(body.call_start), state: "ringing", addExtension: ext ?? undefined });
+        // Cada extensión que suena es un INTENTO de la misma llamada de empresa, no una llamada distinta.
+        Object.assign(patch, { from: s(body.caller_id), did, startedAt: when(body.call_start), state: "ringing", addExtension: ext ?? undefined, attempt: ext ? { extension: ext, outcome: "ringing" } : undefined });
         break;
       case "NOTIFY_ANSWER":
-        direction = "internal"; // se corrige cuando llegue el inicio
-        Object.assign(patch, { from: s(body.caller_id), to: s(body.destination), startedAt: when(body.call_start), state: "answered", addExtension: ext ?? undefined });
+        direction = "internal"; // marcador «dirección aún desconocida»: el aviso de inicio la fija
+        Object.assign(patch, { from: s(body.caller_id), to: s(body.destination), startedAt: when(body.call_start), state: "answered", addExtension: ext ?? undefined, attempt: ext ? { extension: ext, outcome: "answered" } : undefined });
         break;
       case "NOTIFY_END":
         Object.assign(patch, this.endPatch(body, ext), { from: s(body.caller_id), did, startedAt: when(body.call_start) });
@@ -117,8 +120,19 @@ export class CallsService {
       default:
         return none("ignored");
     }
-    if (ev === "NOTIFY_START" || ev === "NOTIFY_INTERNAL" || ev === "NOTIFY_END") patch.direction = "in";
-    const external = direction === "out" ? patch.to : patch.from;
+    if (ev === "NOTIFY_START" || ev === "NOTIFY_INTERNAL" || ev === "NOTIFY_END") {
+      // Llamada entre extensiones de la empresa: la origina una extensión (3-4 dígitos) y no entra por ningún número de la empresa.
+      const internalCall = !did && isExtension(s(body.caller_id));
+      patch.direction = internalCall ? "internal" : "in";
+      if (internalCall) direction = "internal";
+    }
+    // Una llamada entre extensiones llega a Zadarma como «saliente» de la extensión origen hacia el número corto de destino: no entra
+    // ni sale por ninguna línea de la empresa, así que es interna (no se mide como consumo de telefonía externa ni cuenta como comercial).
+    if ((ev === "NOTIFY_OUT_START" || ev === "NOTIFY_OUT_END") && isExtension(s(body.destination)) && isExtension(ext ?? s(body.caller_id))) {
+      direction = "internal";
+      patch.direction = "internal";
+    }
+    const external = direction === "internal" ? null : direction === "out" ? patch.to : patch.from;
     if (external) {
       const c = await this.d.contactLookup(external).catch(() => null);
       if (c) patch.contactRef = c.ref;
@@ -130,17 +144,32 @@ export class CallsService {
     // Lo contestado de un aviso de fin es una OBSERVACIÓN de consumo. La versión del proveedor es `null` mientras Zadarma no documente
     // ninguna en sus avisos (ver shared/zadarmaCallUsage.ts): sin ella, dos cifras distintas de la misma llamada quedan en conflicto.
     const answered = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
-    const observation = isEnd ? { seconds: answered, version: opts.providerVersion ?? null } : null;
+    // Una llamada entre extensiones de la propia empresa no es tráfico de red: no se mide como llamada ni minutos.
+    const observation = isEnd && direction !== "internal" ? { seconds: answered, version: opts.providerVersion ?? null } : null;
     const r = await this.d.store.processCallEvent(hash, key, direction, patch, observation);
     if (!r.fresh) return none("duplicate");
+    if (r.call) await this.syncFollowup(r.call).catch(() => undefined);
     if (!isEnd || !r.usage) return none("applied");
     // El medidor en memoria solo recibe lo que se SUMA; las correcciones a la baja y los conflictos los resuelve la reconciliación.
     return { outcome: "applied", billable: { newCall: r.usage.deltaCalls > 0, extraSeconds: r.usage.deltaSeconds }, usage: r.usage };
   }
 
+  /** Seguimiento automático: una llamada entrante perdida abre un pendiente (una sola vez); si luego consta contestada, se cierra solo. */
+  private async syncFollowup(c: CallRow): Promise<void> {
+    if (c.direction !== "in" || c.state !== "ended") return;
+    if (isMissedCall(c)) { await this.d.store.ensureFollowup(c.key, "missed"); return; }
+    if (c.disposition === "answered") {
+      const [f] = await this.d.store.followups({ callKeys: [c.key], limit: 1 });
+      if (f && f.state === "pending" && f.reason === "missed" && f.attempts === 0) await this.d.store.updateFollowup(c.key, { state: "resolved", auto: true });
+    }
+  }
+
   private endPatch(body: Record<string, unknown>, ext: string | null): CallPatch {
     const dur = Number(body.duration);
+    const who = s(body.last_internal) ?? ext;
+    const disp = s(body.disposition);
     return {
+      attempt: who && disp ? { extension: who, outcome: disp } : undefined,
       state: "ended", durationSeconds: Number.isFinite(dur) ? dur : undefined, disposition: s(body.disposition) ?? undefined,
       recordingRef: String(body.is_recorded) === "1" ? s(body.call_id_with_rec) ?? undefined : undefined,
       addExtension: s(body.last_internal) ?? ext ?? undefined,
@@ -150,7 +179,7 @@ export class CallsService {
   /** Historial para el panel, con la marca de llamada perdida y el contacto ya asociado. */
   async list(f: { limit?: number; missedOnly?: boolean; did?: string }) {
     const rows = await this.d.store.calls({ limit: Math.min(Math.max(f.limit ?? 50, 1), 200), missedOnly: f.missedOnly, did: f.did });
-    return rows.map((c: CallRow) => ({ ...c, missed: isMissed(c.direction, c.disposition) && c.state === "ended", hasRecording: !!c.recordingRef }));
+    return rows.map((c: CallRow) => ({ ...c, missed: isMissedCall(c), hasRecording: !!c.recordingRef }));
   }
 
   /** Enlace temporal a la grabación (nunca se guarda): solo si la llamada es de esta empresa y la grabación consta. */
@@ -167,7 +196,7 @@ export class CallsService {
 
   /** Llamada saliente desde una extensión (devolución de llamada de Zadarma). Cerrada con dinero real: solo simulada. */
   async place(from: string, to: string) {
-    assertRealActions(this.d, "Hacer llamadas reales");
+    assertRealActions(this.d, "Hacer llamadas reales", "calls");
     if (!/^\+?\d{6,15}$/.test(to.replace(/[\s-]/g, ""))) throw new ZadarmaServiceError("invalid_input", "Número de destino no válido.");
     try {
       return await (await this.d.api()).callback(from, to);

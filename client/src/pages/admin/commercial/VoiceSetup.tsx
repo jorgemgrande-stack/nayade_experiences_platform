@@ -20,6 +20,9 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { HeroCard } from "@/components/admin/PanelVisual";
 import { FormSection } from "../accounting/shared/EconomyUi";
 import { ConnectCard, KeyCard, StepList, errMsg } from "./VoiceSetupParts";
+import { VoiceWebTest } from "./VoiceWebTest";
+import { VoiceElaPhone } from "./VoiceElaPhone";
+import { ReceptionStates } from "./ReceptionStates";
 import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
@@ -74,6 +77,8 @@ export default function VoiceSetup() {
 
             <StepList steps={d.steps} />
 
+            <ReceptionStates enabled={keyOk && !!d.assistant.id} />
+
             <div className="grid gap-4 lg:grid-cols-2">
               <KeyCard masked={d.keyMasked} onChanged={() => q.refetch()} />
               <ConnectCard ready={keyOk} current={{ assistantId: d.assistant.id, phoneId: d.phoneNumber.id }} onChanged={() => q.refetch()} />
@@ -112,6 +117,11 @@ export default function VoiceSetup() {
               {verifyOn && verify.isError && <p role="alert" className="text-sm text-danger">{verify.error.message}</p>}
               <p className="text-xs text-muted-foreground">{t("voiceSetup.status.cost")}</p>
             </FormSection>
+
+            <VoiceWebTest enabled={keyOk && !!d.assistant.id} assistantName={d.assistant.name} hasKey={keyOk} onChanged={() => q.refetch()} />
+
+            <VoiceElaPhone ready={keyOk && !!d.assistant.id} />
+
 
             <VoiceNumberCard assistantName={d.assistant.name} vapiMissing={d.missing} />
 

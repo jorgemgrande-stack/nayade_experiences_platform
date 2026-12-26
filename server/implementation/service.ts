@@ -38,6 +38,7 @@ import {
 } from "./store";
 import { connectOverlap } from "../../shared/connectAssisted";
 import { addonAssistedOf } from "../../shared/addonAssisted";
+import { describeSchemaBlock, type SchemaBlock } from "../licensing/schemaGate";
 import { GENERIC_TEMPLATE, checklistEventDetail, checklistKeyOf, netCommitmentsText, sectionOf, templateFor } from "./templates";
 
 export const ASSISTED_TRIAL_DAYS = 15;
@@ -133,7 +134,7 @@ export interface ImplementationDeps {
    * (`pending_setup`, origen `subscription:<id>`; p. ej. un Connect asistido de unas condiciones personalizadas). Lo
    * demás no cambia. Sin él, las licencias no se tocan (como antes).
    */
-  activateSolution?: ((subscriptionId: number, solutionKey: string, actor: string) => Promise<{ activated: string[] }>) | null;
+  activateSolution?: ((subscriptionId: number, solutionKey: string, actor: string) => Promise<{ activated: string[]; blocked?: SchemaBlock[] }>) | null;
   now?: () => number;
 }
 
@@ -183,6 +184,9 @@ const DONE_OR_LATER: Record<string, readonly ImplementationStatus[]> = {
   started: ["started"],
 };
 const EDITABLE_MILESTONES: readonly ImplementationStatus[] = ["requested", "proposal", "accepted"];
+
+/** Prefijo del aviso del expediente cuando un módulo espera la preparación técnica de la empresa. */
+export const PENDING_TECHNICAL = "Pendiente de preparación técnica";
 
 export class ImplementationService {
   private now: () => number;
@@ -817,7 +821,9 @@ export class ImplementationService {
   async start(id: number, actor: string) {
     return this.serial(id, async () => {
       const o = await this.must(id);
-      if (o.status === "started") return o;
+      // Ya iniciado: el inicio contractual no cambia, pero si quedaron módulos pendientes de preparación técnica, repetir el inicio
+      // reintenta su activación (idempotente: no duplica licencias, expedientes, avisos ni cobros)
+      if (o.status === "started") return o.subscriptionId !== null && this.d.activateSolution ? this.reactivate(o, actor) : o;
       if (o.status !== "available") throw new ImplementationError("invalid_state", "Primero comunica al cliente que su entorno está disponible");
       // Expediente de un pago: la suscripción pagada ya existe (no se crea otra ni se tocan sus licencias)
       const paid = isPaidOrder(o) && o.subscriptionId !== null;
@@ -833,9 +839,13 @@ export class ImplementationService {
       // Expediente de un pago: las licencias de esta solución que esperaban la implantación pasan a activas (antes de
       // darlo por iniciado: si falla, el expediente sigue «disponible» y se reintenta; repetirlo no cambia nada)
       let activated: string[] = [];
-      if (paid && this.d.activateSolution) {
+      let blocked: SchemaBlock[] = [];
+      // (sin pago previo, las licencias ya se dieron al iniciar la suscripción; lo que el esquema dejó pendiente se activa y consta igual)
+      if (this.d.activateSolution) {
         try {
-          activated = (await this.d.activateSolution(o.subscriptionId!, o.solutionKey, actor)).activated;
+          const res = await this.d.activateSolution(r.subscriptionId, o.solutionKey, actor);
+          activated = res.activated;
+          blocked = res.blocked ?? [];
         } catch (e) {
           return this.failed(o, "activar las licencias", e, actor);
         }
@@ -847,8 +857,49 @@ export class ImplementationService {
       const upd = await this.patch(o, { status: "started", subscriptionId: r.subscriptionId, startedAt: this.now(), trialEndsAt: o.startMode === "trial" ? (o.trialEndsAt ?? r.trialEndsAt) : null, lastError: null });
       await this.event(o.id, "started", actor, o.startMode === "trial" ? `Prueba de ${ASSISTED_TRIAL_DAYS} días hasta ${new Date(upd.trialEndsAt ?? 0).toISOString().slice(0, 10)} · suscripción #${r.subscriptionId}` : `Suscripción #${r.subscriptionId} iniciada`);
       if (activated.length) await this.event(o.id, "note", actor, `Licencias activadas al terminar la implantación: ${activated.join(", ")}`);
-      await this.crmNote(upd, o.startMode === "trial" ? "prueba iniciada" : "suscripción iniciada", actor);
-      return upd;
+      // Un módulo pendiente de preparación técnica no impide el inicio ni a los demás módulos, pero el expediente lo refleja
+      const shown = await this.recordPendingTechnical(upd, blocked, actor);
+      await this.crmNote(shown, o.startMode === "trial" ? "prueba iniciada" : "suscripción iniciada", actor);
+      return shown;
+    });
+  }
+
+  /**
+   * Capacidades que siguen en `pending_setup` por esquema incompleto o no comprobable (licensing/schemaGate.ts): una nota por
+   * causa (sin repetirla en cada reintento) y el aviso del expediente en `lastError`, que se limpia cuando ya no queda ninguna.
+   * El inicio contractual (`started`) NO equivale a que todos los módulos estén operativos.
+   */
+  private async recordPendingTechnical(o: ImplementationOrder, blocked: SchemaBlock[], actor: string): Promise<ImplementationOrder> {
+    const mine = (e: string | null) => !!e && e.startsWith(PENDING_TECHNICAL);
+    if (blocked.length === 0) return mine(o.lastError) ? this.patch(o, { lastError: null }) : o;
+    const known = new Set((await this.d.store.events(o.id)).map((e) => e.detail));
+    for (const b of blocked) {
+      const text = `${PENDING_TECHNICAL}: ${describeSchemaBlock(b)}`;
+      if (!known.has(text)) await this.event(o.id, "note", actor, text);
+    }
+    const summary = `${PENDING_TECHNICAL}: ${blocked.map((b) => b.capabilityId).join(", ")}`.slice(0, 300);
+    return o.lastError === summary ? o : this.patch(o, { lastError: summary });
+  }
+
+  /** Reintento de la activación de un expediente ya iniciado (tras aplicar la migración que faltaba). Idempotente. */
+  private async reactivate(o: ImplementationOrder, actor: string): Promise<ImplementationOrder> {
+    let r: { activated: string[]; blocked?: SchemaBlock[] };
+    try {
+      r = await this.d.activateSolution!(o.subscriptionId!, o.solutionKey, actor);
+    } catch (e) {
+      return this.failed(o, "activar las licencias", e, actor);
+    }
+    if (r.activated.length) await this.event(o.id, "note", actor, `Licencias activadas al terminar la implantación: ${r.activated.join(", ")}`);
+    return this.recordPendingTechnical(o, r.blocked ?? [], actor);
+  }
+
+  /** Reintenta la activación de los módulos pendientes de un expediente pagado e iniciado (sin crear nada nuevo). */
+  async retryActivation(id: number, actor: string): Promise<ImplementationOrder> {
+    return this.serial(id, async () => {
+      const o = await this.must(id);
+      if (o.status !== "started" || o.subscriptionId === null) throw new ImplementationError("invalid_state", "Solo un expediente ya iniciado reintenta la activación de sus módulos");
+      if (!this.d.activateSolution) throw new ImplementationError("unavailable", "La activación de licencias no está configurada");
+      return this.reactivate(o, actor);
     });
   }
 

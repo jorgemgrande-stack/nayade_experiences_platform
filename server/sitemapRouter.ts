@@ -31,6 +31,7 @@ import { getModuleAccess } from "./_core/modules/runtime";
 import { getStorefront } from "./storefront";
 import { productPath, SECTOR_LIST_PATH, SHOP_PATH } from "../shared/storefront";
 import { EMPTY_SITEMAP, robotsTxt, searchIndexingOff } from "./searchIndexing";
+import { NOINDEX_PATHS } from "../shared/contributionPaths";
 import { xhtmlLinks } from "./sitemapI18n";
 
 /** Módulo sectorial contratado y activo (en una sola empresa, lo instalado). */
@@ -197,7 +198,8 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     // Las fichas de producto localizadas solo existen en la tienda de una pyme (`/<idioma>/tienda/<slug>`)
     const i18nPlan = multi ? await sitemapI18nPlan(BASE_URL, catalogKind === "generic" ? expRows : [], { catalog: catalogKind === "generic" && expRows.length > 0, posts: blogRows ?? [] }) : null;
     const entries: string[] = [];
-    const seen = new Set<string>();
+    // Las páginas con noindex (agradecimiento de aportaciones, también traducidas) no se listan
+    const seen = new Set<string>(NOINDEX_PATHS);
     const add = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => {
       if (seen.has(loc)) return;
       seen.add(loc);

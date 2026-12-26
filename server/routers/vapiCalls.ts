@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { persistedTranscript, scrubVapiPayload } from "../vapiPrivacy";
 import { TRPCError } from "@trpc/server";
 import { staffProcedure, router } from "../_core/trpc";
 import { eq, desc, and, sql, isNotNull } from "drizzle-orm";
@@ -302,8 +303,8 @@ export const vapiCallsRouter = router({
           durationSeconds = Math.round((endedAt.getTime() - startedAt.getTime()) / 1000);
         }
 
-        const recordingUrl = c.recordingUrl ?? c.artifact?.recordingUrl ?? undefined;
-        const transcript = c.transcript ?? c.artifact?.transcript ?? undefined;
+        const recordingUrl = undefined; // nunca se guardan grabaciones (ver vapiPrivacy.ts)
+        const transcript = persistedTranscript(c.transcript ?? c.artifact?.transcript ?? null) ?? undefined;
         const summary = c.analysis?.summary ?? c.summary ?? undefined;
         const structuredData = c.analysis?.structuredData ?? undefined;
         const phoneNumber = c.customer?.number ?? c.customer?.phoneNumber ?? undefined;
@@ -335,7 +336,7 @@ export const vapiCallsRouter = router({
               transcript,
               summary,
               structuredData,
-              rawPayload: c,
+              rawPayload: scrubVapiPayload(c),
             });
             inserted++;
             // Llamada que el webhook no había registrado: se mide aquí, una sola vez (minutos y coste de Vapi)

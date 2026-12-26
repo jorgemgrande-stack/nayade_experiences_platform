@@ -193,18 +193,22 @@ describe("servidor: gestionar (save/test/clear) exige licencia que sirva al prov
       expect(vaultCalls).toEqual([]);
     });
   });
-  it("Zadarma: se «lista» por la regla del catálogo (voice-ai o whatsapp-ai) pero la pantalla no la ofrece: sus datos se gestionan desde Telefonía", async () => {
+  it("Zadarma: WhatsApp AI no gestiona las credenciales de telefonía (son de Voice/centralita); las de la extensión SIP, solo de voz", async () => {
     const zadarma = PROVIDERS.find((p) => p.id === "zadarma")!;
-    expect(zadarma.panel.requires).toContain("whatsapp-ai");
-    expect(integrationVisible(zadarma, false, { licensed: true, can: (id) => id === "whatsapp-ai" })).toBe(true);
+    expect(zadarma.panel.requires).not.toContain("whatsapp-ai");
+    expect(integrationVisible(zadarma, false, { licensed: true, can: (id) => id === "whatsapp-ai" })).toBe(false);
+    expect(integrationVisible(zadarma, false, { licensed: true, can: (id) => id === "phone" })).toBe(true);
+    expect(integrationVisible(zadarma, false, { licensed: true, can: (id) => id === "voice-ai" })).toBe(true);
+    const sip = PROVIDERS.find((p) => p.id === "zadarma_sip")!;
+    expect(integrationVisible(sip, false, { licensed: true, can: (id) => id === "whatsapp-ai" })).toBe(false);
+    expect(integrationVisible(sip, false, { licensed: true, can: (id) => id === "reception-ai" })).toBe(true);
     expect(zadarma.fields.every((f) => f.panel?.hidden)).toBe(true);
     await run(WA_ONLY, async (c) => {
       expect((await c.list()).map((p) => p.id)).not.toContain("zadarma");
-      await expect(c.save({ provider: "zadarma", values: { userKey: "ficticia1234" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      await expect(c.clear({ provider: "zadarma" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(c.save({ provider: "zadarma", values: { userKey: "ficticia1234" } })).rejects.toMatchObject(FORBIDDEN);
+      await expect(c.clear({ provider: "zadarma" })).rejects.toMatchObject(FORBIDDEN);
       expect(vaultCalls).toEqual([]);
     });
-    // Sin ninguna de las dos licencias, ni siquiera la regla del catálogo la sirve
     await run([{ tenantId: "default", capabilityId: "crm-leads", status: "active" }], async (c) => {
       await expect(c.save({ provider: "zadarma", values: {} })).rejects.toMatchObject(FORBIDDEN);
     });

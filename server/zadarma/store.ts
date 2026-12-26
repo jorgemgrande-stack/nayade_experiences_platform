@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import { migrationForZadarmaTable } from "../../shared/phoneSchema";
 import { decideUsage, resolveUsage, type UsageDecision, type UsageObservation, type UsageOutcome, type UsageState } from "../../shared/zadarmaCallUsage";
 import {
   ACCOUNT_STATES, NO_CAPABILITIES, NUMBER_STATUSES, ORDER_BLOCKS_RESUBMIT, ORDER_STATES, callRank,
@@ -14,8 +15,8 @@ import {
 } from "../../shared/zadarma";
 
 export class ZadarmaNotInstalled extends Error {
-  constructor() {
-    super("La telefonía aún no está preparada en tu empresa: falta aplicar la actualización 0102_zadarma_numeracion de su base de datos.");
+  constructor(migration = "0102_zadarma_numeracion") {
+    super(`La telefonía aún no está preparada en tu empresa: falta aplicar la actualización ${migration} de su base de datos.`);
     this.name = "ZadarmaNotInstalled";
   }
 }
@@ -86,7 +87,14 @@ export interface CallRow {
   disposition: string | null;
   recordingRef: string | null;
   contactRef: string | null;
+  /** Proveedor de origen de la llamada (hoy siempre «zadarma»): la llamada es del negocio, no del proveedor. */
+  provider: string;
+  /** Extensión que contestó, si alguna lo hizo. */
+  answeredBy: string | null;
+  /** Intentos de atención por extensión (timbrado): NO son llamadas distintas. Solo se rellena al leer. */
+  attempts: CallAttempt[];
 }
+export interface CallAttempt { extension: string; outcome: string }
 /** Cifra vigente de consumo de una llamada (ver shared/zadarmaCallUsage.ts). Su existencia = la llamada cuenta una vez. */
 export interface UsageRow extends UsageState { callKey: string; direction: CallDirection; occurredAt: string | null; /** Cambia con cada modificación: sirve para no resolver un conflicto distinto del que se estaba viendo. */ revision: number }
 /** Historial solo de añadir: cada observación y lo que se decidió. */
@@ -99,7 +107,13 @@ export interface UsageReviewer { id: number | null; name: string | null }
 export type UsageReviewResult = { ok: true; decision: UsageDecision } | { ok: false; reason: "not_found" | "not_in_conflict" | "stale" };
 /** Una llamada cuya cifra vigente no coincide con la suma de su historial (nunca debería existir). */
 export interface UsageAudit { callKey: string; rowSeconds: number; logSeconds: number; callsLogged: number }
-export type CallPatch = Partial<Omit<CallRow, "id" | "key" | "extensions">> & { addExtension?: string };
+export type CallPatch = Partial<Omit<CallRow, "id" | "key" | "extensions" | "attempts" | "provider" | "answeredBy">> & { addExtension?: string; /** Resultado de una extensión concreta (timbrado, contestó, no contestó…). */ attempt?: CallAttempt };
+
+export interface FollowupRow {
+  id: number; callKey: string; reason: "missed" | "callback" | "ai" | "manual"; state: "pending" | "resolved";
+  assignedTo: number | null; attempts: number; lastAttemptAt: string | null; autoResolved: boolean; resolvedBy: number | null; resolvedAt: string | null; createdAt: string;
+}
+export interface CallNoteRow { id: number; callKey: string; author: number | null; body: string; createdAt: string }
 
 export const SMS_STATUSES = ["queued", "sent", "delivered", "failed", "received"] as const;
 export type SmsStatus = (typeof SMS_STATUSES)[number];
@@ -162,7 +176,15 @@ export interface ZadarmaStore {
   /** Crea o completa la llamada: nunca retrocede de estado ni pisa datos ya conocidos con vacíos. */
   applyCall(key: string, direction: CallDirection, p: CallPatch): Promise<CallRow>;
   call(key: string): Promise<CallRow | null>;
-  calls(f: { limit: number; missedOnly?: boolean; did?: string }): Promise<CallRow[]>;
+  calls(f: { limit: number; missedOnly?: boolean; did?: string; since?: string }): Promise<CallRow[]>;
+  /** Seguimiento comercial, notas y estado de la recepción de avisos (Elephant Phone). */
+  followups(f: { state?: FollowupRow["state"]; callKeys?: string[]; limit?: number }): Promise<FollowupRow[]>;
+  ensureFollowup(callKey: string, reason: FollowupRow["reason"], assignedTo?: number | null): Promise<FollowupRow>;
+  updateFollowup(callKey: string, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }): Promise<FollowupRow | null>;
+  addCallNote(callKey: string, author: number | null, body: string): Promise<CallNoteRow>;
+  callNotes(callKeys: string[]): Promise<CallNoteRow[]>;
+  /** Último aviso del proveedor recibido y total (para distinguir «no hay llamadas» de «no llega nada»). */
+  eventStats(): Promise<{ total: number; lastAt: string | null }>;
   addSms(s: Omit<SmsRow, "id" | "createdAt" | "statusAt"> & { createdAt?: string }): Promise<SmsRow | null>;
   updateSmsStatus(id: number, status: SmsStatus, error: string | null, ref?: string | null): Promise<boolean>;
   smsByRef(direction: "in" | "out", ref: string): Promise<SmsRow | null>;
@@ -188,7 +210,7 @@ export interface ZadarmaStore {
   setSetting(key: SettingKey, value: unknown): Promise<void>;
 }
 
-export type SettingKey = "onboarding" | "alerts" | "snapshot" | "numbering" | "connectRequest";
+export type SettingKey = "onboarding" | "alerts" | "snapshot" | "numbering" | "connectRequest" | "routingDraft";
 
 export type DocGroupRow = DocGroup & { providerGroupId: string | null };
 
@@ -201,6 +223,8 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   nums: ZadarmaNumber[] = [];
   ords: OrderRow[] = [];
   cs: CallRow[] = [];
+  fus: FollowupRow[] = [];
+  cnotes: CallNoteRow[] = [];
   evs = new Set<string>();
   sms: SmsRow[] = [];
   tpl: SmsTemplate[] = [];
@@ -321,7 +345,7 @@ export class MemoryZadarmaStore implements ZadarmaStore {
       this.evs.add(hash);
       if (this.failNextEffect) { this.failNextEffect = false; throw new Error("fallo de escritura simulado"); }
       const prior = this.cs.find((x) => x.key === key);
-      const before = prior ? { ...prior, extensions: [...prior.extensions] } : null;
+      const before = prior ? cloneCall(prior) : null;
       const call = await this.applyCall(key, direction, p);
       let decided: UsageDecision | null = null;
       if (usage) {
@@ -337,20 +361,46 @@ export class MemoryZadarmaStore implements ZadarmaStore {
   async applyCall(key: string, direction: CallDirection, p: CallPatch) {
     let c = this.cs.find((x) => x.key === key);
     if (!c) {
-      c = { id: this.cs.length + 1, key, direction, state: "ringing", from: null, to: null, did: null, extensions: [], startedAt: null, answeredAt: null, endedAt: null, durationSeconds: null, disposition: null, recordingRef: null, contactRef: null };
+      c = { id: this.cs.length + 1, key, direction, state: "ringing", from: null, to: null, did: null, extensions: [], startedAt: null, answeredAt: null, endedAt: null, durationSeconds: null, disposition: null, recordingRef: null, contactRef: null, provider: "zadarma", answeredBy: null, attempts: [] };
       this.cs.push(c);
     }
     mergeCall(c, p);
-    return { ...c, extensions: [...c.extensions] };
+    if (p.attempt) c.attempts = mergeAttempt(c.attempts, p.attempt);
+    return cloneCall(c);
   }
-  async call(key: string) { const c = this.cs.find((x) => x.key === key); return c ? { ...c, extensions: [...c.extensions] } : null; }
-  async calls(f: { limit: number; missedOnly?: boolean; did?: string }) {
+  async call(key: string) { const c = this.cs.find((x) => x.key === key); return c ? cloneCall(c) : null; }
+  async calls(f: { limit: number; missedOnly?: boolean; did?: string; since?: string }) {
     return this.cs
-      .filter((c) => (!f.missedOnly || (c.direction === "in" && c.state === "ended" && c.disposition != null && c.disposition !== "answered")) && (!f.did || c.did === f.did))
+      .filter((c) => (!f.missedOnly || isMissedCall(c)) && (!f.did || c.did === f.did) && (!f.since || (c.startedAt ?? "") >= f.since))
       .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
       .slice(0, f.limit)
-      .map((c) => ({ ...c, extensions: [...c.extensions] }));
+      .map(cloneCall);
   }
+  async followups(f: { state?: FollowupRow["state"]; callKeys?: string[]; limit?: number }) {
+    return this.fus.filter((x) => (!f.state || x.state === f.state) && (!f.callKeys || f.callKeys.includes(x.callKey))).slice(0, f.limit ?? 500).map((x) => ({ ...x }));
+  }
+  async ensureFollowup(callKey: string, reason: FollowupRow["reason"], assignedTo: number | null = null) {
+    let x = this.fus.find((y) => y.callKey === callKey);
+    if (!x) {
+      const at = this.clock();
+      x = { id: this.fus.length + 1, callKey, reason, state: "pending", assignedTo, attempts: 0, lastAttemptAt: null, autoResolved: false, resolvedBy: null, resolvedAt: null, createdAt: at };
+      this.fus.push(x);
+    }
+    return { ...x };
+  }
+  async updateFollowup(callKey: string, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }) {
+    const x = this.fus.find((y) => y.callKey === callKey);
+    if (!x) return null;
+    applyFollowupPatch(x, p, this.clock());
+    return { ...x };
+  }
+  async addCallNote(callKey: string, author: number | null, body: string) {
+    const n: CallNoteRow = { id: this.cnotes.length + 1, callKey, author, body, createdAt: this.clock() };
+    this.cnotes.push(n);
+    return { ...n };
+  }
+  async callNotes(callKeys: string[]) { return this.cnotes.filter((n) => callKeys.includes(n.callKey)).map((n) => ({ ...n })); }
+  async eventStats() { return { total: this.evs.size, lastAt: this.evs.size ? this.clock() : null }; }
   async addSms(s: Omit<SmsRow, "id" | "createdAt" | "statusAt"> & { createdAt?: string }) {
     if (s.providerRef && this.sms.some((x) => x.direction === s.direction && x.providerRef === s.providerRef)) return null;
     const r: SmsRow = { ...s, id: this.sms.length + 1, createdAt: s.createdAt ?? this.clock(), statusAt: null };
@@ -406,15 +456,53 @@ export class MemoryZadarmaStore implements ZadarmaStore {
 }
 
 /** Fusión de una llamada: el estado solo avanza; los datos ya conocidos no se borran con vacíos; la duración y la disposición del fin mandan. */
+/** Peso del resultado de una extensión: contestar manda sobre cualquier intento sin respuesta. */
+const attemptRank = (o: string): number => (o === "answered" ? 3 : o === "ringing" ? 0 : 1);
+/** Resultado consolidado de una llamada con varios intentos: «contestada» prevalece sobre los intentos sin respuesta, nunca al revés. */
 export function mergeCall(c: CallRow, p: CallPatch): void {
   // «internal» es el marcador de dirección aún desconocida (un aviso de respuesta llegó antes que el de inicio): el inicio la fija.
   if (p.direction && p.direction !== "internal" && c.direction === "internal") c.direction = p.direction;
   if (p.state && callRank(p.state) > callRank(c.state)) c.state = p.state;
-  for (const k of ["from", "to", "did", "startedAt", "answeredAt", "endedAt", "durationSeconds", "disposition", "recordingRef", "contactRef"] as const) {
+  const wasAnswered = c.disposition === "answered";
+  for (const k of ["from", "to", "did", "startedAt", "answeredAt", "recordingRef", "contactRef"] as const) {
     const v = p[k];
-    if (v !== undefined && v !== null && (c[k] == null || k === "durationSeconds" || k === "disposition" || k === "endedAt" || k === "recordingRef")) (c as any)[k] = v;
+    if (v !== undefined && v !== null && (c[k] == null || k === "recordingRef")) (c as any)[k] = v;
   }
+  // El fin de la llamada es el último instante conocido.
+  if (p.endedAt && (!c.endedAt || p.endedAt > c.endedAt)) c.endedAt = p.endedAt;
+  // Duración efectiva: la de la parte contestada; sin contestar, la mayor observada. Una parte sin respuesta posterior no la pisa.
+  if (p.durationSeconds !== undefined && p.durationSeconds !== null) {
+    // La cifra de la parte contestada es la del proveedor y la última manda (corrección de Zadarma), como antes.
+    if (p.disposition === "answered") c.durationSeconds = p.durationSeconds;
+    else if (!wasAnswered && (c.durationSeconds == null || p.durationSeconds > c.durationSeconds)) c.durationSeconds = p.durationSeconds;
+  }
+  // Resultado: contestada gana siempre; entre intentos sin respuesta se conserva el primero conocido.
+  if (p.disposition) {
+    if (p.disposition === "answered") c.disposition = "answered";
+    else if (!c.disposition) c.disposition = p.disposition;
+  }
+  // Quien contesta cierra el resultado de la llamada de empresa aunque otro intento termine después.
+  if (p.attempt?.outcome === "answered") { c.answeredBy = c.answeredBy ?? p.attempt.extension; c.disposition = "answered"; }
   if (p.addExtension && !c.extensions.includes(p.addExtension)) c.extensions.push(p.addExtension);
+}
+export const cloneCall = (c: CallRow): CallRow => ({ ...c, extensions: [...c.extensions], attempts: c.attempts.map((a) => ({ ...a })) });
+/** Perdida a nivel de empresa: entrante, terminada y sin que NINGUNA extensión (ni Elea) la contestara. */
+export const isMissedCall = (c: Pick<CallRow, "direction" | "state" | "disposition" | "answeredBy" | "attempts">): boolean =>
+  c.direction === "in" && c.state === "ended" && c.disposition != null && c.disposition !== "answered" && !c.answeredBy && !c.attempts.some((a) => a.outcome === "answered");
+export function applyFollowupPatch(x: FollowupRow, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }, now: string): void {
+  if (p.assignedTo !== undefined) x.assignedTo = p.assignedTo;
+  if (p.addAttempt) { x.attempts += 1; x.lastAttemptAt = now; }
+  if (p.state && p.state !== x.state) {
+    x.state = p.state;
+    if (p.state === "resolved") { x.resolvedAt = now; x.resolvedBy = p.by ?? null; x.autoResolved = !!p.auto; }
+    else { x.resolvedAt = null; x.resolvedBy = null; x.autoResolved = false; }
+  }
+}
+/** Fusiona el intento de una extensión en la lista de intentos (el mejor resultado por extensión). */
+export function mergeAttempt(list: CallAttempt[], a: CallAttempt): CallAttempt[] {
+  const i = list.findIndex((x) => x.extension === a.extension);
+  if (i < 0) return [...list, { ...a }];
+  return list.map((x, j) => (j === i ? { extension: x.extension, outcome: attemptRank(a.outcome) > attemptRank(x.outcome) ? a.outcome : x.outcome } : x));
 }
 
 // ── BD de la empresa ─────────────────────────────────────────────────────────────
@@ -438,6 +526,14 @@ const toUsageLog = (r: Row): UsageLogRow => ({
   deltaSeconds: Number(r.delta_seconds), deltaCalls: Number(r.delta_calls), source: pick(r.source, ["webhook", "backfill", "review"] as const, "webhook"), actor: num(r.actor), actorName: str(r.actor_name), reason: str(r.reason), createdAt: iso(r.created_at) ?? "",
 });
 const dt = (s: string | null | undefined) => (s ? new Date(s) : null);
+
+/** Nombre de la tabla zadarma_* que falta (null si el error es otro). */
+export function missingZadarmaTableName(err: unknown): string | null {
+  for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) {
+    if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) return /(zadarma_[a-z_]+)/.exec(String(e.sqlMessage ?? e.message ?? ""))?.[1] ?? null;
+  }
+  return null;
+}
 
 export function isMissingZadarmaTable(err: unknown): boolean {
   for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) {
@@ -463,6 +559,11 @@ const toCall = (r: Row): CallRow => ({
   id: Number(r.id), key: String(r.call_key), direction: pick(r.direction, ["in", "out", "internal"] as const, "in"), state: pick(r.state, ["ringing", "answered", "ended"] as const, "ringing"),
   from: str(r.from_number), to: str(r.to_number), did: str(r.did), extensions: str(r.extensions) ? String(r.extensions).split(",") : [],
   startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: num(r.duration_s), disposition: str(r.disposition), recordingRef: str(r.recording_ref), contactRef: str(r.contact_ref),
+  provider: str(r.provider) ?? "zadarma", answeredBy: str(r.answered_by), attempts: [],
+});
+const toFollowup = (r: Row): FollowupRow => ({
+  id: Number(r.id), callKey: String(r.call_key), reason: pick(r.reason, ["missed", "callback", "ai", "manual"] as const, "missed"), state: r.state === "resolved" ? "resolved" : "pending",
+  assignedTo: num(r.assigned_to), attempts: Number(r.attempts ?? 0), lastAttemptAt: iso(r.last_attempt_at), autoResolved: Number(r.auto_resolved ?? 0) === 1, resolvedBy: num(r.resolved_by), resolvedAt: iso(r.resolved_at), createdAt: iso(r.created_at)!,
 });
 const toSms = (r: Row): SmsRow => ({
   id: Number(r.id), direction: r.direction === "in" ? "in" : "out", sender: String(r.sender), recipient: String(r.recipient), body: String(r.body), status: pick(r.status, SMS_STATUSES, "queued"),
@@ -476,7 +577,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     try {
       return await fn(db);
     } catch (e) {
-      if (isMissingZadarmaTable(e)) throw new ZadarmaNotInstalled();
+      if (isMissingZadarmaTable(e)) throw new ZadarmaNotInstalled(migrationForZadarmaTable(missingZadarmaTableName(e) ?? ""));
       throw e;
     }
   }
@@ -656,16 +757,78 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       const c = toCall(r);
       onLocked?.({ ...c, extensions: [...c.extensions] });
       mergeCall(c, p);
-      await db.execute(sql`UPDATE zadarma_calls SET direction = ${c.direction}, state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef} WHERE call_key = ${key}`);
+      await db.execute(sql`UPDATE zadarma_calls SET direction = ${c.direction}, state = ${c.state}, from_number = ${c.from}, to_number = ${c.to}, did = ${c.did}, extensions = ${c.extensions.join(",") || null}, started_at = ${dt(c.startedAt)}, answered_at = ${dt(c.answeredAt)}, ended_at = ${dt(c.endedAt)}, duration_s = ${c.durationSeconds}, disposition = ${c.disposition}, recording_ref = ${c.recordingRef}, contact_ref = ${c.contactRef}, answered_by = ${c.answeredBy} WHERE call_key = ${key}`);
+      if (p.attempt) {
+        const rank = p.attempt.outcome === "answered" ? 3 : p.attempt.outcome === "ringing" ? 0 : 1;
+        // El mejor resultado por extensión: contestar no se degrada por un aviso tardío de «no contestó».
+        await db.execute(sql`INSERT INTO zadarma_call_attempts (call_key, extension, outcome) VALUES (${key}, ${p.attempt.extension}, ${p.attempt.outcome}) ON DUPLICATE KEY UPDATE outcome = CASE WHEN ${rank} > (CASE outcome WHEN 'answered' THEN 3 WHEN 'ringing' THEN 0 ELSE 1 END) THEN VALUES(outcome) ELSE outcome END`);
+      }
+      c.attempts = await this.attemptsOf(db, [key]).then((m) => m.get(key) ?? []);
       return c;
     }
   }
-  call(key: string) { return this.exec(async (db) => { const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key}`)); return r ? toCall(r) : null; }); }
-  calls(f: { limit: number; missedOnly?: boolean; did?: string }) {
+  private async attemptsOf(db: Pick<Db, "execute">, keys: string[]): Promise<Map<string, CallAttempt[]>> {
+    const out = new Map<string, CallAttempt[]>();
+    if (!keys.length) return out;
+    for (const r of rowsOf(await db.execute(sql`SELECT call_key, extension, outcome FROM zadarma_call_attempts WHERE call_key IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)}) ORDER BY id`))) {
+      const k = String(r.call_key);
+      out.set(k, [...(out.get(k) ?? []), { extension: String(r.extension), outcome: String(r.outcome) }]);
+    }
+    return out;
+  }
+  call(key: string) { return this.exec(async (db) => { const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE call_key = ${key}`)); if (!r) return null; const c = toCall(r); c.attempts = (await this.attemptsOf(db, [key])).get(key) ?? []; return c; }); }
+  calls(f: { limit: number; missedOnly?: boolean; did?: string; since?: string }) {
     return this.exec(async (db) => {
-      const missed = f.missedOnly ? sql`AND direction = 'in' AND state = 'ended' AND disposition IS NOT NULL AND disposition <> 'answered'` : sql``;
+      const missed = f.missedOnly ? sql`AND direction = 'in' AND state = 'ended' AND disposition IS NOT NULL AND disposition <> 'answered' AND answered_by IS NULL AND NOT EXISTS (SELECT 1 FROM zadarma_call_attempts a WHERE a.call_key = zadarma_calls.call_key AND a.outcome = 'answered')` : sql``;
       const did = f.did ? sql`AND did = ${f.did}` : sql``;
-      return rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE 1 = 1 ${missed} ${did} ORDER BY COALESCE(started_at, created_at) DESC LIMIT ${f.limit}`)).map(toCall);
+      const since = f.since ? sql`AND COALESCE(started_at, created_at) >= ${dt(f.since)}` : sql``;
+      const rows = rowsOf(await db.execute(sql`SELECT * FROM zadarma_calls WHERE 1 = 1 ${missed} ${did} ${since} ORDER BY COALESCE(started_at, created_at) DESC LIMIT ${f.limit}`)).map(toCall);
+      const att = await this.attemptsOf(db, rows.map((c) => c.key));
+      for (const c of rows) c.attempts = att.get(c.key) ?? [];
+      return rows;
+    });
+  }
+  followups(f: { state?: FollowupRow["state"]; callKeys?: string[]; limit?: number }) {
+    return this.exec(async (db) => {
+      const st = f.state ? sql`AND state = ${f.state}` : sql``;
+      const ks = f.callKeys ? (f.callKeys.length ? sql`AND call_key IN (${sql.join(f.callKeys.map((k) => sql`${k}`), sql`, `)})` : sql`AND 1 = 0`) : sql``;
+      return rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_followups WHERE 1 = 1 ${st} ${ks} ORDER BY created_at DESC LIMIT ${f.limit ?? 500}`)).map(toFollowup);
+    });
+  }
+  ensureFollowup(callKey: string, reason: FollowupRow["reason"], assignedTo: number | null = null) {
+    return this.exec(async (db) => {
+      await db.execute(sql`INSERT IGNORE INTO zadarma_call_followups (call_key, reason, assigned_to) VALUES (${callKey}, ${reason}, ${assignedTo})`);
+      const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_followups WHERE call_key = ${callKey}`));
+      return toFollowup(r);
+    });
+  }
+  updateFollowup(callKey: string, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }) {
+    return this.exec(async (db) => {
+      const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_followups WHERE call_key = ${callKey} FOR UPDATE`));
+      if (!r) return null;
+      const x = toFollowup(r);
+      applyFollowupPatch(x, p, new Date().toISOString());
+      await db.execute(sql`UPDATE zadarma_call_followups SET state = ${x.state}, assigned_to = ${x.assignedTo}, attempts = ${x.attempts}, last_attempt_at = ${dt(x.lastAttemptAt)}, auto_resolved = ${x.autoResolved ? 1 : 0}, resolved_by = ${x.resolvedBy}, resolved_at = ${dt(x.resolvedAt)} WHERE call_key = ${callKey}`);
+      return x;
+    });
+  }
+  addCallNote(callKey: string, author: number | null, body: string) {
+    return this.exec(async (db) => {
+      const res = await db.execute(sql`INSERT INTO zadarma_call_notes (call_key, author, body) VALUES (${callKey}, ${author}, ${body})`);
+      const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_notes WHERE id = ${insertId(res)}`));
+      return { id: Number(r.id), callKey, author: num(r.author), body: String(r.body), createdAt: iso(r.created_at)! };
+    });
+  }
+  callNotes(callKeys: string[]) {
+    return this.exec(async (db) => {
+      if (!callKeys.length) return [];
+      return rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_notes WHERE call_key IN (${sql.join(callKeys.map((k) => sql`${k}`), sql`, `)}) ORDER BY id`)).map((r) => ({ id: Number(r.id), callKey: String(r.call_key), author: num(r.author), body: String(r.body), createdAt: iso(r.created_at)! }));
+    });
+  }
+  eventStats() {
+    return this.exec(async (db) => {
+      const [r] = rowsOf(await db.execute(sql`SELECT COUNT(*) AS n, MAX(created_at) AS last_at FROM zadarma_events`));
+      return { total: Number(r?.n ?? 0), lastAt: iso(r?.last_at) };
     });
   }
   addSms(s: Omit<SmsRow, "id" | "createdAt" | "statusAt"> & { createdAt?: string }) {

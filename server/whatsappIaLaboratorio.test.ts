@@ -98,6 +98,106 @@ describe("WhatsApp IA laboratorio — la IA nunca inventa ni duplica", () => {
     expect(k.llmCalls).toHaveLength(1);
   });
 
+  describe("contexto de la IA con adjuntos y varios intercambios", () => {
+    const AT = NOW.toISOString();
+    const sug = async (k: ReturnType<typeof lab>, id: number) => k.svc.suggest(id, 1);
+    const seen = (k: ReturnType<typeof lab>) => k.llmCalls[k.llmCalls.length - 1].filter((x) => x.role !== "system") as Array<{ role: string; content: string }>;
+    let n = 0;
+    const att = (k: ReturnType<typeof lab>, id: number, kind: string, body: string) => k.store.addInbound(id, { wamid: `wamid.A${++n}`, kind, body, at: AT, quiet: false });
+    const staff = (k: ReturnType<typeof lab>, id: number, body: string) => k.store.addOutbound(id, { wamid: `wamid.O${++n}`, kind: "text", body, templateName: null, origin: "agent", status: "sent", sentBy: 1 } as any);
+    const text = (k: ReturnType<typeof lab>, id: number, body: string) => k.store.addInbound(id, { wamid: `wamid.T${++n}`, kind: "text", body, at: AT, quiet: false });
+    const start = async (o: { text?: string } = {}) => {
+      const k = lab({ llm: async () => respond("Te cuento qué ofrecemos.") });
+      await k.svc.saveSettings({ ...AUTO, aiMode: "suggest" as const }, 1);
+      const [m] = await receive(k, { text: o.text ?? "Tengo un hotel de 35 habitaciones, ¿qué me ofrecéis?" });
+      return { k, id: m.conversationId };
+    };
+
+    it("consulta seguida de vídeo y PDF sin texto: la IA recibe la consulta como último mensaje", async () => {
+      const { k, id } = await start();
+      await att(k, id, "video", "[Vídeo]");
+      await att(k, id, "document", "[Documento]");
+      expect(await sug(k, id)).toEqual({ reply: "Te cuento qué ofrecemos.", handoff: false });
+      const v = seen(k);
+      expect(v[v.length - 1]).toEqual({ role: "user", content: "Tengo un hotel de 35 habitaciones, ¿qué me ofrecéis?" });
+      expect(v.some((x) => /^\[(Vídeo|Documento)\]$/.test(x.content))).toBe(false);
+    });
+
+    it("consulta seguida de una fotografía con descripción: la foto con pie se conserva", async () => {
+      const { k, id } = await start();
+      await att(k, id, "image", "[Imagen] Esta es la fachada del hotel");
+      await sug(k, id);
+      const v = seen(k);
+      expect(v[v.length - 1].content).toBe("[Imagen] Esta es la fachada del hotel");
+    });
+
+    it("un texto legítimo escrito entre corchetes no se elimina", async () => {
+      const { k, id } = await start();
+      await text(k, id, "[urgente] necesito presupuesto");
+      await text(k, id, "[Vídeo]");
+      await sug(k, id);
+      const v = seen(k).map((x) => x.content);
+      expect(v).toContain("[urgente] necesito presupuesto");
+      expect(v).toContain("[Vídeo]"); // escrito por el cliente como texto: es contenido, no un adjunto
+    });
+
+    it("varios adjuntos consecutivos no desplazan la consulta", async () => {
+      const { k, id } = await start();
+      for (const [kind, body] of [["image", "[Imagen]"], ["audio", "[Audio]"], ["video", "[Vídeo]"], ["document", "[Documento]"], ["sticker", "[Sticker]"]] as const) await att(k, id, kind, body);
+      await sug(k, id);
+      const v = seen(k);
+      expect(v).toHaveLength(1);
+      expect(v[0].content).toContain("hotel de 35 habitaciones");
+    });
+
+    it("adjunto sin ninguna consulta previa: no hay nada a lo que responder y no se llama al modelo", async () => {
+      const k = lab();
+      await k.svc.saveSettings({ ...AUTO, aiMode: "suggest" as const }, 1);
+      const c = await k.store.ensureConversation(k.phone, "34600000101", "Cliente QA");
+      await att(k, c.id, "document", "[Documento]");
+      await expect(sug(k, c.id)).rejects.toThrow(/solo adjuntos/);
+      expect(k.llmCalls).toHaveLength(0);
+    });
+
+    it("adjunto posterior a una consulta ya contestada: no hay nada pendiente y no se repite la respuesta", async () => {
+      const { k, id } = await start();
+      await staff(k, id, "Hola, te enviamos la información del plan para hoteles.");
+      await att(k, id, "document", "[Documento]");
+      await expect(sug(k, id)).rejects.toThrow(/nada pendiente/);
+      expect(k.llmCalls).toHaveLength(0);
+    });
+
+    it("contestada la consulta y sin adjuntos nuevos, la sugerencia sigue funcionando como antes (se llama al modelo)", async () => {
+      const { k, id } = await start();
+      await staff(k, id, "Hola, te enviamos la información del plan para hoteles.");
+      expect(await sug(k, id)).toEqual({ reply: "Te cuento qué ofrecemos.", handoff: false });
+      expect(k.llmCalls).toHaveLength(1);
+    });
+
+    it("varios intercambios: la IA ve el orden real y la última necesidad pendiente va al final", async () => {
+      const { k, id } = await start();
+      await staff(k, id, "Te cuento: Elephant Hotel Net gestiona reservas y recepción.");
+      await text(k, id, "¿Y la facturación?");
+      await att(k, id, "video", "[Vídeo]");
+      await staff(k, id, "La facturación va incluida en la plataforma.");
+      await text(k, id, "¿Puedo pedir una demostración?");
+      await att(k, id, "document", "[Documento]");
+      await sug(k, id);
+      const v = seen(k);
+      expect(v.map((x) => x.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+      expect(v[v.length - 1].content).toBe("¿Puedo pedir una demostración?");
+    });
+
+    it("el prompt pide centrarse en lo pendiente y no repetir lo ya contestado, sin interpretar adjuntos", async () => {
+      const { k, id } = await start();
+      await sug(k, id);
+      const sys = k.llmCalls[0].find((x) => x.role === "system").content as string;
+      expect(sys).toMatch(/última necesidad pendiente/);
+      expect(sys).toMatch(/no repitas información/);
+      expect(sys).toMatch(/No ves ni interpretas adjuntos/);
+    });
+  });
+
   it("procesar dos veces el MISMO mensaje entrante no envía ni cobra dos veces", async () => {
     const k = lab();
     await k.svc.saveSettings(AUTO, 1);

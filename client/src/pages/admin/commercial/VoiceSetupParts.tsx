@@ -19,6 +19,7 @@ const STEP: Record<VoiceStepStatus, { icon: typeof Circle; tone: Tone; iconClass
   todo: { icon: Circle, tone: "neutral", iconClass: "text-muted-foreground" },
   blocked: { icon: Lock, tone: "neutral", iconClass: "text-muted-foreground" },
   attention: { icon: AlertTriangle, tone: "danger", iconClass: "text-danger" },
+  optional: { icon: Circle, tone: "neutral", iconClass: "text-muted-foreground" },
 };
 
 export const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);

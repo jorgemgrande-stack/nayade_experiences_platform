@@ -21,6 +21,8 @@ import { NUMBERS_PATH, TELEPHONY_SETUP_PATH } from "@shared/zadarma";
 import { PHONE_INCLUDES, PILOT_MODULES, VOICE_INCLUDES, numberOptionsCopy, pilotAction } from "@shared/connectPilot";
 import { panelTextNow as px } from "@/i18n/usePanelText";
 import { fichaPath } from "./LockedFeature";
+import { NUMBER_COPY, RECEPTION_KEY, VOICE_KEY, WHATSAPP_KEY, commsText } from "@shared/connectComms";
+import { useI18n } from "@/i18n/I18nProvider";
 
 const WHATSAPP_PATH = "/admin/atencion-comercial/whatsapp-business";
 const ICONS = { centralita: PhoneCall, sms: MessageSquareText } as const;
@@ -118,27 +120,35 @@ export function VoiceIncludes() {
 /** Fichas de Elephant WhatsApp AI y Elephant Voice: cómo conseguir el número y, si ya está contratado, en qué punto va. */
 export function NumberOptions({ productKey }: { productKey: string }) {
   const s = usePilotSituation();
-  const copy = numberOptionsCopy(productKey);
-  const isWhatsapp = copy.isWhatsapp;
-  const has = isWhatsapp ? s.hasWhatsapp : s.hasVoice;
+  const { locale } = useI18n();
+  const c = (es: string) => commsText(es, locale);
+  // Textos de la familia Comunicaciones (shared/connectComms.ts): cada ficha habla de su propio producto
+  const base = numberOptionsCopy(productKey === VOICE_KEY ? "connect-phone" : productKey);
+  const copy =
+    productKey === VOICE_KEY ? { ...base, title: NUMBER_COPY.voiceTitle, own: NUMBER_COPY.voiceOwn }
+    : productKey === RECEPTION_KEY ? { ...base, title: NUMBER_COPY.receptionTitle, own: NUMBER_COPY.receptionOwn, manage: "Ver la puesta en marcha" }
+    : base;
+  const isWhatsapp = productKey === WHATSAPP_KEY;
+  const isReception = productKey === RECEPTION_KEY;
+  const has = isWhatsapp ? s.hasWhatsapp : isReception ? false : s.hasVoice;
   const meta = trpc.whatsappCloud.status.useQuery(undefined, { enabled: isWhatsapp && has, retry: false });
   const metaConnected = meta.data?.stage === "connected";
   const managePath = isWhatsapp ? WHATSAPP_PATH : NUMBERS_PATH;
   return (
     <section aria-labelledby="cx-numero" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="number-options">
       <h2 id="cx-numero" className="flex items-center gap-2 text-lg font-semibold text-foreground">
-        <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(copy.title)}
+        <Hash className="h-5 w-5 text-primary" aria-hidden="true" /> {px(copy.title.startsWith("Los números de tu centralita") || copy.title.startsWith("El teléfono de tu") ? c(copy.title) : copy.title)}
       </h2>
-      <div className={isWhatsapp ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
-        {!isWhatsapp && (
+      <div className={isWhatsapp || isReception ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
+        {!isWhatsapp && !isReception && (
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Conseguir un número nuevo")}</p>
-          <p className="text-muted-foreground">{px("Lo contratas tú directamente con tu proveedor de telefonía y queda a tu nombre; Elephant lo detecta y lo configura. La numeración española (+34) tiene requisitos y restricciones del proveedor: confírmalos con él antes de contratar. Hoy está en piloto, en simulación.")}</p>
+          <p className="text-muted-foreground">{c(NUMBER_COPY.voiceNew)}</p>
         </div>
         )}
         <div className="rounded-xl border border-border p-3 text-sm">
           <p className="font-medium text-foreground">{px("Usar mi número")}</p>
-          <p className="text-muted-foreground">{px(copy.own)}</p>
+          <p className="text-muted-foreground">{px(copy.own === NUMBER_COPY.voiceOwn || copy.own === NUMBER_COPY.receptionOwn ? c(copy.own) : copy.own)}</p>
         </div>
       </div>
       {has && (
