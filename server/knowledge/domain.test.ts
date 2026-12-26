@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  accessDecision, contentHash, decideSync, deriveState, detectConflicts, normalizeText, renderKnowledgeBlock, retrieveKnowledge, tokenize,
+  accessDecision, contentHash, decideSync, deriveState, detectConflicts, normalizeText, renderKnowledgeBlock, queryCoverage, retrieveKnowledge, tokenize,
   type KnowledgeConsumer, type KnowledgeEntry,
 } from "../../shared/knowledge";
 
@@ -150,5 +150,35 @@ describe("estados y render", () => {
   it("el hash ignora acentos y mayúsculas y cambia con el contenido", () => {
     expect(contentHash(["Precio", "10 €"])).toBe(contentHash(["PRECIO", "10 €"]));
     expect(contentHash(["Precio", "10 €"])).not.toBe(contentHash(["Precio", "12 €"]));
+  });
+});
+
+describe("cobertura mínima de la consulta", () => {
+  const faq = (q: string, a: string, p: Partial<KnowledgeEntry> = {}) => entry({ title: q, question: q, answer: a, ...p });
+  it("una sola palabra común no basta para una pregunta de varias palabras", () => {
+    // Con un solo término en común y score alto (título + respuesta) la cobertura 1/3 la descarta
+    const e = faq("Precio entrada", "Precio entrada desde 12 €.", { tags: ["precio"] });
+    const r = retrieveKnowledge([e], "precio entrada museo bicicleta", WA, { now: NOW });
+    expect(queryCoverage(e, tokenize("precio entrada museo bicicleta"))).toBe(0.5);
+    expect(r.insufficient).toBe(false);
+    const r2 = retrieveKnowledge([faq("Precio general de las visitas", "Precio general de las visitas.", { tags: ["precio"] })], "precio entrada museo bicicleta", WA, { now: NOW });
+    expect(r2.insufficient).toBe(true);
+    expect(r2.dropped.some((d) => d.reason === "low_relevance")).toBe(true);
+  });
+  it("si la entrada cubre al menos la mitad de los términos, se recupera", () => {
+    const r = retrieveKnowledge([faq("Horario de la piscina", "De 9 a 18 h.")], "horario piscina verano", WA, { now: NOW });
+    expect(r.insufficient).toBe(false);
+  });
+  it("una entrada cuyo título se nombra completo en la consulta se recupera aunque cubra pocos términos", () => {
+    const r = retrieveKnowledge([faq("Voice", "Teléfono con IA para empresas.")], "diferencia entre voice y recepcion telefonica avanzada", WA, { now: NOW });
+    expect(r.insufficient).toBe(false);
+  });
+  it("una consulta de un solo término sigue funcionando", () => {
+    const r = retrieveKnowledge([faq("Piscina climatizada", "Abierta todo el año.")], "piscina", WA, { now: NOW });
+    expect(r.insufficient).toBe(false);
+  });
+  it("la cobertura es configurable", () => {
+    const r = retrieveKnowledge([faq("Precio del alquiler de bicicletas", "Desde 12 € al día.")], "precio entrada museo", WA, { now: NOW, minCoverage: 0 });
+    expect(r.insufficient).toBe(false);
   });
 });
