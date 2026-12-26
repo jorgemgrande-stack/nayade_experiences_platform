@@ -169,7 +169,7 @@ export class KnowledgeService {
   /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
   async sources() {
     const rows = await this.store.sources();
-    const known = ["studio", "catalog"];
+    const known = ["studio", "catalog", "web_externa"];
     const extra = known.filter((k) => !rows.some((r) => r.source === k)).map((k) => ({ source: k, enabled: false, lastSyncAt: null, lastStatus: null }));
     return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source));
   }
