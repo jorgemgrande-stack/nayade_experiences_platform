@@ -40,6 +40,8 @@ type FieldDefBase =
   | { key: string; label: string; kind: "category"; advanced?: boolean }
   /** Origen del precio de un plan: escrito a mano o enlazado al catálogo publicado (`priceRefPlan`, `priceRefTariff`, `priceRefV`) */
   | { key: string; label: string; kind: "priceRef"; sparse?: boolean; advanced?: boolean }
+  /** Elección sobre el catálogo de la fuente elegida en el bloque (cotizador y configurador): un plan, varios planes, productos o métricas. Se guardan las claves. */
+  | { key: string; label: string; kind: "quoteCatalog"; pick: "plan" | "plans" | "items" | "metrics"; optional?: boolean; max: number; hint?: string; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
@@ -128,6 +130,33 @@ const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
 const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: string, fields: FieldDef[], extra: { capability?: string; note?: string } = {}): ModuleDef => ({
   type, label: info(type).label, description: info(type).description, family, icon, keywords, fields, ...extra,
 });
+
+/** Origen, selección y presentación del catálogo del cotizador y del configurador: todo con selectores sobre el catálogo, sin escribir claves. */
+const QUOTE_CATALOG_FIELDS: FieldDef[] = [
+  { key: "source", label: "Catálogo", kind: "select", optional: true, options: [{ value: "granted", label: "Catálogo concedido a mi empresa" }, { value: "own", label: "Catálogo propio de mi empresa" }] },
+  { key: "planKeys", label: "Planes que se ofrecen", kind: "quoteCatalog", pick: "plans", optional: true, max: 6500, hint: "Si no marcas ninguno, se ofrecen todos los planes publicados." },
+  { key: "visibleKeys", label: "Productos que se pueden elegir", kind: "quoteCatalog", pick: "items", max: 6500, hint: "Si no marcas ninguno, se ofrecen todos los publicados." },
+  { key: "defaultInterval", label: "Periodicidad que aparece elegida", kind: "select", optional: true, options: [{ value: "month", label: "Mensual" }, { value: "year", label: "Anual" }] },
+  { key: "hiddenMetrics", label: "Datos que se piden al cliente", kind: "quoteCatalog", pick: "metrics", optional: true, max: 400, hint: "Desmarca lo que no quieras preguntar (por ejemplo, usuarios o almacenamiento)." },
+  { key: "showTax", label: "Detalle del IVA en el resumen", kind: "select", optional: true, options: [{ value: "on", label: "Mostrarlo" }, { value: "off", label: "Ocultarlo" }] },
+  { key: "urlRead", label: "Leer la selección de la dirección (?plan=…)", kind: "select", optional: true, options: [{ value: "on", label: "Sí" }, { value: "off", label: "No" }] },
+];
+/** Solicitud de presupuesto con formulario: el servidor recalcula el presupuesto y registra la oportunidad en el CRM de la empresa. */
+const QUOTE_REQUEST_FIELDS: FieldDef[] = [
+  { key: "requestMode", label: "Al pedir presupuesto", kind: "select", optional: true, options: [{ value: "links", label: "Llevar a una página (enlace)" }, { value: "form", label: "Mostrar un formulario y guardar la solicitud" }] },
+  { key: "reqPhone", label: "Teléfono", kind: "select", optional: true, onlyWhen: { key: "requestMode", value: "form" }, options: [{ value: "optional", label: "Opcional" }, { value: "required", label: "Obligatorio" }, { value: "hidden", label: "No pedirlo" }] },
+  { key: "reqCompany", label: "Empresa", kind: "select", optional: true, onlyWhen: { key: "requestMode", value: "form" }, options: [{ value: "hidden", label: "No pedirla" }, { value: "optional", label: "Opcional" }, { value: "required", label: "Obligatoria" }] },
+  { key: "reqMessage", label: "Mensaje", kind: "select", optional: true, onlyWhen: { key: "requestMode", value: "form" }, options: [{ value: "optional", label: "Opcional" }, { value: "required", label: "Obligatorio" }, { value: "hidden", label: "No pedirlo" }] },
+  { key: "reqSubmitLabel", label: "Texto del botón de envío", kind: "text", optional: true, max: 60, onlyWhen: { key: "requestMode", value: "form" } },
+  { key: "reqConsentText", label: "Texto de la casilla de privacidad", kind: "text", optional: true, max: 400, multiline: true, onlyWhen: { key: "requestMode", value: "form" }, hint: "Vacío = el texto de serie de los formularios." },
+  { key: "reqSuccess", label: "Mensaje de confirmación", kind: "text", optional: true, max: 400, multiline: true, onlyWhen: { key: "requestMode", value: "form" } },
+  { key: "reqAfterLabel", label: "Texto del enlace posterior", kind: "text", optional: true, max: 60, onlyWhen: { key: "requestMode", value: "form" } },
+  { key: "reqAfterUrl", label: "Página del enlace posterior", kind: "link", optional: true, onlyWhen: { key: "requestMode", value: "form" } },
+  { key: "reqRedirect", label: "Ir a otra página tras enviar", kind: "link", optional: true, onlyWhen: { key: "requestMode", value: "form" }, hint: "Vacío = se queda en la página con el mensaje de confirmación." },
+  { key: "reqNotify", label: "Avisarme por correo de cada solicitud", kind: "select", optional: true, onlyWhen: { key: "requestMode", value: "form" }, options: [{ value: "on", label: "Sí" }, { value: "off", label: "No" }] },
+  { key: "reqCaptcha", label: "Verificación antirrobots", kind: "select", optional: true, onlyWhen: { key: "requestMode", value: "form" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (necesita Turnstile en Integraciones)" }] },
+  { key: "reqCampaign", label: "Etiqueta de campaña u origen", kind: "text", optional: true, max: 80, onlyWhen: { key: "requestMode", value: "form" }, hint: "Se anota en cada solicitud, junto con la página y las UTM de la visita." },
+];
 
 const RATIO_OPTIONS = [
   { value: "auto", label: "La de la imagen" }, { value: "1-1", label: "Cuadrada (1:1)" }, { value: "5-4", label: "5:4" },
@@ -514,17 +543,18 @@ export const MODULES: readonly ModuleDef[] = [
   mod("quote", "marketing", "quote", "cotizador calculadora presupuesto cuota precio plan usuarios sedes modulos configurar contratar", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
-    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "text", max: 64, hint: "Clave del plan en el catálogo (por ejemplo «essential»). Si no existe, se elige el primero." },
-    { key: "visibleKeys", label: "Productos que se pueden elegir", kind: "text", max: 6500, multiline: true, hint: "Una clave del catálogo por línea. Déjalo vacío para ofrecer todos los productos publicados." },
+    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "quoteCatalog", pick: "plan", max: 64, hint: "Si el plan elegido ya no existe, se muestra el primero." },
+    ...QUOTE_CATALOG_FIELDS,
     { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
     { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
     { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
+    ...QUOTE_REQUEST_FIELDS,
   ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Sin catálogo disponible se muestra «Consultar precio». El botón solo lleva a la página de contratación; no se crea ningún pedido ni se envía nada. Si hay varios cotizadores en una página, solo el primero guarda su configuración en la dirección." }),
   mod("configurator", "marketing", "quote", "configurador configurar elephant plan modulos sectores paquetes items precio total prueba gratuita contratacion solicitud presupuesto", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
-    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "text", max: 64, hint: "Clave del plan en el catálogo (por ejemplo «essential»). La dirección puede traer otro (?plan=…). Si no existe, se elige el primero." },
-    { key: "visibleKeys", label: "Productos que se pueden elegir", kind: "text", max: 6500, multiline: true, hint: "Una clave del catálogo por línea. Déjalo vacío para ofrecer todos los módulos, sectores y paquetes publicados." },
+    { key: "defaultPlan", label: "Plan que aparece elegido", kind: "quoteCatalog", pick: "plan", max: 64, hint: "La dirección puede traer otro (?plan=…). Si el plan elegido ya no existe, se muestra el primero." },
+    ...QUOTE_CATALOG_FIELDS,
     { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
     { key: "trialLabel", label: "Texto del botón de prueba gratuita", kind: "text", max: 60 },
     { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
@@ -532,6 +562,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "trialPath", label: "Página de la prueba gratuita", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /prueba-gratuita. Recibe el plan elegido." },
     { key: "contractPath", label: "Página de contratación", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /contratacion. Recibe la configuración completa." },
     { key: "requestPath", label: "Página de solicitud de presupuesto", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /contratacion. Recibe la configuración completa y la marca de solicitud." },
+    ...QUOTE_REQUEST_FIELDS,
   ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Acepta en la dirección los parámetros del configurador original (plan, periodo, items, usuarios, sedes, almacenamiento) y los conserva, con la procedencia comercial (utm…), al pasar a la prueba gratuita, la solicitud o la contratación. Sin catálogo disponible se muestra «Consultar precio». No se crea ningún pedido ni se envía nada desde este bloque." }),
   mod("logos", "marketing", "logos", "logos clientes marcas partners confian", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },

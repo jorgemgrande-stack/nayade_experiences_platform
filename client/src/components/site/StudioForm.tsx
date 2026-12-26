@@ -101,7 +101,13 @@ const toBase64 = (file: File) =>
     r.readAsDataURL(file);
   });
 
-export function StudioFormFields({ blockId, form, preview, pageTitle, editing, simulate }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean; /** «Probar formulario» (ST-18): en lugar de enviar, pide al servidor una simulación sin efectos */ simulate?: (values: Record<string, string | string[] | boolean>, consent: boolean) => Promise<{ ok: boolean; errors?: Record<string, string> }> }) {
+/** Datos que el formulario recoge y un envío propio (p. ej. la solicitud del cotizador) necesita además de las respuestas. */
+export interface RemoteSubmitContext { elapsedMs: number; website: string; captchaToken: string; marketing: boolean }
+export type RemoteSubmit = (values: Record<string, string | string[] | boolean>, consent: boolean, ctx: RemoteSubmitContext) => Promise<{ ok: true; message?: string; redirectUrl?: string } | { ok: false; errors?: Record<string, string> }>;
+
+export function StudioFormFields({ blockId, form, preview, pageTitle, editing, simulate, remote }: {
+  /** Envío propio (cotizador): sustituye a `public.submitLead`; la validación, el consentimiento, el campo trampa y el antirrobots son los mismos. Lanza un error con el texto para la persona si falla. */
+  remote?: RemoteSubmit; blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean; /** «Probar formulario» (ST-18): en lugar de enviar, pide al servidor una simulación sin efectos */ simulate?: (values: Record<string, string | string[] | boolean>, consent: boolean) => Promise<{ ok: boolean; errors?: Record<string, string> }> }) {
   const id = useId();
   // Textos fijos en el idioma de la página y la política de privacidad real de la empresa en ese idioma
   const ui = siteUiText(useSiteLocale().locale);
@@ -190,6 +196,19 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
     }
     if (preview) {
       toast.info(ui.previewNotSent);
+      return;
+    }
+    if (remote) {
+      try {
+        const r = await remote(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, { elapsedMs: Date.now() - shownAt.current, website: trap, captchaToken, marketing });
+        if (!r.ok) { setErrors(r.errors ?? {}); return; }
+        if (r.redirectUrl) navigate(r.redirectUrl);
+        else setSent(r.message || form.successMessage || ui.sent);
+      } catch (err) {
+        toast.error((err as Error).message || DEFAULT_FORM_ERROR_MESSAGE);
+        if (window.turnstile) window.turnstile.reset();
+        setCaptchaToken("");
+      }
       return;
     }
     const emailIdx = form.fields.findIndex((f) => f.role === "email");

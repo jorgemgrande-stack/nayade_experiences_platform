@@ -132,9 +132,9 @@ export interface BlockDataMap {
   before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
   /** Cotizador (CAP-09): `defaultPlan` = clave de plan del catálogo; `visibleKeys` = claves visibles (una por línea; vacío = todos) */
-  quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string };
+  quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string } & QuoteBlockExtra;
   /** Configurador comercial: como el Cotizador, más el texto del botón de prueba gratuita y las rutas de contratación, solicitud y prueba (del propio sitio o https) */
-  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string };
+  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
@@ -366,6 +366,33 @@ export interface StatItem {
 
 export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden", "file"] as const;
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
+/**
+ * Opciones OPCIONALES del cotizador y del configurador (solo se guardan si difieren de lo de serie; ver `shared/studio/quoteBlock.ts`).
+ * Todo lo que son claves (`planKeys`, `hiddenMetrics`…) se elige con selectores sobre el catálogo de la fuente elegida, nunca a mano.
+ */
+export interface QuoteBlockExtra {
+  /** `granted` (de serie, el catálogo concedido) o `own` (el catálogo propio de la empresa de la web). */
+  source?: "granted" | "own";
+  planKeys?: string;
+  defaultInterval?: "month" | "year";
+  hiddenMetrics?: string;
+  showTax?: "on" | "off";
+  urlRead?: "on" | "off";
+  requestMode?: "links" | "form";
+  reqPhone?: "optional" | "required" | "hidden";
+  reqCompany?: "hidden" | "optional" | "required";
+  reqMessage?: "optional" | "required" | "hidden";
+  reqSubmitLabel?: string;
+  reqConsentText?: string;
+  reqSuccess?: string;
+  reqAfterLabel?: string;
+  reqAfterUrl?: string;
+  reqRedirect?: string;
+  reqNotify?: "on" | "off";
+  reqCaptcha?: "on" | "off";
+  reqCampaign?: string;
+}
+
 export interface FormFieldItem {
   kind: FormFieldKind;
   label: string;
