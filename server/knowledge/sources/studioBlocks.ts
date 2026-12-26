@@ -6,6 +6,7 @@
  * desconocidos (los ignora y los cuenta). El precio nunca se copia como hecho vigente: es dato dinámico.
  */
 import { contentHash } from "../../../shared/knowledge";
+import { hiddenEverywhere, isScheduledOut, madridDay, type BlockStyle } from "../../../shared/pageBlocks";
 
 export interface FaqPair { question: string; answer: string; blockId: string }
 
@@ -64,12 +65,25 @@ const plain = (v: unknown): string => htmlToText(str(v));
 
 const bump = (m: Record<string, number>, k: string, n = 1) => { m[k] = (m[k] ?? 0) + n; };
 
-export interface WalkInput { id: string; type: string; data: unknown; visible?: boolean }
+export interface WalkInput { id: string; type: string; data: unknown; visible?: boolean; style?: unknown }
+
+const TIMED = /\{\{\s*hasta:(\d{4}-\d{2}-\d{2})\|([^{}]*)\}\}/g;
+const ANY_TOKEN = /\{\{[^{}]*\}\}/g;
+/** Los tokens se resuelven al pintar la web: «hasta:fecha|texto» caduca; el resto ({{nombre}}, {{telefono}}…) no se indexa en crudo. */
+export function resolveTokens(s: string, today: string): string {
+  if (!s.includes("{{")) return s;
+  return s.replace(TIMED, (_a, until: string, text: string) => (today <= until ? text : "")).replace(ANY_TOKEN, "").replace(/\s{2,}/g, " ").trim();
+}
+
+const styleOf = (b: WalkInput): Partial<BlockStyle> | undefined => {
+  const st = b.style ?? (b.data && typeof b.data === "object" ? (b.data as Record<string, unknown>).style : undefined);
+  return st && typeof st === "object" ? (st as Partial<BlockStyle>) : undefined;
+};
 
 const MAX_DEPTH = 4;
 
 /** Recorre bloques (con anidamiento en `section`/`modal`) y devuelve el texto y los pares P/R. */
-export function extractBlocks(blocks: readonly WalkInput[]): BlockExtraction {
+export function extractBlocks(blocks: readonly WalkInput[], now: number = Date.now()): BlockExtraction {
   const out: BlockExtraction = { lines: [], faqs: [], excluded: {}, unknownTypes: {} };
   const push = (...ls: string[]) => { for (const l of ls) { const t = l.trim(); if (t) out.lines.push(t); } };
   const head = (t: string) => { if (t.trim()) out.lines.push(`## ${t.trim()}`); };
@@ -77,6 +91,9 @@ export function extractBlocks(blocks: readonly WalkInput[]): BlockExtraction {
   const walk = (list: readonly WalkInput[], depth: number) => {
     for (const b of list) {
       if (b.visible === false) { bump(out.excluded, "block_hidden"); continue; }
+      const st = styleOf(b);
+      if (hiddenEverywhere(st)) { bump(out.excluded, "block_hidden_all_devices"); continue; }
+      if (isScheduledOut(st, now)) { bump(out.excluded, "block_out_of_schedule"); continue; }
       const type = String(b.type ?? "");
       const d = obj(b.data);
       if (FORM_OR_TRANSACTION.has(type)) { bump(out.excluded, "block_form_or_transaction"); continue; }
@@ -176,7 +193,7 @@ export function extractBlocks(blocks: readonly WalkInput[]): BlockExtraction {
           if (depth >= MAX_DEPTH) { bump(out.excluded, "block_too_deep"); break; }
           if (type === "modal") head(plain(d.title));
           for (const col of arr(d.columns)) {
-            const inner = arr(col.blocks).map((x) => ({ id: str(x.id), type: str(x.type), data: x.data }));
+            const inner = arr(col.blocks).map((x) => ({ id: str(x.id), type: str(x.type), data: x.data, style: x.style, visible: x.visible as boolean | undefined }));
             walk(inner, depth + 1);
           }
           break;
@@ -190,6 +207,9 @@ export function extractBlocks(blocks: readonly WalkInput[]): BlockExtraction {
   walk(blocks, 0);
 
   // Red de seguridad: una línea que parezca una credencial se descarta (aunque alguien la haya pegado en la web).
+  const today = madridDay(now);
+  out.lines = out.lines.map((l) => resolveTokens(l, today)).filter(Boolean);
+  out.faqs = out.faqs.map((f) => ({ ...f, question: resolveTokens(f.question, today), answer: resolveTokens(f.answer, today) })).filter((f) => f.question && f.answer);
   const keep = (l: string) => { if (SECRET.test(l)) { bump(out.excluded, "secret_line_redacted"); return false; } return true; };
   out.lines = out.lines.filter(keep);
   out.faqs = out.faqs.filter((f) => keep(f.question) && keep(f.answer));
