@@ -175,3 +175,111 @@ html[data-be-admin] [data-be="cfg-empresa-form"] input[type="checkbox"] {
   block-size: var(--be-hit);
   flex-shrink: 0;
 }
+
+/* ===== Fase 8 · Configuración: Estado, Consentimientos y Panel de ajustes a todo el ancho, objetivos táctiles ===== */
+html[data-be-admin] [data-be="cfg-panel"],
+html[data-be-admin] [data-be="cfg-estado"] {
+  max-width: 80rem;
+  margin-inline: 0;
+  padding-inline: 0;
+  padding-block: var(--be-s-1) var(--be-s-6);
+}
+/* Estado: avisos y enlaces «Editar» con objetivo mínimo; estados con texto legible */
+html[data-be-admin] [data-be="cfg-estado"] a.text-xs:not(.sr-only),
+html[data-be-admin] [data-be="cfg-estado"] a.truncate:not(.sr-only) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
+}
+html[data-be-admin] [data-be="cfg-estado"] .text-muted-foreground { color: var(--be-text-3); }
+html[data-be-admin] [data-be="cfg-estado"] section,
+html[data-be-admin] [data-be="cfg-estado"] [data-slot="card"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+@media (min-width: 1100px) {
+  /* Las tarjetas de grupo de configuración se reparten en dos columnas cuando el ancho lo permite */
+  html[data-be-admin] [data-be="cfg-estado"] > .grid { gap: var(--be-s-4); }
+}
+/* Panel de ajustes: menú de secciones y contenido con la misma superficie, sin sombra */
+html[data-be-admin] [data-be="cfg-panel"] [role="tablist"] button,
+html[data-be-admin] [data-be="cfg-panel"] nav button { min-block-size: 36px; }
+/* Consentimientos: formulario compacto; casillas con área de pulsación de 24 px sin cambiar su aspecto */
+html[data-be-admin] [data-be="cfg-consent"] {
+  max-width: 44rem;
+  gap: var(--be-s-4);
+}
+html[data-be-admin] [data-be="cfg-consent"] > label.flex {
+  align-items: center;
+  gap: var(--be-s-3);
+  min-block-size: 40px;
+}
+/* Casillas nativas: caja dibujada de 16 px dentro de un área real de 24 px (el aspecto no cambia; el objetivo táctil sí) */
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]),
+html[data-be-admin] [data-be="main"] table input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: var(--be-hit);
+  block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"])::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px solid var(--be-border-strong);
+  border-radius: 4px;
+  background: var(--be-surface-1);
+  transition: background-color var(--be-dur-fast) var(--be-ease), border-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):hover::before { border-color: var(--be-accent-line); }
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):checked::before,
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):indeterminate::before {
+  background: var(--be-accent);
+  border-color: var(--be-accent);
+}
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):checked::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 9px;
+  inset-block-start: 5px;
+  inline-size: 5px;
+  block-size: 10px;
+  border: solid var(--be-accent-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):indeterminate::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 7px;
+  inset-block-start: 11px;
+  inline-size: 10px;
+  block-size: 2px;
+  background: var(--be-accent-fg);
+}
+html[data-be-admin] [data-be="main"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]):disabled { cursor: not-allowed; opacity: 0.5; }
+html[data-be-admin] [data-be="cfg-consent"] input[type="checkbox"]:not(.sr-only):not(.hidden):not([class*="peer"]) { margin-top: 0; }
+/* Interruptores y casillas de Radix: el área real de pulsación crece sin deformar el control */
+html[data-be-admin] [data-be="main"] button[role="switch"],
+html[data-be-admin] [data-be="main"] button[role="checkbox"] { position: relative; }
+html[data-be-admin] [data-be="main"] button[role="switch"]::after,
+html[data-be-admin] [data-be="main"] button[role="checkbox"]::after {
+  content: "";
+  position: absolute;
+  inset-block: -4px;
+  inset-inline: -4px;
+}
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="cfg-consent"] > label.flex { min-block-size: var(--be-hit-touch); }
+  html[data-be-admin] [data-be="cfg-consent"] button { min-block-size: var(--be-hit-touch); }
+}

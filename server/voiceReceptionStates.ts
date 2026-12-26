@@ -9,7 +9,7 @@
  *    centralita) se evalúa con sus propios requisitos.
  */
 import { receptionAiStates, type AssistantEvidence, type ReceptionState } from "../shared/voiceSetup";
-import { buildPrompt, ELEA_PROFILE } from "./voiceElea";
+import { buildPrompt, ELEA_PROFILE, isEleaTenant, type AssistantProfile } from "./voiceElea";
 import { eleaPhoneStatus } from "./voiceElaPhone";
 import { eleaActivity } from "./voiceCallLinkDb";
 import { getVoiceSetup, serverTargetOf, vapiCall, VAPI_PROVIDER, type VoiceSetupDeps } from "./voiceSetup";
@@ -20,15 +20,15 @@ export const VAPI_CALLS_0109_COLUMNS = ["callOrigin", "pbxCallId", "linkState", 
 export interface VoiceSchemaCheck { ok: boolean; missing: string[]; checked: boolean }
 
 /** Evidencia a partir del asistente que devuelve Vapi (función pura, comprobable sin red). */
-export function assistantEvidence(a: any, webhookUrl: string): AssistantEvidence {
+export function assistantEvidence(a: any, webhookUrl: string, profile: AssistantProfile | null = ELEA_PROFILE): AssistantEvidence {
   const target = serverTargetOf(a, webhookUrl).serverTarget;
   const messages: unknown[] = Array.isArray(a?.serverMessages) ? a.serverMessages : [];
-  const isElea = String(a?.name ?? "").trim().toLowerCase() === ELEA_PROFILE.name.trim().toLowerCase();
+  const isElea = !!profile && String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase();
   const prompt = a?.model?.messages?.find?.((m: any) => m?.role === "system")?.content;
   return {
     webhookOk: target === "core" && messages.includes("end-of-call-report"),
     // Las instrucciones vigentes solo se pueden afirmar del asistente que crea la plataforma; de uno propio de la empresa, no
-    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === buildPrompt(ELEA_PROFILE) : null,
+    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === buildPrompt(profile!) : null,
     recordingOff: a?.artifactPlan?.recordingEnabled === false,
   };
 }
@@ -63,7 +63,7 @@ export async function receptionOverview(deps: VoiceSetupDeps): Promise<Reception
     try {
       const v = await deps.vault().resolve(VAPI_PROVIDER);
       const r = await vapiCall(deps, v.apiKey, "GET", `/assistant/${encodeURIComponent(setup.assistant.id)}`);
-      if (r.status < 400 && r.json) evidence = assistantEvidence(r.json, deps.webhookUrl());
+      if (r.status < 400 && r.json) evidence = assistantEvidence(r.json, deps.webhookUrl(), isEleaTenant(deps.tenantId()) ? ELEA_PROFILE : null);
     } catch {
       evidence = null;
     }
