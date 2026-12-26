@@ -11,7 +11,6 @@ import {
   Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
 } from "./ui";
-import { confirmAction } from "@/components/admin/ConfirmHost";
 import { ACTION_TARGET, LEVEL_TONE, STATUS_TONE, availableActions, canPublish, isLegacy, numericId, sourceKey, type EntryAction } from "./logic";
 import { EntryDialog } from "./EntryDialog";
 import { ProvenanceDialog } from "./ProvenanceDialog";
