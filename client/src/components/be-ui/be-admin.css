@@ -399,6 +399,24 @@ html[data-be-admin] [data-be="main"] button.mt-0\.5.text-muted-foreground {
   min-inline-size: var(--be-hit);
 }
 
+/* Contadores sobre fondo blanco translúcido (p. ej. filtros de rol): superficie y texto del tema, contraste AA */
+html[data-be-admin] [data-be="main"] span.bg-white\/60 {
+  background-color: var(--be-surface-1);
+  color: var(--be-text);
+}
+
+/* Móvil y tableta: el título de la cabecera no se parte en dos líneas ni duplica el h1 de la página (una línea con puntos suspensivos) */
+@media (max-width: 1023px) {
+  html[data-be-admin] [data-be="header"] #panel-page-title {
+    display: block;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
