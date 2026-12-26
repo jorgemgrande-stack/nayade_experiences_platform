@@ -65,6 +65,13 @@ export const knowledgeRouter = router({
     const r = await syncStudio({ reader: new TenantDbStudioReader(), store: new TenantDbKnowledgeStore() }, { mode: "preview" });
     return { counts: r.counts, excluded: r.excluded, unknownBlockTypes: r.unknownBlockTypes, items: r.items.slice(0, 100) };
   })),
+  /** Aplica la sincronización de la web publicada. Solo si la fuente «studio» está activada; todo lo nuevo o cambiado queda pendiente de revisión. */
+  syncStudio: adminProcedure.mutation(({ ctx }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = await syncStudio({ reader: new TenantDbStudioReader(), store }, { mode: "apply", actor: ctx.user.id });
+    await store.markSourceSynced?.("studio", r.applied ? "ok" : r.blocked ?? "blocked").catch(() => undefined);
+    return { applied: r.applied, blocked: r.blocked, counts: r.counts };
+  })),
   setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
   /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure

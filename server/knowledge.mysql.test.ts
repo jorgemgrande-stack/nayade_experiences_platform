@@ -83,7 +83,19 @@ describe.skipIf(!URL_)("Elephant Knowledge · aplicación real, dos empresas", (
 
   it("las fuentes nacen desactivadas y la previsualización de la web no escribe nada", async () => {
     const sources = await ok(q("a", "sources", undefined, adA));
+    expect(sources.map((s: any) => s.source)).toEqual(expect.arrayContaining(["studio", "catalog"]));
     for (const s of sources) expect(s.enabled).toBe(false);
+    // Sin activar la fuente, aplicar no escribe nada
+    const blocked = await ok(m("a", "syncStudio", undefined, adA));
+    expect(blocked.applied).toBe(false);
+    expect(blocked.blocked).toBe("source_disabled");
+    // Activada la fuente, aplicar funciona y anota la sincronización (la web de una empresa nueva está vacía)
+    await ok(m("a", "setSource", { source: "studio", enabled: true }, adA));
+    const applied = await ok(m("a", "syncStudio", undefined, adA));
+    expect(applied.applied).toBe(true);
+    const after2 = await ok(q("a", "sources", undefined, adA));
+    expect(after2.find((s: any) => s.source === "studio").lastStatus).toBe("ok");
+    await ok(m("a", "setSource", { source: "studio", enabled: false }, adA));
     const before = await ok(q("a", "list", {}, adA));
     const prev = await ok(m("a", "previewStudio", undefined, adA));
     expect(prev.counts).toBeTruthy();
