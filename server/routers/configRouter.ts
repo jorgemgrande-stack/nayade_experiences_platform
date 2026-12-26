@@ -8,11 +8,11 @@ import { invalidateConfigCache } from "../config";
 import type { User } from "../../drizzle/schema";
 import { brandName, formatLegalAddress, tenantFiscalIdentity } from "../tenantBrand";
 import { getLegalCompanySettings } from "../invoiceHtml";
-import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
+import { isMultiTenant } from "../_core/tenant";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
 import { INSTALL_MODE_SETTING } from "../../shared/adminNav";
 import { assertFiscalSettingValue } from "../fiscalSettingsValidation";
-import { ADMIN2_OFF_VALUE, ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY, admin2AllowedForTenant, admin2EffectiveSetting } from "../../shared/admin2";
+import { ADMIN2_OFF_VALUE, ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY, admin2CanEnable, admin2EffectiveSetting, isAdmin2GloballyOff } from "../../shared/admin2";
 
 async function requireDb() {
   const db = await getDb();
@@ -98,22 +98,19 @@ export const configRouter = router({
     };
     try {
       const db = await getDb();
-      if (!db) return withName(install);
+      if (!db) return withName({ ...install, [ADMIN2_SETTING_KEY]: admin2EffectiveSetting(undefined, isAdmin2GloballyOff(process.env)) });
       const rows = await db
         .select({ key: systemSettings.key, value: systemSettings.value })
         .from(systemSettings)
         .where(and(eq(systemSettings.isPublic, true), eq(systemSettings.isSensitive, false)));
       const all: Record<string, string> = Object.fromEntries(rows.map(r => [r.key, r.value ?? ""]));
-      // Piloto de Admin 2.0: fuera de las empresas del piloto el ajuste no existe para el cliente (aunque alguien lo hubiera escrito)
-      const effective = admin2EffectiveSetting(getTenantIdOrDefault(), all[ADMIN2_SETTING_KEY]);
-      if (effective === undefined) delete all[ADMIN2_SETTING_KEY];
-      else {
-        all[ADMIN2_SETTING_KEY] = effective;
-        all[ADMIN2_PILOT_MARKER_KEY] = "1";
-      }
+      // Admin 2.0 es la interfaz predeterminada de toda empresa: solo cuenta un apagado explícito (de la empresa o global)
+      const globalOff = isAdmin2GloballyOff(process.env);
+      all[ADMIN2_SETTING_KEY] = admin2EffectiveSetting(all[ADMIN2_SETTING_KEY], globalOff);
+      if (!globalOff) all[ADMIN2_PILOT_MARKER_KEY] = "1";
       return withName({ ...all, ...install });
     } catch {
-      return install;
+      return { ...install, [ADMIN2_SETTING_KEY]: admin2EffectiveSetting(undefined, isAdmin2GloballyOff(process.env)) };
     }
   }),
 
@@ -211,8 +208,8 @@ export const configRouter = router({
   setAdminUiVersion: settingsManageProc
     .input(z.object({ enabled: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
-      if (input.enabled && !admin2AllowedForTenant(getTenantIdOrDefault())) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "La interfaz nueva está en piloto interno: todavía no se puede activar en esta empresa." });
+      if (input.enabled && !admin2CanEnable(isAdmin2GloballyOff(process.env))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "La interfaz nueva está desactivada de forma global por contingencia: no se puede activar en esta empresa hasta que se levante." });
       }
       const db = await requireDb();
       const value = input.enabled ? ADMIN2_ON_VALUE : ADMIN2_OFF_VALUE;

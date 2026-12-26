@@ -8,7 +8,7 @@
  */
 import { Link } from "wouter";
 import {
-  ArrowRight, Banknote, CalendarX, CheckSquare, ClipboardList, FilePlus2, FileText, Globe, Inbox, PackagePlus, Plus, Receipt, Rocket, ShoppingBag, ShoppingCart, Sparkles, Target, UserPlus, Users,
+  ArrowRight, Banknote, BookOpen, CalendarX, CheckSquare, ClipboardList, FilePlus2, FileText, Globe, Inbox, PackagePlus, Plus, Receipt, Rocket, ShoppingBag, ShoppingCart, Sparkles, Target, UserPlus, Users,
 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,9 @@ import { recentActivityTitleParts } from "@shared/recentActivityTitle";
 import { AgendaCard } from "./AgendaCard";
 import { AcademyCard } from "./AcademyCard";
 import { PeriodSelector, usePeriod } from "./HomeBlocks";
+import { useAdmin2 } from "@/components/be-ui/useAdmin2";
+import { ReferenceHome, type CreateAction } from "@/components/be-ui/home/ReferenceHome";
+import { useHomeAccess } from "@/components/be-ui/home/usePendientes";
 
 const RECENT_ICONS = { client: Users, lead: Target, quote: FileText, order: ShoppingCart, invoice: Receipt, sale: Receipt } as const;
 
@@ -66,6 +69,10 @@ export default function EssentialHome() {
   const data = sub.data;
   const brand = usePanelBrand();
   const [days, setDays] = usePeriod();
+  // Big Elephant Admin 2.0: el Inicio de la referencia (be-ui/home); con la interfaz apagada, el de siempre
+  const { data: publicSettings } = trpc.config.getPublicSettings.useQuery(undefined, { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false });
+  const admin2 = useAdmin2(publicSettings);
+  const homeAccess = useHomeAccess();
   // Estado de configuración: una sola fuente, el asistente (solo quien configura la empresa)
   // Prueba en curso: contratar el plan que se prueba desde el propio panel (mismo destino que al terminar la prueba)
   const inTrial = !!data?.trial && data.trial.daysLeft > 0;
@@ -166,6 +173,75 @@ export default function EssentialHome() {
   }
   const tenantName = brand.name ?? w?.company.tradeName ?? null;
   const s = summary.data;
+  const planBlocks = (
+    <>
+          {showSetup && w && <SetupStatusCard plan={w.plan} />}
+          {/* Primera sesión de la prueba: datos de la empresa, primer cliente y primer presupuesto (omitible y retomable) */}
+          {isAdmin && inTrial && w && <TrialFirstSteps facts={w.facts} can={{ clients: canClients && sub.canWrite("crm-contacts"), quotes: canQuotes && sub.canWrite("crm-quotes") }} />}
+  
+          {/* Plan y configuración, en posición secundaria */}
+          {showContracted && (
+            <ContractedBlock
+              overview={data}
+              loading={sub.isLoading}
+              error={sub.isError}
+              onRetry={() => sub.retry()}
+              facts={w?.facts ?? null}
+              factsStatus={!hasBusiness ? "ready" : wizard.isError ? "error" : w ? "ready" : "loading"}
+              onRetryFacts={() => void wizard.refetch()}
+              can={{ invoices: sub.can("bill-invoices"), catalog: canCatalog && sub.canWrite("shop-catalog"), web: canWeb && (sub.canWrite("cms-pages-forms") || sub.canWrite("cms-editor")), clients: canClients && sub.canWrite("crm-contacts") }}
+              contractHref={trialConversionHref(data?.plan?.key, conversion.data?.enabled)}
+              setupHref={SETUP_WIZARD_PATH}
+            />
+          )}
+  
+          {/* Extensiones recomendadas: hueco discreto hacia «Ampliar» */}
+          {isAdmin && (
+            <Link
+              href="/admin/ampliar"
+              className="flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Sparkles className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="flex-1">{t("home.extensions")}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </Link>
+          )}
+    </>
+  );
+  if (admin2.active) {
+    const newOrder = t("home.ref.newOrder");
+    const createActions: CreateAction[] = [
+      canClients && sub.canWrite("crm-contacts") && { id: "client", label: t("home.quick.newClient"), href: "/admin/crm/clientes?nuevo=1", icon: UserPlus },
+      canQuotes && sub.canWrite("crm-quotes") && { id: "quote", label: t("home.quick.newQuote"), href: "/admin/crm?tab=quotes&nuevo=1", icon: FilePlus2 },
+      canInvoices && sub.canWrite("bill-invoices") && { id: "invoice", label: t("home.quick.newInvoice"), href: "/admin/crm?tab=invoices&nuevo=1", icon: Receipt },
+      canOrders && sub.canWrite("shop-orders") && { id: "order", label: newOrder, href: "/admin/crm?tab=reservations&nuevo=1", icon: ShoppingCart },
+      canCash && sub.canWrite("bill-cash") && { id: "sale", label: t("home.quick.newSale"), href: "/admin/tpv", icon: ShoppingBag },
+      canTasks && sub.canWrite("crm-tasks") && { id: "task", label: t("home.ref.newTask"), href: "/admin/crm/tareas", icon: CheckSquare },
+      canCatalog && sub.canWrite("shop-catalog") && { id: "product", label: t("home.quick.newProduct"), href: "/admin/productos/experiencias?nuevo=1", icon: PackagePlus },
+      canWeb && { id: "web", label: t("home.quick.editWeb"), href: "/admin/studio", icon: Globe },
+      isAdmin && { id: "knowledge", label: t("home.ref.addKnowledge"), href: "/admin/conocimiento", icon: BookOpen },
+    ].filter(Boolean) as CreateAction[];
+    return (
+      <AdminLayout>
+        <ReferenceHome
+          days={days}
+          onDays={setDays}
+          firstName={firstName}
+          actions={createActions}
+          access={homeAccess}
+          summary={summary}
+          recent={recent}
+          secondary={
+            <>
+              <AgendaCard enabled={isSales && sub.can("shop-catalog")} canOpenEditions={canCatalog} />
+              <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
+              {planBlocks}
+            </>
+          }
+        />
+      </AdminLayout>
+    );
+  }
   return (
     <AdminLayout>
       <div className="max-w-[1680px] space-y-5">
@@ -254,37 +330,7 @@ export default function EssentialHome() {
               </Section>
             )}
 
-        {showSetup && w && <SetupStatusCard plan={w.plan} />}
-        {/* Primera sesión de la prueba: datos de la empresa, primer cliente y primer presupuesto (omitible y retomable) */}
-        {isAdmin && inTrial && w && <TrialFirstSteps facts={w.facts} can={{ clients: canClients && sub.canWrite("crm-contacts"), quotes: canQuotes && sub.canWrite("crm-quotes") }} />}
-
-        {/* Plan y configuración, en posición secundaria */}
-        {showContracted && (
-          <ContractedBlock
-            overview={data}
-            loading={sub.isLoading}
-            error={sub.isError}
-            onRetry={() => sub.retry()}
-            facts={w?.facts ?? null}
-            factsStatus={!hasBusiness ? "ready" : wizard.isError ? "error" : w ? "ready" : "loading"}
-            onRetryFacts={() => void wizard.refetch()}
-            can={{ invoices: sub.can("bill-invoices"), catalog: canCatalog && sub.canWrite("shop-catalog"), web: canWeb && (sub.canWrite("cms-pages-forms") || sub.canWrite("cms-editor")), clients: canClients && sub.canWrite("crm-contacts") }}
-            contractHref={trialConversionHref(data?.plan?.key, conversion.data?.enabled)}
-            setupHref={SETUP_WIZARD_PATH}
-          />
-        )}
-
-        {/* Extensiones recomendadas: hueco discreto hacia «Ampliar» */}
-        {isAdmin && (
-          <Link
-            href="/admin/ampliar"
-            className="flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Sparkles className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="flex-1">{t("home.extensions")}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </Link>
-        )}
+        {planBlocks}
         </div>
       </div>
     </AdminLayout>

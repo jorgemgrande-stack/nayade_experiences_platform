@@ -87,7 +87,8 @@ describe("aislamiento de be-admin.css", () => {
   });
   it("sin tamaños de texto nuevos por debajo de 12 px", () => {
     const px = [...css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
-    expect(px.filter((n) => n < 12)).toEqual([]);
+    // Excepción: los dos tamaños que fija la referencia visual aprobada (rótulo de grupo del menú, 10,5 px)
+    expect(px.filter((n) => n < 12 && n !== 10.5)).toEqual([]);
     const rem = [...css.matchAll(/--be-fs-[a-z]+:\s*(\d*\.?\d+)rem/g)].map((m) => Number(m[1]) * 16);
     expect(rem.filter((n) => n < 12)).toEqual([]);
   });
@@ -98,27 +99,37 @@ describe("aislamiento de be-admin.css", () => {
   });
 });
 
-describe("piloto interno de Admin 2.0", () => {
-  it("solo big-elephant puede encender la interfaz", async () => {
-    const { admin2AllowedForTenant } = await import("../shared/admin2");
-    expect(admin2AllowedForTenant("big-elephant")).toBe(true);
-    expect(admin2AllowedForTenant("Big-Elephant")).toBe(true);
-    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2AllowedForTenant(t)).toBe(false);
+describe("Admin 2.0 predeterminada para todas las empresas", () => {
+  it("se puede encender en cualquier empresa salvo con la desactivación global", async () => {
+    const { admin2CanEnable } = await import("../shared/admin2");
+    expect(admin2CanEnable(false)).toBe(true);
+    expect(admin2CanEnable(true)).toBe(false);
+  });
+  it("el interruptor global se lee de ADMIN2_GLOBAL_OFF", async () => {
+    const { isAdmin2GloballyOff } = await import("../shared/admin2");
+    for (const v of ["1", "true", "TRUE", "si", " 1 "]) expect(isAdmin2GloballyOff({ ADMIN2_GLOBAL_OFF: v })).toBe(true);
+    for (const v of ["", "0", "no", undefined]) expect(isAdmin2GloballyOff({ ADMIN2_GLOBAL_OFF: v })).toBe(false);
+    expect(isAdmin2GloballyOff({})).toBe(false);
   });
   it("fuera del laboratorio, ?be=1 y el navegador no encienden; sí apagan", () => {
     expect(resolveAdmin2({ query: "1", allowForceOn: false }).active).toBe(false);
     expect(resolveAdmin2({ local: "1", allowForceOn: false }).active).toBe(false);
     expect(resolveAdmin2({ local: "1", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: true, source: "company" });
     expect(resolveAdmin2({ local: "0", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: false, source: "local" });
-    expect(resolveAdmin2({ query: "0", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ query: "0", company: ADMIN2_ON_VALUE, allowForceOn: false }).active).toBe(false);
   });
-  it("en el piloto la interfaz nueva es la predeterminada y solo un 0 explícito la apaga; fuera del piloto no existe", async () => {
+  it("el ajuste efectivo es 2 para toda empresa y solo un 0 explícito o la desactivación global lo apagan", async () => {
     const { admin2EffectiveSetting } = await import("../shared/admin2");
-    expect(admin2EffectiveSetting("big-elephant", undefined)).toBe("2");
-    expect(admin2EffectiveSetting("big-elephant", "")).toBe("2");
-    expect(admin2EffectiveSetting("Big-Elephant", "2")).toBe("2");
-    expect(admin2EffectiveSetting("big-elephant", "0")).toBe("0");
-    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2EffectiveSetting(t, "2")).toBeUndefined();
+    for (const stored of [undefined, null, "", "2", "1", "cualquier-cosa"]) expect(admin2EffectiveSetting(stored)).toBe("2");
+    expect(admin2EffectiveSetting("0")).toBe("0");
+    expect(admin2EffectiveSetting(" 0 ")).toBe("0");
+    for (const stored of [undefined, "", "2", "0"]) expect(admin2EffectiveSetting(stored, true)).toBe("0");
+  });
+  it("una empresa que llega por defecto, sin ?be=1 ni ajuste guardado, arranca con la interfaz nueva", async () => {
+    const { admin2EffectiveSetting } = await import("../shared/admin2");
+    expect(resolveAdmin2({ company: admin2EffectiveSetting(undefined), allowForceOn: false })).toEqual({ active: true, source: "company" });
+    expect(resolveAdmin2({ company: admin2EffectiveSetting(undefined, true), allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ company: admin2EffectiveSetting("0"), allowForceOn: false }).active).toBe(false);
   });
   it("solo localhost cuenta como laboratorio", async () => {
     const { isAdmin2LabHost } = await import("../shared/admin2");
@@ -127,5 +138,65 @@ describe("piloto interno de Admin 2.0", () => {
     expect(isAdmin2LabHost("a.localhost")).toBe(true);
     expect(isAdmin2LabHost("big-elephant.localhost")).toBe(true);
     for (const h of ["admin.bigelephant.es", "localhost.evil.com", "a.localhost.evil.com", "bigelephant.es"]) expect(isAdmin2LabHost(h)).toBe(false);
+  });
+});
+
+describe("Admin 2.0 para todas las empresas: escenarios sintéticos y reversión", () => {
+  const empresas = ["default", "quantum", "nayade", "big-elephant", "t99-sin-modulos", "empresa-nueva", ""];
+  const ajustes = [undefined, null, "", "2", "0"];
+  it("matriz empresa × ajuste × desactivación global: solo un 0 explícito o la desactivación global apagan", async () => {
+    const { admin2EffectiveSetting } = await import("../shared/admin2");
+    for (const _empresa of empresas) {
+      for (const stored of ajustes) {
+        for (const globalOff of [false, true]) {
+          const efectivo = admin2EffectiveSetting(stored as string | null | undefined, globalOff);
+          const activo = resolveAdmin2({ company: efectivo, allowForceOn: false }).active;
+          expect(activo).toBe(!globalOff && stored !== "0");
+        }
+      }
+    }
+  });
+  it("reversión: ?be=0 y la preferencia local apagan aunque la empresa la tenga encendida", () => {
+    expect(resolveAdmin2({ company: "2", query: "0", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ company: "2", local: "0", allowForceOn: false }).active).toBe(false);
+  });
+  it("el código de la política no nombra empresas concretas ni depende de tablas nuevas", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const politica = fs.readFileSync("shared/admin2.ts", "utf8");
+    const router = fs.readFileSync("server/routers/configRouter.ts", "utf8");
+    expect(politica).not.toMatch(/big-elephant|quantum|nayade/i);
+    const tramo = router.slice(router.indexOf("setAdminUiVersion"), router.indexOf("setAdminUiVersion") + 1800);
+    expect(tramo).not.toMatch(/big-elephant|getTenantIdOrDefault/);
+  });
+  it("un único acceso telefónico: el flotante en reposo se oculta, el de la cabecera no se muestra sin telefonía", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const css = fs.readFileSync("client/src/components/be-ui/be-admin.css", "utf8");
+    expect(css).toMatch(/html\[data-be-admin\] \[data-testid="phone-dock-fab"\] \{\s*display: none;/);
+    const cab = fs.readFileSync("client/src/components/be-ui/Admin2Header.tsx", "utf8");
+    expect(cab).toMatch(/phone\.phase !== "ready"[\s\S]*return null/);
+    // el aviso de llamada y el widget de Zadarma no se ocultan
+    expect(css).not.toMatch(/phone-dock-call"\]\s*\{\s*display: none/);
+    expect(css).not.toMatch(/#zdrmWPhI \{\s*display: none/);
+  });
+  it("no se cargan migraciones ni tablas nuevas para este cambio visual", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const sql = fs.readdirSync("db/migrations").filter((n) => /admin2|admin_ui/i.test(n));
+    expect(sql).toEqual([]);
+  });
+});
+
+describe("los datos del laboratorio no entran en la aplicación", () => {
+  it("ni el cliente, ni el servidor, ni lo compartido importan fixtures de laboratorio", () => {
+    const recorre = (dir: string, salida: string[] = []) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== "node_modules") recorre(p, salida); }
+        else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.ts$/.test(e.name)) salida.push(p);
+      }
+      return salida;
+    };
+    const culpables = ["client/src", "server", "shared"].flatMap((d) => recorre(d))
+      .filter((f) => /e2e\/fixtures|admin2-lab|admin2-inicio-mocks|admin2-clientes-mocks/.test(fs.readFileSync(f, "utf8")));
+    expect(culpables).toEqual([]);
   });
 });
