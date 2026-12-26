@@ -169,13 +169,13 @@ export default function TimeClockManager() {
               <Clock className="w-3.5 h-3.5" />
               <strong>{totals.count}</strong> fichajes
             </span>
-            <span className="text-foreground/30">·</span>
+            <span className="text-muted-foreground" aria-hidden="true">·</span>
             <span className="text-primary">
               <strong>{totals.hours.toFixed(1)}</strong> h totales
             </span>
             {totals.incompletes > 0 && (
               <>
-                <span className="text-foreground/30">·</span>
+                <span className="text-muted-foreground" aria-hidden="true">·</span>
                 <span className="text-danger flex items-center gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5" />
                   <strong>{totals.incompletes}</strong> requieren atención
