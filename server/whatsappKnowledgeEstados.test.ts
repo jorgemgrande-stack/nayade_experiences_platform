@@ -285,3 +285,86 @@ describe("contrato del registro y de la puerta", () => {
     expect(knowledgeGate({ state: "error", block: "" }, true)).toEqual({ use: true, block: null, caution: "none" });
   });
 });
+
+const { whatsappKnowledgeResult } = await import("./knowledge/adapters/whatsapp");
+
+// ── Integración adaptador de Knowledge → servicio de WhatsApp AI (Dirección, 26/12/2026) ─────────────────────────────
+describe("conexión efectiva con knowledgeResult (adaptador real + servicio real)", () => {
+  const OFF = { whatsapp: false, reception: false, elea: false, copilot: false, voiceTool: false };
+  const ON = { ...OFF, whatsapp: true };
+  const HISTORIC = "# Negocio\nNombre: Empresa QA\n\n# Servicios\n- Elephant Connect: pack de los tres, 99 € al mes sin IVA";
+
+  function wired(flags: typeof OFF, forConsumer: (c: unknown, q: string, o: unknown) => Promise<any>, legacy: () => Promise<string> = async () => HISTORIC) {
+    const calls: Array<{ consumer: any; query: string }> = [];
+    const w = setup({
+      legacy,
+      reading: (q) =>
+        whatsappKnowledgeResult(
+          { flags, legacy, service: () => ({ forConsumer: async (c: any, query: string, o: any) => (calls.push({ consumer: c, query }), forConsumer(c, query, o)) }) as never },
+          q,
+        ),
+    });
+    return { ...w, calls };
+  }
+
+  it("bandera apagada: comportamiento histórico (mismo bloque, Knowledge no se consulta)", async () => {
+    const { svc, llmCalls, calls } = wired(OFF, async () => ({ state: "empty", block: "", notes: [], sources: [] }));
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    const s = await svc.suggest(1, 5);
+    expect(s.handoff).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(systemOf(llmCalls)).toContain(HISTORIC);
+  });
+
+  it("bandera encendida: la consulta del mensaje llega al servicio como canal whatsapp y se aplica el estado devuelto", async () => {
+    const { svc, llmCalls, calls } = wired(ON, async () => ({ state: "ok", block: "# Negocio\nNombre: Empresa QA\n\n# Servicios\n- Hotel Segovia: ficha", notes: [], sources: ["k1"] }));
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await svc.suggest(1, 5);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].consumer).toMatchObject({ channel: "whatsapp" });
+    expect(calls[0].query).toContain("hotel de 35 habitaciones en Segovia");
+    expect(systemOf(llmCalls)).toContain("Hotel Segovia: ficha");
+    expect(systemOf(llmCalls)).not.toContain("pack de los tres");
+  });
+
+  it.each([
+    ["empty", "empty"],
+    ["unconfigured", "unconfigured"],
+  ] as const)("bandera encendida y estado %s: no se invoca al modelo y se registra el motivo", async (state, reason) => {
+    const { svc, llmCalls, store } = wired(ON, async () => ({ state, block: "", notes: [], sources: [] }));
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await expect(svc.suggest(1, 5)).rejects.toThrow();
+    expect(llmCalls).toHaveLength(0);
+    expect(store.logs).toEqual([expect.objectContaining({ outcome: "skipped_knowledge", reason })]);
+  });
+
+  it("bandera encendida y Knowledge lanza: error técnico, sin modelo, y la atención manual sigue (el webhook guardó el mensaje)", async () => {
+    const { svc, llmCalls, store } = wired(ON, async () => {
+      throw new Error("esquema incompleto");
+    });
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await expect(svc.suggest(1, 5)).rejects.toThrow();
+    expect(llmCalls).toHaveLength(0);
+    expect(store.logs).toEqual([expect.objectContaining({ outcome: "skipped_knowledge", reason: "error" })]);
+    const msgs = await store.messages(1, 50);
+    expect(msgs.some((m: any) => m.body.includes("Segovia"))).toBe(true);
+  });
+
+  it("estado desactualizado: se usa con la cautela de no cerrar importes", async () => {
+    const { svc, llmCalls } = wired(ON, async () => ({ state: "stale", block: "# Negocio\nNombre: Empresa QA\n\n# Servicios\n- Connect: 99 €", notes: [], sources: [] }));
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await svc.suggest(1, 5);
+    expect(systemOf(llmCalls)).toContain("Connect: 99 €");
+    expect(systemOf(llmCalls).toLowerCase()).toMatch(/desactualiz|no (cierres|des|confirmes)/);
+  });
+
+  it("runtime.ts conecta de verdad knowledgeResult con el servicio (no basta con que existan por separado)", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("./whatsappCloud/runtime.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/knowledgeReading:\s*\(query: string\)\s*=>\s*knowledgeResult\(query\)/);
+  });
+});

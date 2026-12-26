@@ -16,6 +16,7 @@ import {
   WHATSAPP_AI_MODES,
   type AiLogMode,
   type AiLogOutcome,
+  isKnowledgeTechnicalReason,
   type KnowledgeSkipReason,
   type MessageDirection,
   type MessageOrigin,
@@ -386,6 +387,8 @@ export function isMissingWhatsappTable(err: unknown): boolean {
   return false;
 }
 
+const LOG_WIDE = new WeakMap<object, { ok: boolean; at: number }>();
+
 export class TenantDbWhatsappStore implements WhatsappStore {
   private async exec<T>(fn: (db: Db) => Promise<T>): Promise<T> {
     const db = await getTenantDatabase();
@@ -535,12 +538,34 @@ export class TenantDbWhatsappStore implements WhatsappStore {
   releaseAutoReply(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET ai_auto_replies = ai_auto_replies - 1 WHERE id = ${conversationId} AND ai_auto_replies > 0`)));
   }
+  /** ¿Está aplicada la 0112 (outcome ancho + columna reason) en la base de ESTA empresa? Caché de 60 s por conexión (no por proceso: cada empresa tiene la suya). */
+  private async logWide(db: Db): Promise<boolean> {
+    const hit = LOG_WIDE.get(db);
+    if (hit && Date.now() - hit.at < 60_000) return hit.ok;
+    let ok = false;
+    try {
+      ok = rowsOf(await db.execute(sql`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'whatsapp_ai_log' AND COLUMN_NAME = 'reason'`)).length > 0;
+    } catch {
+      ok = false;
+    }
+    LOG_WIDE.set(db, { ok, at: Date.now() });
+    return ok;
+  }
   addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }) {
     return this.exec(async (db) => {
       const reply = e.reply ? e.reply.slice(0, 4096) : null;
-      // La columna `reason` (y el `outcome` ancho) llegan con la migración de Knowledge: el resto de resultados no la usan
-      if (e.reason) await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reason, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${e.reason}, ${reply}, ${e.actor})`);
-      else await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${reply}, ${e.actor})`);
+      // `skipped_knowledge` y `reason` exigen la migración 0112. Sin ella NUNCA se escribe en la columna antigua: se registra con
+      // un resultado histórico equivalente (error técnico → error; resto → discarded) y la atención sigue sin interrupción.
+      let outcome: AiLogOutcome = e.outcome;
+      let reason = e.reason ?? null;
+      if (outcome === "skipped_knowledge" || reason) {
+        if (!(await this.logWide(db))) {
+          outcome = reason && isKnowledgeTechnicalReason(reason) ? "error" : "discarded";
+          reason = null;
+        }
+      }
+      if (reason) await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reason, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcome}, ${reason}, ${reply}, ${e.actor})`);
+      else await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcome}, ${reply}, ${e.actor})`);
     });
   }
   deleteConversation(id: number) {

@@ -14,21 +14,14 @@
  * Los mensajes conversacionales (saludo, gracias, despedida) no dependen del conocimiento: se atienden con el nombre de
  * la empresa y la orden de no aportar datos comerciales.
  *
- * Este tipo es provisional hasta que exista `shared/knowledge.ts` (Elephant Knowledge); es compatible con su contrato.
  */
+import type { KnowledgeResult } from "../../shared/knowledge";
 import type { KnowledgeSkipReason } from "../../shared/whatsappCloud";
 
-export const KNOWLEDGE_STATES = ["ok", "unconfigured", "empty", "stale", "conflicting", "restricted", "unavailable", "error"] as const;
-export type KnowledgeState = (typeof KNOWLEDGE_STATES)[number];
-
-export interface KnowledgeReading {
-  state: KnowledgeState;
-  /** Texto para la IA (sin lo restringido). */
-  block: string;
-  /** Avisos internos del servicio de conocimiento: NUNCA van al modelo ni al cliente. */
-  notes?: readonly string[];
-  sources?: readonly string[];
-}
+export { KNOWLEDGE_STATES } from "../../shared/knowledge";
+export type { KnowledgeState } from "../../shared/knowledge";
+/** Contrato de Elephant Knowledge (shared/knowledge.ts); la política solo lee estado y bloque. */
+export type KnowledgeReading = Pick<KnowledgeResult, "state" | "block"> & Partial<Pick<KnowledgeResult, "notes" | "sources">>;
 
 export type KnowledgeCaution = "none" | "stale" | "conflicting";
 export type KnowledgeGate = { use: true; block: string | null; caution: KnowledgeCaution } | { use: false; reason: KnowledgeSkipReason };
