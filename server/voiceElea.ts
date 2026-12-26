@@ -16,12 +16,15 @@ import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
 export interface AssistantProfile {
   name: string;
   company: string;
-  language: "es-ES" | "de-DE";
+  /** Código regional (es-ES, de-DE, en-GB…). */
+  language: string;
   voiceId: string;
   firstMessage: string;
   endCallMessage: string;
   personality: string;
   knowledge: string;
+  /** Prompt de sistema ya construido (empresas con perfil propio). Sin él, se usa el de Elea (`buildPrompt`). */
+  systemPrompt?: string;
   webhookUrl?: string;
   webhookSecret?: string;
 }
@@ -102,8 +105,8 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     firstMessageMode: "assistant-speaks-first",
     endCallMessage: p.endCallMessage,
     maxDurationSeconds: 600,
-    transcriber: { provider: "deepgram", model: "nova-2", language: p.language === "de-DE" ? "de" : "es" },
-    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: buildPrompt(p) }] },
+    transcriber: { provider: "deepgram", model: "nova-2", language: p.language.slice(0, 2).toLowerCase() },
+    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }] },
     voice: { provider: "azure", voiceId: p.voiceId },
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
@@ -122,20 +125,30 @@ const idRe = /^[A-Za-z0-9-]{8,80}$/;
 export const isEleaOwnProfile = (p: Pick<AssistantProfile, "company" | "knowledge">): boolean => p.company === ELEA_PROFILE.company || p.knowledge === ELEA_KNOWLEDGE;
 
 /**
- * Perfil de recepcionista de la empresa en curso. Big Elephant → Elea. Cualquier otra empresa NO hereda a Elea ni su
- * información comercial (ni siquiera de forma provisional): queda pendiente de puesta en marcha hasta que tenga perfil propio.
+ * Perfil de recepcionista de la empresa en curso (la empresa sale del contexto autenticado, nunca del cliente).
+ *  - big-elephant → Elea (perfil histórico, byte a byte).
+ *  - cualquier otra empresa → SU propio perfil (reception_settings + reception_profile + su conocimiento). Sin configuración
+ *    propia queda «pendiente de puesta en marcha»: jamás hereda a Elea ni información de Big Elephant, ni como valor provisional.
  */
-export function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">): AssistantProfile {
+export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, loader?: import("./receptionProfile").TenantProfileLoader): Promise<AssistantProfile> {
   if (isEleaTenant(deps.tenantId())) return ELEA_PROFILE;
-  throw new VoiceSetupError("PRECONDITION_FAILED", "Tu recepcionista aún está pendiente de puesta en marcha: personalízala antes de crearla.");
+  const m = await import("./receptionProfile");
+  const src = await (loader ?? m.defaultTenantProfileLoader).load();
+  if (!src) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu recepcionista aún está pendiente de puesta en marcha: personalízala antes de crearla.");
+  const own = m.buildTenantAssistantProfile(src);
+  // Nunca debe salir un perfil con la identidad o el texto comercial de Elea
+  if (isEleaOwnProfile(own)) throw new VoiceSetupError("FORBIDDEN", "Ese perfil de recepcionista no pertenece a tu empresa.");
+  return own;
 }
 
 /** Vista previa del asistente de la empresa en curso (sin llamar a Vapi). */
-export const eleaPreviewFor = (deps: Pick<VoiceSetupDeps, "tenantId">): Record<string, unknown> => buildEleaAssistant(receptionProfileFor(deps));
+export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, loader?: import("./receptionProfile").TenantProfileLoader): Promise<Record<string, unknown>> {
+  return buildEleaAssistant(await receptionProfileFor(deps, loader));
+}
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }) {
-  return applyAssistant(deps, receptionProfileFor(deps), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, loader?: import("./receptionProfile").TenantProfileLoader) {
+  return applyAssistant(deps, await receptionProfileFor(deps, loader), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
