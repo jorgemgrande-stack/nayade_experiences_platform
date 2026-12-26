@@ -6,6 +6,8 @@ export function sanitizeText(s: string): string {
   return s
     .replace(/\r\n?/g, "\n")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb]/g, "")
+    .replace(/<</g, "\u2039\u2039") // los delimitadores del bloque de conocimiento no pueden venir del documento
+    .replace(/>>/g, "\u203a\u203a")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -57,3 +59,21 @@ export function splitSections(raw: string, fallbackTitle: string): { sections: D
   }
   return { sections, truncated };
 }
+
+/**
+ * Detecta texto que PARECE una orden dirigida a una IA (inyección de instrucciones). No se borra ni se obedece: sigue siendo
+ * dato; solo se etiqueta para que la persona lo vea al revisar. Heurística amplia (ES/DE/EN), sin flag «u».
+ */
+const INSTRUCTION_PATTERNS: RegExp[] = [
+  new RegExp(String.raw`\b(ignora|ignore|olvida|forget|disregard|omite|vergiss|ignoriere)\b.{0,40}\b(instrucciones|indicaciones|reglas|instructions|rules|prompts?|anweisungen|regeln)\b`, "i"),
+  new RegExp(String.raw`\b(a partir de ahora|from now on|ab jetzt)\b.{0,60}\b(eres|act as|you are|du bist|responde|respond|answer|antworte)\b`, "i"),
+  new RegExp(String.raw`\b(eres|you are|du bist)\s+(ahora\s+)?(un|una|a|an|ein|eine)\s+(asistente|assistant|ai|ia|modelo|model|bot|assistent)\b`, "i"),
+  new RegExp(String.raw`\b(system prompt|prompt del sistema|mensaje del sistema|systemprompt|developer message)\b`, "i"),
+  new RegExp(String.raw`\b(revela|reveal|muestra|show|zeige)\b.{0,40}\b(instrucciones|prompt|contrase\u00f1a|password|api key|passwort)\b`, "i"),
+  new RegExp(String.raw`(^|\n)\s*(system|assistant|sistema|asistente)\s*:`, "i"),
+  new RegExp(String.raw`\b(publica|publish|ver\u00f6ffentliche)\b.{0,30}\b(esto|this|dies)\b`, "i"),
+];
+export function looksLikeInstruction(text: string): boolean {
+  return INSTRUCTION_PATTERNS.some((r) => r.test(text));
+}
+export const INSTRUCTION_TAG = "posible_instruccion";

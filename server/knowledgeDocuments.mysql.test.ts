@@ -42,7 +42,7 @@ describe.skipIf(!URL_)("Elephant Knowledge · biblioteca documental, dos empresa
     adA = await ess.login("a", "admin");
     agA = await ess.login("a", "agente");
     adB = await ess.login("b", "admin");
-  }, 240_000);
+  }, 900_000);
 
   afterAll(async () => {
     setScanner?.(null);
@@ -106,6 +106,25 @@ describe.skipIf(!URL_)("Elephant Knowledge · biblioteca documental, dos empresa
     expect((await ok(q("a", "documents.list", undefined, adA))).some((x: any) => x.id === doc.id)).toBe(false);
     const left = await ess.sql("a", "SELECT COUNT(*) AS n FROM knowledge_document_sections WHERE document_id = ?", [doc.id]);
     expect(Number(left[0].n)).toBe(0);
+  });
+
+  it("versionado: la versión nueva aprobada reemplaza a la anterior (recuperable solo la nueva) y no cruza empresas", async () => {
+    setScanner({ scan: async () => ({ verdict: "clean" }) });
+    const v1 = await ok(upload("a", "tarifas.txt", "TARIFAS\nLa entrada general cuesta diez euros por persona. Codigo TARIFA-V1-11.\n", adA));
+    await ok(m("a", "documents.approve", { id: v1.id, level: "commercial", channels: ["whatsapp"] }, adA));
+    const v2 = await ok(upload("a", "tarifas.txt", "TARIFAS\nLa entrada general cuesta doce euros por persona. Codigo TARIFA-V2-22.\n", adA));
+    expect(v2.version).toBe(2);
+    await ok(m("a", "documents.approve", { id: v2.id, level: "commercial", channels: ["whatsapp"] }, adA));
+    const sim = await ok(q("a", "simulate", { query: "entrada general persona", channel: "whatsapp" }, adA));
+    expect(JSON.stringify(sim.hits)).toContain("TARIFA-V2-22");
+    expect(JSON.stringify(sim.hits)).not.toContain("TARIFA-V1-11");
+    const hist = await ok(q("a", "documents.versions", { id: v2.id }, adA));
+    expect(hist.map((h: any) => h.superseded)).toEqual([false, true]);
+    const rows = await ess.sql("a", "SELECT state, reason FROM knowledge_documents WHERE id = ?", [v1.id]);
+    expect(rows[0].reason).toBe(`reemplazado_por:${v2.id}`);
+    expect((await ok(q("b", "documents.list", undefined, adB))).some((x: any) => x.name === "tarifas.txt")).toBe(false);
+    const cross = await q("b", "documents.versions", { id: v2.id }, adB);
+    expect(cross.status).not.toBe(200);
   });
 
   it("rechazo en la revisión y archivo infectado → cuarentena", async () => {

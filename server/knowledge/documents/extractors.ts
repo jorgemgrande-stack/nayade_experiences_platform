@@ -93,6 +93,8 @@ export class XlsxExtractor implements TextExtractor {
 export class PdfExtractor implements TextExtractor {
   constructor(private parse?: (data: Buffer) => Promise<{ text?: string }>, private timeoutMs: number = DOCUMENT_LIMITS.extractTimeoutMs) {}
   async extract(data: Buffer): Promise<{ text: string }> {
+    // Contenido activo en claro (JavaScript, lanzadores, adjuntos incrustados): no se procesa. El antivirus sigue siendo el control principal.
+    if (/\/(JavaScript|JS|Launch|EmbeddedFile|RichMedia)\b/.test(data.toString("latin1"))) throw new ExtractionRejected("pdf_contenido_activo", "quarantine");
     const parse = this.parse ?? (async (d: Buffer) => { const spec = "pdf-parse/lib/pdf-parse.js"; const m: any = await import(spec); return (m.default ?? m)(new Uint8Array(d)); }); // pdf.js 1.x falla con Buffer de Node (ignora byteOffset): se le pasa un Uint8Array propio
     let timer: NodeJS.Timeout | undefined;
     try {
