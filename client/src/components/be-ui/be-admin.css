@@ -440,6 +440,126 @@ html[data-be-admin] [data-be="crumbs"] a {
   min-block-size: var(--be-hit);
 }
 
+/* =====================================================================================================================
+   Pulido de producción (revisión de Dirección, 26/12/2026): cabecera, logotipo, jerarquía del menú, Inicio,
+   Marketplace, Conocimiento y flotantes. Solo presentación: sin lógica, sin textos nuevos y sin ocultar nada con
+   pointer-events ni visibility (el teléfono y su widget #zdrmWPhI siguen visibles y pulsables).
+   ===================================================================================================================== */
+
+/* Cabecera: las acciones largas (prueba, mantenimiento) pasan a icono entre 1024 y 1599 px (la etiqueta sigue en title y aria-label)
+   para que las migas y el título no se trunquen */
+@media (min-width: 1024px) and (max-width: 1599px) {
+  html[data-be-admin] [data-be="header"] a[href="/admin/suscripcion"] span.xl\:inline,
+  html[data-be-admin] [data-be="header"] button[data-slot="button"] span.xl\:inline {
+    display: none;
+  }
+  html[data-be-admin] [data-be="header"] a[href="/admin/suscripcion"] span.xl\:hidden {
+    display: inline;
+  }
+}
+/* Migas: ocupan lo que necesitan (hasta un tope) y el título toma el resto, sin competir por el mismo mínimo */
+html[data-be-admin] [data-be="header"] [data-be="crumbs"] {
+  flex: 0 1 auto;
+  max-inline-size: min(26rem, 42%);
+}
+html[data-be-admin] [data-be="header"] #panel-page-title {
+  flex: 1 1 0;
+  min-inline-size: 9rem;
+}
+
+/* Logotipo: más grande y sin recortarlo en círculo (conserva su proporción) */
+html[data-be-admin] [data-be="sidebar-brand"] img.h-10 {
+  block-size: 44px;
+  inline-size: auto;
+  max-inline-size: 140px;
+  border-radius: var(--be-r-md);
+  object-fit: contain;
+}
+
+/* Menú: cada grupo se separa y se rotula con más peso, para leer la jerarquía de un vistazo */
+html[data-be-admin] [data-be="sidebar"] nav p {
+  font-weight: 700;
+  color: var(--be-text-2);
+  margin-block-start: var(--be-s-2);
+  padding-block-start: var(--be-s-3);
+  border-block-start: 1px solid var(--be-border);
+}
+
+/* Inicio: sin agenda, «Requiere atención» y los indicadores ocupan todo el ancho (no queda una columna vacía) */
+html[data-be-admin] [data-be="home-top"]:has(> .order-3:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-be-admin] [data-be="home-top"]:has(> .order-3:empty) > * {
+  grid-column: 1 / -1;
+}
+
+/* Marketplace · filtros: una sola fila equilibrada en escritorio ancho y, si hay que partirla, filas rellenas por igual */
+html[data-be-admin] .cx-stage section > [role="group"] > button[data-slot="button"] {
+  flex: 1 1 auto;
+  padding-inline: var(--be-s-3);
+}
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-be-admin] .cx-stage section > [role="group"] {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+}
+@media (min-width: 1536px) {
+  html[data-be-admin] .cx-stage section:has(> [role="group"]) > label {
+    inline-size: 20rem;
+  }
+  html[data-be-admin] .cx-stage section > [role="group"] {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+  html[data-be-admin] .cx-stage section > [role="group"] > button[data-slot="button"] {
+    flex: 0 0 auto;
+    padding-inline: 0.625rem;
+  }
+}
+/* Marketplace · coherencia de color: todas las cabeceras de tarjeta y los accesos usan el acento de la empresa, no un color por categoría */
+html[data-be-admin] .cx-tone-fallback,
+html[data-be-admin] .cx-placeholder,
+html[data-be-admin] .cx-placeholder[data-line="net"] {
+  --tone: var(--be-accent);
+  --tone-2: var(--be-accent);
+}
+html[data-be-admin] .cx-stage.cx-market .cx-access,
+html[data-be-admin] .cx-stage.cx-market .cx-access[aria-pressed="true"] {
+  --a1: var(--be-accent);
+  --a2: var(--be-accent);
+}
+/* Carrusel: el titular no se parte a mitad de palabra */
+html[data-be-admin] .cx-stage.cx-market .cx-on-image h2.break-words {
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+
+/* Conocimiento: usa el ancho disponible (más columnas de indicadores en pantallas anchas) */
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-be="knowledge"] {
+    max-inline-size: 88rem;
+  }
+  html[data-be-admin] [data-be="kn-metrics"] {
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  }
+}
+
+/* Telefonía: los flotantes toman el aspecto del panel y no tapan lo último del contenido */
+html[data-be-admin] [data-be="main"] {
+  padding-block-end: 5rem;
+}
+html[data-be-admin] [data-testid="phone-dock-fab"] {
+  box-shadow: var(--be-shadow-2);
+  border: 2px solid var(--be-surface-1);
+  inset-block-end: max(var(--be-s-4), env(safe-area-inset-bottom));
+}
+html[data-be-admin] #zdrmWPhI {
+  box-shadow: var(--be-shadow-3);
+  border-radius: var(--be-r-lg);
+  max-block-size: calc(100dvh - var(--be-s-4));
+}
+
 /* ---------- Fase 11 · accesibilidad residual medida con e2e/admin2-audit.ts (WCAG 2.2 · 2.5.8 objetivo mínimo de 24 px; 1.4.3 contraste) ---------- */
 
 /* Texto de marca de las pantallas que usan text-accent-text: el adaptador alimenta --accent con una superficie neutra, así que en oscuro
