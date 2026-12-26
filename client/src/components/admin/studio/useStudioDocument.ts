@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { trpc } from "@/lib/trpc";
 import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
+import { createSerialQueue } from "@shared/studio/serialQueue";
 import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
 
@@ -110,7 +111,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     setError("Esta página ha cambiado en otra pestaña o por otra persona.");
   }, [keepLocalCopy]);
 
-  const save = useCallback(async (force = false): Promise<boolean> => {
+  const runSave = useCallback(async (force = false): Promise<boolean> => {
     const s = stateRef.current;
     const target = slugRef.current;
     if (!target || loadedFor.current !== target) return false;
@@ -139,6 +140,12 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       return false;
     }
   }, [utils, locale, raiseConflict]);
+
+  // Los guardados se encadenan: nunca hay dos en vuelo con la misma base. Un segundo autoguardado espera al primero, lee el
+  // documento VIGENTE y el token que devolvió el servidor; si ya no hay nada que guardar, no hace nada. Así un guardado
+  // propio no choca con el anterior (falso aviso «esta página ha cambiado en otro sitio»).
+  const saveQueue = useRef(createSerialQueue<boolean>());
+  const save = useCallback((force = false): Promise<boolean> => saveQueue.current(() => runSave(force)), [runSave]);
 
   // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
   const saveAgain = useRef(save);
