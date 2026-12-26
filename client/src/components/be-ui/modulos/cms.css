@@ -1,1 +1,314 @@
 /* Admin 2.0 · cms: estilos del interior de las pantallas de este grupo. Todos los selectores empiezan por html[data-be-admin] (ver docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/*
+ * Alcance del grupo «Web»: las pantallas con la navegación editorial (data-be="cms-nav": páginas, blog, multimedia,
+ * galería, carrusel, portada, menús, redirecciones, idiomas). El editor de Studio no se toca.
+ * Prefijo repetido a mano: html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]).
+ */
+
+/* ---------- Navegación editorial: pestañas sobrias, objetivo cómodo ---------- */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) [data-be="cms-nav"] {
+  margin-bottom: var(--be-s-5);
+}
+html[data-be-admin] [data-be="cms-nav"] ul {
+  border-bottom-color: var(--be-border);
+  gap: var(--be-s-1);
+}
+html[data-be-admin] [data-be="cms-nav"] a {
+  font-size: var(--be-fs-body);
+  color: var(--be-text-2);
+  border-bottom-width: 2px;
+  padding-inline: var(--be-s-3);
+  transition: color var(--be-dur-fast) var(--be-ease), border-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="cms-nav"] a:hover {
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="cms-nav"] a[aria-current="page"] {
+  color: var(--be-text);
+  font-weight: 600;
+  border-bottom-color: var(--be-accent);
+}
+
+/* ---------- Cabecera de pantalla: título claro, descripción acotada, acción principal a la derecha ---------- */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b {
+  align-items: flex-start;
+  gap: var(--be-s-3) var(--be-s-5);
+  margin-bottom: var(--be-s-4);
+  padding-bottom: var(--be-s-4);
+  border-bottom-color: var(--be-border);
+}
+/* El texto ocupa el espacio libre y deja las acciones a la derecha aunque la descripción sea larga */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b > div:first-child {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b > div:last-child:not(:first-child) {
+  margin-left: auto;
+}
+/* El recuadro de icono es decorativo: fuera, para que el título arranque en el margen */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b [aria-hidden="true"].rounded-xl {
+  display: none;
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b h1 {
+  font-size: var(--be-fs-page);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: var(--be-lh-tight);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b p {
+  max-width: 68ch;
+  margin-top: var(--be-s-1);
+  font-size: var(--be-fs-body);
+  line-height: var(--be-lh-body);
+  color: var(--be-text-2);
+}
+
+/* ---------- Barra de búsqueda y filtros: plana, sin caja dentro de la página ---------- */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) [role="search"] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: var(--be-s-3);
+  gap: var(--be-s-2) var(--be-s-3);
+}
+
+/* ---------- Listados (tabla y tarjeta apilada) ---------- */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .overflow-x-auto.rounded-xl,
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) ul.divide-y.rounded-xl {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) table thead {
+  background: var(--be-surface-2);
+  border-bottom: 1px solid var(--be-border);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) table thead th {
+  font-size: var(--be-fs-min);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+  padding-block: var(--be-s-3);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) table tbody tr {
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) table tbody tr:hover,
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) ul.divide-y > li:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) table tbody td {
+  padding-block: var(--be-s-3);
+}
+/* Filas del blog: título legible, direcciones y estado como datos secundarios */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) ul.divide-y.rounded-xl > li {
+  padding-block: var(--be-s-3);
+}
+
+/* ---------- Galerías de miniaturas: columnas según ancho útil, nunca tarjetas enormes ---------- */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-3,
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-4 {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--be-s-3);
+}
+@media (min-width: 768px) {
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-3,
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-4 {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--be-s-4);
+  }
+}
+@media (min-width: 1536px) {
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-3,
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .grid.grid-cols-2.gap-4 {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  }
+}
+
+/* ---------- Móvil y tableta de las pantallas del grupo ---------- */
+@media (max-width: 1023px) {
+  html[data-be-admin] [data-be="cms-nav"] {
+    /* Pista de que hay más pestañas a la derecha */
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+    scrollbar-width: none;
+  }
+  html[data-be-admin] [data-be="cms-nav"]::-webkit-scrollbar {
+    display: none;
+  }
+  html[data-be-admin] [data-be="cms-nav"] a {
+    min-block-size: 44px;
+  }
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b h1 {
+    font-size: 1.375rem;
+  }
+  /* Descripción en un máximo de tres líneas */
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b p {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: var(--be-fs-aux);
+  }
+  /* Acciones: la principal arriba y a todo el ancho; las demás debajo */
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b > div:last-child:not(:first-child) {
+    width: 100%;
+    margin-left: 0;
+  }
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b > div:last-child:not(:first-child) > .bg-primary {
+    order: -1;
+    flex: 1 1 100%;
+    min-block-size: 44px;
+    justify-content: center;
+  }
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) header.border-b > div:last-child:not(:first-child) > :not(.bg-primary) {
+    min-block-size: 40px;
+  }
+  /* Leyenda de atajos (menús): en líneas que se parten sin romper cada frase */
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) div.bg-muted\/30.rounded-lg.text-xs {
+    flex-wrap: wrap;
+    gap: var(--be-s-1) var(--be-s-4);
+  }
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) div.bg-muted\/30.rounded-lg.text-xs > span {
+    white-space: nowrap;
+  }
+  /* Filtros a todo el ancho */
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) [role="search"] > * {
+    flex: 1 1 100%;
+  }
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) [role="search"] button[role="combobox"],
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) [role="search"] input {
+    min-block-size: 40px;
+    width: 100%;
+  }
+  /* Tarjetas de listado apiladas: estado, idiomas y ubicación en una sola línea */
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .overflow-x-auto ul.divide-y > li > div.flex-wrap > div {
+    width: auto;
+  }
+  html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .overflow-x-auto ul.divide-y > li {
+    padding: var(--be-s-3) var(--be-s-4);
+  }
+}
+
+/* ============================================================================================================
+ * SHELL EN MÓVIL Y TABLETA (< 1024 px): cajón de menú, cabecera, campana, menú de usuario y paleta Ctrl+K.
+ * Solo presentación: apunta a los ganchos data-be ya existentes (sidebar, header, main, search, palette).
+ * ========================================================================================================== */
+@media (max-width: 1023px) {
+  /* Cajón: ancho cómodo (no ocupa toda la pantalla), sombra clara y filas táctiles */
+  html[data-be-admin] [data-be="sidebar"] {
+    width: min(86vw, 20rem);
+    max-width: 100vw;
+    box-shadow: var(--be-shadow-3);
+    overscroll-behavior: contain;
+  }
+  html[data-be-admin] [data-be="sidebar-brand"] {
+    height: 56px;
+  }
+  html[data-be-admin] [data-be="sidebar-brand"] button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+    border-radius: var(--be-r-md);
+  }
+  html[data-be-admin] [data-be="sidebar"] nav {
+    overscroll-behavior: contain;
+    padding-bottom: var(--be-s-5);
+  }
+  html[data-be-admin] [data-be="sidebar"] nav a,
+  html[data-be-admin] [data-be="sidebar"] nav button {
+    min-block-size: 44px;
+  }
+  html[data-be-admin] [data-be="sidebar"] nav a[aria-current="page"]::before,
+  html[data-be-admin] [data-be="sidebar"] nav button[data-active="true"]::before {
+    left: -8px;
+  }
+
+  /* Cabecera: 56 px, controles de 40 px, sin desbordar a 360–390 px */
+  html[data-be-admin] [data-be="header"] {
+    height: 56px;
+    gap: var(--be-s-1);
+    padding-inline: var(--be-s-2);
+  }
+  html[data-be-admin] [data-be="header"] button,
+  html[data-be-admin] [data-be="header"] [role="combobox"],
+  html[data-be-admin] [data-be="header"] > div > a {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+    border-radius: var(--be-r-md);
+  }
+  html[data-be-admin] [data-be="header"] > div {
+    gap: 0;
+  }
+  /* Buscador (paleta): visible también en móvil, solo icono */
+  html[data-be-admin] [data-be="search"] {
+    justify-content: center;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  html[data-be-admin] [data-be="header"] [id="panel-page-title"] {
+    font-size: var(--be-fs-body);
+  }
+  html[data-be-admin] [data-be="main"] {
+    padding: var(--be-s-4);
+  }
+
+  /* Menús desplegables de la cabecera (campana, usuario, más acciones, idioma): dentro de la pantalla */
+  html[data-be-admin] [data-slot="popover-content"],
+  html[data-be-admin] [data-slot="dropdown-menu-content"] {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 72px);
+    overflow-y: auto;
+  }
+  html[data-be-admin] [data-slot="dropdown-menu-item"] {
+    min-block-size: 40px;
+  }
+
+  /* Paleta Ctrl+K: casi a pantalla completa en vertical, resultados táctiles */
+  html[data-be-admin] [data-slot="dialog-content"]:has([data-be="palette"]) {
+    top: var(--be-s-2);
+    left: var(--be-s-2);
+    right: var(--be-s-2);
+    translate: none;
+    transform: none;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 2 * var(--be-s-2));
+    border-radius: var(--be-r-lg);
+  }
+  html[data-be-admin] [data-be="palette"] [cmdk-input] {
+    min-block-size: 48px;
+    font-size: 1rem;
+  }
+  html[data-be-admin] [data-be="palette"] [cmdk-list] {
+    max-height: calc(100dvh - 120px);
+  }
+  html[data-be-admin] [data-be="palette"] [cmdk-item] {
+    min-block-size: 44px;
+  }
+}
+
+/* ---------- Objetivos táctiles y contraste en el contenido del grupo ---------- */
+/* Botones de icono sueltos (reordenar, editar en línea…): mínimo 24 px en cualquier ancho */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) button.text-muted-foreground.hover\:text-foreground {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+  border-radius: var(--be-r-sm);
+}
+/* Título de una entrada del blog: objetivo con altura propia */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) ul.divide-y li > div > button.min-w-0 {
+  min-block-size: 28px;
+}
+/* Pie de miniatura sobre imagen: velo oscuro de base para que el texto blanco se lea sobre cualquier foto, también en claro */
+html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .absolute.bottom-0.bg-gradient-to-t {
+  background-color: rgb(0 0 0 / 0.72);
+}
