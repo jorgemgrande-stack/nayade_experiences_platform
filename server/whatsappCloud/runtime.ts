@@ -28,6 +28,10 @@ import type { GraphFetch } from "./graph";
 import { metaPlatform, withPlatformSecret, type MetaPlatform, type SignupDeps } from "./metaSignup";
 import { AI_DECISION_SCHEMA } from "./aiDecision";
 import { WhatsappService, type LlmMessage } from "./service";
+import { knowledgeFlags } from "../knowledge/flags";
+import { knowledgeService } from "../knowledge/runtime";
+import { whatsappKnowledgeResult } from "../knowledge/adapters/whatsapp";
+import type { KnowledgeResult } from "../../shared/knowledge";
 import { TenantDbWhatsappStore } from "./store";
 import { WhatsappMedia, defaultMediaDeps } from "./media";
 
@@ -66,6 +70,16 @@ async function knowledge(): Promise<string> {
   const settings = await reception.settings();
   const [items, catalog] = await Promise.all([reception.knowledge(false), settings.includeCatalog ? publishedCatalog().catch(() => []) : Promise.resolve([])]);
   return buildKnowledgeBlock({ companyName: companyName(), settings, items, catalog });
+}
+
+/**
+ * Contrato nuevo de Elephant Knowledge para WhatsApp AI (estado explícito). Con la bandera ES_KNOWLEDGE_WHATSAPP apagada
+ * (por defecto) devuelve el bloque histórico de `knowledge()` envuelto; con ella encendida usa el servicio común.
+ * Si Knowledge falla devuelve estado `error` sin bloque: la bandeja no se cae. Hasta que service.ts lo adopte,
+ * `knowledge()` sigue siendo lo que consume el servicio.
+ */
+export function knowledgeResult(query: string, opts: { lang?: string | null } = {}): Promise<KnowledgeResult> {
+  return whatsappKnowledgeResult({ flags: knowledgeFlags(), legacy: knowledge, service: knowledgeService }, query, opts);
 }
 
 const realFetch: GraphFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<GraphFetch>;

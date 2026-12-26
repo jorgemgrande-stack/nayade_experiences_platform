@@ -1,0 +1,45 @@
+/**
+ * «Conocimiento de mi empresa» (/admin/conocimiento): la información que la empresa comparte con sus asistentes.
+ * Pertenece a la empresa (Elephant Core), sin licencia propia. La autorización real (administrador) la aplica el servidor.
+ */
+import { useCallback, useState } from "react";
+import { BookOpen } from "lucide-react";
+import AdminLayout from "@/components/AdminLayout";
+import { useI18n } from "@/i18n/I18nProvider";
+import { PanelPageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/admin/conocimiento/ui";
+import { SummaryTab } from "@/components/admin/conocimiento/SummaryTab";
+import { EntriesTab } from "@/components/admin/conocimiento/EntriesTab";
+import { SourcesTab } from "@/components/admin/conocimiento/SourcesTab";
+import { SimulatorTab } from "@/components/admin/conocimiento/SimulatorTab";
+import { AssistantsTab } from "@/components/admin/conocimiento/AssistantsTab";
+import type { KnowledgeKind } from "../../../../../shared/knowledge";
+
+export default function Conocimiento() {
+  const { t } = useI18n();
+  const [tab, setTab] = useState("summary");
+  const [create, setCreate] = useState<KnowledgeKind | null>(null);
+  const handled = useCallback(() => setCreate(null), []);
+  return (
+    <AdminLayout title={t("conocimiento.title")}>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PanelPageHeader className="mb-0" icon={<BookOpen />} title={t("conocimiento.title")} description={<span className="block max-w-3xl">{t("conocimiento.description")}</span>} />
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="h-auto flex-wrap">
+            <TabsTrigger value="summary">{t("conocimiento.tab.summary")}</TabsTrigger>
+            <TabsTrigger value="entries">{t("conocimiento.tab.entries")}</TabsTrigger>
+            <TabsTrigger value="sources">{t("conocimiento.tab.sources")}</TabsTrigger>
+            <TabsTrigger value="test">{t("conocimiento.tab.test")}</TabsTrigger>
+            <TabsTrigger value="assistants">{t("conocimiento.tab.assistants")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="summary" className="pt-4">
+            <SummaryTab onAdd={(k) => { setCreate(k); setTab("entries"); }} onTest={() => setTab("test")} onOpenEntries={() => setTab("entries")} />
+          </TabsContent>
+          <TabsContent value="entries" className="pt-4"><EntriesTab createRequest={create} onCreateHandled={handled} /></TabsContent>
+          <TabsContent value="sources" className="pt-4"><SourcesTab /></TabsContent>
+          <TabsContent value="test" className="pt-4"><SimulatorTab /></TabsContent>
+          <TabsContent value="assistants" className="pt-4"><AssistantsTab /></TabsContent>
+        </Tabs>
+      </div>
+    </AdminLayout>
+  );
+}
