@@ -148,3 +148,20 @@ describe("simulador", () => {
     expect((await svc.simulate("mascotas", WA)).hits).toHaveLength(0);
   });
 });
+
+describe("información que conviene revisar", () => {
+  it("detecta caducada y nombres anteriores, y no marca lo archivado ni lo vigente", async () => {
+    const svc = new KnowledgeService(new MemStore(), () => NOW);
+    const a = await svc.create({ kind: "info", title: "Oferta antigua", content: "Válida hasta fin de año.", validUntil: NOW - 1000 }, 1);
+    const b = await svc.create({ kind: "info", title: "Telefonía", content: "Contrata Elephant Phone para tu empresa." }, 1);
+    await svc.create({ kind: "info", title: "Horario", content: "De 9 a 18 h." }, 1);
+    const c = await svc.create({ kind: "info", title: "Retirada", content: "WhatsApp IA antiguo" }, 1);
+    await svc.setStatus(c.id, "archived", 1);
+    const r = await svc.review();
+    const by = (id: number) => r.find((x) => x.id === `k:${id}`);
+    expect(by(a.id)?.reason).toBe("expired");
+    expect(by(b.id)).toMatchObject({ reason: "legacy_term", detail: "Elephant Phone" });
+    expect(by(c.id)).toBeUndefined();
+    expect(r.some((x) => x.title === "Horario")).toBe(false);
+  });
+});
