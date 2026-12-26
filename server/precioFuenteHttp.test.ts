@@ -64,7 +64,9 @@ describe("fuente HTTP de precios (cliente)", () => {
   it("la compilación normal usa la fuente HTTP y la simulada solo con VITE_PRICE_SIM", () => {
     const c = read("client/src/lib/priceCatalog.ts");
     expect(c).toContain('VITE_PRICE_SIM === "1" ? SIM_SOURCE : HTTP_SOURCE');
-    expect(c).toContain("export const priceCatalogConnected = true;");
+    // «conectado» ya no es una constante: depende de que el catálogo de la empresa responda y tenga planes (Fase A)
+    expect(c).not.toContain("priceCatalogConnected = true");
+    expect(c).toContain("connected: !!data && data.length > 0");
   });
 });
 

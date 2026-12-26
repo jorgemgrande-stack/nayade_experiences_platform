@@ -48,8 +48,9 @@ describe("desactivada por defecto", () => {
     expect(mountQuoteCatalogRoute(express(), { enabled: false, registry: reg, tenantOf: () => "a" })).toBe(false);
     expect(mountQuoteCatalogRoute(express(), null)).toBe(false);
   });
-  it("el descriptor queda preparado pero SIN registrar (la lista permitida sigue siendo solo «catalogo-planes»)", () => {
-    expect(SOURCE_DESCRIPTORS.map((d) => d.key)).toEqual(["catalogo-planes"]);
+  it("el descriptor queda registrado en la lista permitida (Fase A: «catalogo-planes» y «catalogo-cotizador»)", () => {
+    expect(SOURCE_DESCRIPTORS.map((d) => d.key)).toEqual(["catalogo-planes", "catalogo-cotizador"]);
+    expect(SOURCE_DESCRIPTORS.find((d) => d.key === "catalogo-cotizador")?.status).toBe("authorized");
     const d = quoteCatalogDescriptor();
     expect(d).toEqual({ ...describeSource(new QuoteCatalogSource(new QuoteCatalogAuthority(async () => synthSite()))), status: "provisional" });
     expect(d.collections.map((c) => c.key)).toEqual(["items", "resumen"]);

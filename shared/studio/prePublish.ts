@@ -39,7 +39,7 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unkn
 
 /** Lo que se sabe del catálogo de precios al revisar: estado de cada referencia (clave «plan|tarifa») y si hay una fuente conectada. */
 export interface PriceReview { status: Record<string, ProjectionStatus>; connected: boolean }
-export const priceRefKey = (r: Pick<PriceRef, "plan" | "tariff">) => `${r.plan}|${r.tariff}`;
+export const priceRefKey = (r: Pick<PriceRef, "plan" | "tariff" | "source">) => (r.source === "own" ? `own:${r.plan}|${r.tariff}` : `${r.plan}|${r.tariff}`);
 /** Referencias legibles y distintas de los planes enlazados de todos los bloques de precios (también dentro de secciones). */
 export function collectPriceRefs(blocks: PageBlock[]): PriceRef[] {
   const seen = new Map<string, PriceRef>();

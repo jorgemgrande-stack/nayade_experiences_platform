@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -70,6 +70,8 @@ export function LeftPanel(props: {
   onSiteChrome: () => void;
   /** Botón flotante de WhatsApp (configuración de todo el sitio) */
   onWhatsapp: () => void;
+  /** Catálogo propio de la empresa (planes y tarifas) */
+  onCatalog?: () => void;
   /** Importar un fragmento HTML como bloques en este borrador */
   onImportHtml?: () => void;
   /** Guía de primeros pasos, encima de la biblioteca */
@@ -120,7 +122,7 @@ export function LeftPanel(props: {
         {props.tab === "structure" && <Structure {...props} />}
         </div>
         <div role="tabpanel" id={panelId("site")} aria-labelledby={tabId("site")} hidden={props.tab !== "site"}>
-        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
+        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} onCatalog={props.onCatalog} />}
         </div>
       </div>
     </div>
@@ -662,7 +664,7 @@ function PageRow({ p, current, onOpen }: { p: SitePage; current: boolean; onOpen
   );
 }
 
-function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void }) {
+function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp, onCatalog }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void; onCatalog?: () => void }) {
   const tx = useStudioText();
   const byTitle = (a: SitePage, b: SitePage) => a.title.localeCompare(b.title, "es");
   const home = pages.filter((p) => p.isHome);
@@ -715,6 +717,15 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
             <span className="block text-xs text-muted-foreground">{tx("Botón flotante de contacto en toda la web")}</span>
           </span>
         </button>
+        {onCatalog && (
+          <button type="button" onClick={onCatalog} className={settingClass} data-testid="abrir-catalogo">
+            <Tags className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+            <span>
+              <span className="block text-sm font-medium">{tx("Catálogo")}</span>
+              <span className="block text-xs text-muted-foreground">{tx("Planes y precios propios de tu empresa")}</span>
+            </span>
+          </button>
+        )}
         {SITE_SETTINGS.map((l) => (
           <Link key={l.href} href={l.href} className={settingClass}>
             <l.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

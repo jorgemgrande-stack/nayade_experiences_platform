@@ -368,6 +368,7 @@ export const MODULES: readonly ModuleDef[] = [
         // Parte de la misma referencia (la edita «Origen del precio»; el inspector no las muestra aparte)
         { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
         { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
+        { key: "priceRefSource", label: "Origen del catálogo del precio", kind: "text", sparse: true, max: 10, advanced: true },
         { key: "price", label: "Precio", kind: "text", max: 40, hint: "Tal como quieres que se vea: «49 €», «Desde 20 €», «Consúltanos»…" },
         { key: "period", label: "Periodo (opcional)", kind: "text", max: 40 },
         { key: "description", label: "Descripción breve (opcional)", kind: "text", max: 200 },
@@ -488,6 +489,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "priceRefPlan", label: "Precio de esta opción", kind: "priceRef", sparse: true },
         { key: "priceRefTariff", label: "Periodo del precio", kind: "text", sparse: true, max: 10, advanced: true },
         { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", sparse: true, max: 2, advanced: true },
+        { key: "priceRefSource", label: "Origen del catálogo del precio", kind: "text", sparse: true, max: 10, advanced: true },
       ],
     },
     {

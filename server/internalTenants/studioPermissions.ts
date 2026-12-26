@@ -88,6 +88,15 @@ const EXTRA = new Map<string, StudioLevel>([
   ["whatsappButton.publish", "publish"],
 ]);
 
+/**
+ * Catálogo propio de la empresa (`studioCatalog.*`, Fase A). Leer y preparar borradores = edición; lo que cambia lo que ve la web
+ * (publicar o retirar tarifas y planes, y editar un plan ya publicado) = publicación. Sin clasificar → administración (fail-closed).
+ */
+export const STUDIO_CATALOG_LEVELS: Readonly<Record<string, StudioLevel>> = {
+  overview: "edit", listPlans: "edit", listProducts: "edit", createPlan: "edit", deletePlan: "edit", createPrice: "edit", updatePrice: "edit", deletePrice: "edit",
+  updatePlan: "publish", setPlanPublished: "publish", publishPrice: "publish", retirePrice: "publish",
+};
+
 /** Procedimientos de `cms.*` abiertos a cualquier usuario autenticado (solo informan; no cambian nada). */
 const OPEN = new Set(["cms.studioPermissions"]);
 
@@ -99,6 +108,7 @@ export function studioLevelFor(path: string): StudioLevel | null {
   if (OPEN.has(path)) return null;
   const extra = EXTRA.get(path);
   if (extra) return extra;
+  if (path.startsWith("studioCatalog.")) return STUDIO_CATALOG_LEVELS[path.slice("studioCatalog.".length)] ?? "admin";
   if (path.startsWith("cms.")) return LEVEL_BY_CMS.get(path.slice(4)) ?? "admin";
   if (ADMIN_ROUTERS.some((p) => path.startsWith(p))) return "admin";
   return null;

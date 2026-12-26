@@ -9,7 +9,9 @@ export type PriceTariff = (typeof PRICE_TARIFFS)[number];
 export const PRICE_STATES = ["available", "on_request", "coming_soon", "in_preparation", "retired", "unavailable"] as const;
 export type PriceState = (typeof PRICE_STATES)[number];
 
-export interface PriceRef { v: 1; plan: string; tariff: PriceTariff }
+/** `source`: `own` = catálogo propio de la empresa; ausente = catálogo concedido de Big Elephant (como siempre). Nunca hay paso implícito de uno a otro. */
+export type PriceRefSource = "own";
+export interface PriceRef { v: 1; plan: string; tariff: PriceTariff; source?: PriceRefSource }
 export type PriceRefRead = { kind: "none" } | { kind: "ref"; ref: PriceRef } | { kind: "broken" };
 
 /** Lo que la fuente (Web) devuelve de una referencia: solo estado e importe público. */
@@ -38,10 +40,10 @@ const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** Sin ninguno de los tres campos = sin referencia (bloque antiguo). Con alguno y datos no válidos = enlazado e indisponible, nunca «sin referencia». */
 export function readPriceRef(item: Record<string, unknown> | null | undefined): PriceRefRead {
-  const plan = s(item?.priceRefPlan), tariff = s(item?.priceRefTariff), v = s(item?.priceRefV);
+  const plan = s(item?.priceRefPlan), tariff = s(item?.priceRefTariff), v = s(item?.priceRefV), source = s(item?.priceRefSource);
   if (!plan && !tariff && !v) return { kind: "none" };
-  if ((v && v !== "1") || !PLAN_KEY.test(plan) || !(PRICE_TARIFFS as readonly string[]).includes(tariff)) return { kind: "broken" };
-  return { kind: "ref", ref: { v: 1, plan, tariff: tariff as PriceTariff } };
+  if ((v && v !== "1") || (source && source !== "own") || !PLAN_KEY.test(plan) || !(PRICE_TARIFFS as readonly string[]).includes(tariff)) return { kind: "broken" };
+  return { kind: "ref", ref: { v: 1, plan, tariff: tariff as PriceTariff, ...(source === "own" ? { source: "own" as const } : {}) } };
 }
 export const isLinked = (item: Record<string, unknown> | null | undefined) => readPriceRef(item).kind !== "none";
 
