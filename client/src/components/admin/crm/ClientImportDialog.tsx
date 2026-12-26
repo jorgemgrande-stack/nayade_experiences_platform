@@ -92,7 +92,7 @@ export default function ClientImportDialog({ open, onClose }: { open: boolean; o
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent data-be="crm-dialog" className="max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="w-5 h-5 text-primary" aria-hidden="true" /> {t("crmForm.import.title")}
