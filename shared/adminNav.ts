@@ -270,6 +270,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Onboarding", href: "/admin/onboarding" },
       { label: "Plantillas de Email", href: "/admin/plantillas-email" },
       { label: "Cuentas de Email", href: "/admin/configuracion/email", flagKey: "commercial_email_enabled" },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento" },
     ],
   },
 ];
@@ -359,6 +360,7 @@ export const TASK_NAV: NavSection[] = [
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
       { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN },
     ],
   },
   {
