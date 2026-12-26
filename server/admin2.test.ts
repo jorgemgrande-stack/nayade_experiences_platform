@@ -112,6 +112,14 @@ describe("piloto interno de Admin 2.0", () => {
     expect(resolveAdmin2({ local: "0", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: false, source: "local" });
     expect(resolveAdmin2({ query: "0", allowForceOn: false }).active).toBe(false);
   });
+  it("en el piloto la interfaz nueva es la predeterminada y solo un 0 explícito la apaga; fuera del piloto no existe", async () => {
+    const { admin2EffectiveSetting } = await import("../shared/admin2");
+    expect(admin2EffectiveSetting("big-elephant", undefined)).toBe("2");
+    expect(admin2EffectiveSetting("big-elephant", "")).toBe("2");
+    expect(admin2EffectiveSetting("Big-Elephant", "2")).toBe("2");
+    expect(admin2EffectiveSetting("big-elephant", "0")).toBe("0");
+    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2EffectiveSetting(t, "2")).toBeUndefined();
+  });
   it("solo localhost cuenta como laboratorio", async () => {
     const { isAdmin2LabHost } = await import("../shared/admin2");
     expect(isAdmin2LabHost("localhost")).toBe(true);
