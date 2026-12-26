@@ -1,0 +1,369 @@
+/*
+ * BIG ELEPHANT ADMIN 2.0 — capa visual del administrador (tokens --be-* y adaptadores).
+ *
+ * REGLA DE AISLAMIENTO (la comprueba server/admin2Aislamiento.test.ts):
+ *   todo selector de este fichero cuelga de `html[data-be-admin]`, un atributo que solo existe en <html> mientras
+ *   la interfaz nueva está activa Y el administrador está montado (shared/admin2.ts, useAdmin2). Las webs públicas
+ *   nunca lo llevan: no heredan nada de aquí. Los portales de Radix (diálogos, menús, selectores, popovers, avisos) cuelgan
+ *   de <body>, que está dentro de <html>, así que también reciben la capa.
+ *
+ * Qué NO hace: no toca :root, .dark, los tokens públicos, components/ui/*, PublicLayout ni la capa site_*.
+ * El color de marca de la empresa (--primary, --ring, --sidebar-primary… de shared/panelTheme.ts) se respeta tal cual:
+ * Big Elephant fija la estructura; la empresa, el acento.
+ *
+ * Contraste: el color de marca se garantiza AA sobre la superficie más desfavorable del panel (shared/panelTheme.ts).
+ * Como estas superficies son algo distintas, el texto de marca usa --be-accent-text (algo más claro u oscuro que --primary).
+ */
+
+/* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */
+html[data-be-admin] {
+  /* Espaciado (base 4 y 8 px) */
+  --be-s-1: 4px;
+  --be-s-2: 8px;
+  --be-s-3: 12px;
+  --be-s-4: 16px;
+  --be-s-5: 24px;
+  --be-s-6: 32px;
+  --be-s-7: 48px;
+
+  /* Radios discretos */
+  --be-r-sm: 6px;
+  --be-r-md: 10px;
+  --be-r-lg: 14px;
+
+  /* Tipografía (Inter, ya autoalojada). Ningún tamaño nuevo por debajo de 12 px. */
+  --be-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --be-fs-page: 1.625rem; /* 26 px */
+  --be-fs-section: 1.125rem; /* 18 px */
+  --be-fs-body: 0.9375rem; /* 15 px */
+  --be-fs-aux: 0.8125rem; /* 13 px */
+  --be-fs-min: 0.75rem; /* 12 px */
+  --be-lh-tight: 1.25;
+  --be-lh-body: 1.5;
+
+  /* Movimiento breve y funcional */
+  --be-ease: cubic-bezier(0.2, 0, 0, 1);
+  --be-dur-fast: 120ms;
+  --be-dur: 180ms;
+
+  /* Superficies y texto: claro */
+  --be-bg: #f3f5f8;
+  --be-surface-1: #ffffff;
+  --be-surface-2: #f8fafc;
+  --be-surface-3: #eef2f6;
+  --be-border: #e1e6ed;
+  --be-border-strong: #cbd3de;
+  --be-text: #171d28;
+  --be-text-2: #4a5667;
+  --be-text-3: #5d6b7d;
+  --be-shadow-1: 0 1px 2px rgb(16 24 40 / 0.06);
+  --be-shadow-2: 0 4px 16px rgb(16 24 40 / 0.08);
+  --be-shadow-3: 0 12px 32px rgb(16 24 40 / 0.14);
+  --be-overlay: rgb(15 23 42 / 0.5);
+
+  /* Acento: el de la empresa (shared/panelTheme.ts). Texto de marca algo más oscuro que el relleno para leerse en claro. */
+  --be-accent: var(--primary);
+  --be-accent-fg: var(--primary-foreground);
+  --be-accent-text: color-mix(in oklab, var(--primary) 88%, black);
+  --be-accent-soft: color-mix(in oklab, var(--primary) 9%, transparent);
+  --be-accent-line: color-mix(in oklab, var(--primary) 70%, transparent);
+
+  /* Estados semánticos (los de index.css, AA en claro y oscuro) */
+  --be-success: var(--success);
+  --be-warning: var(--warning);
+  --be-danger: var(--danger);
+  --be-info: var(--info);
+
+  /* Objetivos táctiles */
+  --be-hit: 24px;
+  --be-hit-touch: 40px;
+
+  /* Adaptador: los tokens de shadcn (que usan todas las pantallas) se alimentan de --be-*. Solo neutros. */
+  --background: var(--be-bg);
+  --foreground: var(--be-text);
+  --card: var(--be-surface-1);
+  --card-foreground: var(--be-text);
+  --popover: var(--be-surface-1);
+  --popover-foreground: var(--be-text);
+  --muted: var(--be-surface-3);
+  --muted-foreground: var(--be-text-3);
+  --accent: var(--be-surface-3);
+  --accent-foreground: var(--be-text);
+  --border: var(--be-border);
+  --input: var(--be-border-strong);
+  --sidebar: var(--be-surface-1);
+  --sidebar-foreground: var(--be-text);
+  --sidebar-accent: var(--be-surface-3);
+  --sidebar-accent-foreground: var(--be-text);
+  --sidebar-border: var(--be-border);
+  --radius: var(--be-r-md);
+  font-family: var(--be-font);
+}
+
+/* ---------- Modo oscuro (el de serie para quien no ha elegido) ---------- */
+html[data-be-admin].dark {
+  --be-bg: #090d14;
+  --be-surface-1: #111826;
+  --be-surface-2: #151e2d;
+  --be-surface-3: #1b2638;
+  --be-border: #243044;
+  --be-border-strong: #3a4a63;
+  --be-text: #eef2f7;
+  --be-text-2: #b3bfce;
+  --be-text-3: #93a2b6;
+  --be-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --be-shadow-2: 0 6px 20px rgb(0 0 0 / 0.4);
+  --be-shadow-3: 0 16px 40px rgb(0 0 0 / 0.55);
+  --be-overlay: rgb(2 6 12 / 0.66);
+  --be-accent-text: color-mix(in oklab, var(--primary) 84%, white);
+  --be-accent-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+}
+
+/* ---------- Tipografía y base ---------- */
+html[data-be-admin] body {
+  font-family: var(--be-font);
+  font-size: var(--be-fs-body);
+  line-height: var(--be-lh-body);
+  font-feature-settings: "cv11", "ss01";
+}
+/* Cifras comparables: tabulares en tablas, métricas e importes */
+html[data-be-admin] table,
+html[data-be-admin] [data-slot="table"],
+html[data-be-admin] [data-be-num] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Foco visible coherente ---------- */
+html[data-be-admin] :focus-visible {
+  outline: 2px solid var(--be-accent-line);
+  outline-offset: 2px;
+}
+
+/* ---------- Estructura: barra lateral ---------- */
+html[data-be-admin] [data-be="sidebar"] {
+  background: var(--be-surface-1);
+  border-right: 1px solid var(--be-border);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="sidebar-brand"] {
+  height: 64px;
+  border-bottom: 1px solid var(--be-border);
+}
+html[data-be-admin] [data-be="sidebar"] nav {
+  padding: var(--be-s-3) var(--be-s-2);
+}
+/* Rótulo de sección */
+html[data-be-admin] [data-be="sidebar"] nav p {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.06em;
+  color: var(--be-text-3);
+}
+/* Elemento de menú: reposo, hover y activo inequívoco (barra de acento + fondo suave, sin relleno de marca) */
+html[data-be-admin] [data-be="sidebar"] nav a,
+html[data-be-admin] [data-be="sidebar"] nav button {
+  border-radius: var(--be-r-md);
+  color: var(--be-text-2);
+  font-weight: 500;
+  position: relative;
+  transition: background-color var(--be-dur-fast) var(--be-ease), color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="sidebar"] nav a:hover,
+html[data-be-admin] [data-be="sidebar"] nav button:hover {
+  background: var(--be-surface-3);
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="sidebar"] nav a[aria-current="page"],
+html[data-be-admin] [data-be="sidebar"] nav button[data-active="true"] {
+  background: var(--be-accent-soft);
+  color: var(--be-text);
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="sidebar"] nav a[aria-current="page"]::before,
+html[data-be-admin] [data-be="sidebar"] nav button[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--be-accent);
+}
+html[data-be-admin] [data-be="sidebar"] nav a[aria-current="page"] svg,
+html[data-be-admin] [data-be="sidebar"] nav button[data-active="true"] svg {
+  color: var(--be-accent-text);
+}
+/* Bloque de una extensión contratada: sin caja ni borde extra */
+html[data-be-admin] [data-be="sidebar"] nav [data-extension] {
+  border: 0;
+  background: transparent;
+}
+html[data-be-admin] [data-be="sidebar"] [data-platform-signature] {
+  opacity: 0.85;
+}
+
+/* ---------- Estructura: cabecera ---------- */
+html[data-be-admin] [data-be="header"] {
+  background: color-mix(in oklab, var(--be-surface-1) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--be-border);
+}
+html[data-be-admin] [data-be="header"] [id="panel-page-title"] {
+  font-size: var(--be-fs-section);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Buscador de navegación */
+html[data-be-admin] [data-be="search"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--be-s-2);
+  min-height: 36px;
+  padding: 0 var(--be-s-3);
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-2);
+  color: var(--be-text-3);
+  font-size: var(--be-fs-aux);
+  transition: border-color var(--be-dur-fast) var(--be-ease), background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="search"]:hover {
+  border-color: var(--be-border-strong);
+  background: var(--be-surface-1);
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="search"] kbd {
+  font: inherit;
+  font-size: var(--be-fs-min);
+  padding: 1px 6px;
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-sm);
+  background: var(--be-surface-1);
+  color: var(--be-text-3);
+}
+/* Migas de pan */
+html[data-be-admin] [data-be="crumbs"] {
+  display: none;
+  align-items: center;
+  gap: var(--be-s-1);
+  min-width: 0;
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="crumbs"] a:hover {
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="crumbs"] [aria-current="page"] {
+  color: var(--be-text);
+  font-weight: 600;
+}
+@media (min-width: 1024px) {
+  html[data-be-admin] [data-be="crumbs"] {
+    display: flex;
+  }
+}
+
+/* ---------- Estructura: contenido ---------- */
+html[data-be-admin] [data-be="main"] {
+  background: var(--be-bg);
+}
+@media (min-width: 1536px) {
+  /* Pantallas anchas: más aire lateral, sin dejar columnas estrechas en el centro */
+  html[data-be-admin] [data-be="main"] {
+    padding-inline: var(--be-s-6);
+  }
+}
+
+/* ---------- Superficies compartidas ---------- */
+html[data-be-admin] [data-slot="card"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: var(--be-shadow-1);
+}
+/* Elevación de lo flotante (diálogos, menús, selectores, popovers): también en los portales fuera del contenedor */
+html[data-be-admin] [data-slot="dialog-content"],
+html[data-be-admin] [data-slot="alert-dialog-content"],
+html[data-be-admin] [data-slot="sheet-content"] {
+  background: var(--be-surface-1);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: var(--be-shadow-3);
+  /* Nunca más alto que la pantalla visible (teclado virtual incluido) */
+  max-height: calc(100dvh - 2 * var(--be-s-4));
+  overflow-y: auto;
+}
+html[data-be-admin] [data-slot="dialog-overlay"],
+html[data-be-admin] [data-slot="alert-dialog-overlay"],
+html[data-be-admin] [data-slot="sheet-overlay"] {
+  background: var(--be-overlay);
+}
+html[data-be-admin] [data-slot="popover-content"],
+html[data-be-admin] [data-slot="dropdown-menu-content"],
+html[data-be-admin] [data-slot="select-content"],
+html[data-be-admin] [data-slot="tooltip-content"] {
+  background: var(--be-surface-1);
+  color: var(--be-text);
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: var(--be-shadow-2);
+}
+html[data-be-admin] [data-slot="tooltip-content"] {
+  font-size: var(--be-fs-aux);
+}
+
+/* ---------- Paleta de comandos ---------- */
+html[data-be-admin] [data-be="palette"] [cmdk-input] {
+  font-size: var(--be-fs-body);
+}
+html[data-be-admin] [data-be="palette"] [cmdk-group-heading] {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="palette"] [cmdk-item][data-selected="true"] {
+  background: var(--be-accent-soft);
+  color: var(--be-text);
+}
+
+/* Insignias del menú: contraste AA con texto blanco (amber-700 = 5,0:1) */
+html[data-be-admin] [data-be="sidebar"] nav span.bg-amber-600 {
+  background-color: #b45309;
+}
+
+/* Enlaces de celda de tabla: objetivo mínimo 24 px (WCAG 2.2 · 2.5.8) */
+html[data-be-admin] [data-be="main"] td a:not(.sr-only),
+html[data-be-admin] [data-be="main"] [role="cell"] a:not(.sr-only) {
+  min-block-size: var(--be-hit);
+  align-items: center;
+}
+html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
+  display: flex;
+}
+
+/* Inicio: el tramo final (actividad, configuración, suscripción) en dos columnas en escritorio, sin cambiar el orden de lectura */
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-be="home-tail"] {
+    display: block;
+    column-count: 2;
+    column-gap: var(--be-space-5, 20px);
+  }
+  html[data-be-admin] [data-be="home-tail"] > * {
+    break-inside: avoid;
+    margin-top: 0;
+    margin-bottom: var(--be-space-5, 20px);
+  }
+}
+
+/* ---------- Reducción de movimiento ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-be-admin] *,
+  html[data-be-admin] *::before,
+  html[data-be-admin] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
