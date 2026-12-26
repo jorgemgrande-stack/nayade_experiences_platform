@@ -30,10 +30,10 @@ export function IncomingCallNotice() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[2147483002] flex flex-col items-center gap-2 px-3" data-testid="incoming-call-notice">
       {calls.map((c) => (
-        <div key={c.key} role="alert" aria-live="assertive" className="pointer-events-auto flex w-full max-w-xl items-start gap-3 rounded-xl border border-emerald-600/40 bg-card p-3 text-card-foreground shadow-2xl">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 animate-pulse items-center justify-center rounded-full bg-emerald-600 text-white"><PhoneIncoming className="h-4 w-4" aria-hidden="true" /></span>
+        <div key={c.key} role="alert" aria-live="assertive" className="pointer-events-auto flex w-full max-w-xl items-start gap-3 rounded-xl border border-success/40 bg-card p-3 text-card-foreground shadow-md">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 animate-pulse items-center justify-center rounded-full bg-success text-background"><PhoneIncoming className="h-4 w-4" aria-hidden="true" /></span>
           <div className="min-w-0 flex-1 text-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">{t("telefoniaPhone.incoming.title")} · {t("telefoniaPhone.incoming.ringingFor", { n: c.ringingFor })}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-success">{t("telefoniaPhone.incoming.title")} · {t("telefoniaPhone.incoming.ringingFor", { n: c.ringingFor })}</p>
             <p className="truncate text-base font-semibold">{c.contactName ?? t("telefoniaPhone.incoming.unknown")}</p>
             <p className="truncate text-muted-foreground">{c.from ? `+${c.from.replace(/^\+/, "")}` : "—"}{c.line ? ` · ${t("telefoniaPhone.incoming.line", { line: `+${c.line.replace(/^\+/, "")}` })}` : ""}</p>
             <p className="mt-1 text-xs text-muted-foreground" data-testid="incoming-notice-hint">{browserOk ? t("telefoniaPhone.incoming.hint") : t("telefoniaPhone.live.serverOnlyHint")}</p>
