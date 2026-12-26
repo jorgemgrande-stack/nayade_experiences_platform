@@ -7,6 +7,7 @@
  * Arranca Vite (solo el cliente) en 127.0.0.1 con un servidor tRPC simulado en el mismo origen (/api/trpc).
  * No modifica la configuración de Vite del proyecto: usa su propia configuración en línea.
  */
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { exec } from "node:child_process";
@@ -78,6 +79,10 @@ const pluginLab = {
         res.statusCode = 302;
         res.setHeader("location", u.searchParams.get("ir") || "/__lab");
         return res.end();
+      }
+      if (url.startsWith("/__lab/zadarma-simulado.js")) {
+        res.setHeader("content-type", "application/javascript");
+        return res.end(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "zadarma-simulado.js")));
       }
       if (url.startsWith("/__lab/desconocidos")) {
         res.setHeader("content-type", "application/json");

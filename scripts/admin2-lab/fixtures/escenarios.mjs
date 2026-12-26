@@ -22,6 +22,14 @@ const PERFILES = {
     etiqueta: "Casa Ejemplo · web y comunicaciones", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
     caps: [...CAP_ADMIN, ...CAP_WEB.slice(0, 5), "comms-email", "comms-whatsapp-links", "whatsapp-ai", "voice-ai", "reception-ai", "phone"], clientes: 0, negocio: false, comunicaciones: true, escala: 0.4,
   },
+  telefonia: {
+    etiqueta: "Casa Ejemplo · telefonía simulada (sin Zadarma)", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
+    caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], clientes: 48, negocio: true, comunicaciones: true, escala: 1,
+  },
+  sinlicencia: {
+    etiqueta: "Casa Ejemplo · sin telefonía contratada", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
+    caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, "comms-email", "comms-whatsapp-links"], clientes: 48, negocio: true, comunicaciones: false, escala: 1,
+  },
   minima: {
     etiqueta: "Casa Ejemplo · mínima (estados vacíos)", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "trial",
     caps: [...CAP_ADMIN, "crm-contacts", "crm-tasks", "comms-email"], clientes: 3, negocio: false, comunicaciones: false, escala: 0.05, vacio: true,

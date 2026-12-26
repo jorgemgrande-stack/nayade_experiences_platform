@@ -555,6 +555,10 @@ html[data-be-admin] .cx-stage.cx-market .cx-on-image h2.break-words {
 html[data-be-admin] [data-testid="phone-dock-fab"] {
   display: none;
 }
+/* El aviso de llamada nunca excede el ancho de pantalla (320 px) */
+html[data-be-admin] [data-testid="phone-dock-call"] {
+  width: min(20rem, calc(100vw - 2rem));
+}
 html[data-be-admin] #zdrmWPhI {
   box-shadow: var(--be-shadow-3);
   border-radius: var(--be-r-lg);
