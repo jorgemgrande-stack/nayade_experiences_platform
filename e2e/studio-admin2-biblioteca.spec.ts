@@ -12,7 +12,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { HAS_ENV, createPage, dispose, dismissGuide, login, trpc } from "./studio-cierre-helpers";
+import { HAS_ENV, canvasReady, createPage, dispose, dismissGuide, login, trpc } from "./studio-cierre-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
 test.use({ trace: "off", video: "off" });
@@ -37,7 +37,8 @@ async function openEditor(page: Page, slug: string) {
   await expect(page.locator("[data-studio-block]").first()).toBeVisible({ timeout: 60_000 });
 }
 async function canvasShots(page: Page): Promise<Buffer[]> {
-  const els = page.locator("[data-studio-block]");
+  const fr = await canvasReady(page, 3);
+  const els = fr.locator("[data-studio-block]");
   const n = await els.count();
   const out: Buffer[] = [];
   for (let i = 0; i < n; i++) out.push(await els.nth(i).screenshot({ animations: "disabled", caret: "hide" }));
@@ -57,7 +58,7 @@ test("Biblioteca de Studio con Admin 2.0 activo: interfaz, CSS aplicado, editor 
     await page.goto("/admin/studio/" + slug + "?be=0", { waitUntil: "domcontentloaded" });
     await expect(page.locator("[data-studio-library]")).toBeVisible({ timeout: 90_000 });
     await dismissGuide(page);
-    await expect(page.locator("[data-studio-block]").first()).toBeVisible({ timeout: 60_000 });
+    await canvasReady(page, 3);
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-be-admin")), "con be=0 no debe haber data-be-admin").toBe(false);
     const antes = await canvasShots(page);
 
@@ -66,7 +67,7 @@ test("Biblioteca de Studio con Admin 2.0 activo: interfaz, CSS aplicado, editor 
     await page.goto("/admin/studio/" + slug + "?be=1", { waitUntil: "domcontentloaded" });
     await expect(page.locator("[data-studio-library]")).toBeVisible({ timeout: 90_000 });
     await dismissGuide(page);
-    await expect(page.locator("[data-studio-block]").first()).toBeVisible({ timeout: 60_000 });
+    await canvasReady(page, 3);
     const cond = await page.evaluate(() => {
       const root = document.documentElement;
       const probe = document.createElement("i");
@@ -112,7 +113,7 @@ test("Biblioteca de Studio con Admin 2.0 activo: interfaz, CSS aplicado, editor 
     const before = (await trpc(page, "cms.pageEditor", { slug }, "GET")).data?.blocks?.length ?? 0;
     await page.locator("[data-studio-library] button.group, [data-studio-library] button[draggable='true']").first().click();
     await expect.poll(async () => (await trpc(page, "cms.pageEditor", { slug }, "GET")).data?.blocks?.length ?? 0, { timeout: 30_000 }).toBeGreaterThan(before);
-    await page.locator("[data-studio-block]").first().click();
+    await (await canvasReady(page, 1)).locator("[data-studio-block]").first().click();
     await expect(page.getByText(/Contenido|Diseño/).first()).toBeVisible();
     await page.screenshot({ path: path.join(OUT, "editor-1440-claro.png") });
 
