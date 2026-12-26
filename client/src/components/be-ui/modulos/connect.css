@@ -1,0 +1,250 @@
+/* Admin 2.0 · connect. Todos los selectores empiezan por html[data-be-admin] (docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+/*
+ * Elephant Connect / IA: marketplace (/admin/ampliar y fichas), Módulos y ampliaciones, Voice, Reception AI, WhatsApp AI
+ * y Conocimiento. Solo presentación: el escaparate «premium cinematic» (connectStage.css) se calma con las superficies y
+ * el acento de Admin 2.0 (sin degradados de neón, sin cristal, sin luces); las pantallas de configuración ganan ritmo
+ * y lectura sin tocar su estructura ni sus textos. No se redefine ninguna variable de marca (--primary, --ring…).
+ */
+
+/* ---------- Marketplace: escenario con las superficies del panel ---------- */
+html[data-be-admin] .cx-stage,
+html[data-be-admin] .dark .cx-stage {
+  background-image: none;
+  background-color: transparent;
+}
+html[data-be-admin] .cx-stage.cx-market,
+html[data-be-admin] .dark .cx-stage.cx-market {
+  --background: var(--be-bg);
+  --foreground: var(--be-text);
+  --card: var(--be-surface-1);
+  --card-foreground: var(--be-text);
+  --popover: var(--be-surface-1);
+  --popover-foreground: var(--be-text);
+  --muted: var(--be-surface-3);
+  --muted-foreground: var(--be-text-2);
+  --accent: var(--be-surface-3);
+  --accent-foreground: var(--be-text);
+  --border: var(--be-border);
+  --input: var(--be-border-strong);
+}
+html[data-be-admin] .cx-stage .cx-glow {
+  background-image: none;
+}
+
+/* Cabecera del escaparate y respaldo sin fotografía: plano, con el tono del producto muy sobrio (sigue siendo oscuro: lleva texto blanco) */
+html[data-be-admin] .cx-tone-fallback,
+html[data-be-admin] .cx-placeholder,
+html[data-be-admin] .cx-placeholder[data-line="net"] {
+  background-image: none;
+  background-color: color-mix(in oklab, var(--tone, var(--be-accent)) 34%, black);
+}
+html[data-be-admin] .cx-placeholder-grid {
+  display: none;
+}
+html[data-be-admin] .cx-stage.cx-market > div > header.cx-on-image {
+  border-radius: var(--be-r-lg);
+  border-color: var(--be-border);
+  padding: var(--be-s-5) var(--be-s-5);
+}
+html[data-be-admin] .cx-stage.cx-market > div > header.cx-on-image h1 {
+  font-size: var(--be-fs-page);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+html[data-be-admin] .cx-stage.cx-market > div > header.cx-on-image p {
+  font-size: var(--be-fs-body);
+}
+@media (min-width: 640px) {
+  html[data-be-admin] .cx-stage.cx-market > div > header.cx-on-image {
+    padding: var(--be-s-6) var(--be-s-6);
+  }
+}
+html[data-be-admin] .cx-stage.cx-market {
+  min-block-size: 0;
+}
+
+/* Marca de la empresa en las acciones del escaparate: el acento del panel, no el azul-violeta del escenario */
+html[data-be-admin] .cx-stage.cx-market .bg-primary,
+html[data-be-admin] .cx-stage.cx-market .cx-cta,
+html[data-be-admin] .cx-tile-active {
+  background-image: none;
+  background-color: var(--be-accent);
+  color: var(--be-accent-fg);
+  border-color: transparent;
+  box-shadow: none;
+  filter: none;
+}
+html[data-be-admin] .cx-stage.cx-market .bg-primary:hover,
+html[data-be-admin] .cx-stage.cx-market .cx-cta:hover {
+  filter: none;
+  background-color: color-mix(in oklab, var(--be-accent) 88%, var(--be-text));
+}
+html[data-be-admin] .cx-stage.cx-market .cx-cta {
+  box-shadow: none;
+}
+html[data-be-admin] .cx-stage.cx-market .text-primary,
+html[data-be-admin] .cx-stage.cx-market .cx-tone-text,
+html[data-be-admin] .cx-stage .cx-accent-text {
+  color: var(--be-accent-text);
+}
+
+/* Accesos a las líneas (Connect, Net, Paquetes, Mis módulos): la baldosa plana de una tinta ya la define la capa de Suscripción
+   (contabilidad.css); aquí solo se añade el trazo con el color de cada línea, para distinguirlas sin degradados */
+html[data-be-admin] .cx-stage.cx-market .cx-access {
+  border: 1px solid color-mix(in oklab, white 14%, transparent);
+  border-inline-start: 4px solid var(--a1);
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] .cx-stage.cx-market .cx-access[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--be-accent-line);
+  border-inline-start-color: var(--a1);
+}
+html[data-be-admin] .cx-stage.cx-market .cx-access .font-bold {
+  font-size: var(--be-fs-body);
+}
+
+/* Tarjetas de producto: borde y sombra mínimos, sin elevación al pasar el ratón */
+html[data-be-admin] .cx-card {
+  border-radius: var(--be-r-lg);
+  box-shadow: var(--be-shadow-1);
+  transition: border-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] .cx-card:hover,
+html[data-be-admin] .cx-card:focus-within {
+  transform: none;
+  box-shadow: var(--be-shadow-1);
+  border-color: var(--be-border-strong);
+}
+html[data-be-admin] .cx-card.cx-shadow,
+html[data-be-admin] .cx-stage .cx-shadow {
+  box-shadow: var(--be-shadow-1);
+}
+
+/* Indicadores sobre imagen: sólidos, sin desenfoque de cristal */
+html[data-be-admin] .cx-pill,
+html[data-be-admin] .cx-rail-arrow {
+  backdrop-filter: none;
+  background: color-mix(in oklab, black 82%, transparent);
+  border-color: color-mix(in oklab, white 22%, transparent);
+}
+html[data-be-admin] .cx-rail-arrow {
+  min-inline-size: var(--be-hit);
+  min-block-size: var(--be-hit);
+}
+html[data-be-admin] .cx-rail-arrow:hover {
+  background: black;
+}
+
+/* Búsqueda y filtros: radios del sistema, objetivo táctil suficiente */
+html[data-be-admin] .cx-stage input[data-slot="input"],
+html[data-be-admin] .cx-stage select {
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+html[data-be-admin] .cx-stage [role="group"] > button[data-slot="button"] {
+  min-block-size: var(--be-hit);
+  box-shadow: none;
+}
+@media (max-width: 639px) {
+  html[data-be-admin] .cx-stage button[data-slot="button"].bg-primary,
+  html[data-be-admin] .cx-stage a[data-slot="button"].bg-primary {
+    min-block-size: var(--be-hit-touch);
+  }
+}
+
+/* Movimiento: solo el cambio de color; nada se desplaza ni escala */
+html[data-be-admin] .cx-stage .motion-safe\:hover\:-translate-y-0\.5:hover {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-be-admin] .cx-card,
+  html[data-be-admin] .cx-stage.cx-market .cx-access {
+    transition: none;
+  }
+}
+
+/* ---------- Pantallas de configuración (Voice, Reception AI, WhatsApp AI, Conocimiento, Módulos y ampliaciones) ---------- */
+/* Descripciones de cabecera: línea de lectura cómoda y color secundario con contraste */
+html[data-be-admin] [data-be="main"] > div.mx-auto > header > div > div > p,
+html[data-be-admin] [data-be="main"] > div.mx-auto > div > header > div > div > p {
+  max-inline-size: 90ch;
+  color: var(--be-text-2);
+}
+
+/* Aviso de «recorrido de prueba» y similares: una sola caja serena, sin color chillón */
+html[data-be-admin] [data-be="main"] [role="status"].rounded-md.bg-muted,
+html[data-be-admin] [data-be="main"] [role="note"] {
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-2);
+  color: var(--be-text-2);
+}
+
+/* Pestañas de sección: un solo trazo de acento bajo la activa, objetivo táctil cómodo */
+html[data-be-admin] [data-be="main"] [role="tablist"] [role="tab"] {
+  min-block-size: var(--be-hit);
+  font-weight: 500;
+  transition: color var(--be-dur-fast) var(--be-ease), background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"] [role="tablist"] [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="main"] [role="tablist"] [role="tab"] {
+    min-block-size: var(--be-hit-touch);
+  }
+}
+
+/* Indicadores (Reception AI, Conocimiento): cifras tabulares y etiqueta legible */
+html[data-be-admin] [data-be="main"] button.rounded-xl.border.bg-card,
+html[data-be-admin] [data-be="main"] div.rounded-xl.border.bg-card {
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+html[data-be-admin] [data-be="main"] button.rounded-xl.border.bg-card:hover {
+  border-color: var(--be-border-strong);
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="main"] button.rounded-xl.border.bg-card[aria-pressed="true"] {
+  border-color: var(--be-accent-line);
+  background: var(--be-accent-soft);
+}
+
+/* Tarjetas de módulo (Módulos y ampliaciones): rejilla que aprovecha el ancho */
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-be="main"] section > ul.grid.sm\:grid-cols-2 {
+    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  }
+}
+html[data-be-admin] [data-be="main"] section > ul.grid > li {
+  min-inline-size: 0;
+}
+
+/* Acciones secundarias sueltas en tarjetas (Dar de baja, Reducir): objetivo mínimo y sin saltos */
+html[data-be-admin] [data-be="main"] li button.inline-flex,
+html[data-be-admin] [data-be="main"] li a.inline-flex {
+  min-block-size: var(--be-hit);
+}
+
+/* Pasos de conexión (WhatsApp AI): el paso en curso se distingue por borde y fondo suaves, sin brillo */
+html[data-be-admin] [data-be="main"] ol button[aria-current="step"],
+html[data-be-admin] [data-be="main"] ol li[aria-current="step"] {
+  background: var(--be-accent-soft);
+  border-color: var(--be-accent-line);
+  box-shadow: none;
+}
+
+/* Barra de progreso de configuración: trazo del acento, sin degradado */
+html[data-be-admin] [data-be="main"] [role="progressbar"] > div,
+html[data-be-admin] [data-be="main"] [role="progressbar"] > span {
+  background-image: none;
+  background-color: var(--be-accent);
+}
+
+/* Icono de la tarjeta sobre la imagen (siempre oscura): fondo claro translúcido y trazo blanco, legible en claro y en oscuro */
+html[data-be-admin] .cx-stage.cx-market .cx-card .cx-tone-chip {
+  background-color: color-mix(in oklab, white 18%, transparent);
+  color: white;
+}

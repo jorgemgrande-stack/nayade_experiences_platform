@@ -14,6 +14,15 @@
  * Contraste: el color de marca se garantiza AA sobre la superficie más desfavorable del panel (shared/panelTheme.ts).
  * Como estas superficies son algo distintas, el texto de marca usa --be-accent-text (algo más claro u oscuro que --primary).
  */
+@import "./modulos/comercial.css";
+@import "./modulos/configuracion.css";
+@import "./modulos/contabilidad.css";
+@import "./modulos/cms.css";
+@import "./modulos/studio.css";
+@import "./modulos/crm.css";
+@import "./modulos/administracion.css";
+@import "./modulos/connect.css";
+
 
 /* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */
 html[data-be-admin] {
@@ -356,6 +365,61 @@ html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
   }
 }
 
+/* Pie del menú: la línea secundaria con contraste AA */
+html[data-be-admin] [data-be="sidebar"] span.text-sidebar-foreground\/50 {
+  color: var(--be-text-2);
+}
+
+/* Enlaces y botones sueltos del contenido: objetivo mínimo 24 px */
+html[data-be-admin] [data-be="main"] a.inline-flex:not(.sr-only),
+html[data-be-admin] [data-be="main"] button.rounded.text-muted-foreground {
+  min-block-size: var(--be-hit);
+  align-items: center;
+}
+html[data-be-admin] [data-be="main"] button.rounded.text-muted-foreground {
+  min-inline-size: var(--be-hit);
+  justify-content: center;
+}
+
+/* Texto con el color de marca: siempre el tono con contraste AA garantizado (--be-accent-text), en claro y en oscuro */
+html[data-be-admin] [data-be="main"] .text-primary {
+  color: var(--be-accent-text);
+}
+
+/* Enlaces sueltos y botones de icono pequeños dentro del contenido: objetivo mínimo 24 px */
+html[data-be-admin] [data-be="main"] a.font-medium.text-primary:not(.sr-only) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+html[data-be-admin] [data-be="main"] button.p-0\.5,
+html[data-be-admin] [data-be="main"] button.mt-0\.5.text-muted-foreground {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+
+/* Contadores sobre fondo blanco translúcido (p. ej. filtros de rol): superficie y texto del tema, contraste AA */
+html[data-be-admin] [data-be="main"] span.bg-white\/60 {
+  background-color: var(--be-surface-1);
+  color: var(--be-text);
+}
+
+/* Móvil y tableta: el título de la cabecera no se parte en dos líneas ni duplica el h1 de la página (una línea con puntos suspensivos) */
+@media (max-width: 1023px) {
+  html[data-be-admin] [data-be="header"] #panel-page-title {
+    display: block;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ---------- Reducción de movimiento ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-be-admin] *,
@@ -366,4 +430,11 @@ html[data-be-admin] [data-be="main"] td a.block:not(.sr-only) {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Fase 5 · objetivo táctil mínimo de 24 px en las migas (medido: 37 pantallas con enlace de 20 px) */
+html[data-be-admin] [data-be="crumbs"] a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
 }

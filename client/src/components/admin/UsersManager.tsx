@@ -578,7 +578,7 @@ export default function UsersManager() {
 
   return (
     <TooltipProvider>
-      <div className="space-y-6">
+      <div data-be="adm-usuarios" className="space-y-6">
 
         {/* ── Header ── */}
         <PanelPageHeader

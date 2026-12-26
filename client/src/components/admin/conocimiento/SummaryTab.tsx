@@ -5,6 +5,31 @@ import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { Button, MetricCard, Notice, PanelEmpty, PanelError, PanelLoading, StatusBadge } from "./ui";
 import { schemaState } from "./logic";
 
+function ReviewCard({ onOpenEntries }: { onOpenEntries: () => void }) {
+  const { t } = useI18n();
+  const q = trpc.knowledge.review.useQuery();
+  const rows = q.data ?? [];
+  const label = (r: { reason: string; detail: string | null }) => (r.reason === "expired" ? t("conocimiento.summary.reviewExpired") : r.reason === "stale" ? t("conocimiento.summary.reviewStale") : t("conocimiento.summary.reviewLegacy", { term: r.detail ?? "" }));
+  return (
+    <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="kn-review-title">
+      <h3 id="kn-review-title" className="font-semibold text-foreground">{t("conocimiento.summary.reviewTitle")}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{t("conocimiento.summary.reviewHelp")}</p>
+      {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} /> : rows.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">{t("conocimiento.summary.reviewNone")}</p>
+      ) : (
+        <ul className="mt-3 max-h-72 space-y-1.5 overflow-y-auto text-sm">
+          {rows.map((r) => (
+            <li key={`${r.id}|${r.reason}`} className="flex flex-wrap items-center gap-2">
+              <button type="button" className="break-words text-left text-foreground underline-offset-2 hover:underline" onClick={onOpenEntries}>{r.title}</button>
+              <StatusBadge tone="warning">{label(r)}</StatusBadge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function SummaryTab({ onAdd, onTest, onOpenEntries }: { onAdd: (kind: "faq" | "info") => void; onTest: () => void; onOpenEntries: () => void }) {
   const { t } = useI18n();
   const { date, number } = useFormat();
@@ -48,6 +73,7 @@ export function SummaryTab({ onAdd, onTest, onOpenEntries }: { onAdd: (kind: "fa
           <Button type="button" onClick={() => onAdd("faq")}>{t("conocimiento.summary.actionAddFaq")}</Button>
         </PanelEmpty>
       )}
+      <ReviewCard onOpenEntries={onOpenEntries} />
     </div>
   );
 }

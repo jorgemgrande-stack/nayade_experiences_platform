@@ -7,9 +7,12 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { documentsRouter } from "./documentsRouter";
 import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
-import { KnowledgeNotInstalled } from "./store";
+import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
+import { TenantDbStudioReader } from "./sources/studio";
+import { syncStudio } from "./sync";
 
 const CODES: Record<KnowledgeError["code"], TRPCError["code"]> = { invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", forbidden: "FORBIDDEN" };
 
@@ -45,6 +48,7 @@ const draft = z.object({
 const svc = () => knowledgeService();
 
 export const knowledgeRouter = router({
+  documents: documentsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   list: adminProcedure
     .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
@@ -54,7 +58,20 @@ export const knowledgeRouter = router({
   setStatus: adminProcedure.input(z.object({ id, status: z.enum(KNOWLEDGE_STATUSES) })).mutation(({ ctx, input }) => handle(() => svc().setStatus(input.id, input.status, ctx.user.id))),
   classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)) })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id))),
   versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().versions(input.id))),
+  review: adminProcedure.query(() => handle(() => svc().review())),
   sources: adminProcedure.query(() => handle(() => svc().sources())),
+  /** Previsualización SOLO LECTURA de lo que se extraería de la web publicada (Studio). No escribe nada y no exige activar la fuente. */
+  previewStudio: adminProcedure.mutation(() => handle(async () => {
+    const r = await syncStudio({ reader: new TenantDbStudioReader(), store: new TenantDbKnowledgeStore() }, { mode: "preview" });
+    return { counts: r.counts, excluded: r.excluded, unknownBlockTypes: r.unknownBlockTypes, items: r.items.slice(0, 100) };
+  })),
+  /** Aplica la sincronización de la web publicada. Solo si la fuente «studio» está activada; todo lo nuevo o cambiado queda pendiente de revisión. */
+  syncStudio: adminProcedure.mutation(({ ctx }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = await syncStudio({ reader: new TenantDbStudioReader(), store }, { mode: "apply", actor: ctx.user.id });
+    await store.markSourceSynced?.("studio", r.applied ? "ok" : r.blocked ?? "blocked").catch(() => undefined);
+    return { applied: r.applied, blocked: r.blocked, counts: r.counts };
+  })),
   setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
   /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure

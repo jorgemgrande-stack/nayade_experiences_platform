@@ -9,6 +9,7 @@ import {
   type KnowledgeStatus, type RetrieveResult,
 } from "../../shared/knowledge";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
+import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
 
 export class KnowledgeError extends Error {
   constructor(public readonly code: "invalid_input" | "not_found" | "forbidden", message: string) {
@@ -112,6 +113,23 @@ export class KnowledgeService {
     };
   }
 
+  /** Información que conviene revisar: caducada, sin actualizar en un año, o con denominaciones anteriores. Solo lectura. */
+  async review(): Promise<Array<{ id: string; title: string; reason: "expired" | "stale" | "legacy_term"; detail: string | null }>> {
+    const { entries } = await this.all();
+    const now = this.now();
+    const yearAgo = now - 365 * 24 * 3600 * 1000;
+    const out: Array<{ id: string; title: string; reason: "expired" | "stale" | "legacy_term"; detail: string | null }> = [];
+    for (const e of entries) {
+      if (e.status === "archived" || e.status === "obsolete") continue;
+      if (e.validUntil != null && e.validUntil < now) { out.push({ id: e.id, title: e.title, reason: "expired", detail: null }); continue; }
+      const text = [e.title, e.question, e.answer, e.content].filter(Boolean).join(" ").toLowerCase();
+      const term = KNOWN_LEGACY_TERMS.find((t) => text.includes(t.term.toLowerCase()));
+      if (term) { out.push({ id: e.id, title: e.title, reason: "legacy_term", detail: term.term }); continue; }
+      if (e.status === "published" && e.updatedAt < yearAgo && e.source !== "reception_legacy") out.push({ id: e.id, title: e.title, reason: "stale", detail: null });
+    }
+    return out.slice(0, 100);
+  }
+
   async create(d: DraftInput, actor: number | null) {
     return { id: await this.store.create(buildInput(d), actor) };
   }
@@ -148,7 +166,13 @@ export class KnowledgeService {
   }
 
   versions(id: number) { return this.store.versions(id); }
-  sources() { return this.store.sources(); }
+  /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
+  async sources() {
+    const rows = await this.store.sources();
+    const known = ["studio", "catalog"];
+    const extra = known.filter((k) => !rows.some((r) => r.source === k)).map((k) => ({ source: k, enabled: false, lastSyncAt: null, lastStatus: null }));
+    return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source));
+  }
   setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
 
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
