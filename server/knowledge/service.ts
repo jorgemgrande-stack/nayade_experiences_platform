@@ -1,0 +1,190 @@
+/**
+ * Casos de uso de Elephant Knowledge, con el almacén inyectado (pruebas sin BD). El conocimiento pertenece a la empresa:
+ * gestionarlo NO exige licencia de ningún asistente. Los consumidores (WhatsApp AI, Reception AI, Elea, Copilot…) lo piden
+ * mediante `forConsumer`, que aplica la política de acceso ANTES de recuperar y devuelve un estado explícito.
+ */
+import {
+  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, accessDecision, contentHash, deriveState, detectConflicts,
+  renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
+  type KnowledgeStatus, type RetrieveResult,
+} from "../../shared/knowledge";
+import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
+
+export class KnowledgeError extends Error {
+  constructor(public readonly code: "invalid_input" | "not_found" | "forbidden", message: string) {
+    super(message);
+    this.name = "KnowledgeError";
+  }
+}
+const invalid = (m: string) => new KnowledgeError("invalid_input", m);
+
+export interface DraftInput {
+  kind: EntryInput["kind"];
+  title: string;
+  question?: string | null;
+  answer?: string | null;
+  content?: string | null;
+  category?: string | null;
+  lang?: string | null;
+  tags?: string[];
+  level?: KnowledgeLevel | null;
+  channels?: KnowledgeChannel[];
+  url?: string | null;
+  priority?: number;
+  validFrom?: number | null;
+  validUntil?: number | null;
+}
+
+const clean = (s: string | null | undefined, max: number) => (s == null ? null : s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max) || null);
+
+/** Valida y normaliza la entrada de una persona. Lo escrito a mano nace como `manual` y con corrección protegida. */
+export function buildInput(d: DraftInput, base?: Partial<EntryInput>): EntryInput {
+  if (!KNOWLEDGE_KINDS.includes(d.kind)) throw invalid("Tipo de contenido no válido.");
+  const title = clean(d.title, KNOWLEDGE_LIMITS.titleMax);
+  if (!title) throw invalid("El título es obligatorio.");
+  const question = clean(d.question, KNOWLEDGE_LIMITS.questionMax);
+  const answer = clean(d.answer, KNOWLEDGE_LIMITS.answerMax);
+  const content = clean(d.content, KNOWLEDGE_LIMITS.contentMax);
+  if (d.kind === "faq" && (!question || !answer)) throw invalid("Una pregunta frecuente necesita pregunta y respuesta.");
+  if (!answer && !content) throw invalid("Añade el contenido o la respuesta.");
+  if (d.level != null && !KNOWLEDGE_LEVELS.includes(d.level)) throw invalid("Nivel de visibilidad no válido.");
+  const channels = Array.from(new Set(d.channels ?? [])).filter((c) => EXTERNAL_CHANNELS.includes(c));
+  const tags = Array.from(new Set((d.tags ?? []).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))).slice(0, KNOWLEDGE_LIMITS.tagsMax);
+  if (d.url && !/^https?:\/\//i.test(d.url)) throw invalid("El enlace debe empezar por http:// o https://.");
+  if (d.validFrom != null && d.validUntil != null && d.validUntil < d.validFrom) throw invalid("La caducidad no puede ser anterior al inicio de vigencia.");
+  return {
+    kind: d.kind, title, question, answer, content, category: clean(d.category, 80), lang: clean(d.lang, 8), tags, level: d.level ?? null, channels,
+    status: base?.status ?? "draft", origin: base?.origin ?? "manual", source: base?.source ?? "manual", sourceRef: base?.sourceRef ?? null,
+    url: clean(d.url, 500), priority: Math.max(-3, Math.min(3, Math.trunc(d.priority ?? 0))), validFrom: d.validFrom ?? null, validUntil: d.validUntil ?? null,
+    conflictKey: base?.conflictKey ?? null, manualOverride: true, dynamic: base?.dynamic ?? false,
+    hash: contentHash([title, question, answer, content]),
+  };
+}
+
+const toInput = (e: KnowledgeEntry): EntryInput => ({
+  kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
+  channels: e.channels, status: e.status, origin: e.origin, source: e.source, sourceRef: e.sourceRef, url: e.url, priority: e.priority, validFrom: e.validFrom,
+  validUntil: e.validUntil, conflictKey: e.conflictKey, manualOverride: e.manualOverride, dynamic: e.dynamic, hash: e.hash,
+});
+
+export interface Summary {
+  schema: { ready: boolean | null; missing: string[]; legacyReady: boolean | null };
+  total: number;
+  byStatus: Record<string, number>;
+  byLevel: Record<string, number>;
+  unclassified: number;
+  pendingReview: number;
+  conflicts: number;
+  legacyCount: number;
+  lastUpdatedAt: number | null;
+}
+
+export class KnowledgeService {
+  constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now) {}
+
+  /** Todo lo conocido de la empresa: entradas nuevas más el conocimiento histórico de Reception (solo lectura). */
+  private async all(): Promise<{ entries: KnowledgeEntry[]; installed: boolean }> {
+    let entries: KnowledgeEntry[] = [];
+    let installed = true;
+    try { entries = await this.store.list(); } catch (e) { if (e instanceof KnowledgeNotInstalled) installed = false; else throw e; }
+    return { entries: [...entries, ...(await this.store.legacy())], installed };
+  }
+
+  async list(f: { status?: KnowledgeStatus; kind?: string; level?: KnowledgeLevel | "none"; search?: string; source?: string } = {}) {
+    const { entries } = await this.all();
+    const q = (f.search ?? "").trim().toLowerCase();
+    return entries.filter((e) =>
+      (!f.status || e.status === f.status) && (!f.kind || e.kind === f.kind) && (!f.source || e.source === f.source) &&
+      (!f.level || (f.level === "none" ? e.level == null : e.level === f.level)) &&
+      (!q || `${e.title} ${e.question ?? ""} ${e.answer ?? ""} ${e.tags.join(" ")}`.toLowerCase().includes(q)));
+  }
+
+  async summary(): Promise<Summary> {
+    const schema = await this.store.schema();
+    const { entries } = await this.all();
+    const count = (k: (e: KnowledgeEntry) => string) => entries.reduce<Record<string, number>>((m, e) => ((m[k(e)] = (m[k(e)] ?? 0) + 1), m), {});
+    return {
+      schema, total: entries.length, byStatus: count((e) => e.status), byLevel: count((e) => e.level ?? "none"),
+      unclassified: entries.filter((e) => e.level == null).length, pendingReview: entries.filter((e) => e.status === "pending_review").length,
+      conflicts: detectConflicts(entries.filter((e) => e.status === "published")).filter((c) => !c.winnerId).length,
+      legacyCount: entries.filter((e) => e.source === "reception_legacy").length,
+      lastUpdatedAt: entries.reduce<number | null>((m, e) => (m == null || e.updatedAt > m ? e.updatedAt : m), null),
+    };
+  }
+
+  async create(d: DraftInput, actor: number | null) {
+    return { id: await this.store.create(buildInput(d), actor) };
+  }
+
+  private async mustGet(id: number) {
+    const e = await this.store.get(id);
+    if (!e) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
+    return e;
+  }
+
+  /** Una edición humana de una entrada importada la protege de futuras sincronizaciones (manualOverride). */
+  async update(id: number, d: DraftInput, actor: number | null) {
+    const cur = await this.mustGet(id);
+    const next = buildInput(d, { status: cur.status, origin: cur.origin, source: cur.source, sourceRef: cur.sourceRef, conflictKey: cur.conflictKey, dynamic: cur.dynamic });
+    if (next.status === "published" && next.level == null) throw invalid("Para publicar hay que indicar quién puede ver esta información.");
+    await this.store.update(id, next, actor);
+  }
+
+  /**
+   * Cambios de estado. Publicar exige clasificación explícita: nada sin clasificar llega a un asistente, y un contenido
+   * propuesto por IA o importado solo se publica con esta acción humana.
+   */
+  async setStatus(id: number, status: KnowledgeStatus, actor: number | null) {
+    if (!KNOWLEDGE_STATUSES.includes(status)) throw invalid("Estado no válido.");
+    const cur = await this.mustGet(id);
+    if (status === "published" && cur.level == null) throw invalid("Antes de publicar, indica quién puede ver esta información.");
+    await this.store.update(id, { ...toInput(cur), status }, actor);
+  }
+
+  async classify(id: number, level: KnowledgeLevel, channels: KnowledgeChannel[], actor: number | null) {
+    if (!KNOWLEDGE_LEVELS.includes(level)) throw invalid("Nivel de visibilidad no válido.");
+    const cur = await this.mustGet(id);
+    await this.store.update(id, { ...toInput(cur), level, channels: Array.from(new Set(channels)).filter((c) => EXTERNAL_CHANNELS.includes(c)), manualOverride: true }, actor);
+  }
+
+  versions(id: number) { return this.store.versions(id); }
+  sources() { return this.store.sources(); }
+  setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
+
+  /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
+  async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {
+    const { entries } = await this.all();
+    const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), lang: opts.lang });
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    return {
+      insufficient: r.insufficient,
+      hits: r.hits.map((h) => ({ id: h.entry.id, title: h.entry.title, source: h.entry.source, level: h.entry.level, updatedAt: h.entry.updatedAt, score: Math.round(h.score * 10) / 10, reasons: h.reasons.slice(0, 6), text: h.entry.answer ?? h.entry.content ?? "" })),
+      // Solo se explica el descarte con títulos de lo que el consumidor SÍ está autorizado a ver; lo restringido se resume sin detalle.
+      dropped: r.dropped.map((d) => {
+        const e = byId.get(d.id);
+        const visible = e ? accessDecision(e, consumer, this.now()).allowed || ["expired", "not_yet_valid", "status", "archived"].includes(d.reason) : false;
+        return { reason: d.reason, title: visible && e && (e.level !== "restricted" && e.level !== "internal" || consumer.channel === "admin") ? e.title : null };
+      }),
+      conflicts: r.conflicts.map((c) => ({ key: c.key, rule: c.rule, resolved: !!c.winnerId })),
+      considered: r.considered,
+    };
+  }
+
+  /** Lo que recibe un asistente: estado explícito + bloque ya filtrado. Un fallo técnico NUNCA se convierte en texto improvisado. */
+  async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
+    try {
+      const schema = await this.store.schema();
+      const { entries } = await this.all();
+      const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
+      const published = entries.filter((e) => e.status === "published");
+      const usableTotal = published.filter((e) => accessDecision(e, consumer, this.now()).allowed).length;
+      const stale = published.filter((e) => e.validUntil != null && e.validUntil < this.now()).length;
+      const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: entries.length, usable: usableTotal, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
+      const notes: string[] = [];
+      if (r.insufficient) notes.push("sin evidencia suficiente para la consulta");
+      return { state, block: r.hits.length ? renderKnowledgeBlock(r.hits) : "", notes, sources: Array.from(new Set(r.hits.map((h) => h.entry.source))), retrieval: r };
+    } catch (e) {
+      return { state: "error", block: "", notes: [e instanceof Error ? e.message.slice(0, 160) : "error"], sources: [], retrieval: null };
+    }
+  }
+}
