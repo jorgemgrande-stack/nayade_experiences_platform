@@ -6,7 +6,7 @@
  * desconocidos (los ignora y los cuenta). El precio nunca se copia como hecho vigente: es dato dinámico.
  */
 import { contentHash } from "../../../shared/knowledge";
-import { hiddenEverywhere, isScheduledOut, madridDay } from "../../../shared/pageBlocks";
+import { hiddenEverywhere, isScheduledOut, madridDay, type BlockStyle } from "../../../shared/pageBlocks";
 
 export interface FaqPair { question: string; answer: string; blockId: string }
 
@@ -75,9 +75,9 @@ export function resolveTokens(s: string, today: string): string {
   return s.replace(TIMED, (_a, until: string, text: string) => (today <= until ? text : "")).replace(ANY_TOKEN, "").replace(/\s{2,}/g, " ").trim();
 }
 
-const styleOf = (b: WalkInput): { hideOn?: readonly string[]; showFrom?: string; showUntil?: string } | undefined => {
+const styleOf = (b: WalkInput): Partial<BlockStyle> | undefined => {
   const st = b.style ?? (b.data && typeof b.data === "object" ? (b.data as Record<string, unknown>).style : undefined);
-  return st && typeof st === "object" ? (st as { hideOn?: readonly string[]; showFrom?: string; showUntil?: string }) : undefined;
+  return st && typeof st === "object" ? (st as Partial<BlockStyle>) : undefined;
 };
 
 const MAX_DEPTH = 4;
