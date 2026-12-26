@@ -98,27 +98,37 @@ describe("aislamiento de be-admin.css", () => {
   });
 });
 
-describe("piloto interno de Admin 2.0", () => {
-  it("solo big-elephant puede encender la interfaz", async () => {
-    const { admin2AllowedForTenant } = await import("../shared/admin2");
-    expect(admin2AllowedForTenant("big-elephant")).toBe(true);
-    expect(admin2AllowedForTenant("Big-Elephant")).toBe(true);
-    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2AllowedForTenant(t)).toBe(false);
+describe("Admin 2.0 predeterminada para todas las empresas", () => {
+  it("se puede encender en cualquier empresa salvo con la desactivación global", async () => {
+    const { admin2CanEnable } = await import("../shared/admin2");
+    expect(admin2CanEnable(false)).toBe(true);
+    expect(admin2CanEnable(true)).toBe(false);
+  });
+  it("el interruptor global se lee de ADMIN2_GLOBAL_OFF", async () => {
+    const { isAdmin2GloballyOff } = await import("../shared/admin2");
+    for (const v of ["1", "true", "TRUE", "si", " 1 "]) expect(isAdmin2GloballyOff({ ADMIN2_GLOBAL_OFF: v })).toBe(true);
+    for (const v of ["", "0", "no", undefined]) expect(isAdmin2GloballyOff({ ADMIN2_GLOBAL_OFF: v })).toBe(false);
+    expect(isAdmin2GloballyOff({})).toBe(false);
   });
   it("fuera del laboratorio, ?be=1 y el navegador no encienden; sí apagan", () => {
     expect(resolveAdmin2({ query: "1", allowForceOn: false }).active).toBe(false);
     expect(resolveAdmin2({ local: "1", allowForceOn: false }).active).toBe(false);
     expect(resolveAdmin2({ local: "1", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: true, source: "company" });
     expect(resolveAdmin2({ local: "0", company: ADMIN2_ON_VALUE, allowForceOn: false })).toEqual({ active: false, source: "local" });
-    expect(resolveAdmin2({ query: "0", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ query: "0", company: ADMIN2_ON_VALUE, allowForceOn: false }).active).toBe(false);
   });
-  it("en el piloto la interfaz nueva es la predeterminada y solo un 0 explícito la apaga; fuera del piloto no existe", async () => {
+  it("el ajuste efectivo es 2 para toda empresa y solo un 0 explícito o la desactivación global lo apagan", async () => {
     const { admin2EffectiveSetting } = await import("../shared/admin2");
-    expect(admin2EffectiveSetting("big-elephant", undefined)).toBe("2");
-    expect(admin2EffectiveSetting("big-elephant", "")).toBe("2");
-    expect(admin2EffectiveSetting("Big-Elephant", "2")).toBe("2");
-    expect(admin2EffectiveSetting("big-elephant", "0")).toBe("0");
-    for (const t of ["default", "quantum", "nayade", "", null, undefined]) expect(admin2EffectiveSetting(t, "2")).toBeUndefined();
+    for (const stored of [undefined, null, "", "2", "1", "cualquier-cosa"]) expect(admin2EffectiveSetting(stored)).toBe("2");
+    expect(admin2EffectiveSetting("0")).toBe("0");
+    expect(admin2EffectiveSetting(" 0 ")).toBe("0");
+    for (const stored of [undefined, "", "2", "0"]) expect(admin2EffectiveSetting(stored, true)).toBe("0");
+  });
+  it("una empresa que llega por defecto, sin ?be=1 ni ajuste guardado, arranca con la interfaz nueva", async () => {
+    const { admin2EffectiveSetting } = await import("../shared/admin2");
+    expect(resolveAdmin2({ company: admin2EffectiveSetting(undefined), allowForceOn: false })).toEqual({ active: true, source: "company" });
+    expect(resolveAdmin2({ company: admin2EffectiveSetting(undefined, true), allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ company: admin2EffectiveSetting("0"), allowForceOn: false }).active).toBe(false);
   });
   it("solo localhost cuenta como laboratorio", async () => {
     const { isAdmin2LabHost } = await import("../shared/admin2");
