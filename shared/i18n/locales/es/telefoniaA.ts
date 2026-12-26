@@ -107,7 +107,7 @@ export default {
     diag: {
       title: "Diagnóstico de comunicaciones",
       help: "Cada servicio se comprueba por separado: tener la licencia o la cuenta conectada no basta para que un servicio funcione.",
-      phone: "Elephant Phone (telefonía, sin IA):",
+      phone: "Telefonía y centralita (sin IA):",
       voice: "Elephant Voice:",
     },
     reviewLoadFailed: "No se pudo comprobar si hay discrepancias de consumo que revisar. Vuelve a cargar la página.",
