@@ -313,6 +313,7 @@ const SCREENS: { id: string; url: string; over?: Record<string, unknown>; click?
   { id: "c6-idiomas", url: "/admin/cms/idiomas" },
   { id: "c7-galeria", url: "/admin/cms/galeria" },
   { id: "c8-studio", url: "/admin/studio/servicios" },
+  { id: "m1-menu-movil", url: "/admin", click: /Abrir menú/ },
 ];
 // Filtros opcionales: VISUAL_ONLY=regex de claves, VISUAL_VIEWS=nombres separados por coma
 const ONLY = process.env.VISUAL_ONLY ? new RegExp(process.env.VISUAL_ONLY) : null;

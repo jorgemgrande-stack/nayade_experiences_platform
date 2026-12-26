@@ -166,7 +166,7 @@ export default function CompanyData() {
   const issuer = status.data?.issuer ?? null;
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form data-be="cfg-empresa-form" onSubmit={submit} noValidate className="space-y-6">
       {issuer && (
         <section aria-labelledby="co-issuer-title" className="flex gap-3 rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
           <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />

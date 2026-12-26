@@ -100,6 +100,15 @@ describe("Reception: equivalencia con bandeja apagada", () => {
   });
 });
 
+describe("Reception: orden estable del conocimiento histórico", () => {
+  it("con solo entradas históricas se ordenan por su id numérico (r:2 antes que r:10), no por texto", async () => {
+    const rows = [10, 2, 1].map((id) => legacyToEntry({ id, kind: "faq", question: "P" + id, answer: "R" + id, updated_at: NOW } as any));
+    const b = await receptionKnowledgeBlock(blockParams, { flags: on("reception"), service: () => ({ list: async () => rows }), now: () => NOW });
+    expect(b.indexOf("P1")).toBeLessThan(b.indexOf("P2"));
+    expect(b.indexOf("P2")).toBeLessThan(b.indexOf("P10"));
+  });
+});
+
 describe("Elea: aislamiento por tenant", () => {
   const LEGACY = "Big Elephant es una plataforma. ELEA_KNOWLEDGE";
   const base = { name: "Elea", company: "Big Elephant", personality: "cercana", knowledge: LEGACY };
