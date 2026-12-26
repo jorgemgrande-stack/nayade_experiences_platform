@@ -50,7 +50,7 @@ export interface ApplyReport {
   items: Array<{ url: string; action: SyncDecision | "failed"; title: string; reason: ExclusionReason | null }>;
 }
 
-const OBSOLETE_REASONS: ReadonlySet<ExclusionReason> = new Set(["not_found", "robots", "noindex", "private_area", "login_form", "redirect_off_domain", "off_domain", "query_string"]);
+const OBSOLETE_REASONS: ReadonlySet<ExclusionReason> = new Set<ExclusionReason>(["not_found", "robots", "noindex", "private_area", "login_form", "redirect_off_domain", "off_domain", "query_string"]);
 const idOf = (e: KnowledgeEntry) => Number(e.id.replace(/^k:/, ""));
 const toInput = (e: KnowledgeEntry): EntryInput => ({
   kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
