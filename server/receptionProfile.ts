@@ -187,6 +187,12 @@ export const defaultTenantProfileLoader: TenantProfileLoader = {
     // «Puesta en marcha»: la empresa ha guardado su recepcionista (ajustes o perfil). Sin ello, no hay perfil.
     if (!settings.updatedAt && !prof.saved) return null;
     const company = companyName();
-    return { settings, profile: prof.profile, company, knowledgeBlock: buildKnowledgeBlock({ companyName: company, settings, items, catalog: [] }) };
+    // Conocimiento: el histórico de la empresa; con la bandera `reception` de ESTA empresa encendida, el de Elephant Knowledge
+    // (política del canal de voz, fail-closed). Nunca conocimiento de otra empresa: el servicio está acotado a su base de datos.
+    const [{ receptionKnowledgeBlock }, { knowledgeService }, { knowledgeFlags }, { getTenantId }] = await Promise.all([
+      import("./knowledge/adapters/reception"), import("./knowledge/runtime"), import("./knowledge/flags"), import("./_core/tenant"),
+    ]);
+    const block = await receptionKnowledgeBlock({ companyName: company, settings, items, catalog: [] }, { flags: knowledgeFlags, tenant: getTenantId(), service: () => knowledgeService(), channel: "voice" });
+    return { settings, profile: prof.profile, company, knowledgeBlock: block };
   },
 };
