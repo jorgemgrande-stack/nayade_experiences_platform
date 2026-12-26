@@ -13,7 +13,7 @@ import type { KnowledgeFlags } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
-export const VOICE_TOOL_LIMITS = { maxChars: 600, maxFragments: 3, timeoutMs: 2500, questionMax: 200 } as const;
+export const VOICE_TOOL_LIMITS = { maxChars: 600, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
 export const VOICE_TOOL_FALLBACK = "No tengo ese dato; el equipo le contactará.";
 
 export const voiceToolContract = {
