@@ -48,6 +48,8 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T)
 export function safeLink(v: unknown): string {
   const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
   if (!s) return "";
+  // Un «#» suelto (o «https://») es un valor provisional, no un destino: no se conserva
+  if (s === "#") return "";
   if (/^\/(?!\/)/.test(s) || s.startsWith("#")) return s;
   if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
   if (/^(mailto|tel):[^\s]+$/i.test(s)) return s;

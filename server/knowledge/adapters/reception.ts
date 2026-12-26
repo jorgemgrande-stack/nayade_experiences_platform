@@ -38,7 +38,7 @@ export async function receptionKnowledgeBlock(p: BlockParams, deps: ReceptionKno
     const all = await deps.service().list();
     const usable = all
       .filter((e) => !e.dynamic && accessDecision(e, { channel: "voice", assistant: "reception-ai" }, now).allowed)
-      .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
+      .sort((a, b) => b.priority - a.priority || (Number(a.sourceRef) - Number(b.sourceRef)) || a.id.localeCompare(b.id, undefined, { numeric: true }));
     if (usable.length === 0) return buildKnowledgeBlock(p); // sin base común utilizable: se conserva lo anterior
     return buildKnowledgeBlock({ ...p, items: usable.map(entryToReceptionItem) });
   } catch {
