@@ -17,7 +17,7 @@ function PhoneButton() {
   const { t } = useI18n();
   const phone = usePhone();
   // Sin telefonía operativa en la empresa (sin sesión del widget) no se muestra un control inoperativo.
-  if (!phone.available) return null;
+  if (phone.phase !== "ready" && phone.phase !== "waiting" && phone.phase !== "loading" && !phone.call) return null;
   return (
     <button
       type="button"
@@ -35,7 +35,7 @@ function PhoneButton() {
 }
 
 export interface Admin2HeaderProps {
-  menuButtonRef: RefObject<HTMLButtonElement>;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
   menuLabel: string;
   menuExpanded: boolean;
   onToggleMenu: () => void;

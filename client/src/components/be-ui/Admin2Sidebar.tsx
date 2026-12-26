@@ -38,7 +38,7 @@ export interface Admin2SidebarProps {
   panelReadOnly: boolean;
   folded: boolean;
   mobileOpen: boolean;
-  closeRef: RefObject<HTMLButtonElement>;
+  closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onExpandFolded: () => void;
   /** Enlace de «Ampliar» (solo administración, empresas no corporativas). */

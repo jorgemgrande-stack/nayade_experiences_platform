@@ -173,7 +173,7 @@ describe("Admin 2.0 para todas las empresas: escenarios sintéticos y reversión
     const css = fs.readFileSync("client/src/components/be-ui/be-admin.css", "utf8");
     expect(css).toMatch(/html\[data-be-admin\] \[data-testid="phone-dock-fab"\] \{\s*display: none;/);
     const cab = fs.readFileSync("client/src/components/be-ui/Admin2Header.tsx", "utf8");
-    expect(cab).toMatch(/if \(!phone\.available\) return null/);
+    expect(cab).toMatch(/phone\.phase !== "ready"[\s\S]*return null/);
     // el aviso de llamada y el widget de Zadarma no se ocultan
     expect(css).not.toMatch(/phone-dock-call"\]\s*\{\s*display: none/);
     expect(css).not.toMatch(/#zdrmWPhI \{\s*display: none/);
@@ -182,5 +182,21 @@ describe("Admin 2.0 para todas las empresas: escenarios sintéticos y reversión
     const fs = require("node:fs") as typeof import("node:fs");
     const sql = fs.readdirSync("db/migrations").filter((n) => /admin2|admin_ui/i.test(n));
     expect(sql).toEqual([]);
+  });
+});
+
+describe("los datos del laboratorio no entran en la aplicación", () => {
+  it("ni el cliente, ni el servidor, ni lo compartido importan fixtures de laboratorio", () => {
+    const recorre = (dir: string, salida: string[] = []) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== "node_modules") recorre(p, salida); }
+        else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.ts$/.test(e.name)) salida.push(p);
+      }
+      return salida;
+    };
+    const culpables = ["client/src", "server", "shared"].flatMap((d) => recorre(d))
+      .filter((f) => /e2e\/fixtures|admin2-lab|admin2-inicio-mocks|admin2-clientes-mocks/.test(fs.readFileSync(f, "utf8")));
+    expect(culpables).toEqual([]);
   });
 });
