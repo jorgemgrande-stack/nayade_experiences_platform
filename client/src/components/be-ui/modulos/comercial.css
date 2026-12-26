@@ -72,37 +72,37 @@ html[data-be-admin] [data-be="main"] nav.overflow-x-auto > ul [data-active="true
 }
 
 /* ---------- Franja de cifras (resumen): plana, cifras grandes, sin degradado de marca ---------- */
-html[data-be-admin] [data-be="main"] section[aria-label] > div[aria-hidden="true"].pointer-events-none {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div[aria-hidden="true"].pointer-events-none {
   display: none;
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card {
+html[data-be-admin] [data-be="main"] [data-be="strip"] {
   background: var(--be-surface-1);
   border-color: var(--be-border);
   border-radius: var(--be-r-lg);
   box-shadow: none;
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * {
   padding: var(--be-s-3) var(--be-s-5);
   border-color: var(--be-border);
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:first-child {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * > span:first-child {
   font-size: var(--be-fs-aux);
   font-weight: 500;
   color: var(--be-text-2);
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * > span:nth-child(2) {
   margin-top: var(--be-s-1);
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) > span:first-child {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * > span:nth-child(2) > span:first-child {
   font-size: 1.5rem;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > button:hover {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > button:hover {
   background: var(--be-surface-2);
 }
-html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > button[aria-pressed="true"] {
+html[data-be-admin] [data-be="main"] [data-be="strip"] > div > button[aria-pressed="true"] {
   background: var(--be-accent-soft);
   box-shadow: inset 0 -2px 0 0 var(--be-accent);
 }
@@ -226,13 +226,179 @@ html[data-be-admin] [data-be="main"] [data-sales-shell] > div:first-child [data-
 
 /* ---------- Móvil ---------- */
 @media (max-width: 639px) {
-  html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * {
+  html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * {
     padding: var(--be-s-3) var(--be-s-4);
   }
-  html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > div > * > span:nth-child(2) > span:first-child {
+  html[data-be-admin] [data-be="main"] [data-be="strip"] > div > * > span:nth-child(2) > span:first-child {
     font-size: 1.25rem;
   }
   html[data-be-admin] [data-be="main"] ul.divide-y > li {
     padding-block: var(--be-s-3);
   }
+}
+
+/* ---------- Inicio (fase 6): indicadores en una franja, pendientes en filas ligeras, bloques sin sombra ---------- */
+html[data-be-admin] [data-be="main"] section[aria-labelledby^="home-"] {
+  padding: var(--be-s-4) var(--be-s-5);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"] section[aria-labelledby^="home-"] h2 {
+  font-size: var(--be-fs-section);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: var(--be-lh-tight);
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="main"] section[aria-labelledby^="home-"] > div:first-child p {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="main"] section[aria-labelledby^="home-"] > div:last-child.mt-4 {
+  margin-top: var(--be-s-3);
+}
+
+/* Indicadores: una sola franja con separadores, la cifra manda; la tarjeta entera es el enlace */
+html[data-be-admin] [data-be="home-kpis"] {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] {
+  gap: var(--be-s-3);
+  padding: var(--be-s-4) var(--be-s-5);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 1px 1px 0 0 var(--be-border);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"]:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] > span:first-child {
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] > span:last-child > span:first-child {
+  font-size: var(--be-fs-body);
+  font-weight: 500;
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] > span:last-child > span.block.font-bold {
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+  margin-top: var(--be-s-1);
+}
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] > span:last-child > span.text-xs {
+  font-size: var(--be-fs-aux);
+}
+/* «Ver detalle» repetido en cada cifra: la tarjeta ya es el enlace y se resalta al pasar el cursor */
+html[data-be-admin] [data-be="home-kpis"] > a[data-testid="home-kpi"] > span:last-child > span.font-medium.text-primary {
+  display: none;
+}
+
+/* Requiere atención: filas finas, el icono sin caja, la urgencia en el texto auxiliar */
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] {
+  border-color: var(--be-border);
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a {
+  min-block-size: 48px;
+  gap: var(--be-s-3);
+  padding: var(--be-s-2);
+  border-radius: var(--be-r-md);
+  font-size: var(--be-fs-body);
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a > span:first-child {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a > span.min-w-0 > span.text-xs {
+  font-size: var(--be-fs-min);
+  font-weight: 600;
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a > span.text-primary {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="main"] li[data-testid="home-pendiente"] > a > svg {
+  color: var(--be-text-3);
+}
+
+/* Actividad reciente y resumen de clientes: filas compactas */
+html[data-be-admin] [data-be="home-tail"] ul.divide-y > li > a {
+  min-block-size: 48px;
+  padding-block: var(--be-s-2);
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="home-tail"] ul.divide-y > li > a > span:first-child {
+  width: 32px;
+  height: 32px;
+}
+html[data-be-admin] [data-be="home-tail"] ul.divide-y > li > a .text-xs {
+  font-size: var(--be-fs-aux);
+}
+html[data-be-admin] [data-be="home-resumen"] > a {
+  padding: var(--be-s-3) var(--be-s-5);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="home-resumen"] > a:hover {
+  background: var(--be-surface-2);
+  border-color: var(--be-border-strong);
+}
+html[data-be-admin] [data-be="home-resumen"] > a .text-xs {
+  font-size: var(--be-fs-aux);
+}
+
+/* Embudo de oportunidades: barras finas y cifras tabulares */
+html[data-be-admin] [data-be="main"] section[aria-labelledby="home-funnel"] ol > li > a > span[aria-hidden="true"] {
+  height: 8px;
+  border-radius: 4px;
+}
+
+/* Contratado: tres columnas solo con sitio; en la columna del tramo final, plan y módulos arriba y pasos a todo el ancho */
+html[data-be-admin] [data-home-contracted] div.grid > div[data-contracted] > p:first-child {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.06em;
+  color: var(--be-text-3);
+}
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-home-contracted] div.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html[data-be-admin] [data-home-contracted] div.grid > div[data-contracted="steps"] {
+    grid-column: 1 / -1;
+    padding-top: var(--be-s-3);
+    border-top: 1px solid var(--be-border);
+  }
+}
+
+/* Extensiones recomendadas: una línea discreta, sin borde discontinuo */
+html[data-be-admin] [data-be="home-tail"] > a[href="/admin/ampliar"] {
+  min-block-size: 44px;
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-md);
+  font-size: var(--be-fs-body);
+}
+html[data-be-admin] [data-be="home-tail"] > a[href="/admin/ampliar"]:hover {
+  background: var(--be-surface-2);
+  border-color: var(--be-border-strong);
+}
+
+/* La franja de cifras no lleva el relleno genérico de las secciones (ver connect.css): el relleno va en cada celda */
+html[data-be-admin] [data-be="main"] section.rounded-xl.border.bg-card[data-be="strip"] {
+  padding: 0;
 }

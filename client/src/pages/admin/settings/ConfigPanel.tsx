@@ -677,7 +677,7 @@ export default function ConfigPanel() {
 
   return (
     <AdminLayout>
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div data-be="cfg-panel" className="max-w-5xl mx-auto px-4 py-8">
         <PanelPageHeader title={t("settingsConfig.title")} description={licensed ? t("settingsConfig.introLicensed") : t("settingsConfig.introLegacy")} />
         <WorkplaceLocks place="admin" className="mb-6" />
 

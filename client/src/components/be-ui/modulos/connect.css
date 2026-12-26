@@ -248,3 +248,250 @@ html[data-be-admin] .cx-stage.cx-market .cx-card .cx-tone-chip {
   background-color: color-mix(in oklab, white 18%, transparent);
   color: white;
 }
+
+/* =====================================================================================================================
+   Fases 9 y 10 · interior de Voice, Reception AI, WhatsApp AI, bandeja y estructura común de Conocimiento.
+   Solo presentación: jerarquía (secciones 18 px, cuerpo 14-15), cifras claras, tablas y listas legibles, sin tarjetas
+   dentro de tarjetas. No se toca lógica, textos, data-testid ni el orden/visibilidad de los botones de llamada.
+   ===================================================================================================================== */
+
+/* Secciones de pantalla (Section de Voice, FormSection de Reception AI): una superficie, título de sección claro */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: none;
+  padding: var(--be-s-4);
+}
+@media (min-width: 640px) {
+  html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card {
+    padding: var(--be-s-5);
+  }
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card > div:first-child h2 {
+  font-size: var(--be-fs-section);
+  line-height: var(--be-lh-tight);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card > div:first-child h2 + p {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-2);
+  margin-block-start: var(--be-s-1);
+  max-inline-size: 80ch;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card > div:first-child > span[aria-hidden="true"] {
+  background: var(--be-accent-soft);
+  color: var(--be-accent-text);
+  border-radius: var(--be-r-md);
+}
+
+/* Cifras de la Centralita: baldosas planas (sin segundo marco dentro de la sección), número grande y etiqueta legible */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card div.rounded-lg.border.bg-card,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button.rounded-lg.border.bg-card {
+  background: var(--be-surface-2);
+  border-color: transparent;
+  border-radius: var(--be-r-md);
+  padding: var(--be-s-3) var(--be-s-4);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: start;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button.rounded-lg.border.bg-card:hover {
+  background: var(--be-surface-3);
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button.rounded-lg.border.bg-card:focus-visible {
+  outline: 2px solid var(--be-accent);
+  outline-offset: 2px;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card div.rounded-lg.border.bg-card > div:first-child,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button.rounded-lg.border.bg-card > div:first-child {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 650;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card div.rounded-lg.border.bg-card > div:last-child,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button.rounded-lg.border.bg-card > div:last-child {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-2);
+  margin-block-start: var(--be-s-1);
+}
+
+/* Tablas de Historial, Pendientes, Equipo, Mis números: cabecera tranquila, filas con aire, cifras tabulares */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table {
+  font-size: var(--be-fs-aux);
+  font-variant-numeric: tabular-nums;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table thead th {
+  background: var(--be-surface-2);
+  color: var(--be-text-2);
+  font-size: var(--be-fs-min);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: start;
+  padding: var(--be-s-2) var(--be-s-3);
+  border-block-end: 1px solid var(--be-border);
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table thead th:first-child {
+  border-start-start-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table thead th:last-child {
+  border-start-end-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table tbody td {
+  padding: var(--be-s-3) var(--be-s-3);
+  border-block-end: 1px solid var(--be-border);
+  vertical-align: middle;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table tbody tr:last-child td {
+  border-block-end: 0;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table tbody tr:hover > td {
+  background: color-mix(in oklab, var(--be-surface-2) 70%, transparent);
+}
+
+/* Listas con separadores (llamadas recientes, estados): filas cómodas */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card ul.divide-y {
+  --tw-divide-opacity: 1;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card ul.divide-y > li {
+  border-color: var(--be-border);
+  padding-block: var(--be-s-3);
+  min-block-size: var(--be-hit);
+  font-size: var(--be-fs-body);
+}
+
+/* Campos dentro de las secciones: altura táctil y radio del sistema; las etiquetas pequeñas suben a 12 px mínimo */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card select,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  min-block-size: var(--be-hit);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card label.text-xs {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card dt {
+  font-size: var(--be-fs-min);
+  color: var(--be-text-2);
+  font-weight: 500;
+}
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card dd {
+  font-size: var(--be-fs-body);
+  color: var(--be-text);
+}
+/* Datos de estado (Puesta en marcha, Reception AI): rejilla plana; cada dato separado por trazo fino, sin caja propia */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card dl > div.rounded-lg.border,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card dl > div.rounded-md.border {
+  border-color: transparent;
+  background: var(--be-surface-2);
+  border-radius: var(--be-r-md);
+}
+
+/* Avisos y estados vacíos dentro de secciones: una sola caja serena, texto de lectura cómoda */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card [role="status"].rounded-xl,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card [role="alert"].rounded-xl {
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="main"] [role="status"][class*="border-warning"] {
+  border-radius: var(--be-r-md);
+  font-size: var(--be-fs-aux);
+  line-height: var(--be-lh-body);
+}
+
+/* Acciones: botones principal y secundario con altura táctil en móvil */
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card button[data-slot="button"],
+  html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card a[data-slot="button"] {
+    min-block-size: var(--be-hit-touch);
+  }
+  html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table tbody td,
+  html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card table thead th {
+    padding-inline: var(--be-s-2);
+  }
+}
+
+/* Barra de guardado de Reception AI (fija arriba): sin desenfoque de cristal, trazo fino */
+html[data-be-admin] [data-be="main"] div.sticky.rounded-xl.border.bg-card\/95 {
+  backdrop-filter: none;
+  background: var(--be-surface-1);
+  border-color: var(--be-border);
+  box-shadow: var(--be-shadow-1);
+}
+
+/* Elementos de lista de Reception AI (conocimiento, reglas): un trazo, fondo plano */
+html[data-be-admin] [data-be="main"] li.rounded-xl.border.bg-card {
+  background: var(--be-surface-1);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+
+/* ---------- Bandeja de WhatsApp (solo CSS; sin tocar envío, modo de atención ni adjuntos) ---------- */
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border > li {
+  border-color: var(--be-border);
+}
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border > li > button {
+  min-block-size: var(--be-hit-touch);
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border > li > button[aria-current="true"],
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border > li > button[aria-pressed="true"],
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border > li > button[aria-selected="true"] {
+  background: var(--be-accent-soft);
+  box-shadow: inset 3px 0 0 var(--be-accent);
+}
+html[data-be-admin] [data-be="main"] aside.bg-card {
+  background: var(--be-surface-1);
+  border-color: var(--be-border);
+}
+html[data-be-admin] [data-be="main"] aside.bg-card p.text-xs,
+html[data-be-admin] [data-be="main"] ul.divide-y.divide-border p.text-xs {
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="main"] textarea {
+  border-radius: var(--be-r-md);
+  line-height: var(--be-lh-body);
+}
+
+/* ---------- Conocimiento: solo estructura común (su interior es de su ventana) ---------- */
+html[data-be-admin] [data-be="main"] [data-be-knowledge] section.rounded-xl.border.bg-card,
+html[data-be-admin] [data-be="main"] [data-be-knowledge] div.rounded-xl.border.bg-card {
+  box-shadow: none;
+}
+
+/* ---------- Marketplace y Módulos: fichas con jerarquía y listas de contenido legibles ---------- */
+html[data-be-admin] [data-be="main"] section > ul.grid > li > article,
+html[data-be-admin] [data-be="main"] section > ul.grid > li.rounded-xl {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="main"] section > ul.grid > li h3 {
+  font-size: var(--be-fs-body);
+  font-weight: 600;
+  line-height: var(--be-lh-tight);
+}
+html[data-be-admin] [data-be="main"] section > ul.grid > li p.text-xs,
+html[data-be-admin] [data-be="main"] section > ul.grid > li p.text-sm {
+  color: var(--be-text-2);
+  line-height: var(--be-lh-body);
+}
+html[data-be-admin] .cx-stage.cx-market h2 {
+  font-size: var(--be-fs-section);
+  letter-spacing: -0.005em;
+}
+
+/* Campos de las secciones: mismo fondo para select e input (los selectores nativos quedaban más oscuros que las fechas) */
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card select,
+html[data-be-admin] [data-be="main"][data-be-area="connect"] section.rounded-xl.border.bg-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  background-color: var(--be-surface-1);
+  border-color: var(--be-border-strong);
+}

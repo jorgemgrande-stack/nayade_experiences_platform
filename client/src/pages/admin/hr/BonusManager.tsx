@@ -195,7 +195,7 @@ export default function BonusManager() {
 
   return (
     <AdminLayout title="Bonus e Incentivos — Personal">
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <PanelPageHeader

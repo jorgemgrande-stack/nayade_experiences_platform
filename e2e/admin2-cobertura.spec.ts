@@ -265,7 +265,123 @@ Object.assign(data, {
   ] },
 });
 
+// Fase 11 (fixtures del arnés, solo e2e): datos sintéticos para las pantallas que antes fallaban porque el mock devolvía null
+// donde el servidor devuelve lista u objeto (el componente espera el contrato real del router; no se tocó ningún componente por esto).
+const kpis = (o: Record<string, number | null> = {}) => ({ ctr: 0.021, cpcCents: 38, cpaCents: 1450, roas: 3.4, platformRoas: 4.1, costPerSaleCents: 2100, ...o });
+Object.assign(data, {
+  // Elephant Learning
+  "learning.admin.pendingOrders": [{ reservationId: 7, merchantOrder: "PED-2026-0007", email: "marta.ruiz@ejemplo.invalid", paidAt: NOW - 2 * DAY }],
+  "learning.admin.pendingQuotes": [],
+  "learning.admin.quoteRefundReviews": [],
+  "learning.admin.enrollments": [
+    { id: 1, userId: 11, userName: "Marta Ruiz Olmedo", userEmail: "marta.ruiz@ejemplo.invalid", status: "active", startsAt: NOW - 10 * DAY, endsAt: NOW + 80 * DAY, moduleIds: [1, 2], modules: [
+      { moduleId: 1, title: "Fundamentos", position: 1, state: "active", startsAt: NOW - 10 * DAY, endsAt: NOW + 80 * DAY },
+      { moduleId: 2, title: "Práctica guiada", position: 2, state: "scheduled", startsAt: NOW + 5 * DAY, endsAt: NOW + 80 * DAY },
+    ], source: "payment", paymentRef: "PED-2026-0004", technical: false },
+    { id: 2, userId: 12, userName: "Daniel Fischer", userEmail: "daniel.fischer@ejemplo.invalid", status: "suspended", startsAt: NOW - 40 * DAY, endsAt: null, moduleIds: [1], modules: [
+      { moduleId: 1, title: "Fundamentos", position: 1, state: "inactive", startsAt: NOW - 40 * DAY, endsAt: null },
+    ], source: "demo", paymentRef: null, technical: false },
+  ],
+  "learning.admin.courses": [
+    { id: 1, title: "Respiración consciente", status: "published", sourceNote: null, modules: [{ id: 1, title: "Fundamentos" }, { id: 2, title: "Práctica guiada" }], coverage: { files: { verified: 6, pending: 1 } },
+      pending: [{ resourceId: 31, module: 2, lesson: 3, lessonTitle: "Meditación de cierre", kind: "audio", originalName: "cierre.mp3" }] },
+    { id: 2, title: "Formación: fundamentos", status: "draft", sourceNote: "Contenido de ejemplo", modules: [{ id: 3, title: "Introducción" }], coverage: { files: { verified: 2, pending: 0 } }, pending: [] },
+  ],
+  "learning.admin.previewAccess": [],
+  "learning.admin.previewCourse": { course: { id: 1, title: "Respiración consciente", language: "es" }, extensionOffers: [], modules: [
+    { id: 1, title: "Fundamentos", unlocked: true, state: "active", lessons: [{ id: 1, title: "Postura y base", completed: true }, { id: 2, title: "Respiración abdominal", completed: false }] },
+    { id: 2, title: "Práctica guiada", unlocked: false, state: "not_included", lessons: [{ id: 3, title: "Meditación de cierre", completed: false }] },
+  ] },
+  "learning.admin.previewLesson": { lesson: { id: 1, title: "Postura y base" }, blocks: [
+    { id: 1, kind: "text", title: "Introducción", body: "Siéntate con la espalda recta y observa cómo entra el aire.", externalUrl: null, activity: null, resourceId: null, resource: null },
+    { id: 2, kind: "audio", title: "Práctica de cinco minutos", body: null, externalUrl: null, activity: "meditación", resourceId: 31, resource: { status: "pending", kind: "audio" } },
+  ] },
+  // Packs
+  "legoPacks.list": [
+    { id: 1, title: "Día de bienestar en grupo", slug: "dia-bienestar", category: "dia", isActive: true, basePrice: 6500, createdAt: new Date(NOW - 20 * DAY).toISOString() },
+    { id: 2, title: "Escapada escolar de otoño", slug: "escolar-otono", category: "escolar", isActive: false, basePrice: 3200, createdAt: new Date(NOW - 8 * DAY).toISOString() },
+  ],
+  "packs.getAll": { items: [], total: 0 },
+  // Brevo (cuenta conectada simulada)
+  "brevoMarketing.status": { connected: true, listId: 12, listName: "Clientes con consentimiento", autoSync: false, consents: { granted: 4, withdrawn: 1 } },
+  "brevoMarketing.lists": [{ id: 12, name: "Clientes con consentimiento", subscribers: 4 }, { id: 13, name: "Boletín", subscribers: 120 }],
+  "brevoMarketing.runs": [{ id: 3, trigger: "job", status: "completed", startedAt: new Date(NOW - DAY).toISOString(), exported: 4, removed: 0, unsubscribed: 1, errors: 0, apiCalls: 6, errorMessage: null }],
+  "brevoMarketing.preview": { toExport: 2, toRemove: 0, skipped: 1, truncated: false },
+  "brevoMarketing.clients": clients.slice(0, 4).map((c, i) => ({ clientId: c.id, name: c.name, email: c.email, consent: i === 0 ? "granted" : i === 1 ? "withdrawn" : null, consentSource: i < 2 ? "form" : null, consentAt: i < 2 ? new Date(NOW - 9 * DAY).toISOString() : null, syncStatus: i === 0 ? "synced" : null, lastError: null })),
+  // GEO
+  "geoControl.dashboard": { activeQueries: 6, opportunities: { open: 3, inProgress: 1, resolved: 2 }, changes: [
+    { queryId: 1, surface: "CHATGPT", kind: "brand_appeared", negative: false, previousOn: "2026-10-02", currentOn: "2026-10-16", queryText: "¿Qué retiros de bienestar hay cerca de Cádiz?", detail: null },
+  ], competitors: [{ name: "Retiros del Norte", mentions: 5, queries: 3 }, { name: "Casa Serena", mentions: 2, queries: 2 }],
+  visibility: { queriesObserved: 4, dateRange: { from: "2026-09-01", to: "2026-11-30" }, total: { observations: 20, present: 8, cited: 5, presenceRate: 0.4, citationRate: 0.25 },
+    bySurface: ["GOOGLE_AI", "CHATGPT", "PERPLEXITY", "COPILOT", "GEMINI"].map((s, i) => ({ surface: s, observations: i < 3 ? 6 : 1, presenceRate: i < 3 ? 0.5 - i * 0.1 : 0 })),
+    series: [{ period: "2026-10-05", total: { observations: 8, presenceRate: 0.25 }, bySurface: { CHATGPT: { observations: 4, presenceRate: 0.25 } } }, { period: "2026-10-12", total: { observations: 12, presenceRate: 0.5 }, bySurface: { CHATGPT: { observations: 6, presenceRate: 0.5 } } }] } },
+  "geoControl.queries": [], "geoControl.suggestions": [], "geoControl.observations": [], "geoControl.opportunities": [], "geoControl.settings": null,
+  // SEO
+  "seoControl.dashboard": { keywords: { averagePosition: 14.2, withPosition: 5, active: 8, top10: 2, top3: 1 }, audit: { score: 82, withIssues: 3, pages: 14 }, reviews: { average: 4.6, count: 12 },
+    alerts: [{ kind: "broken_links", severity: "medium", title: "Enlaces rotos en 2 páginas", detail: "Revisa /servicios y /contacto." }],
+    evolution: [{ week: "2026-W41", averagePosition: 16.5, clicks: 38 }, { week: "2026-W42", averagePosition: 14.2, clicks: 51 }] },
+  // Ads
+  "adsManager.dashboard": { hasData: true, range: { from: "2026-11-01", to: "2026-11-30" }, alerts: [{ key: "a1", severity: "info", title: "Campaña sin etiquetar", detail: "Añade la etiqueta utm_campaign para atribuir las ventas." }],
+    totals: { spendCents: 184500, sales: 9, revenueCents: 612000, clicks: 3120, impressions: 98400, conversions: 14.5, kpis: kpis() }, coreSales: { sales: 21, revenueCents: 1480000, tagged: 9 },
+    byPlatform: [{ platform: "meta", spendCents: 104500, sales: 5, revenueCents: 340000, conversions: 8, clicks: 1900, impressions: 61000, kpis: kpis(), unattributed: { sales: 1, revenueCents: 40000 } }, { platform: "google", spendCents: 80000, sales: 4, revenueCents: 272000, conversions: 6.5, clicks: 1220, impressions: 37400, kpis: kpis({ roas: 3.4 }), unattributed: { sales: 0, revenueCents: 0 } }],
+    daily: [{ day: "2026-11-01", platform: "meta", spendCents: 3200 }, { day: "2026-11-01", platform: "google", spendCents: 2600 }, { day: "2026-11-02", platform: "meta", spendCents: 4100 }, { day: "2026-11-02", platform: "google", spendCents: 2900 }],
+    campaigns: [{ id: 1, name: "Retiro de otoño · Meta", platform: "meta", source: "api", utmCampaign: "retiro-otono", spendCents: 104500, clicks: 1900, conversions: 8, sales: 5, revenueCents: 340000, reliable: true, kpis: kpis() }] },
+  // Contabilidad general
+  "accountingGeneral.overview": { started: true, defaultStartDate: "2026-01-01", settings: { startDate: "2026-01-01", lockedUntil: null, map: {} }, lastSyncAt: new Date(NOW - 3600_000).toISOString(),
+    lastSync: { created: 12, replaced: 0, reversed: 1, unchanged: 30, deferred: 0, blocked: 0, truncated: false, warnings: [], errors: [], failedGroups: [], review: [], reviewCount: 0 },
+    counts: { entries: 43, automatic: 40, manual: 3, reversals: 1 }, balanced: true, unbalanced: [], year: 2026, yearRevenueCents: 3180500, yearResultCents: 912000,
+    balances: { customers: 112000, suppliers: 48000, cash: 240000, bank: 1560000, vatOutput: 66800, vatInput: 21400 } },
+  "accountingGeneral.syncRuns": { items: [{ id: 1, status: "ok", startedAt: new Date(NOW - 3600_000).toISOString(), actor: "usuario", actorName: "Jorge Grande", errorSummary: null }] },
+  // Proveedores y liquidaciones
+  "suppliers.list": [
+    { id: 1, fiscalName: "Casa Rural El Olivar SL", commercialName: "El Olivar", nif: "B11111111", adminEmail: "reservas@olivar.example", phone: "+34 956 111 222", contactPerson: "Ana Torres", iban: "ES9121000418450200051332", paymentMethod: "transferencia", standardCommissionPercent: "15.00", settlementFrequency: "mensual", settlementDayOfMonth: 5, autoGenerateSettlements: true, status: "activo", internalNotes: null, fiscalAddress: "Camino del Olivar 3, Conil" },
+    { id: 2, fiscalName: "Actividades Costa Sur SC", commercialName: null, nif: "J22222222", adminEmail: "info@costasur.example", phone: null, contactPerson: null, iban: null, paymentMethod: "transferencia", standardCommissionPercent: "12.50", settlementFrequency: "manual", settlementDayOfMonth: 1, autoGenerateSettlements: false, status: "bloqueado", internalNotes: null, fiscalAddress: null },
+  ],
+  "suppliers.getProducts": [], "suppliers.getNextPeriods": null,
+  "settlements.list": [
+    { id: 1, settlementNumber: "LIQ-2026-0003", supplierId: 1, supplierName: "El Olivar", periodFrom: "2026-10-01", periodTo: "2026-10-31", grossAmount: "2400.00", commissionAmount: "360.00", netAmountProvider: "2040.00", status: "emitida", createdAt: new Date(NOW - 12 * DAY).toISOString() },
+    { id: 2, settlementNumber: "LIQ-2026-0002", supplierId: 1, supplierName: "El Olivar", periodFrom: "2026-09-01", periodTo: "2026-09-30", grossAmount: "1800.00", commissionAmount: "270.00", netAmountProvider: "1530.00", status: "abonada", createdAt: new Date(NOW - 42 * DAY).toISOString() },
+  ],
+  // Automatizaciones
+  "automations.overview": { today: { used: 3, cap: 200 }, mail: { ready: false, message: "falta configurar un correo de salida" }, options: { assignees: [{ id: 1, name: "Jorge Grande" }], tags: [{ id: 1, name: "VIP" }], stages: null },
+    rules: [{ id: 1, name: "Recordatorio de la reserva (24 h antes)", trigger: "reservation_upcoming", conditions: [], enabled: true, enabledAt: NOW - 5 * DAY, templateKey: "recordatorio-reserva", dailyCap: 50,
+      steps: [{ delayMinutes: 1440, action: { kind: "notify", title: "Reserva mañana", body: "" } }] }],
+    templates: [{ key: "recordatorio-reserva", title: "Recordatorio de la reserva el día antes", summary: "Correo al cliente 24 horas antes de su reserva confirmada.", trigger: "reservation_upcoming", used: true, warning: null }] },
+  "automations.history": [], "automations.notices": [],
+});
+
+// Fase 11: Life Net (Mi día) y TPV con caja abierta
+const lifeMembers = [
+  { id: 1, displayName: "Marta", color: "azul", hasAccess: true, isHolder: true },
+  { id: 2, displayName: "Daniel", color: "verde", hasAccess: true, isHolder: false },
+  { id: 3, displayName: "Lucía", color: "ambar", hasAccess: false, isHolder: false },
+];
+const todayIso = new Date(NOW).toISOString().slice(0, 10);
+Object.assign(data, {
+  "lifeNet.access": { canWrite: true, isAdmin: true, memberId: 1 },
+  "lifeNet.members": lifeMembers,
+  "lifeNet.overview": {
+    household: { householdName: "Hogar Ejemplo", configured: true, activeMembers: 3, memberLimit: 5 }, today: todayIso, memberId: 1,
+    counts: { openTasks: 5, overdueTasks: 1, eventsToday: 2 },
+    myTasks: [{ id: 1, title: "Pedir cita en el dentista", dueDate: todayIso, dueTime: "17:00", assigneeIds: [1], state: "pending" }, { id: 2, title: "Renovar el seguro del coche", dueDate: new Date(NOW - 2 * DAY).toISOString().slice(0, 10), dueTime: null, assigneeIds: [1, 2], state: "overdue" }],
+    myEvents: [{ id: 1, title: "Reunión del colegio", date: todayIso, startTime: "18:30", endTime: "19:30", kind: "compromiso", location: "Colegio", memberIds: [1, 2] }],
+  },
+  "tpv.getRegisterStatus": [{ id: 1, name: "Mostrador", location: "Sede central", siteId: null, openSession: { id: 5, cashierName: "Jorge Grande", openedAt: NOW - 3 * 3600_000 } }],
+  "tpv.getActiveSession": { id: 5, registerId: 1, cashierName: "Jorge Grande", openedAt: NOW - 3 * 3600_000, status: "open" },
+  "tpv.getSessionSummary": { session: { id: 5, registerId: 1, openingAmount: "150.00", cashierName: "Jorge Grande", openedAt: NOW - 3 * 3600_000, status: "open" }, closure: null, corrections: [], correctionsCashDelta: 0, sales: [{ id: 1 }, { id: 2 }, { id: 3 }], totalSales: 184.5, totalCash: 60, totalCard: 124.5, totalBizum: 0, totalMixed: 0, totalOut: 0, totalIn: 0, movements: [] },
+  "tpv.getCatalog": { licensed: true, categories: [{ id: 1, name: "Retiros" }, { id: 2, name: "Talleres" }],
+    experiences: [
+      { id: 1, title: "Taller de respiración consciente", basePrice: 45, coverImageUrl: null, discountPercent: null, discountExpiresAt: null, categoryId: 2, isActive: true, hasTimeSlots: false, productType: "experience", variants: [] },
+      { id: 2, title: "Sesión individual de coaching", basePrice: 90, coverImageUrl: null, discountPercent: null, discountExpiresAt: null, categoryId: 2, isActive: true, hasTimeSlots: false, productType: "experience", variants: [] },
+      { id: 3, title: "Retiro de bienestar · día", basePrice: 120, coverImageUrl: null, discountPercent: 10, discountExpiresAt: null, categoryId: 1, isActive: true, hasTimeSlots: false, productType: "experience", variants: [] },
+    ], packs: [], spa: [], hotel: [], legoPacks: [] },
+  "tpv.pricingPreview": [],
+});
+
+// Fase 11: sin red externa (el logotipo de Big Elephant, fuentes…): una imagen vacía o aborto inmediato, para que el evento load no espere a internet
+const PNG1x1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 async function mock(page: Page, over: Record<string, unknown> = {}) {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => (route.request().resourceType() === "image" ? route.fulfill({ status: 200, contentType: "image/png", body: PNG1x1 }) : route.abort()));
   await page.route("**/api/trpc/**", async (route) => {
     const url = new URL(route.request().url());
     const names = decodeURIComponent(url.pathname.replace(/^.*\/api\/trpc\//, "")).split(",");
@@ -288,7 +404,7 @@ function parseCsv(txt: string): Record<string, string>[] {
   const h = rows[0].map((x) => x.replace(/^\uFEFF/, ""));
   return rows.slice(1).filter((x) => x.length > 1).map((x) => Object.fromEntries(h.map((k, i) => [k, x[i] ?? ""])));
 }
-const SUBST: Record<string, string> = { ":id": "1", ":slug": "servicios", ":locale": "de", ":courseId": "1", ":lessonId": "1", ":pedido": "1", ":clave": "voice", ":producto": "life" };
+const SUBST: Record<string, string> = { ":id": "1", ":slug": "servicios", ":locale": "de", ":courseId": "1", ":lessonId": "1", ":pedido": "1", ":clave": "voice", ":producto": process.env.COB_PRODUCTO ?? "life" };
 const invent = parseCsv(fs.readFileSync(path.resolve(process.env.COB_INV ?? "../inventario-pantallas.csv"), "utf8"));
 export const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "") || "raiz";
 

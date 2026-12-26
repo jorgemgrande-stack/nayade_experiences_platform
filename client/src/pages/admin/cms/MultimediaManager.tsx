@@ -140,7 +140,7 @@ export default function MultimediaManager() {
 
   return (
     <AdminLayout title={tx("Multimedia")}>
-      <div className="py-6">
+      <div data-be="cms-media" className="py-6">
       <CmsSectionNav />
       <PanelPageHeader
         icon={<FolderOpen />}
