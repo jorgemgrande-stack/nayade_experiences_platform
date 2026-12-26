@@ -55,3 +55,36 @@ describe("fuentes: etiquetas y estados", () => {
     expect(sourceStatusKey(null)).toBe("other");
   });
 });
+
+import { IMPROVEMENT_TYPES, SIM_CHANNELS, filterImprovements, parseOutdated, simChannel, validateApprove, validateProposal } from "../client/src/components/admin/conocimiento/logic";
+
+describe("conocimiento UI: mejoras sugeridas y simulador por canal", () => {
+  it("filtra por tipo sin tocar el original", () => {
+    const l = [{ type: "outdated" }, { type: "employee" }, { type: "outdated" }];
+    expect(filterImprovements(l, "outdated")).toHaveLength(2);
+    expect(filterImprovements(l, "all")).toHaveLength(3);
+    expect(l).toHaveLength(3);
+  });
+  it("valida aprobación y propuesta", () => {
+    expect(validateApprove({ question: "", answer: "" })).toEqual(["question", "answer"]);
+    expect(validateApprove({ question: "q", answer: "a".repeat(2001) })).toEqual(["answerTooLong"]);
+    expect(validateApprove({ question: "q", answer: "a" })).toEqual([]);
+    expect(validateProposal({ title: " " })).toEqual(["title"]);
+  });
+  it("interpreta el motivo de «desactualizada»", () => {
+    expect(parseOutdated("expired")).toEqual({ reason: "expired", term: null });
+    expect(parseOutdated("legacy_term:Reception")).toEqual({ reason: "legacy_term", term: "Reception" });
+  });
+  it("los cuatro canales del simulador mapean a su canal y público/interno", () => {
+    expect(SIM_CHANNELS.map((c) => c.id)).toEqual(["whatsapp_ai", "reception_ai", "web_chat", "copilot"]);
+    expect(simChannel("reception_ai").channel).toBe("voice");
+    expect(simChannel("copilot").audience).toBe("internal");
+    expect(SIM_CHANNELS.filter((c) => c.audience === "public")).toHaveLength(3);
+  });
+  it("todos los tipos y canales tienen texto en es y de", () => {
+    for (const l of [es, de] as any[]) {
+      IMPROVEMENT_TYPES.forEach((t) => expect(l.improvements.type[t]).toBeTruthy());
+      SIM_CHANNELS.forEach((c) => expect(l.sim.ch[c.id]).toBeTruthy());
+    }
+  });
+});

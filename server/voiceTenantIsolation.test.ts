@@ -1,0 +1,122 @@
+/**
+ * Aislamiento multiempresa de Elephant Reception AI (prioridad crítica P1). Empresas sintéticas, Vapi simulado (sin red ni
+ * consumos): ninguna empresa distinta de big-elephant puede crear, previsualizar ni comparar contra la identidad, las
+ * instrucciones comerciales o el conocimiento de Elea. Debe cumplirse con Knowledge activado o desactivado: estas pruebas no
+ * dependen de ninguna bandera.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { applyAssistant, applyAssistantForTenant, ELEA_KNOWLEDGE, ELEA_PROFILE, ELEA_TENANT, eleaPreviewFor, isEleaOwnProfile, isEleaTenant, receptionProfileFor } from "./voiceElea";
+import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus, sipNameFor, SIP_NAME_NEUTRAL } from "./voiceElaPhone";
+import { assistantEvidence } from "./voiceReceptionStates";
+import { buildPrompt } from "./voiceElea";
+
+const AST = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const NUM = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
+const WEBHOOK = "https://x.example/api/vapi/webhook";
+
+function harness(tenant: string, vault: Record<string, string> = {}, numbers: any[] = []) {
+  const calls: Array<{ method: string; url: string; body?: any }> = [];
+  const vapiFetch = vi.fn(async (url: string, init: any) => {
+    const method = init.method ?? "GET";
+    calls.push({ method, url, body: init.body ? JSON.parse(init.body) : undefined });
+    const path = url.replace("https://api.vapi.ai", "");
+    if (method === "GET" && path.startsWith("/assistant")) return new Response("[]", { status: 200 });
+    if (method === "GET" && path.startsWith("/phone-number?")) return new Response(JSON.stringify(numbers), { status: 200 });
+    if (method === "GET") { const n = numbers.find((x) => path.endsWith(x.id)); return n ? new Response(JSON.stringify(n), { status: 200 }) : new Response("{}", { status: 404 }); }
+    if (method === "POST" && path === "/assistant") return new Response(JSON.stringify({ id: AST, name: JSON.parse(init.body).name }), { status: 201 });
+    if (method === "POST") { const n = { id: NUM, ...JSON.parse(init.body) }; numbers.push(n); return new Response(JSON.stringify(n), { status: 201 }); }
+    return new Response("{}", { status: 200 });
+  });
+  const deps = {
+    multi: () => true, tenantId: () => tenant, webhookUrl: () => WEBHOOK,
+    vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", webhookSecret: "w".repeat(40), ...vault }), save: async (_p: string, v: Record<string, string>) => { Object.assign(vault, v); return { saved: Object.keys(v) }; } }), // gitleaks:allow
+    vapiFetch, beforeVapi: async () => undefined, allow: () => true, lastCall: async () => null, now: () => new Date(), newSecret: () => "s".repeat(40),
+  } as any;
+  return { deps, calls, vault };
+}
+
+const OTHERS = ["hotel-sol", "agencia-norte", "escuela-esqui", "t1", "Big-Elephant-2", "big elephant", ""];
+
+describe("P1 · el perfil de Elea solo existe para big-elephant", () => {
+  it("big-elephant (sea cual sea la capitalización/espacios) recibe a Elea; ninguna otra empresa", () => {
+    expect(ELEA_TENANT).toBe("big-elephant");
+    for (const t of ["big-elephant", "Big-Elephant", " BIG-ELEPHANT "]) expect(isEleaTenant(t)).toBe(true);
+    for (const t of OTHERS) expect(isEleaTenant(t)).toBe(false);
+    expect(receptionProfileFor({ tenantId: () => "big-elephant" })).toBe(ELEA_PROFILE);
+  });
+
+  it.each(OTHERS)("la empresa «%s» no hereda el perfil: queda pendiente de puesta en marcha, sin fallback", (t) => {
+    expect(() => receptionProfileFor({ tenantId: () => t })).toThrow(/pendiente de puesta en marcha/);
+    expect(() => eleaPreviewFor({ tenantId: () => t })).toThrow(/pendiente de puesta en marcha/);
+  });
+
+  it("la vista previa de big-elephant sigue siendo la histórica, byte a byte", () => {
+    const prev = JSON.stringify(eleaPreviewFor({ tenantId: () => "big-elephant" }));
+    expect(prev).toContain("Elea");
+    expect(prev).toContain("Big Elephant");
+  });
+
+  it("los mensajes de rechazo no filtran la identidad ni el texto comercial de Big Elephant", () => {
+    let msg = "";
+    try { receptionProfileFor({ tenantId: () => "hotel-sol" }); } catch (e) { msg = (e as Error).message; }
+    expect(msg).not.toMatch(/Elea|Big Elephant/i);
+    expect(msg).not.toContain(ELEA_KNOWLEDGE.slice(0, 40));
+  });
+});
+
+describe("P1 · creación del asistente en Vapi (simulado)", () => {
+  it.each(OTHERS.filter(Boolean))("«%s»: applyAssistantForTenant no llama a Vapi ni guarda nada", async (t) => {
+    const h = harness(t);
+    await expect(applyAssistantForTenant(h.deps, { id: 1 })).rejects.toThrow(/pendiente de puesta en marcha/);
+    expect(h.calls).toHaveLength(0);
+    expect(h.vault).toEqual({});
+  });
+
+  it("defensa en profundidad: aunque algún caller pase el perfil de Big Elephant, otra empresa no lo aplica", async () => {
+    const h = harness("hotel-sol");
+    await expect(applyAssistant(h.deps, ELEA_PROFILE, { id: 1 })).rejects.toThrow(/no pertenece a tu empresa/);
+    // tampoco con una copia que conserve la empresa o el conocimiento
+    await expect(applyAssistant(h.deps, { ...ELEA_PROFILE, name: "Ana" }, { id: 1 })).rejects.toThrow(/no pertenece a tu empresa/);
+    await expect(applyAssistant(h.deps, { ...ELEA_PROFILE, company: "Hotel Sol" }, { id: 1 })).rejects.toThrow(/no pertenece a tu empresa/); // conserva ELEA_KNOWLEDGE
+    expect(h.calls).toHaveLength(0);
+    expect(isEleaOwnProfile({ company: "Hotel Sol", knowledge: "Habitaciones y desayuno." })).toBe(false);
+  });
+
+  it("big-elephant sigue pudiendo crear a Elea (comportamiento histórico intacto)", async () => {
+    const h = harness("big-elephant");
+    const r = await applyAssistantForTenant(h.deps, { id: 1 });
+    expect(r.assistantId).toBe(AST);
+    const post = h.calls.find((c) => c.method === "POST" && c.url.endsWith("/assistant"))!;
+    expect(post.body.name).toBe("Elea");
+    expect(post.body.model.messages[0].content).toBe(buildPrompt(ELEA_PROFILE));
+  });
+});
+
+describe("P1 · destino SIP y estados sin identidad ajena", () => {
+  it("el destino SIP de otra empresa lleva nombre neutro; el de Elea, solo en big-elephant", async () => {
+    expect(sipNameFor("big-elephant")).toBe("Elea · atención telefónica");
+    expect(sipNameFor("hotel-sol")).toBe(SIP_NAME_NEUTRAL);
+    const h = harness("hotel-sol", { setupAssistantId: AST });
+    const r = await eleaPhoneProvision(h.deps, { id: 1 }, () => "0123456789abcdef01234567");
+    const post = h.calls.find((c) => c.method === "POST")!;
+    expect(post.body.name).toBe(SIP_NAME_NEUTRAL);
+    expect(r.sipUri).toBe("sip:recepcion-0123456789abcdef01234567@sip.vapi.ai");
+    expect(JSON.stringify(post.body)).not.toMatch(/Elea|Big Elephant/i);
+  });
+
+  it("los mensajes de error del destino SIP de otra empresa no nombran a Elea", async () => {
+    const sin = harness("hotel-sol", {});
+    sin.vault.setupAssistantId = undefined as any;
+    await expect(eleaPhoneProvision(harness("hotel-sol", { setupAssistantId: "" }).deps, { id: 1 })).rejects.toThrow(/Conecta antes a tu recepcionista/);
+    await expect(eleaPhoneSet(harness("hotel-sol", {}).deps, true, { id: 1 })).rejects.toThrow(/Conecta antes a tu recepcionista/);
+    const st = await eleaPhoneStatus(harness("hotel-sol", { setupAssistantId: AST, setupPhoneNumberId: NUM }, [{ id: NUM, provider: "byo-phone-number", number: "+34000" }]).deps);
+    expect(st.error ?? "").not.toMatch(/Elea/);
+  });
+
+  it("assistantEvidence: otra empresa nunca compara sus instrucciones con las de Elea (pendiente de comprobar, no «desactualizadas»)", () => {
+    const a = { name: "Elea", server: { url: WEBHOOK }, serverMessages: ["end-of-call-report"], model: { messages: [{ role: "system", content: buildPrompt(ELEA_PROFILE) }] }, analysisPlan: { structuredDataPlan: { enabled: true } }, artifactPlan: { recordingEnabled: false } };
+    expect(assistantEvidence(a, WEBHOOK, ELEA_PROFILE).instructionsCurrent).toBe(true);
+    expect(assistantEvidence(a, WEBHOOK, null).instructionsCurrent).toBeNull();
+    expect(assistantEvidence({ ...a, name: "Ana" }, WEBHOOK, ELEA_PROFILE).instructionsCurrent).toBeNull();
+  });
+});

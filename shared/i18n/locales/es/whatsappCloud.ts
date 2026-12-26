@@ -40,6 +40,7 @@ export default {
     skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
     skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
     skipped_window: "Fuera de la ventana de 24 h",
+    skipped_knowledge: "La IA no respondió: falta información en el conocimiento de la empresa o no se ha podido consultar",
     error: "La IA no respondió",
   },
   handoffReason: {
