@@ -79,7 +79,7 @@ export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = { received: 
 export type AiLogMode = "suggest" | "auto";
 /** suggested: propuesta al agente · sent: enviada sola · handoff: pasó a una persona · discarded: borrador sin enviar porque
  * una persona tomó el control mientras la IA lo escribía · skipped_*: no respondió · error. */
-export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_credits", "skipped_window", "error"] as const;
+export const AI_LOG_OUTCOMES = ["suggested", "sent", "handoff", "handoff_asked", "handoff_ai", "handoff_limit", "discarded", "skipped_hours", "skipped_quota", "skipped_credits", "skipped_window", "skipped_knowledge", "error"] as const;
 export type AiLogOutcome = (typeof AI_LOG_OUTCOMES)[number];
 export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   suggested: "Sugerencia al equipo",
@@ -93,8 +93,18 @@ export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
   skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
   skipped_window: "Fuera de la ventana de 24 h",
+  skipped_knowledge: "La IA no respondió: falta información en el conocimiento de la empresa o no se ha podido consultar",
   error: "La IA no respondió",
 };
+
+/**
+ * Motivo por el que la IA no usó el conocimiento de la empresa (`reason` de `skipped_knowledge`). Sin datos personales:
+ * es un código, nunca un texto del cliente. Un error técnico (`error`, `unavailable`) no es contenido que el empresario deba
+ * redactar: solo se registra para el equipo técnico.
+ */
+export const KNOWLEDGE_SKIP_REASONS = ["unconfigured", "empty", "restricted", "unavailable", "error"] as const;
+export type KnowledgeSkipReason = (typeof KNOWLEDGE_SKIP_REASONS)[number];
+export const isKnowledgeTechnicalReason = (r: KnowledgeSkipReason | null | undefined): boolean => r === "unavailable" || r === "error";
 
 export const WHATSAPP_LIMITS = {
   textMax: 4096,
@@ -179,6 +189,25 @@ const fold = (v: string) =>
     .replace(/[^a-z0-9ñ ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+/**
+ * Mensaje puramente conversacional (saludo, agradecimiento, despedida o confirmación breve): no necesita conocimiento
+ * de la empresa, así que no depende de que haya productos o preguntas frecuentes cargados. Cualquier pregunta o palabra
+ * ajena a estas fórmulas lo hace NO conversacional.
+ */
+const CONVERSATIONAL_WORDS = new Set(
+  [
+    "hola buenas buenos dias tardes noches gracias muchas muchisimas vale ok okey perfecto genial estupendo entendido de nada adios hasta luego pronto un saludo saludos buen dia fin de semana igualmente igual",
+    "hi hello hey thanks thank you very much ok okay great perfect bye goodbye good morning afternoon evening night see later cheers",
+    "hallo guten tag morgen abend danke vielen dank bitte ok gut perfekt super tschuss auf wiedersehen bis spater",
+  ]
+    .join(" ")
+    .split(" "),
+);
+export function isConversationalMessage(text: string): boolean {
+  const words = fold(text).split(" ").filter(Boolean);
+  return words.length > 0 && words.length <= 8 && words.every((w) => CONVERSATIONAL_WORDS.has(w));
+}
 
 /** ¿Pide el cliente hablar con una persona? (palabras de traspaso separadas por comas, sin mayúsculas ni tildes). */
 export function wantsHuman(text: string, keywords: string | null): boolean {
@@ -279,7 +308,7 @@ export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
 export const HANDOFF_OUTCOME_BY_REASON = { requested: "handoff_asked", ai: "handoff_ai", limit: "handoff_limit" } as const satisfies Partial<Record<HandoffReason, AiLogOutcome>>;
 
 /** Motivo vigente del traspaso a partir del registro de la IA de la conversación (el más reciente primero); null si no consta (p. ej. lo pasó una persona a mano). */
-export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; createdAt?: string }>, sinceIso?: string | null): HandoffReason | null {
+export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; createdAt?: string; reason?: string | null }>, sinceIso?: string | null): HandoffReason | null {
   for (const l of log) {
     // Solo cuenta lo ocurrido desde el último mensaje del cliente (un traspaso antiguo no explica el actual)
     if (sinceIso && l.createdAt && l.createdAt < sinceIso) break;
@@ -288,6 +317,7 @@ export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; creat
     if (l.outcome === "handoff_limit") return "limit";
     if (l.outcome === "skipped_quota") return "quota";
     if (l.outcome === "error") return "error";
+    if (l.outcome === "skipped_knowledge") return isKnowledgeTechnicalReason((l as { reason?: KnowledgeSkipReason | null }).reason) ? "error" : "ai";
     if (l.outcome === "sent" || l.outcome === "suggested") return null;
   }
   return null;

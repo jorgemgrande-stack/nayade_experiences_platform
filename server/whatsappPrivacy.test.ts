@@ -128,7 +128,10 @@ describe("licencia no activa en la bandeja", () => {
 describe("motivos de la IA diferenciados", () => {
   it("créditos, tope diario, máximo por conversación y horario tienen resultado y texto propios (columna VARCHAR(16))", async () => {
     const { AI_LOG_OUTCOMES, AI_LOG_OUTCOME_LABELS } = await import("../shared/whatsappCloud");
-    for (const o of AI_LOG_OUTCOMES) expect(o.length).toBeLessThanOrEqual(16);
+    // Los resultados anteriores siguen cabiendo en VARCHAR(16). `skipped_knowledge` (17) exige la migración 0112 de Knowledge
+    // (outcome VARCHAR(32) + columna reason): hasta que esté aplicada, esta parte no puede desplegarse.
+    const NEEDS_0112 = new Set(["skipped_knowledge"]);
+    for (const o of AI_LOG_OUTCOMES) expect(o.length).toBeLessThanOrEqual(NEEDS_0112.has(o) ? 32 : 16);
     const textos = ["skipped_credits", "skipped_quota", "handoff_limit", "skipped_hours"].map((o) => AI_LOG_OUTCOME_LABELS[o as keyof typeof AI_LOG_OUTCOME_LABELS]);
     expect(new Set(textos).size).toBe(4);
     expect(AI_LOG_OUTCOME_LABELS.skipped_credits).toMatch(/créditos/);
