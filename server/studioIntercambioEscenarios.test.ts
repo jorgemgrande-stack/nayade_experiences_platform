@@ -34,10 +34,12 @@ function importFile(file: string, tenant = TENANT) {
 }
 
 const sample = (type: (typeof BLOCK_TYPES)[number]) => createBlock(type);
+// CAP-20: el bloque global vinculado es de UNA empresa: nunca viaja en un archivo (la importación lo quita; ver studioGlobalBlocksModelo.test.ts)
+const PORTABLE = BLOCK_TYPES.filter((t) => t !== "global_ref");
 
 describe("Intercambio de páginas: escenarios", () => {
   it("cada tipo de bloque con sus datos por defecto hace round trip sin cambios", () => {
-    for (const type of BLOCK_TYPES) {
+    for (const type of PORTABLE) {
       const before = stored([sample(type)]);
       const res = importFile(exportFile(before));
       expect(res.normalized, `tipo ${type}`).toEqual(before);
@@ -45,13 +47,13 @@ describe("Intercambio de páginas: escenarios", () => {
   });
 
   it("todos los tipos a la vez en una sola página", () => {
-    const before = stored(BLOCK_TYPES.map(sample));
-    expect(before.length).toBe(BLOCK_TYPES.length);
+    const before = stored(PORTABLE.map(sample));
+    expect(before.length).toBe(PORTABLE.length);
     expect(importFile(exportFile(before)).normalized).toEqual(before);
   });
 
   it.each([1, 10, 50])("%i bloques mezclados: round trip idéntico", (n) => {
-    const types = BLOCK_TYPES.filter((t) => !["modal"].includes(t));
+    const types = PORTABLE.filter((t) => !["modal"].includes(t));
     const before = stored(Array.from({ length: n }, (_, i) => sample(types[i % types.length])));
     const res = importFile(exportFile(before));
     expect(res.normalized).toHaveLength(n);
@@ -96,7 +98,7 @@ describe("Intercambio de páginas: escenarios", () => {
   });
 
   it("exportar de nuevo lo importado produce los mismos bloques (idempotente)", () => {
-    const before = stored(BLOCK_TYPES.map(sample));
+    const before = stored(PORTABLE.map(sample));
     const once = importFile(exportFile(before)).normalized;
     const twice = importFile(exportFile(json(once))).normalized;
     expect(twice).toEqual(before);

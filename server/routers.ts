@@ -217,6 +217,7 @@ import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
+import { studioGlobalBlocksRouter } from "./routers/studioGlobalBlocks";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
 import { postmarkTenantRouter } from "./routers/postmarkTenant";
@@ -630,7 +631,9 @@ export const appRouter = router({
         const tokens = await readSiteTokenData();
         // Página hecha con el constructor: sus bloques publicados (saneados), con los datos de la empresa
         const { renderBlockTokens } = await import("./_core/pageBlocks");
-        const blocks = await getPublishedBlocks(row.slug);
+        // Bloques globales vinculados (CAP-20): la web ve el contenido PUBLICADO de cada global; sin referencias no se consulta nada
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const blocks = await resolvePublicGlobals(await getPublishedBlocks(row.slug));
         // Página traducida y validada: su propio contenido, nunca mezclado con el del principal
         if (i18n?.kind === "translated") {
           const { renderBlockTokens: renderTranslated } = await import("./_core/pageBlocks");
@@ -642,7 +645,7 @@ export const appRouter = router({
             html: "",
             metaTitle: i18n.page.metaTitle ? renderSiteTokens(i18n.page.metaTitle, tokens) : null,
             metaDescription: i18n.page.metaDescription ? renderSiteTokens(i18n.page.metaDescription, tokens) : null,
-            blocks: filterScheduledBlocks(renderTranslated(i18n.page.blocks ?? [], tokens) as any[], Date.now()),
+            blocks: filterScheduledBlocks(renderTranslated((await resolvePublicGlobals(i18n.page.blocks ?? [])) ?? [], tokens) as any[], Date.now()),
             i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: false },
           }, input.locale);
         }
@@ -1598,7 +1601,9 @@ export const appRouter = router({
         const { sessionSecret } = await import("./_core/sessionSecret");
         const secret = sessionSecret();
         if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No se puede firmar el archivo: falta la clave del servidor." });
-        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+        // CAP-20: un bloque global es de ESTA empresa; el archivo lleva su contenido publicado como copia, nunca la referencia
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: (await resolvePublicGlobals(page.blocks)) ?? page.blocks });
         // Sello opaco ligado a esta empresa: sin él (o con otro) la importación se rechaza
         return { ...doc, seal: sealPage(doc, getTenantIdOrDefault(), secret) };
       }),
@@ -3628,6 +3633,7 @@ export const appRouter = router({
   zadarma: zadarmaRouter,
   aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
+  studioGlobalBlocks: studioGlobalBlocksRouter,
   copilot: copilotRouter,
   automations: automationsRouter,
   postmarkTenant: postmarkTenantRouter,

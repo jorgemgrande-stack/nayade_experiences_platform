@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -61,6 +61,8 @@ import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
+import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/components/admin/studio/GlobalBlocksStudio";
+import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
@@ -276,6 +278,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [fxLive, setFxLive] = useState(false);
   const [fxPlay, setFxPlay] = useState<FxPlay | null>(null);
 
+  // Bloques globales (CAP-20): vinculados por referencia; el lienzo los pinta con su contenido publicado, de solo lectura
+  const globals = useGlobalCatalog();
+  const [convertOpen, setConvertOpen] = useState(false);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const savedBlocks = savedQ.data ?? [];
@@ -433,6 +438,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const saveChosen = !selected ? [] : found?.parent === null && blocks.length > 1 ? blocks.filter((b) => saveIds.includes(b.id)) : [selected];
   // Al abrir el diálogo vienen marcados el bloque o, si es de un conjunto, todas sus piezas
   const saving = saveName !== null;
+  /** Lo que pasaría a ser un bloque global: el bloque de primer nivel seleccionado o, si es de un conjunto, todo el conjunto */
+  const convertRun = found && found.parent === null ? groupRun(blocks, found.index) : null;
+  const convertChosen = !selected || !found || found.parent !== null ? [] : convertRun ? blocks.slice(convertRun.from, convertRun.to + 1) : [selected];
   useEffect(() => {
     if (!saving || !found) return;
     const run = found.parent === null ? groupRun(blocks, found.index) : null;
@@ -482,6 +490,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       walk(s.blocks, (f) => types.add(f.block.type));
       if (Array.from(types).some((t) => !modules.some((m) => m.type === t))) return toast.error(tx("Ese bloque usa un módulo que no está disponible en tu plan."));
       added = asGroup(copyBlocks(s.blocks, blocks), s.name);
+    } else if (p.what === "global") {
+      // Vinculado: la página solo guarda la referencia; el contenido es el del bloque global publicado
+      const g = globals.items.find((x) => x.key === p.value);
+      if (!g) return toast.error(tx("Ese bloque global ya no existe."));
+      if (g.status !== "published") toast.warning(tx("«{name}» aún no está publicado: no se verá en la web y esta página no se podrá publicar con él hasta que lo publiques.", { name: g.name }));
+      added = [createBlock("global_ref", { globalKey: g.key })];
     } else return;
     added = withUniqueModalSlugs(added, blocks);
     if (tooMany(countBlocks(added))) return;
@@ -764,7 +778,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     const msg: ToCanvas & { studio: 1 } = {
       studio: 1,
       kind: "state",
-      blocks: shownBlocks,
+      blocks: globals.forCanvas(shownBlocks),
       selectedId: viewing ? null : selectedId,
       device,
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
@@ -779,7 +793,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1207,6 +1221,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
+              globals={globals}
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
               onRenameSaved={(id, name) => renameSaved.mutate({ id, name })}
               onTemplate={(key) => setTemplateKey(key)}
@@ -1421,6 +1436,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   >
                     <BookmarkPlus className="h-4 w-4" />
                   </button>
+                  {selected.type !== "global_ref" && (
+                    <button
+                      type="button"
+                      onClick={() => setConvertOpen(true)}
+                      disabled={!!viewing || found?.parent !== null}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title={found?.parent !== null ? tx("Solo se pueden convertir en global los bloques de primer nivel: selecciona la sección entera") : tx("Convertir en bloque global vinculado: se edita una vez y cambia en todas las páginas que lo usen")}
+                      aria-label={tx("Convertir en bloque global")}
+                    >
+                      <Link2 className="h-4 w-4" />
+                    </button>
+                  )}
                   <span className="shrink-0 text-xs text-muted-foreground">{tx("{v} de {parentSectionN}", { v: found ? found.index + 1 : 0, parentSectionN: parentSection?.block.type === "section" || parentSection?.block.type === "modal" ? (parentSection.block.data.columns[found!.col]?.blocks.length ?? 0) : blocks.length })}</span>
                 </>
               ) : (
@@ -1490,6 +1517,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 </div>
                 ) : (
                 <div className="mt-4 space-y-4">
+                {selected.type === "global_ref" ? (
+                  <GlobalRefInspector
+                    block={selected}
+                    catalog={globals}
+                    update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
+                    onUnlinked={(copy) => { doc.change(replaceRefWithCopy(blocks, selected.id, copy)); select(copy[0]?.id ?? null); }}
+                  />
+                ) : (<>
                 <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                 <BlockInspector
                   key={selected.id}
@@ -1514,6 +1549,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </>)}
                 </div>
                 )}
                 </StudioDeviceContext.Provider>
@@ -1839,6 +1875,19 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           const at = addAt;
           setAddAt(null);
           if (at) insert(payload, at);
+        }}
+      />
+
+      <ConvertToGlobalDialog
+        open={convertOpen && !!selected && found?.parent === null}
+        blocks={convertChosen}
+        defaultName={selected ? tx(blockLabel(selected.type)) : ""}
+        onClose={() => setConvertOpen(false)}
+        onConverted={(key) => {
+          setConvertOpen(false);
+          const ref = createBlock("global_ref", { globalKey: key });
+          doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
+          select(ref.id);
         }}
       />
 

@@ -375,13 +375,17 @@ async function publishPageUnlocked(slug: string, raw?: unknown, author?: string 
   }
   const blocking = prePublishIssues(blocks).find((i) => i.blocking);
   if (blocking) throw new PageBlocksError(`${blocking.block}: ${blocking.message.replace(/\{(\w+)\}/g, (_, k) => String(blocking.params?.[k] ?? ""))} Corrígelo antes de publicar.`);
+  // CAP-20: una página no se publica apuntando a un bloque global eliminado o sin publicar (la web no lo pintaría)
+  const globals = await import("./studioGlobalBlocksSqlRepo");
+  await (await import("./studioGlobalBlocksService")).assertRefsPublishable(globals.sqlGlobalsRepo(), blocks);
   const d = await db();
   if (!(await versionRows(slug)).length && page.isPublished) {
     const before = (await getPublishedBlocks(slug)) ?? ((page.content ?? "").trim() ? htmlToBlocks(plainTextToHtml(page.content ?? "")) : null);
     if (before?.length) await addVersion(slug, before, { author: null, note: "Versión publicada antes de Elephant Studio", at: page.updatedAt ? new Date(page.updatedAt) : new Date() });
   }
   await savePageBlocks(slug, blocks.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
-  await d.update(staticPages).set({ content: blocksToHtml(blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
+  // El HTML resumido (buscadores, mapa del sitio) lleva el texto de los bloques globales vinculados, tal como se ven
+  await d.update(staticPages).set({ content: blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
   await discardPageDraft(slug);
   await addVersion(slug, blocks, { author: author ?? null, note: "Publicada" });
 }
@@ -527,7 +531,9 @@ async function getVersion(slug: string, id: number): Promise<PageBlock[]> {
 
 /** Contenido de una versión, con los datos de la empresa (para verla antes de recuperarla). */
 export async function getPageVersionPreview(slug: string, id: number, tokens: SiteTokenData) {
-  return { blocks: renderBlockTokens(await getVersion(slug, id), tokens) };
+  const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+  const version = await getVersion(slug, id);
+  return { blocks: renderBlockTokens((await resolvePublicGlobals(version)) ?? version, tokens) };
 }
 
 /**
@@ -560,7 +566,9 @@ export async function setPagePublished(slug: string, isPublished: boolean) {
 export async function getPagePreview(slug: string, tokens: SiteTokenData) {
   const editor = await getPageEditor(slug);
   if (!editor) return null;
-  return { slug, title: editor.page.title, blocks: renderBlockTokens(editor.blocks, tokens) };
+  // La vista previa de la página ve lo PUBLICADO de cada bloque global, igual que la web
+  const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+  return { slug, title: editor.page.title, blocks: renderBlockTokens((await resolvePublicGlobals(editor.blocks)) ?? editor.blocks, tokens) };
 }
 
 // ─── Gestión de páginas ───────────────────────────────────────────────────────

@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { useDeviceKind } from "@/hooks/useDeviceKind";
+import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
@@ -3230,6 +3231,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <ButtonGroupBlock b={b} preview={preview} />;
     case "accordion":
       return <AccordionBlock b={b} first={first} />;
+    case "global_ref":
+      return <GlobalRefView b={b} preview={preview} pageTitle={pageTitle} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":
@@ -3237,6 +3240,54 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
     default:
       return null;
   }
+}
+
+// ─── Bloque global vinculado (CAP-20) ─────────────────────────────────────────
+
+/** Contenido expandido de un global: los bloques con su propio diseño, sin marcos de edición (no son de esta página). */
+function GlobalContent({ list, preview, pageTitle }: { list: PageBlock[]; preview?: boolean; pageTitle?: string }) {
+  return (
+    <>
+      {list.map((x) => (
+        <BlockCtx.Provider key={x.id} value={x}>
+          {x.type === "modal" ? renderBlock(x, false, preview, pageTitle) : <StyleFrame block={x} edit={false}>{renderBlock(x, false, preview, pageTitle)}</StyleFrame>}
+        </BlockCtx.Provider>
+      ))}
+    </>
+  );
+}
+
+/** Dentro del editor: el global se ve tal como está publicado, enmarcado y de solo lectura, con su nombre y estado. */
+function GlobalRefEditView({ b, preview, pageTitle }: { b: BlockOf<"global_ref">; preview?: boolean; pageTitle?: string }) {
+  const tx = useStudioText();
+  const d = b.data;
+  const status = d.status;
+  const loading = status === undefined;
+  const problem = loading ? null : status === "missing" ? tx("Este bloque global ya no existe. Desvincúlalo para conservar su contenido o quítalo.") : status === "unpublished" ? tx("Este bloque global no está publicado: la web no lo muestra. Publícalo en Bloques globales o desvincúlalo.") : null;
+  return (
+    <div data-global-ref={d.globalKey} className={cn("relative rounded-lg ring-2 ring-offset-2 ring-offset-background", problem ? "ring-amber-500" : "ring-primary/60")}>
+      <span className={cn("absolute left-2 top-2 z-20 inline-flex max-w-[90%] items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold shadow", problem ? "bg-amber-500 text-black" : "bg-primary text-primary-foreground")}>
+        <Link2 className="h-3 w-3 shrink-0" aria-hidden />
+        <span className="overflow-hidden text-ellipsis whitespace-nowrap">{tx("Global")}: {d.name || d.globalKey || tx("sin elegir")}</span>
+      </span>
+      {loading ? (
+        <div className="px-6 py-10 text-center text-sm text-muted-foreground">{tx("Cargando el bloque global…")}</div>
+      ) : problem ? (
+        <div className="px-6 py-10 text-center text-sm text-amber-900 dark:text-amber-200" role="alert">{problem}</div>
+      ) : (
+        <div className="pointer-events-none select-none" aria-label={tx("Bloque global «{name}» (solo lectura aquí)", { name: d.name || d.globalKey })}>
+          <GlobalContent list={d.resolved ?? []} preview={preview} pageTitle={pageTitle} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GlobalRefView({ b, preview, pageTitle }: { b: BlockOf<"global_ref">; preview?: boolean; pageTitle?: string }) {
+  const ed = useContext(StudioEditContext);
+  // En la web el servidor ya sustituye la referencia por su contenido; si llegara tal cual, se pinta igualmente lo que lleve resuelto
+  if (!ed) return <GlobalContent list={b.data.resolved ?? []} preview={preview} pageTitle={pageTitle} />;
+  return <GlobalRefEditView b={b} preview={preview} pageTitle={pageTitle} />;
 }
 
 // ─── Sección con columnas ─────────────────────────────────────────────────────

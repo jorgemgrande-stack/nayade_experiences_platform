@@ -75,6 +75,7 @@ const RedireccionesPage = lazy(() => import("./pages/admin/cms/Redirecciones"));
 const TraducirPagina = lazy(() => import("./pages/admin/cms/TraducirPagina"));
 const StudioPage = lazy(() => import("./pages/admin/studio/StudioPage"));
 const StudioCanvas = lazy(() => import("./pages/admin/studio/StudioCanvas"));
+const GlobalBlocksPage = lazy(() => import("./pages/admin/studio/GlobalBlocksPage"));
 const MultimediaManager = lazy(() => import("./pages/admin/cms/MultimediaManager"));
 const HomeModulesManager = lazy(() => import("./pages/admin/cms/HomeModulesManager"));
 const GalleryManager = lazy(() => import("./pages/admin/cms/GalleryManager"));
@@ -422,6 +423,8 @@ function Router() {
       <Route path="/admin/cms/paginas">{() => <Suspense fallback={<AdminLoadingFallback />}><PagesManager /></Suspense>}</Route>
       {/* Elephant Studio y su lienzo (se carga dentro del marco del editor) */}
       <Route path="/admin/studio-lienzo">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioCanvas /></Suspense>}</Route>
+      {/* Bloques globales de Studio (CAP-20): lista, edición, alcance, publicación e historial */}
+      <Route path="/admin/studio-globales">{() => <Suspense fallback={<AdminLoadingFallback />}><GlobalBlocksPage /></Suspense>}</Route>
       <Route path="/admin/studio/:slug">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={p.slug} /></Suspense>}</Route>
       <Route path="/admin/studio">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioPage /></Suspense>}</Route>
       <Route path="/admin/cms/multimedia">{() => <Suspense fallback={<AdminLoadingFallback />}><MultimediaManager /></Suspense>}</Route>

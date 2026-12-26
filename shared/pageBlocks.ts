@@ -50,6 +50,8 @@ export const BLOCK_TYPES = [
   "configurator",
   // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
   "filter_list",
+  // Bloque global vinculado (CAP-20): referencia a un bloque definido una vez (shared/studio/globalBlocks.ts); el servidor y el lienzo lo expanden
+  "global_ref",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string }
 export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
@@ -303,6 +305,18 @@ export interface BlockDataMap {
     /** Siempre una columna */
     columns: SectionColumn[];
   };
+  /**
+   * Bloque global VINCULADO (CAP-20): solo guarda la clave del global y la variante de acento de este uso; el contenido
+   * vive una sola vez en `studio_global_blocks` y se expande al pintar (servidor en la web, lienzo en el editor).
+   * `resolved`/`status`/`name` NO se guardan nunca: los rellena la expansión «annotate» del lienzo (solo lectura).
+   */
+  global_ref: {
+    globalKey: string;
+    accent: "auto" | "soft" | "brand" | "dark" | "none";
+    name?: string;
+    status?: "ok" | "missing" | "unpublished";
+    resolved?: PageBlock[];
+  };
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
@@ -328,7 +342,7 @@ export interface SectionColumn {
 /** Una sección puede llevar otra dentro (un nivel): más profundidad no se admite. */
 export const SECTION_MAX_DEPTH = 2;
 /** Módulos que no caben dentro de una columna (ocupan todo el ancho de la página). */
-export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"];
+export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal", "global_ref"];
 
 export interface PricingPlan {
   name: string;
@@ -720,6 +734,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
+  { type: "global_ref", label: "Bloque global", description: "Un bloque definido una vez y vinculado: al editarlo se actualizan todas las páginas que lo usan" },
 ];
 
 export const blockLabel = (t: string): string => BLOCK_CATALOG.find((b) => b.type === t)?.label ?? "Bloque";
@@ -897,6 +912,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
     section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },
+    global_ref: { globalKey: "", accent: "auto" },
     modal: {
       slug: "ventana", title: "Título de la ventana", imageUrl: "", imageAlt: "", size: "m", align: "left",
       closeLabel: "Cerrar", showClose: "on", closeOnOverlay: "on", closeOnEsc: "on",

@@ -20,6 +20,7 @@ import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
   BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
+import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
 import { videoEmbedUrl } from "../../shared/videoEmbed";
 import { safeMapEmbed, safeMapLink } from "../../shared/mapEmbed";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
@@ -165,6 +166,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Igual que el cotizador (claves válidas, mensaje fijo nunca vacío) y rutas solo del propio sitio o https: nunca javascript: ni //host
       const P = CONFIGURATOR_DEFAULT_PATHS;
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar", trialLabel: q.trialLabel.trim() || "Probar gratis 15 días", contractPath: normalizeConfiguratorPath(q.contractPath, P.contract), requestPath: normalizeConfiguratorPath(q.requestPath, P.request), trialPath: normalizeConfiguratorPath(q.trialPath, P.trial) };
+    }
+    case "global_ref": {
+      // Solo la clave del global y el acento de este uso: lo expandido (resolved/status/name) vive en el lienzo, nunca se guarda
+      const key = typeof d.globalKey === "string" ? d.globalKey.trim() : "";
+      return { globalKey: GLOBAL_KEY_RE.test(key) ? key : "", accent: oneOf(d.accent, GLOBAL_ACCENTS, "auto") };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -641,6 +647,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "filter_list":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         b.data.items.forEach((it) => parts.push(h(3, it.title), it.text ? `<p>${esc(it.text)}</p>` : "", link(it.linkUrl, it.linkLabel || it.title)));
+        break;
+      case "global_ref":
+        // Su texto lo aporta el global publicado al regenerar la página (server/studioGlobalBlocksService.ts)
         break;
       case "map":
         parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));

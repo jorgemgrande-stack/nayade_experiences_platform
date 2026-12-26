@@ -88,6 +88,16 @@ const EXTRA = new Map<string, StudioLevel>([
   ["whatsappButton.publish", "publish"],
 ]);
 
+/**
+ * Bloques globales (CAP-20, router `studioGlobalBlocks`): leer y editar borradores = edición; publicar o retirar (cambia la web en vivo) =
+ * publicación; eliminar (con o sin desvincular en todas las páginas) = administración. Lo no clasificado exige administración (falla cerrado).
+ */
+export const GLOBAL_BLOCKS_LEVELS: Readonly<Record<string, StudioLevel>> = {
+  list: "edit", get: "edit", scope: "edit", versions: "edit", versionPreview: "edit", create: "edit", saveDraft: "edit", discardDraft: "edit", revert: "edit", unlinkCopy: "edit",
+  publish: "publish", unpublish: "publish",
+  remove: "admin",
+};
+
 /** Procedimientos de `cms.*` abiertos a cualquier usuario autenticado (solo informan; no cambian nada). */
 const OPEN = new Set(["cms.studioPermissions"]);
 
@@ -101,6 +111,7 @@ export function studioLevelFor(path: string): StudioLevel | null {
   if (extra) return extra;
   if (path.startsWith("cms.")) return LEVEL_BY_CMS.get(path.slice(4)) ?? "admin";
   if (ADMIN_ROUTERS.some((p) => path.startsWith(p))) return "admin";
+  if (path.startsWith("studioGlobalBlocks.")) return GLOBAL_BLOCKS_LEVELS[path.slice("studioGlobalBlocks.".length)] ?? "admin";
   return null;
 }
 

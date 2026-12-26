@@ -39,7 +39,7 @@ export interface PageExchangeDocument {
 }
 
 export interface ImportWarning {
-  code: "media" | "pages" | "dataRefs" | "sensitiveRemoved" | "versionNewer";
+  code: "media" | "pages" | "dataRefs" | "sensitiveRemoved" | "versionNewer" | "globalsRemoved";
   message: string;
   items?: string[];
   /** Para «sensitiveRemoved»: cuántos campos se quitaron (el texto lo compone la interfaz en su idioma) */
@@ -100,9 +100,12 @@ export function validateImport(raw: unknown): ValidateResult {
   if (!Array.isArray(doc.blocks)) return { ok: false, error: "El archivo no contiene bloques." };
   if (doc.blocks.length > EXCHANGE_MAX_BLOCKS) return { ok: false, error: `Demasiados bloques (máximo ${EXCHANGE_MAX_BLOCKS}).` };
   const found = { sensitive: 0, dataRefs: [] as Array<{ key: string; value: string }> };
-  const blocks = scrub(doc.blocks, { dropDataRefs: true }, found) as unknown[];
+  // Un bloque global vinculado es de una sola empresa: una referencia que viniera en el archivo (hecho a mano o de otra versión) nunca se conserva
+  const globals = doc.blocks.filter((b) => isObj(b) && b.type === "global_ref");
+  const blocks = scrub(doc.blocks.filter((b) => !(isObj(b) && b.type === "global_ref")), { dropDataRefs: true }, found) as unknown[];
   const deps: PageExchangeDependencies = { media: [], pages: [], dataRefs: found.dataRefs };
   collect(blocks, deps);
+  if (globals.length) warnings.push({ code: "globalsRemoved", count: globals.length, message: `Se han quitado ${globals.length} bloques globales vinculados: son de la web de origen. Vuelve a insertar los tuyos desde la pestaña Globales.` });
   if (found.sensitive) warnings.push({ code: "sensitiveRemoved", count: found.sensitive, message: `Se han quitado ${found.sensitive} campos que parecían credenciales.` });
   if (deps.media.length) warnings.push({ code: "media", message: "Estas imágenes o archivos son de otra web y no viajan con la página: hay que volver a elegirlos.", items: deps.media });
   if (deps.pages.length) warnings.push({ code: "pages", message: "Estos enlaces apuntan a páginas de la web de origen: comprueba que existen en la tuya.", items: deps.pages });
