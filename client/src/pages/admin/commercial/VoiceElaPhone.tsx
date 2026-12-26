@@ -43,7 +43,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
     if (!(await confirmAction({ description: t(enabled ? "voiceSetup.phone.onConfirm" : "voiceSetup.phone.offConfirm", { name }), destructive: !enabled }))) return;
     try { await setOn.mutateAsync({ enabled }); toast.success(t(enabled ? "voiceSetup.phone.onOk" : "voiceSetup.phone.offOk", { name })); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
-  async function confirm(vapiCallId: string, pbxCallId: string) {
+  async function reconcile(vapiCallId: string, pbxCallId: string) {
     if (!(await confirmAction({ description: t("voiceSetup.phone.reconcileConfirm") }))) return;
     try { await link.mutateAsync({ vapiCallId, pbxCallId }); toast.success(t("voiceSetup.phone.reconcileOk")); pend.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
@@ -85,7 +85,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
                 {c.reason && <p className="mt-1">{c.reason}</p>}
                 {c.summary && <p className="mt-1 text-muted-foreground">{c.summary}</p>}
                 {((c.evidence as any)?.candidates ?? []).map((k: any) => (
-                  <Button key={k.pbxCallId} type="button" size="sm" variant="outline" className="mr-2 mt-2" disabled={link.isPending} onClick={() => confirm(c.vapiCallId, k.pbxCallId)}>{t("voiceSetup.phone.reconcileLink", { time: fmt(k.startedAt) })}</Button>
+                  <Button key={k.pbxCallId} type="button" size="sm" variant="outline" className="mr-2 mt-2" disabled={link.isPending} onClick={() => reconcile(c.vapiCallId, k.pbxCallId)}>{t("voiceSetup.phone.reconcileLink", { time: fmt(k.startedAt) })}</Button>
                 ))}
               </li>
             ))}
