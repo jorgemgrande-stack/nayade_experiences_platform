@@ -361,7 +361,7 @@ export default function EmailAccountsSettings() {
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div data-be="cfg-correo" className="max-w-4xl mx-auto px-6 py-8 space-y-6">
         {/* Header */}
         <PanelPageHeader
           icon={<Mail />}
@@ -392,7 +392,7 @@ export default function EmailAccountsSettings() {
             </Button>
           </PanelEmpty>
         ) : (
-          <div className="space-y-3">
+          <div data-be="cfg-correo-lista" className="space-y-3">
             {accounts.map(account => (
               <div key={account.id}
                 className="rounded-xl border border-border/40 bg-card p-4 flex items-center gap-4">

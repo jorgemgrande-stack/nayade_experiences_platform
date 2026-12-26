@@ -1,1 +1,177 @@
 /* Admin 2.0 · configuracion: estilos del interior de las pantallas de este grupo. Todos los selectores empiezan por html[data-be-admin] (ver docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/* ---------- Ancho útil: las pantallas de ajustes dejan de ser una columna estrecha pegada a la izquierda ---------- */
+html[data-be-admin] [data-be="cfg-cobros"],
+html[data-be-admin] [data-be="cfg-integraciones"] {
+  max-width: 80rem;
+  width: 100%;
+}
+html[data-be-admin] [data-be="cfg-correo"] {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+  padding-block: var(--be-s-1) 0;
+}
+html[data-be-admin] [data-be="cfg-empresa"] {
+  max-width: 72rem;
+  margin-inline: 0;
+  padding-inline: 0;
+  padding-block: var(--be-s-1) 0;
+}
+
+/* ---------- Cobros: modo de prueba y modo real, uno junto al otro; cabecera y pie a todo el ancho ---------- */
+@media (min-width: 1100px) {
+  html[data-be-admin] [data-be="cfg-cobros"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--be-s-5);
+    align-items: stretch;
+  }
+  html[data-be-admin] [data-be="cfg-cobros"] > :not(section) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  html[data-be-admin] [data-be="cfg-cobros"] > section {
+    margin: 0;
+    height: 100%;
+  }
+}
+html[data-be-admin] [data-be="cfg-cobros"] > section {
+  padding: var(--be-s-5);
+  border-radius: var(--be-r-lg);
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+/* Filas «etiqueta · valor» de la tarjeta de cada modo: etiqueta tenue, valor legible, sin aspecto de volcado técnico */
+html[data-be-admin] [data-be="cfg-cobros"] dl {
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-2);
+  padding: var(--be-s-1) var(--be-s-4);
+}
+html[data-be-admin] [data-be="cfg-cobros"] dt {
+  color: var(--be-text-3);
+  font-size: var(--be-fs-aux);
+}
+html[data-be-admin] [data-be="cfg-cobros"] dd {
+  color: var(--be-text);
+  font-weight: 500;
+}
+
+/* ---------- Integraciones: tarjetas de servicio en dos columnas dentro de cada grupo ---------- */
+html[data-be-admin] [data-be="cfg-integraciones"] > section > div:first-child {
+  padding-bottom: var(--be-s-1);
+}
+html[data-be-admin] [data-be="cfg-integraciones"] > section h2 {
+  font-size: var(--be-fs-section);
+  letter-spacing: -0.01em;
+}
+@media (min-width: 1100px) {
+  html[data-be-admin] [data-be="cfg-integraciones"] > section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--be-s-4);
+    align-items: start;
+  }
+  html[data-be-admin] [data-be="cfg-integraciones"] > section > * {
+    margin: 0;
+  }
+  html[data-be-admin] [data-be="cfg-integraciones"] > section > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+html[data-be-admin] [data-be="cfg-integraciones"] > section > :not(:first-child) {
+  border-radius: var(--be-r-lg);
+  border-color: var(--be-border);
+  box-shadow: var(--be-shadow-1);
+}
+
+/* ---------- Correo: cuentas en rejilla de dos columnas en pantallas anchas ---------- */
+@media (min-width: 1200px) {
+  html[data-be-admin] [data-be="cfg-correo-lista"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--be-s-4);
+    align-items: stretch;
+  }
+  html[data-be-admin] [data-be="cfg-correo-lista"] > * {
+    margin: 0;
+  }
+}
+html[data-be-admin] [data-be="cfg-correo-lista"] > div {
+  padding: var(--be-s-4) var(--be-s-5);
+  border-radius: var(--be-r-lg);
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+  transition: border-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="cfg-correo-lista"] > div:hover {
+  border-color: var(--be-border-strong);
+}
+/* Los datos de servidor pasan a un segundo plano, en línea que se parte si falta sitio */
+html[data-be-admin] [data-be="cfg-correo-lista"] .flex.gap-3.mt-1 {
+  flex-wrap: wrap;
+  column-gap: var(--be-s-3);
+  row-gap: 0;
+  color: var(--be-text-3);
+}
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="cfg-correo-lista"] > div {
+    flex-wrap: wrap;
+  }
+  html[data-be-admin] [data-be="cfg-correo-lista"] > div > .shrink-0:last-child {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: var(--be-s-2);
+    border-top: 1px solid var(--be-border);
+  }
+}
+
+/* ---------- Datos de la empresa: tarjetas de sección en dos columnas ---------- */
+@media (min-width: 1100px) {
+  html[data-be-admin] [data-be="cfg-empresa-form"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--be-s-5);
+    align-items: start;
+  }
+  html[data-be-admin] [data-be="cfg-empresa-form"] > * {
+    margin: 0;
+    min-width: 0;
+  }
+  html[data-be-admin] [data-be="cfg-empresa-form"] > :not(section.bg-card) {
+    grid-column: 1 / -1;
+  }
+}
+html[data-be-admin] [data-be="cfg-empresa-form"] > section.bg-card {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="cfg-empresa-form"] > section.bg-card > h2 {
+  font-size: var(--be-fs-section);
+  letter-spacing: -0.01em;
+}
+
+/* ---------- Móvil: más aire útil, botones primarios tocables ---------- */
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="cfg-cobros"] > section {
+    padding: var(--be-s-4);
+  }
+  html[data-be-admin] [data-be="cfg-cobros"] section button,
+  html[data-be-admin] [data-be="cfg-integraciones"] section button {
+    min-block-size: var(--be-hit-touch);
+  }
+}
+
+/* Casillas de las tarjetas de este grupo: objetivo táctil de 24 px (la etiqueta sigue siendo clicable) */
+html[data-be-admin] [data-be="cfg-cobros"] input[type="checkbox"],
+html[data-be-admin] [data-be="cfg-correo-lista"] input[type="checkbox"],
+html[data-be-admin] [data-be="cfg-integraciones"] input[type="checkbox"],
+html[data-be-admin] [data-be="cfg-empresa-form"] input[type="checkbox"] {
+  inline-size: var(--be-hit);
+  block-size: var(--be-hit);
+  flex-shrink: 0;
+}
