@@ -38,11 +38,14 @@ describe.skipIf(!URL_)("Studio — colecciones", () => {
   });
 
   it("valida campos obligatorios y publica una ficha", async () => {
-    const bad = await ess.m("a", "studioCollections.saveEntry", { collectionId: colId, title: "Limpieza", data: {} }, a);
-    expect(bad.status).not.toBe(200);
-    const ok = await ess.m("a", "studioCollections.saveEntry", { collectionId: colId, title: "Limpieza", slug: "limpieza", data: { resumen: "Servicio de prueba" } }, a);
+    // Un borrador se guarda incompleto; el campo obligatorio se exige al publicar
+    const draft = await ess.m("a", "studioCollections.saveEntry", { collectionId: colId, title: "Limpieza", slug: "limpieza", data: {} }, a);
+    expect(draft.status).toBe(200);
+    entryId = (data(draft) as { id: number }).id;
+    expect((await ess.m("a", "studioCollections.publishEntry", { id: entryId }, a)).status).toBe(400);
+    expect((await ess.call("a", "GET", "/servicios/limpieza")).status).toBe(404);
+    const ok = await ess.m("a", "studioCollections.saveEntry", { id: entryId, collectionId: colId, title: "Limpieza", slug: "limpieza", data: { resumen: "Servicio de prueba" } }, a);
     expect(ok.status).toBe(200);
-    entryId = (data(ok) as { id: number }).id;
     expect((await ess.call("a", "GET", "/servicios/limpieza")).status).toBe(404); // borrador: no público
     expect((await ess.m("a", "studioCollections.publishEntry", { id: entryId }, a)).status).toBe(200);
     expect((await ess.call("a", "GET", "/servicios/limpieza")).status).toBe(200);

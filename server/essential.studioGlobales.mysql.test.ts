@@ -113,7 +113,8 @@ describe.skipIf(!URL_)("Studio — bloques globales (CAP-20)", () => {
     expect((await ess.m("a", "studioGlobalBlocks.remove", { id: gid, unlinkAll: true, confirmLivePages: 1 }, admA)).status).toBe(200);
     const page = data(await ess.q("a", "public.getTenantPage", { slug: "servicios" })) as { blocks: Array<{ type: string; data: { title?: string } }> };
     expect(page.blocks.map((b) => b.type)).toEqual(["text", "text"]);
-    expect(page.blocks[1].data.title).toBe("Texto nuevo");
+    // Lo publicado al desvincular es la versión vigente: tras revertir a la v1 y volver a publicar, es la v1
+    expect(page.blocks[1].data.title).toBe("Habla con nosotros");
     expect(page.blocks.some((b) => b.type === "global_ref")).toBe(false);
   });
 
