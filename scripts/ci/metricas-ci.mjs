@@ -42,7 +42,24 @@ const corridos = jobs.filter((j) => j.fin !== "skipped");
 const esMysql = (p) => p.n === "Initialize containers" || p.n === "MySQL de pruebas";
 const preparacion = corridos.flatMap((j) => j.pasos.filter((p) => esMysql(p) && p.c === "success" && p.hasta).map((p) => seg(p.ini, p.hasta)));
 const fallosDescarga = corridos.filter((j) => j.pasos.some((p) => esMysql(p) && p.c === "failure"));
-const validaciones = corridos.filter((j) => j.name.startsWith("Validación previa") && j.fin === "success").map((j) => seg(j.ini, j.hasta));
+// Por ejecución y no por trabajo: con la validación repartida, la espera es la de la última máquina y el consumo, la suma
+const porRun = new Map();
+for (const j of corridos) porRun.set(j.run, [...(porRun.get(j.run) ?? []), j]);
+const completas = [], acotadas = [];
+for (const js of porRun.values()) {
+  const val = js.filter((j) => j.name.startsWith("Validación previa"));
+  if (!val.some((j) => j.name === "Validación previa (bloqueante)" && j.fin === "success")) continue;
+  const todoMysql = val.some((j) => j.name.includes("MySQL completo") || j.pasos.some((p) => p.n.startsWith("Impacto incierto") && p.c === "success"));
+  const espera = seg(val.map((j) => j.ini).sort()[0], val.map((j) => j.hasta).sort().at(-1));
+  (todoMysql ? completas : acotadas).push({ espera, maquinas: val.reduce((s, j) => s + seg(j.ini, j.hasta), 0) });
+}
+const resumen = (v) => ({
+  n: v.length,
+  medianaEsperaSeg: mediana(v.map((x) => x.espera)),
+  maximoEsperaSeg: v.length ? Math.max(...v.map((x) => x.espera)) : null,
+  medianaMinutosDeRunner: v.length ? Math.round(mediana(v.map((x) => x.maquinas)) / 60) : null,
+  totalMinutosDeRunner: Math.round(v.reduce((s, x) => s + x.maquinas, 0) / 60),
+});
 
 // Recuperaciones automáticas y proveedor: las anota el guion como aviso del trabajo
 const recuperaciones = {};
@@ -75,7 +92,8 @@ console.log(JSON.stringify({
   ejecuciones: runs.length,
   ejecucionesConTrabajo: runs.filter((r) => r.fin !== "skipped").length,
   minutosDeRunner: Math.round(corridos.reduce((s, j) => s + seg(j.ini, j.hasta), 0) / 60),
-  validacionPrevia: { n: validaciones.length, medianaSeg: mediana(validaciones), maximoSeg: validaciones.length ? Math.max(...validaciones) : null },
+  validacionCompleta: resumen(completas),
+  validacionAcotada: resumen(acotadas),
   preparacionMysql: { n: preparacion.length, medianaSeg: mediana(preparacion), maximoSeg: preparacion.length ? Math.max(...preparacion) : null },
   trabajosSinMysql: fallosDescarga.length,
   avisosDeProveedor: recuperaciones,
