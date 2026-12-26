@@ -116,6 +116,7 @@ describe("piloto interno de Admin 2.0", () => {
     const { isAdmin2LabHost } = await import("../shared/admin2");
     expect(isAdmin2LabHost("localhost")).toBe(true);
     expect(isAdmin2LabHost("127.0.0.1")).toBe(true);
-    for (const h of ["admin.bigelephant.es", "localhost.evil.com", "bigelephant.es"]) expect(isAdmin2LabHost(h)).toBe(false);
+    expect(isAdmin2LabHost("a.localhost")).toBe(true); // empresas del laboratorio multiempresa (<empresa>.localhost)
+    for (const h of ["admin.bigelephant.es", "localhost.evil.com", "bigelephant.es", "evil.com.localhost.evil.com", "a.localhost.evil.com"]) expect(isAdmin2LabHost(h)).toBe(false);
   });
 });

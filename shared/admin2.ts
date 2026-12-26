@@ -27,7 +27,7 @@ export const ADMIN2_ATTRIBUTE = "data-be-admin";
 export const ADMIN2_PILOT_TENANTS: readonly string[] = ["big-elephant"];
 export const admin2AllowedForTenant = (tenantId: string | null | undefined): boolean => ADMIN2_PILOT_TENANTS.includes((tenantId ?? "").trim().toLowerCase());
 /** ¿Es un entorno de laboratorio donde la dirección / el navegador pueden forzar el encendido? */
-export const isAdmin2LabHost = (hostname: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
+export const isAdmin2LabHost = (hostname: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)$/.test(hostname);
 
 export type Admin2Source = "query" | "local" | "company" | "off";
 export interface Admin2Decision {
