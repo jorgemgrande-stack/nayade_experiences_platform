@@ -22,6 +22,7 @@ import {
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
@@ -107,6 +108,10 @@ function readMode(): boolean {
 export default function StudioPage({ slug }: { slug?: string }) {
   const { loading, isAuthenticated, user } = useAuth();
   const [location] = useLocation();
+  // Admin 2.0: el editor no pasa por AdminLayout; sin esto html[data-be-admin] nunca llega a Studio y su hoja de estilos no se aplica.
+  // Solo presentación (shared/admin2.ts): apagada, el editor es el de siempre; no toca el lienzo ni la web pública.
+  const { data: publicSettings } = trpc.config.getPublicSettings.useQuery(undefined, { enabled: isAuthenticated, staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false });
+  useAdmin2(publicSettings);
   const tx = useStudioText();
   const role = (user as { role?: string } | null)?.role;
   // Quien no es administrador solo consulta los permisos corporativos; el administrador no espera nada
