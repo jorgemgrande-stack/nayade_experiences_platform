@@ -1,1 +1,237 @@
 /* Admin 2.0 · contabilidad: estilos del interior de las pantallas de este grupo. Todos los selectores empiezan por html[data-be-admin] (ver docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/* ===== Gestoría (IVA, expedientes, calendario): ancho útil, bloques compactos, cifras legibles ===== */
+html[data-be-admin] [data-be="contab-page"] {
+  max-width: 80rem;
+  padding: var(--be-s-4) var(--be-s-5) var(--be-s-6);
+  gap: var(--be-s-4);
+}
+html[data-be-admin] [data-be="contab-page"].space-y-6 > * + * { margin-top: var(--be-s-4); }
+html[data-be-admin] [data-be="contab-page"] section.rounded-xl,
+html[data-be-admin] [data-be="contab-page"] li.rounded-xl {
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+}
+html[data-be-admin] [data-be="contab-page"] section.rounded-xl > header {
+  background: var(--be-surface-2);
+  padding: var(--be-s-2) var(--be-s-4);
+  border-radius: var(--be-r-md) var(--be-r-md) 0 0;
+}
+html[data-be-admin] [data-be="contab-page"] section.rounded-xl > header h2 {
+  font-size: var(--be-fs-body);
+  letter-spacing: -0.005em;
+}
+/* Tablas fiscales: cabecera discreta en mayúsculas, cifras a la derecha, total destacado */
+html[data-be-admin] [data-be="contab-page"] table { font-variant-numeric: tabular-nums; }
+html[data-be-admin] [data-be="contab-page"] thead th {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+  background: var(--be-surface-2);
+  color: var(--be-text-3);
+  padding-block: var(--be-s-2);
+}
+html[data-be-admin] [data-be="contab-page"] tbody td { padding-block: var(--be-s-2); }
+html[data-be-admin] [data-be="contab-page"] tbody tr:hover { background: var(--be-surface-2); }
+html[data-be-admin] [data-be="contab-page"] tfoot td {
+  background: var(--be-surface-3);
+  border-top: 1px solid var(--be-border-strong);
+}
+html[data-be-admin] [data-be="contab-page"] dl > div { padding-block: var(--be-s-2); }
+html[data-be-admin] [data-be="contab-page"] dd { font-variant-numeric: tabular-nums; }
+/* Pestañas de periodo: más compactas, marca clara en la activa */
+html[data-be-admin] [data-be="contab-page"] [role="tablist"] button {
+  min-height: 36px;
+  padding: var(--be-s-2) var(--be-s-4);
+}
+html[data-be-admin] [data-be="contab-page"] [role="tablist"] button[aria-selected="true"] {
+  color: var(--be-accent-text);
+  border-color: var(--be-accent-line);
+  font-weight: 600;
+}
+/* Resumen (KPIs) del calendario: banda plana sin degradado, tarjetas compactas en una fila */
+html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br {
+  background: var(--be-surface-1);
+  background-image: none;
+  box-shadow: none;
+  padding: var(--be-s-2);
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br > * > * {
+  border-radius: var(--be-r-sm);
+}
+/* Calendario: filas densas, fecha y estado alineados, importe a la derecha */
+html[data-be-admin] [data-be="contab-page"] ul > li.rounded-xl {
+  padding: var(--be-s-2) var(--be-s-4);
+  min-height: 52px;
+  transition: background var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="contab-page"] ul > li.rounded-xl:hover { background: var(--be-surface-2); }
+html[data-be-admin] [data-be="contab-page"] h2.text-sm.capitalize {
+  font-size: var(--be-fs-aux);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+}
+@media (min-width: 1100px) {
+  /* Expedientes: generar + portal en dos columnas ya; se aprovecha todo el ancho disponible */
+  html[data-be-admin] [data-be="contab-page"].space-y-6 { max-width: none; }
+}
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="contab-page"] { padding: var(--be-s-3); }
+  html[data-be-admin] [data-be="contab-page"] button,
+  html[data-be-admin] [data-be="contab-page"] [role="combobox"] { min-height: var(--be-hit-touch); }
+}
+
+/* ===== Suscripción: fuera el escenario de marketplace (degradados, cristal, halos) ===== */
+html[data-be-admin] .cx-stage.cx-market {
+  background-image: none;
+  background-color: transparent;
+}
+html[data-be-admin] .cx-stage.cx-market > .max-w-7xl { max-width: 80rem; }
+html[data-be-admin] .cx-stage.cx-market .bc-hero {
+  border-radius: var(--be-r-lg);
+  border: 1px solid var(--be-border-strong);
+  background-image: none;
+  background-color: color-mix(in oklab, var(--be-accent) 24%, black);
+  box-shadow: none;
+  padding: var(--be-s-5);
+}
+html[data-be-admin] .cx-stage.cx-market .bc-glass {
+  border-radius: var(--be-r-md);
+  background: color-mix(in oklab, var(--be-accent) 16%, black);
+  backdrop-filter: none;
+  box-shadow: none;
+  border: 1px solid color-mix(in oklab, white 16%, transparent);
+  padding: var(--be-s-4);
+}
+html[data-be-admin] .cx-stage.cx-market .bc-card,
+html[data-be-admin] .cx-stage.cx-market .bc-card-forecast,
+html[data-be-admin] .cx-stage.cx-market .bc-stat,
+html[data-be-admin] .cx-stage.cx-market .sx-plan {
+  border-radius: var(--be-r-md);
+  background-image: none;
+  box-shadow: none;
+  border-color: var(--be-border);
+}
+html[data-be-admin] .cx-stage.cx-market .sx-plan-growth {
+  border-width: 1px;
+  border-color: var(--be-accent-line);
+  background: var(--be-surface-1);
+  box-shadow: none;
+}
+html[data-be-admin] .cx-stage.cx-market .bc-chip,
+html[data-be-admin] .cx-stage.cx-market .cx-tone-chip {
+  background-image: none;
+  background-color: var(--be-accent-soft);
+  color: var(--be-accent-text);
+  box-shadow: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--be-r-sm);
+}
+html[data-be-admin] .cx-stage.cx-market .bc-chip svg,
+html[data-be-admin] .cx-stage.cx-market .cx-tone-chip svg { width: 18px; height: 18px; }
+html[data-be-admin] .cx-stage.cx-market .sx-tone-cta {
+  background-image: none;
+  background-color: var(--be-accent);
+  color: var(--be-accent-fg);
+}
+html[data-be-admin] .cx-stage.cx-market .bc-cta {
+  background-image: none;
+  background-color: var(--be-accent);
+  box-shadow: none;
+}
+/* Títulos de sección: jerarquía de panel, no de página de marketing */
+html[data-be-admin] .cx-stage.cx-market h2.text-2xl {
+  font-size: var(--be-fs-section);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+html[data-be-admin] .cx-stage.cx-market > div > .space-y-10 > * + *,
+html[data-be-admin] .cx-stage.cx-market .max-w-7xl.space-y-10 > * + * { margin-top: var(--be-s-5); }
+html[data-be-admin] .cx-stage.cx-market .max-w-7xl.space-y-10 { row-gap: var(--be-s-5); }
+/* Accesos de marketplace: baldosas planas de una sola tinta, compactas */
+html[data-be-admin] .cx-stage.cx-market .cx-access {
+  background-image: none;
+  background-color: color-mix(in oklab, var(--be-accent) 20%, black);
+  box-shadow: none;
+  min-height: 56px;
+  border-radius: var(--be-r-md);
+}
+html[data-be-admin] .cx-stage.cx-market .cx-access::after { display: none; }
+html[data-be-admin] .cx-stage.cx-market .cx-access:hover { filter: brightness(1.15); transform: none; }
+/* Pestañas de detalle y listas de funcionalidades: densas */
+html[data-be-admin] .cx-stage.cx-market [role="tablist"] {
+  background: transparent;
+  border-bottom: 1px solid var(--be-border);
+  border-radius: 0;
+  padding: 0;
+}
+html[data-be-admin] .cx-stage.cx-market [role="tab"] {
+  min-height: 36px;
+  border-radius: var(--be-r-sm);
+}
+html[data-be-admin] .cx-stage.cx-market [role="tab"][data-state="active"] {
+  color: var(--be-accent-text);
+  box-shadow: inset 0 -2px 0 var(--be-accent-line);
+  background: var(--be-accent-soft);
+}
+html[data-be-admin] .cx-stage.cx-market [role="tabpanel"] { border-radius: var(--be-r-md); padding: var(--be-s-4); }
+html[data-be-admin] .cx-stage.cx-market table { font-variant-numeric: tabular-nums; }
+html[data-be-admin] .cx-stage.cx-market table th {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+}
+@media (max-width: 640px) {
+  html[data-be-admin] .cx-stage.cx-market .bc-hero { padding: var(--be-s-4); }
+  html[data-be-admin] .cx-stage.cx-market [role="tablist"] { overflow-x: auto; flex-wrap: nowrap; }
+  html[data-be-admin] .cx-stage.cx-market [role="tab"] { flex: none; }
+}
+
+/* ===== Gastos y movimientos (carcasa de economía): tabla, filtros y KPIs densos ===== */
+html[data-be-admin] [data-economy-shell] { padding-bottom: var(--be-s-6); }
+html[data-be-admin] [data-economy-shell] h1 { font-size: var(--be-fs-page); font-weight: 650; letter-spacing: -0.015em; }
+html[data-be-admin] [data-economy-shell] table { font-variant-numeric: tabular-nums; }
+html[data-be-admin] [data-economy-shell] thead th {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--be-text-3);
+  background: var(--be-surface-2);
+  white-space: nowrap;
+}
+html[data-be-admin] [data-economy-shell] tbody tr:hover { background: var(--be-surface-2); }
+html[data-be-admin] [data-economy-shell] td.text-right,
+html[data-be-admin] [data-economy-shell] th.text-right { font-variant-numeric: tabular-nums; }
+html[data-be-admin] [data-economy-shell] input,
+html[data-be-admin] [data-economy-shell] [role="combobox"] { min-height: 36px; }
+@media (max-width: 640px) {
+  html[data-be-admin] [data-economy-shell] input,
+  html[data-be-admin] [data-economy-shell] [role="combobox"],
+  html[data-be-admin] [data-economy-shell] button { min-height: var(--be-hit-touch); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-be-admin] [data-be="contab-page"] ul > li.rounded-xl,
+  html[data-be-admin] .cx-stage.cx-market .cx-access { transition: none; }
+}
+
+/* ===== Ajustes de segunda pasada ===== */
+html[data-be-admin] .cx-stage.cx-market h1.text-3xl { font-size: var(--be-fs-page); font-weight: 650; letter-spacing: -0.015em; }
+html[data-be-admin] .cx-stage.cx-market .sub-card {
+  background-image: none;
+  box-shadow: none;
+  border-radius: var(--be-r-md);
+  border-color: var(--be-border-strong);
+  background-color: color-mix(in oklab, var(--be-accent) 20%, black);
+  color: white;
+}
+html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="p-4"],
+html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="p-3"] { padding: var(--be-s-3); }
+html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="h-10"] { width: 32px; height: 32px; }
