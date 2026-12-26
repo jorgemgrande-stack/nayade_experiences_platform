@@ -3,7 +3,7 @@ import type { KnowledgeEntry } from "../../../shared/knowledge";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore, type SchemaStatus, type SourceRow } from "../store";
 import { syncStudio } from "../sync";
 import { extractStudio, MemoryStudioReader, STUDIO_SOURCE } from "./studio";
-import { htmlToText } from "./studioBlocks";
+import { extractBlocks, htmlToText } from "./studioBlocks";
 
 const NOW = Date.UTC(2026, 11, 26, 8, 0, 0);
 
@@ -250,5 +250,40 @@ describe("sincronización incremental", () => {
     await syncStudio({ reader: rb, store: b, now: () => NOW }, { mode: "apply" });
     expect(Array.from(b.rows.values()).map((r) => r.title)).toEqual(["Otra empresa"]);
     expect(Array.from(a.rows.values()).some((r) => /Solo de B|Otra empresa/.test(`${r.title}${r.content}`))).toBe(false);
+  });
+});
+
+describe("visibilidad real de los bloques (revisión de Studio)", () => {
+  const NOW = Date.UTC(2026, 11, 26, 10, 0, 0);
+  const text = (id: string, t: string, style?: unknown) => ({ id, type: "text", data: { html: `<p>${t}</p>` }, style });
+  it("no indexa bloques ocultos en los tres dispositivos ni fuera de vigencia", () => {
+    const x = extractBlocks([
+      text("a", "VISIBLE-A"),
+      text("b", "OCULTO-B", { hideOn: ["desktop", "tablet", "mobile"] }),
+      text("c", "OCULTO-C", { showFrom: "2027-01-01" }),
+      text("d", "CADUCADO-D", { showUntil: "2026-12-01" }),
+      text("e", "PARCIAL-E", { hideOn: ["mobile"] }),
+    ], NOW);
+    const all = x.lines.join(" ");
+    expect(all).toContain("VISIBLE-A");
+    expect(all).toContain("PARCIAL-E");
+    for (const k of ["OCULTO-B", "OCULTO-C", "CADUCADO-D"]) expect(all).not.toContain(k);
+    expect(x.excluded.block_hidden_all_devices).toBe(1);
+    expect(x.excluded.block_out_of_schedule).toBe(2);
+  });
+  it("aplica la vigencia también dentro de columnas de una sección", () => {
+    const x = extractBlocks([{ id: "s", type: "section", data: { columns: [{ blocks: [text("i", "DENTRO-OK"), text("j", "DENTRO-NO", { showUntil: "2026-01-01" })] }] } }], NOW);
+    expect(x.lines.join(" ")).toContain("DENTRO-OK");
+    expect(x.lines.join(" ")).not.toContain("DENTRO-NO");
+  });
+  it("resuelve los tokens: caducan los {{hasta:…}} y no se indexa ningún {{token}} en crudo", () => {
+    const x = extractBlocks([
+      text("t1", "Llámanos al {{telefono}}. {{hasta:2026-12-31|Oferta de Navidad}} {{hasta:2026-01-01|Oferta pasada}}"),
+    ], NOW);
+    const all = x.lines.join(" ");
+    expect(all).toContain("Oferta de Navidad");
+    expect(all).not.toContain("Oferta pasada");
+    expect(all).not.toContain("{{");
+    expect(all).not.toContain("telefono");
   });
 });

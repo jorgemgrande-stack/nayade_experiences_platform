@@ -235,7 +235,7 @@ export async function extractStudio(reader: StudioReader, opts: ExtractOptions =
     if (!t.publishedBlocks) { bump(excluded, "translation_without_published_content"); continue; }
     const walk: WalkInput[] = t.publishedBlocks
       .filter((b): b is Record<string, unknown> => !!b && typeof b === "object")
-      .map((b) => ({ id: String(b.id ?? ""), type: String(b.type ?? ""), data: b.data }))
+      .map((b) => ({ id: String(b.id ?? ""), type: String(b.type ?? ""), data: b.data, style: b.style }))
       .filter((b) => b.id !== "");
     emitPage(page, t.locale, t.title || page.title, `/${t.locale}/${t.publishedSlug || t.slug}`, walk, null, null);
   }
