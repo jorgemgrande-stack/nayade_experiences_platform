@@ -11,7 +11,6 @@ import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
 } from "./ui";
-import { confirmAction } from "@/components/admin/ConfirmHost";
 import { LEVEL_TONE } from "./logic";
 import { APPROVE_CHANNELS, DOC_ACCEPT, DOC_STATE_TONE, bufferToBase64, canApprove, docActions, docKind, formatBytes, isInternalLevel, validateUpload, type DocAction } from "./documentsLogic";
 
