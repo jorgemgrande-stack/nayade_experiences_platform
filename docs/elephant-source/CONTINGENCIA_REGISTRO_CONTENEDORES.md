@@ -11,6 +11,19 @@ Los servicios MySQL de `ci.yml` y `suite-completa.yml` usan ahora **`mirror.gcr.
 
 mirror.gcr.io es una caché de Docker Hub sin garantía de permanencia: si deja de tener un digest, se pasa a `docker.io/library/mysql` (mismo digest).
 
+## Contingencia automática (desde 26/12/2026)
+Los trabajos con base de datos ya no usan `services:` (la descarga ocurría antes del primer paso, sin alternativa posible). Ejecutan `scripts/ci/mysql-efimero.sh <8.0|8.4> <base>` en el mismo runner que las pruebas:
+
+- Proveedores, por orden: `mirror.gcr.io/library`, `docker.io/library`, `public.ecr.aws/docker/library`. Siempre por digest.
+- Cuota, imagen ausente o autenticación: pasa al siguiente. Red o tiempo agotado: un reintento y pasa al siguiente.
+- Integridad, configuración de Docker, plataforma, versión o arranque: falla sin probar otro proveedor.
+- El resumen del trabajo dice qué proveedor sirvió y qué falló antes. Si ninguno entrega la imagen, el trabajo falla.
+- Forzar otro orden (contingencia manual): variable `MYSQL_REGISTROS` en el paso.
+- Pruebas: `server/ops.ciMysqlEfimero.test.ts`. Verificado en runners reales con indisponibilidad forzada (run 51991588369).
+- Reversión: revertir la fusión; vuelven los `services:` con mirror.gcr.io.
+
+Los pasos 2 y 3 de «Estrategia ante futuras caídas» quedan como recurso si fallan los tres.
+
 ## Solución aplicada el 16/12 (sustituida el 26/12)
 Los servicios MySQL de `.github/workflows/ci.yml` usan Amazon ECR Public (`public.ecr.aws/docker/library/mysql`), el espejo de las imágenes oficiales de Docker, fijadas por digest:
 

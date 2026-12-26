@@ -79,19 +79,6 @@ jobs:
       fail-fast: false
       matrix:
         parte: [1, 2, 3]
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
-        env:
-          MYSQL_ROOT_PASSWORD: ci_only
-          MYSQL_DATABASE: registry_test
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
     env:
       NODE_ENV: test
       LOCAL_AUTH: "true"
@@ -108,6 +95,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: MySQL de pruebas
+        run: bash scripts/ci/mysql-efimero.sh 8.4 registry_test
       - name: Suites de integración (en serie dentro de cada parte)
         run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 --shard=${{ matrix.parte }}/3
 

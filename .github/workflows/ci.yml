@@ -14,6 +14,11 @@ on:
   push:
     branches: [main, integration/elephant-source]
   workflow_dispatch:
+    inputs:
+      completa:
+        description: "Validar TODO aunque haya una referencia anterior verificada"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -152,23 +157,43 @@ jobs:
             echo "Este CI es informativo: un resultado 'failure' no bloquea el PR."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # La baseline solo puede cambiar de resultado si cambian el esquema, sus guiones, las dependencias o los flujos. Ante
+  # cualquier duda (lanzamiento a mano, error de la API, lista vacía o truncada) se ejecuta.
+  baseline-plan:
+    name: Qué comprobaciones informativas hacen falta
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      baseline: ${{ steps.p.outputs.baseline }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          F=""
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            F=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)') || F=""
+          elif [ -n "${BEFORE}" ]; then
+            F=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${GITHUB_SHA}" --jq 'if (.files | length) >= 300 then empty else .files[] | .filename, (.previous_filename // empty) end') || F=""
+          fi
+          N=true
+          if [ -n "${F}" ] && ! printf '%s\n' "${F}" | grep -qE '^(db/|drizzle/|scripts/|\.github/|package\.json$|pnpm-lock\.yaml$)'; then
+            N=false
+            echo "Baseline de esquema omitida: el cambio no toca esquema, guiones, dependencias ni flujos." >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          echo "baseline=${N}" >> "${GITHUB_OUTPUT}"
+
   baseline:
     name: Baseline de esquema (informativo)
+    needs: [baseline-plan]
+    if: ${{ !cancelled() && needs.baseline-plan.outputs.baseline != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
-        env:
-          MYSQL_ROOT_PASSWORD: ci_only
-          MYSQL_DATABASE: baseline
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
     env:
       DRIFT_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/baseline
     steps:
@@ -186,6 +211,9 @@ jobs:
 
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile
+
+      - name: MySQL de pruebas
+        run: bash scripts/ci/mysql-efimero.sh 8.0 baseline
 
       - name: Aplicar la baseline a una base de datos vacía
         id: apply
@@ -219,19 +247,6 @@ jobs:
     if: vars.ES_VALIDACION != 'rapida'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
-        env:
-          MYSQL_ROOT_PASSWORD: ci_only
-          MYSQL_DATABASE: registry_test
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
     env:
       NODE_ENV: test
       LOCAL_AUTH: "true"
@@ -304,6 +319,10 @@ jobs:
           pnpm exec tsx scripts/db/migrate.ts verify --dir db/migrations
           if [ -d db/crm/migrations ]; then pnpm exec tsx scripts/db/migrate.ts verify --dir db/crm/migrations; fi
 
+      - name: MySQL de pruebas
+        if: steps.arbol.outputs.probado != 'true' && steps.docs.outputs.docs_only != 'true'
+        run: bash scripts/ci/mysql-efimero.sh 8.4 registry_test
+
       - name: Suites propias unitarias (en paralelo)
         if: steps.arbol.outputs.probado != 'true' && steps.docs.outputs.docs_only != 'true'
         run: >-
@@ -347,19 +366,6 @@ jobs:
     # La modalidad «completa» (impacto incierto: migraciones del registro) ejecuta ~264 ficheros MySQL en serie y supera los 60 min
     # (218 de 264 en 54 min); 90 min da margen sin quitar ninguna comprobación.
     timeout-minutes: 90
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
-        env:
-          MYSQL_ROOT_PASSWORD: ci_only
-          MYSQL_DATABASE: registry_test
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -pci_only"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
     env:
       NODE_ENV: test
       LOCAL_AUTH: "true"
@@ -409,11 +415,17 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
+          COMPLETA: ${{ inputs.completa }}
         run: |
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then BASE=$(git merge-base "${PR_BASE}" "${PR_HEAD}"); HEAD="${PR_HEAD}"
           elif [ -n "${BEFORE}" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then BASE="${BEFORE}"; HEAD="${GITHUB_SHA}"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${COMPLETA}" != "true" ]; then BASE=$(sh scripts/ci/base-verificada.sh "${GITHUB_SHA}"); HEAD="${GITHUB_SHA}"; echo "Referencia verificada: ${BASE:-ninguna}" >&2
           else BASE=""; HEAD="${GITHUB_SHA}"; fi
           if [ -n "${BASE}" ]; then git -c core.quotepath=false diff --name-only --no-renames "${BASE}" "${HEAD}"; fi | node scripts/ci/seleccion-pruebas.mjs | tee -a "${GITHUB_OUTPUT}"
+      # Las suites unitarias obligatorias también usan MySQL (se saltan solas sin él): solo se omite cuando no se prueba nada
+      - name: MySQL de pruebas
+        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
+        run: bash scripts/ci/mysql-efimero.sh 8.4 registry_test
       - name: Verificar migraciones (todos los carriles)
         if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo != 'documentacion'
         run: |
