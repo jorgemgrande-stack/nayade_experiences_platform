@@ -18,6 +18,7 @@ import { useTenantTheme } from "@/components/TenantTheme";
 import { primaryOf } from "@/lib/colorProbe";
 import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio } from "@shared/studio/contrast";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
+import { SiteUiEditor } from "@/components/admin/studio/SiteUiEditor";
 import { Segmented } from "@/components/admin/studio/Inspector";
 import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
@@ -26,7 +27,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { parseFooterSocial } from "@shared/footer";
 import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
-const CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
+const CHROME_KEYS = ["studio_site_ui", "site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
@@ -73,6 +74,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       site_header_text_color: d.site_header_text_color ?? "",
       site_footer_bg_color: d.site_footer_bg_color ?? "",
       site_footer_text_color: d.site_footer_text_color ?? "",
+      studio_site_ui: d.studio_site_ui ?? "",
     };
     lastSaved.current = loaded;
     setV(loaded);
@@ -333,6 +335,8 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
         <p className="text-xs text-muted-foreground">{tx("Para organizar el pie en columnas, crea en «Menús» del CMS (zona Pie) un elemento sin enlace como título de columna y cuelga de él sus enlaces: hasta 4 columnas. Los elementos con enlace de primer nivel forman la franja legal inferior.")}</p>
         <FooterTranslationsButton />
       </section>
+
+      <SiteUiEditor value={v.studio_site_ui} onChange={(json) => set({ studio_site_ui: json })} targets={targets} />
 
       <LinksOrigin v={v} onOpenGlobalStyle={onOpenGlobalStyle} />
 

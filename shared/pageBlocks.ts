@@ -128,6 +128,8 @@ export interface BlockDataMap {
     shape?: "default" | "circle";
     /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
     frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
+    /** «on»: imagen decorativa, sin descripción a propósito (alt vacío; los lectores de pantalla la omiten). Ausente = hay que describirla. */
+    decorative?: "on" | "off";
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };

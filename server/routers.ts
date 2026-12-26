@@ -666,6 +666,11 @@ export const appRouter = router({
         }, i18n?.kind === "principal" ? undefined : input.locale);
       }),
 
+    /** Migas de la página que se ve (Elephant Studio › Ajustes de la página); sin migas activas, `crumbs: null`. */
+    getPageCrumbs: publicProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .query(async ({ input }) => (await import("./studioPageSeo")).crumbsForPublicPage(input)),
+
     /** E-7: clave pública de Turnstile de ESTA empresa (null si no la ha configurado: el formulario funciona sin ella). */
     studioFormCaptcha: publicProcedure.query(async () => {
       const { readCaptchaConfig } = await import("./_core/studioFormsCaptcha");
@@ -1820,6 +1825,31 @@ export const appRouter = router({
         const { updatePageSettings } = await import("./pageBuilderDb");
         const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
         return pageBuilderCall(() => updatePageSettings(input, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" }));
+      }),
+
+    /** SEO de una página (no indexar, imagen social, migas, datos estructurados) y del sitio (nombre de «Inicio», robots.txt). */
+    getPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const m = await import("./studioPageSeo");
+        const [map, site] = await Promise.all([m.readPageSeoMap(), m.readSiteSeo()]);
+        return { entry: map[input.slug] ?? {}, site };
+      }),
+
+    setPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), entry: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { savePageSeo } = await import("./studioPageSeo");
+        return savePageSeo(input.slug, input.entry, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
+      }),
+
+    setSiteSeo: adminProcedure
+      .input(z.object({ site: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { saveSiteSeo } = await import("./studioPageSeo");
+        return saveSiteSeo(input.site, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
       }),
 
     duplicateSitePage: adminProcedure

@@ -110,6 +110,8 @@ export function classifyPublicPath(rawPathname: string, multi: boolean): PublicP
 }
 
 export interface TenantPageInfo {
+  /** Dirección real de la página (la de su ficha), para sus ajustes de SEO */
+  slug?: string;
   title: string;
   metaTitle?: string | null;
   metaDescription?: string | null;
@@ -182,7 +184,7 @@ export function defaultPublicRouteDeps(multi: boolean): PublicRouteDeps {
       const row = await getPageBySlug(slug);
       if (!row || !row.isPublished || isLegalPlaceholder(row.slug, row.content)) return null;
       if ((await import("../../shared/studio/collections")).isCollectionTemplateSlug(row.slug)) return null;
-      return { title: row.title, metaTitle: row.metaTitle, metaDescription: row.metaDescription };
+      return { slug: row.slug, title: row.title, metaTitle: row.metaTitle, metaDescription: row.metaDescription };
     },
     async dynamicPageExists(slug) {
       const { getPageBySlug, getPageBlocks } = await import("../db");

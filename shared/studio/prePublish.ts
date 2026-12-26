@@ -54,6 +54,34 @@ export function collectPriceRefs(blocks: PageBlock[]): PriceRef[] {
   return Array.from(seen.values());
 }
 
+/**
+ * Imágenes de un bloque sin texto alternativo. Una imagen marcada como decorativa no cuenta (alt vacío a propósito). Pura y
+ * compartida con el servidor; no mira los vídeos ni las imágenes que aún no se han elegido.
+ */
+export function imagesWithoutAlt(type: string, d: Record<string, unknown>): number {
+  let n = 0;
+  const check = (url: unknown, alt: unknown) => {
+    if (str(url) && !str(alt)) n++;
+  };
+  if (type === "image") {
+    if (str(d.decorative) !== "on") check(d.url, d.alt);
+    return n;
+  }
+  if (type === "gallery" || type === "carousel") {
+    list(d.images).forEach((i) => i.kind !== "video" && check(i.url, i.alt));
+    return n;
+  }
+  if (type === "before_after") {
+    check(d.beforeImageUrl, d.beforeAlt);
+    check(d.afterImageUrl, d.afterAlt);
+    return n;
+  }
+  // Portadas, columnas, diapositivas, tarjetas y ventajas: la foto (`imageUrl`) y su descripción (`imageAlt`), en el bloque y en sus elementos
+  check(d.imageUrl, d.imageAlt);
+  for (const v of Object.values(d)) if (Array.isArray(v)) (v as Array<Record<string, unknown>>).forEach((x) => x && typeof x === "object" && check(x.imageUrl, x.imageAlt));
+  return n;
+}
+
 /** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
 export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean): PublishIssue[] {
   const issues: PublishIssue[] = [];
@@ -114,6 +142,9 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       if (!str(d.versionCode)) add("El documento legal no indica su versión: los formularios no podrán guardar qué versión se aceptó.");
       if (!cleanUpdatedAt(d.updatedAt)) add("El documento legal no tiene una fecha de actualización válida (AAAA-MM-DD).");
     }
+    // CAP-19: una foto sin descripción no la entienden ni los lectores de pantalla ni los buscadores (solo avisa: puede ser decorativa)
+    const noAlt = imagesWithoutAlt(block.type, d);
+    if (noAlt) add(noAlt === 1 ? "Una imagen no tiene descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestra. Descríbela o márcala como decorativa." : "{n} imágenes no tienen descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestran.", noAlt === 1 ? undefined : { n: noAlt });
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     // Aviso suave: las fotos sin archivo se omiten en la web 

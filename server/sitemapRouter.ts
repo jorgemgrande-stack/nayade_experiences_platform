@@ -122,7 +122,15 @@ sitemapRouter.get("/robots.txt", async (_req, res, next) => {
   const off = await searchIndexingOff().catch(() => false);
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=3600");
-  res.status(200).send(robotsTxt(base, off));
+  let site: import("../shared/studio/pageSeo").SiteSeo = {};
+  if (!off) {
+    try {
+      site = await (await import("./studioPageSeo")).readSiteSeo();
+    } catch {
+      /* robots.txt de siempre */
+    }
+  }
+  res.status(200).send(robotsTxt(base, off, site));
 });
 
 sitemapRouter.get("/sitemap.xml", async (_req, res) => {
@@ -201,6 +209,26 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     const entries: string[] = [];
     // Las páginas con noindex (agradecimiento de aportaciones, también traducidas) no se listan
     const seen = new Set<string>(NOINDEX_PATHS);
+    // Páginas con «no indexar» propia (Elephant Studio › Ajustes de la página): ni ellas ni sus traducciones entran en el sitemap
+    if (multi) {
+      try {
+        const { readPageSeoMap } = await import("./studioPageSeo");
+        for (const [slug, e] of Object.entries(await readPageSeoMap())) {
+          if (!e.noindex) continue;
+          const path = slug === "inicio" ? "/" : `/${slug}`;
+          seen.add(path);
+          for (const a of i18nPlan?.alternatesFor.get(path) ?? []) {
+            try {
+              seen.add(new URL(a.href).pathname);
+            } catch {
+              /* alternativa sin URL válida */
+            }
+          }
+        }
+      } catch {
+        /* sin ajustes de SEO por página, el sitemap es el de siempre */
+      }
+    }
     const add = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => {
       if (seen.has(loc)) return;
       seen.add(loc);
