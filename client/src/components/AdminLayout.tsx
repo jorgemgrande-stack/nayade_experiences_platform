@@ -48,7 +48,8 @@ import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
 import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
 import { breadcrumbFor } from "@shared/adminNavSearch";
-import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY } from "@shared/admin2";
+import { ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY } from "@shared/admin2";
+import { Admin2Invite } from "@/components/be-ui/Admin2Invite";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -762,6 +763,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           {/* Acciones: desde xl con etiqueta; por debajo, solo icono (aria-label y title) para no desbordar entre 640 y 1280 px */}
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2 xl:gap-3 shrink-0">
             {admin2.active && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
+            {!admin2.active && userRole === "admin" && publicSettings?.[ADMIN2_PILOT_MARKER_KEY] === "1" && <Admin2Invite />}
             {/* Prueba gratuita: días restantes (dato del servidor) */}
             {/* Terminada la prueba no se repite aquí: lo dice el aviso único de recuperación */}
             {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
