@@ -79,6 +79,8 @@ import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
+import { CatalogManager } from "@/components/admin/studio/CatalogManager";
+import { onOpenCatalogManager } from "@/components/admin/studio/catalogEvents";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { localeAutonym } from "@/hooks/useSiteLocale";
@@ -200,6 +202,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
+  // Catálogo propio de la empresa: se abre desde Sitio › Catálogo y desde el selector de planes del inspector
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  useEffect(() => onOpenCatalogManager(() => setCatalogOpen(true)), []);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
   // Lo guardado del botón (borrador o, si no hay, lo publicado) es lo que pinta el lienzo; el borrador lo publica «Publicar»
   const waSaved = trpc.whatsappButton.get.useQuery(undefined, { retry: false, refetchOnWindowFocus: false }).data;
@@ -1222,6 +1227,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
               onWhatsapp={openWhatsapp}
+              onCatalog={() => setCatalogOpen(true)}
               onImportHtml={!viewing && !lang && doc.loaded ? () => setImportOpen(true) : undefined}
               onSiteChrome={() => setChromeOpen(true)}
               guide={
@@ -1805,6 +1811,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </SheetContent>
       </Sheet>
 
+      <CatalogManager open={catalogOpen} onOpenChange={setCatalogOpen} />
       <ImportHtmlDialog
         open={importOpen}
         mode="section"

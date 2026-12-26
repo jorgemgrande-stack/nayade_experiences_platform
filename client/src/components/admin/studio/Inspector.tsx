@@ -18,12 +18,13 @@ import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio, darkenToReach, mixOver } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
 import { MANUAL_PRICE_KEYS, PRICE_TARIFFS, isLinked, linkedPriceView, readPriceRef, type PriceTariff } from "@shared/priceRef";
-import { priceCatalogConnected, usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
+import { usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
+import { openCatalogManager } from "@/components/admin/studio/catalogEvents";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input as PlainInput } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/admin/pageBuilder/TokenFields";
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
@@ -493,7 +494,10 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
   const plans = usePlanOptions("es");
   const status = usePriceProjection(read, "es");
   const options = plans.data ?? [];
-  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan) : undefined;
+  const curSource = read.kind === "ref" && read.ref.source === "own" ? "own" : "granted";
+  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan && p.source === curSource) : undefined;
+  const ownOptions = options.filter((p) => p.source === "own");
+  const grantedOptions = options.filter((p) => p.source === "granted");
   const view = linkedPriceView(read, status, "es");
   const tariffLabel: Record<PriceTariff, string> = { monthly: tx("Mensual"), yearly: tx("Anual") };
   const stateLabel: Record<string, string> = {
@@ -502,10 +506,14 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
   };
   const noPlan = read.kind !== "ref";
   const link = () => { set("priceRefV", "1", false); set("priceRefTariff", item.priceRefTariff || "monthly", false); };
-  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); };
-  const pickPlan = (key: string) => {
-    const opt = options.find((p) => p.key === key);
+  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); set("priceRefSource", "", false); };
+  const pickPlan = (value: string) => {
+    // «origen:clave»: una misma clave puede existir en el catálogo propio y en el concedido; se distinguen por origen
+    const [src, ...rest] = value.split(":");
+    const key = rest.join(":");
+    const opt = options.find((p) => p.key === key && p.source === src);
     set("priceRefV", "1", false);
+    set("priceRefSource", src === "own" ? "own" : "", false);
     set("priceRefPlan", key, false);
     if (opt && !(opt.tariffs as string[]).includes(item.priceRefTariff ?? "")) set("priceRefTariff", opt.tariffs[0] ?? "monthly", false);
   };
@@ -516,15 +524,36 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
         <div className="space-y-2">
           <div className="space-y-1.5">
             <Label htmlFor={planId}>{tx("Plan del catálogo")}</Label>
-            <Select value={read.kind === "ref" && plan ? read.ref.plan : ""} onValueChange={pickPlan}>
+            <Select value={read.kind === "ref" && plan ? `${plan.source}:${plan.key}` : ""} onValueChange={pickPlan}>
               <SelectTrigger id={planId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
               <SelectContent>
-                {options.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
+                {ownOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de tu empresa")}</SelectLabel>
+                    {ownOptions.map((p) => <SelectItem key={`own:${p.key}`} value={`own:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
+                {grantedOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de Big Elephant (concedido)")}</SelectLabel>
+                    {grantedOptions.map((p) => <SelectItem key={`granted:${p.key}`} value={`granted:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
             {!plans.isLoading && options.length === 0 && (
-              <p className="text-xs text-muted-foreground">{priceCatalogConnected ? tx("No hay planes publicados para elegir.") : tx("Esta empresa aún no tiene acceso a los precios del catálogo: no hay planes para elegir.")}</p>
+              <div className="space-y-1.5 rounded-md bg-muted/60 p-2" data-testid="catalogo-vacio">
+                <p className="text-xs text-muted-foreground">
+                  {plans.isError
+                    ? tx("No se pudo cargar el catálogo de planes. Inténtalo de nuevo en unos momentos.")
+                    : plans.draftPlans > 0
+                      ? tx("Tienes planes sin publicar. Publícalos en el catálogo para poder elegirlos aquí.")
+                      : tx("Tu empresa aún no tiene planes en su catálogo. Crea el primero y elígelo aquí.")}
+                </p>
+                {!plans.isError && <Button type="button" variant="outline" size="sm" onClick={openCatalogManager}>{plans.draftPlans > 0 ? tx("Abrir el catálogo") : tx("Crear catálogo")}</Button>}
+              </div>
             )}
+            {options.length > 0 && <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={openCatalogManager}>{tx("Gestionar el catálogo")}</button>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={tariffId}>{tx("Periodo")}</Label>
