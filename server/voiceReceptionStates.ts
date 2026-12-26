@@ -9,7 +9,8 @@
  *    centralita) se evalúa con sus propios requisitos.
  */
 import { receptionAiStates, type AssistantEvidence, type ReceptionState } from "../shared/voiceSetup";
-import { buildPrompt, ELEA_PROFILE, isEleaTenant, type AssistantProfile } from "./voiceElea";
+import { buildPrompt, ELEA_PROFILE, receptionProfileFor, type AssistantProfile } from "./voiceElea";
+import { voiceConnectionInfo, type VoiceConnectionInfo } from "../shared/voiceProvider";
 import { eleaPhoneStatus } from "./voiceElaPhone";
 import { eleaActivity } from "./voiceCallLinkDb";
 import { getVoiceSetup, serverTargetOf, vapiCall, VAPI_PROVIDER, type VoiceSetupDeps } from "./voiceSetup";
@@ -28,7 +29,7 @@ export function assistantEvidence(a: any, webhookUrl: string, profile: Assistant
   return {
     webhookOk: target === "core" && messages.includes("end-of-call-report"),
     // Las instrucciones vigentes solo se pueden afirmar del asistente que crea la plataforma; de uno propio de la empresa, no
-    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === buildPrompt(profile!) : null,
+    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === (profile!.systemPrompt ?? buildPrompt(profile!)) : null,
     recordingOff: a?.artifactPlan?.recordingEnabled === false,
   };
 }
@@ -51,6 +52,13 @@ export interface ReceptionOverview {
   states: ReceptionState[];
   recordingOff: boolean | null;
   schema: VoiceSchemaCheck;
+  /** Proveedor, modalidad de aprovisionamiento y titularidad de la cuenta (hoy: cuenta propia del cliente). */
+  connection: VoiceConnectionInfo;
+}
+
+/** Perfil con el que se comparan las instrucciones vivas: el de Elea (big-elephant) o el propio de la empresa; null si aún no tiene. */
+async function ownProfile(deps: VoiceSetupDeps): Promise<AssistantProfile | null> {
+  try { return await receptionProfileFor(deps); } catch { return null; }
 }
 
 export async function receptionOverview(deps: VoiceSetupDeps): Promise<ReceptionOverview> {
@@ -63,7 +71,7 @@ export async function receptionOverview(deps: VoiceSetupDeps): Promise<Reception
     try {
       const v = await deps.vault().resolve(VAPI_PROVIDER);
       const r = await vapiCall(deps, v.apiKey, "GET", `/assistant/${encodeURIComponent(setup.assistant.id)}`);
-      if (r.status < 400 && r.json) evidence = assistantEvidence(r.json, deps.webhookUrl(), isEleaTenant(deps.tenantId()) ? ELEA_PROFILE : null);
+      if (r.status < 400 && r.json) evidence = assistantEvidence(r.json, deps.webhookUrl(), await ownProfile(deps));
     } catch {
       evidence = null;
     }
@@ -82,5 +90,5 @@ export async function receptionOverview(deps: VoiceSetupDeps): Promise<Reception
     phone: { provisioned: phone.provisioned, enabled: phone.enabled, error: phone.error },
     activity: activity ? { webTested: activity.webTested, phoneTested: activity.phoneTested } : null,
   });
-  return { states, recordingOff: evidence ? evidence.recordingOff : null, schema };
+  return { states, recordingOff: evidence ? evidence.recordingOff : null, schema, connection: voiceConnectionInfo() };
 }

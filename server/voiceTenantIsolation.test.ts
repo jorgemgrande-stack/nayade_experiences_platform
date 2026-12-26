@@ -178,3 +178,15 @@ describe("P1 · destino SIP y estados sin identidad ajena", () => {
     expect(assistantEvidence({ ...a, name: "Ana" }, WEBHOOK, ELEA_PROFILE).instructionsCurrent).toBeNull();
   });
 });
+
+describe("P2 · estados: las instrucciones de una empresa se comparan con SU perfil", () => {
+  it("assistantEvidence con el perfil propio: actualizadas si coinciden con su prompt, desactualizadas si no, nunca contra Elea", async () => {
+    const { buildTenantAssistantProfile } = await import("./receptionProfile");
+    const src = { settings: { ...DEFAULT_SETTINGS, assistantName: "Marta", updatedAt: "2026-12-26T10:00:00.000Z" }, profile: DEFAULT_PROFILE, company: "Hotel Sol", knowledgeBlock: "Desayuno de 7 a 10." };
+    const prof = buildTenantAssistantProfile(src) as any;
+    const live = (content: string) => ({ name: "Marta", server: { url: WEBHOOK }, serverMessages: ["end-of-call-report"], model: { messages: [{ role: "system", content }] }, analysisPlan: { structuredDataPlan: { enabled: true } }, artifactPlan: { recordingEnabled: false } });
+    expect(assistantEvidence(live(prof.systemPrompt), WEBHOOK, prof).instructionsCurrent).toBe(true);
+    expect(assistantEvidence(live(prof.systemPrompt + " (editado a mano)"), WEBHOOK, prof).instructionsCurrent).toBe(false);
+    expect(assistantEvidence(live(buildPrompt(ELEA_PROFILE)), WEBHOOK, prof).instructionsCurrent).toBe(false);
+  });
+});
