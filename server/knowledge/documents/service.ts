@@ -66,7 +66,8 @@ export class DocumentService {
   private async set(id: number, patch: Partial<Omit<DocumentRecord, "id">>) { await this.d.documents.update(id, { ...patch, updatedAt: this.now() }); }
 
   /** Avanza el documento por el pipeline hasta que espere (antivirus caído, backoff, revisión) o termine. */
-  async process(id: number): Promise<DocumentRecord> {
+  async process(id: number, o: { force?: boolean } = {}): Promise<DocumentRecord> {
+    if (o.force) { const c = await this.require(id); if (c.revokedAt == null && c.state === "pending_scan" && c.nextAttemptAt != null) await this.set(id, { nextAttemptAt: null }); }
     for (let step = 0; step < 4; step++) {
       const cur = await this.require(id);
       if (cur.revokedAt != null) return cur;

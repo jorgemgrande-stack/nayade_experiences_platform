@@ -52,5 +52,7 @@ export const documentsRouter = router({
     .mutation(({ ctx, input }) => handle(async () => view(await svc().approve(input.id, ctx.user.id, { level: input.level, channels: input.channels, excludeSections: input.excludeSections })))),
   reject: adminProcedure.input(z.object({ id })).mutation(({ ctx, input }) => handle(async () => view(await svc().reject(input.id, ctx.user.id)))),
   revoke: adminProcedure.input(z.object({ id })).mutation(({ ctx, input }) => handle(async () => view(await svc().revoke(input.id, ctx.user.id)))),
+  /** Reanaliza un documento en espera (p. ej. cuando el antivirus ya está disponible). Sin antivirus sigue en pending_scan. */
+  process: adminProcedure.input(z.object({ id })).mutation(({ input }) => handle(async () => view(await svc().process(input.id, { force: true })))),
   retry: adminProcedure.input(z.object({ id })).mutation(({ input }) => handle(async () => view(await svc().retry(input.id)))),
 });
