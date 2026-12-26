@@ -14,6 +14,11 @@
  * Contraste: el color de marca se garantiza AA sobre la superficie más desfavorable del panel (shared/panelTheme.ts).
  * Como estas superficies son algo distintas, el texto de marca usa --be-accent-text (algo más claro u oscuro que --primary).
  */
+@import "./modulos/comercial.css";
+@import "./modulos/configuracion.css";
+@import "./modulos/contabilidad.css";
+@import "./modulos/cms.css";
+
 
 /* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */
 html[data-be-admin] {
