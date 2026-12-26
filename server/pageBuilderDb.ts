@@ -624,6 +624,8 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
     // El enlace antiguo sigue funcionando (301); nunca interrumpe el cambio
     const { redirectOnRename } = await import("./redirectsDb");
     await redirectOnRename(`/${input.slug}`, `/${target}`, actor, { published: !!page.isPublished });
+    // Sus ajustes de SEO (no indexar, imagen social, migas) la siguen a la nueva dirección
+    await (await import("./studioPageSeo")).followPageSeo({ rename: { from: input.slug, to: target } }, actor);
   }
   return { success: true, slug: target };
 }
@@ -659,6 +661,7 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
     await d.delete(menuItems).where(inArray(menuItems.parentId, ids));
     await d.delete(menuItems).where(inArray(menuItems.id, ids));
   }
+  await (await import("./studioPageSeo")).followPageSeo({ remove: slug });
   // Multidioma (E-1): sus traducciones se van con ella (si la migración aún no está aplicada, no hay nada que borrar)
   // Las traducciones de la página borrada se archivan (no se borran): nunca se sirven y se conservan por si se restaura
   await d.execute(sql`UPDATE page_translations SET status = 'archived' WHERE page_id = ${pageToDelete.id}`).catch(() => undefined);

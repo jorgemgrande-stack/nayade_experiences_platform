@@ -71,6 +71,7 @@ import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
 import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
+import { IMAGE_SIZES, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
@@ -658,7 +659,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       <section className="relative overflow-hidden">
         <div data-qr-height className={cn("relative container grid items-center gap-8 py-14 text-foreground md:grid-cols-2 md:gap-12 md:py-20", d.textY === "top" ? "md:items-start" : d.textY === "bottom" ? "md:items-end" : "")}>
           <div data-qr-box className="flex min-w-0 flex-col gap-4">{content}</div>
-          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
         </div>
       </section>
     );
@@ -668,7 +669,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       {d.imageUrl && (
         <picture>
           {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
-          <img src={d.imageUrl} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
       {d.videoUrl && !ed && <HeroVideo url={d.videoUrl} poster={d.imageUrl} labels={{ pause: ui.videoPause, play: ui.videoPlay }} />}
@@ -776,7 +777,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : (
             <picture>
               {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
-              <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
+              <img data-qs-frame="0" {...responsiveImage(b.data.url, IMAGE_SIZES.content)} {...ratioDimensions(b.data.ratio)} alt={b.data.decorative === "on" ? "" : b.data.alt} aria-hidden={b.data.decorative === "on" ? true : undefined} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
           )}
         </ImageSlot>
@@ -788,7 +789,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
 
 /** Imagen de galería: si se puede ampliar, es un botón que abre el visor (en el editor solo se selecciona). */
 function GalleryThumb({ g, className, onOpen }: { g: GalleryImage; className: string; onOpen?: () => void }) {
-  const img = <img src={g.url} alt={g.alt} className={className} loading="lazy" decoding="async" />;
+  const img = <img {...responsiveImage(g.url, IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
   if (!onOpen) return img;
   return (
     <button type="button" onClick={onOpen} className="group block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={g.alt ? `Ampliar: ${g.alt}` : "Ampliar imagen"}>
@@ -973,7 +974,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
     <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item">
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
-          <img src={c.imageUrl} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+          <img {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
@@ -1047,7 +1048,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
         {(image || (ed && !ed.readOnly && ed.selectedId === b.id)) && (
           <ImageSlot k={`items.${i}.${imageKey}`} filled={!!image}>
             {image ? (
-              <img src={image} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+              <img {...responsiveImage(image, IMAGE_SIZES.card)} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
             ) : (
               <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60" aria-hidden>
                 <ImageIcon className="h-7 w-7" />
@@ -1122,7 +1123,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           <div className="relative">
             {c.imageUrl ? (
               <img
-                src={c.imageUrl}
+                {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)}
                 alt={c.imageAlt}
                 className="aspect-[4/3] w-full object-cover"
                 style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }}
@@ -1274,7 +1275,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
         {d.imageUrl && (
           <div className={cn(d.imagePosition === "left" ? "md:order-first" : "md:order-last")}>
             <ImageSlot k="imageUrl" filled>
-              <img src={d.imageUrl} alt={d.imageAlt} className="aspect-[4/3] w-full rounded-2xl object-cover" loading="lazy" />
+              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} className="aspect-[4/3] w-full rounded-2xl object-cover" loading="lazy" />
             </ImageSlot>
           </div>
         )}
@@ -1770,7 +1771,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           return (
             <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
               {it.imageUrl ? (
-                <img src={it.imageUrl} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+                <img {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />

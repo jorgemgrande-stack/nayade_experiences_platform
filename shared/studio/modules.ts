@@ -210,6 +210,7 @@ export const MODULES: readonly ModuleDef[] = [
   mod("image", "basicos", "image", "imagen foto", [
     { key: "url", label: "Imagen", kind: "image", altKey: "alt" },
     { key: "alt", label: ALT, kind: "text", max: 300, hint: "La leen los buscadores y los lectores de pantalla." },
+    { key: "decorative", label: "¿Es solo decorativa?", kind: "select", optional: true, options: [{ value: "off", label: "No, describe lo que muestra" }, { value: "on", label: "Sí, es decorativa (sin descripción)" }] },
     { key: "caption", label: "Pie de foto (opcional)", kind: "text", max: 300, inline: true },
     { key: "size", label: "Tamaño", kind: "select", options: [{ value: "medium", label: "Normal" }, { value: "wide", label: "Ancho" }] },
     { key: "shape", label: "Forma", kind: "select", optional: true, options: [{ value: "default", label: "Rectangular" }, { value: "circle", label: "Círculo" }] },

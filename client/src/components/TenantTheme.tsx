@@ -33,10 +33,14 @@ import { whatsappTarget } from "@shared/whatsappButton";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { BlockStatesProvider } from "@/lib/blockStates";
+import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { setConsentVersion } from "@/lib/consent";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export function useTenantTheme() {
   const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
+  // Versión de la política de cookies de la empresa: antes de que nadie lea la elección guardada (CAP-13)
+  setConsentVersion(q.data?.siteUi?.consent?.version);
   return { theme: q.data ?? null, isLoading: q.isLoading };
 }
 
@@ -542,6 +546,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
             Esta página todavía no está traducida a este idioma. Se muestra la versión original.
           </p>
         )}
+        {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
         <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
           <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
         </BlockStatesProvider>
@@ -551,6 +556,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   }
   return (
     <PublicLayout>
+      {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
       <article className={`container py-10 md:py-14 max-w-3xl ${RICH_TEXT_CLASS}`}>
         {!startsWithHeading(data.html) && <h1>{data.title}</h1>}
         {/* HTML saneado en servidor con lista blanca (server/_core/htmlSanitize.ts) */}

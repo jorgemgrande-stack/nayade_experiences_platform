@@ -8,6 +8,7 @@ import viteConfig from "../../vite.config";
 import { isMultiTenant } from "./tenant";
 import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenantSeo";
 import { applyHtmlLang, applyLocaleSeo, withoutCanonical } from "./i18nHtml";
+import { applyPageSeoHtml } from "./pageSeoHtml";
 import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
 import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
@@ -82,7 +83,7 @@ export function tenantSiteHtml(html: string, siteName: string): string {
 let _htmlCache: string | null = null;
 
 /** El canonical llega escapado para HTML; para los datos estructurados hace falta la URL tal cual. */
-const unescapeCanonical = (c: string) => c.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+const unescapeCanonical = (c: string) => c.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#36;/g, "$");
 
 function injectSeoMeta(
   html: string,
@@ -135,6 +136,41 @@ function injectSeoMeta(
       /<div id="root">[\s\S]*?<\/div>/,
       `<div id="root"><h1>${meta.h1}</h1><p>${meta.body}</p></div>`
     );
+}
+
+/**
+ * SEO propio de una página de la empresa (ajustes de Studio) aplicado al HTML: `noindex` (también en la cabecera), imagen
+ * social propia, datos estructurados (JSON-LD) y migas. Sin ajustes ni contenido que los motive, devuelve el HTML tal cual.
+ */
+async function applyStudioPageSeo(
+  html: string,
+  c: { pathname: string; host: unknown; i18n: Awaited<ReturnType<typeof resolveLocalizedRequest>>; route: PublicRouteResult; isHome: boolean; brandName: string; logoUrl: string; ogImageUrl: string; description: string; canonical: string; pageTitle: string; res: { setHeader(k: string, v: string): unknown } },
+): Promise<string> {
+  const { normalizeHost } = await import("./tenantRegistry/host");
+  const host = normalizeHost(c.host);
+  if (!host) return html;
+  const origin = `https://${host}`;
+  const i18n = c.i18n;
+  const pg = i18n?.kind === "page" ? i18n : null;
+  const slug = pg ? pg.principalSlug : c.route.page?.slug ?? null;
+  const productMatch = /^\/(?:tienda|experiencias)\/([^/]+)\/?$/.exec(c.pathname);
+  const productSlug = i18n?.kind === "product" ? i18n.principalSlug : productMatch ? decodeURIComponent(productMatch[1]) : null;
+  if (!slug && !productSlug) return html;
+  const { computePageSeo, productLdForSlug } = await import("../studioPageSeo");
+  const { getPublishedBlocks } = await import("../pageBuilderDb");
+  const locale = i18n && "locale" in i18n ? i18n.locale : null;
+  const prefixed = !!pg && pg.prefixed;
+  const isLocalHome = !!pg && c.pathname.replace(/\/+$/, "") === `/${pg.locale}`;
+  const blocks = slug ? (pg?.page?.blocks ? pg.page.blocks : await getPublishedBlocks(slug)) : null;
+  const r = await computePageSeo({
+    origin, url: c.canonical, slug, isHome: !!slug && (c.isHome || isLocalHome), locale, prefix: prefixed && pg ? `/${pg.locale}` : "",
+    siteName: c.brandName, logoUrl: safeUrl(c.logoUrl) ?? undefined, pageTitle: c.pageTitle, description: c.description,
+    siteImage: safeUrl(c.ogImageUrl) ?? safeUrl(c.logoUrl) ?? undefined,
+    translatedImage: pg?.page?.ogImageUrl ?? undefined,
+    blocks, product: productSlug ? await productLdForSlug(productSlug, origin, c.canonical) : null,
+  });
+  if (r.noindex) c.res.setHeader("X-Robots-Tag", "noindex");
+  return applyPageSeoHtml(html, { noindex: r.noindex, ogImage: pg?.page?.ogImageUrl ? undefined : r.ogImage, imageAlt: r.imageAlt, ldScript: r.ldScript });
 }
 
 /** Idioma de la petición (E-1). Nunca rompe la web: ante cualquier fallo se sirve como siempre. */
@@ -300,6 +336,14 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog" || i18n?.kind === "blog" || i18n?.kind === "blogPost") html = applyLocaleSeo(html, i18n.seo);
       // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
       else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);
+      // SEO propio de la página (Elephant Studio › Ajustes): no indexar, imagen social, datos estructurados. Solo lo configurado.
+      if (multi && route.status === 200) {
+        try {
+          html = await applyStudioPageSeo(html, { pathname, host: req.headers.host, i18n, route, isHome, brandName, logoUrl, ogImageUrl, description: unescapeCanonical(seo.meta.description), canonical: unescapeCanonical(seo.canonical), pageTitle: unescapeCanonical(seo.meta.title), res });
+        } catch {
+          /* la página se sirve como siempre */
+        }
+      }
       if (isMultiTenant()) html = tenantSiteHtml(html, escapeHtml(brandName));
       // Paleta propia de la web pública: va en el HTML para que no haya un primer renderizado en blanco
       if (!isPanelPath(pathname)) {

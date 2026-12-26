@@ -11,6 +11,8 @@ import { TokenInput as Input } from "./TokenFields";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BLOCK_HASH } from "@shared/studio/groups";
 import { LINK_OTHER, linkMode, otherStartValue } from "@shared/studio/linkMode";
+import { keepsCampaign, setCampaignMark, stripCampaignMark, supportsCampaign } from "@shared/studio/campaignLink";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { PageBlock } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
@@ -24,9 +26,13 @@ export interface LinkTarget {
 const OTHER = LINK_OTHER;
 
 /** «A dónde lleva»: una de las páginas de la web o una dirección escrita a mano (otra web, correo, teléfono). */
-export function LinkPicker({ value, onChange, targets, label }: { value: string; onChange: (url: string) => void; targets: LinkTarget[]; label?: string }) {
+export function LinkPicker({ value: rawValue, onChange: rawOnChange, targets, label }: { value: string; onChange: (url: string) => void; targets: LinkTarget[]; label?: string }) {
   const tx = useStudioText();
   const id = useId();
+  // CAP-24: la opción «conservar la campaña» viaja como una marca en la dirección; el selector trabaja con la dirección limpia
+  const keep = keepsCampaign(rawValue);
+  const value = keep ? stripCampaignMark(rawValue) : rawValue;
+  const onChange = (url: string) => rawOnChange(keep ? setCampaignMark(url, true) : url);
   // Al escribir una dirección a mano (p. ej. «/precios») el modo no se reinterpreta por coincidir con una página
   const [custom, setCustom] = useState(false);
   const known = targets.some((t) => t.url === value);
@@ -80,6 +86,15 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
           onBlur={() => setCustom(false)}
           placeholder={tx("www.otraweb.es, mailto:hola@tuempresa.es o tel:910000000")}
         />
+      )}
+      {supportsCampaign(value) && (
+        <div className="flex items-start gap-2 pt-1">
+          <Checkbox id={`${id}-utm`} checked={keep} onCheckedChange={(on) => rawOnChange(setCampaignMark(value, on === true))} />
+          <div className="space-y-0.5">
+            <Label htmlFor={`${id}-utm`} className="text-sm font-normal">{tx("Añadir los parámetros de campaña (utm_*) de la visita")}</Label>
+            <p className="text-xs text-muted-foreground">{tx("Si la persona llegó desde un anuncio o un correo con campaña, el destino la recibe.")}</p>
+          </div>
+        </div>
       )}
     </div>
   );
