@@ -183,6 +183,10 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.label || b.data.alt || "Icono";
     case "spacer":
       return "Espacio vertical";
+    case "page_accent":
+      return "Color de acento de la página";
+    case "pricebox":
+      return b.data.title || "Caja de precio";
     case "button_group":
       return b.data.items.map((i) => i.label).filter(Boolean).join(" · ") || "Grupo de botones";
     case "accordion":

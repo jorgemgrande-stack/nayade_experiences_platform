@@ -14,6 +14,7 @@ import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partCss } from "@shared/studio/parts";
 import { groupRun } from "@shared/studio/groups";
+import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
 import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
@@ -24,8 +25,11 @@ import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { contractHref, hasLinkedPlan, linkedPriceView, readPriceRef, readWithPeriod, type BillingPeriod } from "@shared/priceRef";
-import { useBillingPeriod } from "@/lib/billingPeriod";
+import { contractHref, hasLinkedPlan, linkedPriceView, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
+import { applyPeriodFromUrl, registerPeriodControl, useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
+import { StatusBadge } from "@/components/site/StatusBadge";
+import { parseState, periodicityText, stateAllowsAction, stateFromPrice, type SemanticState } from "@shared/studio/status";
+import { applyLinkParams, type LinkParamContext } from "@shared/studio/linkParams";
 import { usePriceProjection } from "@/lib/priceCatalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +55,7 @@ import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
 import { TrialSignupForm, TrialVerify } from "@/components/site/TrialSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { ContributionForm } from "./ContributionForm";
-import { blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { BLOCK_COLOR_RE, blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -850,7 +854,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
       {items.length ? (
-        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null}>
+        <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null} intervalMs={(Number(d.interval) || 5) * 1000} itemSeconds={items.map((g) => g.seconds)}>
           {items.map((g, i) =>
             g.kind === "video" ? (
               <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
@@ -1110,6 +1114,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
 
 function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
+  const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
   const d = b.data;
   const cards = d.items.map((c, i) => {
     if (d.variant === "overlay") return <OverlayCard key={i} b={b} c={c} i={i} preview={preview} />;
@@ -1137,6 +1142,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             {(c.badge || (ed && ed.selectedId === b.id)) && (
               <Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" />
             )}
+            {parseState(c.badgeState) && <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />}
           </div>
         </ImageSlot>
         <div data-fx="layer" className="flex flex-1 flex-col gap-2 p-5">
@@ -1232,12 +1238,19 @@ function MapBlock({ b, first }: { b: BlockOf<"map">; first: boolean }) {
   );
 }
 
+/** Valores del momento que admiten los parámetros dinámicos de un botón (shared/studio/linkParams.ts). */
+function linkContext(lang: string, extra: LinkParamContext = {}): LinkParamContext {
+  const page = typeof window === "undefined" ? "" : window.location.pathname.split("/").filter(Boolean).filter((s) => !/^(es|de|en|fr)$/.test(s)).pop() ?? "inicio";
+  return { idioma: lang, pagina: page || "inicio", ...extra };
+}
+
 function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }) {
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
+  const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
   if (!show && !ed) return null;
   const link = (
-    <SmartLink href={b.data.url || "#"} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
       <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
     </SmartLink>
   );
@@ -1385,6 +1398,81 @@ function ContactFormBlock({ b, first, preview, pageTitle }: { b: BlockOf<"contac
   );
 }
 
+const PRICEBOX_TONE: Record<string, string> = {
+  plain: "border-border bg-card text-card-foreground",
+  highlight: "border-primary bg-card text-card-foreground shadow-lg ring-1 ring-primary",
+  soft: "border-transparent bg-muted text-foreground",
+};
+
+/** Caja de precio (CAP-22): estado semántico, precio manual o del catálogo (nunca los dos), periodicidad y botón con parámetros. */
+function PriceBoxBlock({ b, first, preview }: { b: BlockOf<"pricebox">; first: boolean; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
+  const read = readPriceRef(d as unknown as Record<string, unknown>);
+  const linked = read.kind !== "none";
+  const [period] = useBillingPeriod();
+  const controlled = usePeriodControlled();
+  const effRead = readWithPeriod(read, d.followPeriod !== "off" && controlled ? period : null);
+  const status = usePriceProjection(effRead, lang);
+  const view = linked ? linkedPriceView(effRead, status, lang) : null;
+  const cfg = useMemo(() => normalizePeriodConfig(d), [d.contractPath, d.planParam, d.periodParam, d.monthlyValue, d.yearlyValue]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Con precio del catálogo manda el estado del catálogo; sin él, el que elige la empresa
+  const state: SemanticState | null = view ? (view.state === "loading" ? null : stateFromPrice(view.state)) : parseState(d.state) ?? "available";
+  const canAct = view ? view.canContract : state !== null && stateAllowsAction(state);
+  const hasButton = itemButton(ed, b.id, d.buttonLabel, d.buttonUrl);
+  const feats = (d.features ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+  const baseHref = view ? contractHref(d.buttonUrl || "#", effRead, cfg) : d.buttonUrl || "#";
+  const href = ed || preview ? baseHref : applyLinkParams(baseHref, d.buttonParams, linkContext(lang, effRead.kind === "ref" ? { plan: effRead.ref.plan, periodo: cfg.values[effRead.ref.tariff] } : {}));
+  return (
+    <section className="container py-8 md:py-12">
+      <article data-testid="caja-precio" data-estado={state ?? "loading"} className={cn("relative mx-auto flex max-w-md flex-col rounded-2xl border p-6 shadow-sm", PRICEBOX_TONE[d.tone] ?? PRICEBOX_TONE.plain)}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
+          {state && <StatusBadge state={state} label={d.stateLabel} locale={lang} />}
+        </div>
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="font-heading text-xl font-semibold text-foreground" placeholder="Nombre de la oferta" />
+        <Txt k="description" value={d.description ?? ""} as="p" multiline className="mt-1 text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
+        {view ? (
+          <p className="mt-4 flex min-h-9 flex-wrap items-baseline gap-x-1.5" data-testid="precio-catalogo" data-estado={view.state} aria-busy={view.state === "loading" || undefined}>
+            {view.priceText ? (
+              <>
+                <span className="font-heading text-3xl font-bold text-foreground">{view.priceText}</span>
+                <span className="text-sm text-muted-foreground">{view.periodText}</span>
+              </>
+            ) : (
+              <span className="font-heading text-xl font-semibold text-foreground">{view.statusText}</span>
+            )}
+          </p>
+        ) : (
+          state !== "retired" && (
+            <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5">
+              <Txt k="price" value={d.price} className="font-heading text-3xl font-bold text-foreground" placeholder="Precio" />
+              <span className="text-sm text-muted-foreground">{periodicityText(d.periodicity, d.period, lang)}</span>
+            </p>
+          )
+        )}
+        {view?.noteText && <p className="mt-1 text-xs text-muted-foreground">{view.noteText}</p>}
+        {!view && (d.note || (ed && ed.selectedId === b.id)) && <Txt k="note" value={d.note ?? ""} as="p" multiline className="mt-1 text-xs text-muted-foreground" placeholder="Nota bajo el precio (opcional)" />}
+        {feats.length > 0 && (
+          <ul className="mt-5 space-y-2 text-sm">
+            {feats.map((x, j) => (
+              <li key={j} className="flex items-start gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden /><span>{x}</span></li>
+            ))}
+          </ul>
+        )}
+        {hasButton && (canAct || !!ed) && (
+          <Button asChild size="lg" className={cn(BW.md, "mt-6 w-full")} variant={d.tone === "highlight" ? "default" : "outline"}>
+            <SmartLink href={href} preview={preview}>
+              <Txt k="buttonLabel" value={d.buttonLabel} placeholder="Texto del botón" />
+            </SmartLink>
+          </Button>
+        )}
+      </article>
+    </section>
+  );
+}
+
 const PRICE_COLS: Record<number, string> = { 1: "max-w-md mx-auto", 2: "md:grid-cols-2 max-w-4xl mx-auto", 3: "md:grid-cols-3", 4: "md:grid-cols-2 lg:grid-cols-4", 5: "md:grid-cols-3", 6: "md:grid-cols-3" };
 
 /** Tabla de precios: los importes son textos de la empresa (no se cobra desde aquí). */
@@ -1412,6 +1500,13 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
   const recommended = RECOMMENDED_LABEL[lang] ?? RECOMMENDED_LABEL.es;
   const bw = BILLING_WORDS[lang] ?? BILLING_WORDS.es;
   const toggle = d.billing === "on" && (d.plans.some((p) => p.priceAnnual) || hasLinkedPlan(d.plans as unknown as Array<Record<string, unknown>>));
+  // CAP-04: ruta de contratación, nombres de parámetro y valores del periodo configurables; el periodo se lee de la dirección
+  const cfg = useMemo(() => normalizePeriodConfig(d), [d.contractPath, d.planParam, d.periodParam, d.monthlyValue, d.yearlyValue]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!toggle) return;
+    applyPeriodFromUrl(cfg);
+    return registerPeriodControl();
+  }, [toggle, cfg]);
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -1442,7 +1537,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
       )}
       <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
-          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} billing={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} />
+          <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} billing={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} cfg={cfg} />
         ))}
       </div>
     </section>
@@ -1450,7 +1545,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
 }
 
 /** Un plan de la tabla de precios. Con `priceRef` el precio sale del catálogo publicado y NUNCA del texto manual. */
-function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, recommended, lang, first }: { first: boolean; billing: BillingPeriod; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
+function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, recommended, lang, first, cfg }: { cfg: PeriodConfig; first: boolean; billing: BillingPeriod; p: PricingPlan; i: number; b: BlockOf<"pricing">; d: BlockOf<"pricing">["data"]; ed: StudioEdit | null; annual: boolean; toggle: boolean; preview?: boolean; recommended: string; lang: string }) {
   const read = readPriceRef(p as unknown as Record<string, unknown>);
   const linked = read.kind !== "none";
   // Con el selector visible, el periodo elegido decide la tarifa que se consulta; sin selector, la guardada en el bloque
@@ -1507,14 +1602,14 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
             )}
             {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
               <Button asChild className={cn(BW.md, "mt-6 w-full", b1.className)} variant={b1.variant}>
-                <SmartLink href={view ? contractHref(p.buttonUrl || "#", effRead) : p.buttonUrl || "#"} preview={preview}>
+                <SmartLink href={ed || preview ? (view ? contractHref(p.buttonUrl || "#", effRead, cfg) : p.buttonUrl || "#") : applyLinkParams(view ? contractHref(p.buttonUrl || "#", effRead, cfg) : p.buttonUrl || "#", p.buttonParams, linkContext(lang, { ...(effRead.kind === "ref" ? { plan: effRead.ref.plan, periodo: cfg.values[effRead.ref.tariff] } : {}) }))} preview={preview}>
                   <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
                 </SmartLink>
               </Button>
             )}
             {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
               <Button asChild className={cn(BW.md, "mt-3 w-full", b2.className)} variant={b2.variant}>
-                <SmartLink href={view ? contractHref(p.button2Url || "#", effRead) : p.button2Url || "#"} preview={preview}>
+                <SmartLink href={view ? contractHref(p.button2Url || "#", effRead, cfg) : p.button2Url || "#"} preview={preview}>
                   <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
               </Button>
@@ -1702,19 +1797,57 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
   );
 }
 
-function AccordionBlock({ b, first }: { b: BlockOf<"accordion">; first: boolean }) {
+const ACCORDION_WORDS: Record<string, { openAll: string; closeAll: string; of: string; open: string }> = {
+  es: { openAll: "Abrir todo", closeAll: "Cerrar todo", of: "de", open: "abiertos" },
+  de: { openAll: "Alle öffnen", closeAll: "Alle schließen", of: "von", open: "geöffnet" },
+  en: { openAll: "Open all", closeAll: "Close all", of: "of", open: "open" },
+};
+
+function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const selected = ed?.selectedId === b.id;
+  const site = useSiteLocale();
+  const aw = ACCORDION_WORDS[site.locale.slice(0, 2).toLowerCase()] ?? ACCORDION_WORDS.es;
+  const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.firstOpen === "on" ? [0] : []));
+  const live = !ed && !preview;
+  // CAP-21: enlace directo por apartado (ancla propia o derivada del nombre); abre el apartado al entrar con #ancla
+  const anchors = effectiveAnchors(d.items.map((it) => ({ anchor: it.anchor, name: it.title })), d.deepLink === "on");
+  const anchorsKey = anchors.join("|");
+  useEffect(() => {
+    if (!live) return;
+    const fromHash = () => {
+      const i = indexForHash(anchors, window.location.hash);
+      if (i < 0) return;
+      setOpenSet((cur) => (d.exclusive === "on" ? new Set([i]) : new Set(cur).add(i)));
+      requestAnimationFrame(() => document.getElementById(anchors[i])?.scrollIntoView({ block: "start", behavior: "auto" }));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, anchorsKey, d.exclusive]);
   if (!d.items.length && !ed) return null;
+  const all = d.items.map((_, i) => i);
   return (
     <section className="container py-8 md:py-10">
       <div className="mx-auto max-w-3xl">
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
+        {(d.toggleAll === "on" || d.showCount === "on") && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {d.toggleAll === "on" && d.exclusive !== "on" && (
+              <>
+                <button type="button" data-testid="acordeon-abrir" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOpenSet(new Set(all))}>{aw.openAll}</button>
+                <button type="button" data-testid="acordeon-cerrar" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOpenSet(new Set())}>{aw.closeAll}</button>
+              </>
+            )}
+            {d.showCount === "on" && <span role="status" aria-live="polite" data-testid="acordeon-contador" className="text-muted-foreground">{openSet.size} {aw.of} {d.items.length} {aw.open}</span>}
+          </div>
+        )}
         <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
-            <details key={`${i}-${d.firstOpen}`} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || (i === 0 && d.firstOpen === "on")}>
+            <details key={`${i}-${d.firstOpen}`} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
@@ -1728,16 +1861,50 @@ function AccordionBlock({ b, first }: { b: BlockOf<"accordion">; first: boolean 
   );
 }
 
+/** Color de acento de la página (CAP-01): el del primer módulo «Color de acento de la página» con un color válido. */
+export function pageAccentOf(blocks: PageBlock[]): { "--primary": string; "--primary-foreground": string } | null {
+  for (const b of blocks) {
+    if (b.type !== "page_accent") continue;
+    const c = (b.data as { color?: string }).color ?? "";
+    if (BLOCK_COLOR_RE.test(c)) return { "--primary": c.toLowerCase(), "--primary-foreground": bestTextColor(c.toLowerCase()) };
+  }
+  return null;
+}
+
+function PageAccentBlock({ b }: { b: BlockOf<"page_accent"> }) {
+  const ed = useContext(StudioEditContext);
+  if (!ed) return null;
+  // En el lienzo se marca para poder verlo y seleccionarlo
+  return (
+    <div className="mx-4 flex items-center justify-center gap-2 rounded border border-dashed border-border py-2 text-xs text-muted-foreground">
+      <span aria-hidden className="inline-block h-3 w-3 rounded-full border border-border" style={{ background: b.data.color || "var(--primary)" }} />
+      Color de acento de la página
+    </div>
+  );
+}
+
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
 function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const d = b.data;
+  const cls = cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level]);
   const center = d.align === "center";
   return (
     <section className="container py-8 md:py-12">
       <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
-        <Txt k="title" value={d.title} as={d.level} className={cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level])} placeholder="Tu titular" />
+        {d.titleHighlight ? (
+          // CAP-01: una sola etiqueta de titular con la parte resaltada dentro (un solo H1/H2 para buscadores y lectores)
+          (() => { const Tag = d.level; return (
+            <Tag className={cls}>
+              <Txt k="title" value={d.title} as="span" placeholder="Tu titular" />
+              {" "}
+              <Txt k="titleHighlight" value={d.titleHighlight} as="span" className={d.titleBreak === "line" ? "block" : undefined} style={{ color: d.highlightColor || "var(--primary)" }} />
+            </Tag>
+          ); })()
+        ) : (
+          <Txt k="title" value={d.title} as={d.level} className={cls} placeholder="Tu titular" />
+        )}
         <Txt k="subtitle" value={d.subtitle} as="p" multiline className="text-lg text-muted-foreground" placeholder="Subtítulo (opcional)" />
       </div>
     </section>
@@ -1835,7 +2002,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
@@ -3202,6 +3369,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <CardsBlock b={b} first={first} preview={preview} />;
     case "form":
       return <FormBlock b={b} first={first} preview={preview} pageTitle={pageTitle} />;
+    case "pricebox":
+      return <PriceBoxBlock b={b} first={first} preview={preview} />;
     case "pricing":
       return <PricingBlock b={b} first={first} preview={preview} />;
     case "stats":
@@ -3226,10 +3395,12 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <IconBlock b={b} preview={preview} />;
     case "spacer":
       return <SpacerBlock b={b} />;
+    case "page_accent":
+      return <PageAccentBlock b={b} />;
     case "button_group":
       return <ButtonGroupBlock b={b} preview={preview} />;
     case "accordion":
-      return <AccordionBlock b={b} first={first} />;
+      return <AccordionBlock b={b} first={first} preview={preview} />;
     case "section":
       return <SectionBlock b={b} preview={preview} pageTitle={pageTitle} />;
     case "modal":
@@ -3492,6 +3663,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
+  const pageAccent = useMemo(() => pageAccentOf(blocks), [blocks]);
   // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
   const rootRef = useRef<HTMLDivElement>(null);
   const ui = siteUiText(useSiteLocale().locale);
@@ -3506,6 +3678,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
       <div
         ref={rootRef}
         className={cn(blocks[blocks.length - 1]?.style?.background !== "color" && "pb-8", running && "[overflow-x:clip]")}
+        style={(pageAccent ?? undefined) as CSSProperties | undefined}
         role={editing?.a11y ? "tree" : undefined}
         aria-label={editing?.a11y?.treeLabel}
         onMouseLeave={() => setHoverId(null)}

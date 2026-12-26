@@ -4,6 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -120,7 +121,8 @@ export function BlockInspector({
       return (isDefaultStyle(next) ? rest : { ...rest, style: next }) as PageBlock;
     }, `${block.id}:style:${Object.keys(patch).join()}`);
   if (!def) return <p className="text-sm text-muted-foreground">{tx("Este bloque no tiene opciones.")}</p>;
-  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : [])));
+  // El periodo y la versión de un precio enlazado los edita «Origen del precio» (priceRef): no se muestran aparte
+  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : f.kind === "priceRef" ? ["priceRefTariff", "priceRefV"] : [])));
   // Cada opción en su pestaña (fieldTab): textos y fotos en Contenido, aspecto en Diseño, lo que hace en Comportamiento
   const inTab = (t: InspectorTab) => def.fields.filter((f) => !altKeys.has(f.key) && applies(f, data) && fieldTab(f, pro) === t);
   const fields = inTab("content");
@@ -363,6 +365,7 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
 
 function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
   const tx = useStudioText();
+  const blockData = useContext(BlockDataContext);
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
   const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
   switch (f.kind) {
@@ -421,12 +424,14 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <ImageUploader label={tx(f.label)} value={str} onChange={(url) => set(f.key, siteRelativeFileUrl(url), false)} />;
     case "link":
       return <LinkPicker label={tx(f.label)} value={str} onChange={(url) => set(f.key, url)} targets={targets} />;
-    case "select":
-      return f.options.length > 4 ? (
+    case "select": {
+      const control = f.options.length > 4 ? (
         <SelectField label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       ) : (
         <Segmented label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       );
+      return f.hint ? <div className="space-y-1.5">{control}<p className="text-xs text-muted-foreground">{tx(f.hint)}</p></div> : control;
+    }
     case "color":
       return (
         <div className="space-y-1">
@@ -443,7 +448,7 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "priceRef":
-      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? {}} set={set} />;
+      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? (blockData as Record<string, string>)} set={set} />;
     case "category":
       return <CategoryPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "product":
@@ -681,6 +686,24 @@ function LocationPicker({ label, value, onChange }: { label: string; value: stri
 }
 
 /** Carrusel: fotos y vídeos en la misma secuencia, cada uno con su tipo, sus datos y su posición. */
+/**
+ * CAP-07: parámetro de precarga de un campo de opciones, a la vista: el nombre que usa el enlace (el escrito o el derivado de la pregunta),
+ * un enlace de ejemplo y los avisos de qué lo rompería. Sin esto, cambiar la pregunta rompía los enlaces ya repartidos sin avisar.
+ */
+function PrefillReadout({ item, all }: { item: Record<string, string>; all: Array<Record<string, string>> }) {
+  const tx = useStudioText();
+  const key = fieldKey({ label: item.label ?? "", param: item.param });
+  const dup = duplicateParams(all as Array<{ kind: string; label: string; param?: string }>);
+  return (
+    <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-xs" data-testid="parametro-precarga">
+      <p>{tx("Parámetro del enlace: {p}", { p: key || tx("(sin nombre)") })}</p>
+      {key && <p className="break-all font-mono text-muted-foreground">{prefillExample({ kind: item.kind, label: item.label ?? "", options: item.options, param: item.param })}</p>}
+      {!(item.param ?? "").trim() && <p className="text-muted-foreground">{tx("Se deriva de la pregunta: si la cambias, los enlaces ya repartidos dejan de rellenar este campo. Escribe un parámetro propio para fijarlo.")}</p>}
+      {key && dup.includes(key) && <p role="alert" className="text-destructive">{tx("Otro campo usa el mismo parámetro: solo se rellenará el primero.")}</p>}
+    </div>
+  );
+}
+
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
   const { setFocus } = useContext(ItemFocusContext);
@@ -741,6 +764,10 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
             <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
             {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="shrink-0">{tx("Segundos en pantalla (opcional)")}</span>
+              <PlainInput type="number" inputMode="numeric" min={2} max={60} className="h-8 w-20" aria-label={tx("Segundos en pantalla del elemento {v}", { v: i + 1 })} placeholder={tx("Los del bloque")} value={g.seconds ?? ""} onChange={(e) => update(key, { seconds: e.target.value === "" ? undefined : Math.min(60, Math.max(2, Math.round(Number(e.target.value)) || 2)) })} />
+            </label>
           </div>
         );
       })}
@@ -913,6 +940,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   />
                   )
                 ))}
+                {field.key === "fields" && field.fields.some((s) => s.key === "param") && (item.kind === "select" || item.kind === "radio") && <PrefillReadout item={item} all={value} />}
               </div>
             )}
           </div>

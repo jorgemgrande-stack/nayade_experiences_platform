@@ -31,7 +31,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "link"; hint?: string; optional?: boolean; sparse?: boolean; advanced?: boolean }
-  | { key: string; label: string; kind: "select"; optional?: boolean; sparse?: boolean; options: ReadonlyArray<{ value: string; label: string }>; advanced?: boolean }
+  | { key: string; label: string; kind: "select"; optional?: boolean; sparse?: boolean; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "icon"; advanced?: boolean }
   /** Color #rrggbb; vacío = el de serie */
   | { key: string; label: string; kind: "color"; optional?: boolean; hint?: string; advanced?: boolean }
@@ -39,7 +39,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "datetime"; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "category"; advanced?: boolean }
   /** Origen del precio de un plan: escrito a mano o enlazado al catálogo publicado (`priceRefPlan`, `priceRefTariff`, `priceRefV`) */
-  | { key: string; label: string; kind: "priceRef"; sparse?: boolean; advanced?: boolean }
+  | { key: string; label: string; kind: "priceRef"; optional?: boolean; sparse?: boolean; advanced?: boolean }
   /** Un producto de la tienda (se guarda su dirección, «slug»; vacío = todos) */
   | { key: string; label: string; kind: "product"; advanced?: boolean }
   | { key: string; label: string; kind: "images"; max: number; advanced?: boolean }
@@ -198,6 +198,9 @@ export const MODULES: readonly ModuleDef[] = [
   mod("heading", "basicos", "heading", "titulo titular encabezado h1 h2", [
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", max: 80, inline: true },
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
+    { key: "titleHighlight", label: "Palabra o frase resaltada del titular (otro color)", kind: "text", optional: true, max: 200, inline: true, hint: "Se añade tras el titular, con el color de acento o el que elijas." },
+    { key: "titleBreak", label: "La parte resaltada va", kind: "select", optional: true, options: [{ value: "inline", label: "Seguida" }, { value: "line", label: "En otra línea" }] },
+    { key: "highlightColor", label: "Color de la parte resaltada", kind: "color", optional: true },
     { key: "subtitle", label: "Subtítulo (opcional)", kind: "text", max: 300, multiline: true, inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
@@ -221,6 +224,7 @@ export const MODULES: readonly ModuleDef[] = [
   mod("button", "basicos", "button", "boton enlace", [
     { key: "label", label: "Texto del botón", kind: "text", max: 80, inline: true },
     { key: "url", label: "A dónde lleva", kind: "link" },
+    { key: "params", label: "Parámetros que se añaden al enlace (opcional)", kind: "text", optional: true, max: 400, multiline: true, advanced: true, hint: "Uno por línea, clave=valor. Valores del momento: {pagina}, {idioma}. Ejemplo: origen=boton-{pagina}" },
     { key: "variant", label: "Estilo", kind: "select", options: [{ value: "primary", label: "Relleno" }, { value: "outline", label: "Solo borde" }, { value: "link", label: "Enlace de texto" }] },
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
   ]),
@@ -251,10 +255,14 @@ export const MODULES: readonly ModuleDef[] = [
   ]),
   mod("accordion", "estructura", "accordion", "acordeon desplegable plegable apartados secciones contenido ocultar mostrar", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
+    { key: "deepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, options: [{ value: "off", label: "Solo los que tengan ancla propia" }, { value: "on", label: "Todos (ancla derivada del nombre)" }], hint: "Abre el apartado al entrar con #ancla y actualiza la dirección al abrirlo." },
+    { key: "toggleAll", label: "Botones «Abrir todo» y «Cerrar todo»", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "showCount", label: "Contador de apartados abiertos", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     {
       key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
       fields: [
         { key: "title", label: "Nombre del apartado", kind: "text", max: 200 },
+        { key: "anchor", label: "Ancla del apartado (opcional)", kind: "text", sparse: true, max: 40, placeholder: "modalidad", hint: "Minúsculas, números y guiones. El enlace será la página seguida de #ancla. Vacío: se deriva del nombre si activas «Enlace directo a cada apartado»." },
         { key: "text", label: "Contenido", kind: "text", max: 2000, multiline: true },
       ],
     },
@@ -356,6 +364,34 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "secondaryLabel", label: "Segundo botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "secondaryUrl", label: "A dónde lleva el segundo botón", kind: "link" },
   ]),
+  mod("page_accent", "estructura", "spacer", "color acento pagina tema marca familia botones enlaces", [
+    { key: "color", label: "Color de acento de la página", kind: "color", hint: "Se aplica a los botones, enlaces y detalles de TODAS las secciones de la página. Una sección puede tener su propio acento (pestaña Diseño). Vacío: el de la marca. Coloca este módulo una sola vez, donde quieras." },
+  ], { note: "No se ve en la web: solo cambia el color de acento de la página. Si lo pones dos veces, vale el primero." }),
+  mod("pricebox", "marketing", "pricing", "precio caja oferta estado disponible solicitud proximamente insignia periodicidad catalogo plan boton", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true },
+    { key: "title", label: "Nombre de la oferta", kind: "text", max: 120, inline: true },
+    { key: "description", label: "Descripción (opcional)", kind: "text", optional: true, max: 300, multiline: true, inline: true },
+    { key: "priceRefPlan", label: "Origen del precio", kind: "priceRef", optional: true },
+    { key: "priceRefTariff", label: "Periodo del precio", kind: "text", optional: true, max: 10, advanced: true },
+    { key: "priceRefV", label: "Versión de la referencia de precio", kind: "text", optional: true, max: 2, advanced: true },
+    { key: "state", label: "Estado de la oferta", kind: "select", options: [{ value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }], hint: "Con un plan del catálogo manda el estado del catálogo. «Próximamente», «En preparación» y «No disponible» ocultan el botón." },
+    { key: "stateLabel", label: "Texto de la insignia (opcional)", kind: "text", optional: true, max: 40, hint: "Vacío: el nombre del estado en el idioma de la página." },
+    { key: "price", label: "Precio escrito a mano", kind: "text", max: 40, hint: "Tal como quieres que se vea: «49 €», «Desde 20 €», «Consúltanos»…" },
+    { key: "periodicity", label: "Periodicidad", kind: "select", options: [{ value: "monthly", label: "Al mes" }, { value: "yearly", label: "Al año" }, { value: "once", label: "Pago único" }, { value: "none", label: "Ninguna" }] },
+    { key: "period", label: "Texto de periodicidad propio (opcional)", kind: "text", optional: true, max: 40, advanced: true },
+    { key: "note", label: "Nota bajo el precio (opcional)", kind: "text", optional: true, max: 200, multiline: true },
+    { key: "features", label: "Características (una por línea)", kind: "text", optional: true, max: 1500, multiline: true },
+    { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 60 },
+    { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
+    { key: "buttonParams", label: "Parámetros que se añaden al enlace (opcional)", kind: "text", optional: true, max: 400, multiline: true, advanced: true, hint: "Uno por línea, clave=valor. Valores del momento: {plan}, {periodo}, {pagina}, {idioma}. Ejemplo: origen=caja-{pagina}" },
+    { key: "tone", label: "Aspecto de la caja", kind: "select", options: [{ value: "plain", label: "Normal" }, { value: "highlight", label: "Destacada" }, { value: "soft", label: "Suave" }] },
+    { key: "followPeriod", label: "Con un plan del catálogo: seguir el selector mensual/anual de la página", kind: "select", optional: true, options: [{ value: "on", label: "Sí (si la página tiene el selector)" }, { value: "off", label: "No: usa su propia tarifa" }], advanced: true },
+    { key: "contractPath", label: "Páginas de contratación a las que se añade el plan y el periodo", kind: "text", optional: true, max: 200, advanced: true, placeholder: "/contratacion" },
+    { key: "planParam", label: "Nombre del parámetro del plan", kind: "text", optional: true, max: 30, advanced: true, placeholder: "plan" },
+    { key: "periodParam", label: "Nombre del parámetro del periodo", kind: "text", optional: true, max: 30, advanced: true, placeholder: "periodo" },
+    { key: "monthlyValue", label: "Valor del periodo mensual", kind: "text", optional: true, max: 30, advanced: true, placeholder: "mensual" },
+    { key: "yearlyValue", label: "Valor del periodo anual", kind: "text", optional: true, max: 30, advanced: true, placeholder: "anual" },
+  ], { note: "Los importes escritos a mano son texto: no se cobran desde aquí. Con un plan del catálogo, el precio, el periodo, el IVA y el estado salen del catálogo y no se pueden escribir; si el catálogo no responde se muestra «No disponible», nunca el precio manual." }),
   mod("pricing", "marketing", "pricing", "precios tarifas planes tabla comparador", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
@@ -375,6 +411,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 60 },
         { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
         { key: "buttonStyle", label: "Estilo del botón", kind: "select", sparse: true, options: [{ value: "auto", label: "De serie (principal si el plan está destacado)" }, ...BTN("primary")] },
+        { key: "buttonParams", label: "Parámetros del botón (opcional)", kind: "text", sparse: true, max: 400, multiline: true, advanced: true, hint: "Uno por línea, clave=valor. Valores del momento: {plan}, {periodo}, {pagina}, {idioma}." },
         { key: "button2Label", label: "Segundo botón (opcional)", kind: "text", sparse: true, max: 60 },
         { key: "button2Url", label: "A dónde lleva el segundo botón", kind: "link", sparse: true },
         { key: "button2Style", label: "Estilo del segundo botón", kind: "select", sparse: true, options: BTN("outline") },
@@ -389,6 +426,11 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "monthlyLabel", label: "Rótulo «mensual»", kind: "text", optional: true, max: 30 },
     { key: "annualLabel", label: "Rótulo «anual»", kind: "text", optional: true, max: 30 },
     { key: "annualBadge", label: "Etiqueta junto a «anual» (opcional)", kind: "text", optional: true, max: 30 },
+    { key: "contractPath", label: "Páginas de contratación a las que se añade el plan y el periodo", kind: "text", optional: true, max: 200, advanced: true, placeholder: "/contratacion", hint: "Rutas de tu sitio separadas por comas. Los botones que lleven a ellas reciben el plan y el periodo elegidos. Vacío: /contratacion." },
+    { key: "planParam", label: "Nombre del parámetro del plan", kind: "text", optional: true, max: 30, advanced: true, placeholder: "plan" },
+    { key: "periodParam", label: "Nombre del parámetro del periodo", kind: "text", optional: true, max: 30, advanced: true, placeholder: "periodo", hint: "También se lee de la dirección de la página (por ejemplo ?periodo=anual) para entrar con el periodo ya elegido." },
+    { key: "monthlyValue", label: "Valor del periodo mensual", kind: "text", optional: true, max: 30, advanced: true, placeholder: "mensual" },
+    { key: "yearlyValue", label: "Valor del periodo anual", kind: "text", optional: true, max: 30, advanced: true, placeholder: "anual" },
   ], { note: "Los precios son textos que escribes tú: no se cobran desde aquí. Para vender, usa los productos de tu tienda." }),
   mod("stats", "marketing", "stats", "cifras numeros contador estadisticas datos", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -448,16 +490,19 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
     { key: "layout", label: "Disposición", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }] },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
       key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "", title: "", bullets: "", imageUrl: "", imageAlt: "", badge: "", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "label", label: "Nombre de la pestaña", kind: "text", max: 80 },
+        { key: "anchor", label: "Ancla de la pestaña (opcional)", kind: "text", sparse: true, max: 40, placeholder: "como-funciona", hint: "Minúsculas, números y guiones. El enlace será la página seguida de #ancla. Vacío: se deriva del nombre si activas «Enlace directo a cada pestaña»." },
         { key: "title", label: "Título del panel (opcional)", kind: "text", sparse: true, max: 120 },
         { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
         { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "badge", label: "Etiqueta (opcional)", kind: "text", sparse: true, max: 40 },
+        { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", sparse: true, max: 60 },
         { key: "linkUrl", label: "A dónde lleva el enlace", kind: "link", sparse: true },
       ],
@@ -497,6 +542,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "kind", label: "Tipo de fila", kind: "select", options: [{ value: "text", label: "Fila de texto" }, { value: "price", label: "Precio del catálogo" }, { value: "group", label: "Grupo (título que agrupa las filas siguientes)" }] },
         { key: "feature", label: "Nombre de la fila o del grupo", kind: "text", max: 120 },
         { key: "key", label: "Diferencia clave (se destaca arriba, hasta 8)", kind: "select", sparse: true, onlyKinds: ["text", "price"], options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+        { key: "anchor", label: "Ancla de la fila (opcional)", kind: "text", sparse: true, max: 40, onlyKinds: ["text", "price"], placeholder: "hotel-net-pms", hint: "Enlace estable a esta fila: la página seguida de #ancla abre su grupo y la lleva a la vista. Minúsculas, números y guiones. Vacío: una ancla automática que cambia si reordenas las filas." },
         { key: "a", label: "Valor de la opción 1", kind: "text", max: 60, onlyKinds: ["text"], colCell: 0, hint: "Escribe «sí» (marca), «no» (ausente), «parcial» o un valor corto como «5 usuarios»." },
         { key: "b", label: "Valor de la opción 2", kind: "text", max: 60, onlyKinds: ["text"], colCell: 1 },
         { key: "c", label: "Valor de la opción 3", kind: "text", max: 60, onlyKinds: ["text"], colCell: 2 },
@@ -508,6 +554,7 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
     { key: "startOpen", label: "Grupos al abrir la página", kind: "select", options: [{ value: "open", label: "Abiertos" }, { value: "closed", label: "Cerrados" }] },
+    { key: "followPeriod", label: "Precios enlazados: seguir el selector mensual/anual de la página", kind: "select", optional: true, options: [{ value: "on", label: "Sí (si la página tiene el selector)" }, { value: "off", label: "No: cada columna usa su tarifa" }] },
   ], { note: "Los grupos plegables, «solo diferencias» y los avisos para lectores de pantalla funcionan solos. El precio de una columna se enlaza al catálogo; los límites y demás valores se escriben a mano." }),
   mod("quote", "marketing", "quote", "cotizador calculadora presupuesto cuota precio plan usuarios sedes modulos configurar contratar", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -560,6 +607,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "accept", label: "Formatos permitidos", kind: "checks", options: FORM_FILE_FORMATS.map((f) => ({ value: f.value, label: f.label })), onlyKind: "file" },
         { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
         { key: "placeholder", label: "Texto de ayuda dentro del campo (opcional)", kind: "text", max: 150, advanced: true },
+        { key: "param", label: "Parámetro del enlace de precarga", kind: "text", sparse: true, max: 40, onlyKinds: ["select", "radio"], placeholder: "experiencia", hint: "Nombre estable para rellenar este campo desde un enlace: #formulario?nombre=Opción. Si lo escribes, cambiar la pregunta no rompe los enlaces ya repartidos. Vacío: se deriva de la pregunta." },
         {
           key: "role", label: "Dato del contacto para el CRM", kind: "select",
           options: [{ value: "none", label: "Ninguno" }, { value: "name", label: "Nombre completo" }, { value: "first_name", label: "Nombre (solo el nombre)" }, { value: "last_name", label: "Apellidos" }, { value: "email", label: "Correo" }, { value: "phone", label: "Teléfono" }, { value: "company", label: "Empresa" }],
@@ -580,6 +628,21 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "marketingConsent", label: "Casilla opcional de novedades comerciales (separada de la privacidad)", kind: "select", options: ON_OFF, advanced: true },
     { key: "marketingConsentText", label: "Texto de la casilla comercial (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Vacío: «Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras)». Se guarda con cada envío tal como lo vio la persona, con su fecha." },
     { key: "errorMessage", label: "Mensaje si el envío falla (opcional)", kind: "text", max: 300, multiline: true, advanced: true, hint: "Texto sin formato. Vacío: el mensaje habitual." },
+    { key: "resultTitle", label: "Título de la pantalla de resultado (opcional)", kind: "text", optional: true, max: 120, advanced: true },
+    { key: "showReference", label: "Mostrar la referencia de la solicitud al enviar", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }], advanced: true, },
+    { key: "duplicateMessage", label: "Mensaje si la solicitud ya estaba recibida (opcional)", kind: "text", optional: true, max: 300, multiline: true, advanced: true, hint: "Se muestra cuando el servidor ya tenía este mismo envío. Vacío: el mensaje habitual." },
+    { key: "rateLimitMessage", label: "Mensaje si se envía demasiadas veces (opcional)", kind: "text", optional: true, max: 300, multiline: true, advanced: true },
+    { key: "unavailableMessage", label: "Mensaje si el servicio no está disponible (opcional)", kind: "text", optional: true, max: 300, multiline: true, advanced: true, hint: "Sin conexión o error del servidor. Vacío: el mensaje de error general." },
+    {
+      key: "afterLinks", label: "Enlaces tras enviar (qué hacer ahora)", kind: "list", optional: true, max: 3, itemLabel: "Enlace", advanced: true, newItem: { label: "Ver más", url: "" },
+      fields: [
+        { key: "label", label: "Texto del enlace", kind: "text", max: 80 },
+        { key: "url", label: "A dónde lleva", kind: "link" },
+      ],
+    },
+    { key: "sourceLabel", label: "Etiqueta de procedencia para el CRM (opcional)", kind: "text", optional: true, max: 60, advanced: true, hint: "Se anota en cada solicitud junto a la página de origen, la campaña (UTM) y la web de la que venía la persona." },
+    { key: "captchaTheme", label: "Aspecto de la verificación antirrobots", kind: "select", optional: true, options: [{ value: "auto", label: "Automático" }, { value: "light", label: "Claro" }, { value: "dark", label: "Oscuro" }], advanced: true },
+    { key: "captchaErrorMessage", label: "Mensaje si falla la verificación antirrobots (opcional)", kind: "text", optional: true, max: 300, multiline: true, advanced: true },
     { key: "notifyOwner", label: "Avisarme por correo de cada envío (al correo de reservas de la empresa)", kind: "select", options: ON_OFF, advanced: true },
     { key: "captcha", label: "Verificación antirrobots Turnstile (necesita sus claves en Integraciones; solo con cookies aceptadas)", kind: "select", options: ON_OFF, advanced: true },
   ], {
@@ -601,6 +664,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "images", label: "Fotos y vídeos", kind: "media", max: 24 },
     { key: "perView", label: "Elementos a la vista en ordenador", kind: "select", options: COLUMNS_2_4 },
     { key: "autoplay", label: "Avance automático", kind: "select", options: ON_OFF },
+    { key: "interval", label: "Segundos por elemento (con avance automático)", kind: "select", optional: true, options: ["5", "3", "4", "6", "8", "10", "15"].map((v) => ({ value: v, label: v })), hint: "Cada foto o vídeo puede tener sus propios segundos: se ponen en el elemento." },
     { key: "lightbox", label: "Ampliar al pulsar", kind: "select", options: ON_OFF },
   ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
   mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
@@ -652,6 +716,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "overlayColor", label: "Color de la capa sobre la foto", kind: "color", hint: "Solo en el diseño «Texto sobre la foto». Sin elegir, negro." },
         { key: "overlayOpacity", label: "Intensidad de la capa", kind: "select", options: ["0", "20", "40", "50", "60", "70", "80", "90", "100"].map((v) => ({ value: v, label: `${v} %` })) },
         { key: "badge", label: "Etiqueta sobre la foto (opcional)", kind: "text", max: 60 },
+        { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "meta", label: "Datos clave: duración, fechas… (una línea por dato, opcional)", kind: "text", max: 200, multiline: true },
         { key: "text", label: "Texto", kind: "text", max: 500, multiline: true },

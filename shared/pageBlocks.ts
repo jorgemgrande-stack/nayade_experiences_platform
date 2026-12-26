@@ -24,6 +24,10 @@ export const BLOCK_TYPES = [
   "form",
   // Marketing
   "pricing", "stats", "logos",
+  // Color de acento de toda la página (CAP-01): una sola vez, en cualquier sitio; no se ve en la web
+  "page_accent",
+  // Caja de precio suelta con estado semántico, precio manual o enlazado al catálogo y botón con parámetros (CAP-22)
+  "pricebox",
   // Estructura: contenedor con columnas y módulos dentro
   "section",
   // Ventana emergente (modal) con módulos dentro (shared/studio/modal.ts)
@@ -52,7 +56,7 @@ export const BLOCK_TYPES = [
   "filter_list",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string }
-export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
+export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
 export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
@@ -64,6 +68,8 @@ export interface GalleryImage {
 
 /** Elemento del carrusel: una foto o, con `kind: "video"`, un vídeo (`url` es entonces su imagen de portada). */
 export interface CarouselMedia extends GalleryImage {
+  /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
+  seconds?: number;
   kind?: "video";
   videoUrl?: string;
   title?: string;
@@ -110,14 +116,18 @@ export interface BlockDataMap {
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
-  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center" };
+  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
   columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
   contact_form: { title: string; intro: string; buttonLabel: string };
   separator: { kind: "line" | "space" };
   /** Título suelto con antetítulo y subtítulo */
-  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
+  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
+    /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+  /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
+  page_accent: { color: string };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -137,10 +147,10 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string };
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
+  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed" };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
   /** Hueco vertical con altura a elegir */
@@ -148,7 +158,7 @@ export interface BlockDataMap {
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
   button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
-  accordion: { title: string; items: Array<{ title: string; text: string }>; firstOpen: OnOff; exclusive: OnOff };
+  accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -182,7 +192,7 @@ export interface BlockDataMap {
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
   filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[] };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
-  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
   cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
@@ -194,9 +204,22 @@ export interface BlockDataMap {
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
-    captcha: OnOff };
+    captcha: OnOff;
+    /** CAP-07 (todo opcional, ver shared/studio/formResult.ts): pantalla de resultado, mensajes por tipo de fallo, enlaces posteriores y antirrobots */
+    resultTitle?: string; showReference?: OnOff; duplicateMessage?: string; rateLimitMessage?: string; unavailableMessage?: string;
+    afterLinks?: Array<{ label: string; url: string }>; captchaTheme?: "auto" | "light" | "dark"; captchaErrorMessage?: string; sourceLabel?: string };
+  /**
+   * Caja de precio (CAP-22): estado semántico (disponible, bajo solicitud, próximamente…), precio escrito a mano o enlazado al catálogo
+   * (`priceRefPlan/Tariff/V`, mismo modelo que los planes de la tabla de precios; la fuente concreta es asunto del catálogo), periodicidad
+   * y botón con parámetros dinámicos. Un precio enlazado nunca pinta el manual: su estado lo da el catálogo.
+   */
+  pricebox: { eyebrow: string; title: string; description: string; state: string; stateLabel: string; price: string; periodicity: string; period: string; note: string; features: string;
+    buttonLabel: string; buttonUrl: string; buttonParams: string; tone: "plain" | "highlight" | "soft"; followPeriod?: "on" | "off";
+    priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
-  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string };
+  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string;
+    /** CAP-04: páginas de contratación (una por línea o separadas por comas), nombres de parámetro y valores del periodo; vacío = /contratacion?plan=…&periodo=mensual|anual */
+    contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Cifras destacadas, con recuento animado al aparecer */
   stats: { title: string; items: StatItem[]; animate: OnOff };
   /** Logos de clientes o marcas */
@@ -332,6 +355,8 @@ export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"]
 
 export interface PricingPlan {
   name: string;
+  /** Parámetros dinámicos del botón principal (shared/studio/linkParams.ts) */
+  buttonParams?: string;
   price: string;
   period: string;
   description: string;
@@ -349,12 +374,16 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** CAP-11: ancla propia de la pestaña (shared/studio/anchors.ts) */
+  anchor?: string;
   text: string;
   title?: string;
   bullets?: string;
   imageUrl?: string;
   imageAlt?: string;
   badge?: string;
+  /** CAP-22: insignia semántica (shared/studio/status.ts); «none» o vacío = sin ella */
+  badgeState?: string;
   linkLabel?: string;
   linkUrl?: string;
 }
@@ -384,6 +413,8 @@ export interface FormFieldItem {
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
   showIf: string;
   showValue: string;
+  /** CAP-07: clave estable del enlace de precarga (`#ancla?clave=valor`); vacío = la derivada de la pregunta (shared/studio/formPrefill.ts) */
+  param?: string;
   /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
   help?: string;
   accept?: string;
@@ -422,6 +453,8 @@ export interface CardItem {
   imageFocus?: CardImageFocus;
   /** Etiqueta sobre la foto (modalidad) */
   badge?: string;
+  /** CAP-22: insignia semántica junto a la etiqueta */
+  badgeState?: string;
   /** Datos clave bajo el título (duración, fechas, disponibilidad), una línea por dato */
   meta?: string;
   /** Precio: rótulo previo («Desde»), importe y aclaración («por persona, 2 o más participantes») */
@@ -708,6 +741,8 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "carousel", label: "Carrusel de imágenes", description: "Varias imágenes a la vista que se desplazan, con visor a pantalla completa" },
   { type: "cards", label: "Tarjetas", description: "Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel" },
   { type: "form", label: "Formulario a medida", description: "Elige los campos; cada respuesta llega a tu CRM" },
+  { type: "page_accent", label: "Color de acento de la página", description: "Un color de acento para toda la página; no se ve en la web, solo cambia los colores" },
+  { type: "pricebox", label: "Caja de precio", description: "Un precio con su estado (disponible, bajo solicitud, próximamente), periodicidad y botón; escrito a mano o del catálogo" },
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
   { type: "stats", label: "Cifras", description: "Números destacados que se cuentan al aparecer" },
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
@@ -832,6 +867,8 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       notifyOwner: "off",
       captcha: "off",
     },
+    page_accent: { color: "" },
+    pricebox: { eyebrow: "", title: "Nombre de la oferta", description: "", state: "available", stateLabel: "", price: "49 €", periodicity: "monthly", period: "", note: "", features: "", buttonLabel: "Lo quiero", buttonUrl: "/contacto", buttonParams: "", tone: "plain" },
     pricing: {
       title: "Tarifas",
       intro: "",

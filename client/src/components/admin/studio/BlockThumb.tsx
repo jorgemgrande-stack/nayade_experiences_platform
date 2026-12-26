@@ -237,6 +237,16 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
       );
     case "spacer":
       return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }} />;
+    case "page_accent":
+      return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }}><span className="rounded-full" style={{ width: 10, height: 10, background: b.data.color || C.accent }} /></span>;
+    case "pricebox":
+      return (
+        <span className="flex flex-col items-center gap-[3px] rounded-[3px] border p-[4px]" style={{ borderColor: C.border }}>
+          <Bar w="30%" h={3} color={C.accent} />
+          <Bar w="45%" h={5} color="#94a3b8" />
+          <Bar w="80%" h={5} color={C.accent} />
+        </span>
+      );
     case "button_group":
       return (
         <span className="flex justify-center gap-[4px] py-[3px]">
