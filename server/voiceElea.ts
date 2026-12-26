@@ -167,7 +167,7 @@ const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.resul
 export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
   // Defensa en profundidad: ninguna empresa distinta de Big Elephant puede aplicar el perfil de Big Elephant, llegue como llegue
-  if (!isEleaTenant(deps.tenantId()) && isEleaOwnProfile(profile)) throw new VoiceSetupError("FORBIDDEN", "Ese perfil de recepcionista no pertenece a tu empresa.");
+  if (!isEleaTenant(deps.tenantId()) && isEleaOwnProfile(profile)) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese perfil de recepcionista no pertenece a tu empresa.");
   const webhookUrl = deps.webhookUrl();
   if (!/^https:\/\//.test(webhookUrl)) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu empresa aún no tiene una dirección pública con https: no se puede crear el asistente todavía.");
   const v = await deps.vault().resolve("vapi");
