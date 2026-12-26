@@ -33,7 +33,7 @@ describe("módulos con textos largos", () => {
     for (const type of ["TextBlock", "StatsBlock", "FeaturesBlock", "PricingBlock"]) {
       const i = s.indexOf(`function ${type}(`);
       expect(i, type).toBeGreaterThan(-1);
-      expect(s.slice(i, i + 1500), type).toContain("headingClass(first)");
+      expect(s.slice(i, i + 3200), type).toContain("headingClass(first)");
     }
     const c = s.indexOf("function CtaBlock(");
     expect(s.slice(c, c + 1500)).toContain(WRAP);

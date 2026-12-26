@@ -1177,14 +1177,14 @@ export interface LibraryElementGroup {
  * en una y solo una.
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
-  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html"] },
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html", "page_accent"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
   { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "collection_list", "timeline", "faq", "blog_posts", "legal_doc"] },
   { key: "confianza", label: "Confianza", types: ["testimonials", "site_reviews", "logos", "stats"] },
   { key: "conversion", label: "Formularios y captación", types: ["contact_form", "form", "newsletter", "trial_signup", "contribution", "cta", "announcement", "countdown"] },
-  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "comparison", "quote", "configurator"] },
+  { key: "comercio", label: "Tienda y precios", types: ["products", "upcoming_dates", "pricing", "pricebox", "comparison", "quote", "configurator"] },
 ];
 
 export interface LibraryCategory {

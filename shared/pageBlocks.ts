@@ -233,8 +233,8 @@ export interface BlockDataMap {
    * (`priceRefPlan/Tariff/V`, mismo modelo que los planes de la tabla de precios; la fuente concreta es asunto del catálogo), periodicidad
    * y botón con parámetros dinámicos. Un precio enlazado nunca pinta el manual: su estado lo da el catálogo.
    */
-  pricebox: { eyebrow: string; title: string; description: string; state: string; stateLabel: string; price: string; periodicity: string; period: string; note: string; features: string;
-    buttonLabel: string; buttonUrl: string; buttonParams: string; tone: "plain" | "highlight" | "soft"; followPeriod?: "on" | "off";
+  pricebox: { eyebrow?: string; title: string; description?: string; state: string; stateLabel?: string; price: string; periodicity: string; period?: string; note?: string; features?: string;
+    buttonLabel: string; buttonUrl: string; buttonParams?: string; tone: "plain" | "highlight" | "soft"; followPeriod?: "on" | "off";
     priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
   pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string;
@@ -943,7 +943,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       captcha: "off",
     },
     page_accent: { color: "" },
-    pricebox: { eyebrow: "", title: "Nombre de la oferta", description: "", state: "available", stateLabel: "", price: "49 €", periodicity: "monthly", period: "", note: "", features: "", buttonLabel: "Lo quiero", buttonUrl: "/contacto", buttonParams: "", tone: "plain" },
+    pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",
       intro: "",

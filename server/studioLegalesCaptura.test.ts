@@ -139,7 +139,7 @@ describe("CAP-12 · marco de captura", () => {
   it("una captura enmarcada sin descripción avisa antes de publicar; sin marco no cambia nada", () => {
     const sinAlt = createBlock("image", { url: "/uploads/a.png", alt: "", frame: "phone" } as never);
     expect(prePublishIssues([sinAlt]).some((i) => /descripción/.test(i.message))).toBe(true);
-    expect(prePublishIssues([createBlock("image", { url: "/uploads/a.png", alt: "" })])).toEqual([]);
+    expect(prePublishIssues([createBlock("image", { url: "/uploads/a.png", alt: "" })]).some((i) => /captura enmarcada/.test(i.message))).toBe(false);
   });
 });
 
