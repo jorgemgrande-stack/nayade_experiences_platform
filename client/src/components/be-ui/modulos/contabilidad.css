@@ -235,3 +235,96 @@ html[data-be-admin] .cx-stage.cx-market .sub-card {
 html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="p-4"],
 html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="p-3"] { padding: var(--be-s-3); }
 html[data-be-admin] [data-be="contab-page"] section[aria-label].bg-gradient-to-br [class*="h-10"] { width: 32px; height: 32px; }
+
+/* ===== Fase 8 · Economía (resumen, cifras clave, filtros, tablas y tarjetas de informe): menos cajas, más datos ===== */
+/* Banda de cifras clave: una fila que reparte el ancho (5 cifras ya no dejan una huérfana), tarjetas planas */
+html[data-be-admin] [data-be="econ-band"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: var(--be-s-3);
+}
+html[data-be-admin] [data-be="econ-figure"] {
+  background: var(--be-surface-1);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+  padding: var(--be-s-3) var(--be-s-4);
+}
+html[data-be-admin] a[data-be="econ-figure"]:hover {
+  border-color: var(--be-border-strong);
+  background: var(--be-surface-2);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="econ-figure"] > p:first-child {
+  font-size: var(--be-fs-aux);
+  font-weight: 500;
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="econ-figure"] > div { font-weight: 650; letter-spacing: -0.01em; }
+html[data-be-admin] [data-be="econ-figure"] > p:not(:first-child) { color: var(--be-text-3); }
+/* Resumen superior de gastos y movimientos: sin degradado ni marco exterior (las tarjetas ya tienen el suyo) */
+html[data-be-admin] [data-be="econ-summary"] {
+  background: transparent;
+  background-image: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+/* Barra de filtros: sin caja propia, el buscador y los selectores van directamente sobre la página */
+html[data-be-admin] [data-be="econ-filters"] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+html[data-be-admin] [data-be="econ-filters"] label { font-size: var(--be-fs-aux); color: var(--be-text-3); }
+/* Tabla de datos: marco discreto, cabecera fija sobre superficie y filas con aire justo */
+html[data-be-admin] [data-be="econ-table"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="econ-table"] thead th {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--be-text-3);
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="econ-table"] tbody td { padding-block: var(--be-s-3); }
+html[data-be-admin] [data-be="econ-table"] tbody tr:hover { background: var(--be-surface-2); }
+html[data-be-admin] [data-be="econ-table"] td button,
+html[data-be-admin] [data-be="econ-table"] td [role="button"] { min-block-size: var(--be-hit); min-inline-size: var(--be-hit); }
+/* Tarjetas de informe: título de sección legible, sin sombra */
+html[data-be-admin] [data-be="econ-card"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="econ-card"] > header h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+html[data-be-admin] [data-be="econ-card"] > header p { font-size: var(--be-fs-aux); }
+/* Enlaces de texto auxiliares de las pantallas de economía: objetivo táctil mínimo */
+html[data-be-admin] [data-economy-shell] a.text-xs:not(.sr-only),
+html[data-be-admin] [data-be="econ-card"] a.text-xs:not(.sr-only) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--be-hit);
+}
+/* Fila de atención (salud, tesorería, conciliación, gastos): reparte el ancho entre todas las cifras, sin dejar una huérfana */
+html[data-be-admin] [data-be="econ-attention"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+html[data-be-admin] [data-be="econ-attention"] > [data-be="econ-figure"] > a { min-block-size: var(--be-hit); }
+html[data-be-admin] [data-be="econ-attention"] > [data-be="econ-figure"] > p:nth-of-type(2) { color: var(--be-text-3); }
+/* Estado vacío dentro de una tarjeta de informe: centrado. (Una regla de la Centralita en connect.css, section.rounded-xl div.rounded-lg.border.bg-card,
+   también alcanza a este bloque; la especificidad repetida de aquí mantiene el centrado sin tocar esa regla.) */
+html[data-be-admin] [data-be="main"] section[data-be="econ-card"] div[data-slot="empty"][data-slot="empty"][data-slot="empty"][data-slot="empty"][data-slot="empty"] {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: transparent;
+  padding: var(--be-s-6) var(--be-s-4);
+}

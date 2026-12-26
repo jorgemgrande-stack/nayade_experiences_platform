@@ -39,7 +39,7 @@ export default function ConsentPolicy() {
         ) : q.error ? (
           <PanelError error={q.error} onRetry={() => void q.refetch()} />
         ) : (
-          <div className="max-w-xl space-y-4">
+          <div data-be="cfg-consent" className="max-w-xl space-y-4">
             <label className="block space-y-1 text-sm">
               <span className="font-medium">{t("crmLeads.consentPolRetencion")}</span>
               <Input type="number" min={1} max={240} value={months} onChange={(e) => setMonths(e.target.value)} />
