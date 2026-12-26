@@ -143,6 +143,33 @@ describe("las fichas: textos de la fuente de verdad sin tocar precio, estado ni 
   });
 });
 
+describe("Reception AI: identidad y modelo de contratación (Dirección 26/12)", () => {
+  const R = COMMS_CONTENT[RECEPTION_KEY];
+  const walk = (v: unknown, loc: "es" | "de"): string => (typeof v === "string" ? commsText(v, loc) : Array.isArray(v) ? v.map((x) => walk(x, loc)).join(" | ") : v && typeof v === "object" ? Object.values(v).map((x) => walk(x, loc)).join(" | ") : "");
+  const texts = (c: typeof R) => walk(c, "es") + " | " + walk(c, "de");
+  it("Elea no es nombre predeterminado ni alias de búsqueda de Reception AI", () => {
+    expect(texts(R)).not.toMatch(/Elea/);
+    expect(COMMS_IDENTITY[RECEPTION_KEY].internalNames.join("|")).not.toMatch(/Elea/i);
+  });
+  it("explica quién factura qué, el acompañamiento y la cuenta propia de Vapi, sin minutos incluidos", () => {
+    const es = walk(R, "es");
+    expect(es).toMatch(/Big Elephant comercializa y factura la licencia/);
+    expect(es).toMatch(/cuenta propia de Vapi/);
+    expect(es).toMatch(/Vapi factura directamente/);
+    expect(es).toMatch(/no incluye minutos/);
+    expect(es).toMatch(/acompañ/);
+  });
+  it("no anuncia modalidad managed, reseller, facturación centralizada ni aprovisionamiento automático", () => {
+    expect(texts(R)).not.toMatch(/reseller|managed|subcuenta|facturación centralizada|aprovisionamiento automático|minutos incluidos en la licencia/i);
+  });
+  it("la versión alemana lleva las mismas afirmaciones", () => {
+    const de = walk(R, "de");
+    expect(de).toMatch(/Big Elephant vertreibt und berechnet die Lizenz/);
+    expect(de).toMatch(/eigenes Vapi-Konto/);
+    expect(de).toMatch(/keine Gesprächsminuten/);
+  });
+});
+
 describe("módulos complementarios", () => {
   it("cada ficha recomienda a los otros dos, con la principal primero", () => {
     expect(COMMS_RECOMMENDATIONS[VOICE_KEY]).toEqual([RECEPTION_KEY, WHATSAPP_KEY]);
