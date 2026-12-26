@@ -332,15 +332,17 @@ async function assertFresh(slug: string, guard: WriteGuard | undefined) {
 export async function savePageDraft(slug: string, raw: unknown, guard?: WriteGuard) {
   await requirePage(slug);
   const blocks = normalizeBlocks(raw);
-  await withPageLock(slug, async () => {
+  // El token de la respuesta se calcula DENTRO del cerrojo: si otra sesión guarda justo después, esta no adopta su base sin haber visto sus cambios
+  const token = await withPageLock(slug, async () => {
     const forced = !!guard?.force && guard.baseToken != null && (await pageToken(slug)) !== guard.baseToken;
     await assertFresh(slug, guard);
     const prev = await getDraft(slug);
     // Lo que se va a sustituir queda recuperable: «conservar la mía» sobre lo de otra sesión, siempre; si no, cada 5 min
     if (prev) await addRestorePoint(slug, guard?.owner, prev.blocks, forced ? "conflicto" : "auto");
     await writeDraft(slug, blocks);
+    return pageToken(slug);
   });
-  return { success: true, blocks, token: await pageToken(slug) };
+  return { success: true, blocks, token };
 }
 
 export async function discardPageDraft(slug: string) {
