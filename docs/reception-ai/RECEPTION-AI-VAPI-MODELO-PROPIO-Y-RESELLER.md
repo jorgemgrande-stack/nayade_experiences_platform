@@ -29,7 +29,7 @@ Los precios nunca se duplican en componentes: salen de la fuente oficial del cat
 | Proveedor y modalidad (VoiceProvider, VoiceProvisioningMode) | `shared/voiceProvider.ts` | Un solo proveedor (`vapi`); modalidades `customer_owned` (activa) y `managed` (apagada) |
 | Cuenta del proveedor (VoiceAccount) y credenciales | Bóveda de credenciales por empresa (`vapi`) | Independiente del perfil; custodia sin cambios |
 | Asistente externo | `setupAssistantId` (bóveda) / `vapiAssistantId` (Reception) | Identificador del proveedor: se recrea al cambiar de cuenta |
-| Perfil de la recepcionista (ReceptionProfile) | `reception_settings` + `reception_profile` (migración 0114) | Identidad, personalidad, voz, mensajes, reglas. Propiedad de Elephant |
+| Perfil de la recepcionista (ReceptionProfile) | `reception_settings` + `reception_profile` (migración 0117) | Identidad, personalidad, voz, mensajes, reglas. Propiedad de Elephant |
 | Conocimiento (ReceptionKnowledge) | Elephant Knowledge (`reception_knowledge` como primera fuente) | Propiedad de Elephant; la integración está tras banderas por empresa |
 | Conexión telefónica (ReceptionConnection) | Destino SIP del proveedor + centralita (Phone) | Opcional y verificada con infraestructura real |
 | Consumo (ReceptionUsage) | `vapi_calls` (coste, duración, origen) | Se conservan unidades, divisa y origen |
@@ -111,5 +111,5 @@ expresa; 6) mantener la cuenta anterior hasta confirmar. Reversión: volver a `c
 
 - Sin llamada real de aceptación (pendiente con Jorge y Phone).
 - Knowledge y su integración con Reception/Elea: tras banderas, apagadas por defecto.
-- Migración 0114 (perfil): no aplicada en ningún entorno; 0109 (llamadas) solo en big-elephant.
+- Migración 0117 (perfil): no aplicada en ningún entorno; 0109 (llamadas) solo en big-elephant.
 - El proveedor puede cambiar condiciones y precios; no se asumen.
