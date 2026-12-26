@@ -23,6 +23,7 @@
 @import "./modulos/administracion.css";
 @import "./modulos/connect.css";
 @import "./modulos/personal.css";
+@import "./modulos/inicio.css";
 
 
 /* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */
@@ -38,14 +39,14 @@ html[data-be-admin] {
 
   /* Radios discretos */
   --be-r-sm: 6px;
-  --be-r-md: 10px;
-  --be-r-lg: 14px;
+  --be-r-md: 9px;
+  --be-r-lg: 15px;
 
   /* Tipografía (Inter, ya autoalojada). Ningún tamaño nuevo por debajo de 12 px. */
   --be-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --be-fs-page: 1.625rem; /* 26 px */
-  --be-fs-section: 1.125rem; /* 18 px */
-  --be-fs-body: 0.9375rem; /* 15 px */
+  --be-fs-page: clamp(25px, 2.1vw, 34px);
+  --be-fs-section: 1.0625rem; /* 17 px */
+  --be-fs-body: 0.875rem; /* 14 px, referencia */
   --be-fs-aux: 0.8125rem; /* 13 px */
   --be-fs-min: 0.75rem; /* 12 px */
   --be-lh-tight: 1.25;
@@ -57,16 +58,17 @@ html[data-be-admin] {
   --be-dur: 180ms;
 
   /* Superficies y texto: claro */
-  --be-bg: #f3f5f8;
+  /* Referencia visual definitiva (Dirección 26/12): valores de style.css */
+  --be-bg: #f6f7fa;
   --be-surface-1: #ffffff;
-  --be-surface-2: #f8fafc;
-  --be-surface-3: #eef2f6;
-  --be-border: #e1e6ed;
-  --be-border-strong: #cbd3de;
-  --be-text: #171d28;
-  --be-text-2: #4a5667;
-  --be-text-3: #5d6b7d;
-  --be-shadow-1: 0 1px 2px rgb(16 24 40 / 0.06);
+  --be-surface-2: #f6f7fa;
+  --be-surface-3: #eff1f6;
+  --be-border: #e6e9ef;
+  --be-border-strong: #d5dae3;
+  --be-text: #172033;
+  --be-text-2: color-mix(in srgb, #172033 78%, #667085);
+  --be-text-3: #667085;
+  --be-shadow-1: 0 1px 2px #14244c08;
   --be-shadow-2: 0 4px 16px rgb(16 24 40 / 0.08);
   --be-shadow-3: 0 12px 32px rgb(16 24 40 / 0.14);
   --be-overlay: rgb(15 23 42 / 0.5);
@@ -112,15 +114,15 @@ html[data-be-admin] {
 
 /* ---------- Modo oscuro (el de serie para quien no ha elegido) ---------- */
 html[data-be-admin].dark {
-  --be-bg: #090d14;
-  --be-surface-1: #111826;
-  --be-surface-2: #151e2d;
-  --be-surface-3: #1b2638;
-  --be-border: #243044;
-  --be-border-strong: #3a4a63;
-  --be-text: #eef2f7;
-  --be-text-2: #b3bfce;
-  --be-text-3: #93a2b6;
+  --be-bg: #0e1420;
+  --be-surface-1: #161e2d;
+  --be-surface-2: #0e1420;
+  --be-surface-3: #1d2738;
+  --be-border: #2c3546;
+  --be-border-strong: #3d495f;
+  --be-text: #f2f5fc;
+  --be-text-2: color-mix(in srgb, #f2f5fc 78%, #a9b5ca);
+  --be-text-3: #a9b5ca;
   --be-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
   --be-shadow-2: 0 6px 20px rgb(0 0 0 / 0.4);
   --be-shadow-3: 0 16px 40px rgb(0 0 0 / 0.55);
