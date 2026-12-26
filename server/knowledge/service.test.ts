@@ -174,3 +174,34 @@ describe("fuentes conocidas visibles", () => {
     for (const x of s) expect(x.enabled).toBe(false);
   });
 });
+
+describe("recuentos y procedencia por fuente", () => {
+  it("company también es una fuente conocida y cada fuente informa de cuánto aporta", async () => {
+    const store = new MemStore();
+    const svc = new KnowledgeService(store, () => NOW);
+    await store.create({ ...buildInput({ kind: "info", title: "Web", answer: "a" }), origin: "imported", source: "studio", sourceRef: "page:1", status: "pending_review", manualOverride: false, tags: ["fuente-cambiada"] });
+    await store.create({ ...buildInput({ kind: "info", title: "Web 2", answer: "b" }), origin: "imported", source: "studio", sourceRef: "page:2", status: "published", manualOverride: false });
+    const s = await svc.sources();
+    expect(s.map((x) => x.source)).toEqual(expect.arrayContaining(["studio", "catalog", "company"]));
+    const st = s.find((x) => x.source === "studio")!;
+    expect(st.counts).toEqual({ total: 2, pending: 1, published: 1, obsolete: 0, changedAtSource: 1 });
+    expect(st.syncable).toBe(true);
+    expect(s.find((x) => x.source === "company")!.counts.total).toBe(0);
+  });
+  it("editar a mano una entrada importada no cambia su idioma (identidad de la sincronización)", async () => {
+    const store = new MemStore();
+    const svc = new KnowledgeService(store, () => NOW);
+    const id = await store.create({ ...buildInput({ kind: "info", title: "Web", answer: "a", lang: "de" }), origin: "imported", source: "studio", sourceRef: "page:3", status: "pending_review" });
+    await svc.update(id, { kind: "info", title: "Web", answer: "corregida" }, 1);
+    expect((await store.get(id))!.lang).toBe("de");
+    expect((await store.get(id))!.manualOverride).toBe(true);
+  });
+  it("la procedencia devuelve fuente, referencia, estado y marca de cambio; una id desconocida da not_found", async () => {
+    const store = new MemStore();
+    const svc = new KnowledgeService(store, () => NOW);
+    const id = await store.create({ ...buildInput({ kind: "info", title: "Web", answer: "a" }), origin: "imported", source: "studio", sourceRef: "page:9", status: "pending_review", manualOverride: true, tags: ["fuente-cambiada"] });
+    const p = await svc.provenance(`k:${id}`);
+    expect(p).toMatchObject({ source: "studio", sourceRef: "page:9", status: "pending_review", manualOverride: true, changedAtSource: true });
+    await expect(svc.provenance("k:999")).rejects.toThrow(KnowledgeError);
+  });
+});

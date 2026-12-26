@@ -142,6 +142,15 @@ const SETTING_LABEL: Record<string, string> = {
   legalCompanyProvince: "Provincia (datos legales)", legalCompanyEmail: "Correo legal", legalCompanyPhone: "Teléfono legal",
 };
 
+/** Rótulos en alemán para webs cuyo idioma principal es «de» (no se mezclan idiomas en una misma entrada). */
+const SETTING_LABEL_DE: Record<string, string> = {
+  company_name: "Name des Unternehmens", tagline: "Slogan", about: "Über uns", phone: "Telefon", email: "Kontakt-E-Mail", whatsapp: "WhatsApp",
+  address: "Adresse", schedule: "Öffnungszeiten", cancellation_policy: "Stornierungsbedingungen", booking_policy: "Buchungsbedingungen", faqs: "Häufige Fragen",
+  legalCompanyName: "Firmenname", legalCompanyCif: "Steuernummer (CIF)", legalCompanyAddress: "Steuerlicher Sitz", legalCompanyCity: "Stadt (rechtliche Angaben)", legalCompanyZip: "Postleitzahl (rechtliche Angaben)",
+  legalCompanyProvince: "Provinz (rechtliche Angaben)", legalCompanyEmail: "Rechtliche E-Mail", legalCompanyPhone: "Rechtliches Telefon",
+};
+const settingLabel = (key: string, lang: string) => (lang.toLowerCase().startsWith("de") ? SETTING_LABEL_DE[key] : undefined) ?? SETTING_LABEL[key] ?? key;
+
 const cut = (s: string, max: number) => (s.length <= max ? s : s.slice(0, max - 1).trimEnd() + "…");
 const oneLine = (s: string) => stripControl(s).replace(/\s+/g, " ").trim();
 
@@ -177,7 +186,8 @@ export async function extractStudio(reader: StudioReader, opts: ExtractOptions =
   const main = mainLang || "es";
 
   const emitPage = (page: StudioPage, lang: string, title: string, path: string, blocks: WalkInput[], metaDescription: string | null, legacy: string | null) => {
-    const x = extractBlocks(blocks);
+    // La vigencia (showFrom/showUntil) y los tokens «hasta:» se evalúan con el reloj inyectado, no con el real.
+    const x = extractBlocks(blocks, now);
     mergeCounts(excluded, x.excluded);
     mergeCounts(unknownBlockTypes, x.unknownTypes);
     const lines = [...x.lines];
@@ -257,7 +267,7 @@ export async function extractStudio(reader: StudioReader, opts: ExtractOptions =
     if (SENSITIVE_KEY.test(s.key)) { bump(excluded, "setting_sensitive_name"); continue; }
     const value = s.value == null ? "" : htmlToText(s.value);
     if (!value) { bump(excluded, "setting_empty"); continue; }
-    const label = SETTING_LABEL[s.key] ?? s.key;
+    const label = settingLabel(s.key, main);
     if (s.key === "faqs") {
       let parsed: unknown = null;
       try { parsed = JSON.parse(s.value ?? ""); } catch { /* texto libre */ }

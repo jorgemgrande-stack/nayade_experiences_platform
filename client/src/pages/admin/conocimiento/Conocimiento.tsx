@@ -36,10 +36,10 @@ export default function Conocimiento() {
             <TabsTrigger value="assistants">{t("conocimiento.tab.assistants")}</TabsTrigger>
           </TabsList>
           <TabsContent value="summary" className="pt-4">
-            <SummaryTab onAdd={(k) => { setCreate(k); setTab("entries"); }} onTest={() => setTab("test")} onOpenEntries={() => setTab("entries")} />
+            <SummaryTab onAdd={(k) => { setCreate(k); setTab("entries"); }} onTest={() => setTab("test")} onOpenEntries={() => setTab("entries")} onOpenSources={() => setTab("sources")} />
           </TabsContent>
           <TabsContent value="entries" className="pt-4"><EntriesTab createRequest={create} onCreateHandled={handled} /></TabsContent>
-          <TabsContent value="sources" className="pt-4"><SourcesTab /></TabsContent>
+          <TabsContent value="sources" className="pt-4"><SourcesTab onOpenEntries={() => setTab("entries")} /></TabsContent>
           <TabsContent value="documents" className="pt-4"><DocumentsTab /></TabsContent>
           <TabsContent value="improvements" className="pt-4"><ImprovementsTab /></TabsContent>
           <TabsContent value="test" className="pt-4"><SimulatorTab /></TabsContent>

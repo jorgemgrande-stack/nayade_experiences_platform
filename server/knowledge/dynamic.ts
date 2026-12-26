@@ -18,6 +18,19 @@
 import { sql } from "drizzle-orm";
 import { isDay } from "../../shared/receptionAi";
 
+/**
+ * LISTA BLANCA de columnas de lectura en vivo (precio público, descuento promocional, impuesto, variantes). Jamás se leen costes de
+ * compra, márgenes, comisiones ni tarifas internas/de proveedor. Una prueba compara los SELECT de este fichero con la lista.
+ */
+export const DYNAMIC_ALLOWED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  experiences: ["basePrice", "currency", "discountPercent", "taxRate"],
+  lego_packs: ["discountPercent"],
+  room_types: ["basePrice", "currency", "discountPercent", "taxRate"],
+  spa_treatments: ["price", "currency", "discountPercent", "taxRate"],
+  restaurants: ["depositPerGuest"],
+  experience_variants: ["name", "description"],
+};
+
 export const DYNAMIC_KINDS = ["price", "availability", "discount", "tax", "stock", "dates", "promotion", "variants"] as const;
 export type DynamicKind = (typeof DYNAMIC_KINDS)[number];
 
