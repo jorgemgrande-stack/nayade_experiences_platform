@@ -270,6 +270,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Onboarding", href: "/admin/onboarding" },
       { label: "Plantillas de Email", href: "/admin/plantillas-email" },
       { label: "Cuentas de Email", href: "/admin/configuracion/email", flagKey: "commercial_email_enabled" },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento" },
     ],
   },
 ];
@@ -359,6 +360,7 @@ export const TASK_NAV: NavSection[] = [
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
       { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN },
     ],
   },
   {
@@ -659,7 +661,8 @@ export function resolveNav(sections: NavSection[], ctx: NavContext, extensions?:
       const state = capsState(item.capabilities, ctx);
       if (!state) {
         // Contratado y sin configurar: una sola entrada que lleva a su configuración (sin las pantallas de operación)
-        const cap = item.capabilities?.length === 1 ? item.capabilities[0] : null;
+        // Varias capacidades solo si la entrada declara su propia pantalla de puesta en marcha (un resumen de varios módulos no cuenta)
+        const cap = item.capabilities?.length === 1 || item.setupHref ? (item.capabilities?.find((c) => ctx.setupPending?.(c)) ?? null) : null;
         if (role === "admin" && !forceReadOnly && cap && ctx.setupPending?.(cap) && !item.hideWhenPending) {
           items.push({ ...item, href: item.setupHref ?? item.href, readOnly: false, pendingSetup: true, children: undefined });
         }
