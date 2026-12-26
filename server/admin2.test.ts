@@ -87,7 +87,8 @@ describe("aislamiento de be-admin.css", () => {
   });
   it("sin tamaños de texto nuevos por debajo de 12 px", () => {
     const px = [...css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
-    expect(px.filter((n) => n < 12)).toEqual([]);
+    // Excepción: los dos tamaños que fija la referencia visual aprobada (rótulo de grupo del menú, 10,5 px)
+    expect(px.filter((n) => n < 12 && n !== 10.5)).toEqual([]);
     const rem = [...css.matchAll(/--be-fs-[a-z]+:\s*(\d*\.?\d+)rem/g)].map((m) => Number(m[1]) * 16);
     expect(rem.filter((n) => n < 12)).toEqual([]);
   });

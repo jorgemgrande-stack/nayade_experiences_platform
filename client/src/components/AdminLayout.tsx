@@ -50,6 +50,9 @@ import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
 import { breadcrumbFor } from "@shared/adminNavSearch";
 import { ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY } from "@shared/admin2";
 import { Admin2Invite } from "@/components/be-ui/Admin2Invite";
+import { Admin2Sidebar } from "@/components/be-ui/Admin2Sidebar";
+import { Admin2Header } from "@/components/be-ui/Admin2Header";
+import { groupNavForReference } from "@shared/adminNavGroups";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -151,6 +154,14 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 
   // Cerrar menú móvil al cambiar de ruta
   useEffect(() => { setMobileMenuOpen(false); }, [location]);
+  // Admin 2.0: el menú móvil es el de ≤ 1000 px; al pasar a escritorio se cierra (allí el botón pliega el menú)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1001px)");
+    const onChange = () => { if (mq.matches) setMobileMenuOpen(false); };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // Marca el documento como panel: index.css ajusta ahí los tonos claros heredados para que se lean en modo claro
   useEffect(() => {
@@ -532,8 +543,171 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     );
   };
 
+  // Campana de avisos (misma fuente y mismo contenido en la cabecera de siempre y en la de Admin 2.0)
+  const bellPopover = (ref: boolean) => (
+    <Popover open={notifOpen} onOpenChange={setNotifOpen}>
+      <PopoverTrigger asChild>
+        {ref ? (
+          <button
+            type="button"
+            className="be-ico"
+            title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
+            aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
+            data-testid="header-bell"
+          >
+            <Bell size={19} strokeWidth={1.85} aria-hidden="true" />
+            {totalAlerts > 0 && <i className="be-dot" aria-hidden="true" />}
+          </button>
+        ) : (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="w-9 h-9 relative"
+          title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
+          aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
+        >
+          <Bell className="w-4 h-4" aria-hidden="true" />
+          {totalAlerts > 0 && (
+            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] rounded-full bg-danger text-background text-xs font-bold flex items-center justify-center px-0.5 leading-none">
+              {totalAlerts > 99 ? "99+" : totalAlerts}
+            </span>
+          )}
+        </Button>
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[min(24rem,calc(100vw-1rem))] p-0 bg-card border border-border shadow-xl max-h-[80vh] overflow-y-auto"
+        align="end"
+        sideOffset={8}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border sticky top-0 bg-card z-10">
+          <span className="text-sm font-semibold text-foreground">{t("shell.notifications.title")}</span>
+          {totalAlerts > 0 && (
+            <span className="text-xs bg-danger text-background rounded-full px-2 py-0.5 font-bold">
+              {totalAlerts}
+            </span>
+          )}
+        </div>
+
+        {/* Secciones del feed */}
+        {(feed?.sections ?? []).filter(s => s.total > 0).map((section) => (
+          <div key={section.kind} className="border-b border-border last:border-b-0">
+            <div className="flex items-center justify-between px-4 pt-3 pb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-base leading-none">{section.icon}</span>
+                <span className={`text-xs font-semibold uppercase tracking-wide ${severityColor[section.severity]}`}>
+                  {sectionLabel(section.kind, section.label)} ({section.total})
+                </span>
+              </div>
+              <button
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => dismissAllSection.mutate({ kind: section.kind as FeedKind })}
+                disabled={dismissAllSection.isPending}
+                title={t("shell.notifications.markSection")}
+              >
+                {t("shell.notifications.markAll")}
+              </button>
+            </div>
+            <div className="space-y-1 px-2 pb-2">
+              {section.items.map((item) => (
+                <div
+                  key={`${item.kind}-${item.entityId}`}
+                  className={`flex items-stretch gap-1 rounded-md border ${severityBg[item.severity]} group`}
+                >
+                  <button
+                    className="flex-1 text-left px-2 py-1.5 hover:bg-foreground/[0.04] transition-colors min-w-0"
+                    onClick={() => { navigate(item.ctaPath); setNotifOpen(false); }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
+                        {item.title}
+                      </span>
+                      {item.amount != null && (
+                        <span className="text-xs font-semibold text-success shrink-0">
+                          {format.currency(item.amount)}
+                        </span>
+                      )}
+                    </div>
+                    {item.subtitle && (
+                      <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">
+                        {item.subtitle}
+                      </div>
+                    )}
+                  </button>
+                  <button
+                    className="px-3 min-w-9 text-muted-foreground hover:text-danger focus-visible:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissItem.mutate({ kind: item.kind as FeedKind, entityId: item.entityId });
+                    }}
+                    disabled={dismissItem.isPending}
+                    title={t("shell.notifications.markSeen")}
+                    aria-label={t("shell.notifications.markSeen")}
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              {section.total > section.items.length && (
+                <button
+                  className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1"
+                  onClick={() => { navigate(section.ctaAllPath); setNotifOpen(false); }}
+                >
+                  {t("shell.notifications.seeRemaining", { count: section.total - section.items.length })}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {/* Carga y error: nunca se muestra «al día» sin datos */}
+        {!feed && feedLoading && <PanelLoading label={t("shell.notifications.loading")} className="py-8" />}
+        {!feed && feedIsError && (
+          <div className="p-3">
+            <PanelError title={t("shell.notifications.loadError")} error={feedError} onRetry={() => { void refetchFeed(); }} />
+          </div>
+        )}
+
+        {/* Estado vacío */}
+        {!!feed && totalAlerts === 0 && feed.sections.every(s => s.total === 0) && (
+          <div className="px-4 py-8 text-center">
+            <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">{t("shell.notifications.empty")}</p>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="px-4 py-2 border-t border-border sticky bottom-0 bg-card">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full text-xs text-muted-foreground hover:text-foreground justify-center"
+            onClick={() => { navigate("/admin/crm"); setNotifOpen(false); }}
+          >
+            {t("shell.notifications.seeAllCrm")}
+            <ChevronRight className="w-3 h-3 ml-1" />
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+
+  // Admin 2.0 · referencia visual: menú agrupado (solo presentación sobre el menú ya resuelto) y datos de la cabecera
+  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true }) : null;
+  // La referencia siempre rotula la cabecera con el nombre de la pantalla: si la página no declara título, el de su entrada de menú
+  const refTitle = title ?? (admin2.active ? breadcrumbFor(navSections, location, currentSearch).at(-1)?.label : undefined);
+  const refInitials = ((user?.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join("")) || "U";
+  const refToggleMenu = () => {
+    if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1000px)").matches) setMobileMenuOpen((o) => !o);
+    else setSidebarOpen(!sidebarOpen);
+  };
+  const refUpgrade = isTaskNav && userRole === "admin" && !subscription.isCorporate
+    ? (upgradeUrl ? { href: upgradeUrl, external: true, label: t("shell.menu.seePlans") } : { href: "/admin/suscripcion#ampliar", external: false, label: t("shell.menu.upgradePlan") })
+    : null;
+
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen bg-background flex" {...(admin2.active ? { "data-be-shell": "", "data-be-fold": sidebarOpen ? undefined : "1" } : {})}>
       <a
         href="#contenido-principal"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:ring-2 focus:ring-ring"
@@ -543,7 +717,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       {/* Mobile backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+          className={admin2.active ? "be-overlay" : "fixed inset-0 bg-black/60 z-40 lg:hidden"}
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
@@ -556,7 +730,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         role={mobileMenuOpen ? "dialog" : undefined}
         aria-modal={mobileMenuOpen ? true : undefined}
         aria-label={mobileMenuOpen ? t("shell.menu.label") : undefined}
-        className={cn(
+        data-open={admin2.active ? String(mobileMenuOpen) : undefined}
+        className={admin2.active ? "be-aside text-sidebar-foreground" : cn(
           "fixed left-0 top-0 h-full z-50 flex flex-col transition-all duration-300",
           "bg-sidebar text-sidebar-foreground border-r border-sidebar-border",
           // Desktop: respeta sidebarOpen toggle
@@ -566,6 +741,29 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
+        {admin2.active && refNav ? (
+          <Admin2Sidebar
+            nav={refNav}
+            navIcons={NAV_ICONS as never}
+            brand={{ name: brandName, logoUrl: brandLogo, homeHref: userRole === "adminrest" ? "/admin/restaurantes" : "/admin", homeLabel: t("shell.brand.home", { brand: brandName }) }}
+            companyNote={roleName}
+            isActive={isActive}
+            isChildActive={isChildActive}
+            badgeFor={badgeFor}
+            isNewExtension={(item) => isNewExtension(item.extension, discovered, nowMs)}
+            pendingTotal={chrome.notifications && feed ? totalAlerts : null}
+            panelReadOnly={panelReadOnly}
+            folded={!sidebarOpen}
+            mobileOpen={mobileMenuOpen}
+            closeRef={closeButtonRef}
+            onClose={() => setMobileMenuOpen(false)}
+            onExpandFolded={() => setSidebarOpen(true)}
+            upgrade={refUpgrade}
+            loading={subscription.mode === "loading"}
+            error={subscription.mode === "error" ? { retry: subscription.retry } : null}
+            signature
+          />
+        ) : (<>
         {/* Logo */}
         <div data-be="sidebar-brand" className="h-16 flex items-center px-4 border-b border-sidebar-border shrink-0">
           <Link
@@ -732,12 +930,55 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             )}
           </div>
         </div>
+        </>)}
       </aside>
 
       {/* Main Content */}
-      <div className={cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
+      <div className={admin2.active ? "flex-1 flex flex-col min-w-0 be-main-wrap" : cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
         {/* Top Bar */}
         <CorporateBar />
+        {admin2.active ? (
+          <header data-be="header" className="be-header sticky top-0 z-30 min-w-0">
+            <Admin2Header
+              menuButtonRef={menuButtonRef}
+              menuLabel={t("shell.menu.open")}
+              menuExpanded={mobileMenuOpen || sidebarOpen}
+              onToggleMenu={refToggleMenu}
+              title={refTitle}
+              titleAsHeading={titleAsHeading && !!title}
+              onOpenSearch={() => setPaletteOpen(true)}
+              showPhone={subscription.mode !== "loading" && subscription.can("phone")}
+              dark={theme === "dark"}
+              onToggleTheme={toggleTheme}
+              bell={bellPopover(true)}
+              extras={(
+                <>
+                  {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
+                    <Link
+                      href="/admin/suscripcion"
+                      title={t("shell.trial", { days: trialInfo.daysLeft })}
+                      aria-label={t("shell.trial", { days: trialInfo.daysLeft })}
+                      className="be-extra"
+                    >
+                      <Rocket className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t("shell.trial", { days: trialInfo.daysLeft })}</span>
+                    </Link>
+                  )}
+                  {maintenanceMode && <MaintenanceModeControl mode={maintenanceMode} />}
+                </>
+              )}
+              user={{ name: user?.name ?? t("shell.user.fallbackName"), roleName, initials: refInitials }}
+              isSupport={isSupportUser(user)}
+              onLogout={isSupportUser(user) ? () => void exitSupportMode() : logout}
+              showHelp={isTaskNav}
+              helpHref="/admin/ayuda"
+              helpTitle={contextHelp?.title}
+              helpSummary={contextHelp?.summary}
+              helpGuideHref={contextHelp ? `/admin/ayuda/${contextHelp.id}` : undefined}
+              showSite={userRole !== "adminrest"}
+            />
+          </header>
+        ) : (
         <header data-be="header" className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
           {/* Hamburguesa — solo en móvil */}
           <button
@@ -800,139 +1041,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                 : <Moon className="w-4 h-4" />
               }
             </Button>
-            <Popover open={notifOpen} onOpenChange={setNotifOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-9 h-9 relative"
-                  title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
-                  aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
-                >
-                  <Bell className="w-4 h-4" aria-hidden="true" />
-                  {totalAlerts > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[18px] h-[18px] rounded-full bg-danger text-background text-xs font-bold flex items-center justify-center px-0.5 leading-none">
-                      {totalAlerts > 99 ? "99+" : totalAlerts}
-                    </span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                className="w-[min(24rem,calc(100vw-1rem))] p-0 bg-card border border-border shadow-xl max-h-[80vh] overflow-y-auto"
-                align="end"
-                sideOffset={8}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border sticky top-0 bg-card z-10">
-                  <span className="text-sm font-semibold text-foreground">{t("shell.notifications.title")}</span>
-                  {totalAlerts > 0 && (
-                    <span className="text-xs bg-danger text-background rounded-full px-2 py-0.5 font-bold">
-                      {totalAlerts}
-                    </span>
-                  )}
-                </div>
-
-                {/* Secciones del feed */}
-                {(feed?.sections ?? []).filter(s => s.total > 0).map((section) => (
-                  <div key={section.kind} className="border-b border-border last:border-b-0">
-                    <div className="flex items-center justify-between px-4 pt-3 pb-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-base leading-none">{section.icon}</span>
-                        <span className={`text-xs font-semibold uppercase tracking-wide ${severityColor[section.severity]}`}>
-                          {sectionLabel(section.kind, section.label)} ({section.total})
-                        </span>
-                      </div>
-                      <button
-                        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                        onClick={() => dismissAllSection.mutate({ kind: section.kind as FeedKind })}
-                        disabled={dismissAllSection.isPending}
-                        title={t("shell.notifications.markSection")}
-                      >
-                        {t("shell.notifications.markAll")}
-                      </button>
-                    </div>
-                    <div className="space-y-1 px-2 pb-2">
-                      {section.items.map((item) => (
-                        <div
-                          key={`${item.kind}-${item.entityId}`}
-                          className={`flex items-stretch gap-1 rounded-md border ${severityBg[item.severity]} group`}
-                        >
-                          <button
-                            className="flex-1 text-left px-2 py-1.5 hover:bg-foreground/[0.04] transition-colors min-w-0"
-                            onClick={() => { navigate(item.ctaPath); setNotifOpen(false); }}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-                                {item.title}
-                              </span>
-                              {item.amount != null && (
-                                <span className="text-xs font-semibold text-success shrink-0">
-                                  {format.currency(item.amount)}
-                                </span>
-                              )}
-                            </div>
-                            {item.subtitle && (
-                              <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-                                {item.subtitle}
-                              </div>
-                            )}
-                          </button>
-                          <button
-                            className="px-3 min-w-9 text-muted-foreground hover:text-danger focus-visible:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md transition-colors"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              dismissItem.mutate({ kind: item.kind as FeedKind, entityId: item.entityId });
-                            }}
-                            disabled={dismissItem.isPending}
-                            title={t("shell.notifications.markSeen")}
-                            aria-label={t("shell.notifications.markSeen")}
-                          >
-                            <X className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
-                      {section.total > section.items.length && (
-                        <button
-                          className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1"
-                          onClick={() => { navigate(section.ctaAllPath); setNotifOpen(false); }}
-                        >
-                          {t("shell.notifications.seeRemaining", { count: section.total - section.items.length })}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-
-                {/* Carga y error: nunca se muestra «al día» sin datos */}
-                {!feed && feedLoading && <PanelLoading label={t("shell.notifications.loading")} className="py-8" />}
-                {!feed && feedIsError && (
-                  <div className="p-3">
-                    <PanelError title={t("shell.notifications.loadError")} error={feedError} onRetry={() => { void refetchFeed(); }} />
-                  </div>
-                )}
-
-                {/* Estado vacío */}
-                {!!feed && totalAlerts === 0 && feed.sections.every(s => s.total === 0) && (
-                  <div className="px-4 py-8 text-center">
-                    <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">{t("shell.notifications.empty")}</p>
-                  </div>
-                )}
-
-                {/* Footer */}
-                <div className="px-4 py-2 border-t border-border sticky bottom-0 bg-card">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full text-xs text-muted-foreground hover:text-foreground justify-center"
-                    onClick={() => { navigate("/admin/crm"); setNotifOpen(false); }}
-                  >
-                    {t("shell.notifications.seeAllCrm")}
-                    <ChevronRight className="w-3 h-3 ml-1" />
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
+            {bellPopover(false)}
             {isTaskNav && (
               <Popover>
                 <PopoverTrigger asChild>
@@ -1001,6 +1110,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             </Popover>
           </div>
         </header>
+        )}
 
         {/* Page Content */}
         <main id="contenido-principal" data-be="main" data-be-area={/^\/admin\/(atencion-comercial|ampliar|modulos|conocimiento)(\/|$)/.test(location) ? "connect" : undefined} aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
