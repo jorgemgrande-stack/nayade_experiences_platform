@@ -368,3 +368,15 @@ describe("conexión efectiva con knowledgeResult (adaptador real + servicio real
     expect(src).toMatch(/knowledgeReading:\s*\(query: string\)\s*=>\s*knowledgeResult\(query\)/);
   });
 });
+
+describe('tiempo de espera del conocimiento', () => {
+  it('un conocimiento que no responde es «no disponible»: sin modelo, sin consumo y con el motivo registrado', async () => {
+    const { svc, llmCalls, store } = setup({ reading: () => new Promise(() => undefined) });
+    (svc as any).d.knowledgeTimeoutMs = 20;
+    await svc.saveSettings(suggestMode, 1);
+    await svc.handleWebhook(inbound(SEGOVIA));
+    await expect(svc.suggest(1, 5)).rejects.toThrow();
+    expect(llmCalls).toHaveLength(0);
+    expect(store.logs).toEqual([expect.objectContaining({ outcome: 'skipped_knowledge', reason: 'unavailable' })]);
+  });
+});

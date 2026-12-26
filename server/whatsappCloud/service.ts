@@ -62,6 +62,7 @@ export class WhatsappError extends Error {
     this.name = "WhatsappError";
   }
 }
+const KNOWLEDGE_TIMEOUT_MS = 8000;
 const invalid = (m: string) => new WhatsappError("invalid_input", m);
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
@@ -77,6 +78,8 @@ export interface WhatsappDeps {
   knowledge: () => Promise<string>;
   /** Lectura con estado del conocimiento (Elephant Knowledge). Sin ella, `knowledge` se trata como `ok`; si lanza, como `error`. */
   knowledgeReading?: (query: string) => Promise<KnowledgeReading>;
+  /** Tiempo máximo de la lectura del conocimiento (por defecto 8 s). */
+  knowledgeTimeoutMs?: number;
   companyName: () => string;
   /** Cupo diario atómico de respuestas automáticas (día AAAA-MM-DD en la zona de la empresa). */
   quota: { reserve: (day: string, limit: number) => Promise<boolean>; release: (day: string) => Promise<void> };
@@ -409,11 +412,20 @@ export class WhatsappService {
 
   /** Lectura del conocimiento con su estado. Nunca lanza: un fallo técnico es el estado `error`, no un texto mínimo. */
   private async readKnowledge(query: string): Promise<KnowledgeReading> {
+    const limit = this.d.knowledgeTimeoutMs ?? KNOWLEDGE_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (this.d.knowledgeReading) return await this.d.knowledgeReading(query);
-      return { state: "ok", block: await this.d.knowledge() };
+      const read = this.d.knowledgeReading ? this.d.knowledgeReading(query) : this.d.knowledge().then((block): KnowledgeReading => ({ state: "ok", block }));
+      // Un conocimiento que no responde a tiempo es «no disponible»: no se espera indefinidamente ni se improvisa.
+      const slow = new Promise<KnowledgeReading>((resolve) => {
+        timer = setTimeout(() => resolve({ state: "unavailable", block: "" }), limit);
+      });
+      read.catch(() => undefined); // si pierde la carrera, su fallo tardío no queda sin gestionar
+      return await Promise.race([read, slow]);
     } catch {
       return { state: "error", block: "" };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
