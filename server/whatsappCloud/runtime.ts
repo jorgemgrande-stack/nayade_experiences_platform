@@ -12,7 +12,7 @@ import { opsLog } from "../_core/ops/log";
 import { getTenantDatabase } from "../_core/dbRegistry";
 import { sql } from "drizzle-orm";
 import { publicBaseUrl } from "../_core/productIdentity";
-import { isMultiTenant } from "../_core/tenant";
+import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { companyName } from "../tenantBrand";
 import { buildKnowledgeBlock } from "../../shared/receptionAi";
 import { sendEmail } from "../mailer";
@@ -79,7 +79,7 @@ async function knowledge(): Promise<string> {
  * `knowledge()` sigue siendo lo que consume el servicio.
  */
 export function knowledgeResult(query: string, opts: { lang?: string | null } = {}): Promise<KnowledgeResult> {
-  return whatsappKnowledgeResult({ flags: knowledgeFlags(), legacy: knowledge, service: knowledgeService }, query, opts);
+  return whatsappKnowledgeResult({ flags: knowledgeFlags, tenant: getTenantIdOrDefault(), legacy: knowledge, service: knowledgeService }, query, opts);
 }
 
 const realFetch: GraphFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<GraphFetch>;

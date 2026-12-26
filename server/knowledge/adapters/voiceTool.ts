@@ -9,7 +9,7 @@
  * - Respuesta de 1 a 3 fragmentos y como mucho ~600 caracteres; con timeout y fallback fijo.
  */
 import { z } from "zod";
-import type { KnowledgeFlags } from "../flags";
+import { resolveFlags, type FlagsSource } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
@@ -25,16 +25,21 @@ export const voiceToolContract = {
 const argsSchema = z.object({ pregunta: z.string().trim().min(2).max(VOICE_TOOL_LIMITS.questionMax) }); // claves extra (tenant, empresa…) se descartan
 
 export interface VoiceToolDeps {
-  flags: KnowledgeFlags;
+  /** Banderas DE LA EMPRESA dueña del assistantId: fijas o calculadas por assistantId (nunca globales si hay lista de empresas). */
+  flags: FlagsSource;
   /** Resuelve el servicio de la empresa dueña de ese assistantId; null si no es de ninguna empresa. */
   resolveTenant: (assistantId: string) => Promise<Pick<KnowledgeService, "forConsumer"> | null>;
   timeoutMs?: number;
 }
 
 export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args: unknown }, deps: VoiceToolDeps): Promise<string> {
-  if (!deps.flags.voiceTool) return VOICE_TOOL_FALLBACK;
   const assistantId = typeof input.assistantId === "string" ? input.assistantId.trim() : "";
   if (!assistantId) return VOICE_TOOL_FALLBACK;
+  try {
+    if (!(await resolveFlags(deps.flags, assistantId)).voice_tool) return VOICE_TOOL_FALLBACK;
+  } catch {
+    return VOICE_TOOL_FALLBACK;
+  }
   const parsed = argsSchema.safeParse(input.args);
   if (!parsed.success) return VOICE_TOOL_FALLBACK;
   const work = (async () => {
