@@ -1001,7 +1001,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         </header>
 
         {/* Page Content */}
-        <main id="contenido-principal" data-be="main" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
+        <main id="contenido-principal" data-be="main" data-be-area={/^\/admin\/(atencion-comercial|ampliar|modulos|conocimiento)(\/|$)/.test(location) ? "connect" : undefined} aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
           {pendingStrip && (
             <p role="status" data-testid="pending-setup-notice" className="mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
