@@ -12,7 +12,7 @@ import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
 import { INSTALL_MODE_SETTING } from "../../shared/adminNav";
 import { assertFiscalSettingValue } from "../fiscalSettingsValidation";
-import { ADMIN2_ON_VALUE, ADMIN2_SETTING_KEY, admin2AllowedForTenant } from "../../shared/admin2";
+import { ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY, admin2AllowedForTenant } from "../../shared/admin2";
 
 async function requireDb() {
   const db = await getDb();
@@ -106,6 +106,7 @@ export const configRouter = router({
       const all: Record<string, string> = Object.fromEntries(rows.map(r => [r.key, r.value ?? ""]));
       // Piloto de Admin 2.0: fuera de las empresas del piloto el ajuste no existe para el cliente (aunque alguien lo hubiera escrito)
       if (!admin2AllowedForTenant(getTenantIdOrDefault())) delete all[ADMIN2_SETTING_KEY];
+      else all[ADMIN2_PILOT_MARKER_KEY] = "1";
       return withName({ ...all, ...install });
     } catch {
       return install;
