@@ -1,1 +1,183 @@
 /* Admin 2.0 · administracion. Todos los selectores empiezan por html[data-be-admin] (docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/* ---------- Usuarios: contadores por rol discretos, tabla a todo el ancho ---------- */
+html[data-be-admin] [data-be="adm-usuarios"] {
+  max-width: none;
+}
+html[data-be-admin] [data-be="adm-usuarios"] > div.flex.flex-wrap > button {
+  min-block-size: 32px;
+  border-radius: var(--be-r-sm);
+  font-size: var(--be-fs-aux);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="adm-usuarios"] [data-slot="table-container"] tbody tr,
+html[data-be-admin] [data-be="adm-usuarios"] tbody tr {
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="adm-usuarios"] tbody tr:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="adm-usuarios"] th {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.05em;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="adm-usuarios"] tbody button {
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="adm-usuarios"] tbody button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
+}
+
+/* ---------- Numeración: tabla en una sola tarjeta, aviso compacto y a todo el ancho ---------- */
+html[data-be-admin] [data-be="adm-numeracion"] {
+  max-width: none;
+}
+html[data-be-admin] [data-be="adm-numeracion"] > div:nth-of-type(1) {
+  padding: var(--be-s-3) var(--be-s-4);
+  font-size: var(--be-fs-aux);
+}
+html[data-be-admin] [data-be="adm-numeracion"] [data-slot="card"] {
+  gap: var(--be-s-3);
+  padding-block: var(--be-s-4);
+}
+html[data-be-admin] [data-be="adm-numeracion"] td:nth-child(3),
+html[data-be-admin] [data-be="adm-numeracion"] td:nth-child(4),
+html[data-be-admin] [data-be="adm-numeracion"] td:nth-child(5) {
+  font-variant-numeric: tabular-nums;
+}
+html[data-be-admin] [data-be="adm-numeracion"] td:nth-child(5) {
+  color: var(--be-accent-text);
+  font-weight: 600;
+}
+html[data-be-admin] [data-be="adm-numeracion"] td button,
+html[data-be-admin] [data-be="adm-numeracion"] td [role="button"] {
+  min-block-size: var(--be-hit);
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="adm-numeracion"] td button {
+    min-block-size: 40px;
+  }
+}
+
+/* ---------- Marca y tema: formulario de dos columnas por sección; vista previa fija al lado ---------- */
+html[data-be-admin] [data-be="adm-marca"] {
+  gap: var(--be-s-5);
+}
+@container (min-width: 56rem) {
+  html[data-be-admin] [data-be="adm-marca"] {
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  }
+}
+html[data-be-admin] [data-be="adm-marca-form"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--be-s-4);
+}
+html[data-be-admin] [data-be="adm-marca-form"] > section {
+  padding: var(--be-s-4) var(--be-s-5);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+/* Los campos sueltos de una sección (nombre, teléfono, correo, dirección…) se reparten en dos columnas */
+@container (min-width: 40rem) {
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--be-s-4);
+  }
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > * {
+    margin: 0;
+  }
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > .grid,
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > fieldset,
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > p,
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > div[class*="rounded"],
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > div.flex,
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > div:has(> [role="radiogroup"]),
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > div:has(textarea),
+  html[data-be-admin] [data-be="adm-marca-form"] > section > div.space-y-4 > div:has(> .border-dashed) {
+    grid-column: 1 / -1;
+  }
+}
+/* Barra de guardado: sobria, pegada abajo, con la acción principal a mano */
+html[data-be-admin] [data-be="adm-marca-form"] > div.sticky {
+  border-color: var(--be-border-strong);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-2);
+  backdrop-filter: none;
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="adm-marca-form"] > div.sticky button {
+    min-block-size: 40px;
+  }
+}
+html[data-be-admin] [data-be="adm-marca"] section[aria-labelledby="preview-title"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  box-shadow: var(--be-shadow-1);
+}
+
+/* ---------- Dominios: ancho completo; los DNS y el alta en columnas en escritorio ---------- */
+html[data-be-admin] [data-be="adm-dominios"] {
+  max-width: none;
+}
+html[data-be-admin] [data-be="adm-dominios"] section {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="adm-dominios"] section h2 {
+  letter-spacing: -0.01em;
+}
+html[data-be-admin] [data-be="adm-dominios"] button,
+html[data-be-admin] [data-be="adm-dominios"] a.inline-flex {
+  min-block-size: var(--be-hit);
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="adm-dominios"] section > button,
+  html[data-be-admin] [data-be="adm-dominios"] form button[type="submit"] {
+    min-block-size: 40px;
+  }
+}
+
+/* ---------- Sedes: tarjetas de cifras en una tira ligera ---------- */
+html[data-be-admin] [data-be="adm-sedes"] [data-slot="card"] {
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="adm-sedes"] tbody tr:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="adm-sedes"] td button {
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="adm-sedes"] td button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-be-admin] [data-be^="adm-"] * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Numeración: la tabla ocupa la tarjeta sin segundo marco */
+html[data-be-admin] [data-be="adm-numeracion"] [data-slot="card-content"] > div:has(> table),
+html[data-be-admin] [data-be="adm-numeracion"] [data-slot="card-content"] > [data-slot="table-container"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

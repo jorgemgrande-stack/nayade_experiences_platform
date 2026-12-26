@@ -346,7 +346,7 @@ export default function CustomDomains() {
 
   return (
     <AdminLayout>
-      <div className="max-w-6xl space-y-6">
+      <div data-be="adm-dominios" className="max-w-6xl space-y-6">
         <div>
           <nav aria-label={t("settingsDomains.breadcrumb.label")} className="mb-1 text-sm text-muted-foreground">
             <Link href="/admin/configuracion" className="hover:text-foreground">{t("settingsDomains.breadcrumb.settings")}</Link>

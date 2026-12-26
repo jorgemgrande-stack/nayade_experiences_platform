@@ -1,1 +1,280 @@
 /* Admin 2.0 · crm. Todos los selectores empiezan por html[data-be-admin] (docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/* ---------- Ficha de cliente: cabecera compacta con cifras en tira, historial como línea de tiempo densa, laterales ligeros ---------- */
+html[data-be-admin] [data-be="crm-ficha-cab"] {
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] h1 {
+  font-size: var(--be-fs-page);
+  letter-spacing: -0.015em;
+}
+/* Cifras: tira con separadores en lugar de cuatro bloques sueltos */
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0;
+  padding: 0;
+  background: var(--be-surface-2);
+  border-radius: 0 0 var(--be-r-lg) var(--be-r-lg);
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] > div {
+  padding: var(--be-s-3) var(--be-s-4);
+  border-inline-start: 1px solid var(--be-border);
+  min-width: 0;
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] > div:first-child {
+  border-inline-start: 0;
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] dt {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] dd {
+  font-size: var(--be-fs-section);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* Datos de contacto: píldoras sobrias, sin fondo translúcido */
+html[data-be-admin] [data-be="crm-ficha-cab"] a[href^="mailto:"],
+html[data-be-admin] [data-be="crm-ficha-cab"] a[href^="tel:"] {
+  background: var(--be-surface-2);
+  border-color: var(--be-border);
+  color: var(--be-text);
+  min-block-size: 32px;
+}
+html[data-be-admin] [data-be="crm-ficha-cab"] a[href^="mailto:"]:hover,
+html[data-be-admin] [data-be="crm-ficha-cab"] a[href^="tel:"]:hover {
+  background: var(--be-surface-3);
+  border-color: var(--be-border-strong);
+}
+
+/* Tarjetas laterales y del historial: más densas, sin sombra pesada */
+html[data-be-admin] [data-be="crm-ficha-grid"] section {
+  padding: var(--be-s-4);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] section > div.mb-4 {
+  margin-bottom: var(--be-s-3);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] section h2 {
+  font-size: var(--be-fs-body);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] section h2 > span {
+  background: var(--be-accent-soft);
+  color: var(--be-accent-text);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] dl > div.grid {
+  padding-block: var(--be-s-2);
+}
+html[data-be-admin] [data-be="crm-ficha-grid"] dt {
+  color: var(--be-text-3);
+  font-size: var(--be-fs-aux);
+}
+/* Columna lateral pegada al desplazar el historial largo (solo escritorio ancho) */
+@media (min-width: 1280px) {
+  html[data-be-admin] [data-be="crm-ficha-grid"] {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  }
+}
+
+/* Chips de filtro del historial: segmentos discretos; el activo con fondo suave de marca (no relleno sólido) */
+html[data-be-admin] [data-be="crm-ficha-filtros"] {
+  gap: var(--be-s-1);
+  padding-bottom: var(--be-s-3);
+  border-bottom: 1px solid var(--be-border);
+  margin-bottom: var(--be-s-3);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > [data-be="crm-ficha-filtros"] > button {
+  min-block-size: 30px;
+  padding-inline: var(--be-s-3);
+  border-radius: var(--be-r-sm);
+  border-color: transparent;
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-2);
+  transition: background-color var(--be-dur-fast) var(--be-ease), color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > [data-be="crm-ficha-filtros"] > button:hover {
+  background: var(--be-surface-3);
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > [data-be="crm-ficha-filtros"] > button[aria-pressed="true"] {
+  background: var(--be-accent-soft);
+  border-color: var(--be-accent-line);
+  color: var(--be-accent-text);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="crm-ficha-filtros"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(var(--be-s-4) * -1);
+    padding-inline: var(--be-s-4);
+    scrollbar-width: thin;
+  }
+  html[data-be-admin] [data-be="main"] section[aria-label].rounded-xl.border.bg-card > [data-be="crm-ficha-filtros"] > button {
+    flex: none;
+    min-block-size: 36px;
+  }
+}
+
+/* Línea de tiempo: nodos más pequeños, línea suave, filas con separación fina */
+html[data-be-admin] [data-be="crm-ficha-linea"]::before {
+  background: var(--be-border);
+  left: 0.95rem;
+}
+html[data-be-admin] [data-be="crm-ficha-linea"] > li {
+  gap: var(--be-s-3);
+  padding-block: var(--be-s-2);
+  border-radius: var(--be-r-md);
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="crm-ficha-linea"] > li:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="crm-ficha-linea"] > li > span:first-child {
+  width: 2rem;
+  height: 2rem;
+  background: var(--be-surface-1);
+}
+html[data-be-admin] [data-be="crm-ficha-linea"] > li .text-xs {
+  font-size: var(--be-fs-aux);
+}
+html[data-be-admin] [data-be="crm-ficha-linea"] > li > span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Tareas: filtros en una barra, tareas como filas compactas ---------- */
+html[data-be-admin] [data-be="crm-tareas"] {
+  max-width: none;
+}
+html[data-be-admin] [data-be="crm-tareas-filtros"] {
+  padding: var(--be-s-3) var(--be-s-4);
+  border-radius: var(--be-r-lg);
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+  gap: var(--be-s-4);
+}
+html[data-be-admin] [data-be="crm-tareas-filtros"] [role="group"] button[aria-pressed="true"] {
+  background: var(--be-accent-soft);
+  color: var(--be-accent-text);
+  box-shadow: inset 0 0 0 1px var(--be-accent-line);
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] > li {
+  margin: 0;
+  padding: var(--be-s-3) var(--be-s-4);
+  border-width: 0 0 1px;
+  border-style: solid;
+  border-color: var(--be-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color var(--be-dur-fast) var(--be-ease);
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] > li:last-child {
+  border-bottom-width: 0;
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] > li:hover {
+  background: var(--be-surface-2);
+}
+/* Tarea vencida: filo de color a la izquierda en vez de marco rojo completo */
+html[data-be-admin] [data-be="crm-tareas-lista"] > li.border-danger\/60 {
+  box-shadow: inset 3px 0 0 var(--be-danger);
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] > li > button {
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] .text-xs {
+  font-size: var(--be-fs-aux);
+}
+
+/* ---------- Etiquetas: lista compacta a todo el ancho útil, en dos columnas en escritorio ---------- */
+html[data-be-admin] [data-be="crm-etiquetas"] {
+  max-width: none;
+}
+html[data-be-admin] [data-be="crm-etiquetas-lista"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-color: var(--be-border);
+  border-radius: var(--be-r-lg);
+  background: var(--be-surface-1);
+  box-shadow: var(--be-shadow-1);
+  overflow: hidden;
+}
+@media (min-width: 1100px) {
+  html[data-be-admin] [data-be="crm-etiquetas-lista"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html[data-be-admin] [data-be="crm-etiquetas-lista"] > li {
+    border-top: 1px solid var(--be-border);
+  }
+  html[data-be-admin] [data-be="crm-etiquetas-lista"] > li:nth-child(-n + 2) {
+    border-top: 0;
+  }
+  html[data-be-admin] [data-be="crm-etiquetas-lista"] > li:nth-child(odd) {
+    border-inline-end: 1px solid var(--be-border);
+  }
+}
+html[data-be-admin] [data-be="crm-etiquetas-lista"] > li {
+  padding: var(--be-s-3) var(--be-s-4);
+  min-block-size: 52px;
+}
+html[data-be-admin] [data-be="crm-etiquetas-lista"] > li:hover {
+  background: var(--be-surface-2);
+}
+html[data-be-admin] [data-be="crm-etiquetas-lista"] > li > span.flex-1 {
+  font-size: var(--be-fs-aux);
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be="crm-etiquetas-lista"] button {
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+@media (max-width: 639px) {
+  html[data-be-admin] [data-be="crm-etiquetas-lista"] button {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-be-admin] [data-be^="crm-"] *,
+  html[data-be-admin] [data-be^="crm-"] {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Tareas en móvil: casilla · contenido · acciones en una sola fila (sin una fila de acciones suelta debajo) */
+html[data-be-admin] [data-be="crm-tareas-lista"] > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--be-s-3);
+}
+html[data-be-admin] [data-be="crm-tareas-lista"] > li > div.flex {
+  align-self: start;
+}
+html[data-be-admin] [data-be="crm-tareas-filtros"] input[type="checkbox"] {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
