@@ -367,13 +367,14 @@ jobs:
   # Validación previa del despliegue rápido (docs/elephant-source/DESPLIEGUE_RAPIDO.md): solo con ES_VALIDACION = rapida.
   # Compila, comprueba tipos y ejecuta las suites obligatorias y las pruebas del comportamiento afectado. Si el impacto
   # no se puede acotar (migraciones, dependencias, arranque, flujos…), ejecuta además TODAS las pruebas con MySQL.
-  validacion:
-    name: Validación previa (bloqueante)
+  validacion-base:
+    name: Validación previa · compilación y pruebas afectadas
     if: vars.ES_VALIDACION == 'rapida'
     runs-on: ubuntu-latest
-    # La modalidad «completa» (impacto incierto: migraciones del registro) ejecuta ~264 ficheros MySQL en serie y supera los 60 min
-    # (218 de 264 en 54 min); 90 min da margen sin quitar ninguna comprobación.
-    timeout-minutes: 90
+    timeout-minutes: 40
+    outputs:
+      probado: ${{ steps.arbol.outputs.probado }}
+      modo: ${{ steps.sel.outputs.modo }}
     env:
       NODE_ENV: test
       LOCAL_AUTH: "true"
@@ -465,15 +466,78 @@ jobs:
         env:
           AFECTADAS: ${{ steps.sel.outputs.mysql }}
         run: eval "pnpm exec vitest run --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 ${AFECTADAS}"
-      - name: Impacto incierto — todas las pruebas con MySQL
-        if: steps.arbol.outputs.probado != 'true' && steps.sel.outputs.modo == 'completa'
-        run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000
       - name: Retirar MySQL
         if: always()
         run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
+
+  # Impacto incierto: TODAS las pruebas con MySQL, repartidas en 3 máquinas (cada una con su MySQL, en serie dentro de cada
+  # parte), como la suite completa. Son las mismas pruebas; en una sola máquina llegaron a 83 de los 90 min de límite.
+  validacion-mysql:
+    name: Validación previa · MySQL completo (parte ${{ matrix.parte }}/3)
+    needs: [validacion-base]
+    if: needs.validacion-base.outputs.modo == 'completa' && needs.validacion-base.outputs.probado != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    env:
+      NODE_ENV: test
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+      REGISTRY_TEST_DATABASE_URL: mysql://root:ci_only@127.0.0.1:3306/registry_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+      - name: MySQL de pruebas
+        run: bash scripts/ci/mysql-efimero.sh 8.4 registry_test
+      # Con la compilación hecha, como en el trabajo de una sola máquina (hay pruebas que leen dist)
+      - name: Compilación
+        run: pnpm build
+      - name: Todas las pruebas con MySQL (parte ${{ matrix.parte }} de 3)
+        run: pnpm exec vitest run mysql --no-file-parallelism --testTimeout=20000 --hookTimeout=60000 --shard=${{ matrix.parte }}/3
+      - name: Retirar MySQL
+        if: always()
+        run: docker rm -fv ci-mysql >/dev/null 2>&1 || true
+
+  # El control que exigen la publicación y Railway: en verde solo si todo lo que tocaba ejecutar terminó en verde.
+  validacion:
+    name: Validación previa (bloqueante)
+    needs: [validacion-base, validacion-mysql]
+    if: ${{ !cancelled() && vars.ES_VALIDACION == 'rapida' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Todo lo que tocaba, en verde
+        env:
+          BASE: ${{ needs.validacion-base.result }}
+          MYSQL: ${{ needs.validacion-mysql.result }}
+          MODO: ${{ needs.validacion-base.outputs.modo }}
+          PROBADO: ${{ needs.validacion-base.outputs.probado }}
+        run: |
+          [ "${BASE}" = "success" ] || { echo "::error::Compilación y pruebas afectadas: ${BASE}"; exit 1; }
+          if [ "${PROBADO}" != "true" ] && [ "${MODO}" = "completa" ]; then
+            [ "${MYSQL}" = "success" ] || { echo "::error::Batería MySQL completa: ${MYSQL}"; exit 1; }
+          elif [ "${MYSQL}" != "skipped" ]; then echo "::error::Estado inesperado de la batería MySQL: ${MYSQL}"; exit 1; fi
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
       - name: Anotar el árbol validado
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: gh api "repos/${GITHUB_REPOSITORY}/statuses/${PR_HEAD}" -f state=success -f context=elephant-source/validacion-previa -f description="$(git rev-parse HEAD^{tree})" > /dev/null
 
