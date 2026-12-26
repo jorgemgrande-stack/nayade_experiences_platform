@@ -7,6 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { documentsRouter } from "./documentsRouter";
 import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
@@ -47,6 +48,7 @@ const draft = z.object({
 const svc = () => knowledgeService();
 
 export const knowledgeRouter = router({
+  documents: documentsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   list: adminProcedure
     .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
