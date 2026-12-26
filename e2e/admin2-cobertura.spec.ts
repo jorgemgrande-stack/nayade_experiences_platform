@@ -458,6 +458,8 @@ for (const r of todo) {
           };
         });
         view.audit = await auditPage(page, { maxPerKind: 4 });
+        // Fase 11: diagnóstico opcional (COB_PROBE=selector css): color, fondo de cada ancestro y opacidad del primer elemento que coincide
+        if (process.env.COB_PROBE) view.diag = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return null; const chain: string[] = []; for (let e: Element | null = el; e; e = e.parentElement) { const c = getComputedStyle(e); chain.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 40)} color=${c.color} bg=${c.backgroundColor} op=${c.opacity}`); } return chain.slice(0, 14); }, process.env.COB_PROBE);
         await page.screenshot({ path: path.join(SHOTS, slug(r.nombre + "_" + r.ruta) + "_" + v.name + ".jpg"), type: "jpeg", quality: 35, fullPage: false });
       } catch (e) { view.crash = String((e as Error).message).slice(0, 200); }
       view.errors = errs.slice(start);

@@ -558,4 +558,66 @@ html[data-be-admin] #zdrmWPhI {
   box-shadow: var(--be-shadow-3);
   border-radius: var(--be-r-lg);
   max-block-size: calc(100dvh - var(--be-s-4));
+
+/* ---------- Fase 11 · accesibilidad residual medida con e2e/admin2-audit.ts (WCAG 2.2 · 2.5.8 objetivo mínimo de 24 px; 1.4.3 contraste) ---------- */
+
+/* Texto de marca de las pantallas que usan text-accent-text: el adaptador alimenta --accent con una superficie neutra, así que en oscuro
+   --accent-text (= var(--accent) en index.css) quedaba del color del fondo (1,16:1 en el día de hoy del calendario de restaurantes) y en claro
+   salía gris claro. Se alimenta del texto de marca con contraste AA (el mismo que ya usa .text-primary dentro del contenido). */
+html[data-be-admin] {
+  --accent-text: var(--be-accent-text);
+}
+
+/* Interruptores: la caja mide 24 px de alto y la pista dibujada conserva su altura (1,15 rem), con un borde transparente vertical y el fondo
+   recortado al relleno; el pulgar no se mueve. En móvil, los que ya traen max-sm:h-8 conservan sus 32 px; los reducidos con scale-75 se
+   preparan a 32 px para medir 24 px una vez escalados. */
+html[data-be-admin] button[role="switch"] {
+  --be-sw: 24px;
+  box-sizing: border-box;
+  block-size: var(--be-sw);
+  border-block: calc((var(--be-sw) - 1.15rem) / 2) solid transparent;
+  border-inline-width: 0;
+  padding-inline: 1px;
+  background-clip: padding-box;
+}
+html[data-be-admin] button[role="switch"].scale-75 {
+  --be-sw: 32px;
+}
+@media (max-width: 639px) {
+  html[data-be-admin] button[role="switch"][class*="max-sm:h-8"] {
+    --be-sw: 32px;
+  }
+}
+
+/* Casillas y botones de opción del contenido: 24 px de lado (el control se escala entero, sin deformarse) */
+html[data-be-admin] [data-be="main"] input[type="checkbox"],
+html[data-be-admin] [data-be="main"] input[type="radio"],
+html[data-be-admin] [data-be="main"] button[role="checkbox"],
+html[data-be-admin] [data-be="main"] button[role="radio"] {
+  inline-size: var(--be-hit);
+  block-size: var(--be-hit);
+  flex: none;
+}
+
+/* Botones de texto atenuado y de icono sueltos (flechas de orden, «Añadir…», cancelar…): objetivo mínimo 24 px */
+html[data-be-admin] [data-be="main"] button[class*="text-muted-foreground"]:not([class*="size-"]) {
+  min-block-size: var(--be-hit);
+  min-inline-size: var(--be-hit);
+}
+
+/* Enlaces y campos que ya crecen en móvil (max-sm:min-h-8): en escritorio llegan, al menos, a 24 px */
+html[data-be-admin] [data-be="main"] a[class*="max-sm:min-h-8"]:not(.flex):not(.block):not(.grid):not(.sr-only),
+html[data-be-admin] [data-be="main"] button[class*="max-sm:min-h-8"]:not(.flex):not(.block):not(.grid) {
+  display: inline-flex;
+  align-items: center;
+}
+html[data-be-admin] [data-be="main"] [class*="max-sm:min-h-8"]:not(.sr-only) {
+  min-block-size: var(--be-hit);
+}
+
+/* Vista previa de la pantalla de acceso (editor de marca) en tema oscuro: el remapa de index.css (.dark .bg-white → superficie del tema) deja la muestra
+   sobre fondo oscuro y el enlace «¿Has olvidado tu contraseña?», con el tono de marca pensado para blanco, quedaba a 3,23:1. Se aclara ese enlace
+   (mezcla con blanco del mismo color de marca) hasta AA sobre la superficie oscura; en claro no cambia nada. */
+html[data-be-admin].dark [data-be="main"] .\@container.bg-white.h-full [class*="--auth-link"] {
+  color: color-mix(in oklab, var(--auth-link) 55%, white);
 }

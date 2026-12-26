@@ -503,7 +503,7 @@ export function ProductCard({
   return (
     <article ref={viewRef} data-tone={tone} className="cx-card group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card">
       {/* Toda la tarjeta lleva a la ficha (el enlace accesible es el del nombre; este solo amplía la zona pulsable) */}
-      <Link href={href} aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-[1]" />
+      <Link href={href} aria-hidden="true" aria-label={item.name} tabIndex={-1} className="absolute inset-0 z-[1]" />
       {/* Imagen protagonista con degradado inferior; el nombre va sobre ella (texto de la interfaz, nunca en la imagen) */}
       <div className="cx-on-image relative aspect-[16/10] shrink-0 overflow-hidden cx-night-bg">
         <ProductMedia item={item} image={item.sheet.media.card} sizes="(min-width: 1536px) 22rem, (min-width: 1024px) 31vw, (min-width: 640px) 48vw, 84vw" className="motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.04]" />
