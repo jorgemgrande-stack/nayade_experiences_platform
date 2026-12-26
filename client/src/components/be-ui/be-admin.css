@@ -279,12 +279,8 @@ html[data-be-admin] [data-be="crumbs"] [aria-current="page"] {
 /* ---------- Estructura: contenido ---------- */
 html[data-be-admin] [data-be="main"] {
   background: var(--be-bg);
-}
-@media (min-width: 1536px) {
-  /* Pantallas anchas: más aire lateral, sin dejar columnas estrechas en el centro */
-  html[data-be-admin] [data-be="main"] {
-    padding-inline: var(--be-s-6);
-  }
+  /* Referencia: padding 28px 2.4vw 45px (el último tramo deja sitio al widget de Zadarma abierto) */
+  padding: 28px 2.4vw 45px;
 }
 
 /* ---------- Superficies compartidas ---------- */
@@ -548,13 +544,10 @@ html[data-be-admin] .cx-stage.cx-market .cx-on-image h2.break-words {
 }
 
 /* Telefonía: los flotantes toman el aspecto del panel y no tapan lo último del contenido */
-html[data-be-admin] [data-be="main"] {
-  padding-block-end: 5rem;
-}
+/* Acceso único al teléfono: el de la cabecera (data-testid="header-phone"). El botón flotante en reposo se oculta; PhoneDock
+   sigue montado (registro, timbre y widget) y el aviso de llamada, «Activar sonido» y el widget de Zadarma siguen visibles. */
 html[data-be-admin] [data-testid="phone-dock-fab"] {
-  box-shadow: var(--be-shadow-2);
-  border: 2px solid var(--be-surface-1);
-  inset-block-end: max(var(--be-s-4), env(safe-area-inset-bottom));
+  display: none;
 }
 html[data-be-admin] #zdrmWPhI {
   box-shadow: var(--be-shadow-3);

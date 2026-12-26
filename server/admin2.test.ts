@@ -140,3 +140,47 @@ describe("Admin 2.0 predeterminada para todas las empresas", () => {
     for (const h of ["admin.bigelephant.es", "localhost.evil.com", "a.localhost.evil.com", "bigelephant.es"]) expect(isAdmin2LabHost(h)).toBe(false);
   });
 });
+
+describe("Admin 2.0 para todas las empresas: escenarios sintéticos y reversión", () => {
+  const empresas = ["default", "quantum", "nayade", "big-elephant", "t99-sin-modulos", "empresa-nueva", ""];
+  const ajustes = [undefined, null, "", "2", "0"];
+  it("matriz empresa × ajuste × desactivación global: solo un 0 explícito o la desactivación global apagan", async () => {
+    const { admin2EffectiveSetting } = await import("../shared/admin2");
+    for (const _empresa of empresas) {
+      for (const stored of ajustes) {
+        for (const globalOff of [false, true]) {
+          const efectivo = admin2EffectiveSetting(stored as string | null | undefined, globalOff);
+          const activo = resolveAdmin2({ company: efectivo, allowForceOn: false }).active;
+          expect(activo).toBe(!globalOff && stored !== "0");
+        }
+      }
+    }
+  });
+  it("reversión: ?be=0 y la preferencia local apagan aunque la empresa la tenga encendida", () => {
+    expect(resolveAdmin2({ company: "2", query: "0", allowForceOn: false }).active).toBe(false);
+    expect(resolveAdmin2({ company: "2", local: "0", allowForceOn: false }).active).toBe(false);
+  });
+  it("el código de la política no nombra empresas concretas ni depende de tablas nuevas", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const politica = fs.readFileSync("shared/admin2.ts", "utf8");
+    const router = fs.readFileSync("server/routers/configRouter.ts", "utf8");
+    expect(politica).not.toMatch(/big-elephant|quantum|nayade/i);
+    const tramo = router.slice(router.indexOf("setAdminUiVersion"), router.indexOf("setAdminUiVersion") + 1800);
+    expect(tramo).not.toMatch(/big-elephant|getTenantIdOrDefault/);
+  });
+  it("un único acceso telefónico: el flotante en reposo se oculta, el de la cabecera no se muestra sin telefonía", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const css = fs.readFileSync("client/src/components/be-ui/be-admin.css", "utf8");
+    expect(css).toMatch(/html\[data-be-admin\] \[data-testid="phone-dock-fab"\] \{\s*display: none;/);
+    const cab = fs.readFileSync("client/src/components/be-ui/Admin2Header.tsx", "utf8");
+    expect(cab).toMatch(/if \(!phone\.available\) return null/);
+    // el aviso de llamada y el widget de Zadarma no se ocultan
+    expect(css).not.toMatch(/phone-dock-call"\]\s*\{\s*display: none/);
+    expect(css).not.toMatch(/#zdrmWPhI \{\s*display: none/);
+  });
+  it("no se cargan migraciones ni tablas nuevas para este cambio visual", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const sql = fs.readdirSync("db/migrations").filter((n) => /admin2|admin_ui/i.test(n));
+    expect(sql).toEqual([]);
+  });
+});

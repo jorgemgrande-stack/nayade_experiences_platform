@@ -16,6 +16,8 @@ import { showDialer, usePhone } from "@/pages/admin/telefonia/phoneService";
 function PhoneButton() {
   const { t } = useI18n();
   const phone = usePhone();
+  // Sin telefonía operativa en la empresa (sin sesión del widget) no se muestra un control inoperativo.
+  if (!phone.available) return null;
   return (
     <button
       type="button"
@@ -27,6 +29,7 @@ function PhoneButton() {
       data-testid="header-phone"
     >
       <Phone size={19} strokeWidth={1.85} aria-hidden="true" />
+      {phone.call?.status === "ringing" && <span className="be-dot" aria-hidden="true" />}
     </button>
   );
 }

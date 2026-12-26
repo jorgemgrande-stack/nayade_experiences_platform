@@ -678,19 +678,16 @@ html[data-be-admin] [data-be="crm-ficha-cab"] [data-be="crm-ficha-contacts"] > s
 html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-  gap: 0;
+  gap: 1px;
   padding: 0;
   border-top: 1px solid var(--be-border);
-  background: var(--be-bg);
+  background: var(--be-border);
   border-radius: 0;
 }
 html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] > div {
   min-inline-size: 0;
   padding: 14px 21px;
-  border-inline-start: 1px solid var(--be-border);
-}
-html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] > div:first-child {
-  border-inline-start: 0;
+  background: var(--be-bg);
 }
 html[data-be-admin] [data-be="crm-ficha-cab"] dl[data-client-stats] dt {
   font-size: 12px;
