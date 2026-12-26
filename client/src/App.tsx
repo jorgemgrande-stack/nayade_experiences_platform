@@ -64,6 +64,7 @@ const BlogPost = lazy(() => import("./pages/BlogPost"));
 
 // ── ADMIN PAGES (lazy — solo se cargan cuando el usuario navega a /admin) ────
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const PendientesPage = lazy(() => import("./pages/admin/home/PendientesPage"));
 
 // CMS
 const SlideshowManager = lazy(() => import("./pages/admin/cms/SlideshowManager"));
@@ -410,6 +411,9 @@ function Router() {
           </Suspense>
         )}
       </Route>
+
+      {/* Pendientes del equipo (Admin 2.0): ruta aditiva, mismo acceso que el Inicio */}
+      <Route path="/admin/pendientes">{() => <Suspense fallback={<AdminLoadingFallback />}><PendientesPage /></Suspense>}</Route>
 
       {/* CMS */}
       <Route path="/admin/cms">{() => <Suspense fallback={<AdminLoadingFallback />}><SlideshowManager /></Suspense>}</Route>
