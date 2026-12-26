@@ -158,7 +158,7 @@ jobs:
     timeout-minutes: 15
     services:
       mysql:
-        image: public.ecr.aws/docker/library/mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        image: mirror.gcr.io/library/mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
         env:
           MYSQL_ROOT_PASSWORD: ci_only
           MYSQL_DATABASE: baseline
@@ -221,7 +221,7 @@ jobs:
     timeout-minutes: 60
     services:
       mysql:
-        image: public.ecr.aws/docker/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        image: mirror.gcr.io/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
           MYSQL_ROOT_PASSWORD: ci_only
           MYSQL_DATABASE: registry_test
@@ -349,7 +349,7 @@ jobs:
     timeout-minutes: 90
     services:
       mysql:
-        image: public.ecr.aws/docker/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        image: mirror.gcr.io/library/mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
           MYSQL_ROOT_PASSWORD: ci_only
           MYSQL_DATABASE: registry_test

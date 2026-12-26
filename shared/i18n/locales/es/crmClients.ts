@@ -17,6 +17,7 @@ export default {
   emptyDesc: "Da de alta tu primer cliente para preparar presupuestos, registrar ventas y emitir facturas. También se crean solos cuando alguien te escribe desde tu web.",
   createFirst: "Crear el primer cliente",
   title: "Clientes",
+  tabAll: "Todos",
   description: "Tus clientes, particulares y empresas. Pulsa un nombre para ver su ficha.",
   exportFiltered: "Exportar filtrados",
   export: "Exportar",

@@ -98,7 +98,7 @@ export default function BatchDetail() {
 
   return (
     <AdminLayout title={`Remesa ${batch.period}`}>
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <Link href="/admin/personal/remesas" className="inline-flex items-center gap-1 text-xs text-foreground/60 hover:text-foreground/90 mb-3">
