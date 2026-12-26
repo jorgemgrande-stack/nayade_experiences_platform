@@ -188,7 +188,7 @@ export default function EssentialHome() {
         </header>
 
         {/* Primera pantalla. En móvil: pendientes, indicadores, agenda */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
+        <div data-be="home-top" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
           {showBusiness && (
             <div className="order-2 min-w-0 empty:hidden lg:order-1 lg:col-span-2">
               <KpiRow days={days} summary={s} loading={summary.isLoading} error={summary.isError ? summary.error : undefined} onRetry={() => summary.refetch()} can={{ collected: canOrders || canCash, receivable: canInvoices, requests: canLeads }} />

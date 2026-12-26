@@ -23,7 +23,7 @@ export default function Conocimiento() {
   const handled = useCallback(() => setCreate(null), []);
   return (
     <AdminLayout title={t("conocimiento.title")}>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div data-be="knowledge" className="mx-auto max-w-6xl space-y-6">
         <PanelPageHeader className="mb-0" icon={<BookOpen />} title={t("conocimiento.title")} description={<span className="block max-w-3xl">{t("conocimiento.description")}</span>} />
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="h-auto flex-wrap">

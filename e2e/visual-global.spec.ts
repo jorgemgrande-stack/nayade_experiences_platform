@@ -262,6 +262,27 @@ Object.assign(data, {
   ] },
 });
 
+
+// Marketplace (/admin/ampliar): catálogo ficticio mínimo, sin imágenes, para medir carrusel, filtros y tarjetas
+const EMPTY_SHEET = { headline: null, valueProposition: null, longDescription: null, problem: null, benefits: [], excludes: [], integrations: [], coreIntegration: [], terms: { commitment: null, cancellation: null, activation: null }, faq: [], related: [], media: { card: null, hero: null, icon: null, gallery: [], video: null }, howItWorks: [], promoLabel: null, layout: { blocks: [], accentColor: null, heroStyle: null }, offer: null };
+const citem = (key: string, name: string, family: string, state: string, category: string, extra: Record<string, unknown> = {}) => ({ key, name, family, category, kind: "module", metric: null, step: null, commercialStatus: "available", capabilities: [], monthly: null, purchasable: state === "available", blockedReason: undefined, tagline: "Descripción breve del producto de ejemplo.", description: null, includes: [], requirements: [], forWho: null, thirdPartyCosts: null, dependencies: [], plans: [], state, reasons: [], icon: null, highlight: false, group: null, prices: [{ kind: "monthly", amountCents: 2900, currency: "EUR", unit: null, taxRateBp: 2100, taxIncluded: false }], sheet: EMPTY_SHEET, contentSource: "seed", activation: null, openPath: null, checkoutVia: null, conversionPlan: null, includedIn: null, includedInPlan: false, replaces: [], net: null, legacy: null, assisted: null, ...extra });
+const slideOf = (id: string, title: string) => ({ id, title, subtitle: "Subtítulo de ejemplo", description: "Texto comercial de ejemplo para medir la composición del carrusel.", background: null, visual: null, overlay: null, primaryCta: { label: "Descubrir", nav: { kind: "section", section: "connect" } }, secondaryCta: { label: "Ver ficha", nav: { kind: "section", section: "bundles" } }, productKey: null, order: 0, tags: [], startsAt: null, endsAt: null });
+Object.assign(data, {
+  "connect.catalog": { available: true, purchasesEnabled: true, canPurchase: true, purchaseBlock: null, canRetryActivation: false, plan: { key: "essential", name: "Essential" },
+    items: [
+      citem("voice", "Elephant Voice", "connect", "available", "tools"), citem("reception", "Reception AI", "connect", "active", "tools"), citem("wa", "WhatsApp AI", "connect", "on_request", "tools"),
+      citem("pack", "Pack Comunicaciones", "connect_bundle", "available", "bundles"), citem("hotel", "Hotel", "net_module", "coming_soon", "sector"), citem("ski", "Ski Net", "net_module", "available", "sector"),
+      citem("extra1", "Extra de ejemplo", "extra", "available", "extras"), citem("users", "Usuarios adicionales", "addon", "available", "capacity", { kind: "quantity", metric: "users", step: 1 }),
+    ], upgradeUrl: null, supportEmail: "soporte@ejemplo.invalid", requestsEnabled: true, interestEnabled: true,
+    brands: { connect: { title: "Elephant Connect", intro: "Herramientas, conectores, paquetes y ampliaciones para cualquier empresa." }, net: { title: "Elephant Net", intro: "Módulos sectoriales según el tipo de negocio." } },
+    slides: [slideOf("s1", "Comunicaciones"), slideOf("s2", "Atiende a tus clientes"), slideOf("s3", "Amplía tu negocio")], autoplayMs: 0, conversion: null },
+});
+
+Object.assign(data, {
+  "knowledge.summary": { total: 24, unclassified: 3, pendingReview: 2, conflicts: 0, legacyCount: 5, lastUpdatedAt: NOW - 2 * DAY, schema: { missing: [], legacyReady: true, ready: true } },
+  "knowledge.review": [],
+});
+
 async function mock(page: Page, over: Record<string, unknown> = {}) {
   await page.route("**/api/trpc/**", async (route) => {
     const url = new URL(route.request().url());
@@ -277,6 +298,7 @@ const VIEWS = [
   { name: "tableta", width: 768, height: 1024 },
   { name: "movil", width: 390, height: 844 },
   { name: "portatil", width: 1280, height: 800 },
+  { name: "hd", width: 1366, height: 768 },
 ];
 const SCREENS: { id: string; url: string; over?: Record<string, unknown>; click?: RegExp }[] = [
   { id: "1-inicio", url: "/admin" },
@@ -313,6 +335,9 @@ const SCREENS: { id: string; url: string; over?: Record<string, unknown>; click?
   { id: "c6-idiomas", url: "/admin/cms/idiomas" },
   { id: "c7-galeria", url: "/admin/cms/galeria" },
   { id: "c8-studio", url: "/admin/studio/servicios" },
+  { id: "p1-marketplace", url: "/admin/ampliar" },
+  { id: "p2-conocimiento", url: "/admin/conocimiento" },
+  { id: "p3-telefonia", url: "/admin/atencion-comercial/telefonia" },
   { id: "m1-menu-movil", url: "/admin", click: /Abrir menú/ },
 ];
 // Filtros opcionales: VISUAL_ONLY=regex de claves, VISUAL_VIEWS=nombres separados por coma
