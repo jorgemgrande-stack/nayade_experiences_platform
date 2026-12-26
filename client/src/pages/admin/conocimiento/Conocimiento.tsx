@@ -10,6 +10,7 @@ import { PanelPageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@/com
 import { SummaryTab } from "@/components/admin/conocimiento/SummaryTab";
 import { EntriesTab } from "@/components/admin/conocimiento/EntriesTab";
 import { SourcesTab } from "@/components/admin/conocimiento/SourcesTab";
+import { DocumentsTab } from "@/components/admin/conocimiento/DocumentsTab";
 import { SimulatorTab } from "@/components/admin/conocimiento/SimulatorTab";
 import { AssistantsTab } from "@/components/admin/conocimiento/AssistantsTab";
 import type { KnowledgeKind } from "../../../../../shared/knowledge";
@@ -28,6 +29,7 @@ export default function Conocimiento() {
             <TabsTrigger value="summary">{t("conocimiento.tab.summary")}</TabsTrigger>
             <TabsTrigger value="entries">{t("conocimiento.tab.entries")}</TabsTrigger>
             <TabsTrigger value="sources">{t("conocimiento.tab.sources")}</TabsTrigger>
+            <TabsTrigger value="documents">{t("conocimiento.tab.documents")}</TabsTrigger>
             <TabsTrigger value="test">{t("conocimiento.tab.test")}</TabsTrigger>
             <TabsTrigger value="assistants">{t("conocimiento.tab.assistants")}</TabsTrigger>
           </TabsList>
@@ -36,6 +38,7 @@ export default function Conocimiento() {
           </TabsContent>
           <TabsContent value="entries" className="pt-4"><EntriesTab createRequest={create} onCreateHandled={handled} /></TabsContent>
           <TabsContent value="sources" className="pt-4"><SourcesTab /></TabsContent>
+          <TabsContent value="documents" className="pt-4"><DocumentsTab /></TabsContent>
           <TabsContent value="test" className="pt-4"><SimulatorTab /></TabsContent>
           <TabsContent value="assistants" className="pt-4"><AssistantsTab /></TabsContent>
         </Tabs>

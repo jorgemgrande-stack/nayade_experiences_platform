@@ -19,6 +19,9 @@
 @import "./modulos/contabilidad.css";
 @import "./modulos/cms.css";
 @import "./modulos/studio.css";
+@import "./modulos/crm.css";
+@import "./modulos/administracion.css";
+@import "./modulos/connect.css";
 
 
 /* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */

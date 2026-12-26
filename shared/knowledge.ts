@@ -165,6 +165,25 @@ export function entryText(e: KnowledgeEntry): string {
   return [e.title, e.question, e.answer, e.content].filter(Boolean).join("\n");
 }
 
+/** Cobertura: parte de los términos (con raíz) de la consulta que aparecen en el texto de la entrada. */
+export function queryCoverage(e: KnowledgeEntry, qTokens: readonly string[]): number {
+  if (qTokens.length === 0) return 0;
+  const have: Record<string, true> = {};
+  tokenize(`${entryText(e)} ${e.tags.join(" ")}`).forEach((t) => { have[stem(t)] = true; });
+  let n = 0;
+  qTokens.forEach((t) => { if (have[stem(t)]) n++; });
+  return n / qTokens.length;
+}
+
+/** Nombra la entrada: todos los términos de su título están en la consulta (p. ej. «Voice» en «diferencia entre Voice y Reception AI»). */
+export function titleNamed(e: KnowledgeEntry, qTokens: readonly string[]): boolean {
+  const t = tokenize(e.title);
+  if (t.length === 0) return false;
+  const q: Record<string, true> = {};
+  qTokens.forEach((x) => { q[stem(x)] = true; });
+  return t.every((x) => q[stem(x)]);
+}
+
 export interface Retrieved {
   entry: KnowledgeEntry;
   score: number;
@@ -182,6 +201,8 @@ export interface RetrieveOptions {
   now?: number;
   /** Puntuación mínima para considerar que hay evidencia suficiente. */
   minScore?: number;
+  /** Cobertura mínima de los términos de una consulta de 2 o más términos (por defecto 0,5): una sola palabra común no basta. */
+  minCoverage?: number;
 }
 export interface RetrieveResult {
   hits: Retrieved[];
@@ -193,7 +214,7 @@ export interface RetrieveResult {
   considered: number;
 }
 
-const DEFAULTS = { limit: 6, maxChars: 3000, minScore: 3 } as const;
+const DEFAULTS = { limit: 6, maxChars: 3000, minScore: 3, minCoverage: 0.5 } as const;
 
 export function scoreEntry(e: KnowledgeEntry, qTokens: string[], qNorm: string, lang: string | null | undefined): Retrieved | null {
   if (qTokens.length === 0) return null;
@@ -238,6 +259,7 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   const limit = opts.limit ?? DEFAULTS.limit;
   const maxChars = opts.maxChars ?? DEFAULTS.maxChars;
   const minScore = opts.minScore ?? DEFAULTS.minScore;
+  const minCoverage = opts.minCoverage ?? DEFAULTS.minCoverage;
   const dropped: Dropped[] = [];
   const allowed: KnowledgeEntry[] = [];
   for (const e of entries) {
@@ -250,6 +272,11 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   const scored = allowed
     .map((e) => scoreEntry(e, qTokens, qNorm, opts.lang))
     .filter((r): r is Retrieved => r !== null && r.score >= minScore)
+    .filter((r) => {
+      if (qTokens.length < 2 || queryCoverage(r.entry, qTokens) >= minCoverage || titleNamed(r.entry, qTokens)) return true;
+      dropped.push({ id: r.entry.id, reason: "low_relevance" });
+      return false;
+    })
     .sort((a, b) => b.score - a.score || b.entry.updatedAt - a.entry.updatedAt || a.entry.id.localeCompare(b.entry.id));
 
   // Duplicados: mismo hash o misma pregunta normalizada ⇒ gana la mejor puntuada (ya ordenadas).
