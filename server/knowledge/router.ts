@@ -7,9 +7,11 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
-import { knowledgeFlags, type KnowledgeFlags } from "./flags";
+import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
 import { improvementsRouter } from "./improvementsRouter";
+import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
+import { getTenantIdOrDefault } from "../_core/tenant";
 import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
@@ -50,13 +52,16 @@ const draft = z.object({
 const svc = () => knowledgeService();
 
 /** Estado REAL de la conexión del canal con este conocimiento (bandera del asistente). Web chat aún no tiene adaptador. */
-export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number], flags: KnowledgeFlags = knowledgeFlags()): "connected" | "flag_off" | "not_available" {
+export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number], flags: KnowledgeFlags): "connected" | "flag_off" | "not_available" {
   const f = channel === "whatsapp" ? flags.whatsapp : channel === "voice" ? flags.reception : channel === "copilot" ? flags.copilot : null;
   return f == null ? "not_available" : f ? "connected" : "flag_off";
 }
 
 export const knowledgeRouter = router({
   documents: documentsRouter,
+  /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
+  consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
+  setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   list: adminProcedure
@@ -85,5 +90,5 @@ export const knowledgeRouter = router({
   /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure
     .input(z.object({ query: z.string().min(1).max(300), channel: z.enum(KNOWLEDGE_CHANNELS).default("whatsapp"), lang: z.string().max(8).nullish() }))
-    .query(({ input }) => handle(async () => ({ ...(await svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang })), integration: channelIntegration(input.channel) }))),
+    .query(({ input }) => handle(async () => ({ ...(await svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang })), integration: channelIntegration(input.channel, await knowledgeFlags(getTenantIdOrDefault())) }))),
 });

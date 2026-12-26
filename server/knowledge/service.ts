@@ -173,7 +173,10 @@ export class KnowledgeService {
     const extra = known.filter((k) => !rows.some((r) => r.source === k)).map((k) => ({ source: k, enabled: false, lastSyncAt: null, lastStatus: null }));
     return [...rows, ...extra].sort((a, b) => a.source.localeCompare(b.source));
   }
-  setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
+  setSourceEnabled(source: string, enabled: boolean, actor: number | null) {
+    if (source.startsWith("consumer:")) throw invalid("Nombre de fuente no válido.");
+    return this.store.setSourceEnabled(source, enabled, actor);
+  }
 
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
   async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {

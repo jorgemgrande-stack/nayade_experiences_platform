@@ -37,6 +37,7 @@ import {
   settingsProblem,
   sortHours,
   type CatalogEntry,
+  type KnowledgeItem,
   type KnowledgeKind,
   type ReceptionChannel,
   type ReceptionOutcome,
@@ -89,6 +90,11 @@ export interface ReceptionDeps {
   urls: { tools: () => string; webhook: () => string; chat: (key: string) => string };
   chatKeys: { sign: (version: number) => string; verify: (key: string, version: number) => boolean };
   now?: () => Date;
+  /**
+   * Elephant Knowledge (opcional, tras bandera POR EMPRESA). Devuelve el bloque de conocimiento comun para el prompt o `null`
+   * si la bandera de esta empresa esta apagada o no hay base comun utilizable. Ausente o `null`: salida historica intacta.
+   */
+  knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
 export interface VoiceStatus {
@@ -246,7 +252,16 @@ export class ReceptionService {
   private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
-    return buildSystemPrompt({ channel, companyName: this.d.companyName(), settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone) });
+    const companyName = this.d.companyName();
+    let knowledgeBlock: string | undefined;
+    if (this.d.knowledgeBlock) {
+      try {
+        knowledgeBlock = (await this.d.knowledgeBlock({ companyName, settings: s, items, catalog }, channel)) ?? undefined;
+      } catch {
+        knowledgeBlock = undefined; // Knowledge caido: el prompt no cambia
+      }
+    }
+    return buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
   }
 
   previewPrompt(channel: ReceptionChannel) {
