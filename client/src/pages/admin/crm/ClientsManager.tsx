@@ -20,6 +20,7 @@ import { TagChip, selectClass, useCrmCanWrite } from "@/components/admin/crm/Crm
 import { ClientFormDialog } from "@/components/admin/crm/ClientFormDialog";
 import { toastError } from "@/lib/errorMessage";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useAdmin2Active } from "@/components/be-ui/useAdmin2Active";
 import { clientDisplayName, clientKind, type ClientKind } from "@shared/clientProfile";
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ const PAGE_SIZE = 50;
 
 export default function ClientsManager() {
   const { t } = useI18n();
+  const a2 = useAdmin2Active();
   const [, setLocation] = useLocation();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<ClientKind | "">("");
@@ -155,7 +157,7 @@ export default function ClientsManager() {
   const kindBadge = (client: ClientRow) => {
     const k = clientKind(client);
     return (
-      <StatusBadge tone={k === "empresa" ? "info" : "neutral"} icon={k === "empresa" ? <Building2 aria-hidden="true" /> : <User aria-hidden="true" />}>
+      <StatusBadge className="crm-tag" tone={k === "empresa" ? "info" : "neutral"} icon={k === "empresa" ? <Building2 aria-hidden="true" /> : <User aria-hidden="true" />}>
         {t(`crmForm.kind.${k}`)}
       </StatusBadge>
     );
@@ -182,6 +184,26 @@ export default function ClientsManager() {
     />
   );
 
+  const moreMenu = (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" className="h-9 w-9" aria-label={t("crmClients.colActions")} disabled={exporting}>
+              {exporting ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="h-4 w-4" aria-hidden="true" />}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={exportClients} disabled={exporting}>
+              <Download className="mr-2 h-4 w-4" aria-hidden="true" /> {hasFilters ? t("crmClients.exportFiltered") : t("crmClients.export")}
+            </DropdownMenuItem>
+            {canImportClients && (
+              <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                <Upload className="mr-2 h-4 w-4" aria-hidden="true" /> {t("crmClients.import")}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+  );
+
   const chips: ToolbarChip[] = [
     ...(typeFilter ? [{ id: "type", label: typeFilter === "empresa" ? t("crmClients.companies") : t("crmClients.individuals"), onRemove: () => setTypeFilter("") }] : []),
     ...(canTags && tagFilter ? [{ id: "tag", label: tagFilterName ?? t("crmClients.filterTag"), onRemove: () => setTagFilter(null) }] : []),
@@ -199,22 +221,75 @@ export default function ClientsManager() {
     <AdminLayout>
       <div>
         {/* Cabecera compacta: título y acción principal en una fila; importar y exportar pasan a «Más» */}
-        <header className="mb-3 flex items-center justify-between gap-3">
+        <header data-be={a2 ? "crm-heading" : undefined} className="mb-3 flex items-center justify-between gap-3">
+          {a2 ? (
+            <div className="min-w-0">
+              <h1>{t("crmClients.title")}</h1>
+              <p>{t("crmClients.description")}</p>
+            </div>
+          ) : (
           <div className="flex min-w-0 items-center gap-2.5">
             <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4"><Users /></span>
             <h1 className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-lg font-semibold leading-tight text-foreground">{t("crmClients.title")}</h1>
           </div>
+          )}
           <div className="flex shrink-0 items-center gap-2">
             {canEdit && (
-              <Button onClick={() => setCreating(true)}>
+              <Button data-be={a2 ? "crm-primary" : undefined} onClick={() => setCreating(true)}>
                 <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("crmClients.newClient")}
               </Button>
             )}
           </div>
         </header>
 
-        {stripItems.length > 0 && <SummaryStrip className="mb-3" items={stripItems} />}
+        {!a2 && stripItems.length > 0 && <SummaryStrip className="mb-3" items={stripItems} />}
 
+        {a2 ? (
+          <div data-be="crm-tools">
+            <div className="tools">
+              <input
+                type="search"
+                data-be="crm-search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("crmClients.searchPlaceholder")}
+                aria-label={t("crmClients.searchAria")}
+              />
+              {stripItems.length > 0 && (
+                <div className="tabs" data-be="crm-tabs" role="group" aria-label={t("crmClients.filterType")}>
+                  {stripItems.filter((it) => it.onClick).map((it) => (
+                    <button key={it.key} type="button" onClick={it.onClick} aria-pressed={!!it.active} data-sel={it.active ? "" : undefined}>
+                      {it.key === "total" ? t("crmClients.tabAll") : it.label} <span data-be="crm-count">{it.value}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {canTags && (
+                <>
+                  <label htmlFor="clients-tag-filter" className="sr-only">{t("crmClients.filterTag")}</label>
+                  <select id="clients-tag-filter" data-be="crm-select" value={tagFilter ?? ""} onChange={(e) => setTagFilter(e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">{t("crmClients.allTags")}</option>
+                    {(tagCatalog.data ?? []).map((tg) => <option key={tg.id} value={tg.id}>{tg.name}</option>)}
+                  </select>
+                </>
+              )}
+              {stats.data && <small data-be="crm-new">{t("crmClients.stats.newThisMonth")}: <b>{stats.data.newThisMonth}</b></small>}
+              <span data-be="crm-more">{moreMenu}</span>
+            </div>
+            {(chips.length > 0 || (hasFilters && clientsData)) && (
+              <div data-be="crm-chips" className="flex flex-wrap items-center gap-2">
+                {hasFilters && clientsData && <small>{t("crmOpps.resultados", { count: total })}</small>}
+                {chips.map((c) => (
+                  <span key={c.id} className="tag" data-be="crm-chip">
+                    {c.label}
+                    <button type="button" onClick={c.onRemove} aria-label={t("crmOpps.quitarFiltro", { label: c.label })}>×</button>
+                  </span>
+                ))}
+                {hasFilters && <button type="button" data-be="crm-clear" onClick={clearFilters}>{t("crmOpps.limpiarFiltros")}</button>}
+              </div>
+            )}
+          </div>
+        ) : (
         <ToolbarRow
           className="mb-3"
           search={{ value: search, onChange: setSearch, placeholder: t("crmClients.searchPlaceholder") }}
@@ -232,32 +307,15 @@ export default function ClientsManager() {
               </select>
             </>
           ) : undefined}
-          trailing={(
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="h-9 w-9" aria-label={t("crmClients.colActions")} disabled={exporting}>
-                  {exporting ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="h-4 w-4" aria-hidden="true" />}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={exportClients} disabled={exporting}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" /> {hasFilters ? t("crmClients.exportFiltered") : t("crmClients.export")}
-                </DropdownMenuItem>
-                {canImportClients && (
-                  <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-                    <Upload className="mr-2 h-4 w-4" aria-hidden="true" /> {t("crmClients.import")}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          trailing={moreMenu}
           chips={chips}
           onClear={clearFilters}
           summary={hasFilters && clientsData ? t("crmOpps.resultados", { count: total }) : undefined}
         />
+        )}
 
         {/* Listado */}
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div data-be={a2 ? "crm-list" : undefined} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           {isLoading ? (
             <div className="divide-y divide-border" role="status" aria-busy="true">
               <span className="sr-only">{t("crmClients.loading")}</span>
@@ -269,7 +327,7 @@ export default function ClientsManager() {
               ))}
             </div>
           ) : isError ? (
-            <div role="alert" className="flex flex-col items-center gap-3 py-12">
+            <div role="alert" data-be={a2 ? "crm-error" : undefined} className="flex flex-col items-center gap-3 py-12">
               <AlertCircle className="h-7 w-7 text-destructive" aria-hidden="true" />
               <p className="text-sm text-foreground">{errorMessage(listError, t("crmClients.loadError"))}</p>
               <Button size="sm" variant="outline" onClick={() => refetch()}>
@@ -277,16 +335,17 @@ export default function ClientsManager() {
               </Button>
             </div>
           ) : !clientsList || clientsList.length === 0 ? (
-            emptyState
+            a2 ? <div data-be="crm-empty">{emptyState}</div> : emptyState
           ) : (
             <>
               {/* Escritorio: filas con avatar; toda la fila abre la ficha */}
-              <table className="hidden w-full text-sm md:table">
+              <table data-be={a2 ? "crm-table" : undefined} className="hidden w-full text-sm md:table">
                 <caption className="sr-only">{t("crmClients.listCaption")}</caption>
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
                     <th scope="col" className="px-4 py-3 font-medium">{t("crmClients.colClient")}</th>
                     <th scope="col" className="px-4 py-3 font-medium">{t("crmClients.colContact")}</th>
+                    {a2 && <th scope="col" className="px-4 py-3 font-medium">{t("crmClients.colType")}</th>}
                     <th scope="col" className="px-4 py-3 font-medium">{t("crmClients.colCity")}</th>
                     <th scope="col" className="w-12 px-4 py-3"><span className="sr-only">{t("crmClients.colActions")}</span></th>
                   </tr>
@@ -296,13 +355,13 @@ export default function ClientsManager() {
                     <tr key={client.id} className="group cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40" data-client-row onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button,[role=menuitem]")) setLocation(fichaHref(client)); }}>
                       <td className="px-4 py-2.5 align-middle">
                         <div className="flex items-center gap-3">
-                          <PersonAvatar name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
+                          <PersonAvatar className="crm-avatar" name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
                           <div className="min-w-0">
                             <Link href={fichaHref(client)} className="block max-sm:-my-1.5 max-sm:py-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
                               {clientDisplayName(client)}
                             </Link>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                              {kindBadge(client)}
+                              {!a2 && kindBadge(client)}
                               {clientKind(client) === "empresa" && client.name !== client.company && <span className="overflow-hidden text-ellipsis whitespace-nowrap">{client.name}</span>}
                               {client.nif && <span>{t("crmClients.nif", { nif: client.nif })}</span>}
                             </div>
@@ -314,6 +373,7 @@ export default function ClientsManager() {
                         <a href={`mailto:${client.email}`} className="flex max-w-[18rem] items-center gap-1.5 text-xs text-foreground hover:text-primary hover:underline"><Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> <span className="overflow-hidden text-ellipsis whitespace-nowrap">{client.email}</span></a>
                         {client.phone && <a href={`tel:${client.phone.replace(/\s/g, "")}`} className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary hover:underline"><Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {client.phone}</a>}
                       </td>
+                      {a2 && <td className="px-4 py-2.5 align-middle">{kindBadge(client)}</td>}
                       <td className="px-4 py-2.5 align-middle text-xs text-muted-foreground">{client.city ? <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {client.city}</span> : "—"}</td>
                       <td className="px-4 py-2.5 text-right align-middle">{actions(client)}</td>
                     </tr>
@@ -322,10 +382,10 @@ export default function ClientsManager() {
               </table>
 
               {/* Móvil: tarjeta compacta de una fila (avatar, nombre, tipo y ciudad) con contacto de un toque */}
-              <ul className="divide-y divide-border md:hidden" aria-label={t("crmClients.listCaption")}>
+              <ul data-be={a2 ? "crm-cards" : undefined} className="divide-y divide-border md:hidden" aria-label={t("crmClients.listCaption")}>
                 {clientsList.map((client) => (
                   <li key={client.id} className="flex items-start gap-2.5 px-3 py-2.5" data-client-row>
-                    <PersonAvatar name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
+                    <PersonAvatar className="crm-avatar" name={clientDisplayName(client)} id={client.id} company={clientKind(client) === "empresa"} />
                     <div className="min-w-0 flex-1">
                       {/* Nombre con hasta dos líneas: el contacto va debajo, no le quita ancho. */}
                       <Link href={fichaHref(client)} className="line-clamp-2 break-words max-sm:-my-1.5 max-sm:py-1.5 font-medium leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline">
@@ -347,7 +407,7 @@ export default function ClientsManager() {
               </ul>
 
               {total > PAGE_SIZE && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                <div data-be={a2 ? "crm-pager" : undefined} className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
                   <span>{t("crmClients.showing", { from: page * PAGE_SIZE + 1, to: Math.min(total, (page + 1) * PAGE_SIZE), total })}</span>
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>{t("crmClients.prev")}</Button>
@@ -375,7 +435,7 @@ export default function ClientsManager() {
 
       {/* Confirmar borrado */}
       <Dialog open={deleteClient !== null} onOpenChange={(o) => !o && setDeleteClient(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent data-be="crm-dialog" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{t("crmClients.deleteTitle")}</DialogTitle>
             <DialogDescription>
