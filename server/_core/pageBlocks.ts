@@ -30,6 +30,8 @@ import { normalizeLocalDateTime } from "../../shared/studio/countdown";
 import { QUOTE_DEFAULT_NOTICE, normalizeDefaultPlan, normalizeVisibleKeys } from "../../shared/studio/quoteBlock";
 import { CONFIGURATOR_DEFAULT_PATHS, normalizeConfiguratorPath } from "../../shared/studio/configuratorUrl";
 import { cleanAnchorPrefix } from "../../shared/studio/filterList";
+import { fieldParam } from "../../shared/studio/formPrefill";
+import { cleanAnchor } from "../../shared/studio/anchors";
 import { migrateLegacyComparison } from "../../shared/studio/comparison";
 
 export class PageBlocksError extends Error {}
@@ -122,7 +124,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       };
     }
     case "button":
-      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center") };
+      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d) };
     case "columns":
       return {
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
@@ -147,7 +149,9 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
     case "comparison": {
       // Bloque antiguo (plan1..3 + a..c): se lee como columnas sin perder nada; el espejo plan1..3 se mantiene por compatibilidad
       const src = Array.isArray(d.cols) ? d : { ...d, ...migrateLegacyComparison(d) };
-      const c = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      const c0 = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      // CAP-05: anclas de fila ya limpias
+      const c = { ...c0, rows: c0.rows.map((r) => { const a = cleanAnchor(r.anchor); const { anchor: _drop, ...rest } = r; return a ? { ...rest, anchor: a } : rest; }) };
       const names = (c.cols ?? []).map((x) => x.name);
       return { ...c, plan1: names[0] ?? "", plan2: names[1] ?? "", plan3: names[2] ?? "" };
     }
@@ -160,6 +164,17 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const q = normalizeBySchema(type, d) as unknown as BlockDataMap["quote"];
       // Solo claves de catálogo válidas; el mensaje fijo nunca queda vacío (es una garantía hacia quien cotiza)
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar" };
+    }
+    case "tabs":
+    case "accordion": {
+      // CAP-11/21: las anclas se guardan ya limpias (minúsculas, números y guiones)
+      const t = normalizeBySchema(type, d) as unknown as { items: Array<{ anchor?: string }> };
+      return { ...t, items: t.items.map((x) => { const a = cleanAnchor(x.anchor); const { anchor: _drop, ...rest } = x; return a ? { ...rest, anchor: a } : rest; }) } as PageBlock["data"];
+    }
+    case "form": {
+      // CAP-07: el parámetro de precarga es una clave (minúsculas, números y guiones); lo demás se descarta
+      const f = normalizeBySchema(type, d) as unknown as BlockDataMap["form"];
+      return { ...f, fields: f.fields.map((x) => { const p = fieldParam(x.param ?? ""); const { param: _drop, ...rest } = x; return p ? { ...rest, param: p } : rest; }) };
     }
     case "filter_list": {
       const f = normalizeBySchema(type, d) as unknown as BlockDataMap["filter_list"];
@@ -267,7 +282,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return raw
         .map((i): CarouselMedia | null => {
           if (!isObj(i)) return null;
-          const base = { url: safeImage(i.url), alt: str(i.alt) };
+          const secs = clampInt(i.seconds, 2, 60, 0);
+          const base = { url: safeImage(i.url), alt: str(i.alt), ...(secs ? { seconds: secs } : {}) };
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
           const videoUrl = videoEmbedUrl(link) ? link : "";
@@ -600,6 +616,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "podcast":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.episodes.map((e) => `${h(3, e.title)}<p>${esc(e.text)}</p>`));
         break;
+      case "pricebox":
+        parts.push(h(2, b.data.title), b.data.description ? `<p>${esc(b.data.description)}</p>` : "", b.data.priceRefPlan ? "" : `<p>${esc([b.data.price, b.data.period].filter(Boolean).join(" "))}</p>`, link(b.data.buttonUrl, b.data.buttonLabel));
+        break;
       case "tabs":
         parts.push(h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
         break;
@@ -619,6 +638,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(b.data.linkUrl ? link(b.data.linkUrl, b.data.label || b.data.alt) : b.data.label ? `<p>${esc(b.data.label)}</p>` : "");
         break;
       case "spacer":
+      case "page_accent":
         break;
       case "button_group":
         parts.push(...b.data.items.map((it) => link(it.url, it.label)));

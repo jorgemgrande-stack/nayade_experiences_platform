@@ -823,9 +823,12 @@ export const appRouter = router({
           /** E-7: página de origen y UTM (el servidor los sanea); respuesta del widget Turnstile si la empresa lo activó */
           meta: z.object({
             page: z.string().max(200).optional(),
+            referrer: z.string().max(300).optional(),
             utm: z.object({ source: z.string().max(100), medium: z.string().max(100), campaign: z.string().max(100), term: z.string().max(100), content: z.string().max(100) }).partial().optional(),
           }).optional(),
           captchaToken: z.string().max(2048).optional(),
+          /** CAP-07: clave de idempotencia del intento (una por formulario abierto) */
+          idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
           /** Archivos de los campos «file», en base64 (se validan contra el formulario publicado) */
           files: z.array(z.object({ key: z.string().regex(/^f\d{1,2}$/), name: z.string().min(1).max(200), data: z.string().max(14_000_000) })).max(5).optional(),
         }).optional(),
@@ -863,9 +866,9 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, idempotencyKey: sf.idempotencyKey, files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
-            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl } };
+            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl, reference: r.reference, duplicate: r.duplicate } };
           } catch (e) {
             if (e instanceof StudioSubmitError) throw new TRPCError({ code: e.code, message: e.message });
             throw e;
