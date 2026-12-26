@@ -12,6 +12,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { anadirBloque } from "./studio-autonomia-helpers";
 import { HAS_ENV, canvasReady, createPage, dispose, dismissGuide, login, trpc } from "./studio-cierre-helpers";
 
 test.skip(!HAS_ENV, "Faltan BASE_URL, ADMIN_EMAIL o ADMIN_PASSWORD");
@@ -110,9 +111,7 @@ test("Biblioteca de Studio con Admin 2.0 activo: interfaz, CSS aplicado, editor 
     await search.fill("texto");
     await expect(page.locator("[data-studio-library] button.group, [data-studio-library] button[draggable='true']").first()).toBeVisible();
     await search.fill("");
-    const before = (await trpc(page, "cms.pageEditor", { slug }, "GET")).data?.blocks?.length ?? 0;
-    await page.locator("[data-studio-library] button.group, [data-studio-library] button[draggable='true']").first().click();
-    await expect.poll(async () => (await trpc(page, "cms.pageEditor", { slug }, "GET")).data?.blocks?.length ?? 0, { timeout: 30_000 }).toBeGreaterThan(before);
+    await anadirBloque(page, slug, "separador", /Separador/i, "separator");
     await (await canvasReady(page, 1)).locator("[data-studio-block]").first().click();
     await expect(page.getByText(/Contenido|Diseño/).first()).toBeVisible();
     await page.screenshot({ path: path.join(OUT, "editor-1440-claro.png") });
