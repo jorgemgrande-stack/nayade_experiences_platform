@@ -12,6 +12,10 @@
 // Los controles de seguridad (Secretos y ficheros sensibles) NO dependen de este detector: se ejecutan siempre.
 
 const SAFE_DOC = /^docs\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md$/;
+/** Documentos que alguna prueba lee: cambiarlos puede romperla, así que no cuentan como «solo documentación» y arrastran su prueba. */
+export const DOCS_LEIDOS_POR_PRUEBAS = {
+  "docs/runbooks/COBROS_STRIPE_EMPRESA.md": "server/aportacionMensual.test.ts",
+};
 const STATUSES = new Set(["added", "modified", "removed", "renamed"]);
 /** El listado de GitHub se corta en 3000 ficheros: con tanto o más, el caso es ambiguo. */
 export const MAX_FILES = 2999;
@@ -19,6 +23,7 @@ export const MAX_FILES = 2999;
 export function isDocPath(p) {
   if (typeof p !== "string" || p.length === 0 || p.length > 300) return false;
   if (!SAFE_DOC.test(p)) return false;
+  if (Object.hasOwn(DOCS_LEIDOS_POR_PRUEBAS, p)) return false;
   return !p.split("/").some((seg) => seg === ".." || seg === "." || seg.startsWith("."));
 }
 
