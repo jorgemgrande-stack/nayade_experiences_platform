@@ -36,6 +36,7 @@ import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
+import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -361,7 +362,23 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
   );
 }
 
-function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
+/** Control de un campo; en la plantilla de una colección añade «Enlazar con campo» a los textos, imágenes y enlaces. */
+function FieldControl(props: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
+  const links = useCollectionFields();
+  const { field: f, value, set } = props;
+  const target = f.kind === "text" || f.kind === "rich" || f.kind === "image" || f.kind === "link" ? f.kind : null;
+  const cur = typeof value === "string" ? value : "";
+  return (
+    <>
+      <FieldControlBase {...props} />
+      {links && target && (
+        <FieldLinkPicker target={target} onPick={(token) => set(f.key, target === "image" || target === "link" ? token : target === "rich" ? `${cur}<p>${token}</p>` : `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${token}`)} />
+      )}
+    </>
+  );
+}
+
+function FieldControlBase({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
   const tx = useStudioText();
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
   const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
@@ -450,6 +467,10 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "media":
       return <MediaEditor field={f} value={Array.isArray(value) ? (value as CarouselMedia[]) : []} set={set} blockId={blockId} />;
+    case "collection":
+      return <CollectionPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "collectionField":
+      return <CollectionFieldPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} collectionKey={f.collectionKey} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "location":
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
@@ -649,6 +670,57 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
           ))}
         </SelectContent>
       </Select>
+    </div>
+  );
+}
+
+/** Una colección de Studio (bloque «Listado de colección»). */
+function CollectionPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const list = q.data ?? [];
+  const missing = !!value && q.isFetched && !list.some((c) => c.slug === value);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Elige una colección")}</SelectItem>
+          {list.map((c) => <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>)}
+          {missing && <SelectItem value={value}>{tx("«{str}» (ya no existe)", { str: value })}</SelectItem>}
+        </SelectContent>
+      </Select>
+      {q.isFetched && !list.length && <p className="text-xs text-muted-foreground">{tx("Todavía no tienes colecciones: créalas en Colecciones.")}</p>}
+    </div>
+  );
+}
+
+/** Un campo de selección de la colección elegida (filtros del listado). */
+function CollectionFieldPicker({ label, hint, collectionKey, value, onChange }: { label: string; hint?: string; collectionKey: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const data = useContext(BlockDataContext);
+  const slug = String(data[collectionKey] ?? "");
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const selects = (q.data ?? []).find((c) => c.slug === slug)?.selects ?? [];
+  if (!slug) return null;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Ninguno")}</SelectItem>
+          {selects.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }

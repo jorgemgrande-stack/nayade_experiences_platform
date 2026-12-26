@@ -617,6 +617,28 @@ export function SlugGate({ slug }: { slug: string }) {
   return <NotFound />;
 }
 
+/**
+ * "/:prefijo/:slug" tras todas las rutas conocidas: ficha PUBLICADA de una colección de Studio (CAP-03) de la empresa. Si no hay
+ * ficha con esa dirección, es lo que fue siempre: la página de un idioma adicional (E-1) o «no encontrada».
+ */
+export function CollectionEntryGate({ prefix, slug }: { prefix: string; slug: string }) {
+  const { theme, isLoading } = useTenantTheme();
+  const valid = /^[a-z0-9-]{1,40}$/.test(prefix) && /^[a-z0-9-]{1,80}$/.test(slug);
+  const q = trpc.studioCollections.publicEntry.useQuery({ prefix, slug }, { enabled: valid && !!theme?.neutralSite, retry: false, staleTime: 15_000 });
+  const data = q.data ?? null;
+  usePageTitle(data?.seo.title ?? null);
+  useMetaDescription(data?.seo.description);
+  if (isLoading || (valid && theme?.neutralSite && q.isLoading)) return <Spinner />;
+  if (!data) return <LocaleSlugGate locale={prefix} slug={slug} />;
+  return (
+    <PublicLayout>
+      <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
+        <PageBlocksView blocks={data.blocks as never} pageTitle={data.title} />
+      </BlockStatesProvider>
+    </PublicLayout>
+  );
+}
+
 /** "/:locale/:slug": página de un idioma adicional (E-1). Sin ese idioma validado, «no encontrada» como siempre. */
 export function LocaleSlugGate({ locale, slug }: { locale: string; slug: string }) {
   const { theme, isLoading } = useTenantTheme();

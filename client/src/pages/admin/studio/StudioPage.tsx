@@ -56,6 +56,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
@@ -145,7 +146,7 @@ function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
   const content = useContentLocale();
   if (!content.ready) return <PanelSpinner />;
   // Un editor distinto por idioma: ningún guardado, historial ni selección pasa de una versión a otra
-  return <Studio key={content.locale} routeSlug={routeSlug} content={content} />;
+  return <CollectionFieldsProvider slug={routeSlug}><Studio key={content.locale} routeSlug={routeSlug} content={content} /></CollectionFieldsProvider>;
 }
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {

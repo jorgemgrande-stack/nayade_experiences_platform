@@ -45,9 +45,12 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T)
 }
 
 /** Enlace de un botón: ruta de la web (/contacto), ancla, http(s), correo o teléfono. Lo demás, vacío. */
+/** Un único enlace a campo de una colección (`{{campo.foto}}`, `{{campo.enlace.url}}`): válido como dirección en una plantilla de ficha. */
+const FIELD_LINK_RE = /^\{\{campo\.[a-z][a-z0-9_]{0,39}(\.(url|alt|label))?\}\}$/;
 export function safeLink(v: unknown): string {
   const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
   if (!s) return "";
+  if (FIELD_LINK_RE.test(s)) return s;
   // Un «#» suelto (o «https://») es un valor provisional, no un destino: no se conserva
   if (s === "#") return "";
   if (/^\/(?!\/)/.test(s) || s.startsWith("#")) return s;
@@ -66,6 +69,7 @@ export function safeLink(v: unknown): string {
 export function safeImage(v: unknown): string {
   const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
   if (!s) return "";
+  if (FIELD_LINK_RE.test(s)) return s;
   const own = siteRelativeFileUrl(s);
   if (own !== s) return own;
   if (/^\/(?!\/)/.test(s) || /^https?:\/\/[^\s]+$/i.test(s)) return s;
@@ -247,6 +251,10 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
     case "location":
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "collection":
+      return typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : "";
+    case "collectionField":
+      return typeof v === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : "";
     case "media": {
       const raw = Array.isArray(v) ? v : [];
       if (raw.length > f.max) throw new PageBlocksError(`El carrusel admite hasta ${f.max} fotos y vídeos.`);
@@ -641,6 +649,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "filter_list":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         b.data.items.forEach((it) => parts.push(h(3, it.title), it.text ? `<p>${esc(it.text)}</p>` : "", link(it.linkUrl, it.linkLabel || it.title)));
+        break;
+      case "collection_list":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         break;
       case "map":
         parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));

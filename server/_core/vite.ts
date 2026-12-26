@@ -8,7 +8,7 @@ import viteConfig from "../../vite.config";
 import { isMultiTenant } from "./tenant";
 import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenantSeo";
 import { applyHtmlLang, applyLocaleSeo, withoutCanonical } from "./i18nHtml";
-import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
+import { classifyPublicPath, defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
 import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
 import { applyChromeHtml, CHROME_SETTING, parseChromeParts } from "../../shared/studio/chrome";
@@ -294,7 +294,26 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
           /* SEO genérico de la empresa */
         }
       }
+      // Ficha de una colección de Studio (publicada): su título, descripción, imagen social, canonical y datos estructurados
+      let collectionJsonLd: string | null = null;
+      let collectionNoindex = false;
+      if (route.status === 200 && classifyPublicPath(pathname, multi).kind === "collectionEntry") {
+        try {
+          const { collectionEntryHtmlSeo } = await import("../studioCollectionsSeo");
+          const c = await collectionEntryHtmlSeo(pathname, m.image);
+          if (c) {
+            seo.meta = c.meta;
+            seo.canonical = c.canonical;
+            collectionJsonLd = c.jsonLd;
+            collectionNoindex = c.noindex;
+          }
+        } catch {
+          /* SEO genérico de la empresa */
+        }
+      }
       let html = injectSeoMeta(_htmlCache, seo);
+      if (collectionJsonLd) html = html.replace(/<\/head>/, () => `<script type="application/ld+json">${collectionJsonLd}</script></head>`);
+      if (collectionNoindex) html = withoutCanonical(html.replace(/<meta charset="UTF-8" \/>/, `<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />`));
       // Datos estructurados Article de una entrada publicada (solo entradas; el listado y lo demás, sin cambios)
       if (blogJsonLd) html = html.replace(/<\/head>/, () => `<script type="application/ld+json">${blogJsonLd}</script></head>`);
       if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog" || i18n?.kind === "blog" || i18n?.kind === "blogPost") html = applyLocaleSeo(html, i18n.seo);

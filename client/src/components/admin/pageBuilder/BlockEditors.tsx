@@ -171,6 +171,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || b.data.items.map((i) => i.label).join(" · ");
     case "filter_list":
       return b.data.title || "Lista filtrable";
+    case "collection_list":
+      return b.data.title || "Listado de colección";
     case "timeline":
       return b.data.title || "Línea temporal";
     case "comparison":

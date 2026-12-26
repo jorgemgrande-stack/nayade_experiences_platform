@@ -12,7 +12,7 @@ import { GA4Loader } from "./components/GA4Loader";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { SiteDocumentLang } from "./components/SiteDocumentLang";
-import { HomeGate, LocaleBlogGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
+import { CollectionEntryGate, HomeGate, LocaleBlogGate, LocaleProductGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
 // ── PUBLIC PAGES (lazy: fuera del chunk de entrada; mientras carga el chunk de una página, el Suspense del Router muestra su fallback. Las consultas de arranque (tema público) no las cubre el Suspense: cada gate gestiona su propio isLoading) ──────────────
@@ -74,6 +74,7 @@ const IdiomasPage = lazy(() => import("./pages/admin/cms/Idiomas"));
 const RedireccionesPage = lazy(() => import("./pages/admin/cms/Redirecciones"));
 const TraducirPagina = lazy(() => import("./pages/admin/cms/TraducirPagina"));
 const StudioPage = lazy(() => import("./pages/admin/studio/StudioPage"));
+const StudioColecciones = lazy(() => import("./pages/admin/studio/StudioColecciones"));
 const StudioCanvas = lazy(() => import("./pages/admin/studio/StudioCanvas"));
 const MultimediaManager = lazy(() => import("./pages/admin/cms/MultimediaManager"));
 const HomeModulesManager = lazy(() => import("./pages/admin/cms/HomeModulesManager"));
@@ -422,6 +423,7 @@ function Router() {
       <Route path="/admin/cms/paginas">{() => <Suspense fallback={<AdminLoadingFallback />}><PagesManager /></Suspense>}</Route>
       {/* Elephant Studio y su lienzo (se carga dentro del marco del editor) */}
       <Route path="/admin/studio-lienzo">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioCanvas /></Suspense>}</Route>
+      <Route path="/admin/cms/colecciones">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioColecciones /></Suspense>}</Route>
       <Route path="/admin/studio/:slug">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={p.slug} /></Suspense>}</Route>
       <Route path="/admin/studio">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioPage /></Suspense>}</Route>
       <Route path="/admin/cms/multimedia">{() => <Suspense fallback={<AdminLoadingFallback />}><MultimediaManager /></Suspense>}</Route>
@@ -702,7 +704,7 @@ function Router() {
       <Route path="/:locale/blog">{(p) => <LocaleBlogGate locale={p.locale} Page={Blog} />}</Route>
       <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} />}</Route>
       {/* Multidioma (E-1): /de/ueber-uns. Va tras todas las rutas conocidas: solo lo que antes era «no encontrada» */}
-      <Route path="/:locale/:slug">{(p) => <LocaleSlugGate locale={p.locale} slug={p.slug} />}</Route>
+      <Route path="/:locale/:slug">{(p) => <CollectionEntryGate prefix={p.locale} slug={p.slug} />}</Route>
       <Route component={NotFound} />
     </Switch>
     </AdminRouteGate>

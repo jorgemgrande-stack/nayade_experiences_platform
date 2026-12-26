@@ -213,6 +213,7 @@ import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
 import { knowledgeRouter } from "./knowledge/router";
+import { studioCollectionsRouter } from "./studioCollectionsRouter";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
@@ -622,6 +623,8 @@ export const appRouter = router({
         const slug = await resolvePublicSlug(i18n?.principalSlug ?? input.slug);
         const [row] = await db.select().from(staticPages).where(eq(staticPages.slug, slug)).limit(1);
         if (!row || !row.isPublished) return null;
+        // La plantilla de ficha de una colección es solo un molde: no se sirve por su propia dirección
+        if ((await import("../shared/studio/collections")).isCollectionTemplateSlug(row.slug)) return null;
         // Texto legal de relleno de la plantilla, sin completar: nunca se publica en nombre de la empresa
         const { isLegalPlaceholder } = await import("../shared/tenantNav");
         if (isLegalPlaceholder(row.slug, row.content)) return null;
@@ -3623,6 +3626,7 @@ export const appRouter = router({
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
   knowledge: knowledgeRouter,
+  studioCollections: studioCollectionsRouter,
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,

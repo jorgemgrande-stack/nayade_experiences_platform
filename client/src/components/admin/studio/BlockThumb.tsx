@@ -303,6 +303,7 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           <Bar w="80%" h={2} />
         </span>
       );
+    case "collection_list":
     case "filter_list":
       return (
         <span className="flex flex-col gap-[3px]">

@@ -36,6 +36,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   Web: "Website",
   "Elephant Studio": "Elephant Studio",
   Páginas: "Seiten",
+  Colecciones: "Sammlungen",
   Blog: "Blog",
   Contenido: "Inhalte",
   "Portada (carrusel)": "Startseite (Karussell)",
