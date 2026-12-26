@@ -108,6 +108,7 @@ export function extractBlocks(blocks: readonly WalkInput[], now: number = Date.n
           push(plain(d.eyebrow)); head(plain(d.title)); push(plain(d.subtitle));
           break;
         case "text":
+        case "legal_doc":
           head(plain(d.title)); push(plain(d.html));
           break;
         case "columns":

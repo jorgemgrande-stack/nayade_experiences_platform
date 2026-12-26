@@ -9,6 +9,7 @@ import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
+import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
 import { readPriceRef, type PriceRef, type ProjectionStatus } from "../priceRef";
 
 export interface PublishIssue {
@@ -107,6 +108,12 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     }
 
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
+    if (block.type === "image" && str(d.url) && str(d.frame) && str(d.frame) !== "none" && !str(d.alt)) add("La captura enmarcada no tiene descripción: la necesitan los lectores de pantalla y los buscadores.");
+    if (block.type === "legal_doc") {
+      if (hasExampleText(d)) issues.push({ blockId: block.id, block: blockLabel(block.type), message: "El documento legal aún contiene texto de ejemplo ([EJEMPLO…]): sustitúyelo por el texto revisado antes de publicar.", blocking: true });
+      if (!str(d.versionCode)) add("El documento legal no indica su versión: los formularios no podrán guardar qué versión se aceptó.");
+      if (!cleanUpdatedAt(d.updatedAt)) add("El documento legal no tiene una fecha de actualización válida (AAAA-MM-DD).");
+    }
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     // Aviso suave: las fotos sin archivo se omiten en la web 

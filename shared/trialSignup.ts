@@ -26,6 +26,32 @@ export const TRIAL_SECTORS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "otro", label: "Otro" },
 ];
 
+/** Sectores de serie (los que valida el plano de control de Big Elephant). Otro plano de control puede admitir otros: ver `resolveSectors`. */
+export const DEFAULT_TRIAL_SECTORS = TRIAL_SECTORS;
+
+export type TrialSector = { key: string; label: string };
+
+/**
+ * Sectores que ofrece el bloque. `custom` es el texto del inspector, una línea por sector («clave|Etiqueta»; sin «|», la clave
+ * se deduce de la etiqueta). Vacío o sin ninguna línea válida: los de serie. Máximo 30; las claves son estables y sin acentos.
+ * El plano de control sigue validando la clave: aquí solo se evita ofrecer opciones imposibles.
+ */
+export function resolveSectors(custom: unknown): TrialSector[] {
+  if (typeof custom !== "string" || !custom.trim()) return [...TRIAL_SECTORS];
+  const seen = new Set<string>();
+  const out: TrialSector[] = [];
+  for (const raw of custom.split(/\r?\n/)) {
+    const [a, ...rest] = raw.split("|");
+    const label = (rest.length ? rest.join("|") : a).trim().slice(0, 80);
+    const key = (rest.length ? a : label).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    if (!label || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, label });
+    if (out.length >= 30) break;
+  }
+  return out.length ? out : [...TRIAL_SECTORS];
+}
+
 /** País ISO 3166-1 alfa-2 con su prefijo telefónico; los frecuentes primero. */
 export const TRIAL_COUNTRIES: ReadonlyArray<{ code: string; name: string; dial: string }> = [
   { code: "ES", name: "España", dial: "+34" },
@@ -188,7 +214,7 @@ export const DEFAULT_TRIAL_FORM_MESSAGES: TrialFormMessages = {
 };
 
 /** Valida con las reglas del plano de control; devuelve un error por campo o ninguno. */
-export function validateTrialForm(v: TrialFormInput, msg: Partial<TrialFormMessages> = {}): Partial<Record<TrialFormField, string>> {
+export function validateTrialForm(v: TrialFormInput, msg: Partial<TrialFormMessages> = {}, sectors: ReadonlyArray<TrialSector> = TRIAL_SECTORS): Partial<Record<TrialFormField, string>> {
   const m = { ...DEFAULT_TRIAL_FORM_MESSAGES, ...Object.fromEntries(Object.entries(msg).filter(([, x]) => typeof x === "string" && x.trim())) } as TrialFormMessages;
   const errors: Partial<Record<TrialFormField, string>> = {};
   const n = v.fullName.trim().replace(/\s+/g, " ");
@@ -198,7 +224,7 @@ export function validateTrialForm(v: TrialFormInput, msg: Partial<TrialFormMessa
   if (!e) errors.email = m.required;
   else if (e.length > 254 || !EMAIL_RE.test(e)) errors.email = m.email;
   if (v.companyName.trim().length < 2) errors.companyName = m.required;
-  if (!TRIAL_SECTORS.some((s) => s.key === v.sector)) errors.sector = m.sector;
+  if (!sectors.some((s) => s.key === v.sector)) errors.sector = m.sector;
   if (!TRIAL_COUNTRIES.some((c) => c.code === v.country)) errors.country = m.required;
   const digits = phoneWithPrefix(v.dial, v.phone).replace(/\D/g, "");
   if (v.phone.trim() && (digits.length < 6 || digits.length > 15)) errors.phone = m.phone;
@@ -234,10 +260,25 @@ export function buildRegisterBody(i: TrialRegisterInput, idempotencyKey: string)
   };
 }
 
-export type SignupOutcome = { ok: true } | { ok: false; error: "invalid" | "closed" | "rate_limited" | "error"; message?: string };
+/** `cause`: solo en «error», qué falló (sin respuesta, tiempo agotado, respuesta ilegible o fallo del servidor) para dar un mensaje distinto */
+export type SignupCause = "network" | "timeout" | "unreadable" | "server";
+export type SignupOutcome = { ok: true } | { ok: false; error: "invalid" | "closed" | "rate_limited" | "error"; message?: string; retryAfterSec?: number; cause?: SignupCause };
+
+/** Espera pedida por el servidor (cabecera Retry-After en segundos, o fecha); entre 1 s y 1 hora, o undefined. */
+export function parseRetryAfter(v: string | null | undefined, now = Date.now()): number | undefined {
+  if (!v) return undefined;
+  const n = /^\d{1,6}$/.test(v.trim()) ? Number(v) : Math.ceil((new Date(v).getTime() - now) / 1000);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.round(n), 3600) : undefined;
+}
+
+/** Causa de un fallo de `fetch`: el tiempo agotado (AbortSignal.timeout) frente a cualquier otro fallo de red. */
+export function networkCause(e: unknown): "network" | "timeout" {
+  const name = (e as { name?: string } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError" ? "timeout" : "network";
+}
 
 /** Traduce la respuesta del alta. 400 trae en `message` qué falta (nunca datos de otras pruebas); los avisos técnicos no se muestran. */
-export function interpretSignup(status: number, body: unknown): SignupOutcome {
+export function interpretSignup(status: number, body: unknown, retryAfter?: string | null): SignupOutcome {
   if (status === 200 || status === 201 || status === 202) return { ok: true };
   if (status === 400) {
     const m = (body as { message?: unknown } | null)?.message;
@@ -245,8 +286,11 @@ export function interpretSignup(status: number, body: unknown): SignupOutcome {
     return { ok: false, error: "invalid", ...(message ? { message } : {}) };
   }
   if (status === 404) return { ok: false, error: "closed" };
-  if (status === 429) return { ok: false, error: "rate_limited" };
-  return { ok: false, error: "error" };
+  if (status === 429) {
+    const s = parseRetryAfter(retryAfter);
+    return { ok: false, error: "rate_limited", ...(s ? { retryAfterSec: s } : {}) };
+  }
+  return { ok: false, error: "error", cause: "server" };
 }
 
 // ── Verificación del correo ─────────────────────────────────────────────────────
@@ -275,8 +319,8 @@ export type VerifyOutcome =
   | { kind: "pending" }
   | { kind: "invalid"; renewable: boolean }
   | { kind: "closed" }
-  | { kind: "rate_limited" }
-  | { kind: "error" };
+  | { kind: "rate_limited"; retryAfterSec?: number }
+  | { kind: "error"; cause?: SignupCause };
 
 const toMs = (v: unknown): number | null => {
   if (typeof v !== "number" && typeof v !== "string") return null;
@@ -285,7 +329,7 @@ const toMs = (v: unknown): number | null => {
 };
 
 /** Traduce la respuesta de la verificación a un estado de la página. */
-export function interpretVerify(status: number, body: unknown): VerifyOutcome {
+export function interpretVerify(status: number, body: unknown, retryAfter?: string | null): VerifyOutcome {
   const j = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   if (status === 200 || status === 202) {
     const url = platformUrl(j.domain);
@@ -294,8 +338,11 @@ export function interpretVerify(status: number, body: unknown): VerifyOutcome {
   }
   if (status === 403 || status === 400) return { kind: "invalid", renewable: j.renewable === true };
   if (status === 404) return { kind: "closed" };
-  if (status === 429) return { kind: "rate_limited" };
-  return { kind: "error" };
+  if (status === 429) {
+    const s = parseRetryAfter(retryAfter);
+    return { kind: "rate_limited", ...(s ? { retryAfterSec: s } : {}) };
+  }
+  return { kind: "error", cause: "server" };
 }
 
 // ── Llamadas (sin credenciales; el `fetch` se inyecta para probarlas) ────────────
@@ -323,30 +370,59 @@ export async function registerTrialRequest(endpoint: string, body: Record<string
   let res: Response;
   try {
     res = await post(f, `${endpoint}/trial`, body);
-  } catch {
-    return { ok: false, error: "error" };
+  } catch (e) {
+    return { ok: false, error: "error", cause: networkCause(e) };
   }
-  return interpretSignup(res.status, await res.json().catch(() => null));
+  const resBody = await res.json().catch(() => undefined);
+  // 200 con un cuerpo que no es JSON: el alta pudo hacerse, pero no se puede confirmar
+  if (resBody === undefined && res.status >= 200 && res.status < 300) return { ok: false, error: "error", cause: "unreadable" };
+  return interpretSignup(res.status, resBody ?? null, res.headers?.get?.("retry-after"));
 }
 
 export async function verifyTrialRequest(endpoint: string, id: number, token: string, f: Fetch = fetch): Promise<VerifyOutcome> {
   let res: Response;
   try {
     res = await post(f, `${endpoint}/trial/verify`, { id, token }, { referrerPolicy: "no-referrer" });
-  } catch {
-    return { kind: "error" };
+  } catch (e) {
+    return { kind: "error", cause: networkCause(e) };
   }
-  return interpretVerify(res.status, await res.json().catch(() => ({})));
+  return interpretVerify(res.status, await res.json().catch(() => ({})), res.headers?.get?.("retry-after"));
 }
 
 /** Reenvío del enlace de verificación: el plano de control responde siempre lo mismo (no revela si el correo existe). */
 export async function resendVerificationRequest(endpoint: string, email: string, f: Fetch = fetch): Promise<"accepted" | "rate_limited" | "error"> {
+  return (await resendVerificationDetailed(endpoint, email, f)).result;
+}
+
+/** Igual, con la espera que pide el servidor (`Retry-After`) y la causa del fallo, para la cuenta atrás y el mensaje. */
+export async function resendVerificationDetailed(endpoint: string, email: string, f: Fetch = fetch): Promise<{ result: "accepted" | "rate_limited" | "error"; retryAfterSec?: number; cause?: SignupCause }> {
   try {
     const res = await post(f, `${endpoint}/trial/resend`, { email });
-    return res.status === 202 || res.status === 200 ? "accepted" : res.status === 429 ? "rate_limited" : "error";
-  } catch {
-    return "error";
+    if (res.status === 202 || res.status === 200) return { result: "accepted" };
+    if (res.status === 429) {
+      const s = parseRetryAfter(res.headers?.get?.("retry-after"));
+      return { result: "rate_limited", ...(s ? { retryAfterSec: s } : {}) };
+    }
+    return { result: "error", cause: "server" };
+  } catch (e) {
+    return { result: "error", cause: networkCause(e) };
   }
+}
+
+// ── Cuenta atrás de espera del reenvío ─────────────────────────────────────────
+
+/** Espera por defecto entre dos reenvíos (el plano de control limita aparte; esto evita pulsar sin parar). */
+export const DEFAULT_RESEND_WAIT_SEC = 60;
+
+/** Segundos de espera elegidos en el bloque (texto del inspector): entre 10 y 600; si no es válido, 60. */
+export function resendWaitSeconds(v: unknown): number {
+  const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 10 && n <= 600 ? Math.round(n) : DEFAULT_RESEND_WAIT_SEC;
+}
+
+/** Segundos que faltan hasta `until` (marca de tiempo en ms); 0 cuando ya pasó. */
+export function secondsLeft(until: number, now: number): number {
+  return Math.max(0, Math.ceil((until - now) / 1000));
 }
 
 /** Contador anónimo del embudo (visita al formulario, inicio del formulario). Nunca falla ni bloquea. */

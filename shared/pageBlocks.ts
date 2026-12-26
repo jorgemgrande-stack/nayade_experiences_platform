@@ -34,6 +34,8 @@ export const BLOCK_TYPES = [
   "newsletter",
   // Prueba gratuita: alta con verificación del correo en el plano de control (shared/trialSignup.ts)
   "trial_signup",
+  // Documento legal administrable: índice lateral, versión y fecha (shared/studio/legalDoc.ts)
+  "legal_doc",
   // Aportación voluntaria: importe libre, pago único por Stripe (no es una reserva)
   "contribution",
   // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
@@ -77,6 +79,13 @@ export interface HeroLink { label: string; url: string; icon?: string }
 
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
+/** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
+export const IMAGE_FRAMES = ["none", "browser", "phone", "tablet"] as const;
+export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export const IMAGE_SHADOWS = ["m", "none", "s", "l"] as const;
+export type ImageShadow = (typeof IMAGE_SHADOWS)[number];
+export const IMAGE_TILTS = ["none", "left", "right"] as const;
+export type ImageTilt = (typeof IMAGE_TILTS)[number];
 export const IMAGE_FOCUS = ["0", "20", "35", "50", "65", "80", "100"] as const;
 export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
@@ -107,6 +116,8 @@ export interface BlockDataMap {
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
     shape?: "default" | "circle";
+    /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
+    frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
@@ -191,6 +202,8 @@ export interface BlockDataMap {
     errorMessage: string; consentText: string;
     /** CAP-07: consentimiento COMERCIAL opcional, casilla propia y separada de la de privacidad (apagado por defecto); nunca bloquea el envío */
     marketingConsent?: OnOff; marketingConsentText?: string;
+    /** CAP-17: documento legal (bloque «Documento legal») al que se refiere la casilla de privacidad; el servidor guarda su versión vigente junto al consentimiento */
+    consentDocUrl?: string;
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
@@ -224,8 +237,20 @@ export interface BlockDataMap {
     fullNameLabel: string; emailLabel: string; emailHint: string; companyLabel: string; sectorLabel: string; sectorPlaceholder: string; countryLabel: string; phoneLabel: string;
     buttonLabel: string; consentText: string; privacyLabel: string; termsLabel: string; termsUrl: string; marketingText: string; termsVersion: string; privacyVersion: string;
     successTitle: string; successMessage: string; invalidMessage: string; closedMessage: string; rateLimitedMessage: string; errorMessage: string; fallbackLabel: string; fallbackUrl: string;
+    /** CAP-08 reutilizable: sectores propios («clave|Etiqueta» por línea; vacío = los de serie), espera entre reenvíos, textos por causa de error y etiqueta de procedencia */
+    sectors: string; resendWaitSeconds: string; networkMessage: string; unreadableMessage: string; waitText: string; originTag: string;
     checkingText: string; readyTitle: string; readyText: string; readyLinkLabel: string; readyEndsText: string; pendingTitle: string; pendingText: string; invalidLinkTitle: string; invalidLinkText: string; resendLabel: string; resendDone: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /**
+   * Documento legal administrable (CAP-17): título, versión y fecha de actualización editables, índice lateral automático de los
+   * H2/H3 con anclas estables y enlaces a otros documentos. NO trae texto legal: lo escribe quien administra. La página mantiene
+   * su historial (con reversión) y se publica con el flujo de siempre. Un formulario puede referirse a este documento para guardar
+   * la versión aceptada junto al consentimiento.
+   */
+  legal_doc: {
+    title: string; versionLabel: string; versionCode: string; updatedLabel: string; updatedAt: string; html: string;
+    tocTitle: string; tocLevels: "h2" | "h3"; relatedTitle: string; related: Array<{ label: string; url: string }>;
   };
   /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
   contribution: {
@@ -716,6 +741,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "contribution", label: "Aportación voluntaria", description: "Landing con importe libre y pago único por Stripe, sin reservas ni plazas (para agradecimientos, apoyo o propinas)" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "legal_doc", label: "Documento legal", description: "Aviso legal, privacidad, cookies o condiciones: índice lateral automático, versión, fecha de actualización y enlaces entre documentos (el texto lo escribes tú)" },
   { type: "trial_signup", label: "Prueba gratuita (alta con verificación)", description: "Registro de la empresa y la persona, verificación del correo y alta automática de la prueba de 15 días en la plataforma, sin tarjeta" },
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
@@ -870,6 +896,11 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
     },
+    legal_doc: {
+      title: "[EJEMPLO] Título del documento", versionLabel: "Versión", versionCode: "", updatedLabel: "Última actualización", updatedAt: "",
+      html: "<h2>[EJEMPLO] Primer apartado</h2><p>[EJEMPLO: sustituye este texto por el documento revisado por tu asesoría. Este bloque no contiene ningún texto legal.]</p><h2>[EJEMPLO] Segundo apartado</h2><h3>[EJEMPLO] Subapartado</h3><p>[EJEMPLO: texto de relleno.]</p>",
+      tocTitle: "Contenido", tocLevels: "h2", relatedTitle: "Otros documentos", related: [],
+    },
     trial_signup: {
       mode: "signup",
       eyebrow: "Prueba gratuita", title: "Prueba la plataforma 15 días, sin tarjeta", intro: "Crea tu empresa, verifica tu correo y empieza a usarla. Sin cargos ni compromiso.",
@@ -883,6 +914,10 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       rateLimitedMessage: "Has hecho varios intentos seguidos. Vuelve a intentarlo dentro de un rato; tus datos siguen aquí.",
       errorMessage: "No hemos podido registrar la prueba ahora mismo. Tus datos siguen aquí: vuelve a intentarlo en unos segundos.",
       fallbackLabel: "Solicitar la prueba por otra vía", fallbackUrl: "",
+      sectors: "", resendWaitSeconds: "60", originTag: "",
+      networkMessage: "No hemos podido conectar. Comprueba tu conexión; tus datos siguen aquí y puedes reintentarlo.",
+      unreadableMessage: "No hemos podido confirmar el registro. Antes de repetirlo, revisa tu correo (y la carpeta de no deseado): puede que ya esté hecho.",
+      waitText: "Podrás reintentarlo en {seconds} s.",
       checkingText: "Comprobando tu enlace…", readyTitle: "¡Tu prueba está lista!", readyText: "Hemos verificado tu correo y preparado tu entorno. Te hemos enviado un correo con el acceso.", readyLinkLabel: "Tu plataforma:", readyEndsText: "La prueba termina el {date}.",
       pendingTitle: "Estamos preparando tu entorno", pendingText: "Tu correo está verificado. Tu plataforma se está creando y te avisaremos por correo en cuanto esté lista.",
       invalidLinkTitle: "Este enlace no es válido o ha caducado", invalidLinkText: "Puedes pedir un enlace nuevo con tu correo.", resendLabel: "Enviarme otro enlace", resendDone: "Si hay una solicitud pendiente con esa dirección, te hemos enviado un enlace nuevo.",

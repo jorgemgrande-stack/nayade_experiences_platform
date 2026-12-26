@@ -16,7 +16,7 @@
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/schema";
 import { getDb, savePageBlocks } from "./db";
-import { findBlock } from "../shared/studio/tree";
+import { findBlock, walk } from "../shared/studio/tree";
 import { prePublishIssues } from "../shared/studio/prePublish";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
@@ -440,6 +440,24 @@ export async function getPublishedFormBlock(slug: string, blockId: string) {
     }
   }
   return { slug: target, data: block.data, localized };
+}
+
+/**
+ * CAP-17: versión PUBLICADA del documento legal de una dirección del propio sitio (primer bloque «Documento legal» de esa página),
+ * o null si no hay página publicada o no tiene ese bloque. Es lo que un formulario guarda como «versión aceptada».
+ */
+export async function getPublishedLegalDocRef(url: string): Promise<import("../shared/studio/legalDoc").LegalDocRef | null> {
+  const { legalDocSlugFromUrl, cleanUpdatedAt, cleanVersionCode } = await import("../shared/studio/legalDoc");
+  const slug = legalDocSlugFromUrl(url);
+  if (!slug) return null;
+  const target = await resolvePublicSlug(slug);
+  const page = await getPage(target);
+  if (!page?.isPublished) return null;
+  const blocks = await getPublishedBlocks(target);
+  let data: { versionCode?: unknown; updatedAt?: unknown } | null = null;
+  if (blocks) walk(blocks, ({ block }) => { if (!data && block.type === "legal_doc") data = block.data; });
+  const d = data as { versionCode?: unknown; updatedAt?: unknown } | null;
+  return d ? { slug: target, version: cleanVersionCode(d.versionCode), updatedAt: cleanUpdatedAt(d.updatedAt) } : null;
 }
 
 /** Bloque de newsletter de una página PUBLICADA (texto legal y mensajes que vio la persona), o null. Misma resolución que el formulario. */

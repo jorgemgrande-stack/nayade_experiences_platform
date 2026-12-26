@@ -64,6 +64,7 @@ import { SmartLink } from "@/components/site/SmartLink";
 import { cardGridClasses } from "@shared/cardGrid";
 import { productCardExcerpt } from "@shared/productCardExcerpt";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { buildLegalToc, formatUpdatedAt, relatedDocs } from "@shared/studio/legalDoc";
 import { ShopProductCard, type ShopCardItem } from "@/pages/Shop";
 import { useStorefront } from "@/components/StorefrontRoute";
 import { useTestSale } from "@/components/site/TestSale";
@@ -740,6 +741,75 @@ function TextBlock({ b, first }: { b: BlockOf<"text">; first: boolean }) {
   );
 }
 
+/**
+ * CAP-17: documento legal. Pública: índice lateral (pegajoso en ordenador, plegable en móvil) generado de los H2/H3 con anclas
+ * estables. En el editor se muestra el texto tal cual se escribe (sin ids) para que lo guardado no cambie.
+ */
+function LegalDocBlock({ b, first }: { b: BlockOf<"legal_doc">; first: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const { locale } = useSiteLocale();
+  const built = useMemo(() => buildLegalToc(d.html, d.tocLevels ?? "h2"), [d.html, d.tocLevels]);
+  const updated = formatUpdatedAt(d.updatedAt, locale || "es");
+  const related = relatedDocs(d.related);
+  const showToc = built.toc.length > 1;
+  // Un enlace de otra página (/privacidad#cookies) llega con el contenido ya pintado: se lleva al apartado
+  useEffect(() => {
+    if (ed || typeof window === "undefined") return;
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id && built.toc.some((t) => t.id === id)) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+  }, [ed, built]);
+  const tocList = (
+    <ol className="space-y-1.5 text-sm">
+      {built.toc.map((t) => (
+        <li key={t.id} className={t.level === 3 ? "pl-4" : undefined}>
+          <a href={`#${t.id}`} className="block rounded px-1 py-0.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t.text}</a>
+        </li>
+      ))}
+    </ol>
+  );
+  return (
+    <section className="container py-8 md:py-12" data-legal-doc>
+      <header className="mb-8 max-w-3xl">
+        <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "block")} placeholder="Título del documento" />
+        {(d.versionCode || updated) && (
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground" data-legal-meta>
+            {d.versionCode && <span>{d.versionLabel ? `${d.versionLabel} ` : ""}<strong className="font-semibold text-foreground">{d.versionCode}</strong></span>}
+            {updated && <span>{d.updatedLabel ? `${d.updatedLabel}: ` : ""}<time dateTime={d.updatedAt}>{updated}</time></span>}
+          </p>
+        )}
+      </header>
+      <div className={cn("grid gap-8 lg:gap-12", showToc && !ed && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
+        {showToc && !ed && (
+          <nav aria-label={d.tocTitle || "Contenido"} className="lg:sticky lg:top-24 lg:self-start" data-legal-toc>
+            <details className="rounded-xl border border-border bg-card p-4 lg:hidden">
+              <summary className="cursor-pointer text-sm font-semibold">{d.tocTitle || "Contenido"}</summary>
+              <div className="mt-3">{tocList}</div>
+            </details>
+            <div className="hidden lg:block">
+              <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-foreground">{d.tocTitle || "Contenido"}</p>
+              {tocList}
+            </div>
+          </nav>
+        )}
+        <div className="min-w-0 max-w-3xl">
+          <Rich html={ed ? d.html : built.html} className="[&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24 [&_table]:block [&_table]:overflow-x-auto" />
+          {related.length > 0 && (
+            <nav aria-label={d.relatedTitle || "Otros documentos"} className="mt-10 border-t border-border pt-6" data-legal-related>
+              <p className="mb-3 text-sm font-semibold">{d.relatedTitle || "Otros documentos"}</p>
+              <ul className="space-y-1.5 text-sm">
+                {related.map((r, i) => (
+                  <li key={i}><SmartLink href={r.url} className="text-primary underline underline-offset-4">{r.label}</SmartLink></li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Hueco de una imagen o vídeo que falta: solo en el lienzo (en la web no se muestra nada). */
 function EmptyMedia({ children }: { children: ReactNode }) {
   return (
@@ -757,6 +827,31 @@ const cropped = (d: BlockOf<"image">["data"]): boolean => (d.ratio ?? "auto") !=
 // para que el contenido de debajo no salte al llegar la imagen (CLS).
 const IMG_RESERVE = "[aspect-ratio:auto_3/2]";
 
+const FRAME_SHADOW: Record<string, string> = { none: "", s: "shadow-md", m: "shadow-xl", l: "shadow-2xl" };
+const FRAME_TILT: Record<string, string> = { none: "", left: "md:[transform:perspective(1400px)_rotateY(6deg)]", right: "md:[transform:perspective(1400px)_rotateY(-6deg)]" };
+
+/** CAP-12: marco de captura (ventana de navegador, móvil o tableta) alrededor de la imagen. Sin marco devuelve la imagen tal cual. */
+function CaptureFrame({ d, children }: { d: BlockOf<"image">["data"]; children: ReactNode }) {
+  const frame = d.frame ?? "none";
+  if (frame === "none" || d.shape === "circle") return <>{children}</>;
+  const outer = cn("mx-auto overflow-hidden bg-card [&_img]:!rounded-none", FRAME_SHADOW[d.frameShadow ?? "m"], FRAME_TILT[d.frameTilt ?? "none"], frame === "phone" && "max-w-[18rem] rounded-[2.25rem] border-[10px] border-foreground/90", frame === "tablet" && "max-w-xl rounded-[1.6rem] border-[12px] border-foreground/90", frame === "browser" && "rounded-xl border border-border");
+  return (
+    <div data-frame={frame} className={outer}>
+      {frame === "browser" && (
+        <div className="flex h-9 items-center gap-3 border-b border-border bg-muted px-3" aria-hidden>
+          <span className="flex shrink-0 gap-1.5">
+            <i className="h-2.5 w-2.5 rounded-full bg-red-400/80" />
+            <i className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+            <i className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+          </span>
+          <span className="min-w-0 flex-1 truncate rounded-md bg-background px-3 py-0.5 text-center text-xs text-muted-foreground">{d.frameUrl || "tu-empresa.example"}</span>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
 function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
@@ -764,7 +859,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
+      <figure className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -774,10 +869,12 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : showBroken ? (
             <EmptyMedia>No se puede mostrar la imagen elegida. Haz clic para elegir otra.</EmptyMedia>
           ) : (
+            <CaptureFrame d={b.data}>
             <picture>
               {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
               <img data-qs-frame="0" src={b.data.url} alt={b.data.alt} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
+            </CaptureFrame>
           )}
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
@@ -3188,6 +3285,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <NewsletterBlock b={b} first={first} preview={preview} />;
     case "trial_signup":
       return <TrialSignupBlock b={b} first={first} preview={preview} />;
+    case "legal_doc":
+      return <LegalDocBlock b={b} first={first} />;
     case "contribution":
       return <ContributionBlock b={b} first={first} preview={preview} />;
     case "site_reviews":

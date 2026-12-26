@@ -30,6 +30,7 @@ import { QUOTE_DEFAULT_NOTICE, normalizeDefaultPlan, normalizeVisibleKeys } from
 import { CONFIGURATOR_DEFAULT_PATHS, normalizeConfiguratorPath } from "../../shared/studio/configuratorUrl";
 import { cleanAnchorPrefix } from "../../shared/studio/filterList";
 import { migrateLegacyComparison } from "../../shared/studio/comparison";
+import { cleanUpdatedAt, cleanVersionCode, relatedDocs } from "../../shared/studio/legalDoc";
 
 export class PageBlocksError extends Error {}
 
@@ -165,6 +166,11 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Igual que el cotizador (claves válidas, mensaje fijo nunca vacío) y rutas solo del propio sitio o https: nunca javascript: ni //host
       const P = CONFIGURATOR_DEFAULT_PATHS;
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar", trialLabel: q.trialLabel.trim() || "Probar gratis 15 días", contractPath: normalizeConfiguratorPath(q.contractPath, P.contract), requestPath: normalizeConfiguratorPath(q.requestPath, P.request), trialPath: normalizeConfiguratorPath(q.trialPath, P.trial) };
+    }
+    case "legal_doc": {
+      const l = normalizeBySchema(type, d) as unknown as BlockDataMap["legal_doc"];
+      // Fecha real AAAA-MM-DD y versión corta y segura; las filas de «otros documentos» sin texto o sin destino no se guardan
+      return { ...l, updatedAt: cleanUpdatedAt(l.updatedAt), versionCode: cleanVersionCode(l.versionCode), related: relatedDocs(l.related) };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -623,6 +629,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "trial_signup":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        break;
+      case "legal_doc":
+        parts.push(h(i === 0 ? 1 : 2, b.data.title), b.data.html);
         break;
       case "contribution":
         parts.push(h(1, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...String(b.data.body ?? "").split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`));
