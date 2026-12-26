@@ -1,0 +1,40 @@
+# Sonda TEMPORAL (no se fusiona): descarga efectiva, integridad, plataforma, arranque y salud de MySQL por registro.
+name: Sonda de registros MySQL (temporal)
+on:
+  push:
+    branches: [ci/sonda-registros-mysql]
+permissions:
+  contents: read
+jobs:
+  sonda:
+    name: ${{ matrix.registro }} mysql ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        registro: [docker.io/library, mirror.gcr.io/library, public.ecr.aws/docker/library]
+        version: ["8.0", "8.4"]
+    steps:
+      - name: Descarga, integridad, plataforma, arranque y salud
+        env:
+          REF_BASE: ${{ matrix.registro }}/mysql
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -u
+          case "${VERSION}" in
+            8.0) D=sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b ;;
+            8.4) D=sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac ;;
+          esac
+          IMG="${REF_BASE}@${D}"
+          echo "runner=${RUNNER_NAME} ip=$(curl -s --max-time 10 https://api.ipify.org || echo '?')"
+          echo "cache previa: $(docker images --digests --format '{{.Repository}}@{{.Digest}}' | grep -c mysql)"
+          T0=$(date +%s); timeout 300 docker pull "${IMG}"; RC=$?; T1=$(date +%s)
+          echo "RESULTADO pull rc=${RC} segundos=$((T1-T0))"
+          [ ${RC} -eq 0 ] || exit 1
+          docker image inspect "${IMG}" --format 'digests={{join .RepoDigests ","}} plataforma={{.Os}}/{{.Architecture}} id={{.Id}} bytes={{.Size}}'
+          docker image inspect "${IMG}" --format '{{join .RepoDigests "\n"}}' | grep -Fq "@${D}" || { echo "INTEGRIDAD: digest distinto"; exit 1; }
+          docker run -d --name sonda -e MYSQL_ROOT_PASSWORD=ci_only -e MYSQL_DATABASE=sonda "${IMG}" >/dev/null
+          for i in $(seq 1 60); do docker exec sonda mysqladmin ping -h127.0.0.1 -uroot -pci_only >/dev/null 2>&1 && break; sleep 2; done
+          docker exec sonda mysql -h127.0.0.1 -uroot -pci_only -N -e 'select concat("RESULTADO salud version=",version())' || { docker logs --tail 40 sonda; exit 1; }
+          docker rm -fv sonda >/dev/null
