@@ -964,7 +964,7 @@ export default function TpvScreen() {
                       </div>
                     </div>
                     {discount > 0 && (
-                      <span className="absolute top-2 right-2 bg-destructive text-destructive-foreground text-xs font-bold px-1.5 py-0.5 rounded-full">-{discount.toFixed(0)}%</span>
+                      <span className="absolute top-2 right-2 bg-destructive text-white text-xs font-bold px-1.5 py-0.5 rounded-full">-{discount.toFixed(0)}%</span>
                     )}
                   </button>
                 );
