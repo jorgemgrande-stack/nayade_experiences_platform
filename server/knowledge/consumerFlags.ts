@@ -17,7 +17,7 @@ export interface ConsumerAuditEntry { at: string; by: number | null; from: boole
  * ¿El asistente consulta de verdad el conocimiento común en el código desplegado? Se actualiza SOLO cuando el cableado esté
  * fusionado: la pantalla lo muestra tal cual y no promete lo que no existe. (reception: promptFor, tras bandera por empresa.)
  */
-export const CONSUMER_WIRED: Readonly<Record<KnowledgeConsumer, boolean>> = { whatsapp: false, reception: true, elea: false, copilot: false, voice_tool: false };
+export const CONSUMER_WIRED: Readonly<Record<KnowledgeConsumer, boolean>> = { whatsapp: true, reception: true, elea: false, copilot: false, voice_tool: false };
 
 export interface ConsumerFlagView { connected: boolean; consumer: KnowledgeConsumer; enabled: boolean; emergencyOff: boolean; effective: boolean; updatedAt: string | null; updatedBy: number | null; audit: ConsumerAuditEntry[] }
 
