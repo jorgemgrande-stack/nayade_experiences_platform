@@ -9,6 +9,7 @@
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
+import { buttonCss, normalizeButton, setButtonProp, type PartButton } from "./buttonStyle";
 import { fxCss, normalizeFx, setFxProp, type PartFx } from "./visualFx";
 import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, typeCss, type LogoBox, type PartType, type TypeValue } from "./typography";
 
@@ -52,7 +53,7 @@ export interface PartExtras {
   hoverBg?: string;
   hoverColor?: string;
 }
-export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType; /** Medidas exactas del logotipo (solo partes de logo) */ logo?: LogoBox; /** Sombra, transformación y subrayado de enlaces exactos */ fx?: PartFx }
+export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType; /** Medidas exactas del logotipo (solo partes de logo) */ logo?: LogoBox; /** Sombra, transformación y subrayado de enlaces exactos */ fx?: PartFx; /** Botón exacto: variante, radio, borde, relleno y ancho */ button?: PartButton }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
 export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
@@ -92,6 +93,8 @@ function normalizeDevice(raw: unknown): PartDeviceStyle | undefined {
   if (logo) out.logo = logo;
   const fx = normalizeFx(r.fx, isPartColor);
   if (fx) out.fx = fx;
+  const button = normalizeButton(r.button, isPartColor);
+  if (button) out.button = button;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -222,6 +225,10 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
         if (f.links) byDevice[d] += `${sel},${sel} a{${f.links}}`;
         if (f.linksHover) byDevice[d] += `${sel}:is(:hover,:focus-visible),${sel} a:is(:hover,:focus-visible){${f.linksHover}}`;
       }
+      if (kind === "button") {
+        const bc = buttonCss({ ...(p.button ?? {}), ...(own.button ?? {}) }, partColorCss);
+        if (bc) byDevice[d] += `${res.btn ?? sel}{${bc}}`;
+      }
       if (kind === "logo") {
         const l = logoBoxCss({ ...(p.logo ?? {}), ...(own.logo ?? {}) });
         if (l) byDevice[d] += `${sel}{${l}}`;
@@ -275,7 +282,7 @@ const clean = (p: PartStyle): PartStyle | undefined => {
   const out: PartStyle = { ...p };
   for (const d of ["tablet", "mobile"] as const) {
     const v = out[d];
-    if (v && !v.align && !v.size && !v.type && !v.logo && !v.fx) delete out[d];
+    if (v && !v.align && !v.size && !v.type && !v.logo && !v.fx && !v.button) delete out[d];
   }
   for (const k of Object.keys(out) as Array<keyof PartStyle>) if (out[k] === undefined) delete out[k];
   return Object.keys(out).length ? out : undefined;
@@ -307,6 +314,15 @@ export function setPartType<T extends WithParts, K extends keyof PartType>(block
   const base = device === "desktop" ? cur.type : cur[device]?.type;
   const type = setTypeProp(base, prop, value);
   const next: PartStyle = device === "desktop" ? { ...cur, type } : { ...cur, [device]: { ...(cur[device] ?? {}), type } };
+  return withPart(block, key, clean(next));
+}
+
+/** Cambia un ajuste exacto del botón en el dispositivo activo (`undefined` lo quita). */
+export function setPartButton<T extends WithParts, K extends keyof PartButton>(block: T, key: string, device: Device, prop: K, value: PartButton[K] | undefined): T {
+  const cur = block.parts?.[key] ?? {};
+  const base = device === "desktop" ? cur.button : cur[device]?.button;
+  const button = setButtonProp(base, prop, value, isPartColor);
+  const next: PartStyle = device === "desktop" ? { ...cur, button } : { ...cur, [device]: { ...(cur[device] ?? {}), button } };
   return withPart(block, key, clean(next));
 }
 
