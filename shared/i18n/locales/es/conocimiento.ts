@@ -189,7 +189,7 @@ export default {
       studio_catalog: "Planes propios publicados de tu empresa: nombre, descripción y qué incluyen. El importe no se copia: se consulta siempre en el catálogo vigente.",
       studio_global: "Bloques globales publicados de Studio (cabeceras, avisos, textos comunes). El borrador no se lee.",
     },
-    result: { ok: "Correcta", source_disabled: "No se sincronizó: la fuente está desactivada", read_failed: "Error al leer la fuente", empty_extraction: "Bloqueada: la lectura salió vacía", blocked: "Bloqueada" },
+    result: { ok: "Correcta", source_disabled: "No se sincronizó: la fuente está desactivada", read_failed: "Error al leer la fuente", not_installed: "Esta fuente aún no está preparada en tu empresa: falta activar el módulo correspondiente de Studio. Contacta con el equipo de Big Elephant.", empty_extraction: "Bloqueada: la lectura salió vacía", blocked: "Bloqueada" },
     action: { create: "Nueva", update: "Con cambios", unchanged: "Sin cambios", obsolete: "Ya no está en la fuente", reactivate: "Vuelve a estar en la fuente", keep_manual_flag_review: "Corregida a mano: se conserva" },
   },
   provenance: {

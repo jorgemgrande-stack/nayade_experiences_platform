@@ -192,7 +192,7 @@ export default {
       studio_catalog: "Veröffentlichte eigene Tarife deines Unternehmens: Name, Beschreibung und Leistungsumfang. Der Betrag wird nicht kopiert, sondern immer im aktuellen Katalog nachgeschlagen.",
       studio_global: "Veröffentlichte globale Studio-Blöcke (Kopfbereiche, Hinweise, gemeinsame Texte). Der Entwurf wird nicht gelesen.",
     },
-    result: { ok: "Erfolgreich", source_disabled: "Nicht synchronisiert: Die Quelle ist deaktiviert", read_failed: "Fehler beim Lesen der Quelle", empty_extraction: "Blockiert: Das Lesen lieferte nichts", blocked: "Blockiert" },
+    result: { ok: "Erfolgreich", source_disabled: "Nicht synchronisiert: Die Quelle ist deaktiviert", read_failed: "Fehler beim Lesen der Quelle", not_installed: "Diese Quelle ist in Ihrem Unternehmen noch nicht vorbereitet: Das entsprechende Studio-Modul muss noch aktiviert werden. Wenden Sie sich an das Big-Elephant-Team.", empty_extraction: "Blockiert: Das Lesen lieferte nichts", blocked: "Blockiert" },
     action: { create: "Neu", update: "Geändert", unchanged: "Unverändert", obsolete: "Nicht mehr in der Quelle", reactivate: "Wieder in der Quelle", keep_manual_flag_review: "Von Hand korrigiert: bleibt erhalten" },
   },
   provenance: {

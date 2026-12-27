@@ -82,6 +82,14 @@ const entryToInput = (e: KnowledgeEntry): EntryInput => ({
 
 const idOf = (e: KnowledgeEntry) => Number(e.id.replace(/^k:/, ""));
 
+/** ¿Falta una tabla (ER_NO_SUCH_TABLE / 1146), también envuelta por el ORM en `cause`? */
+export function isMissingTableError(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) {
+    if (x.code === "ER_NO_SUCH_TABLE" || x.errno === 1146 || /ER_NO_SUCH_TABLE|doesn't exist/i.test(String(x.message ?? ""))) return true;
+  }
+  return false;
+}
+
 export async function syncSource(args: {
   store: KnowledgeStore;
   source: string;
@@ -96,7 +104,8 @@ export async function syncSource(args: {
   let docs: SourceDoc[];
   try { docs = await args.read(); } catch (e) {
     report.skippedReason = "read_failed";
-    report.error = e instanceof Error ? e.message.slice(0, 200) : "error de lectura";
+    // Empresa sin la migración de la fuente (0114/0115/0116): estado comprensible, sin volcar el SQL del error.
+    report.error = isMissingTableError(e) ? "not_installed" : e instanceof Error ? e.message.slice(0, 200) : "error de lectura";
     return report;
   }
   // Dos documentos con la misma referencia serían una fuente defectuosa: gana el primero.

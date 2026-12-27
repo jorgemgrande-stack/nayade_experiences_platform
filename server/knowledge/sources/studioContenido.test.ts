@@ -113,6 +113,16 @@ describe("fuentes de contenido de Studio (colecciones, catálogo propio, bloques
     expect((await store.list())[0].status).toBe("pending_review");
   });
 
+  it("una empresa sin la migración de la fuente da un estado comprensible, sin volcar el SQL", async () => {
+    const missing = Object.assign(new Error("Failed query: SELECT id, slug, name FROM studio_collections ORDER BY id"), { cause: Object.assign(new Error("Table 'x.studio_collections' doesn't exist"), { code: "ER_NO_SUCH_TABLE", errno: 1146 }) });
+    const store = new EnabledStore([STUDIO_CATALOG_SOURCE]);
+    const r = await syncStudioCatalog({ store, reader: new MemoryOwnCatalogReader([], missing), mode: "apply" });
+    expect(r.skippedReason).toBe("read_failed");
+    expect(r.error).toBe("not_installed");
+    expect(JSON.stringify(r)).not.toContain("SELECT");
+    expect((await store.list()).length).toBe(0);
+  });
+
   it("los bloques globales se sincronizan por clave", async () => {
     const reader = new MemoryGlobalBlocksReader([{ key: "aviso", name: "Aviso", description: null, blocks: [{ id: "a", type: "text", data: { html: "<p>Cerrado el lunes</p>" } }] }]);
     const store = new EnabledStore([STUDIO_GLOBAL_SOURCE]);
