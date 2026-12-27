@@ -773,7 +773,6 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-<<<<<<< HEAD
 /** Nombre propio de un bloque: texto plano, sin etiquetas, hasta 60 caracteres. Vacío = el del tipo de bloque. */
 export const BLOCK_LABEL_MAX = 60;
 export function cleanBlockLabel(v: unknown): string | undefined {
@@ -782,10 +781,7 @@ export function cleanBlockLabel(v: unknown): string | undefined {
   return t || undefined;
 }
 
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; /** Nombre propio en el árbol de la página (ES-029); solo para el editor */ label?: string; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
-=======
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; layers?: BgLayer[]; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
->>>>>>> origin/integration/elephant-source
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; /** Nombre propio en el árbol de la página (ES-029); solo para el editor */ label?: string; layers?: BgLayer[]; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
