@@ -22,6 +22,7 @@ import { FormField, TAG_COLOR_CLASSES, describedBy, selectClass } from "@/compon
 import { toastError } from "@/lib/errorMessage";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import {
   LOST_REASON_MAX, STAGE_COLORS, STAGE_KINDS, STAGE_NAME_MAX, canRemoveStageKind, validateStageForm,
   type FunnelStage, type StageColor, type StageForm, type StageKind,
@@ -139,7 +140,7 @@ function StagesDialog({ open, onClose, stages }: { open: boolean; onClose: () =>
                   <Button size="sm" variant="ghost" disabled={i === stages.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={t("crmFunnel.stages.moveDown", { name: s.name })}><ArrowDown className="h-4 w-4" aria-hidden="true" /></Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditing(s)} aria-label={t("crmFunnel.stages.editAria", { name: s.name })}><Pencil className="h-4 w-4" aria-hidden="true" /></Button>
                   <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={!canRemoveStageKind(s, stages) || remove.isPending}
-                    onClick={() => remove.mutate({ id: s.id })} aria-label={t("crmFunnel.stages.deleteAria", { name: s.name })}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                    onClick={async () => { if (!(await confirmAction({ description: t("crmFunnel.stages.confirmDelete", { name: s.name }), destructive: true }))) return; remove.mutate({ id: s.id }); }} aria-label={t("crmFunnel.stages.deleteAria", { name: s.name })}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
                 </li>
               ))}
             </ol>
@@ -298,7 +299,7 @@ export default function CrmFunnel() {
                           onDragEnd={() => setDragging(null)}
                           className={cn("rounded-xl border border-border bg-card p-3 text-sm shadow-sm", canMove && "cursor-grab active:cursor-grabbing", dragging === c.id && "opacity-50")}
                         >
-                          <Link href={`/admin/crm?tab=leads&search=${encodeURIComponent(c.email)}`} className="block font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring truncate">
+                          <Link href={`/admin/crm?tab=leads&search=${encodeURIComponent(c.email)}`} className="block max-sm:-my-1.5 max-sm:py-1.5 font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring truncate">
                             {c.name}
                           </Link>
                           {c.company && <p className="text-xs text-muted-foreground truncate">{c.company}</p>}

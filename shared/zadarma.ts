@@ -13,6 +13,7 @@ export const ZADARMA_WEBHOOK_PATH = "/api/zadarma/webhook";
 export const NUMBERS_PATH = "/admin/atencion-comercial/mis-numeros";
 export const TELEPHONY_PATH = "/admin/atencion-comercial/telefonia";
 export const TELEPHONY_SETUP_PATH = "/admin/atencion-comercial/telefonia/configurar";
+export const TELEPHONY_USAGE_PATH = "/admin/atencion-comercial/telefonia/consumo";
 export const PBX_PATH = "/admin/atencion-comercial/centralita";
 export const SMS_PATH = "/admin/atencion-comercial/sms";
 

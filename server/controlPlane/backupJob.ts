@@ -21,6 +21,10 @@
  *   node dist-cp/backup-job.js check-data-exports [--only a,b]          verificación (solo lectura) de 0011/0012/0013
  *   node dist-cp/backup-job.js invoice-integrity [--only a,b]           integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales)
  *   node dist-cp/backup-job.js erm-setup [--apply]                       base de medición es_erm (idempotente; ES_ERM_PASSWORD)
+ *   node dist-cp/backup-job.js plan-price-reader [--apply]               usuario MySQL de SOLO LECTURA y vistas del catálogo publicado (ES_PLAN_PRICE_RO_PASSWORD)
+ *   node dist-cp/backup-job.js plan-price-reader-revert [--apply]        borra ese usuario y las vistas (simulación salvo --apply)
+ *   node dist-cp/backup-job.js catalog-grants-big-elephant [--apply]     4 concesiones del catálogo publicado a big-elephant (lista cerrada)
+ *   node dist-cp/backup-job.js catalog-grants-big-elephant-revert [--apply]   revoca esas 4 (simulación salvo --apply)
  *   node dist-cp/backup-job.js purge-test-companies [--apply]             purga DEFINITIVA de las empresas de prueba (lista
  *                                                                        cerrada; simulación salvo --apply; ver purgeTestCompanies.ts)
  *   node dist-cp/backup-job.js orphans                                   recursos huérfanos del aprovisionamiento (solo lectura)
@@ -41,6 +45,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runErmSetup } from "../_core/erm/setup";
+import { PLAN_PRICE_PASSWORD_VAR, describePlan, parseDbUrl, planPriceProbeOk, redact, runPlanPriceRevert, runPlanPriceSetup } from "../../scripts/deploy/planPriceLectura";
+import { DataGrantService } from "../dataSources/service";
+import { MysqlDataGrantStore } from "../dataSources/store";
+import { SOURCE_DESCRIPTORS } from "../dataSources/descriptors";
+import { runBigElephantGrants } from "../dataSources/catalogGrantsBigElephant";
 import { orphanReport } from "../_core/provisioning/orphans";
 import mysql from "mysql2/promise";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
@@ -82,6 +91,8 @@ import { MARKETING_LISTINGS_2026_11_09, REVIEW_ID_2026_11_09_MARKETING } from ".
 import { REVIEW_ID_2026_11_09_WHATSAPP, WHATSAPP_LISTING_2026_11_09 } from "../catalog/review20261109whatsapp";
 import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../catalog/review20261211whatsapp";
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
+import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../catalog/review20261222voiceTextos";
+import { PACK_CONNECT_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT } from "../catalog/review20261227pack";
 import { AUTOMATIONS_LISTING_2026_11_09, REVIEW_ID_2026_11_09_AUTOMATIONS } from "../catalog/review20261109automations";
 import { PACK_MARKETING_LISTING_2026_11_09, REVIEW_ID_2026_11_09_PACK_MARKETING } from "../catalog/review20261109packmarketing";
 import { REVIEW_ID_2026_11_09_TPV, TPV_LISTINGS_2026_11_09 } from "../catalog/review20261109tpv";
@@ -630,6 +641,12 @@ async function main() {
           // 15/12/2026: Elephant WhatsApp AI vuelve a contar que la IA responde (con Elephant IA y créditos); solo textos
           const repWhatsapp1215 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_15_WHATSAPP_IA}`, changes: WHATSAPP_LISTING_2026_12_15 });
           console.log(`WHATSAPP-IA ${JSON.stringify({ revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 })}`);
+          // 22/12/2026: Elephant Voice, textos que #1569 corrigió en el código y la BD aún conservaba (sin «Ninguna llamada sin atender» ni Netelip); sin precios ni estado
+          const repVoice1222 = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_22_VOICE_TEXTOS}`, changes: VOICE_LISTING_2026_12_22 });
+          console.log(`VOICE-TEXTOS ${JSON.stringify({ revision: REVIEW_ID_2026_12_22_VOICE_TEXTOS, ...repVoice1222 })}`);
+          // 27/12/2026: Elephant Connect (pack) pasa de «En preparación» a contratación asistida (solo estado y nivel; sin precios, Stripe ni Checkout)
+          const repPackConnect = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_27_PACK_CONNECT}`, changes: PACK_CONNECT_2026_12_27 });
+          console.log(`PACK-CONNECT ${JSON.stringify({ revision: REVIEW_ID_2026_12_27_PACK_CONNECT, ...repPackConnect })}`);
           // 09/11/2026: Automatizaciones avanzadas en implantación acompañada (motor de reglas por empresa, migración 0062)
           const repAutomations = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_AUTOMATIONS}`, changes: AUTOMATIONS_LISTING_2026_11_09 });
           // 09/11/2026: Paquete Marketing en implantación acompañada (sus cuatro componentes ya se contratan; sin Price de Stripe)
@@ -699,6 +716,8 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_09_WHATSAPP, ...repWhatsapp },
                 { revision: REVIEW_ID_2026_12_11_WHATSAPP, ...repWhatsapp1211 },
                 { revision: REVIEW_ID_2026_12_15_WHATSAPP_IA, ...repWhatsapp1215 },
+                { revision: REVIEW_ID_2026_12_22_VOICE_TEXTOS, ...repVoice1222 },
+                { revision: REVIEW_ID_2026_12_27_PACK_CONNECT, ...repPackConnect },
                 { revision: REVIEW_ID_2026_11_09_AUTOMATIONS, ...repAutomations },
                 { revision: REVIEW_ID_2026_11_09_PACK_MARKETING, ...repPackMarketing },
                 { revision: REVIEW_ID_2026_11_08_CONNECT, modoStripe: stripeMode, ...repConnect, preciosIntactos: pricesIntactConnect },
@@ -763,6 +782,44 @@ async function main() {
         }
         break;
       }
+      case "studio-import": {
+        // Importación remota de Studio (empresa fija big-elephant; solo borradores). Documentos, estado e informes en un prefijo
+        // PRIVADO cifrado del bucket de copias; la salida son solo recuentos y huellas (server/controlPlane/studioImportOp.ts).
+        const sub = args[1] ?? "";
+        const argOf = (name: string) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
+        const { runStudioOp, githubSource, STUDIO_TENANT } = await import("./studioImportOp");
+        const op = (["preparar", "validar", "ensayo", "piloto", "lote", "verificar", "estado", "revertir", "piloto-completo", "lotes"] as const).find((o) => o === sub);
+        if (!op) die("studio-import: orden no válida");
+        if (argOf("--set") !== undefined && argOf("--set") !== "adicionales") die("studio-import: conjunto no válido");
+        const { storage } = backupStorageFromEnv(process.env);
+        if (!storage) die("studio-import: sin almacenamiento privado (BACKUP_STORAGE)");
+        const { setConnectionResolver } = await import("../_core/dbRegistry");
+        const { isMultiTenant } = await import("../_core/tenant");
+        const res = await runStudioOp(
+          { op: op!, apply: flag("--apply"), sha: argOf("--sha"), planHash: argOf("--plan-hash"), sourceRef: argOf("--source-ref"), docsHash: argOf("--docs-hash"), lote: argOf("--lote"), set: argOf("--set") === "adicionales" ? "adicionales" : undefined },
+          {
+            storage: storage!,
+            ring: backupKeyringFromEnv(process.env),
+            fetchSource: githubSource(),
+            multiTenant: isMultiTenant,
+            out: (o) => {
+              console.log(JSON.stringify(o));
+              // Texto plano además del JSON: Railway guarda el JSON en «attributes» y deja «message» vacío.
+              const r = o as { ok?: boolean; motivo?: unknown };
+              if (r && r.ok === false) console.log(`studio-import FALLO motivo=${String(r.motivo ?? "sin motivo")}`);
+            },
+            withDeps: async (fn) => {
+              const dsn = await registry.getActiveDsn(STUDIO_TENANT);
+              if (!dsn) throw new Error("empresa sin base activa");
+              setConnectionResolver((id) => (id === STUDIO_TENANT ? dsn : null));
+              const { withStudioBatchDeps } = await import("../studioImport/batch");
+              return withStudioBatchDeps(STUDIO_TENANT, fn);
+            },
+          },
+        );
+        if (res.code !== 0) process.exitCode = 1;
+        break;
+      }
       case "commercial-integrity": {
         // Solo lectura: recuentos y huellas de suscripciones, partidas, pedidos, pagos, Stripe y licencias (sin datos
         // personales) para comprobar que una operación del catálogo no ha tocado nada de eso.
@@ -791,6 +848,64 @@ async function main() {
         const res = await runErmSetup({ admin: servers.admin(alias), host: srv.host, port: srv.port, password: process.env.ES_ERM_PASSWORD, apply: flag("--apply") });
         print({ servidor: alias, ...res });
         if (res.grants === "excess" || (res.probe && !(res.probe.write && res.probe.deleteDenied && res.probe.ddlDenied && res.probe.otherDbDenied))) process.exitCode = 1;
+        break;
+      }
+      case "plan-price-reader":
+      case "plan-price-reader-revert": {
+        // Usuario de solo lectura del catálogo publicado (scripts/deploy/planPriceLectura.ts). Red privada de Railway; la contraseña
+        // llega por variable de entorno (referencia a MySQL.ES_PLAN_PRICE_RO_PASSWORD) y nunca se imprime. Simulación salvo --apply.
+        if (!servers) die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL (servidor de la base del CRM)");
+        const crm = parseDbUrl(process.env.CRM_DATABASE_URL || die("Falta CRM_DATABASE_URL (base del CRM)"));
+        // El servidor administrado que contiene la base del CRM (sin él no se toca nada)
+        let alias: string | null = null;
+        for (const a of servers.aliases()) {
+          const [r] = await servers.admin(a).query<mysql.RowDataPacket[]>("SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", [crm.database]);
+          if (r.length) {
+            alias = a;
+            break;
+          }
+        }
+        if (!alias) die("La base del CRM no está en ningún servidor administrado de esta orden");
+        const admin = servers.admin(alias);
+        const password = process.env[PLAN_PRICE_PASSWORD_VAR];
+        const apply = flag("--apply");
+        const safe = (o: unknown) => print(JSON.parse(redact(JSON.stringify(o), [password])));
+        try {
+          if (cmd === "plan-price-reader") {
+            for (const l of describePlan({ crmDb: crm.database }, "apply")) console.log(l);
+            const res = await runPlanPriceSetup({ admin, crmDb: crm.database, conn: { host: crm.host, port: crm.port }, password, apply });
+            safe({ servidor: alias, apply, ...res });
+            if (res.grants === "excess" || (apply && !planPriceProbeOk(res))) process.exitCode = 1;
+          } else {
+            for (const l of describePlan({ crmDb: crm.database }, "revert")) console.log(l);
+            safe({ servidor: alias, ...(await runPlanPriceRevert({ admin, crmDb: crm.database, apply })) });
+          }
+        } catch (e) {
+          die(redact(String((e as Error).message), [password]));
+        }
+        break;
+      }
+      case "catalog-grants-big-elephant":
+      case "catalog-grants-big-elephant-revert": {
+        // Concesiones del catálogo publicado a big-elephant por la vía de la API (mismo servicio y validaciones), sin navegador.
+        // Lista cerrada de 4 pares fuente+colección; simulación salvo --apply; idempotente; la inversa revoca solo esas 4.
+        const dataStore = new MysqlDataGrantStore(pool);
+        try {
+          const rows = await runBigElephantGrants(
+            {
+              store: dataStore,
+              service: new DataGrantService(dataStore),
+              sources: SOURCE_DESCRIPTORS,
+              tenantExists: async (id) => !!(await store.getTenant(id)),
+              audit: (tenantId, action, details) => registry.recordEvent(tenantId, actor, action, details),
+              actor: actorLabel,
+            },
+            { mode: cmd === "catalog-grants-big-elephant" ? "grant" : "revoke", apply: flag("--apply") },
+          );
+          print({ orden: cmd, apply: flag("--apply"), concesiones: rows });
+        } catch (e) {
+          die(String((e as Error).message));
+        }
         break;
       }
       case "restore-tenant": {

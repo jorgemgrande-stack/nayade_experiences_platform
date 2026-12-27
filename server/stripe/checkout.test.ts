@@ -699,3 +699,64 @@ describe("URL de vuelta y objetos de Stripe", () => {
     expect(s).toMatchObject({ currentPeriodEnd: 200, priceIds: ["price_a", "price_b"], customerId: "cus_test_1" });
   });
 });
+
+// ── D2: revalidación en servidor antes de abrir el pago (QA aislada: dos réplicas y reinicio) ──
+describe("Checkout con revalidación del catálogo publicado (D2)", () => {
+  const quoteResult = (version: string, monthly: number, over: Record<string, unknown> = {}) =>
+    ({ ok: true, errors: [], warnings: [], catalogVersion: version, currency: "EUR", plan: null, lines: [{ key: "essential", name: "Essential", status: "priced", unitCents: 2900, interval: "month", quantity: 1, commercialStatus: "available" }], totals: { monthlyCents: monthly, yearlyCents: 0, annualizedCents: monthly * 12, taxRateBp: 2100, monthlyTaxCents: 0, yearlyTaxCents: 0, annualizedTaxCents: 0 }, bundleSavings: [], suggestions: [], capabilities: [], variableCosts: [], contractable: "self_service", blocking: [], ...over }) as never;
+  /** Catálogo publicado COMPARTIDO (la base): cada «réplica» es un servicio con su propio estado. */
+  const shared = { version: "v", monthly: 2900, over: {} as Record<string, unknown> };
+  let gw: FakeStripeGateway;
+  let store: MemoryStripeStore;
+  const replica = (revalidateCatalog: boolean) => {
+    const crmStore = { get: async () => ({ id: 7, name: "Empresa Demo Stripe", tenantId: "t9-demo" }), list: async () => [{ id: 1, companyId: 7, email: "contacto@demo.example", status: "active", isPrimary: true }] };
+    return new StripeCheckoutService({ store, gateway: gw, orders: { get: async () => order() }, crmStore: crmStore as never, catalog: catalogOf(), urls: URLS, now: () => clock, revalidateCatalog, quote: async () => quoteResult(shared.version, shared.monthly, shared.over) });
+  };
+  beforeEach(async () => {
+    clock = Date.UTC(2026, 9, 17, 12);
+    shared.version = "v"; shared.monthly = 2900; shared.over = {};
+    gw = new FakeStripeGateway();
+    store = new MemoryStripeStore();
+    await applyPlan(gw, catalogOf());
+    await syncCatalog(await desiredCatalog(catalogOf()), gw, store, clock);
+  });
+
+  it("sin cambios, abre el pago en cualquiera de las dos réplicas", async () => {
+    const s = await replica(true).start(100, "operator:test", { catalogVersion: "v", netCents: 2900, currency: "EUR" });
+    expect(s.sessionId).toBeTruthy();
+  });
+  it("si el catálogo cambia de importe, NINGUNA réplica cobra: exige nueva confirmación y no crea nada en Stripe", async () => {
+    shared.version = "v2"; shared.monthly = 3100;
+    for (const r of [replica(true), replica(true)]) {
+      const e = await r.start(100, "operator:test").catch((x) => x);
+      expect(e).toBeInstanceOf(StripeCheckoutError);
+      expect(e.code).toBe("reconfirm");
+      expect(e.details.current).toMatchObject({ catalogVersion: "v2", netCents: 3100, currency: "EUR" });
+    }
+    expect(gw.calls.some((c) => c.op === "checkout.sessions.create")).toBe(false);
+  });
+  it("cambian las condiciones (versión) con el mismo importe: también reconfirma", async () => {
+    shared.version = "v2";
+    await expect(replica(true).start(100, "operator:test")).rejects.toMatchObject({ code: "reconfirm" });
+  });
+  it("lo que vio la persona es anterior a lo vigente: reconfirma aunque el pedido coincida", async () => {
+    await expect(replica(true).start(100, "operator:test", { catalogVersion: "v0", netCents: 2500, currency: "EUR" })).rejects.toMatchObject({ code: "reconfirm" });
+  });
+  it("«bajo solicitud» solo admite solicitud: no hay cobro ni contratación directa", async () => {
+    shared.over = { contractable: "request" };
+    await expect(replica(true).start(100, "operator:test")).rejects.toMatchObject({ code: "unsupported" });
+    expect(gw.calls.some((c) => c.op === "checkout.sessions.create")).toBe(false);
+  });
+  it("tras el reinicio (servicio nuevo) manda la base: se reconfirma con el importe vigente y, confirmado, se abre", async () => {
+    shared.version = "v2"; shared.monthly = 2900;
+    await expect(replica(true).start(100, "operator:test")).rejects.toMatchObject({ code: "reconfirm" });
+    // Nuevo pedido preparado con v2: la revalidación ya no encuentra diferencias
+    const crmStore = { get: async () => ({ id: 7, name: "Empresa Demo Stripe", tenantId: "t9-demo" }), list: async () => [{ id: 1, companyId: 7, email: "contacto@demo.example", status: "active", isPrimary: true }] };
+    const reiniciado = new StripeCheckoutService({ store, gateway: gw, orders: { get: async () => order({ quote: { ...quoteOf(2900), catalogVersion: "v2", contractable: "self_service" } }) }, crmStore: crmStore as never, catalog: catalogOf(), urls: URLS, now: () => clock, revalidateCatalog: true, quote: async () => quoteResult(shared.version, shared.monthly) });
+    expect((await reiniciado.start(100, "operator:test", { catalogVersion: "v2", netCents: 2900, currency: "EUR" })).sessionId).toBeTruthy();
+  });
+  it("desactivado (por defecto) no cambia nada: el comportamiento anterior se conserva", async () => {
+    shared.version = "v2"; shared.monthly = 3100;
+    expect((await replica(false).start(100, "operator:test")).sessionId).toBeTruthy();
+  });
+});

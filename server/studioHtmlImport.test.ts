@@ -92,3 +92,19 @@ describe("importar HTML a bloques de Studio", () => {
     expect(hiddenEverywhere(undefined)).toBe(false);
   });
 });
+
+describe("título propuesto para la página importada", () => {
+  const doc = (head: string, body = "<main><section><h1>Tu negocio, <span>organizado</span></h1><p>x</p></section></main>") => `<html><head>${head}</head><body>${body}</body></html>`;
+  it("un <title> con forma de nombre de fichero no se usa: gana el primer <h1>", () => {
+    expect(importHtml(doc("<title>prueba-gratuita</title>"), {}).title).toBe("Tu negocio, organizado");
+  });
+  it("un <title> real se respeta", () => {
+    expect(importHtml(doc("<title>Prueba gratuita | Big Elephant</title>"), {}).title).toBe("Prueba gratuita | Big Elephant");
+  });
+  it("el campo explícito <meta name=\"page-title\"> manda sobre todo lo demás", () => {
+    expect(importHtml(doc('<title>prueba-gratuita</title><meta name="page-title" content="Empieza gratis">'), {}).title).toBe("Empieza gratis");
+  });
+  it("sin <title> ni <h1> usa el primer titular", () => {
+    expect(importHtml(doc("", "<main><h2>Solo un titular</h2></main>"), {}).title).toBe("Solo un titular");
+  });
+});

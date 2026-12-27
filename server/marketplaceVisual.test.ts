@@ -66,4 +66,15 @@ describe("carril", () => {
     expect(railOffset(5, 2500, 1000)).toBe(1500);
     expect(railOffset(-1, 2500, 1000)).toBe(0);
   });
+
+  it("marca la segunda página cuando solo queda una de las tres tarjetas visibles", () => {
+    const trackWidth = 1643;
+    const visibleWidth = 1232;
+    const lastOffset = railOffset(1, trackWidth, visibleWidth);
+    expect(railPages(trackWidth, visibleWidth)).toBe(2);
+    expect(lastOffset).toBe(411);
+    expect(railPage(0, trackWidth, visibleWidth)).toBe(0);
+    expect(railPage(lastOffset - 10, trackWidth, visibleWidth)).toBe(0);
+    expect(railPage(lastOffset, trackWidth, visibleWidth)).toBe(1);
+  });
 });

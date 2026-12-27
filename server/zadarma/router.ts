@@ -12,6 +12,13 @@ import { DOC_TYPES, ZADARMA_MODULES, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } 
 import { ZADARMA_MATRIX } from "../../shared/zadarmaMatrix";
 import { integrationHealth, recordSync } from "../_core/credentials/health";
 import { CallsService } from "./calls";
+import { PhoneDeskService } from "./phoneDesk";
+import { contactsWithPhone, searchContacts } from "./contacts";
+import { RoutingService } from "./routing";
+import type { RoutingDraft } from "../../shared/phoneRouting";
+import { normalizePhone } from "../clientImport";
+import { CallUsageService } from "./callUsage";
+import { getAllUsers } from "../db";
 import { ZadarmaServiceError } from "./deps";
 import { DocumentsService } from "./documents";
 import { NumbersService } from "./numbers";
@@ -19,12 +26,18 @@ import { OnboardingService, TELEPHONY_SERVICES, type Externals } from "./onboard
 import { getVoiceSetup, defaultVoiceSetupDeps } from "../voiceSetup";
 import { whatsappService } from "../whatsappCloud/runtime";
 import { CatalogService } from "./catalog";
+import { WebPhoneService } from "./webPhone";
 import { PbxService, QUEUE_STRATEGIES } from "./pbx";
-import { moduleAccess, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { connectChannel, isPartnerOperator, moduleAccess, partnerDeps, partnerRegistrationOpen, simulatedScenario, zadarmaDeps, zadarmaMode } from "./runtime";
+import { PartnerService, requestConnect, tenantSpainJourney } from "./partnerClients";
+import { TENANT_SLUG_RE } from "../../shared/zadarmaSocios";
 import { SIM_CONFIRM_CODE } from "./simulated";
 import { SmsService } from "./sms";
 import { ZadarmaNotInstalled } from "./store";
+import { checkPhoneSchema } from "./schemaReady";
 import { voiceBridgePlan } from "./voiceBridge";
+import { SipCredentialsService } from "./sipCredentials";
+import { readyForWebhook } from "./webhookReadiness";
 import { receptionLicensed } from "../receptionAi/runtime";
 import { TenantDbReceptionStore } from "../receptionAi/store";
 
@@ -76,6 +89,11 @@ const adminFor = (...modules: ZadarmaModule[]) => adminProcedure.use(async ({ ty
 const staffFor = (...modules: ZadarmaModule[]) => staffProcedure.use(async ({ type, next }) => { await gate(modules)({ type }); return next(); });
 const ANY = [...ZADARMA_MODULES] as ZadarmaModule[];
 /**
+ * Gestionar las CREDENCIALES de la cuenta de telefonía (sustituir las claves, desconectar la cuenta) es de quien tiene centralita, voz o
+ * SMS. WhatsApp AI solo consulta y elige un número compatible: no administra la cuenta de una centralita ajena a su producto.
+ */
+const ACCOUNT_ADMIN = ZADARMA_MODULES.filter((m) => m !== "whatsapp") as ZadarmaModule[];
+/**
  * Los procedimientos comunes de «Mis números» no bastan con tener acceso a ALGÚN módulo: si la petición nombra un módulo
  * (asignar, quitar, pedir un número para…), se exige la licencia de ESE módulo.
  */
@@ -85,10 +103,30 @@ const needModule = async (module: ZadarmaModule | undefined, write: boolean) => 
   if (!acc[module].allowed) throw new TRPCError({ code: "FORBIDDEN", message: acc[module].reason ?? "No está incluido en tu plan." });
 };
 
+const partner = () => new PartnerService(partnerDeps());
+/** Programa de socios: solo la empresa operadora (la de Big Elephant), con administración y la integración encendida. */
+const partnerOperator = adminProcedure.use(async ({ next }) => {
+  if (!isPartnerOperator()) throw new TRPCError({ code: "FORBIDDEN", message: "El programa de socios solo lo gestiona la empresa operadora." });
+  return next();
+});
 const numbers = () => new NumbersService(zadarmaDeps());
 const calls = () => new CallsService(zadarmaDeps());
+const callUsage = () => new CallUsageService(zadarmaDeps());
 const sms = () => new SmsService(zadarmaDeps());
 const pbx = () => new PbxService(zadarmaDeps());
+const webPhone = () => new WebPhoneService(zadarmaDeps());
+const fallbackRule = z.object({ action: z.enum(["voicemail", "extension", "hangup", "elea"]), destination: z.string().max(10).nullable() });
+const routingDraftInput = z.object({
+  mainNumber: z.string().max(30).nullable(),
+  first: z.object({ extensions: z.array(z.string().max(10)).max(20), ringSeconds: z.number().int(), simultaneous: z.boolean() }),
+  elea: z.object({ enabled: z.boolean(), extension: z.string().max(10).nullable(), ifFails: fallbackRule }),
+  schedule: z.object({ days: z.array(z.number().int()).max(7), from: z.string().max(5), to: z.string().max(5) }),
+  holidays: z.array(z.string().max(10)).max(100),
+  offHours: fallbackRule, busy: fallbackRule, noAnswer: fallbackRule,
+});
+const routing = () => new RoutingService(zadarmaDeps());
+const desk = () => new PhoneDeskService(zadarmaDeps());
+const sipCreds = () => new SipCredentialsService(zadarmaDeps());
 const docs = () => new DocumentsService(zadarmaDeps());
 const catalog = () => new CatalogService(zadarmaDeps());
 /** Tras subir o comprobar documentos, el número vinculado puede haber cambiado de estado en Zadarma: se refleja ya (solo lectura; un fallo aquí no invalida la subida). */
@@ -154,8 +192,8 @@ export const zadarmaRouter = router({
   // ── Cuenta ───────────────────────────────────────────────────────────────────────
   registerAccount: adminSetup(...ANY).input(holder).mutation(({ input }) => handle(() => numbers().registerAccount(input))),
   connectExistingAccount: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => tracked("Vinculación de la cuenta", () => numbers().connectExistingAccount(input)))),
-  replaceCredentials: adminSetup(...ANY).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
-  disconnectAccount: adminSetup(...ANY).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
+  replaceCredentials: adminSetup(...ACCOUNT_ADMIN).input(z.object({ userKey: z.string().min(8).max(128), userSecret: z.string().min(8).max(128) })).mutation(({ input }) => handle(() => numbers().replaceCredentials(input))),
+  disconnectAccount: adminSetup(...ACCOUNT_ADMIN).mutation(({ ctx }) => handle(() => numbers().disconnectAccount(`user:${ctx.user.id}`))),
   confirmAccount: adminSetup(...ANY).input(z.object({ code: z.string().min(4).max(20) })).mutation(({ input }) => handle(() => numbers().confirmAccount(input.code))),
   refreshAccount: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura de la cuenta", () => numbers().refreshAccount()))),
   refreshBalance: adminSetup(...ANY).mutation(() => handle(() => tracked("Lectura del saldo", () => numbers().refreshBalance()))),
@@ -209,6 +247,8 @@ export const zadarmaRouter = router({
   catalogCountries: adminSetup(...ANY).query(() => handle(() => catalog().countries())),
   catalogDestinations: adminSetup(...ANY).input(z.object({ country: z.string().length(2) })).query(({ input }) => handle(() => catalog().destinations(input.country))),
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
+  /** ¿Se puede registrar ya el aviso de llamadas? Motivos concretos si no (numeración sincronizada, cuenta, autorización). Solo lectura. */
+  webhookReadiness: adminSetup(...ANY).query(() => handle(() => readyForWebhook(zadarmaDeps()))),
   checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
@@ -223,6 +263,30 @@ export const zadarmaRouter = router({
   diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false)))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
+  // ── Programa de socios (reseller) y recorrido de España ─────────────────────────────
+  /** Recorrido de contratación de España visto desde la propia empresa: qué se ha hecho y qué le toca a cada parte. Solo datos de esta empresa. */
+  spainJourney: adminSetup(...ANY).query(() => handle(() => {
+    const d = zadarmaDeps();
+    return tenantSpainJourney(d, (facts) => connectChannel().sync({ tenantId: d.tenantId(), service: "telephony", by: d.tenantId(), facts }).then(() => undefined));
+  })),
+  /** La empresa pide Elephant Connect (telefonía): se anota en el registro central de solicitudes, sin duplicar. No contrata ni cobra nada. */
+  requestConnect: adminSetup(...ANY).input(z.object({ locale: z.enum(["es", "de"]).default("es") }).optional()).mutation(({ ctx, input }) => handle(() => requestConnect(zadarmaDeps(), connectChannel(), ctx.user as { name?: string | null; email?: string | null }, input?.locale ?? "es"))),
+  /** ¿Es esta empresa la operadora del programa de socios? (solo para mostrar el acceso; cada procedimiento lo comprueba por su cuenta). */
+  partnerAccess: adminProcedure.query(() => ({ operator: isPartnerOperator(), registrationOpen: isPartnerOperator() && partnerRegistrationOpen(), mode: zadarmaMode() })),
+  partnerAccount: partnerOperator.query(() => handle(() => partner().account())),
+  partnerClients: partnerOperator.input(z.object({ page: z.number().int().min(1).max(1000).default(1) }).optional()).query(({ input }) => handle(() => partner().clients(input?.page ?? 1))),
+  partnerLinkClient: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE), providerUserId: z.string().regex(/^\d{1,12}$/) })).mutation(({ ctx, input }) => handle(() => partner().link(input, ctx.user.id))),
+  /** Registra a un cliente como cliente asociado. En modo real exige además el interruptor ZADARMA_PARTNER_REGISTRATION=1 y la autorización de acciones reales. */
+  partnerRegisterClient: partnerOperator
+    .input(z.object({
+      tenantSlug: z.string().regex(TENANT_SLUG_RE), email: z.string().email().max(255), firstName: z.string().min(1).max(80), lastName: z.string().max(80).optional(), organization: z.string().max(160).optional(),
+      country: z.string().length(2).default("ES"), city: z.string().max(100).optional(), phone: z.string().max(30).optional(), language: z.enum(["es", "de", "en"]).default("es"), confirm: z.literal(true),
+    }))
+    .mutation(({ ctx, input }) => handle(() => partner().register(input, { confirm: input.confirm, by: ctx.user.id }))),
+  partnerConfirmCode: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE), code: z.string().min(4).max(20), confirm: z.literal(true) })).mutation(({ input }) => handle(() => partner().confirmWithCode(input.tenantSlug, input.code, { confirm: input.confirm }))),
+  partnerRefreshClient: partnerOperator.input(z.object({ tenantSlug: z.string().regex(TENANT_SLUG_RE) })).mutation(({ input }) => handle(() => partner().refresh(input.tenantSlug))),
+  partnerSync: partnerOperator.mutation(() => handle(() => partner().sync())),
+
   // ── WhatsApp AI ──────────────────────────────────────────────────────────────────
   whatsappStep: adminFor("whatsapp").query(() => handle(() => numbers().whatsappStep())),
 
@@ -233,9 +297,15 @@ export const zadarmaRouter = router({
       const num = await d.store.number(input.numberId);
       if (!num) throw new ZadarmaServiceError("not_found", "Número no encontrado.");
       const cfg = await pbx().get();
-      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: null, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
+      const sip = await sipCreds().status();
+      return { simulated: d.mode() === "simulated", plan: voiceBridgePlan({ number: num.e164, assistantId: input.assistantId, sipLogin: sip.login, transferTo: cfg.config.voiceTransfer.destination, transferMessage: cfg.config.voiceTransfer.message }), assigned: num.assignments.some((a) => a.module === "voice") };
     }),
   ),
+
+  // Credenciales SIP de la extensión (separadas de las claves de la API). La respuesta NUNCA lleva la contraseña.
+  sipStatus: adminFor("voice").query(() => handle(() => sipCreds().status())),
+  saveSipCredentials: adminFor("voice").input(z.object({ pbxId: z.string().max(10), extension: z.string().max(5), password: z.string().max(64) })).mutation(({ ctx, input }) => handle(() => sipCreds().save(input, `user:${ctx.user.id}`))),
+  clearSipCredentials: adminFor("voice").mutation(({ ctx }) => handle(() => sipCreds().clear(`user:${ctx.user.id}`))),
 
   saveVoiceTransfer: adminFor("voice").input(z.object({ destination: z.string().max(30).nullable(), message: z.string().max(200).nullable() })).mutation(({ ctx, input }) => handle(() => pbx().saveVoiceTransfer(input.destination, input.message, ctx.user.id))),
 
@@ -243,8 +313,74 @@ export const zadarmaRouter = router({
   pbx: adminFor("pbx").query(() => handle(() => pbx().get())),
   savePbx: adminFor("pbx").input(pbxConfig).mutation(({ ctx, input }) => handle(() => pbx().save(input, ctx.user.id))),
   applyPbx: adminFor("pbx").mutation(() => handle(() => pbx().apply())),
+  pbxAuthorization: adminFor("pbx").query(() => handle(() => pbx().authorization())),
+  authorizePbx: adminFor("pbx").input(z.object({ holderName: z.string().max(120), confirmed: z.literal(true) })).mutation(({ ctx, input }) => handle(() => pbx().authorize(input.holderName, ctx.user.id))),
+  revokePbxAuthorization: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().revokeAuthorization(ctx.user.id))),
   webPhoneKey: adminFor("pbx").input(z.object({ extension: z.string().max(3) })).mutation(({ input }) => handle(() => pbx().webPhoneKey(input.extension))),
+  // Teléfono web (widget oficial de Zadarma): ajustes solo administración; sesión e identificación para el personal con acceso a la Centralita.
+  webPhoneSettings: adminFor("pbx").query(() => handle(() => webPhone().settings())),
+  configureWebPhone: adminFor("pbx").input(z.object({ enabled: z.boolean(), extension: z.string().max(3).nullable(), sipAccount: z.string().max(10).nullable().optional(), userExtensions: z.record(z.string().max(10), z.string().max(3)).optional() })).mutation(({ ctx, input }) => handle(() => webPhone().configure(input, ctx.user.id))),
+  webPhoneWebrtcStatus: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).query(({ input }) => handle(() => pbx().webrtcStatus(input.domain))),
+  webPhoneAuthorizeHost: adminFor("pbx").input(z.object({ domain: z.string().max(253) })).mutation(({ input }) => handle(() => pbx().webrtcEnsureDomain(input.domain))),
+  importPbxExtensions: adminFor("pbx").mutation(({ ctx }) => handle(() => pbx().importExtensionsFromProvider(ctx.user.id))),
+  webPhoneCallHookStatus: adminFor("pbx").query(() => handle(() => pbx().callWebhookStatus())),
+  webPhoneRegisterCallHook: adminFor("pbx").mutation(() => handle(() => pbx().registerCallWebhook())),
+  webPhoneSession: staffFor("pbx").query(({ ctx }) => handle(() => webPhone().session(ctx.user.id))),
+  webPhoneStaff: adminFor("pbx").query(() => handle(async () => (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}`, email: u.email ?? null })))),
+  webPhoneIdentify: staffFor("pbx").input(z.object({ number: z.string().max(30) })).query(({ input }) => handle(() => webPhone().identify(input.number))),
   calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
+  // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
+  usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
+  // Consumo registrado del periodo (mes natural en UTC, últimos 30 días o todo), siempre desde el registro persistido de la empresa
+  usageReport: adminFor("pbx", "voice")
+    .input(z.object({ period: z.enum(["month", "last30", "all"]).default("month") }).optional())
+    .query(({ input }) => handle(() => {
+      const now = new Date();
+      const p = input?.period ?? "month";
+      const from = p === "month" ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString() : p === "last30" ? new Date(now.getTime() - 30 * 86_400_000).toISOString() : undefined;
+      return callUsage().figures({ from });
+    })),
+  usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
+  usageResolve: adminFor("pbx", "voice")
+    .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
+    .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
+  // Puesto de trabajo de Elephant Phone (resumen, historial comercial, pendientes). Lectura y seguimiento: personal de la empresa.
+  // ¿Está el esquema de la empresa listo para la centralita? Nunca falla: la pantalla lo consulta ANTES de pedir datos.
+  phoneSchema: staffFor("pbx").query(() => checkPhoneSchema()),
+  deskOverview: staffFor("pbx").query(() => handle(() => desk().overview())),
+  deskHistory: staffFor("pbx").input(z.object({
+    since: z.string().max(40).optional(), until: z.string().max(40).optional(), direction: z.enum(["in", "out", "internal"]).optional(),
+    result: z.enum(["answered", "missed", "ai", "internal", "other"]).optional(), extension: z.string().max(10).optional(), ai: z.boolean().optional(), limit: z.number().int().min(1).max(300).optional(),
+  }).default({})).query(({ input }) => handle(() => desk().history(input))),
+  deskPending: staffFor("pbx").input(z.object({ state: z.enum(["pending", "resolved"]).default("pending") }).default({ state: "pending" })).query(({ input }) => handle(() => desk().pending(input.state))),
+  deskIncoming: staffFor("pbx").query(({ ctx }) => handle(() => desk().incoming(ctx.user.id))),
+  deskTeam: staffFor("pbx").query(({ ctx }) => handle(async () => desk().team(ctx.user.id, (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}` }))))),
+  // Centralita efectiva leída del proveedor + diferencias con el reparto objetivo. SOLO LECTURA: no existe aquí ningún procedimiento que aplique.
+  routingEffective: adminFor("pbx").query(() => handle(() => routing().effective())),
+  deskSetup: staffFor("pbx").query(() => handle(() => desk().setup())),
+  // Contactos: siempre el CRM de la empresa (tabla de clientes). La creación usa crm.clients.create; aquí solo se busca y se comprueban duplicados.
+  deskContactSearch: staffFor("pbx").input(z.object({ q: z.string().max(80) })).query(({ input }) => handle(() => searchContacts(input.q))),
+  deskContactMatches: staffFor("pbx").input(z.object({ phone: z.string().max(30) })).query(({ input }) => handle(async () => {
+    const list = await contactsWithPhone(input.phone);
+    return { normalized: normalizePhone(input.phone), matches: list, state: list.length === 0 ? ("none" as const) : list.length === 1 ? ("one" as const) : ("ambiguous" as const) };
+  })),
+  routingDraft: adminFor("pbx").query(() => handle(() => routing().draft())),
+  routingSaveDraft: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().saveDraft(input as RoutingDraft, ctx.user.id))),
+  routingPreview: adminFor("pbx").input(routingDraftInput).mutation(({ input }) => handle(() => routing().preview(input as RoutingDraft))),
+  routingApply: adminFor("pbx").input(routingDraftInput).mutation(({ ctx, input }) => handle(() => routing().apply(input as RoutingDraft, ctx.user.id))),
+  // Complemento de Reception AI (Voice) de una llamada: solo lectura y tolerante a fallos. Sin Reception AI o con error, devuelve null y la telefonía sigue igual.
+  deskAiComplement: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).query(async ({ input }) => {
+    try {
+      const { getAiComplement } = await import("../voiceCallLinkDb");
+      const r = await getAiComplement(input.callKey);
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds };
+    } catch { return null; }
+  }),
+  deskNotes: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
+  deskAddNote: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),
+  deskUpdateFollowup: staffFor("pbx").input(z.object({
+    callKey: z.string().min(1).max(80), state: z.enum(["pending", "resolved"]).optional(), assignedTo: z.number().int().nullable().optional(), attempt: z.boolean().optional(), reason: z.enum(["missed", "callback", "ai", "manual"]).optional(),
+  })).mutation(({ ctx, input }) => handle(() => desk().updateFollowup(input.callKey, ctx.user.id, input))),
   recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
   placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
 

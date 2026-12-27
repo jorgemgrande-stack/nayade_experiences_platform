@@ -88,3 +88,38 @@ Código de salida: 0 correcto, 1 con errores en el informe, 2 uso incorrecto. Co
 - **Vídeo y tipografías no se importan todavía.** El almacén público del Core solo admite imágenes y PDF (categoría `import-asset`); el informe da un error claro por elemento. Ampliarlo exige tipos MIME, límites de tamaño y servido seguro nuevos en `FileService`, y para las fuentes además aviso de licencia y autoalojado: se aborda como épica propia (E-9 «Tipografías personalizadas» y «Vídeo en el almacén público»), no como parte de E-3, para no retrasar su despliegue.
 - La deduplicación es solo contra medios importados, no contra subidas manuales.
 - Las traducciones (`locale` + `translationOf`) se omiten con aviso hasta que el adaptador de E-1 (`savePageTranslationDraft`) esté fusionado.
+
+## 8. Importación por lotes
+Para importar muchos documentos (p. ej. 32 fichas de producto, un `documento-<slug>.json` por ficha, cada uno con 1 página y sus medios) sin lanzar un comando por documento. Compone `runImport` sin cambiarlo (`server/studioImport/batch.ts`, CLI en `scripts/studio/importBatch.ts`); `validate`, `schema` y `run` se comportan igual que siempre.
+
+**Garantías**
+- **Solo borradores.** No existen `--publish` ni `--overwrite` en este modo (se rechazan). Un documento con páginas `status: "published"` se degrada a borrador con aviso; el fichero no se modifica.
+- **Sin conflictos no se escribe.** Antes de aplicar se comprueba cada página: si el slug ya existe y no lo creó una importación, o se editó a mano, el lote se niega a aplicar (y a todo el conjunto) hasta que se resuelva (retirar la ficha o gestionarla con `run --overwrite` aparte).
+- **Operador real obligatorio** (`--actor`) con `apply`. Cada ficha deja su registro de auditoría de siempre (`studio_import_runs`) con `runId = <marca-de-lote>-<hash de la ficha>-<intento>`: la marca de lote (`lote-…`) es común a todas.
+- **Piloto primero.** Con más de una ficha pendiente, `apply` exige que antes se haya aplicado al menos una (`--only <ficha>`); `--no-pilot-required` lo desactiva.
+- **Parada ante el primer error relevante** (error, o página omitida por conflicto sobrevenido): el resto queda pendiente. `--no-stop-on-error` continúa con las demás.
+- **Reanudable e idempotente.** El estado (`--state`, JSON local, escritura atómica tras cada ficha) guarda por ficha: estado, intentos, `runId` y por página `contentHash`/`writtenHash`. Repetir el comando salta lo ya hecho (mismo hash de documento) y, si se pierde el estado, el motor devuelve `unchanged`.
+- **Lotes controlados:** `--batch-size N` procesa como mucho N fichas pendientes por pasada.
+- Aislamiento: todo va por los puertos de UN tenant; un estado de otra empresa se rechaza.
+- Datos del estado: solo slugs, hashes y mensajes (sin credenciales ni DSN). Guárdelo fuera del repositorio.
+
+**Procedimiento del operador** (`<dir>` = carpeta con los `documento-*.json`; añadir `--dsn-env VAR` para una BD de laboratorio)
+```bash
+# 1. validar el conjunto (sin red ni BD): slugs repetidos, referencias rotas, medios repetidos
+pnpm exec tsx scripts/studio/import.ts batch validate <dir>
+# 2. ensayo general (no escribe nada; informe consolidado y conflictos)
+pnpm exec tsx scripts/studio/import.ts batch rehearse <dir> --tenant <empresa> --report-json ensayo.json --report-md ensayo.md
+# 3. piloto: una sola ficha
+pnpm exec tsx scripts/studio/import.ts batch apply <dir> --tenant <empresa> --actor "Nombre" --state lote.json --only <slug-piloto> --report-md piloto.md
+# 4. el resto por lotes, parando ante el primer error (batch-size opcional)
+pnpm exec tsx scripts/studio/import.ts batch apply <dir> --tenant <empresa> --actor "Nombre" --state lote.json --batch-size 8 --report-json lote.json --report-md lote.md
+# 5. reanudar tras una parada o interrupción: repetir exactamente el mismo comando del paso 4
+# 6. resultado por ficha (sin BD) y verificación posterior (relee cada página y compara hashes)
+pnpm exec tsx scripts/studio/import.ts batch status --state lote.json [--only <slug>]
+pnpm exec tsx scripts/studio/import.ts batch verify --tenant <empresa> --state lote.json --report-md verificacion.md
+```
+(`verify` no lee los documentos: solo el estado.) Código de salida 0 correcto, 1 con incidencias o bloqueos, 2 uso incorrecto.
+
+**Informe consolidado** (JSON y Markdown): por ficha, el estado (`done`, `error`, `skipped`, `pending`, o `would_apply` en el ensayo) y por página `created/updated/unchanged/skipped/error`, más problemas del conjunto, avisos, conflictos, bloqueos y pendientes. `verify` añade las discrepancias: `missing` (la página ya no existe), `modified` (editada a mano tras importar), `record_mismatch` (el registro de importación no coincide) y `published` (el lote solo escribe borradores).
+
+Los borradores se publican después desde el panel del Studio; el lote nunca publica.

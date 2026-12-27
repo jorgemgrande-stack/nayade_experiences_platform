@@ -255,7 +255,7 @@ export default function HotelHousekeeping() {
           </>
         ) : (
           <Tabs defaultValue="dia">
-            <TabsList className="flex-wrap h-auto">
+            <TabsList className="flex-wrap h-auto max-sm:h-auto max-sm:[&>button]:min-h-8">
               <TabsTrigger value="dia">Tareas del día</TabsTrigger>
               <TabsTrigger value="mias">Mis tareas</TabsTrigger>
               <TabsTrigger value="incidencias">Incidencias</TabsTrigger>

@@ -50,10 +50,20 @@ export class PilotBlockedError extends Error {
   }
 }
 
+/**
+ * Rutas de lectura por extensión, con patrón estricto (id numérico de 1 a 6 cifras, solo status o info; sin subrutas).
+ * Verificado en la documentación oficial vigente de Zadarma (GET sin parámetros, sin efectos):
+ *  - /v1/pbx/internal/{id}/status/ -> is_online
+ *  - /v1/pbx/internal/{id}/info/   -> caller_id, record_store, record_email, etc.
+ * D: no verificable en solo lectura -> CallerID por /v1/sip/callerid/ (solo documentado PUT) y ajustes de grabación
+ * por /v1/pbx/internal/recording/ (solo documentado PUT). Solo se leen los campos caller_id y record_* de info.
+ */
+export const PILOT_EXTENSION_READ_PATTERN = /^\/v1\/pbx\/internal\/\d{1,6}\/(status|info)\/$/;
+
 export function isPilotAllowed(method: string, path: string): boolean {
   if (method.toUpperCase() !== "GET") return false;
   if (NEVER.some((r) => r.test(path))) return false;
-  return PILOT_READ_ALLOWLIST.includes(path);
+  return PILOT_READ_ALLOWLIST.includes(path) || PILOT_EXTENSION_READ_PATTERN.test(path);
 }
 
 export function assertPilotReadOnly(method: string, path: string): void {
@@ -71,6 +81,7 @@ export function readOnlyFetch(inner: ZadarmaFetch, base: string = ZADARMA_BASE_U
     if (u.origin !== origin || u.username || u.password || u.hash) throw new PilotBlockedError(init.method, `${u.origin}${u.pathname}`);
     if (init.body !== undefined) throw new PilotBlockedError(init.method, u.pathname);
     assertPilotReadOnly(init.method, u.pathname);
+    if (u.search && PILOT_EXTENSION_READ_PATTERN.test(u.pathname)) throw new PilotBlockedError(init.method, u.pathname);
     return inner(url, init);
   };
 }
@@ -134,6 +145,15 @@ function collectIdFields(v: unknown, path: string, out: Set<string>, depth = 0) 
   }
 }
 
+const nonEmpty = (v: unknown): boolean => v !== null && v !== undefined && String(v).trim() !== "" && v !== false && v !== 0 && String(v) !== "0";
+const asBool = (v: unknown): boolean | null => (v === undefined || v === null ? null : v === true || v === 1 || v === "1" || String(v).toLowerCase() === "true");
+/** Un campo cuenta como «configurado» si tiene valor no vacío; nunca se devuelve el valor. */
+function configuredFacts(r: any): CheckResult["facts"] {
+  const out: Record<string, boolean> = {};
+  if (r && typeof r === "object") for (const [k, v] of Object.entries(r)) if (k !== "status" && k !== "message" && typeof v !== "object") out[`${k.replace(/[^a-z0-9_]/gi, "_").slice(0, 40)}_configurado`] = nonEmpty(v);
+  return out;
+}
+
 export interface PilotReport {
   startedAt: string;
   results: CheckResult[];
@@ -185,8 +205,10 @@ export async function runPilotReadOnly(o: PilotRunOptions): Promise<PilotReport>
   await check("numeros", "Numeración asociada a la cuenta", "/v1/direct_numbers/", {}, (r) => ({ numeros: (r.info ?? []).length }));
   await check("sip", "Extensiones SIP", "/v1/sip/", {}, (r) => ({ sips: (r.sips ?? []).length, restantes: r.left ?? null }));
   await check("centralita", "Centralita: extensiones", "/v1/pbx/internal/", {}, (r) => ({ extensiones: (r.numbers ?? []).length }));
-  await check("centralita-aviso", "Centralita: configuración de avisos", "/v1/pbx/callinfo/");
-  await check("centralita-hooks", "Centralita: configuración de webhooks", "/v1/pbx/webhooks/");
+  await check("centralita-aviso", "Centralita: configuración de avisos", "/v1/pbx/callinfo/", {}, configuredFacts);
+  await check("centralita-hooks", "Centralita: configuración de webhooks", "/v1/pbx/webhooks/", {}, configuredFacts);
+  await check("extension-100-estado", "Extensión 100: estado de conexión", "/v1/pbx/internal/100/status/", {}, (r) => ({ online: asBool(r.is_online) }));
+  await check("extension-100-ajustes", "Extensión 100: CallerID y grabación (solo lectura)", "/v1/pbx/internal/100/info/", {}, (r) => ({ callerid_configurado: nonEmpty(r.caller_id), grabacion_activa: asBool(r.record_store), grabacion_correo_configurado: nonEmpty(r.record_email) }));
   await check("centralita-ivr", "Centralita: menús", "/v1/pbx/ivr/");
   const now = new Date();
   const week = new Date(now.getTime() - 7 * 86_400_000);

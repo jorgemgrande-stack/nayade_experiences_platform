@@ -3,6 +3,7 @@
  * lleva» y el resumen de una línea de cada bloque. Solo nombres para cualquier persona: nada de HTML, direcciones
  * técnicas ni identificadores.
  */
+import { htmlSummary } from "@shared/studio/htmlSummary";
 import { useId, useState } from "react";
 import { Label } from "@/components/ui/label";
 // Campos que muestran los datos de la empresa ({{nombre}}…) como distintivos legibles
@@ -10,6 +11,8 @@ import { TokenInput as Input } from "./TokenFields";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BLOCK_HASH } from "@shared/studio/groups";
 import { LINK_OTHER, linkMode, otherStartValue } from "@shared/studio/linkMode";
+import { keepsCampaign, setCampaignMark, stripCampaignMark, supportsCampaign } from "@shared/studio/campaignLink";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { PageBlock } from "@shared/pageBlocks";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
@@ -23,9 +26,13 @@ export interface LinkTarget {
 const OTHER = LINK_OTHER;
 
 /** «A dónde lleva»: una de las páginas de la web o una dirección escrita a mano (otra web, correo, teléfono). */
-export function LinkPicker({ value, onChange, targets, label }: { value: string; onChange: (url: string) => void; targets: LinkTarget[]; label?: string }) {
+export function LinkPicker({ value: rawValue, onChange: rawOnChange, targets, label }: { value: string; onChange: (url: string) => void; targets: LinkTarget[]; label?: string }) {
   const tx = useStudioText();
   const id = useId();
+  // CAP-24: la opción «conservar la campaña» viaja como una marca en la dirección; el selector trabaja con la dirección limpia
+  const keep = keepsCampaign(rawValue);
+  const value = keep ? stripCampaignMark(rawValue) : rawValue;
+  const onChange = (url: string) => rawOnChange(keep ? setCampaignMark(url, true) : url);
   // Al escribir una dirección a mano (p. ej. «/precios») el modo no se reinterpreta por coincidir con una página
   const [custom, setCustom] = useState(false);
   const known = targets.some((t) => t.url === value);
@@ -80,11 +87,32 @@ export function LinkPicker({ value, onChange, targets, label }: { value: string;
           placeholder={tx("www.otraweb.es, mailto:hola@tuempresa.es o tel:910000000")}
         />
       )}
+      {supportsCampaign(value) && (
+        <div className="flex items-start gap-2 pt-1">
+          <Checkbox id={`${id}-utm`} checked={keep} onCheckedChange={(on) => rawOnChange(setCampaignMark(value, on === true))} />
+          <div className="space-y-0.5">
+            <Label htmlFor={`${id}-utm`} className="text-sm font-normal">{tx("Añadir los parámetros de campaña (utm_*) de la visita")}</Label>
+            <p className="text-xs text-muted-foreground">{tx("Si la persona llegó desde un anuncio o un correo con campaña, el destino la recibe.")}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /** Resumen de una línea del bloque (estructura de la página). */
+function htmlBlockSummary(html: string, t: (es: string, params?: Record<string, string | number>) => string): string {
+  const r = htmlSummary(html);
+  if (r.text) return r.text;
+  switch (r.kind) {
+    case "empty": return t("Sin código todavía");
+    case "style": return t("Código HTML: solo estilos");
+    case "script": return t("Código HTML: solo un script");
+    case "media": return t("Código HTML: contenido multimedia");
+    default: return t("Código HTML sin texto visible");
+  }
+}
+
 export function blockSummary(b: PageBlock, t: (es: string, params?: Record<string, string | number>) => string = (es, p) => es.replace(/\{(\w+)\}/g, (_, k) => String(p?.[k] ?? ""))): string {
   const strip = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
   switch (b.type) {
@@ -117,7 +145,7 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
     case "video":
       return b.data.title || (b.data.url ? t("Vídeo") : t("Sin vídeo todavía"));
     case "html":
-      return b.data.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || t("Sin código todavía");
+      return htmlBlockSummary(b.data.html, t);
     case "products":
       return b.data.title || t("Productos de tu tienda");
     case "blog_posts":
@@ -126,12 +154,22 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || t("Próximas fechas");
     case "newsletter":
       return b.data.title || t("Newsletter");
+    case "trial_signup":
+      return b.data.title || t("Prueba gratuita");
+    case "legal_doc":
+      return `${b.data.title}${b.data.versionCode ? ` · ${b.data.versionCode}` : ""}`;
+    case "contribution":
+      return b.data.title || t("Aportación voluntaria");
+    case "site_reviews":
+      return b.data.title || t("Opiniones de clientes");
     case "slideshow":
       return `${t("{n} diapositivas", { n: b.data.slides.length })}${b.data.slides[0]?.title ? ` · ${b.data.slides[0].title}` : ""}`;
     case "carousel":
       return b.data.title || t("{n} imágenes", { n: b.data.images.length });
     case "map":
       return b.data.title || t("Mapa");
+    case "global_ref":
+      return b.data.name || b.data.globalKey || t("Bloque global");
     case "cards":
       return b.data.title || t("{n} tarjetas", { n: b.data.items.length });
     case "form":
@@ -150,14 +188,26 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Audio y podcast";
     case "tabs":
       return b.data.title || b.data.items.map((i) => i.label).join(" · ");
+    case "filter_list":
+      return b.data.title || "Lista filtrable";
+    case "collection_list":
+      return b.data.title || "Listado de colección";
     case "timeline":
       return b.data.title || "Línea temporal";
     case "comparison":
       return b.data.title || "Comparativa de planes";
+    case "quote":
+      return b.data.title || "Cotizador";
+    case "configurator":
+      return b.data.title || "Configurador";
     case "icon":
       return b.data.label || b.data.alt || "Icono";
     case "spacer":
       return "Espacio vertical";
+    case "page_accent":
+      return "Color de acento de la página";
+    case "pricebox":
+      return b.data.title || "Caja de precio";
     case "button_group":
       return b.data.items.map((i) => i.label).filter(Boolean).join(" · ") || "Grupo de botones";
     case "accordion":

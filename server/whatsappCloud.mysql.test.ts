@@ -10,6 +10,38 @@ import crypto from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { startEssentialApp, data, errCode, isLicenseDenied, type Co, type EssentialApp } from "./essentialApp.testkit";
 
+// Fallo inyectado SIN privilegios de BD: la transacción es la real; solo la N-ésima sentencia de la transacción lanza.
+const fault = vi.hoisted(() => ({ at: 0 }));
+vi.mock("./_core/dbRegistry", async (orig) => {
+  const real = await orig<typeof import("./_core/dbRegistry")>();
+  return {
+    ...real,
+    getTenantDatabase: async (...args: Parameters<typeof real.getTenantDatabase>) => {
+      const db = await real.getTenantDatabase(...args);
+      if (!db) return db;
+      return new Proxy(db as object, {
+        get(t, p) {
+          const v = Reflect.get(t, p, t);
+          if (p !== "transaction" || typeof v !== "function") return typeof v === "function" ? v.bind(t) : v;
+          return (fn: (tx: any) => Promise<unknown>, ...rest: unknown[]) =>
+            (v as any).call(t, (tx: any) => {
+              let n = 0;
+              return fn(
+                new Proxy(tx, {
+                  get(tt, pp) {
+                    const x = Reflect.get(tt, pp, tt);
+                    if (pp !== "execute" || typeof x !== "function") return typeof x === "function" ? x.bind(tt) : x;
+                    return (...a: unknown[]) => (fault.at && ++n === fault.at ? Promise.reject(new Error("fallo inyectado de prueba")) : (x as any).apply(tt, a));
+                  },
+                }),
+              );
+            }, ...rest);
+        },
+      });
+    },
+  };
+});
+
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const CAP = "whatsapp-ai";
 const PATH = "/api/whatsapp/webhook";
@@ -174,11 +206,11 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect((await ok(q("settings"))).aiMode).toBe("off");
     await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA-persona", text: "Quiero hablar con una persona" }), CREDS.a.appSecret);
     let log: any[] = [];
-    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff"); i++) {
+    for (let i = 0; i < 50 && !log.some((l) => l.outcome === "handoff_asked"); i++) {
       await new Promise((r) => setTimeout(r, 100));
       log = await ok(q("aiLog", { limit: 10 }));
     }
-    expect(log.find((l) => l.outcome === "handoff")).toMatchObject({ reply: null });
+    expect(log.find((l) => l.outcome === "handoff_asked")).toMatchObject({ reply: null });
     expect(await paused()).toEqual([{ needs_human: 1 }]);
     expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);
   });
@@ -227,12 +259,16 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect(errCode(await m("suggest", { id: c.id }, agA))).toBe("BAD_GATEWAY");
     // Mensaje nuevo de otro cliente: respuesta automática tras responder a Meta (sin IA: no responde y pasa a una persona)
     await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA2", from: "34622000000", text: "¿Abrís el domingo?" }), CREDS.a.appSecret);
+    // El registro es de ESTA conversación: la prueba anterior ya dejó un registro automático (derivación) de otra, y
+    // esperar «cualquier registro automático» daba por bueno ese si el de esta aún no se había escrito (fallo intermitente en CI).
+    const [conv] = await ess.sql("a", "SELECT id FROM whatsapp_conversations WHERE wa_id = '34622000000'");
+    const mine = (l: any) => l.mode === "auto" && l.conversationId === conv.id;
     let log: any[] = [];
-    for (let i = 0; i < 50 && !log.some((l) => l.mode === "auto"); i++) {
+    for (let i = 0; i < 50 && !log.some(mine); i++) {
       await new Promise((r) => setTimeout(r, 100));
       log = await ok(q("aiLog", { limit: 10 }));
     }
-    expect(log.find((l) => l.mode === "auto")).toMatchObject({ outcome: "error" });
+    expect(log.find(mine)).toMatchObject({ outcome: "error" });
     expect(await ess.sql("a", "SELECT usados FROM reception_ai_cupos WHERE tipo = 'whatsapp_auto'")).toEqual([{ usados: 0 }]);
     expect(await ess.sql("a", "SELECT needs_human FROM whatsapp_conversations WHERE wa_id = '34622000000'")).toEqual([{ needs_human: 1 }]);
     expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM whatsapp_messages WHERE origin = 'ai_auto'")).toEqual([{ n: 0 }]);
@@ -248,5 +284,59 @@ describe.skipIf(!URL_)("WhatsApp AI · conexión, webhook, bandeja e IA (aplicac
     expect(isLicenseDenied(await m("saveSettings", { aiMode: "off", autoHours: [], autoDailyLimit: 10, timezone: "Europe/Madrid" }), CAP)).toBe(true);
     // El webhook tampoco guarda en solo lectura
     expect((await post("a", payload(CREDS.a.phoneNumberId, { wamid: "wamid.QA3" }), CREDS.a.appSecret)).json).toEqual({ ok: true, ignored: "not_licensed" });
+  });
+  it("privacidad: eliminar un contacto borra solo sus datos en su empresa, queda auditado sin datos personales y solo lo hace administración", async () => {
+    await ess.setCapability("a", CAP, "active");
+    const before = await ess.sql("a", "SELECT id FROM whatsapp_conversations ORDER BY id");
+    expect(before.length).toBeGreaterThan(0);
+    const id = before[0].id;
+    // Ventas (no administración) no puede eliminar
+    expect((await m("eraseConversation", { id, confirm: true }, agA)).status).not.toBe(200);
+    // Otra empresa no puede tocar una conversación ajena
+    expect(errCode(await m("eraseConversation", { id, confirm: true }, adB, "b"))).toBe("NOT_FOUND");
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE id = ${id}`)).toEqual([{ n: 1 }]);
+    const r = await ok(m("eraseConversation", { id, confirm: true }));
+    expect(r.deleted).toBe(true);
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE id = ${id}`)).toEqual([{ n: 0 }]);
+    expect(await ess.sql("a", `SELECT COUNT(*) AS n FROM whatsapp_messages WHERE conversation_id = ${id}`)).toEqual([{ n: 0 }]);
+    const ev = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy'");
+    expect(ev).toHaveLength(1);
+    expect(JSON.stringify(ev)).not.toMatch(/34611222333|Ana QA/);
+  });
+
+  it("privacidad: el borrado es atómico — un fallo en el 2.º o el 3.er DELETE revierte todo y se audita como error; el caso feliz borra las tres tablas con sus conteos", async () => {
+    await ess.setCapability("a", CAP, "active");
+    const WA = "34600000099";
+    const seedRows = async () => {
+      await ess.sql("a", "INSERT INTO whatsapp_conversations (phone_number_id, wa_id, customer_name, status) VALUES ('9990000000001', ?, 'Prueba atomica', 'open')", [WA]);
+      const [{ id }] = await ess.sql("a", "SELECT id FROM whatsapp_conversations WHERE wa_id = ?", [WA]);
+      await ess.sql("a", "INSERT INTO whatsapp_messages (conversation_id, direction, body, origin, status) VALUES (?, 'in', 'uno', 'customer', 'received'), (?, 'out', 'dos', 'human', 'sent')", [id, id]);
+      await ess.sql("a", "INSERT INTO whatsapp_ai_log (conversation_id, mode, outcome) VALUES (?, 'auto', 'handoff')", [id]);
+      return Number(id);
+    };
+    const counts = async (id: number) => {
+      const n = async (t: string, col: string) => Number((await ess.sql("a", `SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ${id}`))[0].n);
+      return { conv: await n("whatsapp_conversations", "id"), msgs: await n("whatsapp_messages", "conversation_id"), log: await n("whatsapp_ai_log", "conversation_id") };
+    };
+    const id = await seedRows();
+    expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+    const auditsBefore = (await ess.sql("a", "SELECT COUNT(*) AS n FROM integration_events WHERE kind = 'privacy' AND outcome = 'error'"))[0].n;
+    for (const at of [2, 3]) {
+      fault.at = at; // la 2.ª sentencia (mensajes) o la 3.ª (conversación) de la transacción real lanza
+      try {
+        expect((await m("eraseConversation", { id, confirm: true })).status).not.toBe(200);
+        // nada se ha perdido: ni la conversación, ni los mensajes, ni el registro de IA (incluido el DELETE ya ejecutado antes del fallo)
+        expect(await counts(id)).toEqual({ conv: 1, msgs: 2, log: 1 });
+      } finally {
+        fault.at = 0;
+      }
+    }
+    const errs = await ess.sql("a", "SELECT message FROM integration_events WHERE kind = 'privacy' AND outcome = 'error' ORDER BY id DESC");
+    expect(errs.length).toBe(Number(auditsBefore) + 2);
+    expect(JSON.stringify(errs)).not.toMatch(new RegExp(`${WA}|Prueba atomica`));
+    // caso feliz
+    const r = await ok(m("eraseConversation", { id, confirm: true }));
+    expect(r).toMatchObject({ deleted: true, messages: 2, aiLog: 1 });
+    expect(await counts(id)).toEqual({ conv: 0, msgs: 0, log: 0 });
   });
 });

@@ -650,7 +650,7 @@ export default function GeoControl() {
       <div className="space-y-6">
         <PanelPageHeader icon={<Sparkles />} title="Visibilidad en IA (GEO Control)" description="Sigue si tu marca aparece cuando un cliente pregunta a Google AI Overviews, ChatGPT, Perplexity, Copilot o Gemini, quién aparece en tu lugar y qué puedes hacer para mejorar." />
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex-wrap">
+          <TabsList className="flex-wrap max-sm:h-auto max-sm:[&>button]:min-h-8">
             <TabsTrigger value="panel">Panel</TabsTrigger>
             <TabsTrigger value="consultas">Consultas</TabsTrigger>
             <TabsTrigger value="observaciones">Observaciones</TabsTrigger>

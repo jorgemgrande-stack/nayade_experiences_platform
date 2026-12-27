@@ -42,7 +42,7 @@ describe("canal real → marketplace del Core", () => {
   it("ningún producto se pierde; la ficha sale del catálogo central y nada interno llega al panel", () => {
     const items = buildConnectCatalog(published, [], NOW, "business");
     // Elephant Net (07/11/2026): solo desaparecen las 19 antiguas extensiones sectoriales (no se venden sueltas)
-    expect(items.map((i) => i.key).sort()).toEqual(published.items.map((i) => i.key).filter((k) => !isNetLegacyExtension(k)).sort());
+    expect(items.map((i) => i.key).sort()).toEqual(published.items.map((i) => i.key).filter((k) => !isNetLegacyExtension(k) && k !== "connect-phone").sort());
     expect(published.items.filter((i) => isNetLegacyExtension(i.key))).toHaveLength(19);
     const withCard = published.items.filter((i) => i.card).map((i) => i.key);
     expect(withCard.length).toBeGreaterThan(0);

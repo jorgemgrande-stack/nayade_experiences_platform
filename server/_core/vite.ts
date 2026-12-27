@@ -7,8 +7,9 @@ import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { isMultiTenant } from "./tenant";
 import { buildTenantMeta, escapeHtml, pageMetaOverride, safeUrl } from "./tenantSeo";
-import { applyHtmlLang, applyLocaleSeo } from "./i18nHtml";
-import { defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
+import { applyHtmlLang, applyLocaleSeo, withoutCanonical } from "./i18nHtml";
+import { applyPageSeoHtml } from "./pageSeoHtml";
+import { classifyPublicPath, defaultPublicRouteDeps, resolvePublicRoute, type PublicRouteDeps, type PublicRouteResult } from "./publicRoutes";
 import { getSystemSetting } from "../config";
 import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
 import { applyChromeHtml, CHROME_SETTING, parseChromeParts } from "../../shared/studio/chrome";
@@ -81,6 +82,9 @@ export function tenantSiteHtml(html: string, siteName: string): string {
 // Cache the built index.html so we only read it from disk once per process.
 let _htmlCache: string | null = null;
 
+/** El canonical llega escapado para HTML; para los datos estructurados hace falta la URL tal cual. */
+const unescapeCanonical = (c: string) => c.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#36;/g, "$");
+
 function injectSeoMeta(
   html: string,
   seo: { meta: RouteMeta; canonical: string },
@@ -134,6 +138,41 @@ function injectSeoMeta(
     );
 }
 
+/**
+ * SEO propio de una página de la empresa (ajustes de Studio) aplicado al HTML: `noindex` (también en la cabecera), imagen
+ * social propia, datos estructurados (JSON-LD) y migas. Sin ajustes ni contenido que los motive, devuelve el HTML tal cual.
+ */
+async function applyStudioPageSeo(
+  html: string,
+  c: { pathname: string; host: unknown; i18n: Awaited<ReturnType<typeof resolveLocalizedRequest>>; route: PublicRouteResult; isHome: boolean; brandName: string; logoUrl: string; ogImageUrl: string; description: string; canonical: string; pageTitle: string; res: { setHeader(k: string, v: string): unknown } },
+): Promise<string> {
+  const { normalizeHost } = await import("./tenantRegistry/host");
+  const host = normalizeHost(c.host);
+  if (!host) return html;
+  const origin = `https://${host}`;
+  const i18n = c.i18n;
+  const pg = i18n?.kind === "page" ? i18n : null;
+  const slug = pg ? pg.principalSlug : c.route.page?.slug ?? null;
+  const productMatch = /^\/(?:tienda|experiencias)\/([^/]+)\/?$/.exec(c.pathname);
+  const productSlug = i18n?.kind === "product" ? i18n.principalSlug : productMatch ? decodeURIComponent(productMatch[1]) : null;
+  if (!slug && !productSlug) return html;
+  const { computePageSeo, productLdForSlug } = await import("../studioPageSeo");
+  const { getPublishedBlocks } = await import("../pageBuilderDb");
+  const locale = i18n && "locale" in i18n ? i18n.locale : null;
+  const prefixed = !!pg && pg.prefixed;
+  const isLocalHome = !!pg && c.pathname.replace(/\/+$/, "") === `/${pg.locale}`;
+  const blocks = slug ? (pg?.page?.blocks ? pg.page.blocks : await getPublishedBlocks(slug)) : null;
+  const r = await computePageSeo({
+    origin, url: c.canonical, slug, isHome: !!slug && (c.isHome || isLocalHome), locale, prefix: prefixed && pg ? `/${pg.locale}` : "",
+    siteName: c.brandName, logoUrl: safeUrl(c.logoUrl) ?? undefined, pageTitle: c.pageTitle, description: c.description,
+    siteImage: safeUrl(c.ogImageUrl) ?? safeUrl(c.logoUrl) ?? undefined,
+    translatedImage: pg?.page?.ogImageUrl ?? undefined,
+    blocks, product: productSlug ? await productLdForSlug(productSlug, origin, c.canonical) : null,
+  });
+  if (r.noindex) c.res.setHeader("X-Robots-Tag", "noindex");
+  return applyPageSeoHtml(html, { noindex: r.noindex, ogImage: pg?.page?.ogImageUrl ? undefined : r.ogImage, imageAlt: r.imageAlt, ldScript: r.ldScript });
+}
+
 /** Idioma de la petición (E-1). Nunca rompe la web: ante cualquier fallo se sirve como siempre. */
 async function resolveLocalizedRequest(pathname: string, host: unknown, originalUrl: string) {
   try {
@@ -179,6 +218,8 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       try {
         _htmlCache = fs.readFileSync(indexPath, "utf-8");
       } catch {
+        // El HTML del índice nunca se reutiliza sin revalidar: un índice antiguo apunta a ficheros con hash que ya no existen
+        res.set("Cache-Control", "no-cache");
         return res.sendFile(indexPath);
       }
     }
@@ -193,7 +234,22 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       const i18n = multi ? await resolveLocalizedRequest(pathname, req.headers.host, req.originalUrl) : null;
       if (i18n?.kind === "redirect") return res.redirect(i18n.status, i18n.to);
       // Ficha con prefijo de idioma: las mismas reglas que su /tienda/<slug> (sección contratada, tienda de pyme…); si no, 404
-      const route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : (i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed ? await resolvePublicRoute(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, deps) : await resolvePublicRoute(pathname, deps);
+      let route: PublicRouteResult = i18n?.kind === "notFound" ? { status: 404 } : i18n?.kind === "page" && i18n.prefixed ? { status: 200 } : i18n?.kind === "product" && i18n.prefixed ? await resolvePublicRoute(`/tienda/${i18n.principalSlug}`, deps) : i18n?.kind === "catalog" ? await resolvePublicRoute("/tienda", deps) : (i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed ? await resolvePublicRoute(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, deps) : await resolvePublicRoute(pathname, deps);
+      // Ficha sin prefijo cuyo producto ya no existe con esa dirección (p. ej. tras localizar su slug): /tienda/:slug es una ruta
+      // de la aplicación y daba 200 siempre, así que una redirección de la empresa nunca llegaba a aplicarse. Se trata como 404 solo
+      // si el producto no existe o no está publicado, para que entre la redirección (o el 404 real).
+      if (route.status === 200 && i18n?.kind === "passthrough" && (req.method === "GET" || req.method === "HEAD")) {
+        const m = /^\/tienda\/([^/]+)\/?$/.exec(pathname);
+        if (m) {
+          try {
+            const { getExperienceBySlug } = await import("../db");
+            const e = await getExperienceBySlug(decodeURIComponent(m[1]));
+            if (!e || !e.isPublished) route = { status: 404 };
+          } catch {
+            /* ante cualquier fallo, la web sigue como siempre */
+          }
+        }
+      }
       // Redirecciones permanentes de la empresa (panel → Redirecciones): SOLO cuando la ruta no existe (404), así nunca tapan una
       // página, un producto ni las pantallas de acceso o de pago. Solo GET/HEAD. Nunca rompen la web: ante cualquier fallo, sigue el 404.
       if (route.status === 404 && (req.method === "GET" || req.method === "HEAD")) {
@@ -251,12 +307,14 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       }
       // Catálogo: título en el idioma de la URL (el del menú que lleva a él)
       if (i18n?.kind === "catalog") seo.meta = { ...seo.meta, ...pageMetaOverride({ title: i18n.title, metaTitle: null, metaDescription: null }, brandName, false, { keepDescription: true }) };
+      let blogJsonLd: string | null = null;
       // Blog: título, descripción e imagen de la entrada publicada (nunca de un borrador)
       if (pathname === "/blog" || pathname.startsWith("/blog/")) {
         try {
           const { blogMetaForRequest } = await import("../blogSeo");
-          const b = await blogMetaForRequest(pathname, brandName);
+          const b = await blogMetaForRequest(pathname, brandName, { url: unescapeCanonical(seo.canonical) });
           if (b) seo.meta = { ...b, image: b.image ?? m.image };
+          if (b?.jsonLd) blogJsonLd = b.jsonLd;
         } catch {
           /* SEO genérico de la empresa */
         }
@@ -265,16 +323,46 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
       if ((i18n?.kind === "blog" || i18n?.kind === "blogPost") && i18n.prefixed) {
         try {
           const { blogMetaForRequest } = await import("../blogSeo");
-          const b = await blogMetaForRequest(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, brandName, { locale: i18n.locale, meta: i18n.kind === "blogPost" ? i18n.meta : null });
+          const b = await blogMetaForRequest(i18n.kind === "blog" ? "/blog" : `/blog/${i18n.principalSlug}`, brandName, { locale: i18n.locale, meta: i18n.kind === "blogPost" ? i18n.meta : null, url: unescapeCanonical(seo.canonical) });
           if (b) seo.meta = { ...b, image: b.image ?? m.image };
+          blogJsonLd = b?.jsonLd ?? null;
+        } catch {
+          /* SEO genérico de la empresa */
+        }
+      }
+      // Ficha de una colección de Studio (publicada): su título, descripción, imagen social, canonical y datos estructurados
+      let collectionJsonLd: string | null = null;
+      let collectionNoindex = false;
+      if (route.status === 200 && classifyPublicPath(pathname, multi).kind === "collectionEntry") {
+        try {
+          const { collectionEntryHtmlSeo } = await import("../studioCollectionsSeo");
+          const c = await collectionEntryHtmlSeo(pathname, m.image);
+          if (c) {
+            seo.meta = c.meta;
+            seo.canonical = c.canonical;
+            collectionJsonLd = c.jsonLd;
+            collectionNoindex = c.noindex;
+          }
         } catch {
           /* SEO genérico de la empresa */
         }
       }
       let html = injectSeoMeta(_htmlCache, seo);
+      if (collectionJsonLd) html = html.replace(/<\/head>/, () => `<script type="application/ld+json">${collectionJsonLd}</script></head>`);
+      if (collectionNoindex) html = withoutCanonical(html.replace(/<meta charset="UTF-8" \/>/, `<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />`));
+      // Datos estructurados Article de una entrada publicada (solo entradas; el listado y lo demás, sin cambios)
+      if (blogJsonLd) html = html.replace(/<\/head>/, () => `<script type="application/ld+json">${blogJsonLd}</script></head>`);
       if (i18n?.kind === "page" || i18n?.kind === "product" || i18n?.kind === "catalog" || i18n?.kind === "blog" || i18n?.kind === "blogPost") html = applyLocaleSeo(html, i18n.seo);
       // El resto de la web de la empresa (acceso, pago, blog, no encontrada…) declara su idioma, no el «es» de la plantilla
       else if ((i18n?.kind === "passthrough" || i18n?.kind === "notFound") && i18n.htmlLang) html = applyHtmlLang(html, i18n.htmlLang);
+      // SEO propio de la página (Elephant Studio › Ajustes): no indexar, imagen social, datos estructurados. Solo lo configurado.
+      if (multi && route.status === 200) {
+        try {
+          html = await applyStudioPageSeo(html, { pathname, host: req.headers.host, i18n, route, isHome, brandName, logoUrl, ogImageUrl, description: unescapeCanonical(seo.meta.description), canonical: unescapeCanonical(seo.canonical), pageTitle: unescapeCanonical(seo.meta.title), res });
+        } catch {
+          /* la página se sirve como siempre */
+        }
+      }
       if (isMultiTenant()) html = tenantSiteHtml(html, escapeHtml(brandName));
       // Paleta propia de la web pública: va en el HTML para que no haya un primer renderizado en blanco
       if (!isPanelPath(pathname)) {
@@ -287,15 +375,23 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
         // Ajustes propios de cabecera y pie (Studio): también en el HTML inicial, para que no cambien de aspecto al cargar
         html = applyChromeHtml(html, parseChromeParts(await getSystemSetting(CHROME_SETTING, "")));
       }
-      if (route.status === 404) html = html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />');
+      if (route.status === 404) html = withoutCanonical(html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />'));
       // Web oculta a los buscadores (empresa de demostración o web en preparación)
       if (multi) {
         const { searchIndexingOff, withNoindexMeta } = await import("../searchIndexing");
+        const { isNoindexPath } = await import("../../shared/contributionPaths");
         if (await searchIndexingOff().catch(() => false)) {
+          html = withNoindexMeta(html);
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        } else if (isNoindexPath(pathname)) {
+          // Página concreta fuera de los buscadores (agradecimiento de aportaciones)
           html = withNoindexMeta(html);
           res.setHeader("X-Robots-Tag", "noindex, nofollow");
         }
       }
+      // Solo el HTML (los ficheros con hash los sirve express.static con sus cabeceras de siempre): el navegador lo revalida
+      // en cada visita para no arrancar con un índice antiguo cuyo script de entrada ya no existe
+      if (!res.getHeader("Cache-Control")) res.set("Cache-Control", "no-cache");
       res.status(route.status).set("Content-Type", "text/html").send(html);
     }
   });

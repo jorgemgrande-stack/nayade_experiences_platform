@@ -16,6 +16,8 @@ import { SupportModeBar, exitSupportMode, isSupportUser } from "@/components/Sup
 import { CorporateBar } from "@/components/CorporateBar";
 import { corporateNavSections } from "@shared/corporateNav";
 import { WhatsAppNotification } from "./WhatsAppNotification";
+import { PhoneDock } from "@/pages/admin/telefonia/PhoneDock";
+import { IncomingCallNotice } from "@/components/admin/IncomingCallNotice";
 import { WhatsAppHandoffNotice } from "./WhatsAppHandoffNotice";
 import { cn } from "@/lib/utils";
 import { useLocation as useWouterLocation } from "wouter";
@@ -39,8 +41,18 @@ import { ROLE_LABELS } from "@shared/roleLabels";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { useI18n } from "@/i18n/I18nProvider";
 import { ConfirmHost } from "@/components/admin/ConfirmHost";
+import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import LanguageSelect from "@/i18n/LanguageSelect";
 import { localizeNav } from "@shared/i18n/navLabels";
+import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
+import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
+import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
+import { breadcrumbFor } from "@shared/adminNavSearch";
+import { ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY } from "@shared/admin2";
+import { Admin2Invite } from "@/components/be-ui/Admin2Invite";
+import { Admin2Sidebar } from "@/components/be-ui/Admin2Sidebar";
+import { Admin2Header } from "@/components/be-ui/Admin2Header";
+import { groupNavForReference } from "@shared/adminNavGroups";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -102,6 +114,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [location, navigate] = useWouterLocation();
   const currentSearch = useSearch();
   const { user, logout, loading, isAuthenticated } = useAuth();
@@ -141,6 +154,14 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 
   // Cerrar menú móvil al cambiar de ruta
   useEffect(() => { setMobileMenuOpen(false); }, [location]);
+  // Admin 2.0: el menú móvil es el de ≤ 1000 px; al pasar a escritorio se cierra (allí el botón pliega el menú)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1001px)");
+    const onChange = () => { if (mq.matches) setMobileMenuOpen(false); };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // Marca el documento como panel: index.css ajusta ahí los tonos claros heredados para que se lean en modo claro
   useEffect(() => {
@@ -210,6 +231,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   });
   const LOGO_FALLBACK = "https://d2xsxph8kpxj0f.cloudfront.net/310519663410228097/AV298FS8t5SaTurBBRqhgQ/nayade_blue_e9563f49.png";
   const brandName = publicSettings?.brand_name || "Admin";
+  // Big Elephant Admin 2.0: capa visual aditiva y reversible (shared/admin2.ts). Apagada, el panel es el de siempre.
+  const admin2 = useAdmin2(publicSettings);
 
   // Feature flags — used to hide nav items for disabled modules.
   // Defaults to showing all items when flags are not yet loaded (safe fallback).
@@ -227,9 +250,10 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const newsletterStatus = trpc.newsletter.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const recurringStatus = trpc.recurringSessions.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
   const telephonyStatus = trpc.zadarma.status.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
-  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled"]);
+  const ghlLegacyStatus = trpc.ghlInbox.legacyStatus.useQuery(undefined, { enabled: isAuthenticated, staleTime: 120_000, retry: false });
+  const OPT_IN_FLAGS = new Set(["newsletter_enabled", "recurring_sessions_enabled", "zadarma_enabled", "ghl_inbox_legacy"]);
   const isFlagVisible = (flagKey?: string) => {
-    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
+    if (flagKey && OPT_IN_FLAGS.has(flagKey)) return (flagKey === "recurring_sessions_enabled" ? recurringStatus.data?.enabled : flagKey === "ghl_inbox_legacy" ? ghlLegacyStatus.data?.available : flagKey === "zadarma_enabled" ? telephonyStatus.data?.enabled : newsletterStatus.data?.enabled) === true;
     if (!flagKey || !flagsList) return true;
     return flagsMap.get(flagKey) !== false;
   };
@@ -287,7 +311,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   // cancellations, pending_payments, tpv_alerts, upcoming_reservations),
   // excluyendo los items que este usuario ya ha silenciado.
   const utils = trpc.useUtils();
-  const { data: feed } = trpc.notifications.feed.useQuery(undefined, {
+  const { data: feed, isLoading: feedLoading, isError: feedIsError, error: feedError, refetch: refetchFeed } = trpc.notifications.feed.useQuery(undefined, {
     enabled: chrome.notifications,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -378,7 +402,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     const badgeEl = badge && (
       <span
         className={cn(
-          "inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full text-white text-[10px] font-bold px-1",
+          "inline-flex items-center justify-center min-w-[20px] h-[20px] rounded-full text-white text-xs font-bold px-1",
           badge.tone === "red" ? "bg-red-600" : "bg-amber-600",
         )}
       >
@@ -391,7 +415,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     // Con todo el panel en consulta no se repite en cada apartado (lo explica el aviso único); con el plan en
     // vigor y una función suelta en solo lectura, sí se marca esa función
     const readOnlyTag = item.readOnly && showLabels && !panelReadOnly && (
-      <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-sidebar-accent text-sidebar-foreground/80">{t("shell.menu.readOnly")}</span>
+      <span className="text-xs font-medium rounded px-1.5 py-0.5 bg-sidebar-accent text-sidebar-foreground/80">{t("shell.menu.readOnly")}</span>
     );
 
     if (item.children) {
@@ -404,6 +428,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             onClick={() => (showLabels ? toggleExpanded(id) : setSidebarOpen(true))}
             aria-expanded={showLabels ? isExpanded : undefined}
             aria-controls={showLabels ? panelId : undefined}
+            data-active={active ? "true" : undefined}
             title={showLabels ? undefined : item.label}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
@@ -444,7 +469,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                       )}
                     >
                       <span className="flex-1">{child.label}</span>
-                      {child.readOnly && !panelReadOnly && <span className="text-[10px] text-sidebar-foreground/70">{t("shell.menu.readOnly")}</span>}
+                      {child.readOnly && !panelReadOnly && <span className="text-xs text-sidebar-foreground/70">{t("shell.menu.readOnly")}</span>}
                     </Link>
                   </li>
                 );
@@ -476,7 +501,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             {showLabels ? (
               <span className="min-w-0 flex-1">
                 <span className="block">{item.label}</span>
-                <span className="mt-0.5 flex items-center gap-1 text-[11px] font-normal opacity-80">
+                <span className="mt-0.5 flex items-center gap-1 text-xs font-normal opacity-80">
                   <Settings2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                   {t("panelStates.module.menuPending")}
                 </span>
@@ -518,8 +543,171 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     );
   };
 
+  // Campana de avisos (misma fuente y mismo contenido en la cabecera de siempre y en la de Admin 2.0)
+  const bellPopover = (ref: boolean) => (
+    <Popover open={notifOpen} onOpenChange={setNotifOpen}>
+      <PopoverTrigger asChild>
+        {ref ? (
+          <button
+            type="button"
+            className="be-ico"
+            title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
+            aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
+            data-testid="header-bell"
+          >
+            <Bell size={19} strokeWidth={1.85} aria-hidden="true" />
+            {totalAlerts > 0 && <i className="be-dot" aria-hidden="true" />}
+          </button>
+        ) : (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="w-9 h-9 relative"
+          title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
+          aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
+        >
+          <Bell className="w-4 h-4" aria-hidden="true" />
+          {totalAlerts > 0 && (
+            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] rounded-full bg-danger text-background text-xs font-bold flex items-center justify-center px-0.5 leading-none">
+              {totalAlerts > 99 ? "99+" : totalAlerts}
+            </span>
+          )}
+        </Button>
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[min(24rem,calc(100vw-1rem))] p-0 bg-card border border-border shadow-xl max-h-[80vh] overflow-y-auto"
+        align="end"
+        sideOffset={8}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border sticky top-0 bg-card z-10">
+          <span className="text-sm font-semibold text-foreground">{t("shell.notifications.title")}</span>
+          {totalAlerts > 0 && (
+            <span className="text-xs bg-danger text-background rounded-full px-2 py-0.5 font-bold">
+              {totalAlerts}
+            </span>
+          )}
+        </div>
+
+        {/* Secciones del feed */}
+        {(feed?.sections ?? []).filter(s => s.total > 0).map((section) => (
+          <div key={section.kind} className="border-b border-border last:border-b-0">
+            <div className="flex items-center justify-between px-4 pt-3 pb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-base leading-none">{section.icon}</span>
+                <span className={`text-xs font-semibold uppercase tracking-wide ${severityColor[section.severity]}`}>
+                  {sectionLabel(section.kind, section.label)} ({section.total})
+                </span>
+              </div>
+              <button
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => dismissAllSection.mutate({ kind: section.kind as FeedKind })}
+                disabled={dismissAllSection.isPending}
+                title={t("shell.notifications.markSection")}
+              >
+                {t("shell.notifications.markAll")}
+              </button>
+            </div>
+            <div className="space-y-1 px-2 pb-2">
+              {section.items.map((item) => (
+                <div
+                  key={`${item.kind}-${item.entityId}`}
+                  className={`flex items-stretch gap-1 rounded-md border ${severityBg[item.severity]} group`}
+                >
+                  <button
+                    className="flex-1 text-left px-2 py-1.5 hover:bg-foreground/[0.04] transition-colors min-w-0"
+                    onClick={() => { navigate(item.ctaPath); setNotifOpen(false); }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
+                        {item.title}
+                      </span>
+                      {item.amount != null && (
+                        <span className="text-xs font-semibold text-success shrink-0">
+                          {format.currency(item.amount)}
+                        </span>
+                      )}
+                    </div>
+                    {item.subtitle && (
+                      <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">
+                        {item.subtitle}
+                      </div>
+                    )}
+                  </button>
+                  <button
+                    className="px-3 min-w-9 text-muted-foreground hover:text-danger focus-visible:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissItem.mutate({ kind: item.kind as FeedKind, entityId: item.entityId });
+                    }}
+                    disabled={dismissItem.isPending}
+                    title={t("shell.notifications.markSeen")}
+                    aria-label={t("shell.notifications.markSeen")}
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              {section.total > section.items.length && (
+                <button
+                  className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1"
+                  onClick={() => { navigate(section.ctaAllPath); setNotifOpen(false); }}
+                >
+                  {t("shell.notifications.seeRemaining", { count: section.total - section.items.length })}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {/* Carga y error: nunca se muestra «al día» sin datos */}
+        {!feed && feedLoading && <PanelLoading label={t("shell.notifications.loading")} className="py-8" />}
+        {!feed && feedIsError && (
+          <div className="p-3">
+            <PanelError title={t("shell.notifications.loadError")} error={feedError} onRetry={() => { void refetchFeed(); }} />
+          </div>
+        )}
+
+        {/* Estado vacío */}
+        {!!feed && totalAlerts === 0 && feed.sections.every(s => s.total === 0) && (
+          <div className="px-4 py-8 text-center">
+            <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">{t("shell.notifications.empty")}</p>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="px-4 py-2 border-t border-border sticky bottom-0 bg-card">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full text-xs text-muted-foreground hover:text-foreground justify-center"
+            onClick={() => { navigate("/admin/crm"); setNotifOpen(false); }}
+          >
+            {t("shell.notifications.seeAllCrm")}
+            <ChevronRight className="w-3 h-3 ml-1" />
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+
+  // Admin 2.0 · referencia visual: menú agrupado (solo presentación sobre el menú ya resuelto) y datos de la cabecera
+  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true }) : null;
+  // La referencia siempre rotula la cabecera con el nombre de la pantalla: si la página no declara título, el de su entrada de menú
+  const refTitle = title ?? (admin2.active ? breadcrumbFor(navSections, location, currentSearch).at(-1)?.label : undefined);
+  const refInitials = ((user?.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join("")) || "U";
+  const refToggleMenu = () => {
+    if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1000px)").matches) setMobileMenuOpen((o) => !o);
+    else setSidebarOpen(!sidebarOpen);
+  };
+  const refUpgrade = isTaskNav && userRole === "admin" && !subscription.isCorporate
+    ? (upgradeUrl ? { href: upgradeUrl, external: true, label: t("shell.menu.seePlans") } : { href: "/admin/suscripcion#ampliar", external: false, label: t("shell.menu.upgradePlan") })
+    : null;
+
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen bg-background flex" {...(admin2.active ? { "data-be-shell": "", "data-be-fold": sidebarOpen ? undefined : "1" } : {})}>
       <a
         href="#contenido-principal"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:ring-2 focus:ring-ring"
@@ -529,7 +717,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       {/* Mobile backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+          className={admin2.active ? "be-overlay" : "fixed inset-0 bg-black/60 z-40 lg:hidden"}
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
@@ -538,10 +726,12 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
       <aside
         ref={asideRef}
         id="panel-sidebar"
+        data-be="sidebar"
         role={mobileMenuOpen ? "dialog" : undefined}
         aria-modal={mobileMenuOpen ? true : undefined}
         aria-label={mobileMenuOpen ? t("shell.menu.label") : undefined}
-        className={cn(
+        data-open={admin2.active ? String(mobileMenuOpen) : undefined}
+        className={admin2.active ? "be-aside text-sidebar-foreground" : cn(
           "fixed left-0 top-0 h-full z-50 flex flex-col transition-all duration-300",
           "bg-sidebar text-sidebar-foreground border-r border-sidebar-border",
           // Desktop: respeta sidebarOpen toggle
@@ -551,8 +741,31 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
+        {admin2.active && refNav ? (
+          <Admin2Sidebar
+            nav={refNav}
+            navIcons={NAV_ICONS as never}
+            brand={{ name: brandName, logoUrl: brandLogo, homeHref: userRole === "adminrest" ? "/admin/restaurantes" : "/admin", homeLabel: t("shell.brand.home", { brand: brandName }) }}
+            companyNote={roleName}
+            isActive={isActive}
+            isChildActive={isChildActive}
+            badgeFor={badgeFor}
+            isNewExtension={(item) => isNewExtension(item.extension, discovered, nowMs)}
+            pendingTotal={chrome.notifications && feed ? totalAlerts : null}
+            panelReadOnly={panelReadOnly}
+            folded={!sidebarOpen}
+            mobileOpen={mobileMenuOpen}
+            closeRef={closeButtonRef}
+            onClose={() => setMobileMenuOpen(false)}
+            onExpandFolded={() => setSidebarOpen(true)}
+            upgrade={refUpgrade}
+            loading={subscription.mode === "loading"}
+            error={subscription.mode === "error" ? { retry: subscription.retry } : null}
+            signature
+          />
+        ) : (<>
         {/* Logo */}
-        <div className="h-16 flex items-center px-4 border-b border-sidebar-border shrink-0">
+        <div data-be="sidebar-brand" className="h-16 flex items-center px-4 border-b border-sidebar-border shrink-0">
           <Link
             href={userRole === "adminrest" ? "/admin/restaurantes" : "/admin"}
             className="flex items-center gap-2 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -599,7 +812,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2" aria-label={t("shell.menu.label")}>
+        <nav className="flex-1 overflow-y-auto py-4 px-2" aria-label={t("shell.menu.label")} data-be="sidebar-nav">
           {subscription.mode === "loading" && (
             <div className="space-y-2 px-1" aria-busy="true" aria-live="polite">
               <span className="sr-only">{t("shell.menu.loading")}</span>
@@ -635,7 +848,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               data-extension={section.extension?.moduleId}
             >
               {section.label && showLabels && (
-                <p className="flex items-center gap-2 px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+                <p className="flex items-center gap-2 px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                   <span className="flex-1">{section.label}</span>
                   {isNewExtension(section.extension, discovered, nowMs) && <NewPill />}
                 </p>
@@ -650,7 +863,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           {isTaskNav && userRole === "admin" && !subscription.isCorporate && (
             <div className="mt-2 pt-3 border-t border-sidebar-border">
               {showLabels && (
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("shell.menu.upgrade")}</p>
+                <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("shell.menu.upgrade")}</p>
               )}
               {upgradeUrl ? (
                 <a
@@ -686,7 +899,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             </div>
             {showLabels && (
               <div className="flex-1 min-w-0">
-                <Link href="/admin/mi-cuenta" className="block text-xs font-semibold text-sidebar-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring rounded overflow-hidden text-ellipsis whitespace-nowrap" title={t("shell.user.myAccount")}>{user?.name ?? t("shell.user.fallbackName")}</Link>
+                <Link href="/admin/mi-cuenta" className="-my-1 block py-1 text-xs font-semibold text-sidebar-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring rounded overflow-hidden text-ellipsis whitespace-nowrap" title={t("shell.user.myAccount")}>{user?.name ?? t("shell.user.fallbackName")}</Link>
                 <p className={cn("text-xs font-medium capitalize", roleMeta.color)}>{roleName}</p>
               </div>
             )}
@@ -711,19 +924,62 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             <img src="/brand/elephant-mark.png" alt="" aria-hidden="true" width={20} height={16} className="h-4 w-5 shrink-0 object-contain opacity-90" draggable={false} />
             {showLabels && (
               <p className="min-w-0 leading-tight">
-                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium text-sidebar-foreground/70">{t("shell.brand.poweredBy")}</span>
-                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-sidebar-foreground/50">{t("shell.brand.byBigElephant")}</span>
+                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-medium text-sidebar-foreground/70">{t("shell.brand.poweredBy")}</span>
+                <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-sidebar-foreground/50">{t("shell.brand.byBigElephant")}</span>
               </p>
             )}
           </div>
         </div>
+        </>)}
       </aside>
 
       {/* Main Content */}
-      <div className={cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
+      <div className={admin2.active ? "flex-1 flex flex-col min-w-0 be-main-wrap" : cn("flex-1 flex flex-col transition-all duration-300 min-w-0", sidebarOpen ? "lg:ml-64" : "lg:ml-16")}>
         {/* Top Bar */}
         <CorporateBar />
-        <header className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
+        {admin2.active ? (
+          <header data-be="header" className="be-header sticky top-0 z-30 min-w-0">
+            <Admin2Header
+              menuButtonRef={menuButtonRef}
+              menuLabel={t("shell.menu.open")}
+              menuExpanded={mobileMenuOpen || sidebarOpen}
+              onToggleMenu={refToggleMenu}
+              title={refTitle}
+              titleAsHeading={titleAsHeading && !!title}
+              onOpenSearch={() => setPaletteOpen(true)}
+              showPhone={subscription.mode !== "loading" && subscription.can("phone")}
+              dark={theme === "dark"}
+              onToggleTheme={toggleTheme}
+              bell={bellPopover(true)}
+              extras={(
+                <>
+                  {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
+                    <Link
+                      href="/admin/suscripcion"
+                      title={t("shell.trial", { days: trialInfo.daysLeft })}
+                      aria-label={t("shell.trial", { days: trialInfo.daysLeft })}
+                      className="be-extra"
+                    >
+                      <Rocket className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t("shell.trial", { days: trialInfo.daysLeft })}</span>
+                    </Link>
+                  )}
+                  {maintenanceMode && <MaintenanceModeControl mode={maintenanceMode} />}
+                </>
+              )}
+              user={{ name: user?.name ?? t("shell.user.fallbackName"), roleName, initials: refInitials }}
+              isSupport={isSupportUser(user)}
+              onLogout={isSupportUser(user) ? () => void exitSupportMode() : logout}
+              showHelp={isTaskNav}
+              helpHref="/admin/ayuda"
+              helpTitle={contextHelp?.title}
+              helpSummary={contextHelp?.summary}
+              helpGuideHref={contextHelp ? `/admin/ayuda/${contextHelp.id}` : undefined}
+              showSite={userRole !== "adminrest"}
+            />
+          </header>
+        ) : (
+        <header data-be="header" className="h-16 bg-card border-b border-border flex items-center px-3 sm:px-6 gap-2 sm:gap-3 sticky top-0 z-30 min-w-0">
           {/* Hamburguesa — solo en móvil */}
           <button
             ref={menuButtonRef}
@@ -736,15 +992,19 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
+          {admin2.active && <Breadcrumbs crumbs={breadcrumbFor(navSections, location, currentSearch)} />}
           {title && (() => {
-            // Móvil (390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
-            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-[6.5rem] flex-1 line-clamp-2 sm:line-clamp-1";
+            // Móvil (320–390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
+            // Mínimo 4,5 rem por debajo de sm: a 320 px los iconos de acción (idioma, avisos, usuario) no caben con 6,5 rem y la barra desbordaba 21 px.
+            const cls = "font-display font-semibold text-sm sm:text-lg leading-tight text-foreground min-w-[4.5rem] sm:min-w-[6.5rem] flex-1 line-clamp-2 sm:line-clamp-1";
             return titleAsHeading
               ? <h1 id="panel-page-title" title={title} className={cls}>{title}</h1>
               : <p id="panel-page-title" title={title} className={cls}>{title}</p>;
           })()}
           {/* Acciones: desde xl con etiqueta; por debajo, solo icono (aria-label y title) para no desbordar entre 640 y 1280 px */}
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2 xl:gap-3 shrink-0">
+            {admin2.active && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
+            {!admin2.active && userRole === "admin" && publicSettings?.[ADMIN2_PILOT_MARKER_KEY] === "1" && <Admin2Invite />}
             {/* Prueba gratuita: días restantes (dato del servidor) */}
             {/* Terminada la prueba no se repite aquí: lo dice el aviso único de recuperación */}
             {isTaskNav && trialInfo && trialInfo.daysLeft > 0 && userRole === "admin" && (
@@ -781,130 +1041,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
                 : <Moon className="w-4 h-4" />
               }
             </Button>
-            <Popover open={notifOpen} onOpenChange={setNotifOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-9 h-9 relative"
-                  title={totalAlerts > 0 ? t("shell.notifications.summary", { leads: newLeads, quotes: pendingQuotes }) : t("shell.notifications.none")}
-                  aria-label={totalAlerts > 0 ? t("shell.notifications.someAria", { count: totalAlerts }) : t("shell.notifications.noneAria")}
-                >
-                  <Bell className="w-4 h-4" aria-hidden="true" />
-                  {totalAlerts > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[16px] h-[16px] rounded-full bg-danger text-background text-[9px] font-bold flex items-center justify-center px-0.5 leading-none">
-                      {totalAlerts > 99 ? "99+" : totalAlerts}
-                    </span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                className="w-[min(24rem,calc(100vw-1rem))] p-0 bg-card border border-border shadow-xl max-h-[80vh] overflow-y-auto"
-                align="end"
-                sideOffset={8}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border sticky top-0 bg-card z-10">
-                  <span className="text-sm font-semibold text-foreground">{t("shell.notifications.title")}</span>
-                  {totalAlerts > 0 && (
-                    <span className="text-xs bg-danger text-background rounded-full px-2 py-0.5 font-bold">
-                      {totalAlerts}
-                    </span>
-                  )}
-                </div>
-
-                {/* Secciones del feed */}
-                {(feed?.sections ?? []).filter(s => s.total > 0).map((section) => (
-                  <div key={section.kind} className="border-b border-border last:border-b-0">
-                    <div className="flex items-center justify-between px-4 pt-3 pb-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-base leading-none">{section.icon}</span>
-                        <span className={`text-xs font-semibold uppercase tracking-wide ${severityColor[section.severity]}`}>
-                          {sectionLabel(section.kind, section.label)} ({section.total})
-                        </span>
-                      </div>
-                      <button
-                        className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
-                        onClick={() => dismissAllSection.mutate({ kind: section.kind as FeedKind })}
-                        disabled={dismissAllSection.isPending}
-                        title={t("shell.notifications.markSection")}
-                      >
-                        {t("shell.notifications.markAll")}
-                      </button>
-                    </div>
-                    <div className="space-y-1 px-2 pb-2">
-                      {section.items.map((item) => (
-                        <div
-                          key={`${item.kind}-${item.entityId}`}
-                          className={`flex items-stretch gap-1 rounded-md border ${severityBg[item.severity]} group`}
-                        >
-                          <button
-                            className="flex-1 text-left px-2 py-1.5 hover:bg-foreground/[0.04] transition-colors min-w-0"
-                            onClick={() => { navigate(item.ctaPath); setNotifOpen(false); }}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-                                {item.title}
-                              </span>
-                              {item.amount != null && (
-                                <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                                  {format.currency(item.amount)}
-                                </span>
-                              )}
-                            </div>
-                            {item.subtitle && (
-                              <div className="text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-                                {item.subtitle}
-                              </div>
-                            )}
-                          </button>
-                          <button
-                            className="px-2 text-muted-foreground hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              dismissItem.mutate({ kind: item.kind as FeedKind, entityId: item.entityId });
-                            }}
-                            disabled={dismissItem.isPending}
-                            title={t("shell.notifications.markSeen")}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                      {section.total > section.items.length && (
-                        <button
-                          className="w-full text-[11px] text-muted-foreground hover:text-foreground text-center py-1"
-                          onClick={() => { navigate(section.ctaAllPath); setNotifOpen(false); }}
-                        >
-                          {t("shell.notifications.seeRemaining", { count: section.total - section.items.length })}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-
-                {/* Estado vacío */}
-                {totalAlerts === 0 && (feed?.sections.every(s => s.total === 0) ?? true) && (
-                  <div className="px-4 py-8 text-center">
-                    <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">{t("shell.notifications.empty")}</p>
-                  </div>
-                )}
-
-                {/* Footer */}
-                <div className="px-4 py-2 border-t border-border sticky bottom-0 bg-card">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full text-xs text-muted-foreground hover:text-foreground justify-center"
-                    onClick={() => { navigate("/admin/crm"); setNotifOpen(false); }}
-                  >
-                    {t("shell.notifications.seeAllCrm")}
-                    <ChevronRight className="w-3 h-3 ml-1" />
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
+            {bellPopover(false)}
             {isTaskNav && (
               <Popover>
                 <PopoverTrigger asChild>
@@ -973,9 +1110,10 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             </Popover>
           </div>
         </header>
+        )}
 
         {/* Page Content */}
-        <main id="contenido-principal" aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
+        <main id="contenido-principal" data-be="main" data-be-area={/^\/admin\/(atencion-comercial|ampliar|modulos|conocimiento)(\/|$)/.test(location) ? "connect" : undefined} aria-labelledby={title ? "panel-page-title" : undefined} tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto sm:[scrollbar-gutter:stable] focus:outline-none">
           {isTaskNav && <SubscriptionRecoveryBanner role={userRole} />}
           {pendingStrip && (
             <p role="status" data-testid="pending-setup-notice" className="mb-4 flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
@@ -989,11 +1127,28 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           {children}
         </main>
         <ConfirmHost />
+        {admin2.active && (
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            sections={navSections}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onSwitchOff={() => setAdmin2Preference("0")}
+            showHelp={isTaskNav}
+            canManageCompany={userRole === "admin"}
+            companyOn={(publicSettings?.[ADMIN2_SETTING_KEY] ?? "") === ADMIN2_ON_VALUE}
+          />
+        )}
         {/* Modo soporte de Big Elephant: banda permanente con operador, modo, caducidad y salida */}
         {isSupportUser(user) && <SupportModeBar user={user} />}
       </div>
       {/* Solo con WhatsApp contratado: si no, consultaría cada 15 s una ruta que el servidor deniega */}
-      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}
+      {/* Teléfono persistente: solo con Elephant Phone contratado y solo dentro del panel */}
+      {subscription.mode !== "loading" && subscription.can("phone") && <PhoneDock />}
+      {/* Aviso de llamada entrante por avisos oficiales del servidor: también con Voice sin teléfono web */}
+      {subscription.mode !== "loading" && (subscription.can("phone") || subscription.can("voice-ai")) && <IncomingCallNotice />}
+      {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && ghlLegacyStatus.data?.available === true && <WhatsAppNotification />}
       {subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppHandoffNotice />}
     </div>
   );
@@ -1003,7 +1158,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 function NewPill() {
   const { t } = useI18n();
   return (
-    <span className="shrink-0 rounded-full bg-sidebar-primary/15 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-sidebar-primary">
+    <span className="shrink-0 rounded-full bg-sidebar-primary/15 px-1.5 py-0.5 text-xs font-semibold normal-case tracking-normal text-sidebar-primary">
       {t("shell.menu.new")}
     </span>
   );

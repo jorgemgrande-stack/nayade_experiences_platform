@@ -162,7 +162,7 @@ export function LeadsTab({ ctrl, tab, setBulkConfirm, filterStatus, search, setF
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               {(lead as typeof lead & { clientId?: number }).clientId ? (
-                                <a href={`/admin/crm/clientes?clientId=${(lead as typeof lead & { clientId?: number }).clientId}`} className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground hover:text-info hover:underline @2xl:whitespace-normal">{lead.name}</a>
+                                <a href={`/admin/crm/clientes?clientId=${(lead as typeof lead & { clientId?: number }).clientId}`} className="min-w-0 max-sm:-my-1.5 max-sm:py-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground hover:text-info hover:underline @2xl:whitespace-normal">{lead.name}</a>
                               ) : (
                                 <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-foreground @2xl:whitespace-normal">{lead.name}</span>
                               )}

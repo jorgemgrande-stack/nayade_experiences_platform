@@ -88,6 +88,23 @@ on:
           - catalogo-fichas-revertir
           - catalogo-fichas-revertir-aplicar
           - catalogo-fichas-integridad
+          - studio-import-preparar
+          - studio-import-validar
+          - studio-import-ensayo
+          - studio-import-piloto
+          - studio-import-lote
+          - studio-import-verificar
+          - studio-import-estado
+          - studio-import-revertir
+          - studio-import-piloto-completo
+          - studio-import-lotes
+          - studio-import-adicionales-preparar
+          - studio-import-adicionales-validar
+          - studio-import-adicionales-ensayo
+          - studio-import-adicionales-lotes
+          - studio-import-adicionales-verificar
+          - studio-import-adicionales-estado
+          - studio-import-adicionales-revertir
           - integridad-facturas
           - avisos-solicitudes-estado
           - avisos-solicitudes-activar
@@ -101,6 +118,16 @@ on:
           - dominio-plataforma-live-crear
           - dominio-plataforma-live-activar
           - dominio-plataforma-live-certificado
+          - precios-lectura-simulacion
+          - precios-lectura-aplicar
+          - precios-lectura-revertir
+          - precios-lectura-revertir-aplicar
+          - precios-lectura-rutas-aplicar
+          - precios-lectura-rutas-revertir-aplicar
+          - concesiones-big-elephant-simulacion
+          - concesiones-big-elephant-aplicar
+          - concesiones-big-elephant-revertir
+          - concesiones-big-elephant-revertir-aplicar
       commit:
         description: "Commit a desplegar (opcional; por defecto, el último de la rama). Para volver atrás: uno anterior de la misma rama"
         required: false
@@ -114,7 +141,15 @@ on:
         required: false
         type: string
       expected_plan_hash:
-        description: "Solo purgar-empresas-prueba (obligatorio) y simular-purga-empresas-prueba (opcional): huella del plan (planHash, 64 hex) autorizada por Dirección. La purga recalcula el plan y aborta antes de borrar si no coincide exactamente"
+        description: "Solo purgar-empresas-prueba (obligatorio) y simular-purga-empresas-prueba (opcional); también studio-import-piloto, -lote, -verificar y -revertir (obligatorio: la huellaEnsayo de studio-import-ensayo; en preparar, la huella de documentos autorizada): huella del plan (planHash, 64 hex) autorizada por Dirección. La purga recalcula el plan y aborta antes de borrar si no coincide exactamente"
+        required: false
+        type: string
+      lote:
+        description: "Solo studio-import-lote (1, 2, …; hasta 8 fichas por lote) y studio-import-revertir (piloto, todo o el número de lote)"
+        required: false
+        type: string
+      fuente:
+        description: "Solo studio-import-preparar: commit (7-40 hex) del repositorio PRIVADO que contiene los documentos. Nunca contenido"
         required: false
         type: string
       confirm:
@@ -173,6 +208,8 @@ jobs:
       ES_ACTION: ${{ inputs.action }}
       ES_CONFIRM: ${{ inputs.confirm }}
       ES_COMMIT: ${{ inputs.commit }}
+      ES_LOTE: ${{ inputs.lote }}
+      ES_FUENTE: ${{ inputs.fuente }}
       ES_EXPECTED_PLAN_HASH: ${{ inputs.expected_plan_hash }}
       ES_MAIL_ALLOW: ${{ inputs.destinatarios }}
       ES_AUTO: ${{ inputs.auto }}
@@ -190,6 +227,13 @@ jobs:
           case "${ES_SERVICES}" in todos|crm|web) ;; *) echo "Servicios no válidos: ${ES_SERVICES}"; exit 1;; esac
           if [ -n "${ES_EXPECTED_PLAN_HASH}" ] && ! printf '%s' "${ES_EXPECTED_PLAN_HASH}" | grep -Eq '^[0-9a-f]{64}$'; then echo "expected_plan_hash no válido: 64 caracteres hexadecimales en minúsculas"; exit 1; fi
           if [ "${ES_ACTION}" = "purgar-empresas-prueba" ] && [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "purgar-empresas-prueba exige expected_plan_hash (el planHash autorizado por Dirección): no se hace nada"; exit 1; fi
+          case "${ES_ACTION}" in
+            studio-import-preparar|studio-import-piloto-completo|studio-import-lotes|studio-import-piloto|studio-import-lote|studio-import-verificar|studio-import-revertir|studio-import-adicionales-preparar|studio-import-adicionales-lotes|studio-import-adicionales-verificar|studio-import-adicionales-revertir)
+              if [ -z "${ES_EXPECTED_PLAN_HASH}" ]; then echo "${ES_ACTION} exige expected_plan_hash (huellaEnsayo, o la huella de documentos en preparar): no se hace nada"; exit 1; fi ;;
+          esac
+          if [ "${ES_ACTION}" = "studio-import-lote" ] && ! printf '%s' "${ES_LOTE}" | grep -Eq '^[1-9][0-9]?$'; then echo "studio-import-lote exige el número de lote (1, 2, …)"; exit 1; fi
+          if { [ "${ES_ACTION}" = "studio-import-revertir" ] || [ "${ES_ACTION}" = "studio-import-adicionales-revertir" ]; } && ! printf '%s' "${ES_LOTE}" | grep -Eq '^(piloto|todo|[1-9][0-9]?)$'; then echo "${ES_ACTION} exige lote: piloto, todo o un número"; exit 1; fi
+          case "${ES_ACTION}" in studio-import-preparar|studio-import-piloto-completo|studio-import-adicionales-preparar) if ! printf '%s' "${ES_FUENTE}" | grep -Eq '^([0-9a-f]{7,40}|bandeja)$'; then echo "${ES_ACTION} exige fuente: commit del repositorio privado (7-40 hex) o bandeja"; exit 1; fi ;; esac
 
       - uses: actions/checkout@v4
         with:
@@ -206,7 +250,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: CLI de Railway (versión fijada)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant')
         run: npm install -g @railway/cli@5.68.0
 
       - name: Verificar que el token es de Elephant Source y del entorno elegido
@@ -273,7 +317,7 @@ jobs:
         run: pnpm exec tsx scripts/deploy/esRailway.ts mail-live --env "${ES_ENV}" --allow "${ES_MAIL_ALLOW}"
 
       - name: Commit a desplegar (debe pertenecer a integration/elephant-source)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant')
         run: |
           SHA="${ES_COMMIT:-${GITHUB_SHA}}"
           git merge-base --is-ancestor "${SHA}" "${GITHUB_SHA}" || { echo "El commit ${SHA} no es de integration/elephant-source"; exit 1; }
@@ -376,7 +420,7 @@ jobs:
           esac
 
       - name: Export del commit (sin railway.toml ni datos de semilla)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant')
         run: pnpm exec tsx scripts/deploy/esRailway.ts export --sha "${ES_DEPLOY_SHA}" --out "${RUNNER_TEMP}/export"
 
       # Migraciones sueltas: viajan en la imagen de restore-drill, así que primero se despliega la de ESTE commit y cada
@@ -460,6 +504,39 @@ jobs:
             pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js catalog-commercial-import --apply"
           fi
 
+      # Importación remota de contenidos de Elephant Studio (docs/runbooks/STUDIO_IMPORT_REMOTO.md), autorizada por Dirección el 21/12/2026.
+      # Empresa big-elephant y operador FIJOS en el código (no hay entrada para cambiarlos), solo borradores nuevos (sin publicar ni
+      # sobrescribir), simulación antes de escribir, piloto Essential antes de los lotes de hasta 8 fichas. Estas acciones NO son ordinarias:
+      # en production usan «elephant-source-production» (con aprobación). Este flujo es PÚBLICO: los documentos, el estado y los informes
+      # viven cifrados en un prefijo privado del bucket de copias de Railway y NUNCA salen de restore-drill. El registro solo muestra
+      # recuentos, identificadores de lote y huellas; nada de títulos, textos, slugs ni URLs. Sin «set -x» ni impresión de variables.
+      - name: Importación remota de Studio (recuentos y huellas únicamente)
+        if: startsWith(inputs.action, 'studio-import-')
+        run: |
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js studio-import $1"; }
+          P="--plan-hash=${ES_EXPECTED_PLAN_HASH} --sha=${ES_DEPLOY_SHA}"
+          case "${ES_ACTION}" in
+            studio-import-piloto-completo) drill "piloto-completo --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH} --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-lotes) drill "lotes $P" ;;
+            studio-import-preparar) drill "preparar --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH}" ;;
+            studio-import-validar) drill "validar" ;;
+            studio-import-estado) drill "estado" ;;
+            studio-import-ensayo) drill "ensayo --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-verificar) drill "verificar $P" ;;
+            studio-import-piloto) drill "piloto $P" && drill "piloto $P --apply" ;;
+            studio-import-lote) drill "lote --lote=${ES_LOTE} $P" && drill "lote --lote=${ES_LOTE} $P --apply" ;;
+            studio-import-revertir) drill "revertir --lote=${ES_LOTE} $P" && drill "revertir --lote=${ES_LOTE} $P --apply" ;;
+            # Segunda carpeta (sin piloto; huella, estado y reversión propios)
+            studio-import-adicionales-preparar) drill "preparar --set=adicionales --source-ref=${ES_FUENTE} --docs-hash=${ES_EXPECTED_PLAN_HASH}" ;;
+            studio-import-adicionales-validar) drill "validar --set=adicionales" ;;
+            studio-import-adicionales-estado) drill "estado --set=adicionales" ;;
+            studio-import-adicionales-ensayo) drill "ensayo --set=adicionales --sha=${ES_DEPLOY_SHA}" ;;
+            studio-import-adicionales-lotes) drill "lotes --set=adicionales $P" ;;
+            studio-import-adicionales-verificar) drill "verificar --set=adicionales $P" ;;
+            studio-import-adicionales-revertir) drill "revertir --set=adicionales --lote=${ES_LOTE} $P" && drill "revertir --set=adicionales --lote=${ES_LOTE} $P --apply" ;;
+          esac
+
       # Publicación por lotes de las fichas (publishBatch.ts) o reversión del último lote, con simulación siempre antes y
       # foto de integridad (suscripciones, pedidos, pagos y licencias) antes y después. Solo vuelve a publicar fichas de
       # productos ya publicados; lo bloqueado queda en borrador con su causa. La web se regenera con la siguiente
@@ -475,6 +552,48 @@ jobs:
             catalogo-fichas-publicar-aplicar) drill "catalog-commercial-publish" && drill "catalog-commercial-publish --apply" && drill "commercial-integrity" ;;
             catalogo-fichas-revertir) drill "catalog-commercial-revert" ;;
             catalogo-fichas-revertir-aplicar) drill "catalog-commercial-revert" && drill "catalog-commercial-revert --apply" && drill "commercial-integrity" ;;
+          esac
+
+      # Lectura del catálogo publicado por el Core (ruta de precios por plan y cotizador), con MÍNIMO PRIVILEGIO: usuario MySQL
+      # `plan_price_ro` con SELECT solo sobre dos vistas de proyección (lo publicado, sin borradores ni identidades internas), host interno
+      # de Railway y contraseña generada aquí, enmascarada y guardada solo en Railway (el core la lleva por referencia). Nunca se reutiliza la
+      # credencial de escritura del CRM. SIMULACIÓN POR DEFECTO: solo las acciones «-aplicar» escriben; ninguna redespliega el core
+      # (skipDeploys) y ninguna imprime valores. Detalle: scripts/deploy/planPriceLectura.ts.
+      #   precios-lectura-simulacion / -aplicar          usuario, vistas, contraseña y PLAN_PRICE_CATALOG_DB_URL
+      #   precios-lectura-revertir / -revertir-aplicar   la inversa (borra usuario y vistas; VACÍA las variables)
+      #   precios-lectura-rutas-aplicar / -revertir-aplicar   PLAN_PRICE_ROUTE=on y QUOTE_CATALOG_ROUTE=on (o vaciarlas)
+      # Las variables NO se borran con variableDelete (su entrada no admite skipDeploys y borrar una variable puede redesplegar el servicio;
+      # en MySQL, la base de datos): se vacían con variableUpsert (valor vacío, skipDeploys:true). Vacía equivale a no definida para el código.
+      - name: Lectura del catálogo publicado (mínimo privilegio; simulación por defecto)
+        if: startsWith(inputs.action, 'precios-lectura')
+        run: |
+          pp() { pnpm exec tsx scripts/deploy/esRailway.ts plan-price --env "${ES_ENV}" "$@"; }
+          drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js $1"; }
+          image() { pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"; }
+          case "${ES_ACTION}" in
+            precios-lectura-simulacion) pp && image && drill "plan-price-reader" ;;
+            precios-lectura-aplicar) pp --secret && image && drill "plan-price-reader --apply" && drill "plan-price-reader" && pp --core && pp ;;
+            precios-lectura-revertir) pp && image && drill "plan-price-reader-revert" ;;
+            precios-lectura-revertir-aplicar) pp --revert-core && image && drill "plan-price-reader-revert --apply" && drill "plan-price-reader-revert" && pp --revert-secret && pp ;;
+            precios-lectura-rutas-aplicar) pp --routes && pp ;;
+            precios-lectura-rutas-revertir-aplicar) pp --revert-routes && pp ;;
+            *) echo "Acción no reconocida: ${ES_ACTION}"; exit 1 ;;
+          esac
+
+      # Las 4 concesiones del catálogo publicado SOLO a big-elephant (catalogo-planes: planes, tarifas; catalogo-cotizador: items, resumen),
+      # con el servicio de concesiones y las validaciones de POST /data-sources/grants, dentro del restore-drill. Lista cerrada en
+      # server/dataSources/catalogGrantsBigElephant.ts; simulación por defecto; idempotente; la inversa revoca solo esas 4.
+      - name: Concesiones del catálogo a big-elephant (simulación por defecto)
+        if: startsWith(inputs.action, 'concesiones-big-elephant')
+        run: |
+          drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js $1"; }
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          case "${ES_ACTION}" in
+            concesiones-big-elephant-simulacion) drill "catalog-grants-big-elephant" ;;
+            concesiones-big-elephant-aplicar) drill "catalog-grants-big-elephant" && drill "catalog-grants-big-elephant --apply" && drill "catalog-grants-big-elephant" ;;
+            concesiones-big-elephant-revertir) drill "catalog-grants-big-elephant-revert" ;;
+            concesiones-big-elephant-revertir-aplicar) drill "catalog-grants-big-elephant-revert" && drill "catalog-grants-big-elephant-revert --apply" && drill "catalog-grants-big-elephant-revert" ;;
+            *) echo "Acción no reconocida: ${ES_ACTION}"; exit 1 ;;
           esac
 
       # Integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales): restore-drill con ESTE commit y la orden

@@ -166,17 +166,34 @@ export async function getFeaturedExperiences() {
 }
 
 export async function getPublicExperiences(params: {
-  categorySlug?: string;
   locationSlug?: string;
   limit?: number;
   offset?: number;
   /** También los publicados que no están a la venta (la tienda de una pyme los muestra como agotados). */
   includeSoldOut?: boolean;
+  /**
+   * Solo los de esta categoría (activa). Se aplica ANTES del límite y del desplazamiento: una categoría cuyos productos caen
+   * después del producto 50 del catálogo se ve igual. Una categoría que no existe o está inactiva no devuelve nada.
+   */
+  categorySlug?: string;
+  /** Estos productos por su dirección (de cualquier categoría), en el orden pedido; ignora categoría, límite y desplazamiento. */
+  slugs?: string[];
 }) {
   const db = await getDb();
   if (!db) return [];
+  const visible = params.includeSoldOut ? eq(experiences.isPublished, true) : and(eq(experiences.isActive, true), eq(experiences.isPublished, true));
+  if (params.slugs?.length) {
+    const rows = await db.select().from(experiences).where(and(visible, inArray(experiences.slug, params.slugs)));
+    return params.slugs.flatMap((s) => rows.filter((r) => r.slug === s)).filter((r, i, a) => a.indexOf(r) === i);
+  }
+  let category: ReturnType<typeof eq> | undefined;
+  if (params.categorySlug) {
+    const cat = (await db.select({ id: categories.id }).from(categories).where(and(eq(categories.slug, params.categorySlug), eq(categories.isActive, true))).limit(1))[0];
+    if (!cat) return [];
+    category = eq(experiences.categoryId, cat.id);
+  }
   return db.select().from(experiences)
-    .where(params.includeSoldOut ? eq(experiences.isPublished, true) : and(eq(experiences.isActive, true), eq(experiences.isPublished, true)))
+    .where(category ? and(visible, category) : visible)
     // Desempate estable: con el mismo orden, el catálogo (y su paginación) no puede cambiar de una consulta a otra
     .orderBy(experiences.sortOrder, experiences.id)
     .limit(params.limit ?? 12)

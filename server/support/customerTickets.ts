@@ -14,8 +14,9 @@ import { z } from "zod";
 import { getAuth } from "../controlPlane/auth";
 import { opsLog } from "../_core/ops/log";
 import { AttachmentError, type AttachmentService } from "../_core/support/attachments";
+import type { AttachmentAccess } from "../_core/support/attachmentAccess";
 import { attachmentStatus } from "../controlPlane/ticketAttachments";
-import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService } from "../_core/support/tickets";
+import { TicketError, type Ticket, type TicketActivity, type TicketEvent, type TicketPriority, type TicketService, resolutionState } from "../_core/support/tickets";
 import type { CapabilityGrant } from "../_core/capabilities/model";
 import { licenceSummary } from "../planSeats";
 
@@ -33,6 +34,10 @@ export interface CustomerTicketView {
   unread: boolean;
   /** Fecha de la última respuesta pública del equipo (sin nombre del agente). */
   lastTeamReplyAt: number | null;
+  /** Autor del último mensaje público (sin nombres). Con el estado, permite decir a quién le toca sin deducirlo solo del autor. */
+  lastPublicBy: "customer" | "team" | null;
+  /** Fecha del último mensaje público de la empresa. */
+  lastCustomerReplyAt: number | null;
 }
 export interface CustomerTicketEntry {
   at: number;
@@ -43,11 +48,18 @@ export interface CustomerTicketEntry {
   status: Ticket["status"] | null;
 }
 
+/** Confirmación y valoración que ve la empresa (sin identidades). */
+export interface CustomerResolutionView {
+  confirmedAt: number | null;
+  rating: { score: number; comment: string | null; at: number } | null;
+}
+export const resolutionView = (s: ReturnType<typeof resolutionState>): CustomerResolutionView => ({ confirmedAt: s.confirmedAt, rating: s.rating });
+
 const CUSTOMER_PREFIX = "customer:";
 export const customerActor = (tenantId: string, who: string) => `${CUSTOMER_PREFIX}${tenantId}/${who}`.slice(0, 100);
 
-export function ticketView(t: Ticket, a?: Pick<TicketActivity, "unread" | "lastTeamAt">): CustomerTicketView {
-  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt, unread: a?.unread ?? false, lastTeamReplyAt: a?.lastTeamAt ?? null };
+export function ticketView(t: Ticket, a?: Pick<TicketActivity, "unread" | "lastTeamAt" | "lastPublicBy" | "lastCustomerAt">): CustomerTicketView {
+  return { id: t.id, title: t.title, category: t.category, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, resolvedAt: t.resolvedAt, unread: a?.unread ?? false, lastTeamReplyAt: a?.lastTeamAt ?? null, lastPublicBy: a?.lastPublicBy ?? null, lastCustomerReplyAt: a?.lastCustomerAt ?? null };
 }
 
 /** Historial visible para la empresa: alta, respuestas públicas y cambios de estado. Nunca notas internas. */
@@ -102,6 +114,8 @@ export function supportPriorityFor(grants: readonly CapabilityGrant[] | null, no
 export interface CustomerTicketsOptions {
   /** Adjuntos (migración 0024). Sin él, un mensaje con `attachmentIds` se rechaza. */
   attachments?: AttachmentService | null;
+  /** Control por empresa de los adjuntos (denegación por defecto). Omitido = sin límite (solo pruebas). */
+  attachmentAccess?: AttachmentAccess | null;
   /** Licencias de la empresa (plano de control). Sin ellas, o si fallan, la prioridad es la normal. */
   grants?: (tenantId: string) => Promise<CapabilityGrant[]>;
   now?: () => number;
@@ -142,7 +156,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
   r.get("/tenants/:tenantId/tickets/:id", wrap(async (req, res) => {
     const t = tenant.parse(req.params.tenantId);
     const { ticket, events } = await tickets.get(id.parse(req.params.id), { tenantId: t });
-    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
+    res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(resolutionState(events)) });
   }));
 
   // La empresa abre el hilo: se marca como leído (idempotente; solo si había respuestas sin leer)
@@ -164,6 +178,7 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     if (before.status === "resolved") throw new TicketError("invalid_transition", "La incidencia está resuelta: reábrela si necesitas seguir");
     const fileIds = b.attachmentIds ?? [];
     if (fileIds.length && !opts.attachments) throw new AttachmentError("invalid_input", "Los adjuntos no están disponibles");
+    if (fileIds.length && opts.attachmentAccess && !(await opts.attachmentAccess.allowed(t))) throw new AttachmentError("not_enabled", "Los adjuntos no están activados para esta empresa");
     // Los adjuntos se validan ANTES de guardar el mensaje (de este ticket, pendientes y subidos por esta misma persona)
     if (fileIds.length) await opts.attachments!.reserve(n, fileIds, actor);
     let sent: Awaited<ReturnType<typeof tickets.reply>>;
@@ -189,6 +204,26 @@ export function createCustomerTicketsRouter(tickets: TicketService, opts: Custom
     await tickets.setStatus(n, "open", customerActor(t, b.requestedBy), b.reason, t);
     const { ticket, events } = await tickets.get(n, { tenantId: t });
     res.json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events) });
+  }));
+
+  // Confirmar que la incidencia resuelta está resuelta (idempotente; no cambia el estado ni envía correo)
+  r.post("/tenants/:tenantId/tickets/:id/confirm", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const n = id.parse(req.params.id);
+    const b = z.object({ requestedBy: who }).strict().parse(req.body);
+    const out = await tickets.confirmResolution(n, customerActor(t, b.requestedBy), { tenantId: t });
+    const { ticket, events } = await tickets.get(n, { tenantId: t });
+    res.status(out.created ? 201 : 200).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(out.state) });
+  }));
+
+  // Valorar el servicio (1 a 5, comentario opcional): una sola valoración por ciclo de resolución
+  r.post("/tenants/:tenantId/tickets/:id/rate", wrap(async (req, res) => {
+    const t = tenant.parse(req.params.tenantId);
+    const n = id.parse(req.params.id);
+    const b = z.object({ score: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional(), requestedBy: who }).strict().parse(req.body);
+    const state = await tickets.rateResolution(n, b.score, b.comment ?? null, customerActor(t, b.requestedBy), { tenantId: t });
+    const { ticket, events } = await tickets.get(n, { tenantId: t });
+    res.status(201).json({ ticket: ticketView(ticket, (await tickets.activityOf([ticket])).get(ticket.id)), timeline: customerTimeline(ticket, events), resolution: resolutionView(state) });
   }));
 
   return r;

@@ -192,7 +192,7 @@ function ModuleEditor({ moduleKey, label, description, icon }: { moduleKey: stri
                   </div>
                   <button
                     onClick={() => toggleExperience(exp.id)}
-                    className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-md px-2.5 py-1.5 transition-colors shrink-0"
+                    className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-md px-2.5 py-1.5 max-sm:min-h-8 transition-colors shrink-0"
                   >
                     <Plus className="w-3 h-3" />{" "}{tx("Añadir")}</button>
                 </div>

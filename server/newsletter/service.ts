@@ -259,7 +259,7 @@ export class NewsletterService {
     return DEFAULT_TENANT_LOCALES;
   }
   private async tpl(kind: "welcome" | "confirm", locale: string, s: Settings): Promise<MailTemplate> {
-    return resolveTemplate(kind, locale, s.templates, (await this.tenantLocales()).defaultLocale);
+    return resolveTemplate(kind, locale, s.templates, (await this.tenantLocales()).defaultLocale, (await this.d.identity()).ownBrand);
   }
   private unsubUrl(id: number) {
     const [secret] = this.d.secrets();

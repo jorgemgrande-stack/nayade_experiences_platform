@@ -10,6 +10,7 @@ import { eq, asc } from "drizzle-orm";
 import { taxObligations, taxSettings } from "../drizzle/schema";
 import { compute303, compute111, computeCorporate } from "./gestoriaTax";
 import { legacyDb, legacyPool } from "./_core/legacyDb";
+import { neutralizeCell } from "./_core/csvSafe";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -17,7 +18,7 @@ const db = legacyDb();
 /** CSV con separador ';' y BOM UTF-8 (compatible con Excel en español). */
 function csv(rows: (string | number)[][]): string {
   const esc = (v: string | number) => {
-    const s = String(v ?? "");
+    const s = typeof v === "number" ? String(v) : neutralizeCell(String(v ?? ""));
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "﻿" + rows.map((r) => r.map(esc).join(";")).join("\r\n");

@@ -29,6 +29,7 @@ export default {
     moveDown: "Phase {name} nach unten",
     editAria: "Phase {name} bearbeiten",
     deleteAria: "Phase {name} löschen",
+    confirmDelete: "Phase {name} löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     close: "Schließen",
     newStage: "Neue Phase",
   },

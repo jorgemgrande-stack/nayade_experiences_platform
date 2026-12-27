@@ -12,6 +12,8 @@ export interface DeployConfig {
 
 
 const BJ = "node dist-cp/backup-job.js";
+/** Segunda carpeta de la importación de Studio (`--set=adicionales`), solo en las órdenes que la admiten. */
+const SET = "( --set=adicionales)?";
 const ONLY = "( --only [a-z0-9][a-z0-9-]{1,62}(,[a-z0-9][a-z0-9-]{1,62})*)?";
 /** Órdenes de operación que el flujo puede lanzar en restore-drill (nada de restauraciones ni retención). */
 export const DRILL_ALLOWED: RegExp[] = [
@@ -32,6 +34,10 @@ export const DRILL_ALLOWED: RegExp[] = [
   /^node dist-cp\/backup-job\.js verify-files [a-z0-9][a-z0-9-]{1,62}$/,
   // Base de medición del Resource Manager (es_erm): idempotente, permisos mínimos y sonda sin restos
   new RegExp(`^${BJ} erm-setup( --apply)?$`),
+  // Usuario MySQL de solo lectura y vistas del catálogo publicado (ruta de precios por plan) y su reversión; simulación salvo --apply
+  new RegExp(`^${BJ} plan-price-reader(-revert)?( --apply)?$`),
+  // Las 4 concesiones del catálogo publicado a big-elephant (lista cerrada en el código) y su reversión; simulación salvo --apply
+  new RegExp(`^${BJ} catalog-grants-big-elephant(-revert)?( --apply)?$`),
   // Purga definitiva de las empresas de prueba (lista cerrada en el código). Simulación (con o sin la huella esperada) o borrado: el
   // borrado EXIGE la huella autorizada del plan y la referencia de auditoría; `--apply` sin ellas no es una orden permitida
   new RegExp(`^${BJ} purge-test-companies(?: --expected-plan-hash=[0-9a-f]{64}| --apply --expected-plan-hash=[0-9a-f]{64} --audit-ref=[0-9]+:[A-Za-z0-9-]{1,39})?$`),
@@ -49,6 +55,17 @@ export const DRILL_ALLOWED: RegExp[] = [
   // Integridad de facturas y cobros por empresa (solo lectura, sin datos personales): reservas con factura inexistente, presupuestos
   // con varias facturas, huecos de numeración, facturas huérfanas y cobros sin factura
   new RegExp(`^${BJ} invoice-integrity${ONLY}$`),
+  // Importación remota de Studio (empresa y operador fijos en el código; solo borradores). Escribir exige --apply, la huella autorizada y el
+  // commit; no admite nombres de fichero ni de empresa en la orden.
+  new RegExp(`^${BJ} studio-import preparar${SET} --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64}$`),
+  // Ejecuciones agrupadas: A = preparar+validar+ensayo+piloto+verificar (huella calculada dentro); B = lotes 1..N (exige A con la misma huella)
+  new RegExp(`^${BJ} studio-import piloto-completo --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import lotes${SET} --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import (validar|estado)${SET}$`),
+  new RegExp(`^${BJ} studio-import ensayo${SET} --sha=[0-9a-f]{40}$`),
+  new RegExp(`^${BJ} studio-import (piloto|verificar${SET}) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
+  new RegExp(`^${BJ} studio-import lote --lote=[1-9][0-9]? --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
+  new RegExp(`^${BJ} studio-import revertir${SET} --lote=(piloto|todo|[1-9][0-9]?) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
   // Foto de solo lectura de suscripciones, pedidos, pagos y licencias (recuentos y huellas)
   new RegExp(`^${BJ} commercial-integrity$`),
 ];
@@ -158,6 +175,25 @@ export function testTenantDomains(env: string, only: string): Array<{ service: s
 }
 
 /** Quita del registro cualquier cosa con forma de DSN, clave o token antes de mostrarlo. */
+/**
+ * Railway guarda las líneas de registro que son JSON con «message» vacío y los campos en «attributes» ([{key,value}] con el
+ * valor serializado en JSON). Reconstruye la línea JSON original para que no se pierda (p. ej. {orden, ok:false, motivo}).
+ */
+export function logLineText(l: { message?: string | null; attributes?: Array<{ key: string; value: string }> | null }): string {
+  if (l.message && l.message.trim()) return l.message;
+  const attrs = (l.attributes ?? []).filter((a) => a && typeof a.key === "string");
+  if (!attrs.length) return l.message ?? "";
+  const o: Record<string, unknown> = {};
+  for (const a of attrs) {
+    try {
+      o[a.key] = JSON.parse(a.value);
+    } catch {
+      o[a.key] = a.value;
+    }
+  }
+  return JSON.stringify(o);
+}
+
 export const scrub = (s: string) =>
   s
     .replace(/mysql:\/\/[^\s"']+/g, "mysql://***")
@@ -1162,7 +1198,7 @@ export function ownDeployState(nodes: ReadonlyArray<{ id: string; status: string
 // verificación de 16 GB se mató a los 54 s al devolver el reposo. Las órdenes largas imprimen «FIN-ORDEN codigo=N» al final.
 
 /** Órdenes del drill que pueden tardar minutos y por tanto se esperan hasta su marca de fin. */
-export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies)\b/;
+export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import)\b/;
 export const DRILL_END_TIMEOUT_MS = 45 * 60_000;
 
 /** Código de salida de la ÚLTIMA marca «FIN-ORDEN codigo=N» (solo al principio de línea); null si aún no hay. */

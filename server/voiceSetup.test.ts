@@ -162,12 +162,13 @@ const errOf = async (p: Promise<unknown>) => {
 };
 
 describe("pasos de la puesta en marcha", () => {
-  it("empresa nueva: cinco pasos, nada hecho; sin clave aceptada, lo demás espera", () => {
+  it("empresa nueva: cuatro pasos obligatorios y uno opcional; sin clave aceptada, lo demás espera", () => {
     const r = voiceSetup(facts());
-    expect(r.steps.map((s) => s.id)).toEqual(["apiKey", "assistant", "phoneNumber", "webhook", "testCall"]);
-    expect(r).toMatchObject({ completed: 0, total: 5, ready: false });
-    expect(r.missing).toHaveLength(5);
-    expect(r.steps.slice(1).map((s) => s.status)).toEqual(["blocked", "blocked", "blocked", "blocked"]);
+    expect(r.steps.map((s) => s.id)).toEqual(["apiKey", "assistant", "webhook", "testCall", "phoneNumber"]);
+    expect(r).toMatchObject({ completed: 0, total: 4, ready: false });
+    expect(r.missing).toHaveLength(4);
+    // El destino telefónico es opcional: no bloquea ni cuenta para estar listo
+    expect(r.steps.slice(1).map((s) => s.status)).toEqual(["blocked", "blocked", "blocked", "optional"]);
   });
 
   it("clave rechazada por Vapi: revisar; clave aceptada: siguiente paso pendiente", () => {
@@ -184,7 +185,7 @@ describe("pasos de la puesta en marcha", () => {
     expect(s.detail).toContain("menos de 24 caracteres");
   });
 
-  it("la llamada de prueba solo cuenta si llega DESPUÉS de conectar; con ella, listo", () => {
+  it("la conversación de prueba cuenta si llega DESPUÉS de conectar; sin número elegido también hay «listo»", () => {
     const base = facts({ key: { saved: true, check: "connected", checkMessage: null }, assistant: { id: A1, name: "Recepción" }, phoneNumber: { id: P1, number: "+34910000001" }, secretUsable: true, connectedAt: "2026-11-09T10:00:00.000Z" });
     expect(stepOf(base, "webhook").status).toBe("done");
     const call = (at: string) => ({ at, durationSeconds: 30, status: "ended" });
@@ -193,7 +194,29 @@ describe("pasos de la puesta en marcha", () => {
     expect(voiceSetup({ ...base, lastCall: call("2026-11-09T09:00:00.000Z") }).ready).toBe(false);
     expect(testCallReceived({ connectedAt: base.connectedAt, lastCall: call("2026-11-09T09:00:00.000Z") })).toBe(false);
     const r = voiceSetup({ ...base, lastEventAt: "2026-11-09T10:05:00.000Z", lastCall: call("2026-11-09T10:05:00.000Z") });
-    expect(r).toMatchObject({ ready: true, completed: 5, missing: [] });
+    expect(r).toMatchObject({ ready: true, completed: 4, total: 4, missing: [] });
+    // Sin número de Vapi (pruebas desde el navegador o destino SIP): nada se bloquea por ello
+    const sinNumero = voiceSetup({ ...base, phoneNumber: { id: null, number: null }, lastCall: call("2026-11-09T10:05:00.000Z") });
+    expect(sinNumero).toMatchObject({ ready: true, completed: 4, total: 4 });
+    expect(sinNumero.steps.find((s) => s.id === "phoneNumber")!.status).toBe("optional");
+  });
+
+  it("asistente creado con «Actualizar instrucciones» (sin fecha de conexión): hay evidencia de avisos, no se inventa fecha", () => {
+    const f = facts({ key: { saved: true, check: "connected", checkMessage: null }, assistant: { id: A1, name: "Elea" }, phoneNumber: { id: P1, number: "sip:elea-aleatorio@sip.vapi.ai" }, secretUsable: true, connectedAt: null });
+    // Sin ningún aviso ni llamada: sin evidencia, pendiente (no se da por hecho)
+    expect(stepOf(f, "webhook").status).toBe("todo");
+    const conLlamada = { ...f, lastEventAt: "2026-12-24T22:36:00.000Z", lastCall: { at: "2026-12-24T22:36:00.000Z", durationSeconds: 106, status: "ended" } };
+    const w = stepOf(conLlamada, "webhook");
+    expect(w.status).toBe("done");
+    expect(w.detail).toContain("Verificada");
+    expect(w.detail).not.toContain("Configurada el");
+    expect(stepOf(conLlamada, "phoneNumber").detail).not.toContain("sip:");
+    expect(voiceSetup(conLlamada).ready).toBe(true);
+  });
+
+  it("clave de verificación inutilizable: aunque haya llamadas antiguas, los avisos no se dan por buenos", () => {
+    const f = facts({ key: { saved: true, check: "connected", checkMessage: null }, assistant: { id: A1, name: "Elea" }, secretUsable: false, lastCall: { at: "2026-12-24T22:36:00.000Z", durationSeconds: 1, status: "ended" } });
+    expect(stepOf(f, "webhook").status).not.toBe("done");
   });
 
   it("instalación de una sola empresa: lo configura el equipo técnico", async () => {
@@ -412,7 +435,7 @@ describe("comprobar en Vapi (solo lectura) y desconectar", () => {
   it("comprobación: solo GET; detecta que el asistente ya no apunta al panel", async () => {
     const t = makeDeps();
     await saveVoiceKey(t.deps, KEY, admin);
-    expect(await verifyVoice(t.deps)).toEqual({ ok: false, problems: ["Aún no has conectado ningún asistente."] });
+    expect(await verifyVoice(t.deps)).toEqual({ ok: false, problems: ["Aún no has elegido ningún asistente."] });
     await connectVoice(t.deps, { assistantId: A2, phoneNumberId: P2, replaceExisting: false }, admin);
     t.vapi.state.calls.length = 0;
     expect(await verifyVoice(t.deps)).toEqual({ ok: true, problems: [] });
@@ -481,11 +504,11 @@ describe("licencia voice-ai, rutas y coherencia con el Core", () => {
 
   it("pantalla bajo «Llamadas IA», solo administración, licenciada con voice-ai", () => {
     const item = TASK_NAV.flatMap((s) => s.items).find((i) => i.key === "x-voz")!;
-    expect(item.capabilities).toEqual(["voice-ai"]);
+    expect(item.capabilities).toEqual(["voice-ai", "reception-ai"]);
     const child = item.children?.find((c) => c.href === VOICE_SETUP_PATH);
     expect(child).toMatchObject({ label: "Puesta en marcha", roles: ["admin"] });
     expect(item.children?.some((c) => c.href === VOICE_CALLS_PATH)).toBe(true);
-    expect(routeCapabilities(VOICE_SETUP_PATH)).toEqual(["voice-ai"]);
+    expect(routeCapabilities(VOICE_SETUP_PATH)).toEqual(["voice-ai", "reception-ai"]);
   });
 
   it("misma dirección de webhook que la Recepcionista IA y el router de Vapi; clave del catálogo alineada con el Core", () => {

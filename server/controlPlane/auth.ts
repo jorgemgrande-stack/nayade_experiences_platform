@@ -45,6 +45,8 @@ export const SCOPES = [
   "ops:write",
   "tickets:read",
   "tickets:write",
+  // Abrir documentos con una solicitud de retirada pendiente (acceso excepcional, con motivo y registro): permiso aparte de gestionar la solicitud
+  "tickets:restricted",
   // Gestión de operadores humanos: solo con sesión de operador, nunca con token de servicio
   "operators:read",
   "operators:write",

@@ -16,12 +16,15 @@ import {
   WHATSAPP_AI_MODES,
   type AiLogMode,
   type AiLogOutcome,
+  isKnowledgeTechnicalReason,
+  type KnowledgeSkipReason,
   type MessageDirection,
   type MessageOrigin,
   type MessageStatus,
   type WhatsappSettings,
   type WhatsappSettingsInput,
 } from "../../shared/whatsappCloud";
+import type { MediaKind } from "../../shared/whatsappMedia";
 
 export class WhatsappNotInstalled extends Error {
   constructor() {
@@ -37,6 +40,8 @@ export interface WaConversation {
   customerName: string | null;
   status: "open" | "closed";
   needsHuman: boolean;
+  /** Solo en el listado: pasó a una persona y nadie del equipo ha respondido desde el último mensaje del cliente. */
+  awaitingHuman?: boolean;
   unreadCount: number;
   lastPreview: string | null;
   lastInboundAt: string | null;
@@ -68,6 +73,8 @@ export interface WaAiLogEntry {
   messageId: number | null;
   mode: AiLogMode;
   outcome: AiLogOutcome;
+  /** Solo en `skipped_knowledge`: por qué no se usó el conocimiento (código, sin datos del cliente). */
+  reason: KnowledgeSkipReason | null;
   reply: string | null;
   actor: number | null;
   createdAt: string;
@@ -83,7 +90,7 @@ export interface InboundInput {
 }
 export interface OutboundInput {
   wamid: string | null;
-  kind: "text" | "template";
+  kind: "text" | "template" | MediaKind;
   body: string;
   templateName: string | null;
   origin: MessageOrigin;
@@ -126,6 +133,8 @@ export interface WhatsappStore {
    */
   updateMessageStatus(id: number, p: { status: MessageStatus; at: string | null; errorCode?: string | null; errorTitle?: string | null; wamid?: string | null }): Promise<boolean>;
   messages(conversationId: number, limit: number): Promise<WaMessage[]>;
+  /** Anota en un mensaje ENTRANTE por qué su adjunto no se ha podido guardar (código y, si se puede reintentar, el id del archivo en Meta). */
+  noteMessage(id: number, note: { code: string | null; title: string | null }): Promise<void>;
   markRead(conversationId: number): Promise<void>;
   activity(phoneNumberId: string): Promise<WhatsappActivity>;
   /**
@@ -140,8 +149,12 @@ export interface WhatsappStore {
   reserveAutoReply(conversationId: number, max: number): Promise<boolean>;
   /** Devuelve la reserva si la respuesta no llegó a enviarse. */
   releaseAutoReply(conversationId: number): Promise<void>;
-  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }): Promise<void>;
+  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }): Promise<void>;
   aiLog(f: { conversationId?: number; limit: number }): Promise<WaAiLogEntry[]>;
+  /** Privacidad: elimina la conversación, sus mensajes y su registro de IA. */
+  deleteConversation(id: number): Promise<{ deleted: boolean; messages: number; aiLog: number }>;
+  /** Privacidad: conversaciones cuyo último mensaje es anterior a la fecha (las más antiguas primero). */
+  expiredConversationIds(beforeIso: string, limit: number): Promise<number[]>;
 }
 
 // ── Conversión de filas ──────────────────────────────────────────────────────────
@@ -175,6 +188,7 @@ function toConversation(r: Row): WaConversation {
     customerName: str(r.customer_name),
     status: r.status === "closed" ? "closed" : "open",
     needsHuman: bool(r.needs_human),
+    ...(r.awaiting_human === undefined ? {} : { awaitingHuman: bool(r.awaiting_human) }),
     unreadCount: Number(r.unread_count ?? 0),
     lastPreview: str(r.last_preview),
     lastInboundAt: iso(r.last_inbound_at),
@@ -207,7 +221,8 @@ function toLog(r: Row): WaAiLogEntry {
     conversationId: Number(r.conversation_id),
     messageId: num(r.message_id),
     mode: r.mode === "auto" ? "auto" : "suggest",
-    outcome: String(r.outcome) as AiLogOutcome,
+    outcome: outcomeFromDb(String(r.outcome)) as AiLogOutcome,
+    reason: r.reason == null ? null : (String(r.reason) as KnowledgeSkipReason),
     reply: str(r.reply),
     actor: num(r.actor),
     createdAt: iso(r.created_at)!,
@@ -247,7 +262,8 @@ export class MemoryWhatsappStore implements WhatsappStore {
     let rows = [...this.convs].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || b.id - a.id);
     if (f.needsHuman) rows = rows.filter((c) => c.needsHuman);
     if (f.search) rows = rows.filter((c) => `${c.customerName ?? ""} ${c.waId}`.toLowerCase().includes(f.search!.toLowerCase()));
-    return { rows: rows.slice(f.offset, f.offset + f.limit), total: rows.length };
+    const awaiting = (c: WaConversation) => c.needsHuman && !this.msgs.some((m) => m.conversationId === c.id && m.direction === "out" && (m.origin === "agent" || m.origin === "ai_suggested") && (!c.lastInboundAt || m.createdAt >= c.lastInboundAt));
+    return { rows: rows.slice(f.offset, f.offset + f.limit).map((c) => ({ ...c, awaitingHuman: awaiting(c) })), total: rows.length };
   }
   async addInbound(conversationId: number, m: InboundInput) {
     if (this.msgs.some((x) => x.wamid === m.wamid)) return null;
@@ -292,6 +308,13 @@ export class MemoryWhatsappStore implements WhatsappStore {
   async messages(conversationId: number, limit: number) {
     return this.msgs.filter((m) => m.conversationId === conversationId).slice(-limit).map((m) => ({ ...m }));
   }
+  async noteMessage(id: number, note: { code: string | null; title: string | null }) {
+    const m = this.msgs.find((x) => x.id === id && x.direction === "in");
+    if (m) {
+      m.errorCode = note.code;
+      m.errorTitle = note.title;
+    }
+  }
   async markRead(conversationId: number) {
     const c = this.convs.find((x) => x.id === conversationId);
     if (c) c.unreadCount = 0;
@@ -326,11 +349,27 @@ export class MemoryWhatsappStore implements WhatsappStore {
     const c = this.convs.find((x) => x.id === conversationId);
     if (c) c.aiAutoReplies = Math.max(0, c.aiAutoReplies - 1);
   }
-  async addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }) {
-    this.logs.push({ id: this.logs.length + 1, ...e, createdAt: this.nowIso() });
+  async addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }) {
+    this.logs.push({ id: this.logs.length + 1, ...e, reason: e.reason ?? null, createdAt: this.nowIso() });
   }
   async aiLog(f: { conversationId?: number; limit: number }) {
     return this.logs.filter((l) => f.conversationId == null || l.conversationId === f.conversationId).slice(-f.limit).reverse();
+  }
+  async deleteConversation(id: number) {
+    const had = this.convs.some((c) => c.id === id);
+    const m = this.msgs.filter((x) => x.conversationId === id).length;
+    const l = this.logs.filter((x) => x.conversationId === id).length;
+    this.convs = this.convs.filter((c) => c.id !== id);
+    this.msgs = this.msgs.filter((x) => x.conversationId !== id);
+    this.logs = this.logs.filter((x) => x.conversationId !== id);
+    return { deleted: had, messages: m, aiLog: l };
+  }
+  async expiredConversationIds(beforeIso: string, limit: number) {
+    return this.convs
+      .filter((c) => c.lastMessageAt < beforeIso)
+      .sort((a, b) => a.lastMessageAt.localeCompare(b.lastMessageAt))
+      .slice(0, limit)
+      .map((c) => c.id);
   }
 }
 
@@ -347,6 +386,16 @@ export function isMissingWhatsappTable(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Código físico de `skipped_knowledge` en la columna `outcome` (VARCHAR(16) de la 0061): 14 caracteres, así la migración de
+ * conocimiento solo necesita AÑADIR la columna `reason` (aditiva) y no ensanchar `outcome`. El nombre lógico no cambia.
+ */
+const SKIP_KNOWLEDGE_DB = "skip_knowledge";
+const outcomeToDb = (o: string) => (o === "skipped_knowledge" ? SKIP_KNOWLEDGE_DB : o);
+const outcomeFromDb = (o: string) => (o === SKIP_KNOWLEDGE_DB ? "skipped_knowledge" : o);
+
+const LOG_WIDE = new WeakMap<object, { ok: boolean; at: number }>();
 
 export class TenantDbWhatsappStore implements WhatsappStore {
   private async exec<T>(fn: (db: Db) => Promise<T>): Promise<T> {
@@ -396,7 +445,8 @@ export class TenantDbWhatsappStore implements WhatsappStore {
         where.push(sql`(customer_name LIKE ${s} OR wa_id LIKE ${s} OR last_preview LIKE ${s})`);
       }
       const w = sql.join(where, sql` AND `);
-      const rows = rowsOf(await db.execute(sql`SELECT * FROM whatsapp_conversations WHERE ${w} ORDER BY last_message_at DESC, id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
+      const awaiting = sql`(c.needs_human = 1 AND NOT EXISTS (SELECT 1 FROM whatsapp_messages m WHERE m.conversation_id = c.id AND m.direction = 'out' AND m.origin IN ('agent', 'ai_suggested') AND m.created_at >= COALESCE(c.last_inbound_at, '1970-01-02')))`;
+      const rows = rowsOf(await db.execute(sql`SELECT c.*, ${awaiting} AS awaiting_human FROM whatsapp_conversations c WHERE ${w} ORDER BY c.last_message_at DESC, c.id DESC LIMIT ${f.limit} OFFSET ${f.offset}`)).map(toConversation);
       const total = Number(rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM whatsapp_conversations WHERE ${w}`))[0]?.n ?? 0);
       return { rows, total };
     });
@@ -474,6 +524,9 @@ export class TenantDbWhatsappStore implements WhatsappStore {
       return { lastInboundAt: iso(i?.at), lastDeliveredAt: iso(o?.delivered), lastReadAt: iso(o?.seen) };
     });
   }
+  noteMessage(id: number, note: { code: string | null; title: string | null }) {
+    return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_messages SET error_code = ${note.code}, error_title = ${note.title} WHERE id = ${id} AND direction = 'in'`)));
+  }
   markRead(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET unread_count = 0 WHERE id = ${conversationId}`)));
   }
@@ -493,10 +546,49 @@ export class TenantDbWhatsappStore implements WhatsappStore {
   releaseAutoReply(conversationId: number) {
     return this.exec(async (db) => void (await db.execute(sql`UPDATE whatsapp_conversations SET ai_auto_replies = ai_auto_replies - 1 WHERE id = ${conversationId} AND ai_auto_replies > 0`)));
   }
-  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reply: string | null; actor: number | null }) {
+  /** ¿Está aplicada la 0112 (outcome ancho + columna reason) en la base de ESTA empresa? Caché de 60 s por conexión (no por proceso: cada empresa tiene la suya). */
+  private async logWide(db: Db): Promise<boolean> {
+    const hit = LOG_WIDE.get(db);
+    if (hit && Date.now() - hit.at < 60_000) return hit.ok;
+    let ok = false;
+    try {
+      ok = rowsOf(await db.execute(sql`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'whatsapp_ai_log' AND COLUMN_NAME = 'reason'`)).length > 0;
+    } catch {
+      ok = false;
+    }
+    LOG_WIDE.set(db, { ok, at: Date.now() });
+    return ok;
+  }
+  addAiLog(e: { conversationId: number; messageId: number | null; mode: AiLogMode; outcome: AiLogOutcome; reason?: KnowledgeSkipReason | null; reply: string | null; actor: number | null }) {
     return this.exec(async (db) => {
-      await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${e.outcome}, ${e.reply ? e.reply.slice(0, 4096) : null}, ${e.actor})`);
+      const reply = e.reply ? e.reply.slice(0, 4096) : null;
+      // `skipped_knowledge` y `reason` exigen la columna `reason` (0112). Sin ella NUNCA se escribe en la columna antigua: se registra con
+      // un resultado histórico equivalente (error técnico → error; resto → discarded) y la atención sigue sin interrupción.
+      let outcome: AiLogOutcome = e.outcome;
+      let reason = e.reason ?? null;
+      if (outcome === "skipped_knowledge" || reason) {
+        if (!(await this.logWide(db))) {
+          outcome = reason && isKnowledgeTechnicalReason(reason) ? "error" : "discarded";
+          reason = null;
+        }
+      }
+      if (reason) await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reason, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcomeToDb(outcome)}, ${reason}, ${reply}, ${e.actor})`);
+      else await db.execute(sql`INSERT INTO whatsapp_ai_log (conversation_id, message_id, mode, outcome, reply, actor) VALUES (${e.conversationId}, ${e.messageId}, ${e.mode}, ${outcomeToDb(outcome)}, ${reply}, ${e.actor})`);
     });
+  }
+  deleteConversation(id: number) {
+    // Una sola transacción: si cualquiera de los tres DELETE falla, se revierte todo (nunca un borrado parcial).
+    return this.exec((db) =>
+      db.transaction(async (tx) => {
+        const aiLog = affected(await tx.execute(sql`DELETE FROM whatsapp_ai_log WHERE conversation_id = ${id}`));
+        const messages = affected(await tx.execute(sql`DELETE FROM whatsapp_messages WHERE conversation_id = ${id}`));
+        const deleted = affected(await tx.execute(sql`DELETE FROM whatsapp_conversations WHERE id = ${id}`)) > 0;
+        return { deleted, messages, aiLog };
+      }),
+    );
+  }
+  expiredConversationIds(beforeIso: string, limit: number) {
+    return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT id FROM whatsapp_conversations WHERE last_message_at < ${toDbTime(beforeIso)} ORDER BY last_message_at ASC LIMIT ${limit}`)).map((r) => Number(r.id)));
   }
   aiLog(f: { conversationId?: number; limit: number }) {
     return this.exec(async (db) =>

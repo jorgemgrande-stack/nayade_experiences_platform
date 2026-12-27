@@ -1,5 +1,6 @@
 import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { PanelError } from "@/components/admin/PanelStates";
 import { trpc } from "@/lib/trpc";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
@@ -53,7 +54,7 @@ function SectionCard({ icon: Icon, title, items, editHref }: SectionCardProps) {
           {editHref && (
             <a
               href={editHref}
-              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors"
+              className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 max-sm:min-h-8 transition-colors"
             >
               {t("settingsStatus.card.edit")} <ExternalLink className="w-3 h-3" />
             </a>
@@ -101,6 +102,18 @@ export default function ConfigStatus() {
     );
   }
 
+  // Si falla la lectura de lo que se muestra, no se pinta todo como «pendiente»: error con reintento
+  const failed = settingsQ.isError ? settingsQ : technical && flagsQ.isError ? flagsQ : technical && envQ.isError ? envQ : null;
+  if (failed) {
+    return (
+      <AdminLayout>
+        <div data-be="cfg-estado" className="max-w-4xl mx-auto px-4 py-8">
+          <PanelError error={failed.error} onRetry={() => failed.refetch()} />
+        </div>
+      </AdminLayout>
+    );
+  }
+
   const settings = settingsQ.data ?? [];
   const flags = flagsQ.data ?? [];
   const env = envQ.data ?? [];
@@ -119,7 +132,7 @@ export default function ConfigStatus() {
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <div data-be="cfg-estado" className="max-w-4xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
         <PanelPageHeader title={t("settingsStatus.title")} description={t("settingsStatus.intro")} />
 
@@ -186,7 +199,7 @@ export default function ConfigStatus() {
               <Settings2 className="w-4 h-4 text-muted-foreground" />
               <h3 className="text-sm font-semibold text-foreground">{t("settingsStatus.modules.title")}</h3>
             </div>
-            <a href={SETUP_WIZARD_PATH} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors">
+            <a href={SETUP_WIZARD_PATH} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 max-sm:min-h-8 transition-colors">
               {t("settingsStatus.card.edit")} <ExternalLink className="w-3 h-3" />
             </a>
           </div>

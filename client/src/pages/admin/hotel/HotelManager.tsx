@@ -584,7 +584,7 @@ export default function HotelManager() {
       )}
 
       <Tabs defaultValue="rooms">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+        <TabsList className="h-auto max-w-full flex-wrap justify-start max-sm:h-auto max-sm:[&>button]:min-h-8">
           <TabsTrigger value="rooms">Tipologías</TabsTrigger>
           <TabsTrigger value="inventory">Inventario / Calendario</TabsTrigger>
           <TabsTrigger value="rates">Temporadas de precio</TabsTrigger>

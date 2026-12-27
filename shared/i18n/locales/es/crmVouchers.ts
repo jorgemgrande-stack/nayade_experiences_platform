@@ -15,6 +15,7 @@ export default {
   estado: "Estado",
   acciones: "Acciones",
   noSeEncontraronBonos: "No se encontraron bonos",
+  errorCarga: "No se han podido cargar los bonos",
   canjeado: "Canjeado",
   verReserva: "Ver reserva",
   verExpedienteDeAnulacion: "Ver expediente de anulación",

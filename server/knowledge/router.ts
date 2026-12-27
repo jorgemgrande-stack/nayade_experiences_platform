@@ -1,0 +1,114 @@
+/**
+ * API tRPC de Elephant Knowledge («Conocimiento de mi empresa», namespace `knowledge`). Forma parte de Elephant Core: NO
+ * está en el mapa de capacidades (sin licencia propia) y no exige WhatsApp AI, Reception AI, Elephant IA ni Copilot.
+ * Gestión: administradores de la empresa. Funciona también sin ningún asistente contratado.
+ */
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { adminProcedure, router } from "../_core/trpc";
+import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
+import { documentsRouter } from "./documentsRouter";
+import { webExternaRouter } from "./webExternaRouter";
+import { improvementsRouter } from "./improvementsRouter";
+import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
+import { getTenantIdOrDefault } from "../_core/tenant";
+import { knowledgeService } from "./runtime";
+import { KnowledgeError } from "./service";
+import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
+import { TenantDbStudioReader } from "./sources/studio";
+import { TenantDbCatalogReader, syncCatalog } from "./sources/catalog";
+import { TenantDbCompanyReader, syncCompany } from "./sources/company";
+import { syncStudio } from "./sync";
+
+const CODES: Record<KnowledgeError["code"], TRPCError["code"]> = { invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", forbidden: "FORBIDDEN" };
+
+async function handle<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof KnowledgeError) throw new TRPCError({ code: CODES[e.code], message: e.message });
+    if (e instanceof KnowledgeNotInstalled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: e.message });
+    throw e;
+  }
+}
+
+const id = z.number().int().positive();
+const level = z.enum(KNOWLEDGE_LEVELS);
+const draft = z.object({
+  kind: z.enum(KNOWLEDGE_KINDS),
+  title: z.string().max(KNOWLEDGE_LIMITS.titleMax + 50),
+  question: z.string().max(KNOWLEDGE_LIMITS.questionMax + 50).nullish(),
+  answer: z.string().max(KNOWLEDGE_LIMITS.answerMax + 100).nullish(),
+  content: z.string().max(KNOWLEDGE_LIMITS.contentMax + 200).nullish(),
+  category: z.string().max(120).nullish(),
+  lang: z.string().max(8).nullish(),
+  tags: z.array(z.string().max(80)).max(30).optional(),
+  level: level.nullish(),
+  channels: z.array(z.enum(KNOWLEDGE_CHANNELS)).optional(),
+  url: z.string().max(500).nullish(),
+  priority: z.number().int().min(-3).max(3).optional(),
+  validFrom: z.number().int().nullish(),
+  validUntil: z.number().int().nullish(),
+});
+
+const svc = () => knowledgeService();
+
+/** Estado REAL de la conexión del canal con este conocimiento (bandera del asistente). Web chat aún no tiene adaptador. */
+export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number], flags: KnowledgeFlags): "connected" | "flag_off" | "not_available" {
+  const f = channel === "whatsapp" ? flags.whatsapp : channel === "voice" ? flags.reception : channel === "copilot" ? flags.copilot : null;
+  return f == null ? "not_available" : f ? "connected" : "flag_off";
+}
+
+export const knowledgeRouter = router({
+  documents: documentsRouter,
+  webExterna: webExternaRouter,
+  /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
+  consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
+  setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
+  improvements: improvementsRouter,
+  summary: adminProcedure.query(() => handle(() => svc().summary())),
+  list: adminProcedure
+    .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
+    .query(({ input }) => handle(() => svc().list(input ?? {}))),
+  create: adminProcedure.input(draft).mutation(({ ctx, input }) => handle(() => svc().create(input, ctx.user.id))),
+  update: adminProcedure.input(draft.extend({ id })).mutation(({ ctx, input }) => handle(() => svc().update(input.id, input, ctx.user.id))),
+  setStatus: adminProcedure.input(z.object({ id, status: z.enum(KNOWLEDGE_STATUSES) })).mutation(({ ctx, input }) => handle(() => svc().setStatus(input.id, input.status, ctx.user.id))),
+  classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)) })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id))),
+  versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().versions(input.id))),
+  review: adminProcedure.query(() => handle(() => svc().review())),
+  sources: adminProcedure.query(() => handle(() => svc().sources())),
+  /** Previsualización SOLO LECTURA de lo que se extraería de la web publicada (Studio). No escribe nada y no exige activar la fuente. */
+  previewStudio: adminProcedure.mutation(() => handle(async () => {
+    const r = await syncStudio({ reader: new TenantDbStudioReader(), store: new TenantDbKnowledgeStore() }, { mode: "preview" });
+    return { counts: r.counts, excluded: r.excluded, unknownBlockTypes: r.unknownBlockTypes, items: r.items.slice(0, 100) };
+  })),
+  /** Aplica la sincronización de la web publicada. Solo si la fuente «studio» está activada; todo lo nuevo o cambiado queda pendiente de revisión. */
+  syncStudio: adminProcedure.mutation(({ ctx }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = await syncStudio({ reader: new TenantDbStudioReader(), store }, { mode: "apply", actor: ctx.user.id });
+    await store.markSourceSynced?.("studio", r.applied ? "ok" : r.blocked ?? "blocked").catch(() => undefined);
+    return { applied: r.applied, blocked: r.blocked, counts: r.counts };
+  })),
+  /** Vista previa SOLO LECTURA de una fuente automática (catálogo o empresa). No escribe nada y no exige activarla. */
+  previewSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ input }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "preview" }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "preview" });
+    return { counts: r.counts, error: r.error, items: r.changes.slice(0, 100).map((c) => ({ sourceRef: c.sourceRef, title: c.title, action: c.decision, excerpt: c.excerpt ?? "" })), needsReview: r.needsReview.length };
+  })),
+  /** Aplica la sincronización de catálogo o empresa. Solo si la fuente está activada; lo nuevo o cambiado queda pendiente y sin clasificar. */
+  syncSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ ctx, input }) => handle(async () => {
+    const store = new TenantDbKnowledgeStore();
+    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "apply", actor: ctx.user.id }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "apply", actor: ctx.user.id });
+    const status = r.applied ? "ok" : r.skippedReason ?? "blocked";
+    await store.markSourceSynced?.(input.source, status).catch(() => undefined);
+    return { applied: r.applied, blocked: r.skippedReason, error: r.error, counts: r.counts };
+  })),
+  /** Procedencia de una entrada (fuente, referencia, fecha, estado). Sirve a las entradas y al probador. */
+  provenance: adminProcedure.input(z.object({ id: z.string().min(1).max(40) })).query(({ input }) => handle(() => svc().provenance(input.id))),
+  setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
+  /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
+  simulate: adminProcedure
+    .input(z.object({ query: z.string().min(1).max(300), channel: z.enum(KNOWLEDGE_CHANNELS).default("whatsapp"), lang: z.string().max(8).nullish() }))
+    .query(({ input }) => handle(async () => ({ ...(await svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang })), integration: channelIntegration(input.channel, await knowledgeFlags(getTenantIdOrDefault())) }))),
+});

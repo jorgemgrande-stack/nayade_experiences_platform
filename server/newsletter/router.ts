@@ -129,7 +129,7 @@ export const newsletterRouter = router({
       const [{ resolveTemplate }, runtime] = await Promise.all([import("./core"), import("./runtime")]);
       const s = await mysqlNewsletterStore.settings();
       // Solo marca y línea legal: el kit visual (con funciones) no viaja al panel
-      const { brand, legalLine } = await runtime.identity();
+      const { brand, legalLine, ownBrand } = await runtime.identity();
       const ident = { brand, legalLine };
       const tenant = await runtime.tenantLocales();
       return {
@@ -139,7 +139,7 @@ export const newsletterRouter = router({
         locales: LOCALES,
         tenantLocales: tenant.tenantLocales,
         defaultLocale: tenant.defaultLocale,
-        welcome: Object.fromEntries(LOCALES.map((l) => [l, resolveTemplate("welcome", l, s.templates)])),
+        welcome: Object.fromEntries(LOCALES.map((l) => [l, resolveTemplate("welcome", l, s.templates, undefined, ownBrand)])),
         confirm: Object.fromEntries(LOCALES.map((l) => [l, resolveTemplate("confirm", l, s.templates)])),
         identity: ident,
         statuses: STATUSES,

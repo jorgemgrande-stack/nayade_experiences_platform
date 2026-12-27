@@ -19,6 +19,7 @@ import {
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { shopOrderProcedures } from "./routers/shopOrders";
+import { contributionPublicProcedures, contributionStaffProcedures } from "./routers/contributions";
 import { editionsRouter } from "./routers/editions";
 import { saleReadinessRouter } from "./routers/saleReadiness";
 import { parseIsoDay } from "../shared/requestDates";
@@ -211,10 +212,13 @@ import { marketingPackRouter } from "./routers/marketingPack";
 import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
+import { knowledgeRouter } from "./knowledge/router";
+import { studioCollectionsRouter } from "./studioCollectionsRouter";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
+import { studioGlobalBlocksRouter } from "./routers/studioGlobalBlocks";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
 import { postmarkTenantRouter } from "./routers/postmarkTenant";
@@ -230,6 +234,8 @@ import { tpvRouter } from "./routers/tpv";
 import { tpvAdvancedRouter } from "./routers/tpvAdvanced";
 import { discountsRouter } from "./routers/discounts";
 import { legoPacksRouter, calculateLegoPackPrice } from "./routers/legoPacks";
+import { studioCatalogRouter } from "./routers/studioCatalog";
+import { studioQuoteRouter } from "./routers/studioQuote";
 import { expensesModuleRouter } from "./routers/expenses";
 import { gestoriaRouter } from "./routers/gestoria";
 import { ticketingRouter } from "./routers/ticketing";
@@ -301,14 +307,27 @@ import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
+/** Quién guarda en Studio: el id de la persona (dueña de sus puntos de restauración); sin sesión de persona, ninguno. */
+const ownerOf = (user: { id?: number | string } | null | undefined): string | null => (user?.id != null ? String(user.id) : null);
+
 async function pageBuilderCall<T>(fn: () => Promise<T>): Promise<T> {
   const { PageBlocksError } = await import("./_core/pageBlocks");
   try {
     return await fn();
   } catch (e) {
     if (e instanceof PageBlocksError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+    // Otra sesión guardó antes: el editor conserva el trabajo local y deja decidir (código estable CONFLICT)
+    if (e instanceof Error && e.name === "PageConflictError") throw new TRPCError({ code: "CONFLICT", message: e.message });
     throw e;
   }
+}
+
+/** ST-28: el archivo debe llevar el sello de ESTA empresa y no estar alterado; si no, se rechaza (falla cerrado). */
+async function assertOwnPageSeal(file: string): Promise<void> {
+  const [{ verifyPageSeal, SEAL_REJECTED }, { sessionSecret }] = await Promise.all([import("./studioPageSeal"), import("./_core/sessionSecret")]);
+  let doc: unknown = null;
+  try { doc = JSON.parse(file); } catch { /* validateImport informará del formato; sin JSON no hay sello */ }
+  if (!verifyPageSeal(doc, getTenantIdOrDefault(), sessionSecret())) throw new TRPCError({ code: "BAD_REQUEST", message: SEAL_REJECTED });
 }
 
 /** Multidioma (E-1): ejecuta contra la base de datos de la empresa en curso; el error de validación es un BAD_REQUEST. */
@@ -414,6 +433,8 @@ export const appRouter = router({
 
   // ─── PUBLIC ROUTES ────────────────────────────────────────────────────────
   public: router({
+    // Aportaciones voluntarias (server/routers/contributions.ts)
+    ...contributionPublicProcedures,
     getFeaturedExperiences: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
       const rows = await getFeaturedExperiences();
       if (!input?.locale) return rows;
@@ -425,6 +446,8 @@ export const appRouter = router({
       .input(z.object({
         categorySlug: z.string().optional(),
         locationSlug: z.string().optional(),
+        /** Estos productos por su dirección, de cualquier categoría (el bloque «Productos» los pone delante). */
+        slugs: z.array(z.string().regex(/^[a-z0-9-]{1,128}$/)).max(12).optional(),
         limit: z.number().min(1).max(50).default(12),
         offset: z.number().min(0).default(0),
         /** Tienda de una pyme: también los publicados que no están a la venta, para mostrarlos como agotados. */
@@ -458,8 +481,8 @@ export const appRouter = router({
         }
         const rows = await getPublicExperiences(input);
         if (!input.withFromPrice && !input.locale) return rows;
-        const { catalogRows } = await import("./publicCatalog");
-        const out = (await catalogRows(rows, { withFromPrice: !!input.withFromPrice, locale: input.locale })) as typeof rows;
+        const { publicProductListing } = await import("./publicCatalog");
+        const out = (await publicProductListing(input, rows)) as typeof rows;
         // Productos con convocatorias pero ninguna visible: la tarjeta avisa «Fecha pendiente de confirmación»
         const { datePendingProducts } = await import("./editionsDb");
         const pending = await datePendingProducts(out.map((p) => p.id));
@@ -490,7 +513,7 @@ export const appRouter = router({
         // el importe lo recalcula siempre el servidor al pagar. Sin reglas, lista vacía.
         const { datePendingProducts } = await import("./editionsDb");
         const datePending = (await datePendingProducts([exp.id])).has(exp.id);
-        return { ...exp, pricingRules: await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }), datePending, ...(i18n ? { i18n } : {}) };
+        return { ...exp, pricingRules: showsPrice(exp) ? await webRulesForProduct({ id: exp.id, categoryId: exp.categoryId ?? null }) : [], datePending, ...(i18n ? { i18n } : {}) };
       }),
 
     /**
@@ -503,6 +526,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (!prod || !showsPrice(prod)) return [];
+        if (input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = (await getVariantsByExperience(input.experienceId, { includeSupplements: true })).filter((v) => !!v.supplementGroup);
         if (!rows.length) return [];
         let shown = rows;
@@ -520,6 +547,10 @@ export const appRouter = router({
         const { getExperienceById: byId } = await import("./db");
         const prod = await byId(input.experienceId);
         if (prod && !showsPrice(prod)) return [];
+        if (prod && input.locale) {
+          const [{ priceHiddenInLocale }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
+          if (await priceHiddenInLocale(sqlI18nRepo(), prod, input.locale)) return [];
+        }
         const rows = await getVariantsByExperience(input.experienceId);
         if (!input.locale) return rows;
         const [{ localizeVariants }, { sqlI18nRepo }] = await Promise.all([import("./i18nProducts"), import("./i18nSqlRepo")]);
@@ -595,6 +626,8 @@ export const appRouter = router({
         const slug = await resolvePublicSlug(i18n?.principalSlug ?? input.slug);
         const [row] = await db.select().from(staticPages).where(eq(staticPages.slug, slug)).limit(1);
         if (!row || !row.isPublished) return null;
+        // La plantilla de ficha de una colección es solo un molde: no se sirve por su propia dirección
+        if ((await import("../shared/studio/collections")).isCollectionTemplateSlug(row.slug)) return null;
         // Texto legal de relleno de la plantilla, sin completar: nunca se publica en nombre de la empresa
         const { isLegalPlaceholder } = await import("../shared/tenantNav");
         if (isLegalPlaceholder(row.slug, row.content)) return null;
@@ -603,22 +636,26 @@ export const appRouter = router({
         const tokens = await readSiteTokenData();
         // Página hecha con el constructor: sus bloques publicados (saneados), con los datos de la empresa
         const { renderBlockTokens } = await import("./_core/pageBlocks");
-        const blocks = await getPublishedBlocks(row.slug);
+        // Bloques globales vinculados (CAP-20): la web ve el contenido PUBLICADO de cada global; sin referencias no se consulta nada
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const blocks = await resolvePublicGlobals(await getPublishedBlocks(row.slug));
         // Página traducida y validada: su propio contenido, nunca mezclado con el del principal
         if (i18n?.kind === "translated") {
           const { renderBlockTokens: renderTranslated } = await import("./_core/pageBlocks");
           const { filterScheduledBlocks } = await import("../shared/pageBlocks");
-          return {
+          const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
+          return await attachPageBlockStates({
             slug: row.slug,
             title: renderSiteTokens(i18n.page.title, tokens),
             html: "",
             metaTitle: i18n.page.metaTitle ? renderSiteTokens(i18n.page.metaTitle, tokens) : null,
             metaDescription: i18n.page.metaDescription ? renderSiteTokens(i18n.page.metaDescription, tokens) : null,
-            blocks: filterScheduledBlocks(renderTranslated(i18n.page.blocks ?? [], tokens) as any[], Date.now()),
+            blocks: filterScheduledBlocks(renderTranslated((await resolvePublicGlobals(i18n.page.blocks ?? [])) ?? [], tokens) as any[], Date.now()),
             i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: false },
-          };
+          }, input.locale);
         }
-        return {
+        const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
+        return await attachPageBlockStates({
           ...(i18n?.kind === "fallback" ? { i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: true } } : {}),
           slug: row.slug,
           title: renderSiteTokens(row.title, tokens),
@@ -626,8 +663,13 @@ export const appRouter = router({
           metaTitle: row.metaTitle ? renderSiteTokens(row.metaTitle, tokens) : null,
           metaDescription: row.metaDescription ? renderSiteTokens(row.metaDescription, tokens) : null,
           blocks: blocks ? (await import("../shared/pageBlocks")).filterScheduledBlocks(renderBlockTokens(blocks, tokens) as any[], Date.now()) : null,
-        };
+        }, i18n?.kind === "principal" ? undefined : input.locale);
       }),
+
+    /** Migas de la página que se ve (Elephant Studio › Ajustes de la página); sin migas activas, `crumbs: null`. */
+    getPageCrumbs: publicProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .query(async ({ input }) => (await import("./studioPageSeo")).crumbsForPublicPage(input)),
 
     /** E-7: clave pública de Turnstile de ESTA empresa (null si no la ha configurado: el formulario funciona sin ella). */
     studioFormCaptcha: publicProcedure.query(async () => {
@@ -635,6 +677,13 @@ export const appRouter = router({
       const { getVault } = await import("./_core/credentials/runtime");
       const cfg = await readCaptchaConfig(getVault()).catch(() => null);
       return { siteKey: cfg?.siteKey ?? null };
+    }),
+
+    /** Bloque «Prueba gratuita»: dirección pública del plano de control si ESTA empresa puede ofrecer el alta (server/_core/studioTrial.ts); si no, null. */
+    studioTrialConfig: publicProcedure.query(async () => {
+      const { resolveTrialEndpoint } = await import("./_core/studioTrial");
+      const { peekTenantContext } = await import("./_core/tenant");
+      return resolveTrialEndpoint(process.env, peekTenantContext()?.tenantId ?? "single");
     }),
 
     getLocations: publicProcedure.input(z.object({ locale: z.string().max(35).optional() }).optional()).query(async ({ input }) => {
@@ -773,14 +822,18 @@ export const appRouter = router({
           blockId: z.string().regex(/^[a-z0-9-]{1,40}$/i),
           values: z.record(z.string().regex(/^f\d{1,2}$/), z.union([z.string().max(4000), z.array(z.string().max(200)).max(50), z.boolean()])).refine((v) => Object.keys(v).length <= 25),
           consent: z.boolean().optional(),
+          marketingConsent: z.boolean().optional(),
           website: z.string().max(500).optional(),
           elapsedMs: z.number().int().min(0).optional(),
           /** E-7: página de origen y UTM (el servidor los sanea); respuesta del widget Turnstile si la empresa lo activó */
           meta: z.object({
             page: z.string().max(200).optional(),
+            referrer: z.string().max(300).optional(),
             utm: z.object({ source: z.string().max(100), medium: z.string().max(100), campaign: z.string().max(100), term: z.string().max(100), content: z.string().max(100) }).partial().optional(),
           }).optional(),
           captchaToken: z.string().max(2048).optional(),
+          /** CAP-07: clave de idempotencia del intento (una por formulario abierto) */
+          idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
           /** Archivos de los campos «file», en base64 (se validan contra el formulario publicado) */
           files: z.array(z.object({ key: z.string().regex(/^f\d{1,2}$/), name: z.string().min(1).max(200), data: z.string().max(14_000_000) })).max(5).optional(),
         }).optional(),
@@ -811,6 +864,7 @@ export const appRouter = router({
           const sf = input.studioForm;
           const { processStudioSubmission, StudioSubmitError, sameSiteRequest } = await import("./_core/studioFormsSubmit");
           const { defaultSubmitDeps } = await import("./_core/studioFormsRuntime");
+          const { turnstileRemoteIp } = await import("./_core/studioFormsCaptcha");
           // CSRF: el envío tiene que salir de esta misma web (el navegador manda siempre Origin en un POST entre sitios)
           const hdr = (n: string) => { const v = ctx.req.headers[n]; return Array.isArray(v) ? v[0] : v; };
           if (!sameSiteRequest({ origin: hdr("origin"), referer: hdr("referer"), hosts: [hdr("x-forwarded-host"), hdr("host")] })) {
@@ -818,9 +872,9 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, idempotencyKey: sf.idempotencyKey, captchaIp: turnstileRemoteIp({ reqIp: ctx.req.ip || ctx.req.socket.remoteAddress, cfConnectingIp: hdr("cf-connecting-ip"), trustCloudflare: process.env.STUDIO_TRUST_CF_IP === "1" }), files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
-            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl } };
+            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl, reference: r.reference, duplicate: r.duplicate } };
           } catch (e) {
             if (e instanceof StudioSubmitError) throw new TRPCError({ code: e.code, message: e.message });
             throw e;
@@ -1549,18 +1603,122 @@ export const appRouter = router({
         return previewHtmlImport(input.html, { baseUrl: input.baseUrl, mode: input.mode });
       }),
 
-    savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200) }))
+    /** Intercambio de páginas (ST-28 v1): exportar a un JSON versionado. Solo lee; sin credenciales ni datos de la empresa. */
+    pageExport: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const { getPageEditor } = await import("./pageBuilderDb");
+        const { buildExport } = await import("../shared/studio/pageExchange");
+        const page = await getPageEditor(input.slug);
+        if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "No existe esa página." });
+        const { sealPage } = await import("./studioPageSeal");
+        const { sessionSecret } = await import("./_core/sessionSecret");
+        const secret = sessionSecret();
+        if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No se puede firmar el archivo: falta la clave del servidor." });
+        // CAP-20: un bloque global es de ESTA empresa; el archivo lleva su contenido publicado como copia, nunca la referencia
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: (await resolvePublicGlobals(page.blocks)) ?? page.blocks });
+        // Sello opaco ligado a esta empresa: sin él (o con otro) la importación se rechaza
+        return { ...doc, seal: sealPage(doc, getTenantIdOrDefault(), secret) };
+      }),
+
+    /** Valida un archivo de página y avisa de lo que habrá que revisar; no guarda nada. */
+    pageImportPreview: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000) }))
       .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        await assertOwnPageSeal(input.file);
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        const blocks = await pageBuilderCall(async () => normalizeBlocks(r.blocks));
+        return { title: r.document.page.title, blockCount: blocks.length, warnings: r.warnings };
+      }),
+
+    /** Crea una página NUEVA en borrador (fuera del menú, sin publicar) con el contenido del archivo. */
+    pageImportDraft: adminProcedure
+      .input(z.object({ file: z.string().min(2).max(2_000_000), title: z.string().trim().min(1).max(200), slug: z.string().trim().max(64) }))
+      .mutation(async ({ input }) => {
+        const { validateImport } = await import("../shared/studio/pageExchange");
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const { createSitePage, savePageDraft, deleteSitePage } = await import("./pageBuilderDb");
+        const { PageBlocksError } = await import("./_core/pageBlocks");
+        await assertOwnPageSeal(input.file);
+        const r = validateImport(input.file);
+        if (!r.ok) throw new TRPCError({ code: "BAD_REQUEST", message: r.error });
+        return pageBuilderCall(async () => {
+          const blocks = normalizeBlocks(r.blocks);
+          await createSitePage({ title: input.title, slug: input.slug, template: "blank", addToMenu: false });
+          try {
+            await savePageDraft(input.slug, blocks);
+          } catch (e) {
+            // Nunca queda una página a medias: se retira la recién creada y se explica qué hacer (la causa real va al registro)
+            console.error("[studio] importación de página: no se pudo guardar el contenido:", e instanceof Error ? e.message : e);
+            await deleteSitePage(input.slug).catch(() => undefined);
+            throw new PageBlocksError("No se ha podido guardar el contenido importado. No se ha creado ninguna página; puedes volver a intentarlo.");
+          }
+          return { success: true, slug: input.slug, warnings: r.warnings };
+        });
+      }),
+
+    /**
+     * «Probar formulario» (ST-18): recorre el envío contra el formulario BORRADOR sin efectos: no crea oportunidades,
+     * no avisa a nadie, no guarda archivos. Devuelve lo que ocurriría y lo que el CRM recibiría.
+     */
+    simulateForm: adminProcedure
+      .input(z.object({
+        /** El bloque tal como está en el editor (con lo que aún no se ha guardado); se valida igual que al guardar */
+        block: z.unknown(),
+        values: z.record(z.string().regex(/^f\d{1,2}$/), z.union([z.string().max(4000), z.array(z.string().max(200)).max(50), z.boolean()])).refine((v) => Object.keys(v).length <= 25),
+        consent: z.boolean().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const { normalizeBlocks } = await import("./_core/pageBlocks");
+        const { hiddenEverywhere } = await import("../shared/pageBlocks");
+        const { simulateStudioSubmission } = await import("./_core/studioFormsSimulate");
+        const [block] = await pageBuilderCall(async () => normalizeBlocks([input.block]));
+        if (!block || block.type !== "form") throw new TRPCError({ code: "BAD_REQUEST", message: "Solo se pueden probar bloques de formulario." });
+        return simulateStudioSubmission({ slug: "simulacion", blockId: block.id, values: input.values, consent: input.consent }, block.data, hiddenEverywhere(block.style));
+      }),
+
+    savePageDraft: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks));
+        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
+      }),
+
+    // ── Puntos de restauración: propios de cada persona y de cada página (ST-03)
+    pagePoints: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input, ctx }) => {
+        const { listRestorePoints } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        return owner ? pageBuilderCall(() => listRestorePoints(input.slug, owner)) : [];
+      }),
+    pagePoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .query(async ({ input, ctx }) => {
+        const { getRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => getRestorePoint(input.slug, owner, input.id));
+      }),
+    // Recuperar un punto: guarda SIEMPRE antes el borrador vigente como punto propio y devuelve el elegido (ST-03)
+    recoverPoint: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const { recoverRestorePoint } = await import("./pageBuilderDb");
+        const owner = ownerOf(ctx.user);
+        if (!owner) throw new TRPCError({ code: "FORBIDDEN" });
+        return pageBuilderCall(() => recoverRestorePoint(input.slug, owner, input.id));
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional() }))
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null));
+        return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
@@ -1585,14 +1743,14 @@ export const appRouter = router({
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
-      .mutation(async ({ input }) => {
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .mutation(async ({ input, ctx }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
           return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
         }
         const { restorePageVersion } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => restorePageVersion(input.slug, input.id));
+        return pageBuilderCall(() => restorePageVersion(input.slug, input.id, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
       }),
 
     studioTokens: adminProcedure.query(async () => {
@@ -1667,6 +1825,31 @@ export const appRouter = router({
         const { updatePageSettings } = await import("./pageBuilderDb");
         const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
         return pageBuilderCall(() => updatePageSettings(input, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" }));
+      }),
+
+    /** SEO de una página (no indexar, imagen social, migas, datos estructurados) y del sitio (nombre de «Inicio», robots.txt). */
+    getPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const m = await import("./studioPageSeo");
+        const [map, site] = await Promise.all([m.readPageSeoMap(), m.readSiteSeo()]);
+        return { entry: map[input.slug] ?? {}, site };
+      }),
+
+    setPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), entry: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { savePageSeo } = await import("./studioPageSeo");
+        return savePageSeo(input.slug, input.entry, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
+      }),
+
+    setSiteSeo: adminProcedure
+      .input(z.object({ site: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { saveSiteSeo } = await import("./studioPageSeo");
+        return saveSiteSeo(input.site, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
       }),
 
     duplicateSitePage: adminProcedure
@@ -2729,6 +2912,7 @@ export const appRouter = router({
   reservations: router({
     // Pedidos de la tienda online en el panel (server/routers/shopOrders.ts)
     ...shopOrderProcedures,
+    ...contributionStaffProcedures,
     /**
      * Crea una pre-reserva con estado pending_payment y devuelve los datos
      * necesarios para redirigir al TPV Redsys.
@@ -3482,11 +3666,14 @@ export const appRouter = router({
   // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (cada bloque con su licencia; ver el router)
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
+  knowledge: knowledgeRouter,
+  studioCollections: studioCollectionsRouter,
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,
   aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
+  studioGlobalBlocks: studioGlobalBlocksRouter,
   copilot: copilotRouter,
   automations: automationsRouter,
   postmarkTenant: postmarkTenantRouter,
@@ -3521,6 +3708,8 @@ export const appRouter = router({
   discounts: discountsRouter,
   settlements: settlementsRouter,
   legoPacks: legoPacksRouter,
+  studioCatalog: studioCatalogRouter,
+  studioQuote: studioQuoteRouter,
   ticketing: ticketingRouter,
   reav: router({
     // Expedientes

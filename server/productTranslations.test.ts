@@ -28,7 +28,7 @@ describe("editor de traducciones (lógica pura)", () => {
   });
 
   it("borrador desde lo guardado: todos los campos presentes, vacíos si no hay", () => {
-    expect(draftFromRow(defs, null)).toEqual({ fields: { title: "", shortDescription: "", description: "", metaTitle: "", metaDescription: "", duration: "", requirements: "", includes: "", excludes: "", requestCtaLabel: "" }, slug: "" });
+    expect(draftFromRow(defs, null)).toEqual({ fields: { title: "", shortDescription: "", description: "", metaTitle: "", metaDescription: "", duration: "", requirements: "", includes: "", excludes: "", requestCtaLabel: "", hidePrice: "" }, slug: "" });
     expect(draftFromRow(defs, row()).fields.title).toBe("Kajak-Tour");
     expect(draftFromRow(defs, row()).slug).toBe("kajak-tour");
   });

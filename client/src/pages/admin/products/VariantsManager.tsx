@@ -301,7 +301,7 @@ export default function VariantsManager() {
                   <div className="px-5 py-8 text-center text-muted-foreground text-sm">
                     {t("productsVariants.basePrice")} <strong className="text-primary">{format.currency(parseFloat(exp.basePrice))}</strong>
                     {" · "}
-                    <button className="text-primary underline hover:no-underline" onClick={() => openCreate(exp.id)}>
+                    <button className="text-primary underline hover:no-underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center" onClick={() => openCreate(exp.id)}>
                       {t("productsVariants.addPriceVariant")}
                     </button>
                   </div>

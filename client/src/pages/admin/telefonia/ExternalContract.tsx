@@ -29,7 +29,7 @@ export function ExternalContract({ simulated, onChange }: { simulated: boolean; 
         <li>{t("telefoniaA.external.i5")}</li>
       </ol>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => { save.mutate({ waitingForNumber: true }); sync.mutate(); }}><CheckCircle2 className="mr-2 h-4 w-4" />{t("telefoniaA.external.contracted")}</Button>
+        <Button disabled={busy} onClick={() => { save.mutate({ waitingForNumber: true }); sync.mutate(); }}><CheckCircle2 className="mr-2 h-4 w-4" />{t(simulated ? "telefoniaA.external.contractedSim" : "telefoniaA.external.contracted")}</Button>
         <Button variant="outline" disabled={busy} onClick={() => sync.mutate()}>{sync.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}{t("telefoniaA.external.check")}</Button>
         <Button variant="outline" disabled={busy} onClick={() => refresh.mutate()}>{refresh.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{t("telefoniaA.external.refresh")}</Button>
       </div>

@@ -16,6 +16,7 @@ import { toastError } from "@/components/admin/PanelStates";
 import { useI18n } from "@/i18n/I18nProvider";
 import { NUMBERS_PATH, TELEPHONY_SETUP_PATH, eligibleFor, reusableNumbers } from "@shared/zadarma";
 import { numberConflicts } from "@shared/zadarmaProcess";
+import { SipCredentialsCard } from "./SipCredentialsCard";
 import { Field, NumberStatusBadge, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
 
 export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?: string | null; vapiMissing?: string[] }) {
@@ -113,6 +114,7 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
           {todo.map((item) => <li key={item.text} className={item.done ? "text-success" : "text-muted-foreground"}><span aria-hidden="true">{item.done ? "✓ " : "○ "}</span><span className="sr-only">{item.done ? t("telefoniaC.common.donePrefix") : t("telefoniaC.common.pendingPrefix")}</span>{item.text}</li>)}
         </ul>
       </div>
+      <SipCredentialsCard outsideSteps={plan.data?.plan.outsideSteps} />
       {plan.data && (
         <details className="rounded-lg border border-border p-3 text-sm">
           <summary className="cursor-pointer font-medium">{t("telefoniaC.voice.planTitle")}</summary>

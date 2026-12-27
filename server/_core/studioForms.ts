@@ -14,7 +14,7 @@ import { safeLink } from "./pageBlocks";
 import { createHash } from "node:crypto";
 import { detectContentType } from "./files/contentType";
 import { attachmentName, fileFormatNames, fileMaxBytes, formatOfName, FORM_FILES_MAX, FORM_FILES_TOTAL_BYTES } from "../../shared/formFiles";
-import { DEFAULT_FORM_CONSENT_TEXT, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "../../shared/pageBlocks";
+import { DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_MARKETING_TEXT, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "../../shared/pageBlocks";
 
 export class FormSubmitError extends Error {}
 
@@ -43,6 +43,8 @@ export interface FormSubmission {
   values: FormValues;
   files?: FormFileInput[];
   consent?: boolean;
+  /** CAP-07: la persona marcó la casilla comercial (solo cuenta si el formulario publicado la ofrece) */
+  marketingConsent?: boolean;
   /** Campo trampa: las personas no lo ven; si llega relleno, es un envío automático */
   website?: string;
   /** Milisegundos desde que se mostró el formulario hasta el envío */
@@ -50,7 +52,7 @@ export interface FormSubmission {
 }
 
 export type FormEvaluation =
-  | { kind: "ok"; lead: { name: string; email: string; phone?: string; company?: string; message: string }; consent: FormConsent | null; files: FormAttachment[] }
+  | { kind: "ok"; lead: { name: string; email: string; phone?: string; company?: string; message: string }; consent: FormConsent | null; marketing: (FormConsent & { given: boolean }) | null; files: FormAttachment[] }
   | { kind: "spam" }
   | { kind: "invalid"; errors: Record<string, string> };
 
@@ -63,6 +65,12 @@ export interface FormConsent {
 /** Texto de la casilla de privacidad de un formulario y su versión (cambia si la empresa cambia el texto). */
 export function formConsentText(form: Pick<BlockDataMap["form"], "consentText">): FormConsent {
   const t = (form.consentText ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) || DEFAULT_FORM_CONSENT_TEXT;
+  return { text: t, version: createHash("sha256").update(t).digest("hex").slice(0, 12) };
+}
+
+/** Texto de la casilla COMERCIAL de un formulario y su versión (huella del texto); distinto del de privacidad. */
+export function formMarketingText(form: Pick<NonNullable<Partial<BlockDataMap["form"]>>, "marketingConsentText">): FormConsent {
+  const t = (form.marketingConsentText ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) || DEFAULT_FORM_MARKETING_TEXT;
   return { text: t, version: createHash("sha256").update(t).digest("hex").slice(0, 12) };
 }
 
@@ -224,8 +232,10 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
   if (!name) name = [firstName, lastName].filter(Boolean).join(" ");
   // Consentimiento: el texto que la persona vio y aceptó (el del formulario traducido, si lo hay), no el del idioma principal
   const consent = form.consent === "on" ? formConsentText(ctx.localized?.consentText?.trim() ? ctx.localized : form) : null;
+  // CAP-07: la casilla comercial solo existe si el formulario publicado la ofrece (un navegador no puede forzarla) y nunca es obligatoria
+  const marketing = form.marketingConsent === "on" ? { ...formMarketingText(ctx.localized?.marketingConsentText?.trim() ? ctx.localized : form), given: input.marketingConsent === true } : null;
   const message = [`Formulario: ${form.title || "Formulario de la web"}`, `Página: /${ctx.slug}`, "", ...answers.map(([l, v]) => `${l}: ${v}`)].join("\n").slice(0, 8000);
-  return { kind: "ok", lead: { name: name || email.split("@")[0], email, ...(phone ? { phone } : {}), ...(company ? { company } : {}), message }, consent, files };
+  return { kind: "ok", lead: { name: name || email.split("@")[0], email, ...(phone ? { phone } : {}), ...(company ? { company } : {}), message }, consent, marketing, files };
 }
 
 /** Destino tras enviar: solo una página de la propia web (nunca otra web). */

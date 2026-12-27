@@ -12,6 +12,7 @@ export default defineConfig({
       "@assets": path.resolve(templateRoot, "attached_assets"),
     },
   },
+  esbuild: { jsx: "automatic" },
   test: {
     environment: "node",
     setupFiles: ["./server/testSetup.ts"],
