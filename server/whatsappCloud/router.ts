@@ -17,8 +17,10 @@ import { HANDOFF_EMAILS_MAX, META_SIGNUP_PATH, WHATSAPP_AI_MODES, WHATSAPP_CAPAB
 import { getVault } from "../_core/credentials/runtime";
 import { KNOWLEDGE_KINDS, RECEPTION_LIMITS } from "../../shared/receptionAi";
 import { ReceptionError } from "../receptionAi/service";
-import { receptionService } from "../receptionAi/runtime";
-import { ReceptionNotInstalled, TenantDbReceptionStore } from "../receptionAi/store";
+import { ReceptionNotInstalled } from "../receptionAi/store";
+import { KnowledgeError } from "../knowledge/service";
+import { KnowledgeNotInstalled } from "../knowledge/store";
+import { addForWhatsapp, archiveForWhatsapp, listForWhatsapp, updateForWhatsapp } from "../knowledge/whatsappTab";
 import { WhatsappError } from "./service";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { CommerceError, commerceClientFromEnv } from "../commerceClient";
@@ -244,10 +246,10 @@ export const whatsappCloudRouter = router({
   retryMedia: staff.input(z.object({ messageId: id })).mutation(({ input }) => handle(() => svc().retryMedia(input.messageId))),
   // Pedir una sugerencia consume IA (y la registra): es una operación de escritura, bloqueada en solo lectura
   suggest: staff.input(z.object({ id })).mutation(({ ctx, input }) => handle(() => svc().suggest(input.id, ctx.user.id))),
-  // ── Base de conocimiento de la empresa (la misma que usa Reception AI): editable también con whatsapp-ai ──
-  knowledge: admin.query(() => handle(() => new TenantDbReceptionStore().knowledge(true))),
-  addKnowledge: admin.input(knowledgeInput).mutation(({ ctx, input }) => handle(async () => ({ id: await receptionService().addKnowledge(input, ctx.user.id) }))),
-  updateKnowledge: admin.input(knowledgeInput.extend({ id })).mutation(({ input }) => handle(() => receptionService().updateKnowledge(input.id, input))),
-  archiveKnowledge: admin.input(z.object({ id, archived: z.boolean() })).mutation(({ input }) => handle(() => receptionService().archiveKnowledge(input.id, input.archived))),
+  // ── Conocimiento común de la empresa (Elephant Knowledge): no exige contratar Reception AI ──
+  knowledge: admin.query(() => handle(() => listForWhatsapp())),
+  addKnowledge: admin.input(knowledgeInput).mutation(({ ctx, input }) => handle(() => addForWhatsapp(input, ctx.user.id))),
+  updateKnowledge: admin.input(knowledgeInput.extend({ id })).mutation(({ ctx, input }) => handle(() => updateForWhatsapp(input.id, input, ctx.user.id))),
+  archiveKnowledge: admin.input(z.object({ id, archived: z.boolean() })).mutation(({ ctx, input }) => handle(() => archiveForWhatsapp(input.id, input.archived, ctx.user.id))),
   aiLog: staff.input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => svc().aiLog(input?.limit ?? 50))),
 });

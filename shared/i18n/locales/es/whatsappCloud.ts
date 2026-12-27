@@ -272,6 +272,9 @@ export default {
   },
   knowledge: {
     added: "Contenido añadido",
+    manage: "Gestionar todo el conocimiento",
+    activationNote: "Lo que añadas aquí se usará cuando Elephant Knowledge esté activo para WhatsApp en tu empresa. Hasta entonces la IA sigue usando el conocimiento anterior.",
+    manageHelp: "Documentos, fuentes, versiones y niveles de visibilidad se gestionan en Conocimiento. No necesitas contratar la Recepcionista IA.",
     title: "Lo que la IA sabe de tu negocio",
     help: "Es la base de conocimiento de tu empresa: la misma que usa la Recepcionista IA, si la tienes. La IA responde solo con esto y con tu catálogo publicado.",
     kind: "Tipo",
