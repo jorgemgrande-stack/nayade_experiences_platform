@@ -224,7 +224,8 @@ async function writeDraft(slug: string, blocks: PageBlock[]): Promise<number> {
  */
 export async function pageToken(slug: string): Promise<string> {
   const [draft, versions] = await Promise.all([getDraft(slug), versionRows(slug)]);
-  return `${draft?.rev ?? 0}.${versions[0]?.sortOrder ?? 0}`;
+  // Cualificado por página: dos páginas con la misma revisión no pueden confundirse (un editor con datos de otra página no pasa la guarda)
+  return `${slug}:${draft?.rev ?? 0}.${versions[0]?.sortOrder ?? 0}`;
 }
 
 /** Otra sesión ha cambiado la página desde que este editor la cargó: no se sobrescribe sin que la persona lo decida. */

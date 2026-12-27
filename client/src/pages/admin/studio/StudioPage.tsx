@@ -149,8 +149,8 @@ export default function StudioPage({ slug }: { slug?: string }) {
 function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
   const content = useContentLocale();
   if (!content.ready) return <PanelSpinner />;
-  // Un editor distinto por idioma: ningún guardado, historial ni selección pasa de una versión a otra
-  return <CollectionFieldsProvider slug={routeSlug}><Studio key={content.locale} routeSlug={routeSlug} content={content} /></CollectionFieldsProvider>;
+  // Un editor distinto por idioma Y por página: ningún guardado, historial, selección, copia local ni respuesta tardía pasa de una página a otra
+  return <CollectionFieldsProvider slug={routeSlug}><Studio key={`${content.locale}:${routeSlug ?? ""}`} routeSlug={routeSlug} content={content} /></CollectionFieldsProvider>;
 }
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
@@ -826,7 +826,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const captchaReady = needsCaptcha && captchaKey.data ? !!captchaKey.data.siteKey : undefined;
   const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady) : []), [confirmPublish, blocks, priceReview, captchaReady]);
   const doPublish = async () => {
-    if (!slug) return;
+    // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
+    if (!slug || !doc.loaded) return;
     if (settingsPending.current) {
       setConfirmPublish(false);
       return void toast.error(tx("Guarda antes los ajustes de la página que has cambiado."));
@@ -928,7 +929,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // ── Estado de la página ──
   const source = doc.editor.data?.source;
   const isPublished = lang ? !!version?.hasPublished && version.state !== "draft" : !!page?.isPublished;
-  const editable = !!page && !missingVersion;
+  // Mientras el documento no esté cargado (cambio de página) no se edita, ni se publica, ni se muestra la estructura anterior
+  const editable = !!page && !missingVersion && doc.loaded;
   const pagePending = editable && (doc.dirty || doc.hasDraft || !isPublished || source === "converted");
   // El botón de WhatsApp es de todo el sitio: su borrador se publica aunque la página no haya cambiado
   const pendingPublish = pagePending || (editable && waPending);
@@ -1065,10 +1067,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         )}
 
         <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:min-w-max lg:basis-auto lg:flex-1">
-          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.undo} disabled={!doc.canUndo || !!viewing} aria-label={tx("Deshacer")} title={tx("Deshacer (Ctrl+Z)")}>
+          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.undo} disabled={!doc.loaded || !doc.canUndo || !!viewing} aria-label={tx("Deshacer")} title={tx("Deshacer (Ctrl+Z)")}>
             <Undo2 className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.redo} disabled={!doc.canRedo || !!viewing} aria-label={tx("Rehacer")} title={tx("Rehacer (Ctrl+Mayús+Z)")}>
+          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.redo} disabled={!doc.loaded || !doc.canRedo || !!viewing} aria-label={tx("Rehacer")} title={tx("Rehacer (Ctrl+Mayús+Z)")}>
             <Redo2 className="h-4 w-4" />
           </Button>
           <span className="mx-1 h-6 w-px bg-border" aria-hidden />
@@ -1231,7 +1233,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
               onRenameSaved={(id, name) => renameSaved.mutate({ id, name })}
               onTemplate={(key) => setTemplateKey(key)}
-              blocks={blocks}
+              blocks={doc.loaded ? blocks : []}
               selectedId={selectedId}
               device={device}
               onSelect={(id) => select(id)}
