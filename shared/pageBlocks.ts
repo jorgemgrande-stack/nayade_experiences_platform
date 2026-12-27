@@ -720,10 +720,10 @@ export function isScheduledOut(style: Partial<BlockStyle> | undefined, now: numb
   const today = madridDay(now);
   return (!!style.showFrom && today < style.showFrom) || (!!style.showUntil && today > style.showUntil);
 }
-/** Quita los bloques fuera de vigencia, también dentro de las columnas de una sección. Pura. */
+/** Quita los bloques fuera de vigencia y los ocultos en los tres dispositivos (no se pintan nunca: así no ocupan DOM, no montan consultas ni reciben foco), también dentro de las columnas de una sección. Pura. */
 export function filterScheduledBlocks<B extends { style?: Partial<BlockStyle>; data?: unknown }>(blocks: B[], now: number): B[] {
   return blocks
-    .filter((b) => !isScheduledOut(b.style, now))
+    .filter((b) => !isScheduledOut(b.style, now) && !hiddenEverywhere(b.style))
     .map((b) => {
       const cols = (b.data as { columns?: unknown } | undefined)?.columns;
       if (!Array.isArray(cols) || !cols.some((c) => c && Array.isArray((c as { blocks?: unknown }).blocks))) return b;

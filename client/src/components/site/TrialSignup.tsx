@@ -85,7 +85,9 @@ function useTrialTransport(skip: boolean) {
   const cfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: !skip, staleTime: 5 * 60_000, retry: false });
   const simulate = cfg.data?.simulate === true;
   const sim = useMemo(() => (simulate ? createTrialSimulator() : null), [simulate]);
-  return { fetched: cfg.isFetched, simulate, endpoint: simulate ? SIM_ENDPOINT : cfg.data?.endpoint ?? null, f: (sim?.fetch ?? fetch) as typeof fetch };
+  // `loading`: aún no se sabe si el alta está abierta (no se pinta el formulario para no mostrar algo que luego desaparece);
+  // `failed`: no se pudo comprobar (un fallo de red no equivale a «cerrado»)
+  return { loading: !skip && !cfg.isFetched, failed: !skip && cfg.isError, fetched: cfg.isFetched, simulate, endpoint: simulate ? SIM_ENDPOINT : cfg.data?.endpoint ?? null, f: (sim?.fetch ?? fetch) as typeof fetch };
 }
 
 /** Cuenta atrás en segundos hasta una marca de tiempo; 0 = libre. */
@@ -134,8 +136,8 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   const tone = TONE[data.tone] ?? TONE.soft;
   const privacyHref = useLegalHref("privacidad");
   const consented = useAnalyticsConsent();
-  const { endpoint, f, simulate, fetched } = useTrialTransport(!!preview || !!editing);
-  const unavailable = !preview && !editing && fetched && !endpoint;
+  const { endpoint, f, simulate, fetched, loading, failed } = useTrialTransport(!!preview || !!editing);
+  const unavailable = !preview && !editing && fetched && !failed && !endpoint;
   const sectors = useMemo(() => resolveSectors(data.sectors), [data.sectors]);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const wait = useCountdown(blockedUntil);
@@ -229,6 +231,21 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
           </LabBanner>
         )}
       </section>
+    );
+  }
+  if (loading) {
+    return <div aria-busy="true" aria-live="polite" className="min-h-[18rem] w-full animate-pulse rounded-2xl bg-background/60" />;
+  }
+  if (failed) {
+    return (
+      <div role="status" className="rounded-2xl bg-background/90 px-6 py-6 text-foreground shadow-sm">
+        <p className="text-base">{data.networkMessage || data.errorMessage}</p>
+        {data.fallbackUrl && (
+          <a href={data.fallbackUrl} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">
+            {data.fallbackLabel || data.fallbackUrl}
+          </a>
+        )}
+      </div>
     );
   }
   if (unavailable) {

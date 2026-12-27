@@ -26,6 +26,7 @@ export const CORPORATE_CAPABILITIES = [
   "credentials.manage",
   "cost.authorize",
   "telephony.manage",
+  "whatsapp.manage",
 ] as const;
 export type CorporateCapability = (typeof CORPORATE_CAPABILITIES)[number];
 
@@ -44,6 +45,7 @@ export const CAPABILITY_LABEL: Record<CorporateCapability, { label: string; help
   "budgets.manage": { label: "Administrar presupuestos", help: "Fijar presupuestos mensuales y umbrales de alerta." },
   "credentials.manage": { label: "Gestionar credenciales", help: "Guardar y rotar las credenciales de los conectores." },
   "cost.authorize": { label: "Autorizar operaciones con coste", help: "Aceptar costes de terceros al activar módulos o conectores." },
+  "whatsapp.manage": { label: "Administrar WhatsApp IA", help: "Conexión con Meta, credenciales, configuración y conocimiento de la IA de WhatsApp. Es independiente de la licencia y no se concede por defecto a administración; atender la bandeja no la necesita." },
   "telephony.manage": { label: "Gestionar telefonía", help: "Numeración, centralita, SMS, voz, conexión de la cuenta y revisión del consumo de llamadas. Es independiente de la licencia Phone/Voice y no se concede por defecto a administración: se da a cada persona de forma explícita." },
 };
 
@@ -55,7 +57,7 @@ type Role = "superadmin" | "admin" | "sales" | "support" | "readonly";
 export const ROLE_DEFAULT_CAPABILITIES: Record<Role, readonly CorporateCapability[]> = {
   superadmin: CORPORATE_CAPABILITIES,
   // Gestionar telefonía no se concede por defecto (denegar por defecto): solo el superadministrador o un ajuste explícito por persona
-  admin: CORPORATE_CAPABILITIES.filter((c) => c !== "telephony.manage"),
+  admin: CORPORATE_CAPABILITIES.filter((c) => c !== "telephony.manage" && c !== "whatsapp.manage"),
   sales: ["modules.view", "content.edit", "catalog.edit", "comms.manage", "usage.view"],
   support: ["modules.view"],
   readonly: ["modules.view", "usage.view"],

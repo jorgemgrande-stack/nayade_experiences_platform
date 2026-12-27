@@ -97,6 +97,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "unidad": "Einheit",
   "Restablecer este tamaño": "Diese Größe zurücksetzen",
   "Aplicar a todos los tamaños": "Auf alle Größen anwenden",
+  "Como en producción": "Wie in der Produktion",
+  "Ver como en producción: oculta del lienzo los bloques que están ocultos en este tamaño": "Wie in der Produktion anzeigen: blendet auf der Arbeitsfläche die Blöcke aus, die in dieser Größe ausgeblendet sind",
   Publicar: "Veröffentlichen",
   "Publicar de nuevo los cambios en tu web": "Änderungen erneut auf deiner Website veröffentlichen",
   "Vuelve a tu borrador para publicar": "Kehre zu deinem Entwurf zurück, um zu veröffentlichen",

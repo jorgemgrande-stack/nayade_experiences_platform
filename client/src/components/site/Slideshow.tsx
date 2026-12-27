@@ -166,7 +166,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
             type="button"
             aria-label="Diapositiva anterior"
             onClick={() => go(index - 1)}
-            className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55 md:left-6"
+            className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white shadow-md ring-1 ring-white/70 backdrop-blur transition hover:bg-black/75 md:left-6"
           >
             <ChevronLeft className="h-6 w-6" />
           </button>
@@ -174,7 +174,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
             type="button"
             aria-label="Diapositiva siguiente"
             onClick={() => go(index + 1)}
-            className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur transition hover:bg-black/55 md:right-6"
+            className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white shadow-md ring-1 ring-white/70 backdrop-blur transition hover:bg-black/75 md:right-6"
           >
             <ChevronRight className="h-6 w-6" />
           </button>
@@ -186,7 +186,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
           onClick={() => setStopped((v) => v !== true)}
           aria-pressed={stopped === true}
           aria-label={stopped === true ? "Reanudar el avance automático" : "Detener el avance automático"}
-          className="absolute bottom-4 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60 md:right-6"
+          className="absolute bottom-4 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white shadow-md ring-1 ring-white/70 backdrop-blur transition hover:bg-black/75 md:right-6"
         >
           {stopped === true ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
         </button>
@@ -201,7 +201,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
               aria-selected={i === index}
               aria-label={`Ir a la diapositiva ${i + 1}`}
               onClick={() => go(i)}
-              className={cn("relative h-2.5 rounded-full transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white", i === index ? "w-8 bg-white" : "w-2.5 bg-white/50 hover:bg-white/80")}
+              className={cn("relative h-2.5 rounded-full shadow-[0_0_0_1px_rgba(0,0,0,.45)] transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white", i === index ? "w-8 bg-white" : "w-2.5 bg-white/50 hover:bg-white/80")}
             />
           ))}
         </div>
