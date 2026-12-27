@@ -1,8 +1,11 @@
 // Métricas de CI/CD a partir de la API de GitHub (solo lectura, con `gh` ya autenticado). Sin servicios externos.
 // Uso: node scripts/ci/metricas-ci.mjs <desde AAAA-MM-DD> <hasta AAAA-MM-DD> [owner/repo] > metricas.json
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-const [desde, hasta, repo = "jorgemgrande-stack/nayade_experiences_platform"] = process.argv.slice(2);
+// El nombre del repositorio del Core solo vive en shared/repositories.ts (un .mjs no puede importar TypeScript: se lee)
+const core = readFileSync(new URL("../../shared/repositories.ts", import.meta.url), "utf8").match(/\bcore:\s*"([^"]+)"/)[1];
+const [desde, hasta, repo = `jorgemgrande-stack/${core}`] = process.argv.slice(2);
 if (!/^\d{4}-\d{2}-\d{2}$/.test(desde ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(hasta ?? "")) {
   console.error("Uso: node scripts/ci/metricas-ci.mjs AAAA-MM-DD AAAA-MM-DD [owner/repo]");
   process.exit(2);

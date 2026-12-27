@@ -152,7 +152,8 @@ describe("aviso de cookies: solo las categorías que existen", () => {
   it("el aviso solo pinta las categorías que existen", () => {
     const src = read("client/src/components/CookieBanner.tsx");
     for (const k of ["analytics", "marketing", "preferences"]) expect(src).toContain(`{cats.${k} && <div`);
-    expect(src).toContain("{cookieBodyFor(cats, locale)}");
+    // Los textos propios de la empresa (overrides) no cambian qué categorías se nombran: las decide `cats`
+    expect(src).toContain("{cookieBodyFor(cats, locale, overrides)}");
   });
 });
 
