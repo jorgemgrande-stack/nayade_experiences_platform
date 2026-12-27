@@ -28,6 +28,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createLocalContext } from "./context.local";
+import { isAuthUnavailable } from "./authAvailability";
 import { createCentralHandoffRouter, createCorporateRouter, createLocalAuthRouter } from "../localAuth";
 import { createPasswordResetRouter } from "../passwordReset";
 import { createAuthGuardMiddleware } from "../authGuard";
@@ -310,6 +311,10 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext: USE_LOCAL_AUTH ? createLocalContext : createContext,
+      // «No se pudo comprobar la sesión»: 503 reintentable (401 queda para sesión inválida)
+      responseMeta({ errors }) {
+        return errors.some(e => isAuthUnavailable(e)) ? { status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } } : {};
+      },
     })
   );
   // Sitemap dinámico (debe ir ANTES de serveStatic para que Express lo intercepte)

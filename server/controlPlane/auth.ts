@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { parse as parseCookie } from "cookie";
 import type { Actor } from "../_core/tenantRegistry/service";
+import { toAuthUnavailable, logAuthUnavailable } from "../_core/authAvailability";
 import type { OperatorAuthService, ValidSession } from "./operatorAuth";
 
 /**
@@ -170,10 +171,13 @@ export function authenticate(tokens: ServiceToken[], sessions?: SessionVerifier,
       const cookie = readSessionCookie(req);
       if (cookie) {
         let v: ValidSession | null;
+        const t0 = Date.now();
         try {
           v = await opSessions.operators.validateSession(cookie);
-        } catch {
-          res.status(503).json({ error: "auth_unavailable", message: "No se pudo comprobar la sesión" });
+        } catch (err) {
+          // No es una sesión inválida (eso es 401): el registro no respondió. Se deja constancia sin cookie ni token.
+          logAuthUnavailable("controlplane", toAuthUnavailable(err, "session_lookup", t0));
+          res.status(503).set({ "Retry-After": "5", "Cache-Control": "no-store" }).json({ error: "auth_unavailable", message: "No se pudo comprobar la sesión" });
           return;
         }
         if (!v) {
