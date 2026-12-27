@@ -32,3 +32,18 @@ export const PACK_CONNECT_2026_12_27: readonly ListingChange[] = [
     fields: {},
   },
 ];
+
+/**
+ * Segunda revisión del mismo día: solo el NOMBRE público. El dato persistido sigue llamándose «Paquete Communications»
+ * (así lo sembró review20261109) mientras la ficha comercial, el menú y la orden de Dirección dicen «Elephant Connect».
+ * Es solo texto: sin estado, sin precio, sin Stripe. Solo cambia desde ese valor de partida.
+ */
+export const REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE = "revision-catalogo-2026-12-27-pack-connect-nombre";
+
+export const PACK_CONNECT_NOMBRE_2026_12_27: readonly ListingChange[] = [
+  {
+    key: PACK_CONNECT_KEY,
+    fields: {},
+    product: { name: { from: "Paquete Communications", to: "Elephant Connect" } },
+  },
+];

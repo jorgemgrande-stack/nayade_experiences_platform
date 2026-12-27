@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { seedElephantSource } from "./catalog/seed";
 import { applyListingReview } from "./catalog/review20261108fichas";
-import { PACK_CONNECT_2026_12_27, PACK_CONNECT_KEY, REVIEW_ID_2026_12_27_PACK_CONNECT } from "./catalog/review20261227pack";
+import { PACK_CONNECT_2026_12_27, PACK_CONNECT_KEY, PACK_CONNECT_NOMBRE_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT } from "./catalog/review20261227pack";
 import { productDraft } from "./web/schemas";
 import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
@@ -67,5 +67,26 @@ describe("revisión del 27/12/2026: Elephant Connect bajo solicitud asistida", (
     await applyListingReview(k.svc, k.store, { apply: false, author: AUTHOR, changes: PACK_CONNECT_2026_12_27 });
     expect((await k.store.getEntry("product", PACK_CONNECT_KEY))!.draftVersion).toBe(version);
     expect((await read(k.store)).catalog.commercialStatus).toBe("in_preparation");
+  });
+});
+
+describe("revisión del 27/12/2026: nombre público «Elephant Connect»", () => {
+  it("cambia solo el nombre, desde «Paquete Communications»; sin tocar estado, precios ni otros productos; idempotente", async () => {
+    const k = await production();
+    const e = (await k.store.getEntry("product", PACK_CONNECT_KEY))!;
+    const named = productDraft.parse({ ...(await read(k.store)), name: "Paquete Communications", catalog: { ...(await read(k.store)).catalog, commercialStatus: "on_request", implementationLevel: 1 } });
+    const saved = await k.svc.save("product", PACK_CONNECT_KEY, { draft: named, expectedVersion: e.draftVersion }, "operator:1");
+    await k.svc.publish("product", PACK_CONNECT_KEY, saved.draftVersion, "operator:1");
+    const prices = JSON.stringify(await k.store.listPrices());
+    const r = await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: PACK_CONNECT_NOMBRE_2026_12_27 });
+    expect(r.conflicts.join(" | ")).toBe("");
+    const d = await read(k.store);
+    expect(d.name).toBe("Elephant Connect");
+    expect(d.catalog.commercialStatus).toBe("on_request");
+    expect(JSON.stringify(await k.store.listPrices())).toBe(prices);
+    const v = (await k.store.getEntry("product", PACK_CONNECT_KEY))!.draftVersion;
+    const again = await applyListingReview(k.svc, k.store, { apply: true, author: AUTHOR, changes: PACK_CONNECT_NOMBRE_2026_12_27 });
+    expect(again.changed).toEqual([]);
+    expect((await k.store.getEntry("product", PACK_CONNECT_KEY))!.draftVersion).toBe(v);
   });
 });
