@@ -70,7 +70,7 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
   });
 });
 
-import { zadarmaDestinationFor, zadarmaRedirectionFor, isAssistantRequest } from "./voiceElaPhone";
+import { zadarmaDestinationFor, zadarmaRedirectionFor, zadarmaDestinationVariants, isAssistantRequest } from "./voiceElaPhone";
 
 describe("destino del desvío de Zadarma hacia Vapi (puro, sin llamadas)", () => {
   it("quita el prefijo sip: y conserva usuario y dominio; acepta número internacional y la región UE", () => {
@@ -91,5 +91,12 @@ describe("destino del desvío de Zadarma hacia Vapi (puro, sin llamadas)", () =>
     expect(isAssistantRequest({ type: "assistant-request" })).toBe(true);
     expect(isAssistantRequest({ message: { type: "end-of-call-report" } })).toBe(false);
     expect(isAssistantRequest(null)).toBe(false);
+  });
+});
+
+describe("variantes del destino para la prueba con Jorge", () => {
+  it("devuelve sin y con sip: del mismo destino; null si no es válido", () => {
+    expect(zadarmaDestinationVariants("sip:abc-def12345@sip.vapi.ai")).toEqual({ withoutPrefix: "abc-def12345@sip.vapi.ai", withPrefix: "sip:abc-def12345@sip.vapi.ai" });
+    expect(zadarmaDestinationVariants("nada")).toBeNull();
   });
 });

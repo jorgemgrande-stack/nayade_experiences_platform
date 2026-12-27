@@ -28,3 +28,9 @@ Leyenda: **COMPROBADO** (documentación oficial citada o código/pruebas propias
 
 ## Arquitectura replicable (todos los clientes)
 Por empresa: cuenta propia de Vapi (customer_owned) → destino SIP propio y secreto en esa cuenta → desvío de la extensión reservada de ESA centralita con `zadarmaRedirectionFor(sipUri)` → interruptor = asignar/quitar asistente. Nada compartido entre empresas; la aplicación real del desvío la hace Phone con su protección de escritura, previa orden de Dirección.
+
+## Adenda 27/12 (revisión con Phone y licencias)
+- Variantes para la prueba con Jorge presente: `zadarmaDestinationVariants()` devuelve el destino sin y con `sip:` (no se aplica ninguna sola).
+- Phone no puede contactar con Zadarma (tiene prohibido abrir tickets o escribirles): las 5 preguntas las canaliza Dirección. Phone ya consolida avisos por `pbx_call_id`, pero una llamada desviada a Vapi no genera NOTIFY de la 103 salvo que pase por ella: sin confirmación de Zadarma a la pregunta 4, la conciliación con `vapi_calls` es por número y hora como evidencia auxiliar, nunca vinculante.
+- Licencias: comprobado que Reception AI abre la voz con IA pero NO la centralita ni los SMS (la telefonía comprueba las alternativas con `exact`); prueba de regresión en `server/capabilityAlternatives.test.ts`.
+- Estados: el resumen de Reception declara `scope: { evaluates: "ai", telephonyEvaluated: false }`: no mezcla el fallo de IA con la avería de la centralita (de Phone) ni trata la ausencia de Voice como incidencia.

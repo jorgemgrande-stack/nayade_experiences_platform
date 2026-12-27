@@ -47,6 +47,14 @@ export function zadarmaRedirectionFor(sipUri: string | null | undefined, conditi
   const destination = zadarmaDestinationFor(sipUri);
   return destination ? { type: "sip_uri", destination, status: "on", condition } : null;
 }
+/**
+ * Las DOS variantes del destino (sin y con `sip:`) para probarlas con Jorge presente: Zadarma no ha confirmado cuál acepta.
+ * Ninguna se aplica sola; el orden recomendado es «sin prefijo» (formato de su guía y de su respuesta).
+ */
+export function zadarmaDestinationVariants(sipUri: string | null | undefined): { withoutPrefix: string; withPrefix: string } | null {
+  const d = zadarmaDestinationFor(sipUri);
+  return d ? { withoutPrefix: d, withPrefix: `sip:${d}` } : null;
+}
 /** `assistant-request`: Vapi lo envía al servidor cuando el número SIP no tiene asistente (interruptor apagado). No es una llamada ni un contacto. */
 export function isAssistantRequest(payload: any): boolean {
   return String((payload?.message ?? payload)?.type ?? "") === "assistant-request";
