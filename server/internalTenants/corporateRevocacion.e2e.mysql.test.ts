@@ -112,6 +112,33 @@ describe.skipIf(!URL_)("Mi Big Elephant: revocación efectiva de capacidades en 
     denied(await draft(ck));
   });
 
+  it("aceptación del recorrido: «Abrir el panel» abre la sesión con la barra y «Volver al CRM» devuelve al CRM sin perder lo vigente", async () => {
+    await reset();
+    await put("catalog.publish", true);
+    const headers = (await as("ana")).headers;
+    const back = `${headers.origin}/crm/mi-espacio`;
+    // «Abrir el panel»: el CRM pide el pase con su dirección de vuelta y el panel lo canjea
+    const r = await s.cp("POST", `/internal-tenants/${corp}/enter`, { headers, body: { path: "/admin/productos/experiencias", returnTo: back } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const u = new URL(r.json.enterUrl);
+    const red = await s.app(corp, "GET", u.pathname + u.search);
+    expect(red.status).toBe(302);
+    expect(String(red.headers.location)).toContain("/admin/productos/experiencias");
+    const ck = jar(red);
+    // La sesión abierta trabaja con lo vigente (la revocación convive con la entrada)
+    expect((await newCat(ck)).status).toBe(200);
+    // La barra conoce a dónde volver
+    const ctx = await s.app(corp, "GET", "/_corp/context", { cookie: ck });
+    expect(ctx.status).toBe(200);
+    expect(ctx.json).toMatchObject({ corporate: true, returnUrl: back });
+    // «Volver al CRM»: devuelve la dirección y olvida el contexto, pero la sesión del panel no se cierra
+    const exit = await s.app(corp, "POST", "/_corp/exit", { cookie: ck, body: {} });
+    expect(exit.status).toBe(200);
+    expect(exit.json.returnUrl).toBe(back);
+    expect((await cats(ck)).status).toBe(200);
+    // Un pase no se reutiliza
+    expect((await s.app(corp, "GET", u.pathname + u.search)).status).toBe(403);
+  });
   it("reentrada: la sesión antigua no recupera lo revocado, la nueva solo lleva lo vigente, y devolver el permiso lo reabre", async () => {
     await reset();
     await put("catalog.publish", true);
