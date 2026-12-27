@@ -265,4 +265,9 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "{n} imágenes sin archivo no se verán en la web.": "{n} Bilder ohne Datei werden auf der Website nicht angezeigt.",
   "Periodo del precio": "Zeitraum des Preises",
   "Versión de la referencia de precio": "Version der Preisreferenz",
+  "La página tiene más de un título principal (H1): los buscadores y los lectores de pantalla esperan uno solo. Cambia este a «Sección (H2)».": "Die Seite hat mehr als eine Hauptüberschrift (H1): Suchmaschinen und Screenreader erwarten nur eine. Ändere diese auf „Abschnitt (H2)“.",
+  "El título salta de H{from} a H{to}: no te saltes niveles (los lectores de pantalla usan la jerarquía para orientarse).": "Die Überschrift springt von H{from} auf H{to}: überspringe keine Ebenen (Screenreader nutzen die Hierarchie zur Orientierung).",
+  "El texto y el fondo de este bloque tienen poco contraste ({ratio}:1; lo recomendable es {min}:1 o más): cuesta leerlo.": "Text und Hintergrund dieses Blocks haben wenig Kontrast ({ratio}:1; empfohlen sind {min}:1 oder mehr): schwer lesbar.",
+  "El enlace «{label}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo «Ver los precios»).": "Der Link „{label}“ sagt nicht, wohin er führt: Verwende einen Text, der für sich verständlich ist (zum Beispiel „Preise ansehen“).",
+  "El botón «{label}» lleva a «{url}», pero ninguna sección de esta página tiene esa ancla (si la ancla está en un bloque global, ignora este aviso).": "Der Button „{label}“ führt zu „{url}“, aber kein Abschnitt dieser Seite hat diesen Anker (liegt der Anker in einem globalen Block, ignoriere diesen Hinweis).",
 };

@@ -26,7 +26,11 @@ describe("migraciones con la imagen del commit que se publica", () => {
     const deploy = b.indexOf('--service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"');
     expect(deploy).toBeGreaterThan(0);
     const drills = b.split("\n").filter((l) => l.includes(" drill "));
-    expect(drills.length).toBeGreaterThanOrEqual(8);
+    // Desde #444 no hay pasos por empresa concreta: copia, plataforma (registro y CRM) y empresas con canario genérico
+    for (const orden of ["backup-job.js run", "registry apply", "crm apply", "crm status", "migrate-tenants --apply", "check-data-exports"]) {
+      expect(drills.filter((l) => l.includes(orden)), orden).toHaveLength(1);
+    }
+    expect(drills).toHaveLength(6);
     for (const l of drills) expect(l).toContain('--expect-sha "${ES_DEPLOY_SHA}"');
   });
 

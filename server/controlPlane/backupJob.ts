@@ -93,6 +93,7 @@ import { REVIEW_ID_2026_11_09_WHATSAPP, WHATSAPP_LISTING_2026_11_09 } from "../c
 import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../catalog/review20261211whatsapp";
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
 import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../catalog/review20261222voiceTextos";
+import { TEXTOS_PACK_2026_12_28, TEXTOS_VOICE_2026_12_28, TEXTOS_RECEPTION_2026_12_28, REVIEW_ID_2026_12_28_TEXTOS_PACK, REVIEW_ID_2026_12_28_TEXTOS_VOICE, REVIEW_ID_2026_12_28_TEXTOS_RECEPTION } from "../catalog/review20261228textos";
 import { WHATSAPP_FAQ_2026_12_27, REVIEW_ID_2026_12_27_WHATSAPP_FAQ } from "../catalog/review20261227whatsappFaq";
 import { PHONE_RETIRADA_2026_12_27, REVIEW_ID_2026_12_27_PHONE_RETIRADA } from "../catalog/review20261227phone";
 import { PACK_CONNECT_2026_12_27, PACK_CONNECT_NOMBRE_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT, REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE } from "../catalog/review20261227pack";
@@ -118,6 +119,12 @@ import { REVIEW_ID_2026_12_10_ACADEMY_SALE, applyAcademySale } from "../catalog/
 import { REVIEW_ID_2026_12_14_ACADEMY_TIERS, applyAcademyTiers } from "../catalog/review20261214academyTiers";
 import { REVIEW_ID_2026_12_15_ELEPHANT_IA, applyElephantIa } from "../catalog/review20261215elephantIa";
 import { MediaService, MysqlMediaStore } from "../web/media";
+
+const TEXTOS_FICHAS = [
+  { id: REVIEW_ID_2026_12_28_TEXTOS_PACK, changes: TEXTOS_PACK_2026_12_28, tag: "TEXTOS-PACK" },
+  { id: REVIEW_ID_2026_12_28_TEXTOS_VOICE, changes: TEXTOS_VOICE_2026_12_28, tag: "TEXTOS-VOICE" },
+  { id: REVIEW_ID_2026_12_28_TEXTOS_RECEPTION, changes: TEXTOS_RECEPTION_2026_12_28, tag: "TEXTOS-RECEPTION" },
+] as const;
 
 const args = process.argv.slice(2);
 const cmd = args[0] && !args[0].startsWith("--") ? args[0] : "run";
@@ -601,7 +608,7 @@ async function main() {
           // `--solo whatsapp`: solo Elephant WhatsApp AI (alineación de su ficha sembrada y venta del 12/12), en este orden. Para un entorno de
           // pruebas cuyo catálogo sembrado no admite el resto de la cadena (p. ej. el alta de Life); los demás productos no se tocan
           const only = opt("--solo");
-          if (only !== undefined && only !== "whatsapp" && only !== "pack-connect" && only !== "phone-retirada" && only !== "whatsapp-faq") die(`--solo no válido: ${only} (whatsapp, pack-connect, phone-retirada o whatsapp-faq)`);
+          if (only !== undefined && only !== "whatsapp" && only !== "pack-connect" && only !== "phone-retirada" && only !== "whatsapp-faq" && only !== "textos-fichas") die(`--solo no válido: ${only} (whatsapp, pack-connect, phone-retirada o whatsapp-faq o textos-fichas)`);
           // `--solo pack-connect`: únicamente la disponibilidad del pack Elephant Connect (27/12); ningún otro producto se toca
           if (only === "pack-connect") {
             const rep = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_27_PACK_CONNECT}`, changes: PACK_CONNECT_2026_12_27 });
@@ -618,6 +625,13 @@ async function main() {
           if (only === "whatsapp-faq") {
             const rep = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_27_WHATSAPP_FAQ}`, changes: WHATSAPP_FAQ_2026_12_27 });
             console.log(`WHATSAPP-FAQ ${JSON.stringify({ revision: REVIEW_ID_2026_12_27_WHATSAPP_FAQ, ...rep })}`);
+            break;
+          }
+          if (only === "textos-fichas") {
+            for (const t of TEXTOS_FICHAS) {
+              const rep = await applyListingReview(svc, webStore, { apply, author: `operacion:${t.id}`, changes: t.changes });
+              console.log(`${t.tag} ${JSON.stringify({ revision: t.id, ...rep })}`);
+            }
             break;
           }
           if (only === "whatsapp") {
@@ -677,6 +691,13 @@ async function main() {
           // Preguntas frecuentes persistidas de WhatsApp AI (solo texto de la ficha; no activa respuestas automáticas)
           const repWhatsappFaq = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_27_WHATSAPP_FAQ}`, changes: WHATSAPP_FAQ_2026_12_27 });
           console.log(`WHATSAPP-FAQ ${JSON.stringify({ revision: REVIEW_ID_2026_12_27_WHATSAPP_FAQ, ...repWhatsappFaq })}`);
+          // Textos persistidos de las fichas del pack, Voice y Reception AI (solo texto; una revisión por producto)
+          const repTextos = [];
+          for (const t of TEXTOS_FICHAS) {
+            const rep = await applyListingReview(svc, webStore, { apply, author: `operacion:${t.id}`, changes: t.changes });
+            console.log(`${t.tag} ${JSON.stringify({ revision: t.id, ...rep })}`);
+            repTextos.push({ revision: t.id, ...rep });
+          }
           // 09/11/2026: Automatizaciones avanzadas en implantación acompañada (motor de reglas por empresa, migración 0062)
           const repAutomations = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_09_AUTOMATIONS}`, changes: AUTOMATIONS_LISTING_2026_11_09 });
           // 09/11/2026: Paquete Marketing en implantación acompañada (sus cuatro componentes ya se contratan; sin Price de Stripe)
@@ -751,6 +772,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE, ...repPackConnectNombre },
                 { revision: REVIEW_ID_2026_12_27_PHONE_RETIRADA, ...repPhoneRetirada },
                 { revision: REVIEW_ID_2026_12_27_WHATSAPP_FAQ, ...repWhatsappFaq },
+                ...repTextos,
                 { revision: REVIEW_ID_2026_11_09_AUTOMATIONS, ...repAutomations },
                 { revision: REVIEW_ID_2026_11_09_PACK_MARKETING, ...repPackMarketing },
                 { revision: REVIEW_ID_2026_11_08_CONNECT, modoStripe: stripeMode, ...repConnect, preciosIntactos: pricesIntactConnect },

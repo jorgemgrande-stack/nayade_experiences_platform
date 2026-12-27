@@ -24,8 +24,20 @@ const STEP: Record<VoiceStepStatus, { icon: typeof Circle; tone: Tone; iconClass
 
 export const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/** Fecha de un aviso en el idioma del panel (el servidor la entrega en ISO). */
+function localDate(iso: string, locale: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(locale, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Texto traducido con respaldo en el español del servidor si la clave no existe. */
+function tr(t: (k: string, v?: any) => string, key: string, fallback: string, vars?: Record<string, string>): string {
+  const out = t(key, vars);
+  return out === key ? fallback : out;
+}
+
 export function StepList({ steps }: { steps: VoiceStep[] }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <ol aria-label={t("voiceSetup.step.list")} className="grid gap-3 md:grid-cols-2">
       {steps.map((s, i) => {
@@ -36,11 +48,11 @@ export function StepList({ steps }: { steps: VoiceStep[] }) {
             <span className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted ${st.iconClass}`} aria-hidden="true"><Icon className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">{i + 1}. {s.title}</h3>
+                <h3 className="text-sm font-semibold text-foreground">{i + 1}. {tr(t, `voiceSetup.stepText.${s.id}.title`, s.title)}</h3>
                 <StatusBadge tone={st.tone}>{t(`voiceSetup.step.${s.status}`)}</StatusBadge>
               </div>
-              <p className="text-sm text-muted-foreground">{s.description}</p>
-              <p className="break-words text-xs text-foreground/80">{s.detail}</p>
+              <p className="text-sm text-muted-foreground">{tr(t, `voiceSetup.stepText.${s.id}.description`, s.description)}</p>
+              <p className="break-words text-xs text-foreground/80">{s.detailKey ? tr(t, `voiceSetup.stepDetail.${s.detailKey}`, s.detail, Object.fromEntries(Object.entries(s.detailArgs ?? {}).map(([k, v]) => [k, k === "at" ? localDate(v, locale ?? "es") : v]))) : s.detail}</p>
             </div>
           </li>
         );

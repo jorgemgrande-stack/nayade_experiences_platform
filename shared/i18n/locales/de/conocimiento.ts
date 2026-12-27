@@ -424,5 +424,16 @@ export default {
     channels: "Freigegebene Kanäle",
     approved: "Dokument freigegeben und veröffentlicht.",
   },
+  transition: {
+    title: "Bisheriges Wissen der Rezeption",
+    help: "Sehen Sie, welche Informationen der Rezeptionistin in das gemeinsame Wissen Ihres Unternehmens übernommen werden könnten. Es wird nur angezeigt: nichts wird gespeichert, die Rezeptionistin bleibt unverändert.",
+    open: "Vorschau anzeigen",
+    readOnly: "Nur-Lese-Vorschau. Für die Übernahme dieser Daten ist die ausdrückliche Freigabe der Geschäftsleitung nötig; das Bisherige bleibt immer unverändert erhalten.",
+    notInstalled: "Reception AI ist in diesem Unternehmen nicht eingerichtet: nichts zu prüfen.",
+    nothing: "Kein bisheriges Wissen zu prüfen.",
+    action: { import: "Könnte übernommen werden", review: "Zuerst prüfen", conflict: "Abweichende Antwort", duplicate: "Doppelt", already_migrated: "Bereits übernommen", behavior: "Verhalten, kein Wissen", archived: "Archiviert" },
+    field: { businessSummary: "Kurzbeschreibung des Unternehmens", address: "Adresse", openingHours: "Öffnungszeiten", greeting: "Begrüßung", extraRules: "Zusatzregeln", tone: "Tonfall", transferNumber: "Weiterleitungsnummer", transferEnabled: "Weiterleitung" },
+    reason: { contains_price: "Enthält Beträge: prüfen, ob sie noch gelten", contains_link: "Enthält Links", contains_phone: "Enthält Telefonnummern", possible_secret: "Könnte vertrauliche Angaben enthalten", behavior_instruction: "Ist eine Verhaltensanweisung", behavior_setting: "Verhaltenseinstellung des Assistenten", same_as_native: "Im gemeinsamen Wissen bereits gleich vorhanden", differs_from_native: "Im gemeinsamen Wissen mit anderer Antwort vorhanden", same_as_legacy: "Im bisherigen Wissen doppelt", differs_from_legacy: "Dieselbe Frage mit abweichender Antwort" },
+  },
   loadError: "Das Wissen konnte nicht geladen werden",
 } as const satisfies Mirror<typeof es>;
