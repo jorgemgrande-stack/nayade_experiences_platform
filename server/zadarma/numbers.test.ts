@@ -188,3 +188,17 @@ describe("titularidad de números por empresa (solo lectura)", () => {
     expect(await numberBelongsToCompany(b.deps, "+34910000011")).toBe(false);
   });
 });
+
+import { vapiDestinationForCompany } from "./vapiDestination";
+describe("destino SIP hacia Vapi solo para números de la empresa", () => {
+  it("número propio → +NÚMERO@sip.vapi.ai; ajeno o sin «+» → sin destino; otra empresa no lo obtiene", async () => {
+    const a = await activeKit();
+    const b = await activeKit();
+    await order(a.svc, "3001", "34910000011");
+    expect(await vapiDestinationForCompany(a.deps, "+34910000011")).toEqual({ ok: true, destination: "+34910000011@sip.vapi.ai" });
+    expect(await vapiDestinationForCompany(a.deps, "+34 910 000 011")).toEqual({ ok: true, destination: "+34910000011@sip.vapi.ai" });
+    expect(await vapiDestinationForCompany(a.deps, "+34600000000")).toEqual({ ok: false, reason: "not_company_number" });
+    expect(await vapiDestinationForCompany(a.deps, "34910000011")).toEqual({ ok: false, reason: "invalid_number" });
+    expect(await vapiDestinationForCompany(b.deps, "+34910000011")).toEqual({ ok: false, reason: "not_company_number" });
+  });
+});
