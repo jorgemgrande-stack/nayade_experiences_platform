@@ -112,6 +112,7 @@ import { MysqlCrmStore } from "../crm/mysqlStore";
 import { CrmService } from "../crm/service";
 import { createContractActivation } from "../crm/activation";
 import { createControlPlaneApp } from "./api";
+import { createDbMonitor } from "./dbMonitor";
 import { parseTokens } from "./auth";
 import fs from "node:fs";
 import { fixedPoolOptions } from "../_core/dbPoolConfig";
@@ -1270,7 +1271,26 @@ async function main() {
   const supportReplies = crm && crmPool && (await settingsTablesReady(crmPool)) ? new CannedReplyStore({ settings: new MysqlSettingsStore(crmPool) }) : null;
   // Responsables de tickets: personas (operadores con permiso de escritura) y equipos (ajuste versionado del CRM)
   const supportDirectory = crm && crmPool && operators.service && (await settingsTablesReady(crmPool)) ? new SupportDirectory({ settings: new MysqlSettingsStore(crmPool), agents: async () => operatorAssignees(await operators.service!.list()) }) : null;
+  // Vigilancia de las conexiones de MySQL: una conexión de administración propia por servidor (CP_DB_MONITOR=off la apaga)
+  const dbMonitors = dbServers && process.env.CP_DB_MONITOR !== "off"
+    ? (() => {
+        const servers = new DatabaseServers(dbServers);
+        return servers.aliases().map((alias) =>
+          createDbMonitor({
+            server: alias,
+            incidents,
+            connect: async () => {
+              const c = await mysql.createConnection({ uri: servers.adminUrl(alias), connectTimeout: 5_000 });
+              c.on("error", () => undefined);
+              return { query: async (sql) => (await c.query<mysql.RowDataPacket[]>({ sql, timeout: 5_000 }))[0], close: () => c.end() };
+            },
+          }),
+        );
+      })()
+    : [];
+  dbMonitors.forEach((m) => m.start());
   const app = createControlPlaneApp({
+    dbMonitors,
     trialConclusion,
     tickets,
     supportReplies,
