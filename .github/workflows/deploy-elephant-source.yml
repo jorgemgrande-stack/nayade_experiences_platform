@@ -108,6 +108,7 @@ on:
           - studio-import-adicionales-estado
           - studio-import-adicionales-revertir
           - integridad-facturas
+          - conciliacion-pagos
           - avisos-solicitudes-estado
           - avisos-solicitudes-activar
           - avisos-solicitudes-desactivar
@@ -200,7 +201,7 @@ jobs:
     # Production: lo ordinario (publicar, revertir, solo lectura, copias y revisiones auditadas; ORDINARY_PRODUCTION_ACTIONS
     # en scripts/deploy/esRailwayLib.ts) va sin aprobación; lo extraordinario (variables, secretos, correo real, almacenamiento,
     # migraciones o restauraciones a mano), por el entorno protegido. Orden permanente del propietario (26/10/2026).
-    environment: ${{ inputs.environment == 'production' && (contains(fromJSON('["publicar","estado","verificar-token","comprobar-salud","diagnostico-almacenamiento","copia-de-seguridad","verificar-copia","migraciones-plataforma-simulacion","migraciones-simulacion","verificar-migraciones","huerfanos","correo-acceso-estado","avisos-solicitudes-estado","connect-canal-estado","dominios-estado","medicion-comprobar","simular-purga-empresas-prueba","catalogo-revision","catalogo-revision-aplicar","catalogo-revision-pack","catalogo-revision-pack-aplicar","derechos-adquiridos-tpv","derechos-adquiridos-tpv-aplicar","catalogo-fichas","catalogo-fichas-aplicar","catalogo-fichas-publicar","catalogo-fichas-publicar-aplicar","catalogo-fichas-revertir","catalogo-fichas-revertir-aplicar","catalogo-fichas-integridad","integridad-facturas"]'), inputs.action) || startsWith(inputs.action, 'revertir-')) && 'elephant-source-production-despliegue' || format('elephant-source-{0}', inputs.environment) }}
+    environment: ${{ inputs.environment == 'production' && (contains(fromJSON('["publicar","estado","verificar-token","comprobar-salud","diagnostico-almacenamiento","copia-de-seguridad","verificar-copia","migraciones-plataforma-simulacion","migraciones-simulacion","verificar-migraciones","huerfanos","correo-acceso-estado","avisos-solicitudes-estado","connect-canal-estado","dominios-estado","medicion-comprobar","simular-purga-empresas-prueba","catalogo-revision","catalogo-revision-aplicar","catalogo-revision-pack","catalogo-revision-pack-aplicar","derechos-adquiridos-tpv","derechos-adquiridos-tpv-aplicar","catalogo-fichas","catalogo-fichas-aplicar","catalogo-fichas-publicar","catalogo-fichas-publicar-aplicar","catalogo-fichas-revertir","catalogo-fichas-revertir-aplicar","catalogo-fichas-integridad","integridad-facturas","conciliacion-pagos"]'), inputs.action) || startsWith(inputs.action, 'revertir-')) && 'elephant-source-production-despliegue' || format('elephant-source-{0}', inputs.environment) }}
     timeout-minutes: 60
     env:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
@@ -253,7 +254,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: CLI de Railway (versión fijada)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: npm install -g @railway/cli@5.68.0
 
       - name: Verificar que el token es de Elephant Source y del entorno elegido
@@ -320,7 +321,7 @@ jobs:
         run: pnpm exec tsx scripts/deploy/esRailway.ts mail-live --env "${ES_ENV}" --allow "${ES_MAIL_ALLOW}"
 
       - name: Commit a desplegar (debe pertenecer a integration/elephant-source)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: |
           SHA="${ES_COMMIT:-${GITHUB_SHA}}"
           git merge-base --is-ancestor "${SHA}" "${GITHUB_SHA}" || { echo "El commit ${SHA} no es de integration/elephant-source"; exit 1; }
@@ -423,7 +424,7 @@ jobs:
           esac
 
       - name: Export del commit (sin railway.toml ni datos de semilla)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: pnpm exec tsx scripts/deploy/esRailway.ts export --sha "${ES_DEPLOY_SHA}" --out "${RUNNER_TEMP}/export"
 
       # Migraciones sueltas: viajan en la imagen de restore-drill, así que primero se despliega la de ESTE commit y cada
@@ -615,6 +616,15 @@ jobs:
         run: |
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js invoice-integrity${ES_ONLY:+ --only ${ES_ONLY}}"
+
+      # Conciliación de pagos, pedidos y facturas por empresa (SOLO LECTURA): restore-drill con ESTE commit y la orden
+      # conciliacion-pagos en la red privada (transacción MySQL de solo lectura). La salida son slugs, ids, fechas, importes,
+      # estados y recuentos. «only» limita las empresas.
+      - name: Conciliación de pagos (solo lectura)
+        if: inputs.action == 'conciliacion-pagos'
+        run: |
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js conciliacion-pagos${ES_ONLY:+ --only ${ES_ONLY}}"
 
       # Medición del Resource Manager (base es_erm, como live desde el 21/10/2026): contraseña del usuario es_erm en
       # MySQL.ES_ERM_PASSWORD (generada si falta; nunca se imprime) y referencias; restore-drill con ESTE commit crea o ajusta
