@@ -29,6 +29,8 @@ describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos e
   }, 900_000);
 
   it("sin las tablas: incidencia de preparación explícita, nada simulado", async () => {
+    // La migración 0118 ya viene aplicada por el arranque del entorno: se revierte para simular una empresa sin actualizar.
+    for (const s of statements(DOWN)) await ess.sql("a", s);
     const r = await q("improvements.list", {}, adA);
     expect(r.status).not.toBe(200);
     expect(errCode(r)).toBe("PRECONDITION_FAILED");
