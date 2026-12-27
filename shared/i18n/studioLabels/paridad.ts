@@ -215,6 +215,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "Antes de conservar tu versión sobre otra": "Vor dem Überschreiben einer anderen Version",
   "Antes de importar": "Vor dem Import",
   "Punto de restauración": "Wiederherstellungspunkt",
+  "El alta automática de la prueba gratuita no está disponible en esta empresa: en la web publicada se mostrará el aviso de registro cerrado (y el enlace de alta asistida, si lo has indicado), no el formulario.": "Die automatische Anmeldung zur kostenlosen Testphase ist für dieses Unternehmen nicht verfügbar: Auf der veröffentlichten Website erscheint der Hinweis „Registrierung geschlossen“ (und der Link zur betreuten Anmeldung, falls angegeben), nicht das Formular.",
   "El formulario no tiene ningún campo que rellenar: nadie podría enviarlo.": "Das Formular hat kein auszufüllendes Feld: Niemand könnte es absenden.",
   "El formulario no tiene ningún campo con el uso «Correo»: las solicitudes llegarían al CRM sin forma de responder.": "Das Formular hat kein Feld mit der Verwendung „E-Mail“: Anfragen kämen ohne Antwortmöglichkeit im CRM an.",
   "El formulario no tiene ningún campo con el uso «Nombre»: las solicitudes llegarían al CRM como «Contacto web».": "Das Formular hat kein Feld mit der Verwendung „Name“: Anfragen kämen als „Web-Kontakt“ im CRM an.",
