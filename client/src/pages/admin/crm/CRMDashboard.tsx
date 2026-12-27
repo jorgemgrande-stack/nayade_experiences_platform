@@ -920,7 +920,7 @@ export default function CRMDashboard() {
               <span className="text-xs text-warning">{t("crmDashboard.presupuesto2", { staleFailedPayments: tpvPaymentAlerts!.staleFailedPayments })}{" "}{t("crmDashboard.conPagoFallidoSin")}</span>
             )}
             {(expenseStats?.candidatesCount ?? 0) > 0 && (
-              <a href="/admin/contabilidad/gastos" className="text-xs text-primary/80 hover:text-primary transition-colors">{t("crmDashboard.cargo", { candidatesCount: expenseStats!.candidatesCount })}{" "}{t("crmDashboard.sinRegistrarComoGasto")}</a>
+              <a href="/admin/contabilidad/gastos" className="text-xs text-primary hover:underline transition-colors">{t("crmDashboard.cargo", { candidatesCount: expenseStats!.candidatesCount })}{" "}{t("crmDashboard.sinRegistrarComoGasto")}</a>
             )}
             {(expenseStats?.staleExpensesCount ?? 0) > 0 && (
               <a href="/admin/contabilidad/gastos" className="text-xs text-warning hover:text-warning transition-colors">{t("crmDashboard.gasto", { staleExpensesCount: expenseStats!.staleExpensesCount })}{" "}{t("crmDashboard.sinJustificar30Dias")}</a>

@@ -148,7 +148,7 @@ function AddItemRow({
     return (
       <button
         onClick={() => setOpen(true)}
-        className={`flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors ${compact ? "mt-1 ml-1" : "mt-2"}`}
+        className={`flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors max-sm:min-h-8 ${compact ? "mt-1 ml-1" : "mt-2"}`}
       >
         <Plus className="w-3.5 h-3.5" /> {placeholder}
       </button>

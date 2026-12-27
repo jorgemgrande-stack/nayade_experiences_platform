@@ -232,6 +232,37 @@ describe("implantación asistida (memoria)", () => {
     expect(notices).toHaveLength(1);
   });
 
+  it("inicio SIN pago previo con el esquema de la empresa sin preparar: el expediente se inicia, consta lo pendiente y repetir el inicio lo reintenta sin duplicar nada", async () => {
+    const o = await toAccepted("subscription");
+    await completeMilestones(o.id);
+    await svc.markReady(o.id, {}, "operator:laura");
+    await svc.enable(o.id, "operator:laura");
+    let ready = false;
+    const calls: number[] = [];
+    (svc as unknown as { d: { activateSolution: unknown } }).d.activateSolution = async (sid: number) => {
+      calls.push(sid);
+      return ready
+        ? { activated: ["phone"], blocked: [] }
+        : { activated: [], blocked: [{ capabilityId: "phone", reason: "schema_missing", missing: [{ migration: "0110_zadarma_phone_llamadas", what: ["zadarma_call_attempts"] }] }] };
+    };
+    await svc.communicate(o.id, "operator:laura");
+    const started = (await store.get(o.id))!;
+    expect(started.status).toBe("started");
+    expect(started.lastError).toMatch(/^Pendiente de preparación técnica: phone/);
+    const notes = async () => (await store.events(o.id)).filter((e) => e.type === "note").map((e) => e.detail ?? "");
+    expect((await notes()).filter((n) => /falta aplicar 0110_zadarma_phone_llamadas/.test(n))).toHaveLength(1);
+    // Repetir el inicio mientras sigue pendiente: sin notas nuevas ni otra suscripción
+    await svc.start(o.id, "operator:laura");
+    expect((await notes()).filter((n) => /falta aplicar/.test(n))).toHaveLength(1);
+    expect(starts).toHaveLength(1);
+    // Aplicada la migración: el reintento activa y limpia el aviso, una sola vez
+    ready = true;
+    const done = await svc.retryActivation(o.id, "operator:laura");
+    expect(done.lastError).toBeNull();
+    expect((await notes()).filter((n) => /Licencias activadas al terminar la implantación: phone/.test(n))).toHaveLength(1);
+    expect(starts).toHaveLength(1);
+  });
+
   it("desde una oportunidad existente: un expediente abierto por empresa y solución; cancelar lo cierra", async () => {
     const company = await crm.createCompany({ name: "Otra Empresa SL" }, "operator:x");
     const opp = await crm.createOpportunity({ companyId: company.id, title: "Interés", planId: "essential" }, "operator:x");

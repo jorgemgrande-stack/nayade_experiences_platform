@@ -20,6 +20,8 @@ export interface FxRuntimeOptions {
 
 export interface FxRuntime {
   destroy(): void;
+  /** ¿Siguen en la página los elementos sobre los que se montó? Si React rehízo el HTML tras el montaje, no. */
+  intact(): boolean;
   /** Reproduce los efectos de un bloque en orden; con `step`, los anteriores ya terminados y solo ese en marcha */
   play(blockId: string, step?: number, effectId?: string): void;
 }
@@ -387,6 +389,9 @@ export function mountEffects(root: HTMLElement, blocks: ReadonlyArray<PageBlock>
   root.querySelectorAll("[data-fx-wait]").forEach((el) => el.removeAttribute("data-fx-wait"));
 
   return {
+    intact() {
+      return all.every((s) => s.owner.isConnected && s.targets.every((t) => t.isConnected));
+    },
     destroy() {
       anims.forEach((a) => a.cancel());
       anims.clear();

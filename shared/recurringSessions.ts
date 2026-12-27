@@ -177,25 +177,34 @@ export interface StartOption {
 }
 
 /**
- * Las `sessionsCount` sesiones SEGUIDAS (una por semana, misma hora local) que empiezan en `startMs`. Todas tienen que estar en el
+ * Las `sessionsCount` sesiones SEGUIDAS (una por semana) que empiezan en `startMs`. Cada semana se busca en el calendario por
+ * DÍA LOCAL (el mismo día de la semana de la oferta): cada sesión conserva SU propia hora, la que fije la administración en esa
+ * convocatoria. La hora de la oferta (`sched.startTime`) es solo el valor de partida para crear fechas nuevas, NO una condición
+ * para poder elegir una fecha: cambiar la hora de una sola convocatoria no la retira de la venta. Todas tienen que estar en el
  * calendario, abiertas y con plaza para `people`; si falta, está cerrada, cancelada o completa alguna, no hay bono: `null`.
  * Nunca se salta a una semana posterior.
  */
 export function weeklyBlock(startMs: number, sched: RecurringSchedule, calendar: readonly CalendarSession[], people = 1): SessionSlot[] | null {
   if (validateSchedule(sched).length || !Number.isFinite(startMs)) return null;
-  const local = utcMsToLocal(startMs, sched.timezone);
-  let date = local.slice(0, 10);
-  if (local.slice(11, 16) !== sched.startTime || isoWeekdayOf(date) !== sched.weekday) return null;
-  const byStart = new Map<number, CalendarSession>();
-  // Dos convocatorias a la misma hora (p. ej. una cancelada y otra abierta): vale la abierta
-  for (const c of calendar) if (!byStart.get(Number(c.startsAt))?.open) byStart.set(Number(c.startsAt), c);
+  let date = utcMsToLocal(startMs, sched.timezone).slice(0, 10);
+  if (isoWeekdayOf(date) !== sched.weekday) return null;
+  // Por día local; con varias a la misma fecha (p. ej. una cancelada y otra abierta) vale la abierta y, entre abiertas, la primera
+  const byDay = new Map<string, CalendarSession>();
+  for (const c of [...calendar].sort((x, y) => Number(x.startsAt) - Number(y.startsAt))) {
+    const day = utcMsToLocal(Number(c.startsAt), sched.timezone).slice(0, 10);
+    const cur = byDay.get(day);
+    if (!cur || (!cur.open && c.open)) byDay.set(day, c);
+  }
+  // La primera sesión es exactamente la elegida (misma hora), no otra convocatoria del mismo día
+  const chosen = calendar.find((c) => Number(c.startsAt) === startMs && c.open);
+  if (!chosen) return null;
   const out: SessionSlot[] = [];
   for (let i = 0; i < sched.sessionsCount; i++) {
-    const startsAt = localToUtcMs(`${date}T${sched.startTime}`, sched.timezone) as number;
-    const c = byStart.get(startsAt);
+    const c = i === 0 ? chosen : byDay.get(date);
     if (!c || !c.open || (c.seatsLeft != null && c.seatsLeft < people)) return null;
+    const startsAt = Number(c.startsAt);
     const endsAt = c.endsAt != null && Number(c.endsAt) > startsAt ? Number(c.endsAt) : startsAt + sched.durationMinutes * 60_000;
-    out.push({ n: i + 1, startsOn: date, startTime: sched.startTime, startsAt, endsAt });
+    out.push({ n: i + 1, startsOn: date, startTime: utcMsToLocal(startsAt, sched.timezone).slice(11, 16), startsAt, endsAt });
     date = addDays(date, 7);
   }
   return out;
@@ -325,6 +334,9 @@ const T: Record<RecurringLang, {
 };
 
 const LOCALE_TAG: Record<RecurringLang, string> = { de: "de-DE", es: "es-ES", en: "en-GB", fr: "fr-FR" };
+
+/** ¿Todas las sesiones del bono empiezan a la misma hora local? (Si no, cada una debe mostrar la suya.) */
+export const sameStartTime = (slots: ReadonlyArray<{ startTime: string }>): boolean => slots.every((s) => s.startTime === slots[0]?.startTime);
 
 /** «lunes, 7 de diciembre de 2026, 07:30 (Europe/Madrid)» en el idioma pedido. */
 export function formatSlot(slot: SessionSlot, timezone: string, lang: RecurringLang): string {

@@ -2,6 +2,7 @@
  * Puertos hacia lo que YA existe (no se duplica nada): el catálogo comercial publicado y sus precios
  * aprobados (server/web) y las empresas y contratos del CRM (server/crm). Los adaptadores solo leen.
  */
+import { effectiveProductCapabilities } from "../licensing/commsGrants";
 import type { CrmStore } from "../crm/store";
 import type { WebStore } from "../web/store";
 import type { Family, Interval, PriceKind } from "./types";
@@ -121,7 +122,7 @@ export function catalogFromWebStore(store: WebStore): CatalogPort {
       activationRef: p.activation?.ref ?? null,
       dependencies: p.dependencies ?? [],
       compatibleWith: p.compatibleWith ?? [],
-      capabilities: p.catalog?.capabilities ?? [],
+      capabilities: effectiveProductCapabilities(e.key, p.catalog?.capabilities ?? []),
       bundleOf: p.catalog?.bundleOf ?? [],
       addonFor: p.catalog?.addonFor ? { metric: p.catalog.addonFor.metric, step: p.catalog.addonFor.step } : null,
       quotas: (p.catalog?.quotas ?? []).map((q) => ({ metric: q.metric, included: q.included })),

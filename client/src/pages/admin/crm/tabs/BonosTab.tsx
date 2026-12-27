@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { CalendarClock, Search, Eye, Send, RefreshCw, Trash2, Ban } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EUR2 } from "../shared/crmCommon";
+import { PanelError } from "@/components/admin/PanelStates";
 
 // ─── BONOS MANAGER ───────────────────────────────────────────────────────────
 export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpenCancellation: (id: number) => void; onOpenReservation: (id: number) => void }) {
@@ -25,7 +26,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
   const [cancelReason, setCancelReason] = useState("");
 
   const { data: kpis } = trpc.cancellations.getVoucherCounters.useQuery();
-  const { data: vouchers, isLoading } = trpc.cancellations.listVouchers.useQuery({
+  const { data: vouchers, isLoading, isError: vouchersError, error: vouchersErr, refetch: refetchVouchers } = trpc.cancellations.listVouchers.useQuery({
     status: statusFilter,
     search: search || undefined,
   });
@@ -55,7 +56,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
     onError: (e) => toast.error(errorToastMessage(e)),
   });
 
-  const { data: voucherDetail } = trpc.cancellations.getVoucherById.useQuery(
+  const { data: voucherDetail, isError: voucherDetailError, error: voucherDetailErr, refetch: refetchVoucherDetail } = trpc.cancellations.getVoucherById.useQuery(
     { id: viewModal! },
     { enabled: !!viewModal }
   );
@@ -101,7 +102,7 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <button
               key={f.key}
               onClick={() => setStatusFilter(f.key)}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              className={`px-3 py-1 rounded-md text-xs font-medium max-sm:min-h-8 transition-all ${statusFilter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
               {f.label}
             </button>
@@ -138,6 +139,8 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <tbody>
               {isLoading ? (
                 <tr><td colSpan={9} className="text-center py-12 text-muted-foreground"><RefreshCw className="w-5 h-5 animate-spin mx-auto" /></td></tr>
+              ) : vouchersError ? (
+                <tr><td colSpan={9} className="py-6 px-4"><PanelError title={t("crmVouchers.errorCarga")} error={vouchersErr} onRetry={() => { void refetchVouchers(); }} /></td></tr>
               ) : !vouchers || vouchers.length === 0 ? (
                 <tr><td colSpan={9} className="text-center py-12 text-muted-foreground text-sm">{t("crmVouchers.noSeEncontraronBonos")}</td></tr>
               ) : vouchers.map((v) => {
@@ -374,7 +377,9 @@ export function BonosManager({ onOpenCancellation, onOpenReservation }: { onOpen
             <DialogTitle className="flex items-center gap-2 text-foreground">
               <Eye className="w-4 h-4 text-primary" />{" "}{t("crmVouchers.detalleDelBono")}</DialogTitle>
           </DialogHeader>
-          {voucherDetail ? (
+          {voucherDetailError && !voucherDetail ? (
+            <PanelError error={voucherDetailErr} onRetry={() => { void refetchVoucherDetail(); }} />
+          ) : voucherDetail ? (
             <div className="space-y-4 py-1">
               {/* Código y estado */}
               <div className="flex items-center justify-between">

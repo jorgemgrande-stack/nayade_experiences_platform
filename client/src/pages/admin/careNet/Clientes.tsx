@@ -40,7 +40,7 @@ export default function Clientes() {
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filtro">
             {FILTERS.map(([k, l]) => (
               <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
-                className={cn("rounded-full border px-3 py-1 text-sm", filter === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted")}>
+                className={cn("rounded-full border px-3 py-1 text-sm max-sm:min-h-8", filter === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted")}>
                 {l}
               </button>
             ))}

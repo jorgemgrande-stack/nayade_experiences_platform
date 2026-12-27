@@ -596,7 +596,7 @@ export default function AdsManager() {
       <div className="space-y-6">
         <PanelPageHeader icon={<Megaphone />} title="Publicidad (Ads Manager)" description="Tus campañas de Meta y de Google en un solo panel: lo que inviertes, lo que consiguen según cada plataforma y lo que de verdad vendes gracias a ellas." />
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex-wrap">
+          <TabsList className="flex-wrap max-sm:h-auto max-sm:[&>button]:min-h-8">
             <TabsTrigger value="panel">Panel</TabsTrigger>
             <TabsTrigger value="campanas">Campañas</TabsTrigger>
             <TabsTrigger value="importar">Importar</TabsTrigger>

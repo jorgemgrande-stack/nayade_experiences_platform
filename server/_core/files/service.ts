@@ -52,6 +52,8 @@ export interface PutInput {
   uploadedBy?: number | null;
   /** id del objeto al que sustituye. */
   replaces?: string | null;
+  /** Tamaño máximo propio de esta subida (sustituye al techo general; nunca supera el de la categoría). Solo lo usa quien valida antes por su cuenta. */
+  maxBytes?: number;
 }
 
 export interface PutResult {
@@ -285,9 +287,11 @@ export class FileService {
   }
 
   async put(input: PutInput): Promise<PutResult> {
-    const data = typeof input.data === "string" ? Buffer.from(input.data) : Buffer.from(input.data);
+    // Un Buffer ya en memoria se usa tal cual (copiarlo duplicaría hasta 64 MB de un vídeo entrante)
+    const data = Buffer.isBuffer(input.data) ? input.data : typeof input.data === "string" ? Buffer.from(input.data) : Buffer.from(input.data);
     // Las imágenes del CMS usan el máximo efectivo de la empresa (10 MB general; una condición negociada lo sube)
-    const contentType = this.validate(input.category, data, input.declaredType, input.category === "media" ? await imageMaxBytes() : undefined);
+    const maxOverride = input.category === "media" ? await imageMaxBytes() : input.maxBytes ? Math.min(input.maxBytes, policyOf(input.category).maxBytes) : undefined;
+    const contentType = this.validate(input.category, data, input.declaredType, maxOverride);
     await this.assertStorageQuota(input.category, data.length);
     const policy = policyOf(input.category);
     const backend = this.backend();

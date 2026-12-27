@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Plus, CheckCircle, RefreshCw, Trash2, Pencil } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 import { EUR2, FieldError, invalidProps } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -26,7 +27,7 @@ export function LeadEditModal({
   const utils = trpc.useUtils();
   const voc = useVocabulary();
   const [submitted, setSubmitted] = React.useState(false);
-  const { data, isLoading } = trpc.crm.leads.get.useQuery({ id: leadId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.leads.get.useQuery({ id: leadId });
   const { data: leadSources } = trpc.crm.leadSources.list.useQuery();
 
   type ActivityLine = {
@@ -116,6 +117,15 @@ export function LeadEditModal({
     onError: (e) => toast.error(errorToastMessage(e)),
   });
 
+  if (isError) {
+    return (
+      <DialogContent className="max-w-xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
+
   if (isLoading || !form) {
     return (
       <DialogContent className="max-w-xl">
@@ -183,12 +193,12 @@ export function LeadEditModal({
             <FieldError id="edit-lead-email-error" msg={submitted && !form.email.trim() ? t("crmOpps.campoObligatorio") : undefined} />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.telefono")}</Label>
-            <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="lead-edit-1" className="text-foreground/65 text-xs">{t("crmLeads.telefono")}</Label>
+            <Input id="lead-edit-1" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.empresaGrupo")}</Label>
-            <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="lead-edit-2" className="text-foreground/65 text-xs">{t("crmLeads.empresaGrupo")}</Label>
+            <Input id="lead-edit-2" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
         </div>
 
@@ -245,8 +255,8 @@ export function LeadEditModal({
                       className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground w-14 h-8 text-xs text-center"
                     />
                     {activityLines.length > 1 && (
-                      <button type="button" onClick={() => removeLine(idx)} className="text-foreground/40 hover:text-danger transition-colors ml-1">
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => removeLine(idx)} aria-label={t("crmLeads.quitarLinea")} className="text-foreground/40 hover:text-danger transition-colors ml-1">
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -265,16 +275,16 @@ export function LeadEditModal({
         <CrmFormSection title={t("crmOpps.seccionFechaPersonas")}>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-1">
-            <Label className="text-foreground/65 text-xs">{voc.serviceDate}</Label>
-            <Input type="date" value={form.preferredDate} onChange={e => setForm({ ...form, preferredDate: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="lead-edit-3" className="text-foreground/65 text-xs">{voc.serviceDate}</Label>
+            <Input id="lead-edit-3" type="date" value={form.preferredDate} onChange={e => setForm({ ...form, preferredDate: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.adultos")}</Label>
-            <Input type="number" min={1} value={form.numberOfAdults} onChange={e => setForm({ ...form, numberOfAdults: Number(e.target.value) })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="lead-edit-4" className="text-foreground/65 text-xs">{t("crmLeads.adultos")}</Label>
+            <Input id="lead-edit-4" type="number" min={1} value={form.numberOfAdults} onChange={e => setForm({ ...form, numberOfAdults: Number(e.target.value) })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.ninos")}</Label>
-            <Input type="number" min={0} value={form.numberOfChildren} onChange={e => setForm({ ...form, numberOfChildren: Number(e.target.value) })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
+            <Label htmlFor="lead-edit-5" className="text-foreground/65 text-xs">{t("crmLeads.ninos")}</Label>
+            <Input id="lead-edit-5" type="number" min={0} value={form.numberOfChildren} onChange={e => setForm({ ...form, numberOfChildren: Number(e.target.value) })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1" />
           </div>
         </div>
 
@@ -284,9 +294,9 @@ export function LeadEditModal({
         <CrmFormSection title={t("crmOpps.seccionEstadoNotas")}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.prioridad2")}</Label>
+            <Label htmlFor="lead-edit-6" className="text-foreground/65 text-xs">{t("crmLeads.prioridad2")}</Label>
             <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}>
-              <SelectTrigger className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="lead-edit-6" className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1"><SelectValue /></SelectTrigger>
               <SelectContent className="bg-background border-foreground/[0.12]">
                 <SelectItem value="baja" className="text-foreground">{t("crmLeads.baja")}</SelectItem>
                 <SelectItem value="media" className="text-foreground">{t("crmLeads.media")}</SelectItem>
@@ -295,9 +305,9 @@ export function LeadEditModal({
             </Select>
           </div>
           <div>
-            <Label className="text-foreground/65 text-xs">{t("crmLeads.estadoOportunidad")}</Label>
+            <Label htmlFor="lead-edit-7" className="text-foreground/65 text-xs">{t("crmLeads.estadoOportunidad")}</Label>
             <Select value={form.opportunityStatus} onValueChange={(v) => setForm({ ...form, opportunityStatus: v })}>
-              <SelectTrigger className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="lead-edit-7" className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1"><SelectValue /></SelectTrigger>
               <SelectContent className="bg-background border-foreground/[0.12]">
                 <SelectItem value="nueva" className="text-foreground">{t("crmLeads.n1NuevaOportunidad")}</SelectItem>
                 <SelectItem value="enviada" className="text-foreground">{t("crmLeads.n2OportunidadEnviada")}</SelectItem>
@@ -331,8 +341,8 @@ export function LeadEditModal({
 
         {/* Notas */}
         <div>
-          <Label className="text-foreground/65 text-xs">{t("crmLeads.mensajeComentarios")}</Label>
-          <Textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-16 text-sm" />
+          <Label htmlFor="lead-edit-8" className="text-foreground/65 text-xs">{t("crmLeads.mensajeComentarios")}</Label>
+          <Textarea id="lead-edit-8" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="bg-foreground/[0.05] border-foreground/[0.12] text-foreground mt-1 resize-none h-16 text-sm" />
         </div>
         </CrmFormSection>
       </div>

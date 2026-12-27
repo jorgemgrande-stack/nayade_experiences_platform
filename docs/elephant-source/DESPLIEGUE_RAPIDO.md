@@ -20,6 +20,11 @@ Railway espera todas las ejecuciones de Actions del commit («Wait for CI»): un
 - **Solo documentación:** nada que compilar.
 - `vitest related` se ejecuta como información: el resto del repositorio tiene fallos previos.
 
+## MySQL de las pruebas y lanzamiento a mano (26/12/2026)
+- MySQL se prepara con `scripts/ci/mysql-efimero.sh` (ver CONTINGENCIA_REGISTRO_CONTENEDORES.md) y solo cuando se va a probar algo: no en un árbol ya validado ni en cambios solo de documentación.
+- La baseline de esquema (informativa) queda omitida si el cambio no toca `db/`, `drizzle/`, `scripts/`, `.github/` ni las dependencias.
+- `gh workflow run ci.yml`: compara con el antecesor más cercano que tenga la suite completa en verde (`scripts/ci/base-verificada.sh`). Sin ese antecesor, o con un fallo posterior a él, valida todo. Para forzarlo: `-f completa=true`.
+
 ## Control por commit
 - La publicación exige, para el SHA exacto, `elephant-source/live = success` y los trabajos en verde de ESE SHA. Si la suite bloqueante quedó omitida en él, exige «Validación previa (bloqueante)». Pendiente, ausente o de otro commit no valen.
 - La validación de un PR solo se reutiliza al fusionar si el árbol es idéntico (`elephant-source/validacion-previa`), también en fusiones comprimidas.

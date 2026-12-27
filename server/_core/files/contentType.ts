@@ -22,6 +22,11 @@ export type DetectedType =
   | "video/webm"
   | "audio/mpeg"
   | "audio/mp4"
+  | "audio/ogg"
+  | "audio/amr"
+  | "audio/aac"
+  | "video/3gpp"
+  | "application/vnd.ms-powerpoint"
   | "application/zip"
   | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -47,6 +52,11 @@ const EXT: Record<DetectedType, string> = {
   "video/webm": "webm",
   "audio/mpeg": "mp3",
   "audio/mp4": "m4a",
+  "audio/ogg": "ogg",
+  "audio/amr": "amr",
+  "audio/aac": "aac",
+  "video/3gpp": "3gp",
+  "application/vnd.ms-powerpoint": "ppt",
   "application/zip": "zip",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
@@ -110,17 +120,23 @@ export function detectContentType(data: Buffer, declared?: string | null): Detec
     const brand = data.subarray(8, 12).toString("latin1");
     if (brand === "avif" || brand === "avis") return "image/avif";
     if (brand === "M4A " || brand === "M4B ") return "audio/mp4";
+    if (/^3g(p[4-6]|2[a-c]|g6)/.test(brand)) return "video/3gpp";
     if (["isom", "iso2", "mp41", "mp42", "avc1", "M4V ", "dash", "MSNV", "qt  "].includes(brand)) return "video/mp4";
     return "application/octet-stream";
   }
   // WebM (contenedor Matroska/EBML) y MP3 (etiqueta ID3 o cabecera de trama)
   if (startsWith(data, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
   if (startsWith(data, [0x49, 0x44, 0x33]) || (data.length > 2 && data[0] === 0xff && (data[1] & 0xe0) === 0xe0 && (data[1] & 0x06) !== 0)) return "audio/mpeg";
+  // Notas de voz y audio de WhatsApp: Ogg (Opus), AMR y AAC con cabecera ADTS
+  if (startsWith(data, [0x4f, 0x67, 0x67, 0x53])) return "audio/ogg";
+  if (startsWith(data, [0x23, 0x21, 0x41, 0x4d, 0x52])) return "audio/amr";
+  if (data.length > 2 && data[0] === 0xff && (data[1] === 0xf1 || data[1] === 0xf9)) return "audio/aac";
   if (startsWith(data, [0x25, 0x50, 0x44, 0x46, 0x2d])) return "application/pdf";
   if (startsWith(data, [0x50, 0x4b, 0x03, 0x04]) || startsWith(data, [0x50, 0x4b, 0x05, 0x06])) return zipKind(data);
   if (startsWith(data, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
     if (d === "application/msword") return "application/msword";
     if (d === "application/vnd.ms-excel") return "application/vnd.ms-excel";
+    if (d === "application/vnd.ms-powerpoint") return "application/vnd.ms-powerpoint";
     return "application/x-ole-storage";
   }
   if (data.length > 0 && isUtf8Text(data)) {

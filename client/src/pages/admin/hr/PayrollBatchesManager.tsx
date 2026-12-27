@@ -65,7 +65,7 @@ export default function PayrollBatchesManager() {
 
   return (
     <AdminLayout title="Remesas — Personal">
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<CalendarClock />}

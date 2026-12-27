@@ -697,7 +697,7 @@ export default function SpaManager() {
       )}
 
       <Tabs defaultValue="treatments">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+        <TabsList className="h-auto max-w-full flex-wrap justify-start max-sm:h-auto max-sm:[&>button]:min-h-8">
           <TabsTrigger value="treatments">Tratamientos</TabsTrigger>
           <TabsTrigger value="categories">Categorías</TabsTrigger>
           <TabsTrigger value="schedule">Plantillas de horario</TabsTrigger>

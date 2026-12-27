@@ -5,6 +5,7 @@
  * base, tipo y cuota de IVA, total, factura rectificada y estado de cobro. Los borradores no se registran. Función pura.
  */
 import type { Invoice } from "./types";
+import { neutralizeCell } from "../_core/csvSafe";
 
 const HEADER = ["Fecha de expedición", "Fecha de operación", "Serie", "Número", "Tipo", "NIF del destinatario", "Nombre o razón social", "Base imponible", "Tipo de IVA (%)", "Cuota de IVA", "Total de la factura", "Factura rectificada", "Estado de cobro"];
 const PAYMENT: Record<Invoice["paymentStatus"], string> = { pending: "Pendiente", paid: "Cobrada", failed: "Cobro fallido", refunded: "Reembolsada" };
@@ -14,7 +15,7 @@ const pct = (bp: number) => (bp / 100).toFixed(2).replace(".", ",");
 const date = (ymd: string | null) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : "");
 /** Campo CSV: entre comillas si lleva separador, comillas o saltos; las fórmulas no se interpretan (=, +, -, @). */
 const cell = (v: string) => {
-  const safe = /^[=+\-@]/.test(v) && !/^-?\d/.test(v) ? `'${v}` : v;
+  const safe = neutralizeCell(v); // antes «-1+1» pasaba por empezar por dígito tras el signo
   return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 

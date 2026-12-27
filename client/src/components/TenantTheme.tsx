@@ -7,6 +7,7 @@
  * - En un solo tenant (producción actual) `neutralSite` es falso y nada cambia.
  */
 import { useEffect } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useContentDocumentLang } from "@/lib/documentLang";
@@ -19,7 +20,7 @@ import PublicLayout from "@/components/PublicLayout";
 import NotFound from "@/pages/NotFound";
 import { brandTokens } from "@shared/loginBrand";
 import { siteFontsCss, SITE_FONT_STYLE_ID } from "@shared/siteFonts";
-import { footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
+import { accentInk, footerIsDark, isPanelPath, siteAppearanceCss, SITE_STYLE_ID } from "@shared/siteAppearance";
 import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panelTheme";
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
@@ -31,10 +32,15 @@ import { EditorialColumnsFooter } from "@/components/site/EditorialColumnsFooter
 import { whatsappTarget } from "@shared/whatsappButton";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
+import { BlockStatesProvider } from "@/lib/blockStates";
+import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { setConsentVersion } from "@/lib/consent";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export function useTenantTheme() {
-  const q = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
+  // Versión de la política de cookies de la empresa: antes de que nadie lea la elección guardada (CAP-13)
+  setConsentVersion(q.data?.siteUi?.consent?.version);
   return { theme: q.data ?? null, isLoading: q.isLoading };
 }
 
@@ -121,7 +127,11 @@ export function TenantThemeLoader() {
       const fg = contrast(theme.primaryColor);
       if (fg) root.style.setProperty("--primary-foreground", fg);
     }
-    if (!tokens && theme.accentColor) root.style.setProperty("--brand-accent", theme.accentColor);
+    if (!tokens && theme.accentColor) {
+      root.style.setProperty("--brand-accent", theme.accentColor);
+      // Texto legible (4,5:1) sobre el botón de cookies, que pinta este acento
+      if (/^#[0-9a-fA-F]{6}$/.test(theme.accentColor)) root.style.setProperty("--brand-accent-foreground", accentInk(theme.accentColor.toLowerCase()));
+    }
     if (theme.radius) root.style.setProperty("--radius", theme.radius);
     // Color del texto de la empresa (solo en claro: en la web pública, también con el sistema en oscuro, que se fuerza a claro)
     let textStyle = document.getElementById("tenant-text-color");
@@ -254,12 +264,12 @@ export function TenantFooter({ theme }: { theme: Theme }) {
 
   const linkEl = (l: FooterLink) =>
     /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-      <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
+      <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={st.hover}>
         {l.label}
       </a>
     ) : (
       <Link key={l.id} href={l.url}>
-        <span className={`cursor-pointer ${st.hover}`}>{l.label}</span>
+        <span data-menu-item={l.id} className={`cursor-pointer ${st.hover}`}>{l.label}</span>
       </Link>
     );
 
@@ -280,18 +290,18 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         text={{ whatsapp: ui.footerWhatsapp, newTab: ui.footerNewTab, socialLabel: ui.footerSocialLabel, legalLabel: ui.footerLegalLabel }}
         renderLink={(l, className) =>
           /^(https?:|mailto:|tel:)/i.test(l.url ?? "") ? (
-            <a href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
+            <a data-menu-item={l.id} href={l.url as string} target={l.target ?? "_self"} rel="noopener noreferrer" className={className}>{l.label}</a>
           ) : (
-            <Link href={l.url as string} className={className}>{l.label}</Link>
+            <Link href={l.url as string} className={className} data-menu-item={l.id}>{l.label}</Link>
           )
         }
         legal={
           <>
             {footerLinks.map((l) =>
               /^(https?:|mailto:|tel:)/i.test(l.url) ? (
-                <a key={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
+                <a key={l.id} data-menu-item={l.id} href={l.url} target={l.target ?? "_self"} rel="noopener noreferrer" className={legal}>{l.label}</a>
               ) : (
-                <Link key={l.id} href={l.url} className={legal}>{l.label}</Link>
+                <Link key={l.id} href={l.url} className={legal} data-menu-item={l.id}>{l.label}</Link>
               ),
             )}
             {legalLinks.map((l) => <Link key={l.url} href={l.url} className={legal}>{l.label}</Link>)}
@@ -519,7 +529,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   useContentDocumentLang(i18n?.htmlLang);
   if (q.isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout loading>
         <Spinner />
       </PublicLayout>
     );
@@ -536,13 +546,17 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
             Esta página todavía no está traducida a este idioma. Se muestra la versión original.
           </p>
         )}
-        <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+        {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
+        <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
+          <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+        </BlockStatesProvider>
         {cookiePolicy && <p className="container pb-10"><CookieSettingsButton /></p>}
       </PublicLayout>
     );
   }
   return (
     <PublicLayout>
+      {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
       <article className={`container py-10 md:py-14 max-w-3xl ${RICH_TEXT_CLASS}`}>
         {!startsWithHeading(data.html) && <h1>{data.title}</h1>}
         {/* HTML saneado en servidor con lista blanca (server/_core/htmlSanitize.ts) */}
@@ -607,6 +621,28 @@ export function SlugGate({ slug }: { slug: string }) {
   if (theme?.neutralSite && site.multilingual && slug !== site.defaultLocale && site.locales.includes(slug)) return <TenantPage slug={HOME_PAGE_SLUG} locale={slug} />;
   if (theme?.neutralSite) return <TenantPage slug={slug} />;
   return <NotFound />;
+}
+
+/**
+ * "/:prefijo/:slug" tras todas las rutas conocidas: ficha PUBLICADA de una colección de Studio (CAP-03) de la empresa. Si no hay
+ * ficha con esa dirección, es lo que fue siempre: la página de un idioma adicional (E-1) o «no encontrada».
+ */
+export function CollectionEntryGate({ prefix, slug }: { prefix: string; slug: string }) {
+  const { theme, isLoading } = useTenantTheme();
+  const valid = /^[a-z0-9-]{1,40}$/.test(prefix) && /^[a-z0-9-]{1,80}$/.test(slug);
+  const q = trpc.studioCollections.publicEntry.useQuery({ prefix, slug }, { enabled: valid && !!theme?.neutralSite, retry: false, staleTime: 15_000 });
+  const data = q.data ?? null;
+  usePageTitle(data?.seo.title ?? null);
+  useMetaDescription(data?.seo.description);
+  if (isLoading || (valid && theme?.neutralSite && q.isLoading)) return <Spinner />;
+  if (!data) return <LocaleSlugGate locale={prefix} slug={slug} />;
+  return (
+    <PublicLayout>
+      <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
+        <PageBlocksView blocks={data.blocks as never} pageTitle={data.title} />
+      </BlockStatesProvider>
+    </PublicLayout>
+  );
 }
 
 /** "/:locale/:slug": página de un idioma adicional (E-1). Sin ese idioma validado, «no encontrada» como siempre. */

@@ -32,7 +32,7 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(await attachmentsTableReady(pool)).toBe(true);
 
     const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => ["acme", "beta"].includes(t));
-    const files = new AttachmentService(new MysqlAttachmentStore(pool));
+    const files = new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: "skipped" });
     const a = await tickets.create({ tenantId: "acme", title: "a", description: "x" }, "customer:acme/x@example.com");
     const b = await tickets.create({ tenantId: "beta", title: "b", description: "x" }, "customer:beta/x@example.com");
     const up = await files.upload({ id: a.id, tenantId: "acme" }, { name: "captura.png", data: PNG }, "operator:sara");
@@ -87,6 +87,43 @@ d("adjuntos de tickets (MySQL)", () => {
     expect(wins + losses).toBe(25);
   });
 
+  it("cola de análisis con varias réplicas (MySQL real): cada archivo lo reclama UNA réplica; el veredicto se anota y el reintento respeta la espera", async () => {
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const t = await tickets.create({ tenantId: "acme", title: "av", description: "x" }, "customer:acme/x@example.com");
+    const poolB = mysql.createPool({ uri: url!, connectionLimit: 3 });
+    const A = new AttachmentService(new MysqlAttachmentStore(pool));
+    const B = new AttachmentService(new MysqlAttachmentStore(poolB));
+    const ids: number[] = [];
+    for (let i = 0; i < 8; i++) ids.push((await A.upload({ id: t.id, tenantId: "acme" }, { name: `av${i}.png`, data: PNG }, "u")).id);
+    const sa = A.scanStore(), sb = B.scanStore();
+    const now = Date.now();
+    const [x, y] = await Promise.all([sa.claim(5, now, 60_000), sb.claim(5, now, 60_000)]);
+    const all = [...x, ...y].map((j) => j.id);
+    expect(new Set(all).size).toBe(all.length); // sin solapes entre réplicas
+    expect(all.length).toBeGreaterThanOrEqual(8 - 2); // lo reclamable entre ambas (los bloqueos se saltan, no se esperan)
+    // el lease impide reclamar de nuevo lo ya tomado
+    expect((await sa.claim(10, now + 1000, 60_000)).map((j) => j.id).filter((i) => all.includes(i))).toEqual([]);
+    // veredictos: limpio, bloqueado y reintento
+    await sa.finish(x[0].id, "clean", null, now);
+    await sb.finish(y[0].id, "blocked", "Eicar-Test-Signature", now);
+    await sa.retryLater(x[1].id, now + 5000, "caido", now);
+    const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id, scan_status, scan_detail, scan_attempts FROM support_ticket_attachments WHERE id IN (?, ?, ?)", [x[0].id, y[0].id, x[1].id]);
+    const by = Object.fromEntries(rows.map((r) => [Number(r.id), r]));
+    expect(by[x[0].id].scan_status).toBe("clean");
+    expect(by[y[0].id]).toMatchObject({ scan_status: "blocked", scan_detail: "Eicar-Test-Signature" });
+    expect(by[x[1].id]).toMatchObject({ scan_status: "pending", scan_detail: "caido" });
+    expect(Number(by[x[1].id].scan_attempts)).toBe(1);
+    // reintento: antes de la hora no se reclama; después sí
+    expect((await sa.claim(10, now + 2000, 60_000)).map((j) => j.id)).not.toContain(x[1].id);
+    expect((await sa.claim(10, now + 6000, 60_000)).map((j) => j.id)).toContain(x[1].id);
+    // un finalizado no vuelve a cambiar por una réplica rezagada
+    await sb.finish(x[0].id, "blocked", "tarde", now);
+    expect((await A.list(t.id)).length).toBe(0); // (pendientes sin enviar no se listan)
+    const [again] = await pool.query<mysql.RowDataPacket[]>("SELECT scan_status FROM support_ticket_attachments WHERE id = ?", [x[0].id]);
+    expect(again[0].scan_status).toBe("clean");
+    await poolB.end();
+  });
+
   it("purga con varias réplicas a la vez: borra registro y contenido de los caducados, respeta lo enviado y lo reciente, sin errores", async () => {
     const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
     const t = await tickets.create({ tenantId: "acme", title: "p", description: "x" }, "customer:acme/x@example.com");
@@ -105,5 +142,29 @@ d("adjuntos de tickets (MySQL)", () => {
     const [rows] = await pool.query<mysql.RowDataPacket[]>("SELECT id, event_id, LENGTH(data) AS n FROM support_ticket_attachments WHERE ticket_id = ? ORDER BY id", [t.id]);
     expect(rows.map((x) => Number(x.id))).toEqual([sent.id, fresh.id]); // los caducados desaparecen con su contenido
     expect(Number(rows[0].n)).toBe(PNG.length); // lo enviado conserva su archivo
+  });
+
+  it("solicitud de retirada (MySQL): restringe, una sola pendiente, resolución atómica y carrera aceptar/rechazar", async () => {
+    await pool.query(sql("0024_support_ticket_attachments.sql"));
+    const tickets = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+    const files = new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: "skipped" });
+    const a = await tickets.create({ tenantId: "acme", title: "w", description: "x" }, "customer:acme/lucia@acme.example");
+    const up = await files.upload({ id: a.id, tenantId: "acme" }, { name: "doc.png", data: PNG }, "customer:acme/lucia@acme.example");
+    const ev = await tickets.reply(a.id, "Adjunto", "customer:acme/lucia@acme.example", { internal: false });
+    await files.reserve(a.id, [up.id], "customer:acme/lucia@acme.example");
+    await files.link([up.id], ev.eventId, false, "customer:acme/lucia@acme.example");
+    await expect(files.requestWithdraw(a.id, up.id, "customer:otra/x@y.example", "Motivo suficiente", { tenantId: "beta" })).rejects.toMatchObject({ code: "not_found" });
+    await files.requestWithdraw(a.id, up.id, "customer:acme/lucia@acme.example", "Lo envié por error", { tenantId: "acme" });
+    await expect(files.requestWithdraw(a.id, up.id, "customer:acme/lucia@acme.example", "Otra vez por favor", { tenantId: "acme" })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(files.open(a.id, up.id, { tenantId: "acme" })).rejects.toMatchObject({ code: "restricted" });
+    expect((await files.open(a.id, up.id, { exceptionalAccess: true })).data.length).toBe(PNG.length); // el contenido se conserva
+    expect(await files.pendingRequests()).toHaveLength(1);
+    // dos resoluciones a la vez: solo una prospera
+    const r = await Promise.allSettled([files.resolveRequest(a.id, up.id, "crm:a", "accept", ""), files.resolveRequest(a.id, up.id, "crm:b", "reject", "Motivo del rechazo")]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    const [row] = (await pool.query<any[]>("SELECT wreq_state, withdrawn_at, data IS NULL AS gone FROM support_ticket_attachments WHERE id = ?", [up.id]))[0] as any[];
+    expect(["accepted", "rejected"]).toContain(row.wreq_state);
+    expect(Number(row.gone)).toBe(row.wreq_state === "accepted" ? 1 : 0); // rechazada: el contenido sigue; aceptada: borrado (nunca mezclado)
+    expect(await files.pendingRequests()).toHaveLength(0);
   });
 });

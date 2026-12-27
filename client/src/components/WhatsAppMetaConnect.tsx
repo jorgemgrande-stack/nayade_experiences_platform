@@ -72,11 +72,12 @@ export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged:
 
   const d = q.data;
   if (q.isLoading || q.isError) return null;
-  // Sin el alta de Meta activada para esta empresa (Meta aún no ha aprobado la app): se explica, no se esconde
+  // El servidor no ofrece el alta a esta empresa: o falta configurar la app de Elephant en la plataforma, o la empresa aún
+  // no está habilitada. No se atribuye a Meta (sus permisos pueden estar aprobados): se explica, no se esconde.
   if (!d?.available)
     return (
-      <SetupNotice data-testid="meta-signup-unavailable" title="La conexión en un clic está pendiente de aprobación de Meta.">
-        Puedes continuar con tu propia app de Meta, o escribirnos y lo hacemos contigo.
+      <SetupNotice data-testid="meta-signup-unavailable" title="La conexión en un clic aún no está activada para tu empresa.">
+        Puedes continuar ahora con tu propia app de Meta (pasos de abajo), o escribirnos y lo activamos y lo hacemos contigo.
       </SetupNotice>
     );
   const busy = start.isPending || complete.isPending || resume.isPending;

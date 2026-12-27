@@ -96,6 +96,8 @@ export function whatsappEventsHandler(d: WebhookDeps = {}) {
     }
     res.status(200).json({ ok: true, received: r.inbound.length, duplicates: r.duplicates, statuses: r.statuses });
     if (r.foreign) log("foreign_changes_ignored", { count: r.foreign });
+    // Los adjuntos se descargan tras responder a Meta (pueden tardar); la IA nunca los lee
+    if (r.media?.length) (d.defer ?? tenantDeferral())(() => svc.handleMedia(r.media));
     if (!r.inbound.length) return;
     (d.defer ?? tenantDeferral())(() => svc.handleInbound(r.inbound));
   };

@@ -41,6 +41,7 @@ import CancellationDetailModal from "./CancellationDetailModal";
 import { toastError } from "@/lib/errorMessage";
 
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
 // ─── Types ────────────────────────────────────────────────────────────────────
 type OperationalStatus =
   | "recibida" | "en_revision" | "pendiente_documentacion"
@@ -172,49 +173,49 @@ function NewRequestModal({ onClose, onCreated }: { onClose: () => void; onCreate
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-foreground font-semibold text-lg flex items-center gap-2">
             <Plus className="w-5 h-5 text-warning" />{t("crmCancellations.nuevaSolicitudManual")}</h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-            <XCircle className="w-5 h-5" />
+          <button onClick={onClose} aria-label={t("crmCancellations.cerrar")} className="text-muted-foreground hover:text-foreground transition-colors">
+            <XCircle className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-foreground/80 text-sm">{t("crmCancellations.nombreCompleto")}</Label>
-              <Input value={fullName} onChange={(e) => setFullName(e.target.value)}
+              <Label htmlFor="canc-new-1" className="text-foreground/80 text-sm">{t("crmCancellations.nombreCompleto")}</Label>
+              <Input id="canc-new-1" value={fullName} onChange={(e) => setFullName(e.target.value)}
                 placeholder={t("crmCancellations.juanGarciaLopez")}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-foreground/80 text-sm">{t("crmCancellations.fechaDeActividad")}</Label>
-              <Input type="date" value={activityDate} onChange={(e) => setActivityDate(e.target.value)}
+              <Label htmlFor="canc-new-2" className="text-foreground/80 text-sm">{t("crmCancellations.fechaDeActividad")}</Label>
+              <Input id="canc-new-2" type="date" value={activityDate} onChange={(e) => setActivityDate(e.target.value)}
                 className="bg-muted border-border text-foreground" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-foreground/80 text-sm">{t("crmCancellations.email")}</Label>
-              <Input value={email} onChange={(e) => setEmail(e.target.value)}
+              <Label htmlFor="canc-new-3" className="text-foreground/80 text-sm">{t("crmCancellations.email")}</Label>
+              <Input id="canc-new-3" value={email} onChange={(e) => setEmail(e.target.value)}
                 placeholder="cliente@email.com" type="email"
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-foreground/80 text-sm">{t("crmCancellations.telefono")}</Label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)}
+              <Label htmlFor="canc-new-4" className="text-foreground/80 text-sm">{t("crmCancellations.telefono")}</Label>
+              <Input id="canc-new-4" value={phone} onChange={(e) => setPhone(e.target.value)}
                 placeholder="+34 600 000 000"
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground" />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-foreground/80 text-sm">{t("crmCancellations.localizadorNReserva")}</Label>
-            <Input value={locator} onChange={(e) => setLocator(e.target.value)}
+            <Label htmlFor="canc-new-5" className="text-foreground/80 text-sm">{t("crmCancellations.localizadorNReserva")}</Label>
+            <Input id="canc-new-5" value={locator} onChange={(e) => setLocator(e.target.value)}
               placeholder={t("crmCancellations.res20260001")}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground" />
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-foreground/80 text-sm">{t("crmCancellations.motivo")}</Label>
+            <Label htmlFor="canc-new-6" className="text-foreground/80 text-sm">{t("crmCancellations.motivo")}</Label>
             <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger className="bg-muted border-border text-foreground/80">
+              <SelectTrigger id="canc-new-6" className="bg-muted border-border text-foreground/80">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -228,15 +229,15 @@ function NewRequestModal({ onClose, onCreated }: { onClose: () => void; onCreate
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-foreground/80 text-sm">{t("crmCancellations.detalleDelMotivo")}</Label>
-            <Textarea value={reasonDetail} onChange={(e) => setReasonDetail(e.target.value)}
+            <Label htmlFor="canc-new-7" className="text-foreground/80 text-sm">{t("crmCancellations.detalleDelMotivo")}</Label>
+            <Textarea id="canc-new-7" value={reasonDetail} onChange={(e) => setReasonDetail(e.target.value)}
               placeholder={t("crmCancellations.descripcionAdicional")}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[80px]" />
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-foreground/80 text-sm">{t("crmCancellations.notasInternasAdmin")}</Label>
-            <Textarea value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)}
+            <Label htmlFor="canc-new-8" className="text-foreground/80 text-sm">{t("crmCancellations.notasInternasAdmin")}</Label>
+            <Textarea id="canc-new-8" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)}
               placeholder={t("crmCancellations.anotacionesInternas")}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px]" />
           </div>
@@ -272,7 +273,7 @@ export default function CancellationsManager() {
 
   const utils = trpc.useUtils();
 
-  const { data, isLoading, refetch } = trpc.cancellations.listRequests.useQuery({
+  const { data, isLoading, isError, error, refetch } = trpc.cancellations.listRequests.useQuery({
     search: search || undefined,
     operationalStatus: opFilter !== "all" ? opFilter : undefined,
     resolutionStatus: resFilter !== "all" ? resFilter : undefined,
@@ -462,7 +463,14 @@ export default function CancellationsManager() {
                   <td colSpan={10} className="text-center py-12 text-muted-foreground">{t("crmCancellations.cargandoSolicitudes")}</td>
                 </tr>
               )}
-              {!isLoading && rows.length === 0 && (
+              {isError && (
+                <tr>
+                  <td colSpan={10} className="p-4">
+                    <PanelError error={error} onRetry={() => { void refetch(); }} />
+                  </td>
+                </tr>
+              )}
+              {!isLoading && !isError && rows.length === 0 && (
                 <tr>
                   <td colSpan={10} className="text-center py-12">
                     <AlertTriangle className="w-8 h-8 text-muted-foreground mx-auto mb-2" />

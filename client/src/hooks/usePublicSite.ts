@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { LEGACY_SITE_FEATURES, publicSiteText, type PublicSiteFeatures, type PublicSiteText } from "@shared/publicSite";
 
 /**
@@ -8,7 +9,7 @@ import { LEGACY_SITE_FEATURES, publicSiteText, type PublicSiteFeatures, type Pub
  */
 export function usePublicSite(locale?: string): { features: PublicSiteFeatures | null; isLoading: boolean; text: PublicSiteText } {
   // Misma consulta y caché que useTenantTheme (components/TenantTheme.tsx)
-  const theme = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const theme = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   const neutral = !!theme.data?.neutralSite;
   // Las secciones viajan con la identidad pública (sin consulta ni ruta pública aparte)
   const features = !theme.data ? null : neutral ? (theme.data.siteFeatures ?? null) : LEGACY_SITE_FEATURES;

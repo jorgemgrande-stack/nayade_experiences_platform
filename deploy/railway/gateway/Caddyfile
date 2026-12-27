@@ -17,6 +17,10 @@
 #                          una etiqueta (p. ej. "app.bigelephant.es *.app.bigelephant.es"). La aplicación mantiene
 #                          su propio inicio de sesión. Los dominios técnicos de Railway no se incluyen: siguen
 #                          protegidos. Por defecto, ninguno (todo protegido, como siempre).
+#   CONNECT_ENTRY_HOST     opcional: host del origen central de «Conectar con Meta» de WhatsApp IA (p. ej.
+#                          connect.bigelephant.es). SOLO deja llegar al Core `GET /api/whatsapp/conectar`; todo lo demás
+#                          en ese host es 404. Debe estar también en PUBLIC_HOSTS (sin autenticación básica: la página
+#                          la abre la ventana de Meta; su protección es el `state` firmado). Por defecto, ninguno.
 #
 # Dominios propios de las empresas: no se añaden a PUBLIC_HOSTS. Para cualquier host fuera de esa lista, la pasarela
 # pregunta al Core (GET /_ops/public-host, por la red privada) y solo lo sirve sin contraseña si el registro lo tiene
@@ -131,6 +135,30 @@
 			root * /srv/app-entry
 			try_files {path} /index.html
 			file_server
+		}
+	}
+
+	# Origen central de «Conectar con Meta» (CONNECT_ENTRY_HOST): UNA ruta, solo GET; el resto del host es 404. Sin cookies ni
+	# credenciales hacia el Core: la página se autoriza con el `state` firmado (HMAC, caduca a los 30 minutos).
+	@connect_entry host {$CONNECT_ENTRY_HOST:connect-entry.invalid}
+	handle @connect_entry {
+		@connect_alta {
+			method GET
+			path /api/whatsapp/conectar
+		}
+		handle @connect_alta {
+			header {
+				Strict-Transport-Security "max-age=31536000"
+				X-Content-Type-Options "nosniff"
+			}
+			reverse_proxy {$UPSTREAM} {
+				header_up -Authorization
+				header_up -Cookie
+				header_up X-Forwarded-For {client_ip}
+			}
+		}
+		handle {
+			respond "Not found" 404
 		}
 	}
 

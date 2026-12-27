@@ -10,6 +10,8 @@
  */
 import { CONNECT_CATEGORIES, connectAction, conversionHref, type CheckoutVia, type ConnectCategoryId, type ConnectState } from "./connectMarketplace";
 import { NET_SALE_LABEL } from "./netOffer";
+import { PACK_KEY } from "./connectComms";
+import { PACK_UI } from "./connectPack";
 import type { ConnectImage } from "./connectCard";
 import { corporateAction, type CorporateConnectView } from "./connectCorporate";
 
@@ -289,7 +291,7 @@ export function primaryAction(
       return { kind: "expand", label: "Ampliar", href: MODULES_PATH };
     case "request":
       // Elephant Net de clase B (operativo, con precio publicado): contratación asistida, sin cobro en el panel
-      if (item.state === "on_request" && item.assisted) return { kind: "assisted", label: NET_SALE_LABEL.assisted_contract, href: null };
+      if (item.state === "on_request" && item.assisted) return { kind: "assisted", label: item.key === PACK_KEY ? PACK_UI.requestCta : NET_SALE_LABEL.assisted_contract, href: null };
       return { kind: "request", label: NET_SALE_LABEL.request_info, href: null };
     case "interest":
       return { kind: "interest", label: "Me interesa", href: null };

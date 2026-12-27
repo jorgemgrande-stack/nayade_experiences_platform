@@ -98,7 +98,7 @@ export default function BatchDetail() {
 
   return (
     <AdminLayout title={`Remesa ${batch.period}`}>
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <Link href="/admin/personal/remesas" className="inline-flex items-center gap-1 text-xs text-foreground/60 hover:text-foreground/90 mb-3">
@@ -112,11 +112,11 @@ export default function BatchDetail() {
                 <span className={cn("inline-block px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider border", STATUS_CLASS[batch.status])}>
                   {batch.status === "open" ? "Abierta" : batch.status === "closed" ? "Cerrada" : "Exportada"}
                 </span>
-                <span className="text-foreground/40">·</span>
+                <span className="text-muted-foreground">·</span>
                 <span className="text-foreground/60">Fiscal: <strong className="capitalize">{batch.fiscalStatus}</strong></span>
                 {batch.closedAt && (
                   <>
-                    <span className="text-foreground/40">·</span>
+                    <span className="text-muted-foreground">·</span>
                     <span className="text-foreground/60">Cerrada {new Date(batch.closedAt).toLocaleDateString("es-ES")}</span>
                   </>
                 )}
@@ -214,7 +214,7 @@ export default function BatchDetail() {
                       <td className="px-4 py-3 text-center">
                         {p.pdfUrl
                           ? <a href={p.pdfUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1 text-xs"><FileIcon className="w-3 h-3" /> PDF</a>
-                          : <span className="text-foreground/30 text-xs">—</span>}
+                          : <span className="text-muted-foreground text-xs">—</span>}
                       </td>
                       <td className="px-4 py-3 text-center text-xs text-foreground/70 capitalize">{p.status}</td>
                     </tr>

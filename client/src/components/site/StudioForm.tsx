@@ -10,7 +10,9 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
-import { formPrefill, hashQuery } from "@shared/studio/formPrefill";
+import { formPrefill, hashQuery, searchQuery } from "@shared/studio/formPrefill";
+import { formAfterLinks, formErrorKind, formErrorText, newIdempotencyKey } from "@shared/studio/formResult";
+import { SmartLink } from "@/components/site/SmartLink";
 import { siteUiText } from "@shared/siteUiText";
 import { fileAcceptAttr, fileFormatNames, fileMaxBytes, formatOfName, FORM_FILES_TOTAL_BYTES } from "@shared/formFiles";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_ERROR_MESSAGE, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "@shared/pageBlocks";
+import { DEFAULT_FORM_CONSENT_TEXT, DEFAULT_FORM_ERROR_MESSAGE, DEFAULT_FORM_MARKETING_TEXT, formFieldVisibility, type BlockDataMap, type FormFieldItem } from "@shared/pageBlocks";
 import { useMarketingConsent } from "@/hooks/useMarketingConsent";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -54,14 +56,14 @@ const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?ren
  * Widget de Turnstile (solo si la empresa lo activó en este formulario Y tiene sus claves). Es un script de un tercero:
  * no se carga hasta que la persona acepta las cookies de terceros en el aviso de cookies.
  */
-function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken: (t: string) => void }) {
+function TurnstileWidget({ siteKey, onToken, onFailed, theme }: { siteKey: string; onToken: (t: string) => void; onFailed?: (failed: boolean) => void; theme?: "auto" | "light" | "dark" }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let widget: string | undefined;
     let cancelled = false;
     const mount = () => {
       if (cancelled || !box.current || !window.turnstile) return;
-      widget = window.turnstile.render(box.current, { sitekey: siteKey, callback: (t: string) => onToken(t), "expired-callback": () => onToken(""), "error-callback": () => onToken("") });
+      widget = window.turnstile.render(box.current, { sitekey: siteKey, theme: theme ?? "auto", callback: (t: string) => { onFailed?.(false); onToken(t); }, "expired-callback": () => onToken(""), "error-callback": () => { onToken(""); onFailed?.(true); } });
     };
     if (window.turnstile) mount();
     else {
@@ -74,12 +76,13 @@ function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken: (t: s
         document.head.appendChild(s);
       }
       s.addEventListener("load", mount);
+      s.addEventListener("error", () => onFailed?.(true));
     }
     return () => {
       cancelled = true;
       if (widget && window.turnstile) window.turnstile.remove(widget);
     };
-  }, [siteKey, onToken]);
+  }, [siteKey, onToken, onFailed, theme]);
   return <div ref={box} />;
 }
 
@@ -101,7 +104,13 @@ const toBase64 = (file: File) =>
     r.readAsDataURL(file);
   });
 
-export function StudioFormFields({ blockId, form, preview, pageTitle, editing }: { blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean }) {
+/** Datos que el formulario recoge y un envío propio (p. ej. la solicitud del cotizador) necesita además de las respuestas. */
+export interface RemoteSubmitContext { elapsedMs: number; website: string; captchaToken: string; marketing: boolean }
+export type RemoteSubmit = (values: Record<string, string | string[] | boolean>, consent: boolean, ctx: RemoteSubmitContext) => Promise<{ ok: true; message?: string; redirectUrl?: string } | { ok: false; errors?: Record<string, string> }>;
+
+export function StudioFormFields({ blockId, form, preview, pageTitle, editing, simulate, remote }: {
+  /** Envío propio (cotizador): sustituye a `public.submitLead`; la validación, el consentimiento, el campo trampa y el antirrobots son los mismos. Lanza un error con el texto para la persona si falla. */
+  remote?: RemoteSubmit; blockId: string; form: BlockDataMap["form"]; preview?: boolean; pageTitle?: string; editing?: boolean; /** «Probar formulario» (ST-18): en lugar de enviar, pide al servidor una simulación sin efectos */ simulate?: (values: Record<string, string | string[] | boolean>, consent: boolean) => Promise<{ ok: boolean; errors?: Record<string, string> }> }) {
   const id = useId();
   // Textos fijos en el idioma de la página y la política de privacidad real de la empresa en ese idioma
   const ui = siteUiText(useSiteLocale().locale);
@@ -111,9 +120,14 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
   const [values, setValues] = useState<Values>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [trap, setTrap] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ message: string; reference: string; duplicate: boolean } | null>(null);
+  // CAP-07: una clave por formulario abierto; reintentar el mismo envío no crea otra solicitud
+  const idemKey = useRef(newIdempotencyKey());
+  const [submitError, setSubmitError] = useState("");
+  const [captchaFailed, setCaptchaFailed] = useState(false);
   const submit = trpc.public.submitLead.useMutation();
   const thirdParty = useMarketingConsent();
   const useCaptcha = form.captcha === "on" && !preview && !editing;
@@ -127,6 +141,8 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
       const p = formPrefill(form.fields, query);
       if (Object.keys(p).length) setValues((s) => ({ ...s, ...p }));
     };
+    // Elección en la dirección («/contratacion?plan=essential&periodo=anual», p. ej. del cotizador): misma regla; el ancla manda
+    apply(searchQuery(window.location.search));
     apply(hashQuery(window.location.hash));
     const onEvent = (e: Event) => apply(String((e as CustomEvent).detail ?? ""));
     const onHash = () => apply(hashQuery(window.location.hash));
@@ -176,12 +192,31 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
     e.preventDefault();
     const found = check();
     setErrors(found);
+    setSubmitError("");
     if (Object.values(found).some(Boolean)) {
       document.getElementById(`${id}-${Object.keys(found).find((k) => found[k])}`)?.focus();
       return;
     }
+    if (simulate) {
+      const r = await simulate(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent);
+      if (!r.ok) setErrors(r.errors ?? {});
+      return;
+    }
     if (preview) {
       toast.info(ui.previewNotSent);
+      return;
+    }
+    if (remote) {
+      try {
+        const r = await remote(Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, { elapsedMs: Date.now() - shownAt.current, website: trap, captchaToken, marketing });
+        if (!r.ok) { setErrors(r.errors ?? {}); return; }
+        if (r.redirectUrl) navigate(r.redirectUrl);
+        else setSent({ message: r.message || form.successMessage || ui.sent, reference: "", duplicate: false });
+      } catch (err) {
+        toast.error((err as Error).message || DEFAULT_FORM_ERROR_MESSAGE);
+        if (window.turnstile) window.turnstile.reset();
+        setCaptchaToken("");
+      }
       return;
     }
     const emailIdx = form.fields.findIndex((f) => f.role === "email");
@@ -202,27 +237,50 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
         email: EMAIL_RE.test(email) ? email : "sin-correo@formulario.invalid",
         message: pageTitle ? `Página: ${pageTitle}` : undefined,
         source: "web_formulario",
-        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, utm: currentUtm() }, ...(captchaToken ? { captchaToken } : {}), ...(attached.length ? { files: attached } : {}) },
+        studioForm: { slug: currentSlug(), blockId, values: Object.fromEntries(Object.entries(values).filter(([k]) => visible[Number(k.slice(1))] !== false)), consent, ...(form.marketingConsent === "on" ? { marketingConsent: marketing } : {}), website: trap, elapsedMs: Date.now() - shownAt.current, meta: { page: window.location.pathname, referrer: typeof document !== "undefined" ? document.referrer.slice(0, 300) : "", utm: currentUtm() }, idempotencyKey: idemKey.current, ...(captchaToken ? { captchaToken } : {}), ...(attached.length ? { files: attached } : {}) },
       });
-      const studio = (r as { studio?: { ok: boolean; errors?: Record<string, string>; message?: string; redirectUrl?: string } }).studio;
+      const studio = (r as { studio?: { ok: boolean; errors?: Record<string, string>; message?: string; redirectUrl?: string; reference?: string; duplicate?: boolean } }).studio;
       if (studio && !studio.ok) {
         setErrors(studio.errors ?? {});
         return;
       }
       if (studio?.redirectUrl) navigate(studio.redirectUrl);
-      else setSent(studio?.message || form.successMessage || ui.sent);
+      else setSent({ message: studio?.message || form.successMessage || ui.sent, reference: form.showReference === "on" ? studio?.reference ?? "" : "", duplicate: !!studio?.duplicate });
     } catch (err) {
-      toast.error(form.errorMessage?.trim() || (err as Error).message || DEFAULT_FORM_ERROR_MESSAGE);
+      // Mensaje distinto según el fallo: ya recibida (409), demasiados envíos (429), servicio no disponible (503/sin conexión) u otro
+      const data = (err as { data?: { httpStatus?: number; code?: string } | null }).data;
+      const kind = formErrorKind({ status: data?.httpStatus ?? null, code: data?.code ?? null });
+      const general = form.errorMessage?.trim() || (kind === "general" ? (err as Error).message : "") || DEFAULT_FORM_ERROR_MESSAGE;
+      const text = kind === "general" ? general : formErrorText(kind, form, { general, conflict: ui.errConflict, rateLimit: ui.errRateLimit, unavailable: ui.errUnavailable });
+      setSubmitError(text);
+      toast.error(text);
       if (window.turnstile) window.turnstile.reset();
       setCaptchaToken("");
     }
   };
 
   if (sent) {
+    const links = formAfterLinks(form.afterLinks);
     return (
-      <p role="status" className="rounded-lg bg-primary/10 px-4 py-3 text-foreground">
-        {sent}
-      </p>
+      <div role="status" className="space-y-2 rounded-lg bg-primary/10 px-4 py-3 text-foreground" data-testid="form-resultado">
+        {form.resultTitle?.trim() && <p className="font-heading text-lg font-semibold">{form.resultTitle.trim()}</p>}
+        <p>{sent.message}</p>
+        {sent.duplicate && <p className="text-sm" data-testid="form-duplicado">{form.duplicateMessage?.trim() || ui.alreadyReceived}</p>}
+        {sent.reference && (
+          <p className="text-sm text-muted-foreground" data-testid="form-referencia">
+            {ui.referenceLabel}: <strong className="font-mono text-foreground">{sent.reference}</strong>
+          </p>
+        )}
+        {links.length > 0 && (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
+            {links.map((l, i) => (
+              <li key={i}>
+                <SmartLink href={l.url} preview={preview} className="underline decoration-primary underline-offset-4">{l.label}</SmartLink>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   }
 
@@ -368,10 +426,15 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
       </div>
       {(siteKey || errors.captcha) && (
         <div>
-          {!siteKey ? null : thirdParty ? <TurnstileWidget siteKey={siteKey} onToken={setCaptchaToken} /> : <p className="text-sm text-muted-foreground">Para verificar que no eres un robot necesitamos que aceptes las cookies de terceros en el aviso de cookies.</p>}
+          {!siteKey ? null : thirdParty ? <TurnstileWidget siteKey={siteKey} onToken={setCaptchaToken} onFailed={setCaptchaFailed} theme={form.captchaTheme} /> : <p className="text-sm text-muted-foreground">Para verificar que no eres un robot necesitamos que aceptes las cookies de terceros en el aviso de cookies.</p>}
           {errors.captcha && (
             <p role="alert" className="mt-1 text-sm text-destructive">
               {errors.captcha}
+            </p>
+          )}
+          {captchaFailed && (
+            <p role="alert" className="mt-1 text-sm text-destructive" data-testid="form-captcha-error">
+              {form.captchaErrorMessage?.trim() || ui.captchaFailed}
             </p>
           )}
         </div>
@@ -407,9 +470,22 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing }:
           )}
         </div>
       )}
+      {form.marketingConsent === "on" && (
+        <div className="flex items-start gap-2">
+          <Checkbox id={`${id}-marketing`} checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} className="mt-0.5" />
+          <Label htmlFor={`${id}-marketing`} className="block text-sm font-normal leading-snug">
+            {(form.marketingConsentText ?? "").trim() || DEFAULT_FORM_MARKETING_TEXT}
+          </Label>
+        </div>
+      )}
       {errors.files && (
         <p role="alert" className="text-sm text-destructive">
           {errors.files}
+        </p>
+      )}
+      {submitError && (
+        <p role="alert" className="text-sm text-destructive" data-testid="form-error">
+          {submitError}
         </p>
       )}
       <Button type="submit" size="lg" disabled={submit.isPending}>

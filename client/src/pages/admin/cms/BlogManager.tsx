@@ -35,6 +35,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { BlogTranslations } from "@/components/admin/content/BlogTranslations";
+import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 const EMPTY: BlogDraft = {
   title: "", slug: "", excerpt: "", content: "", featuredImageUrl: "", featuredImageAlt: "",
@@ -275,7 +276,7 @@ function PostEditor({ id, canWrite, categories, onClose }: { id: number | null; 
             {form.excerpt && <p className="mt-2 text-muted-foreground">{form.excerpt}</p>}
             {form.featuredImageUrl && <img src={form.featuredImageUrl} alt={form.featuredImageAlt} className="mt-4 w-full rounded-xl object-cover aspect-[16/9]" />}
             {/* HTML saneado en servidor (blog.preview) */}
-            <div className="prose max-w-none mt-4" dangerouslySetInnerHTML={{ __html: previewHtml ?? "" }} />
+            <div className={`${RICH_TEXT_CLASS} max-w-none mt-4`} dangerouslySetInnerHTML={{ __html: previewHtml ?? "" }} />
           </article>
         </DialogContent>
       </Dialog>

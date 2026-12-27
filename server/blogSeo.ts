@@ -23,6 +23,11 @@ export interface BlogSeoPost {
   metaTitle: string | null;
   metaDescription: string | null;
   featuredImageUrl: string | null;
+  /** Para los datos estructurados (opcionales: sin ellos no se emite Article). */
+  slug?: string;
+  authorName?: string | null;
+  publishedAt?: number | null;
+  updatedAt?: Date | string | null;
 }
 
 export interface BlogSeoOverride {
@@ -31,6 +36,43 @@ export interface BlogSeoOverride {
   h1: string;
   body: string;
   image?: string;
+  /** Datos estructurados Article (JSON ya serializado y a salvo para incrustar en <script>). Solo en una entrada. */
+  jsonLd?: string;
+}
+
+/** Serializa para un <script type="application/ld+json">: nada que cierre la etiqueta o rompa el análisis. */
+export function safeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
+const isoOf = (v: number | Date | string | null | undefined): string | undefined => {
+  if (v === null || v === undefined || v === "") return undefined;
+  const d = new Date(v as number | string);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+};
+
+/** Article de schema.org de una entrada publicada. Sin autor ni fechas inventados: lo que no hay no se emite. */
+export function articleJsonLd(
+  post: BlogSeoPost & { title: string },
+  o: { url: string; brand: string; locale?: string | null; description: string; image?: string },
+): string {
+  const published = isoOf(post.publishedAt);
+  const modified = isoOf(post.updatedAt);
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: clip(post.title.trim(), 110),
+    description: o.description,
+    inLanguage: (o.locale ?? "").toLowerCase().split("-")[0] || undefined,
+    mainEntityOfPage: { "@type": "WebPage", "@id": o.url },
+    url: o.url,
+    image: o.image || undefined,
+    datePublished: published,
+    dateModified: modified ?? published,
+    author: post.authorName?.trim() ? { "@type": "Person", name: post.authorName.trim() } : o.brand ? { "@type": "Organization", name: o.brand } : undefined,
+    publisher: o.brand ? { "@type": "Organization", name: o.brand } : undefined,
+  };
+  return safeJsonLd(data);
 }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -44,6 +86,8 @@ export function blogListDescription(locale: string | null | undefined, brand: st
 }
 
 export interface BlogSeoOpts {
+  /** URL pública canónica de la entrada (sin escapar): con ella se emiten los datos estructurados Article. */
+  url?: string | null;
   /** Idioma de la URL (por defecto, el principal). */
   locale?: string | null;
   /** Textos traducidos de la entrada: sustituyen a los del principal sin mezclar idiomas. */
@@ -72,9 +116,11 @@ export async function blogMetaOverride(
   const title = clip(withBrand((post.metaTitle || post.title).trim()), 160);
   const description = clip((post.metaDescription || post.excerpt || post.title).trim(), 300);
   const image = safeUrl(post.featuredImageUrl ?? undefined);
+  const jsonLd = opts.url ? articleJsonLd(post, { url: opts.url, brand, locale: opts.locale, description, image: image ?? undefined }) : undefined;
   return {
     title: escapeHtml(title),
     description: escapeHtml(description),
+    jsonLd,
     h1: escapeHtml(post.title),
     body: escapeHtml(clip((post.excerpt ?? "").trim(), 300)),
     image: image ? escapeHtml(image) : undefined,

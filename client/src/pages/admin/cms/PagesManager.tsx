@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
-import { Check, CornerDownRight, Copy, Eye, FileText, Globe, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
+import { Check, CornerDownRight, Copy, Download, Eye, EyeOff, Upload, FileText, Globe, History, Home, ListTree, MoreHorizontal, Pencil, Plus, Scale, Search, Sparkles, Trash2 } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,9 @@ export default function PagesManager() {
   const pages = (list.data ?? []) as SitePage[];
   const [creating, setCreating] = useState(() => readParam("nueva") === "1");
   const [importing, setImporting] = useState(false);
+  const [importingFile, setImportingFile] = useState(false);
   const [toDelete, setToDelete] = useState<SitePage | null>(null);
+  const [toToggle, setToToggle] = useState<{ page: SitePage; publish: boolean } | null>(null);
   const [settingsFor, setSettingsFor] = useState<SitePage | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<"all" | VersionState>("all");
@@ -77,6 +79,7 @@ export default function PagesManager() {
 
   // El idioma va explícito en la dirección (`?contenido=`, el mecanismo de Studio): abre la versión elegida aunque no haya preferencia guardada
   const edit = (slug: string, locale = content.locale) => navigate(`/admin/studio/${slug}${content.multilingual ? `?contenido=${locale}` : ""}`);
+  const history = (slug: string, locale = content.locale) => navigate(`/admin/studio/${slug}?${content.multilingual ? `contenido=${locale}&` : ""}historial=1`);
 
   // Enlaces del editor anterior (?editar=<dirección>): abren la página en Elephant Studio
   useEffect(() => {
@@ -99,6 +102,17 @@ export default function PagesManager() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  async function exportPage(slug: string) {
+    try {
+      const doc = await utils.cms.pageExport.fetch({ slug });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `${slug}.elephant-page.json`; a.click();
+      URL.revokeObjectURL(url);
+      toast.success(tx("Página exportada. Las imágenes no viajan en el archivo: habrá que volver a elegirlas al importar."));
+    } catch (e) { toast.error(e instanceof Error ? e.message : tx("No se pudo exportar la página.")); }
+  }
 
   const needle = query.trim().toLowerCase();
   const rows: PageRow[] = pages
@@ -134,6 +148,7 @@ export default function PagesManager() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => navigate("/admin/cms/menus")}><ListTree className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Ordenar el menú")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setImportingFile(true)}><Upload className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Importar página desde archivo")}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => navigate("/admin/cms/idiomas")}><Globe className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Idiomas")}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => navigate("/admin/cms/redirecciones")}><CornerDownRight className="mr-2 h-4 w-4" aria-hidden="true" />{tx("Redirecciones")}</DropdownMenuItem>
               </DropdownMenuContent>
@@ -197,12 +212,28 @@ export default function PagesManager() {
             onSettings={setSettingsFor}
             onReviewed={(slug, locale) => reviewed.mutate({ slug, locale })}
             onDuplicate={(slug) => duplicate.mutate({ slug })}
+            onExport={(slug) => void exportPage(slug)}
             onHome={(slug) => home.mutate({ slug })}
             onDelete={setToDelete}
+            onHistory={history}
+            onToggle={(page, publish) => setToToggle({ page, publish })}
           />
           </>
         )}
       </div>
+
+      <ImportFileDialog
+        open={importingFile}
+        pages={pages}
+        onClose={() => setImportingFile(false)}
+        onCreated={(slug) => {
+          setImportingFile(false);
+          void utils.cms.sitePages.invalidate();
+          void utils.cms.pagesOverview.invalidate();
+          content.setLocale(content.defaultLocale);
+          edit(slug);
+        }}
+      />
 
       <ImportPageFlow
         open={importing}
@@ -231,6 +262,7 @@ export default function PagesManager() {
           edit(slug);
         }}
       />
+      <PublicationDialog target={toToggle} onClose={() => setToToggle(null)} />
       <DeletePageDialog page={toDelete} multilingual={content.multilingual} onClose={() => setToDelete(null)} />
       {content.translation && <TranslationSettingsDialog page={settingsFor} locale={content.translation} onClose={() => setSettingsFor(null)} />}
     </AdminLayout>
@@ -249,7 +281,7 @@ interface PageRow {
 }
 
 /** Tabla de páginas con el formato común del panel: Página · Estado · Idiomas · Ubicación · Acciones. */
-function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onHome, onDelete }: {
+function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle, onHistory }: {
   rows: PageRow[];
   tx: ReturnType<typeof useStudioText>;
   multilingual: boolean;
@@ -262,8 +294,11 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
   onSettings: (p: SitePage) => void;
   onReviewed: (slug: string, locale: string) => void;
   onDuplicate: (slug: string) => void;
+  onExport: (slug: string) => void;
   onHome: (slug: string) => void;
   onDelete: (p: SitePage) => void;
+  onToggle: (p: SitePage, publish: boolean) => void;
+  onHistory: (slug: string) => void;
 }) {
   const language = localeAutonym(locale);
   const perms = useStudioPermissions();
@@ -381,8 +416,12 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
             menu={[
               ...(translation ? [{ label: tx("Dirección y buscadores en {language}", { language }), icon: <Search />, onSelect: () => onSettings(p) }] : []),
               ...(r.v?.review && translation ? [{ label: tx("Marcar como revisada"), icon: <Check />, onSelect: () => onReviewed(p.slug, translation) }] : []),
+              { label: tx("Ver historial"), icon: <History />, onSelect: () => onHistory(p.slug) },
               { label: tx("Duplicar"), icon: <Copy />, onSelect: () => onDuplicate(p.slug) },
+              { label: tx("Exportar a archivo"), icon: <Download />, onSelect: () => onExport(p.slug) },
               ...(!p.isHome && p.isPublished ? [{ label: tx("Usar como portada"), icon: <Home />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onHome(p.slug) : void toast.error(denied("publish"))) }] : []),
+              ...(!p.isHome && p.isPublished ? [{ label: tx("Retirar de la web"), icon: <EyeOff />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onToggle(p, false) : void toast.error(denied("publish"))) }] : []),
+              ...(!p.isHome && !p.isPublished && !translation ? [{ label: tx("Volver a publicar"), icon: <Globe />, disabled: !perms.canPublish, onSelect: () => (perms.canPublish ? onToggle(p, true) : void toast.error(denied("publish"))) }] : []),
               { label: p.isHome ? tx("Eliminar (es la portada)") : tx("Eliminar"), icon: <Trash2 />, destructive: true, disabled: p.isHome || !perms.canAdmin, separated: true, onSelect: () => (perms.canAdmin ? onDelete(p) : void toast.error(denied("admin"))) },
             ]}
           />
@@ -398,6 +437,81 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
  * Importar HTML al crear una página: crea el borrador y guarda los bloques. Reintentar tras un fallo NO duplica nada:
  * si la página ya se creó, solo se vuelve a guardar su borrador.
  */
+/** ST-28: importar una página desde un archivo exportado. Valida y avisa antes de crear; siempre queda en borrador y fuera del menú. */
+function ImportFileDialog({ open, pages, onClose, onCreated }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void }) {
+  const tx = useStudioText();
+  const [file, setFile] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [title, setTitle] = useState("");
+  const preview = trpc.cms.pageImportPreview.useMutation();
+  const create = trpc.cms.pageImportDraft.useMutation();
+  useEffect(() => { if (open) { setFile(""); setFileName(""); setTitle(""); preview.reset(); create.reset(); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
+  const slugFor = (t: string) => {
+    const taken = new Set(pages.map((p) => p.slug));
+    const base = slugFromTitle(t).slice(0, 56) || "pagina-importada";
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    return slug;
+  };
+  async function onPick(f: File | undefined) {
+    if (!f) return;
+    const text = await f.text();
+    setFile(text); setFileName(f.name);
+    preview.mutate({ file: text }, { onSuccess: (r) => setTitle(r.title || f.name.replace(/\.json$/i, "")) });
+  }
+  const p = preview.data;
+  const warningText = (w: { code: string; message: string; count?: number }) => {
+    switch (w.code) {
+      case "media": return tx("Estas imágenes o archivos son de otra web y no viajan con la página: hay que volver a elegirlos.");
+      case "pages": return tx("Estos enlaces apuntan a páginas de la web de origen: comprueba que existen en la tuya.");
+      case "dataRefs": return tx("Estas referencias a productos o datos son de la web de origen y se han dejado vacías: elígelas de nuevo.");
+      case "sensitiveRemoved": return tx("Se han quitado {count} campos que parecían credenciales.", { count: w.count ?? 0 });
+      case "versionNewer": return tx("El archivo viene de una versión más nueva del formato: se importa lo que se reconoce y puede faltar contenido.");
+      default: return w.message;
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{tx("Importar página desde archivo")}</DialogTitle>
+          <DialogDescription>{tx("Elige un archivo exportado desde Elephant Studio. Se crea una página nueva en borrador, sin publicar y fuera del menú.")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label htmlFor="import-file">{tx("Archivo de página (.json)")}</Label>
+            <Input id="import-file" type="file" accept="application/json,.json" onChange={(e) => void onPick(e.target.files?.[0])} />
+          </div>
+          {preview.error && <p role="alert" className="text-sm text-destructive">{preview.error.message}</p>}
+          {p && (
+            <div className="space-y-2 text-sm">
+              <p>{tx("{count} bloques listos para importar.", { count: p.blockCount })}</p>
+              <div>
+                <Label htmlFor="import-title">{tx("Título de la página nueva")}</Label>
+                <Input id="import-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+              </div>
+              {p.warnings.map((w) => (
+                <div key={w.code} className="rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
+                  <p>{warningText(w)}</p>
+                  {w.items && <ul className="mt-1 max-h-24 list-disc overflow-auto pl-5 text-xs">{w.items.map((i) => <li key={i} className="break-all">{i}</li>)}</ul>}
+                </div>
+              ))}
+            </div>
+          )}
+          {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{tx("Cancelar")}</Button>
+          <Button
+            disabled={!p || !title.trim() || create.isPending || !file}
+            onClick={() => create.mutate({ file, title: title.trim(), slug: slugFor(title) }, { onSuccess: (r) => { toast.success(tx("Borrador creado. Revisa lo señalado y publícalo cuando esté listo.")); onCreated(r.slug); } })}
+          >{create.isPending ? tx("Creando…") : tx("Crear borrador")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ImportPageFlow({ open, pages, onClose, onCreated }: { open: boolean; pages: SitePage[]; onClose: () => void; onCreated: (slug: string) => void }) {
   const tx = useStudioText();
   const createdSlug = useRef<string | null>(null);
@@ -433,7 +547,8 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [template, setTemplate] = useState<PageTemplateKey>("blank");
-  const [addToMenu, setAddToMenu] = useState(true);
+  // Desmarcado: una página de pruebas, de campaña o auxiliar no debe aparecer en el menú sin que alguien lo decida
+  const [addToMenu, setAddToMenu] = useState(false);
   const [metaDescription, setMetaDescription] = useState("");
   useEffect(() => {
     if (!open) return;
@@ -441,7 +556,7 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
     setSlug("");
     setSlugTouched(false);
     setTemplate("blank");
-    setAddToMenu(true);
+    setAddToMenu(false);
     setMetaDescription("");
   }, [open]);
 
@@ -524,6 +639,16 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
             <Label htmlFor="np-menu" className="font-normal leading-snug">{tx("Añadir al menú de la web")}<span className="block text-xs text-muted-foreground">{tx("El enlace aparecerá en el menú de arriba cuando publiques la página.")}</span>
             </Label>
           </div>
+          <section aria-label={tx("Dónde aparecerá")} className="space-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+            <p className="font-medium">{tx("Dónde aparecerá esta página")}</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+              <li>{tx("Se crea sin publicar: nadie la ve hasta que pulses «Publicar».")}</li>
+              <li>{slug ? tx("Dirección: /{slug}", { slug }) : tx("Dirección: la que elijas arriba")}</li>
+              <li>{addToMenu ? tx("Menú de la cabecera: sí, con el enlace «{title}».", { title: title.trim() || "…" }) : tx("Menú de la cabecera: no. Puedes añadirla después desde Menús.")}</li>
+              <li>{tx("Pie de página: no. Se añade desde Menús.")}</li>
+              <li>{tx("Los buscadores podrán encontrarla cuando esté publicada.")}</li>
+            </ul>
+          </section>
         </div>
         <DialogFooter>
           {onImport && <Button variant="outline" className="sm:mr-auto" onClick={onImport}>{tx("Importar HTML")}</Button>}
@@ -559,6 +684,51 @@ function TranslationSettingsDialog({ page, locale, onClose }: { page: SitePage |
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Retirar de la web o volver a publicar, con lo que implica cada cosa (retirar NO borra nada). */
+function PublicationDialog({ target, onClose }: { target: { page: SitePage; publish: boolean } | null; onClose: () => void }) {
+  const tx = useStudioText();
+  const utils = trpc.useUtils();
+  const toggle = trpc.cms.setPagePublished.useMutation({
+    onSuccess: (_r, v) => {
+      toast.success(v.isPublished ? tx("La página vuelve a estar en tu web") : tx("La página se ha retirado de tu web. Sigue guardada como borrador."));
+      void utils.cms.sitePages.invalidate();
+      void utils.cms.pagesOverview.invalidate();
+      onClose();
+    },
+    onError: (e) => { toast.error(e.message); onClose(); },
+  });
+  const page = target?.page;
+  const publish = !!target?.publish;
+  return (
+    <AlertDialog open={!!target} onOpenChange={(v) => !v && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{publish ? tx("¿Volver a publicar «{title}»?", { title: page?.title }) : tx("¿Retirar «{title}» de la web?", { title: page?.title })}</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="space-y-2">
+              {publish ? (
+                <p>{tx("La página será visible de nuevo para cualquier visitante, con el último contenido publicado.")}</p>
+              ) : (
+                <>
+                  <p>{tx("Dejará de verse en tu web: quien tenga el enlace verá «página no encontrada». No se borra nada: el contenido y el historial se conservan y puedes volver a publicarla cuando quieras.")}</p>
+                  {(page?.inHeader || page?.inFooter) && <p>{tx("Su enlace en el menú no se verá mientras esté retirada.")}</p>}
+                  {page?.isLegal && <p className="rounded-md border px-3 py-2 border-warning/40 bg-warning/10 text-warning">{tx("Es un texto legal. Tu web debe informar a sus visitantes: retírala solo si la sustituyes por otra.")}</p>}
+                </>
+              )}
+            </div>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
+          <AlertDialogAction disabled={toggle.isPending} onClick={(e) => { e.preventDefault(); if (page) toggle.mutate({ slug: page.slug, isPublished: publish }); }}>
+            {publish ? tx("Publicar") : tx("Retirar de la web")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

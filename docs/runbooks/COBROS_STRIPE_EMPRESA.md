@@ -108,6 +108,11 @@ cobro se localiza por su `payment_intent` entre las sesiones que creó esa empre
      `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`.
      (Si el destino ya existe, **añadir** `charge.refunded`, `charge.dispute.created` y `charge.dispute.closed`; sin ellos
      los reembolsos y las disputas no llegan al Core.)
+   - **Solo para la aportación mensual (suscripción)**, además: `invoice.paid`, `invoice.payment_failed`,
+     `customer.subscription.updated` y `customer.subscription.deleted`. Sin ellos, las renovaciones, los impagos y las
+     cancelaciones no llegan al Core. Una suscripción de la cuenta que no sea una aportación (sin el metadato
+     `kind=contribution_subscription`) se ignora. La modalidad mensual está apagada hasta que se enciende el ajuste de
+     empresa `contributions_monthly_enabled` (Tienda › Aportaciones voluntarias) y requiere la migración 0108.
    - Copiar su secreto `whsec_…`.
 3. **Variables del servicio Core** (nunca en Git ni en registros): `CONNECT_STRIPE_MODE=test`,
    `CONNECT_STRIPE_API_KEY=rk_test_…`, `CONNECT_STRIPE_WEBHOOK_SECRET=whsec_…`. Sin `CONNECT_STRIPE_MODE` la función

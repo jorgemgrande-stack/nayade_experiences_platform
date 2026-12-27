@@ -1,0 +1,2417 @@
+{
+ "version": "3de24cbb9cf29b7a",
+ "generatedAt": 1798347278719,
+ "preview": false,
+ "catalog": {
+  "products": [
+   {
+    "key": "connect-ai",
+    "name": "Elephant IA",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [],
+    "catalog": {
+     "group": "ai",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ai-plus"
+     ],
+     "stripePrepared": true,
+     "commercialStatus": "coming_soon"
+    }
+   },
+   {
+    "key": "connect-ai-own",
+    "name": "Elephant IA · Tu propia IA",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ai",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ai-own-key"
+     ],
+     "stripePrepared": true,
+     "commercialStatus": "available"
+    }
+   },
+   {
+    "key": "essential",
+    "name": "Essential",
+    "family": "core_plan",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "yearly",
+      "amountCents": 27900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     },
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "offer": {
+      "trial": true,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "users",
+       "included": 3
+      },
+      {
+       "unit": "",
+       "metric": "sites",
+       "included": 1
+      },
+      {
+       "unit": "",
+       "metric": "contacts",
+       "included": 10000
+      },
+      {
+       "unit": "",
+       "metric": "orders_month",
+       "included": 500
+      },
+      {
+       "unit": "GB",
+       "metric": "storage_gb",
+       "included": 5
+      },
+      {
+       "unit": "",
+       "metric": "fiscal_entities",
+       "included": 1
+      },
+      {
+       "unit": "",
+       "metric": "websites",
+       "included": 1
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "crm-contacts",
+      "crm-accounts",
+      "crm-activity",
+      "crm-tags",
+      "crm-leads",
+      "crm-quotes",
+      "crm-tasks",
+      "shop-catalog",
+      "shop-variants",
+      "shop-store",
+      "shop-checkout",
+      "shop-orders",
+      "shop-coupons",
+      "cms-editor",
+      "cms-domain",
+      "cms-pages-forms",
+      "cms-blog",
+      "cms-seo",
+      "bill-invoices",
+      "bill-series",
+      "bill-taxes",
+      "bill-payments",
+      "bill-cash",
+      "bill-reports",
+      "admin-panel",
+      "admin-users",
+      "comms-email",
+      "comms-whatsapp-links",
+      "auto-basic"
+     ],
+     "commercialStatus": "available"
+    }
+   },
+   {
+    "key": "business",
+    "name": "Business",
+    "family": "core_plan",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "yearly",
+      "amountCents": 75900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     },
+     {
+      "kind": "monthly",
+      "amountCents": 7900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "offer": {
+      "trial": true,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "users",
+       "included": 15
+      },
+      {
+       "unit": "",
+       "metric": "sites",
+       "included": 5
+      },
+      {
+       "unit": "",
+       "metric": "contacts",
+       "included": 100000
+      },
+      {
+       "unit": "",
+       "metric": "orders_month",
+       "included": 5000
+      },
+      {
+       "unit": "GB",
+       "metric": "storage_gb",
+       "included": 50
+      },
+      {
+       "unit": "",
+       "metric": "fiscal_entities",
+       "included": 1
+      },
+      {
+       "unit": "",
+       "metric": "websites",
+       "included": 5
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": "essential",
+     "chargeUnit": null,
+     "capabilities": [
+      "crm-funnel-advanced",
+      "portal-customers",
+      "pricing-rules",
+      "bookings-generic",
+      "customer-subscriptions",
+      "multi-websites",
+      "landing-forms",
+      "web-multilang",
+      "billing-recurring",
+      "roles-custom",
+      "multi-site",
+      "inventory-basic",
+      "purchasing-basic",
+      "reports-advanced",
+      "copilot-basic"
+     ],
+     "commercialStatus": "available"
+    }
+   },
+   {
+    "key": "enterprise",
+    "name": "Enterprise",
+    "family": "core_plan",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "yearly",
+      "amountCents": 189900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     },
+     {
+      "kind": "monthly",
+      "amountCents": 19900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "users",
+       "included": null
+      },
+      {
+       "unit": "",
+       "metric": "sites",
+       "included": null
+      },
+      {
+       "unit": "",
+       "metric": "contacts",
+       "included": null
+      },
+      {
+       "unit": "",
+       "metric": "orders_month",
+       "included": null
+      },
+      {
+       "unit": "GB",
+       "metric": "storage_gb",
+       "included": null
+      },
+      {
+       "unit": "",
+       "metric": "fiscal_entities",
+       "included": null
+      },
+      {
+       "unit": "",
+       "metric": "websites",
+       "included": null
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": "business",
+     "chargeUnit": null,
+     "capabilities": [
+      "multi-fiscal",
+      "api-integrations",
+      "audit-advanced"
+     ],
+     "commercialStatus": "in_preparation"
+    }
+   },
+   {
+    "key": "hotel-net-pms",
+    "name": "Hotel Net · PMS",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 5900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "hotel",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "hotel-net-complete"
+     },
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "rooms",
+       "included": 20
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "hotel-net"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "hotel-net-channel-manager",
+    "name": "Hotel Net · Channel Manager",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "hotel-net-pms"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "hotel",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "hotel-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "hotel-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 3
+    }
+   },
+   {
+    "key": "hotel-net-booking-engine",
+    "name": "Hotel Net · Motor de reservas",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [
+     "hotel-net-pms"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "hotel",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "hotel-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "hotel-net"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "hotel-net-housekeeping",
+    "name": "Hotel Net · Housekeeping",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "hotel-net-pms"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "hotel",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "hotel-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "hotel-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 3
+    }
+   },
+   {
+    "key": "hotel-net-complete",
+    "name": "Hotel Net",
+    "family": "net_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 11900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "hotel",
+     "scope": "site",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "hotel-net-pms",
+      "hotel-net-channel-manager",
+      "hotel-net-booking-engine",
+      "hotel-net-housekeeping"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "ski-net-school",
+    "name": "Ski Net · Escuela",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 4900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ski",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "ski-net-complete"
+     },
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "instructors",
+       "included": 10
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ski-school"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "ski-net-rental",
+    "name": "Ski Net · Alquiler",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ski",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "ski-net-complete"
+     },
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "equipment",
+       "included": 300
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ski-rental"
+     ],
+     "commercialStatus": "in_preparation",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "ski-net-courses",
+    "name": "Ski Net · Cursillos y grupos",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "ski-net-school"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ski",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "ski-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ski-school"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "ski-net-instructors",
+    "name": "Ski Net · Profesores y liquidaciones",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "ski-net-school"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ski",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "ski-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ski-school"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "ski-net-complete",
+    "name": "Ski Net",
+    "family": "net_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 9900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ski",
+     "scope": "site",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "ski-net-school",
+      "ski-net-rental",
+      "ski-net-courses",
+      "ski-net-instructors"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "travel-net-agency",
+    "name": "Travel Net · Agencias",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 7900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "travel",
+     "scope": "company",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "travel-net-complete"
+     },
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "agents",
+       "included": 5
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "travel-net"
+     ],
+     "commercialStatus": "in_preparation",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "travel-net-packages",
+    "name": "Travel Net · Paquetes y circuitos",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "travel-net-agency"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "travel",
+     "scope": "company",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "travel-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "travel-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "travel-net-connectors",
+    "name": "Travel Net · Conectores de proveedores",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "travel-net-agency"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": "integración",
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "travel",
+     "scope": "company",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "travel-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "por integración",
+     "capabilities": [
+      "travel-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "travel-net-complete",
+    "name": "Travel Net",
+    "family": "net_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 11900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "travel",
+     "scope": "site",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "travel-net-agency",
+      "travel-net-packages",
+      "travel-net-connectors"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "restaurant-net-floor",
+    "name": "Restaurant Net · Sala y comandas",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "restaurant",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "restaurant-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "restaurant-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "restaurant-net-bookings",
+    "name": "Restaurant Net · Reservas y mesas",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "restaurant",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "restaurant-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "restaurant-net"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "restaurant-net-kds",
+    "name": "Restaurant Net · Cocina/KDS",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "restaurant-net-floor"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "restaurant",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "restaurant-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "restaurant-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "restaurant-net-complete",
+    "name": "Restaurant Net",
+    "family": "net_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 5900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "restaurant",
+     "scope": "site",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "restaurant-net-floor",
+      "restaurant-net-bookings",
+      "restaurant-net-kds"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "care-net-agenda",
+    "name": "Care Net · Agenda",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "care",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "care-net-complete"
+     },
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "professionals",
+       "included": 3
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "care-net"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "care-net-clinical",
+    "name": "Care Net · Gestión clínica especializada",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [
+     "care-net-agenda"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "care",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "care-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "care-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "care-net-treatments",
+    "name": "Care Net · Tratamientos y bonos",
+    "family": "net_module",
+    "technicalStatus": "partial",
+    "dependencies": [
+     "care-net-agenda"
+    ],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "care",
+     "scope": "site",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "care-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "care-net"
+     ],
+     "commercialStatus": "in_preparation",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "care-net-complete",
+    "name": "Care Net",
+    "family": "net_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 6900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "care",
+     "scope": "site",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "care-net-agenda",
+      "care-net-clinical",
+      "care-net-treatments"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "life-net",
+    "name": "Life Net",
+    "family": "net_module",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "life",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "life-net"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "social-token-net-communities",
+    "name": "Social Token Net · Comunidades",
+    "family": "net_module",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "social-token",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "social-token-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "social-token-net"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "social-token-net-tokens",
+    "name": "Social Token Net · Tokens internos",
+    "family": "net_module",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "social-token",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "legacy": {
+      "since": "2026-11-09",
+      "replacedBy": "social-token-net-complete"
+     },
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "social-token-net-tokens"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "social-token-net-complete",
+    "name": "Social Token Net",
+    "family": "net_bundle",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 5900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "social-token",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "social-token-net-communities",
+      "social-token-net-tokens"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "available",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-whatsapp-ai",
+    "name": "Elephant WhatsApp AI",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "communications",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "whatsapp-ai"
+     ],
+     "stripePrepared": true,
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-voice",
+    "name": "Elephant Voice",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 3900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "communications",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "voice-ai"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-reception-ai",
+    "name": "Elephant Reception AI",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 4900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "communications",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "reception-ai"
+     ],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-people",
+    "name": "Elephant People",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "people",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "people-hr"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-tax",
+    "name": "Elephant Tax",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "finance",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "tax-filings"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-partners",
+    "name": "Elephant Partners",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "finance",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "supplier-settlements"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-pos",
+    "name": "TPV Advanced",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "pos",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "pos-advanced"
+     ],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-deals",
+    "name": "Elephant Deals",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "deals",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "deals-coupons"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-finance-sync",
+    "name": "Elephant Finance Sync",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "finance",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "bank-reconciliation",
+      "bank-import-pos"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-copilot",
+    "name": "Elephant Copilot avanzado",
+    "family": "connect",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ai",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "copilot-advanced"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-ads-manager",
+    "name": "Elephant Ads Manager",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "marketing",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "ads-manager"
+     ],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-campaigns",
+    "name": "Elephant Campaigns",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "marketing",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "email-campaigns"
+     ],
+     "commercialStatus": "on_request",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-seo-control",
+    "name": "Elephant SEO Control",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "marketing",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "seo-control"
+     ],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-geo-control",
+    "name": "Elephant GEO Control",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "marketing",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "geo-control"
+     ],
+     "commercialStatus": "available",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-automations",
+    "name": "Automatizaciones avanzadas",
+    "family": "connect",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ai",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "automations-advanced"
+     ],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-pack-communications",
+    "name": "Paquete Communications",
+    "family": "connect_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 9900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "communications",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "connect-whatsapp-ai",
+      "connect-voice",
+      "connect-reception-ai"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "in_preparation",
+     "implementationLevel": 3
+    }
+   },
+   {
+    "key": "connect-academy",
+    "name": "Elephant Academy",
+    "family": "connect",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [
+     "essential",
+     "business",
+     "enterprise"
+    ],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "learning",
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [
+      {
+       "unit": "GB",
+       "metric": "learning_storage_gb",
+       "included": 10
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "learning"
+     ],
+     "stripePrepared": true,
+     "commercialStatus": "available",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-pack-marketing",
+    "name": "Paquete Marketing",
+    "family": "connect_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 7900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "marketing",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "connect-ads-manager",
+      "connect-campaigns",
+      "connect-seo-control",
+      "connect-geo-control"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "stripePrepared": false,
+     "commercialStatus": "on_request",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "connect-pack-finance",
+    "name": "Paquete Finance",
+    "family": "connect_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 4500,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "finance",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "connect-tax",
+      "connect-finance-sync",
+      "connect-partners"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "connect-pack-ai",
+    "name": "Paquete AI Suite",
+    "family": "connect_bundle",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 4900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": "ai",
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [
+      "connect-copilot",
+      "connect-automations"
+     ],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "in_preparation",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "extra-contracts-esign",
+    "name": "Contratos y firma electrónica",
+    "family": "extra",
+    "technicalStatus": "available",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1500,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "offer": {
+      "cta": "checkout",
+      "trial": false,
+      "checkout": true,
+      "modality": "immediate"
+     },
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "contracts-esign"
+     ],
+     "stripePrepared": true,
+     "commercialStatus": "available",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "extra-multichannel",
+    "name": "Venta multicanal",
+    "family": "extra",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "multichannel"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 2
+    }
+   },
+   {
+    "key": "extra-accounting",
+    "name": "Contabilidad general",
+    "family": "extra",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "accounting-general"
+     ],
+     "commercialStatus": "coming_soon",
+     "implementationLevel": 3
+    }
+   },
+   {
+    "key": "service-hosting-basic",
+    "name": "Alojamiento web básico",
+    "family": "service",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1200,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "service-hosting-advanced",
+    "name": "Alojamiento web avanzado",
+    "family": "service",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 2900,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "service-domain",
+    "name": "Dominios",
+    "family": "service",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "según extensión y proveedor",
+     "capabilities": [],
+     "commercialStatus": "on_request",
+     "implementationLevel": 1
+    }
+   },
+   {
+    "key": "addon-user-essential",
+    "name": "Usuario adicional Essential",
+    "family": "addon",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 600,
+      "currency": "EUR",
+      "unit": "usuario",
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": {
+      "step": 1,
+      "plans": [
+       "essential"
+      ],
+      "metric": "users"
+     },
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "por usuario",
+     "capabilities": [],
+     "stripePrepared": true,
+     "commercialStatus": "on_request"
+    }
+   },
+   {
+    "key": "addon-user-business",
+    "name": "Usuario adicional Business",
+    "family": "addon",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 500,
+      "currency": "EUR",
+      "unit": "usuario",
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": {
+      "step": 1,
+      "plans": [
+       "business"
+      ],
+      "metric": "users"
+     },
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "por usuario",
+     "capabilities": [],
+     "stripePrepared": true,
+     "commercialStatus": "on_request"
+    }
+   },
+   {
+    "key": "addon-site-business",
+    "name": "Sede adicional Business",
+    "family": "addon",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 1200,
+      "currency": "EUR",
+      "unit": "sede",
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": {
+      "step": 1,
+      "plans": [
+       "business"
+      ],
+      "metric": "sites"
+     },
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "por sede",
+     "capabilities": [],
+     "commercialStatus": "in_preparation"
+    }
+   },
+   {
+    "key": "addon-storage-10gb",
+    "name": "Almacenamiento adicional 10 GB",
+    "family": "addon",
+    "technicalStatus": "partial",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 500,
+      "currency": "EUR",
+      "unit": "10 GB",
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [],
+     "addonFor": {
+      "step": 10,
+      "plans": [],
+      "metric": "storage_gb"
+     },
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": "por bloque de 10 GB",
+     "capabilities": [],
+     "stripePrepared": true,
+     "commercialStatus": "on_request"
+    }
+   },
+   {
+    "key": "life",
+    "name": "Life",
+    "family": "core_plan",
+    "technicalStatus": "planned",
+    "dependencies": [],
+    "compatibleWith": [],
+    "prices": [
+     {
+      "kind": "monthly",
+      "amountCents": 744,
+      "currency": "EUR",
+      "unit": null,
+      "taxRateBp": 2100,
+      "taxIncluded": false
+     }
+    ],
+    "catalog": {
+     "group": null,
+     "scope": "company",
+     "quotas": [
+      {
+       "unit": "",
+       "metric": "household_members",
+       "included": 5
+      }
+     ],
+     "addonFor": null,
+     "bundleOf": [],
+     "inherits": null,
+     "chargeUnit": null,
+     "capabilities": [
+      "life-net",
+      "admin-users",
+      "comms-email"
+     ],
+     "commercialStatus": "coming_soon"
+    }
+   }
+  ]
+ }
+}

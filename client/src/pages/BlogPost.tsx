@@ -12,6 +12,7 @@ import { blogBase, formatPostDate } from "./Blog";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { siteUiText } from "@shared/siteUiText";
 import { ArrowLeft } from "lucide-react";
+import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export default function BlogPost() {
   const { slug = "", locale: routeLocale } = useParams<{ slug: string; locale?: string }>();
@@ -29,7 +30,7 @@ export default function BlogPost() {
   useDocumentMeta(
     post
       ? {
-          title: `${post.metaTitle || post.title}${brand ? ` | ${brand}` : ""}`,
+          title: ((t) => (brand && !t.toLowerCase().includes(brand.toLowerCase()) ? `${t} | ${brand}` : t))(post.metaTitle || post.title),
           description: post.metaDescription || post.excerpt || post.title,
           image: post.featuredImageUrl && /^https?:\/\//i.test(post.featuredImageUrl) ? post.featuredImageUrl : null,
         }
@@ -78,7 +79,7 @@ export default function BlogPost() {
           <img src={post.featuredImageUrl} alt={post.featuredImageAlt ?? ""} className="w-full rounded-2xl object-cover aspect-[16/9] mb-8" />
         )}
         {/* HTML saneado en servidor con lista blanca (server/_core/htmlSanitize.ts) */}
-        <div className="prose max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: post.html }} />
+        <div className={`${RICH_TEXT_CLASS} max-w-none`} dangerouslySetInnerHTML={{ __html: post.html }} />
       </article>
     </PublicLayout>
   );

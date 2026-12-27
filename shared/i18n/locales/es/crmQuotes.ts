@@ -51,6 +51,8 @@ export default {
   total3: "Total: {formatEur}",
   dif: "⚠ Dif: {formatEur}",
   cancelar: "Cancelar",
+  confirmPerdido: "¿Marcar este presupuesto como perdido?",
+  confirmCancelarEnvio: "¿Cancelar este correo programado?",
   guardarBorrador: "Guardar borrador",
   crearYEnviarAl: "Crear y Enviar al cliente",
   lineasGeneradasAutomaticamente: "Lineas generadas automaticamente ({length})",

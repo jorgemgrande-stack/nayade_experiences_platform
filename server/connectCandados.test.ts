@@ -9,6 +9,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Router } from "wouter";
+import { PHONE_ALIAS_KEY } from "../shared/connectComms";
 import { CAPABILITY_IDS } from "./catalog/capabilities";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import { CONNECT_STATE_LABELS, deriveConnectState, type ConnectState } from "../shared/connectMarketplace";
@@ -24,7 +25,8 @@ type Item = { key: string; name: string; tagline: string; family: string; kind: 
 
 /** El catálogo oficial con el estado que daría la ficha a una empresa sin licencias (o con `active` concedidas). */
 function catalogItems(active: string[] = []): Item[] {
-  return PRODUCTS.filter((p) => ["connect", "connect_bundle", "extra"].includes(p.family) && (p.draft.catalog.capabilities ?? []).length > 0).map((p) => {
+  // El marketplace no lista el identificador histórico de la centralita (`connect-phone`): Voice es el producto de `phone`
+  return PRODUCTS.filter((p) => ["connect", "connect_bundle", "extra"].includes(p.family) && (p.draft.catalog.capabilities ?? []).length > 0 && p.key !== PHONE_ALIAS_KEY).map((p) => {
     const capabilities = p.draft.catalog.capabilities ?? [];
     const { state } = deriveConnectState(
       { kind: "module", commercialStatus: p.draft.catalog.commercialStatus as never, capabilities, dependencies: [], plans: [] },

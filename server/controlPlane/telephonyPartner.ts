@@ -25,6 +25,8 @@ export const partnerInput = z
     model: z.enum(PARTNER_MODELS),
     /** `undefined` = conservar el actual; `null` = quitarlo; texto = sustituirlo. */
     referralUrl: z.string().trim().max(500).nullable().optional(),
+    /** `undefined` = conservar (se borra si cambia el enlace); fecha = comprobado ese día en el panel del proveedor. */
+    referralVerifiedOn: date.nullable().optional(),
     commissionBps: z.number().int().min(0).max(10_000).nullable(),
     commissionLifetime: z.boolean().nullable(),
     settlementTerms: z.string().trim().max(2000).nullable(),
@@ -61,8 +63,11 @@ export function mergePartner(current: PartnerProgramDoc, input: PartnerInput): P
   }
   if ((input.contract.state === "signed" || input.contract.state === "active") && !input.contract.signedOn)
     throw new TelephonyError("invalid_input", "Un contrato firmado o vigente necesita la fecha de firma.");
+  // Un enlace nuevo hay que volver a comprobarlo: la comprobación anterior no vale. Sin enlace no hay comprobación.
+  const changed = referralUrl !== current.referralUrl;
+  const referralVerifiedOn = !referralUrl ? null : input.referralVerifiedOn !== undefined ? input.referralVerifiedOn : changed ? null : current.referralVerifiedOn;
   return parsePartnerDoc({
-    model: input.model, referralUrl, commissionBps: input.commissionBps, commissionLifetime: input.commissionLifetime, settlementTerms: input.settlementTerms || null,
+    model: input.model, referralUrl, referralVerifiedOn, commissionBps: input.commissionBps, commissionLifetime: input.commissionLifetime, settlementTerms: input.settlementTerms || null,
     currency: input.currency, withdrawalMinMinor: input.withdrawalMinMinor,
     contract: { ...input.contract, reference: input.contract.reference || null }, resellerRequirements: input.resellerRequirements,
     reconciliation: { ...input.reconciliation, note: input.reconciliation.note || null },
@@ -110,7 +115,7 @@ export async function issuePartnerLink(store: TelephonyStore, ring: Keyring, ten
   if (!stored || central.mode === "off" || !central.modalities.includes("partner_link"))
     throw new TelephonyError("conflict", "El registro con enlace de socio no está abierto.");
   const { doc, unreadable } = await loadPartner(store, ring);
-  if (unreadable || doc.model !== "partner_program" || !doc.referralUrl || !validReferralUrl(doc.referralUrl))
+  if (unreadable || doc.model !== "partner_program" || !doc.referralUrl || !doc.referralVerifiedOn || !validReferralUrl(doc.referralUrl))
     throw new TelephonyError("conflict", "El registro con enlace de socio no está abierto.");
   await store.appendAudit({ actor: "core:telephony", action: "telephony.partner.link_issued", tenantId, details: {} });
   return { url: doc.referralUrl };

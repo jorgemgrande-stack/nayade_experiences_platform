@@ -6,11 +6,12 @@
  * pública con `forcePublicLight`) y se restablece al salir.
  */
 import { useEffect, type CSSProperties } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { trpc } from "@/lib/trpc";
 import { employeePortalLook, type EmployeePortalLook } from "@shared/employeePortalBrand";
 
 export function usePortalLook(): EmployeePortalLook & { style: CSSProperties } {
-  const { data } = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const { data } = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   useEffect(() => {
     const root = document.documentElement;
     const hadDark = root.classList.contains("dark");

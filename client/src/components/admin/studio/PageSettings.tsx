@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { SEO_LIMITS, pageSlugProblem, slugFromTitle } from "@shared/pageBlocks";
 import { isLegalPageSlug } from "@shared/tenantNav";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { PageSeoSettings, SiteSeoSettings } from "@/components/admin/studio/PageSeoSettings";
 import { StudioPermissionNotice, useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
 
 export type SitePage = {
@@ -150,6 +151,13 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
           {save.isPending ? tx("Guardando…") : tx("Guardar ajustes de la página")}
         </Button>
       </section>
+
+      <PageSeoSettings page={page} pages={pages} />
+
+      <details className="group rounded-lg border border-border p-3">
+        <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Ajustes de buscadores de todo el sitio")}</summary>
+        <div className="mt-3"><SiteSeoSettings /></div>
+      </details>
 
       <section className="space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Menú de tu web")}</h3>

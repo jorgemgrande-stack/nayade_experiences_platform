@@ -35,7 +35,7 @@ export default function LifeTracking() {
             <PanelError error={tr.error} onRetry={() => tr.refetch()} />
           ) : (tr.data?.members ?? []).length === 0 ? (
             <PanelEmpty icon={<BarChart3 className="h-5 w-5" />} title="Aún no hay miembros" description="Añade a los miembros del hogar para ver su seguimiento.">
-              {isAdmin && <Link href={LIFE_PATHS.members} className="text-sm font-medium text-primary underline">Miembros y hogar</Link>}
+              {isAdmin && <Link href={LIFE_PATHS.members} className="text-sm font-medium text-primary underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Miembros y hogar</Link>}
             </PanelEmpty>
           ) : (
             <>

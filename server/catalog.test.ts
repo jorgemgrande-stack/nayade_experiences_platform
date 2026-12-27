@@ -39,8 +39,9 @@ describe("registro de capacidades", () => {
   it("cada capacidad Extra la concede al menos un producto, y ninguna de plan la concede un extra", () => {
     const granted = new Map<string, string[]>();
     for (const p of PRODUCTS) for (const c of p.draft.catalog.capabilities) granted.set(c, [...(granted.get(c) ?? []), p.key]);
+    // `voice-ai` solo existe ya como licencia histórica de Voice (25/12/2026, server/licensing/commsGrants.ts): ningún producto nuevo la concede
     // Las de Elephant IA las conceden sus productos de la revisión del 15/12/2026 (review20261215elephantIa.ts), no la semilla
-    for (const c of capabilitiesOfTier("extra").filter((x) => !x.startsWith("ai-"))) expect(granted.get(c)?.length, c).toBeGreaterThan(0);
+    for (const c of capabilitiesOfTier("extra").filter((x) => !x.startsWith("ai-") && x !== "voice-ai")) expect(granted.get(c)?.length, c).toBeGreaterThan(0);
     for (const c of [...capabilitiesOfTier("essential"), ...capabilitiesOfTier("business"), ...capabilitiesOfTier("enterprise")]) {
       // El plan personal Life (08/11/2026) concede las capacidades base admin-users y comms-email
       expect(granted.get(c)?.every((k) => ["essential", "business", "enterprise", "life"].includes(k)), c).toBe(true);

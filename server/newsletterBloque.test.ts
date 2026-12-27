@@ -18,8 +18,8 @@ describe("bloque newsletter", () => {
   });
   it("nace con los textos sugeridos por la dirección y es editable (todo son campos de texto del bloque)", () => {
     const b = createBlock("newsletter");
-    expect((b.data as { title: string }).title).toBe("Un impulso para tu alma, cada semana.");
-    expect((b.data as { intro: string }).intro).toBe("Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.");
+    expect((b.data as { title: string }).title).toBe("Recibe nuestras novedades");
+    expect((b.data as { intro: string }).intro).toBe("Suscríbete y te contaremos lo más interesante directamente en tu correo.");
     expect((b.data as { buttonLabel: string }).buttonLabel).toBe("Quiero recibir la newsletter");
   });
   it("sanea el contenido: recorta, descarta valores de aspecto no válidos y no admite HTML en los textos", () => {

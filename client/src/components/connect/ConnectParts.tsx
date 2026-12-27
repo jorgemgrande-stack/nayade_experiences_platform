@@ -83,6 +83,8 @@ import { PanelLoading } from "@/components/admin/PanelStates";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { NUMBER_COPY, commsText } from "@shared/connectComms";
+import { getCurrentLocale } from "@/i18n/standalone";
 import { toast } from "sonner";
 import { CONNECT_STATE_SHORT, customTermsText, showsCustomTermsNote, type ConnectState, type PurchaseBlock } from "@shared/connectMarketplace";
 import { formatMoney, headlinePrice, periodLabel, sortPrices, taxLabel, type ConnectImage, type ConnectPrice } from "@shared/connectCard";
@@ -90,6 +92,8 @@ import { ACTIVATION_LABELS, activationActions, activationLabel, activationOf, pr
 import { CORPORATE_STATE_SHORT, corporatePriceNote, type CorporateConnectView } from "@shared/connectCorporate";
 import { createContext, useContext } from "react";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
+import { PACK_KEY } from "@shared/connectComms";
+import { PACK_UI } from "@shared/connectPack";
 import { STATE_TONE, toneOf } from "@shared/marketplaceVisual";
 import { trackConnect, useViewTracking } from "./useConnectTracking";
 import type { PurchaseStatus } from "@shared/connectPurchase";
@@ -499,7 +503,7 @@ export function ProductCard({
   return (
     <article ref={viewRef} data-tone={tone} className="cx-card group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card">
       {/* Toda la tarjeta lleva a la ficha (el enlace accesible es el del nombre; este solo amplía la zona pulsable) */}
-      <Link href={href} aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-[1]" />
+      <Link href={href} aria-hidden="true" aria-label={item.name} tabIndex={-1} className="absolute inset-0 z-[1]" />
       {/* Imagen protagonista con degradado inferior; el nombre va sobre ella (texto de la interfaz, nunca en la imagen) */}
       <div className="cx-on-image relative aspect-[16/10] shrink-0 overflow-hidden cx-night-bg">
         <ProductMedia item={item} image={item.sheet.media.card} sizes="(min-width: 1536px) 22rem, (min-width: 1024px) 31vw, (min-width: 640px) 48vw, 84vw" className="motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.04]" />
@@ -638,8 +642,8 @@ export function requestInput(item: Pick<ConnectCatalogItem, "key">, kind: Reques
   return { key: item.key, type: kind, ...(message.trim() ? { message: message.trim() } : {}) };
 }
 /** Texto del botón de envío del diálogo. Puro. */
-export function requestSubmitLabel(kind: RequestKind, pending: boolean): string {
-  return pending ? "Enviando…" : kind === "implementation" ? px(ASSISTED_CONTRACT_COPY.confirm) : kind === "waitlist" ? "Confirmar mi interés" : "Enviar solicitud";
+export function requestSubmitLabel(kind: RequestKind, pending: boolean, productKey?: string): string {
+  return pending ? "Enviando…" : kind === "implementation" ? px(productKey === PACK_KEY ? PACK_UI.requestCta : ASSISTED_CONTRACT_COPY.confirm) : kind === "waitlist" ? "Confirmar mi interés" : "Enviar solicitud";
 }
 
 /** Confirmación tras enviar (lo que ha pasado de verdad: solicitud del CRM o incidencia de soporte). */
@@ -700,10 +704,12 @@ export function RequestDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={REQUEST_DIALOG_CLASS}>
         <DialogHeader>
-          <DialogTitle>{px(assisted ? ASSISTED_CONTRACT_COPY.title(item.name) : waitlist ? `Me interesa ${item.name}` : kind === "contact" ? `Contactar sobre ${item.name}` : `Solicitar información de ${item.name}`)}</DialogTitle>
+          <DialogTitle>{px(assisted ? (item.key === PACK_KEY ? PACK_UI.requestCta : ASSISTED_CONTRACT_COPY.title(item.name)) : waitlist ? `Me interesa ${item.name}` : kind === "contact" ? `Contactar sobre ${item.name}` : `Solicitar información de ${item.name}`)}</DialogTitle>
           <DialogDescription>
             {assisted
-              ? ASSISTED_CONTRACT_COPY.intro
+              ? item.key === PACK_KEY
+                ? PACK_UI.requestNote
+                : ASSISTED_CONTRACT_COPY.intro
               : waitlist
               ? "Registramos tu interés para que nuestro equipo pueda contactarte cuando haya novedades. No supone ningún compromiso ni cargo."
               : kind === "contact"
@@ -733,7 +739,7 @@ export function RequestDialog({
           </Button>
           {requestsEnabled && !done && (
             <Button type="button" disabled={send.isPending} onClick={() => send.mutate(requestInput(item, kind, message))}>
-              {requestSubmitLabel(kind, send.isPending)}
+              {requestSubmitLabel(kind, send.isPending, item.key)}
             </Button>
           )}
           {done?.via === "ticket" && (
@@ -815,7 +821,7 @@ const PURCHASE_LEGAL = { terms: "https://www.bigelephant.es/legal/condiciones", 
 export function WhatsAppMetaLimit({ className = "" }: { className?: string }) {
   return (
     <p role="note" data-testid="whatsapp-meta-limit" className={`rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground ${className}`.trim()}>
-      <strong>Conexión con Meta:</strong> el botón «Conectar con Meta» (autorizar tu número sin crear una app) está pendiente de la aprobación de Meta y aún no está disponible. Hasta entonces, el número se conecta con tu propia app de Meta en Configuración › Integraciones › WhatsApp Business. Las conversaciones de WhatsApp las factura Meta directamente a tu empresa.
+      <strong>{commsText(NUMBER_COPY.whatsappMetaTitle, getCurrentLocale())}</strong> {commsText(NUMBER_COPY.whatsappMeta, getCurrentLocale())}
     </p>
   );
 }

@@ -7,11 +7,15 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Link } from "wouter";
 import { scrollToHash } from "@/lib/scrollToHash";
 import { hashQuery } from "@shared/studio/formPrefill";
+import { keepsCampaign, resolveCampaignHref } from "@shared/studio/campaignLink";
+import { campaignSearch } from "@/lib/campaign";
 
 const isExternal = (u: string) => /^(https?:|mailto:|tel:)/i.test(u);
 
 // `rest`: atributos que añade quien envuelve el enlace (p. ej. el botón marca `data-slot`, que usan los efectos)
-export function SmartLink({ href, preview, className, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children"> & { href: string; preview?: boolean; className?: string; children: ReactNode }) {
+export function SmartLink({ href: rawHref, preview, className, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children"> & { href: string; preview?: boolean; className?: string; children: ReactNode }) {
+  // CAP-24: con «conservar la campaña», el destino recibe los utm_* de la visita (la marca nunca llega a verse)
+  const href = keepsCampaign(rawHref) ? resolveCampaignHref(rawHref, campaignSearch()) : rawHref;
   if (preview) {
     return (
       <a

@@ -93,7 +93,7 @@ export default function LifeHome() {
                         ))}
                       </ul>
                     )}
-                    <Link href={LIFE_PATHS.tasks} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                    <Link href={LIFE_PATHS.tasks} className="mt-3 inline-flex items-center gap-1 max-sm:min-h-8 text-sm font-medium text-primary underline-offset-4 hover:underline">
                       Todas las tareas <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </section>
@@ -116,7 +116,7 @@ export default function LifeHome() {
                         ))}
                       </ul>
                     )}
-                    <Link href={LIFE_PATHS.agenda} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                    <Link href={LIFE_PATHS.agenda} className="mt-3 inline-flex items-center gap-1 max-sm:min-h-8 text-sm font-medium text-primary underline-offset-4 hover:underline">
                       Abrir la agenda <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </section>
@@ -126,8 +126,8 @@ export default function LifeHome() {
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   {d.household.activeMembers} {d.household.activeMembers === 1 ? "miembro" : "miembros"}
                   {d.household.memberLimit !== null ? ` de ${d.household.memberLimit} incluidos` : ""}
-                  <Link href={LIFE_PATHS.tracking} className="underline">Seguimiento por miembro</Link>
-                  {isAdmin && <Link href={LIFE_PATHS.members} className="underline">Miembros y hogar</Link>}
+                  <Link href={LIFE_PATHS.tracking} className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Seguimiento por miembro</Link>
+                  {isAdmin && <Link href={LIFE_PATHS.members} className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Miembros y hogar</Link>}
                 </p>
               </>
             )}

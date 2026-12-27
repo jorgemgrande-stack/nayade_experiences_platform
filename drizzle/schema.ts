@@ -1115,6 +1115,10 @@ export const reviews = mysqlTable("reviews", {
   adminRepliedAt: timestamp("adminRepliedAt"),
   stayDate: varchar("stayDate", { length: 10 }), // YYYY-MM-DD (fecha de la estancia/tratamiento)
   verifiedBooking: boolean("verifiedBooking").default(false).notNull(),
+  /** Opiniones del sitio (se guardan como entityType 'experience', entityId 0 y source no nulo): idioma, origen (form | historic) y consentimiento. Migración 0104. */
+  locale: varchar("locale", { length: 8 }),
+  source: varchar("source", { length: 24 }),
+  consentPublish: boolean("consentPublish").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -3047,6 +3051,13 @@ export const vapiCalls = mysqlTable("vapi_calls", {
   linkedBudgetId: int("linkedBudgetId"),
   linkedReservationId: int("linkedReservationId"),
   reviewed: boolean("reviewed").default(false).notNull(),
+  // Vínculo con la llamada comercial de Elephant Phone (migración 0109). Nunca por proximidad de número y hora.
+  callOrigin: varchar("callOrigin", { length: 16 }).default("unknown").notNull(),
+  pbxCallId: varchar("pbxCallId", { length: 64 }),
+  linkState: varchar("linkState", { length: 24 }).default("not_applicable").notNull(),
+  linkMethod: varchar("linkMethod", { length: 24 }),
+  linkEvidence: json("linkEvidence"),
+  linkedAt: timestamp("linkedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -3709,3 +3720,39 @@ export const crmTasks = mysqlTable("crm_tasks", {
   updatedAt:   timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
 export type CrmTask = typeof crmTasks.$inferSelect;
+
+// Catálogo comercial propio de la empresa (migración 0114): planes y tarifas versionadas. Sin columna de empresa (BD por empresa).
+export const tenantPlans = mysqlTable("tenant_plans", {
+  id:               int("id").autoincrement().primaryKey(),
+  planKey:          varchar("plan_key", { length: 64 }).notNull().unique(),
+  name:             varchar("name", { length: 160 }).notNull(),
+  description:      text("description"),
+  commercialStatus: varchar("commercial_status", { length: 20 }).notNull().default("available"), // available | on_request | coming_soon | in_preparation | retired
+  sortOrder:        int("sort_order").notNull().default(0),
+  includes:         json("plan_includes").$type<string[]>().notNull(),
+  limits:           json("plan_limits").$type<string[]>().notNull(),
+  status:           varchar("status", { length: 12 }).notNull().default("draft"), // draft | published
+  version:          int("version").notNull().default(1),
+  createdBy:        int("created_by"),
+  createdAt:        bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt:        bigint("updated_at", { mode: "number" }).notNull(),
+  publishedAt:      bigint("published_at", { mode: "number" }),
+});
+export type TenantPlan = typeof tenantPlans.$inferSelect;
+
+export const tenantPlanPrices = mysqlTable("tenant_plan_prices", {
+  id:          int("id").autoincrement().primaryKey(),
+  planId:      int("plan_id").notNull(),
+  kind:        varchar("kind", { length: 12 }).notNull(), // monthly | yearly | one_time
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  currency:    varchar("currency", { length: 3 }).notNull().default("EUR"),
+  taxIncluded: boolean("tax_included").notNull().default(false),
+  taxRateBp:   int("tax_rate_bp").notNull().default(0),
+  status:      varchar("status", { length: 12 }).notNull().default("draft"), // draft | published | retired
+  sortOrder:   int("sort_order").notNull().default(0),
+  createdBy:   int("created_by"),
+  createdAt:   bigint("created_at", { mode: "number" }).notNull(),
+  publishedAt: bigint("published_at", { mode: "number" }),
+  retiredAt:   bigint("retired_at", { mode: "number" }),
+});
+export type TenantPlanPrice = typeof tenantPlanPrices.$inferSelect;
