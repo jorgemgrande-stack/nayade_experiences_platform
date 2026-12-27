@@ -39,10 +39,10 @@ export const MY_NUMBERS_PATH = NUMBERS_PATH;
 /** `hasVoice`: la empresa tiene telefonía convencional: Elephant Phone o Elephant Voice, que la incluye. */
 export function pilotAction(m: Pick<PilotModule, "path">, o: { hasVoice: boolean; telephonyOn: boolean; fichaPublished?: boolean }, fichaOf: (key: string) => string): { label: string; href: string; note: string } {
   if (o.hasVoice && o.telephonyOn) return { label: "Abrir vista simulada", href: m.path, note: "Funciona en modo de prueba, con un proveedor simulado: no se contrata nada ni se hace ninguna llamada o envío real." };
-  // Si la ficha de Elephant Phone aún no está en el catálogo de la empresa, no se manda a una página que no existe.
-  if (o.fichaPublished === false) return { label: "Consultar con el equipo", href: "/admin/soporte", note: "Elephant Phone aún no está en el catálogo de tu empresa: escríbenos desde Soporte y te informamos de cómo activarlo." };
-  if (o.hasVoice) return { label: "Ver Elephant Phone", href: fichaOf(PHONE_PRODUCT_KEY), note: "Aún no está activado en tu empresa: pídelo desde la ficha de Elephant Phone." };
-  return { label: "Ver Elephant Phone", href: fichaOf(PHONE_PRODUCT_KEY), note: "Forma parte de Elephant Phone (y de Elephant Voice, que la incluye): primero hay que activarlo." };
+  // Si la ficha de Elephant Voice (alias histórico connect-phone) aún no está en el catálogo de la empresa, no se manda a una página que no existe.
+  if (o.fichaPublished === false) return { label: "Consultar con el equipo", href: "/admin/soporte", note: "Elephant Voice aún no está en el catálogo de tu empresa: escríbenos desde Soporte y te informamos de cómo activarlo." };
+  if (o.hasVoice) return { label: "Ver Elephant Voice", href: fichaOf(PHONE_PRODUCT_KEY), note: "Aún no está activado en tu empresa: pídelo desde la ficha de Elephant Voice." };
+  return { label: "Ver Elephant Voice", href: fichaOf(PHONE_PRODUCT_KEY), note: "Forma parte de Elephant Voice: primero hay que activarlo." };
 }
 
 /**
@@ -66,7 +66,7 @@ export const PHONE_INCLUDES: ReadonlyArray<{ title: string; text: string; status
  * gestionan en el del proveedor) y la telefonía se prueba hoy en simulación.
  */
 export const VOICE_INCLUDES: ReadonlyArray<{ title: string; text: string }> = [
-  { title: "Elephant Phone (telefonía)", text: "Incluye la telefonía convencional de Elephant Phone, con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor. Hoy se prueba en simulación." },
+  { title: "Telefonía convencional", text: "Incluye la telefonía convencional de Elephant Voice, con tu cuenta de telefonía; el consumo lo pagas directamente al proveedor. Hoy se prueba en simulación." },
   { title: "Centralita virtual", text: "Extensiones, grupo de atención, saludo y qué hacer si nadie contesta. Los horarios de atención se gestionan por ahora en el panel de tu proveedor." },
   { title: "Numeración", text: "Consulta el catálogo, usa tu número y asígnalo a cada servicio compatible." },
   { title: "Agente de voz con IA", text: "Centralita con asistente de voz con IA (cuenta propia de Vapi): atiende llamadas y resuelve dudas. Se configura aparte y se puede dejar para después. La telefonía convencional integrada está en piloto y todavía no opera con el proveedor real." },
