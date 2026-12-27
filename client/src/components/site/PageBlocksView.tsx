@@ -15,6 +15,7 @@ import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import type { BgLayer } from "@shared/studio/layers";
+import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
@@ -3055,7 +3056,30 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
   );
 }
 
+/** Separadores de sección (ES-014): forma predefinida en el borde superior y/o inferior, por encima del fondo y sin capturar clics. */
+function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
+  return (
+    <svg aria-hidden focusable="false" viewBox="0 0 1200 120" preserveAspectRatio="none" data-divider={edge}
+      className={cn("pointer-events-none absolute inset-x-0 z-10 block w-full", edge === "top" ? "top-0" : "bottom-0")}
+      style={{ height: d.height, color: partColorCss(d.color), transform: `${edge === "top" ? "scaleY(-1)" : ""} ${d.flip ? "scaleX(-1)" : ""}`.trim() || undefined }}>
+      <path d={DIVIDER_PATHS[d.shape]} fill="currentColor" />
+    </svg>
+  );
+}
+
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const inner = <StyleFrameInner block={block} edit={edit}>{children}</StyleFrameInner>;
+  if (!block.divider) return inner;
+  return (
+    <div className="relative">
+      {inner}
+      {block.divider.top && <DividerShapeSvg d={block.divider.top} edge="top" />}
+      {block.divider.bottom && <DividerShapeSvg d={block.divider.bottom} edge="bottom" />}
+    </div>
+  );
+}
+
+function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const css = blockDeviceCss(block) + partCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
