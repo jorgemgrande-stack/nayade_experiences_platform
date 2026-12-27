@@ -47,7 +47,7 @@ export function ReceptionJourney({ keyOk, assistantOk }: { keyOk: boolean; assis
                 </div>
                 <p className="text-sm text-muted-foreground">{t(`voiceSetup.journey.step.${s.id}.text`)}</p>
                 {s.id === "knowledge" && (
-                  <Button asChild variant="outline" size="sm"><Link href="/admin/conocimiento">{t("voiceSetup.journey.knowledgeLink")}</Link></Button>
+                  <Button asChild variant="outline" size="sm" className="h-auto max-w-full whitespace-normal py-1.5 text-left"><Link href="/admin/conocimiento">{t("voiceSetup.journey.knowledgeLink")}</Link></Button>
                 )}
               </div>
             </li>
