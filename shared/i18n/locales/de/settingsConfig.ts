@@ -15,7 +15,7 @@ export default {
   error: "Fehler: {message}",
   settingSaved: "„{label}“ gespeichert",
   defaultValue: "(Standardwert)",
-  configureRailway: "In Railway konfigurieren",
+  configureRailway: "Im Dienst konfigurieren",
   managedBySupport: "Wird vom Support-Team verwaltet",
   criticalChangeTitle: "Kritische Änderung — erfordert Bestätigung",
   saveLabel: "{label} speichern",
@@ -39,7 +39,7 @@ export default {
   },
   risk: { text: "Risiko: {level}", low: "Niedrig", medium: "Mittel", high: "Hoch" },
   envHints: {
-    title: "Vertrauliche Variablen in Railway",
+    title: "Vertrauliche Variablen des Dienstes",
     text: "Diese Werte enthalten Zugangsdaten und müssen als Umgebungsvariablen konfiguriert werden:",
   },
   advanced: {

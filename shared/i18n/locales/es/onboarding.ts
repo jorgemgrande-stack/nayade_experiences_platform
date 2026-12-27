@@ -15,12 +15,12 @@ export default {
     fiscal: {
       title: "Datos fiscales",
       subtitle: "NIF/CIF, domicilio fiscal e impuestos",
-      note: "El IBAN y credenciales bancarias no se almacenan en base de datos. Configúralos en Railway como variables de entorno si fueran necesarios.",
+      note: "El IBAN y credenciales bancarias no se almacenan en base de datos. Configúralos en la configuración técnica del servicio si fueran necesarios.",
     },
     branding: { title: "Marca", subtitle: "Logo, colores e imagen visual de la marca" },
     emails: { title: "Emails y notificaciones", subtitle: "Direcciones de correo para cada tipo de notificación (vacío = usa el email por defecto del sistema)" },
     modules: { title: "Módulos activos", subtitle: "Activa o desactiva los módulos que usa tu negocio" },
-    integrations: { title: "Integraciones externas", subtitle: "Credenciales de servicios externos — solo se configuran en Railway, nunca en base de datos" },
+    integrations: { title: "Integraciones externas", subtitle: "Credenciales de servicios externos — solo se configuran en la configuración técnica del servicio, nunca en base de datos" },
   },
   fields: {
     brand_name: "Nombre comercial",
@@ -67,9 +67,9 @@ export default {
   integrations: {
     noteBefore: "Las credenciales de integraciones externas ",
     noteBold: "nunca se guardan en base de datos",
-    noteAfter: ". Configúralas directamente en las variables de entorno de Railway.",
+    noteAfter: ". Configúralas directamente en la configuración técnica del servicio.",
     set: "Configurado",
-    pending: "Pendiente en Railway",
+    pending: "Pendiente de configurar",
   },
   toast: {
     moduleError: "Error al cambiar módulo: {message}",

@@ -25,5 +25,5 @@ export default {
   },
   branding: { titleTech: "Branding", titleBrand: "Marke", logo: "Logo", primary: "Primärfarbe", accent: "Akzentfarbe", instagram: "Instagram" },
   modules: { title: "Aktive Module", none: "Es gibt keine aktiven Module." },
-  env: { title: "Umgebungsvariablen (Railway)", configured: "{set}/{total} konfiguriert" },
+  env: { title: "Technische Konfiguration des Dienstes", configured: "{set}/{total} konfiguriert" },
 } satisfies Mirror<typeof es>;

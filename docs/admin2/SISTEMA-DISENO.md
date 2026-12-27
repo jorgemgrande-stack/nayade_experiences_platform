@@ -58,11 +58,22 @@ El tema oscuro redefine superficies, texto, sombras y los tonos de marca bajo `.
 
 ## 6. Laboratorio y comprobaciones
 
-- `scripts/admin2-lab/` sirve el administrador con datos simulados, sin servicios externos. Escenarios: `completa`, `web`, `minima`, `telefonia`, `sinlicencia`.
+- `scripts/admin2-lab/` sirve el administrador con datos simulados, sin servicios externos. Escenarios: `completa`, `web`, `minima`, `telefonia`, `telefoniavacia`, `sinlicencia`.
 - Pruebas de contrato: `server/admin2.test.ts`, `server/homeReferencia.test.ts`. La validación pesada se hace en GitHub Actions.
 - Comprobar siempre: un único acceso de teléfono, sin desbordamiento a 320/390/768/1440 px, y claro/oscuro.
 
-## 7. Cómo añadir una pantalla
+- Telefonía: `node scripts/admin2-lab/serve.mjs --escenario=telefonia --puerto=5481` y, en otra terminal, `PUERTO=5481 node scripts/admin2-lab/comprobar-centralita.cjs` (escritorio y 390 px, claro/oscuro, ES/DE, con y sin actividad, llamada entrante). Para una pantalla nueva con datos propios, añade un `ref-<área>.mjs` en `scripts/admin2-lab/fixtures/`.
+
+## 7. Normas para no reintroducir el administrador anterior
+
+- Colores y superficies solo con tokens `--be-*`; nada de hex ni de `gray-*`/`slate-*` sueltos. El texto de marca usa `--be-accent-text` (contraste AA garantizado por `shared/panelTheme.ts`).
+- Cabecera de página, estados de carga/vacío/error y tablas con los componentes comunes (`PanelPageHeader`, `PanelStates`, tabla común); no crear variantes propias.
+- Pestañas accesibles: `role="tablist"`/`tab`/`tabpanel`, `aria-controls`, tabulación itinerante y flechas (modelo en `Centralita.tsx`).
+- Textos a clientes sin nombres de proveedores de infraestructura («Configuración técnica del servicio», no «Railway»); el detalle técnico queda en las herramientas internas de la plataforma.
+- La firma «Powered by Elephant Core» se mantiene como firma discreta, respetando las modalidades de marca blanca.
+- Tema oscuro/claro, ES/DE, 390 px y 1440 px se comprueban antes de abrir la PR. Si la pantalla es de otra ventana, esa ventana aplica estas normas; el sistema de diseño lo mantiene Admin 2.0.
+
+## 8. Cómo añadir una pantalla
 
 1. Añadir la ruta y la entrada en `shared/adminNavGroups.ts` con textos `es` y `de`.
 2. Estilar bajo `html[data-be-admin]` en el CSS de su área, usando solo tokens `--be-*`.

@@ -23,5 +23,5 @@ export default {
   },
   branding: { titleTech: "Branding", titleBrand: "Marca", logo: "Logotipo", primary: "Color principal", accent: "Color acento", instagram: "Instagram" },
   modules: { title: "Módulos activos", none: "No hay módulos activos." },
-  env: { title: "Variables de entorno (Railway)", configured: "{set}/{total} configuradas" },
+  env: { title: "Configuración técnica del servicio", configured: "{set}/{total} configuradas" },
 };

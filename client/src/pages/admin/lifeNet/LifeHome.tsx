@@ -57,6 +57,10 @@ export default function LifeHome() {
                   }
                 />
 
+                {!d.household.configured && !isAdmin && (
+                  <PanelEmpty icon={<Home className="h-5 w-5" />} title="El hogar aún no está preparado" description="Cuando la persona que administra la cuenta lo prepare, aquí verás tus tareas y tu agenda." />
+                )}
+
                 {!d.household.configured && isAdmin && (
                   <PanelEmpty icon={<Home className="h-5 w-5" />} title="Prepara tu hogar" description="Indica quién es la persona titular y el nombre del hogar, y añade a los miembros (hasta el cupo de tu plan).">
                     <Button asChild><Link href={LIFE_PATHS.members}>Preparar el hogar</Link></Button>
