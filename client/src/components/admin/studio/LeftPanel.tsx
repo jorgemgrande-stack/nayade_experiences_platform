@@ -568,7 +568,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                 <span className="min-w-0">
-                  <span className="block text-xs font-medium">{tx(blockLabel(b.type))}</span>
+                  <span className="block text-xs font-medium">{b.label || tx(blockLabel(b.type))}</span>
                   <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{blockSummary(b, tx) || tx("Sin texto todavía")}</span>
                 </span>
               </button>
@@ -610,7 +610,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                     <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                       <Icon className={cn("h-3.5 w-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                       <span className="min-w-0">
-                        <span className="block text-xs font-medium">{tx(blockLabel(b.type))}</span>
+                        <span className="block text-xs font-medium">{b.label || tx(blockLabel(b.type))}</span>
                         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{blockSummary(b, tx) || tx("Sin texto todavía")}</span>
                       </span>
                     </button>
