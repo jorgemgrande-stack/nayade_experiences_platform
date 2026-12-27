@@ -9,6 +9,7 @@ import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { Button, Notice, PanelEmpty, PanelError, PanelLoading, StatusBadge, Switch } from "./ui";
 import { DESCRIBED_SOURCES, sourceKey, sourceStatusKey } from "./logic";
+import { WebExternaPanel } from "./WebExternaPanel";
 
 type Counts = { total: number; pending: number; published: number; obsolete: number; changedAtSource: number };
 type Row = { source: string; enabled: boolean; lastSyncAt: string | null; lastStatus: string | null; counts: Counts; syncable: boolean };
@@ -131,7 +132,7 @@ export function SourcesTab({ onOpenEntries }: { onOpenEntries?: () => void } = {
   if (q.isLoading) return <PanelLoading />;
   if (q.isError) return <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} />;
   const rows = (q.data ?? []) as Row[];
-  if (rows.length === 0) return <PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} />;
+  if (rows.length === 0) return <div className="space-y-4"><WebExternaPanel /><PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} /></div>;
   const name = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
   return (
     <div className="space-y-4">
@@ -139,6 +140,7 @@ export function SourcesTab({ onOpenEntries }: { onOpenEntries?: () => void } = {
       <ul className="space-y-3" aria-label={t("conocimiento.sources.caption")}>
         {rows.map((r) => <SourcePanel key={r.source} row={r} name={name(r.source)} onOpenEntries={onOpenEntries} />)}
       </ul>
+      <WebExternaPanel />
     </div>
   );
 }

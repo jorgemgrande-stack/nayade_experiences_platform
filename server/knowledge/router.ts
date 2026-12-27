@@ -9,6 +9,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
 import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
+import { webExternaRouter } from "./webExternaRouter";
 import { improvementsRouter } from "./improvementsRouter";
 import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
 import { getTenantIdOrDefault } from "../_core/tenant";
@@ -61,6 +62,7 @@ export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number],
 
 export const knowledgeRouter = router({
   documents: documentsRouter,
+  webExterna: webExternaRouter,
   /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
   consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
   setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
