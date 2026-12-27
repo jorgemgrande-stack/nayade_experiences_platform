@@ -81,8 +81,8 @@ export function GlobalRefInspector({ block, catalog, update, onUnlinked }: {
         )}
       </div>
       {problem && (
-        <div role="alert" className="flex gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 p-3 text-xs leading-relaxed">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+        <div role="alert" className="flex gap-2 rounded-lg border border-warning/60 bg-warning/10 p-3 text-xs leading-relaxed">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
           <p>
             {problem === "missing"
               ? tx("Este bloque global ya no existe. En tu web no se muestra. Quítalo de la página (no se puede recuperar su contenido).")
