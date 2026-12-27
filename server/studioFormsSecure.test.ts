@@ -166,7 +166,7 @@ describe("E-7 · recorrido del envío", () => {
 
   it("mensaje de éxito y destino configurables por formulario (texto sin HTML)", async () => {
     const t = tenant("a", { published: form(undefined, { successMessage: "¡Listo, te escribimos!", redirectUrl: "/gracias" }) });
-    expect(await processStudioSubmission(input(), "1.1.1.1", t.deps)).toEqual({ ok: true, id: 1, message: "¡Listo, te escribimos!", redirectUrl: "/gracias" });
+    expect(await processStudioSubmission(input(), "1.1.1.1", t.deps)).toMatchObject({ ok: true, id: 1, message: "¡Listo, te escribimos!", redirectUrl: "/gracias", duplicate: false });
     // Son texto plano: se guardan acotados y la web los pinta como texto (React los escapa; el correo usa escapeHtml), nunca como HTML
     const [b] = normalizeBlocks([{ id: "f", type: "form", data: { errorMessage: "Ups ".repeat(200), consentText: "Acepto ".repeat(100) } }]) as any;
     expect(b.data.errorMessage.length).toBeLessThanOrEqual(300);

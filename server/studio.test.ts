@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { BLOCK_TYPES, createBlock, cssUrl, DEFAULT_BLOCK_STYLE, defaultBlockData, isDefaultStyle, type PageBlock } from "../shared/pageBlocks";
-import { LIBRARY_ELEMENTS, LIBRARY_SECTIONS, MODULES, SECTION_PRESETS, availableModules, fieldTab, inlineFields, libraryMatch, moduleDef, searchModules } from "../shared/studio/modules";
+import { LIBRARY_ELEMENTS, LIBRARY_HIDDEN_TYPES, LIBRARY_SECTIONS, MODULES, SECTION_PRESETS, availableModules, fieldTab, inlineFields, libraryMatch, moduleDef, searchModules } from "../shared/studio/modules";
 import { blocksToHtml, normalizeBlocks, normalizeStyle, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
 import { docReducer, initialDoc } from "../client/src/components/admin/studio/history";
 import { parseDragPayload } from "../client/src/components/admin/studio/protocol";
@@ -67,7 +67,7 @@ describe("registro de módulos", () => {
 describe("biblioteca agrupada", () => {
   it("cada módulo aparece una sola vez en «Elementos» y cada composición en una categoría de secciones", () => {
     const types = LIBRARY_ELEMENTS.flatMap((c) => c.types);
-    expect([...types].sort()).toEqual(MODULES.map((m) => m.type).sort());
+    expect([...types].sort()).toEqual(MODULES.map((m) => m.type).filter((t) => !LIBRARY_HIDDEN_TYPES.includes(t)).sort());
     const presets = LIBRARY_SECTIONS.flatMap((c) => c.presets);
     expect([...presets].sort()).toEqual(SECTION_PRESETS.map((p) => p.key).sort());
   });

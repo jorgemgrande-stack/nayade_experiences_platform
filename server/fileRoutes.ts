@@ -19,6 +19,8 @@ import { resolveSessionUser } from "./_core/expressAuth";
 import { checkPermission } from "./customRolesAccess";
 import { getTenantMode, peekTenantContext } from "./_core/tenant";
 import { policyOf } from "./_core/files/categories";
+import { makeVariant, variantEtag, VARIANT_MAX_SOURCE_BYTES, VARIANT_SOURCE_TYPES } from "./imageVariants";
+import { parseVariantQuery } from "../shared/studio/responsiveImage";
 import { INLINE_SAFE, extensionFor, safeDisplayName } from "./_core/files/contentType";
 import {
   fileService,
@@ -101,6 +103,26 @@ router.get(["/files/:id", "/files/:id/:name"], async (req: Request, res: Respons
     if (!row || row.visibility !== "public") return res.status(404).end();
     const maxAge = Number(process.env.STORAGE_PUBLIC_CACHE_SECONDS) || 86_400;
     res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    // Variante de una foto (CAP-19): `?w=960&f=webp`; sin parámetros válidos, el fichero de siempre
+    const variant = parseVariantQuery(req.query);
+    if (variant && VARIANT_SOURCE_TYPES.has(row.contentType) && row.sizeBytes <= VARIANT_MAX_SOURCE_BYTES) {
+      const etag = variantEtag(row.sha256, variant.width, variant.format);
+      if (req.headers["if-none-match"] === etag) {
+        res.setHeader("ETag", etag);
+        res.setHeader("Cache-Control", `public, max-age=${maxAge}`);
+        return res.status(304).end();
+      }
+      const v = await makeVariant({ sha256: row.sha256, contentType: row.contentType, read: async () => (await fileService().read(row.objectId))?.data ?? null }, variant.width, variant.format);
+      if (v) {
+        res.setHeader("Content-Type", v.contentType);
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("ETag", etag);
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Cache-Control", `public, max-age=${maxAge}`);
+        res.setHeader("Content-Length", String(v.data.length));
+        return void res.status(200).end(v.data);
+      }
+    }
     if (req.headers["if-none-match"] === `"${row.sha256}"`) {
       res.setHeader("ETag", `"${row.sha256}"`);
       res.setHeader("Cache-Control", `public, max-age=${maxAge}`);

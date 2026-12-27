@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { KNOWLEDGE_LEVELS, EXTERNAL_CHANNELS, contentHash, type KnowledgeChannel, type KnowledgeEntry } from "../../../shared/knowledge";
 import { detectContentType, safeDisplayName } from "../../_core/files/contentType";
 import type { EntryInput, KnowledgeStore } from "../store";
-import { sanitizeText, splitSections } from "./text";
+import { INSTRUCTION_TAG, looksLikeInstruction, sanitizeText, splitSections } from "./text";
 import {
   DOCUMENT_LIMITS, DOCUMENT_MIMES, ExtractionRejected,
   type ApproveInput, type DocumentMime, type DocumentRecord, type DocumentScanner, type DocumentSection, type DocumentStore, type FileStore, type TextExtractor,
@@ -30,6 +30,9 @@ export interface DocumentServiceDeps {
 }
 
 const SUPPORTED = new Set<string>(Object.values(DOCUMENT_MIMES));
+/** Extensiones cuyo tipo real debe coincidir con la firma del contenido (txt/csv se validan como texto UTF-8 sin NUL). */
+const EXT_MIME: Record<string, string> = { pdf: DOCUMENT_MIMES.pdf, docx: DOCUMENT_MIMES.docx, xlsx: DOCUMENT_MIMES.xlsx };
+const baseName = (n: string) => n.replace(/\.[a-z0-9]{1,5}$/i, "").trim().toLowerCase();
 const STUCK_EXTRACTING_MS = 15 * 60_000;
 
 const toInput = (e: KnowledgeEntry): EntryInput => ({
@@ -49,6 +52,8 @@ export class DocumentService {
     if (i.data.length > DOCUMENT_LIMITS.maxBytes) throw new DocumentError("too_large", "El archivo supera el tamaño máximo permitido (20 MB).");
     const mime = detectContentType(i.data, i.declaredMime) as string;
     if (!SUPPORTED.has(mime)) throw new DocumentError("unsupported", "Formato no admitido. Usa TXT, CSV, PDF con texto, DOCX o XLSX.");
+    const ext = /\.([a-z0-9]{1,5})$/i.exec(i.name)?.[1]?.toLowerCase() ?? "";
+    if (EXT_MIME[ext] && EXT_MIME[ext] !== mime) throw new DocumentError("unsupported", "El contenido del archivo no coincide con su extensión.");
     const sha256 = createHash("sha256").update(i.data).digest("hex");
     const dup = await this.d.documents.findBySha(sha256);
     if (dup) return { id: dup.id, duplicate: true };
@@ -152,7 +157,7 @@ export class DocumentService {
   private entryFor(doc: DocumentRecord, s: DocumentSection): EntryInput {
     const title = `${doc.name} — ${s.title}`.slice(0, 200);
     return {
-      kind: "document", title, question: null, answer: null, content: s.text, category: null, lang: null, tags: [], level: null, channels: [],
+      kind: "document", title, question: null, answer: null, content: s.text, category: null, lang: null, tags: looksLikeInstruction(s.text) || looksLikeInstruction(s.title) ? [INSTRUCTION_TAG] : [], level: null, channels: [],
       status: "pending_review", origin: "imported", source: `document:${doc.id}`, sourceRef: `${doc.id}:${s.index}`, url: null, priority: 0,
       validFrom: null, validUntil: null, conflictKey: null, manualOverride: false, dynamic: false, hash: contentHash([title, s.text]),
     };
@@ -173,11 +178,29 @@ export class DocumentService {
   async get(id: number) { return this.require(id); }
   async list() { return (await this.d.documents.list()).filter((r) => r.revokedAt == null); }
 
+  /** Lista con número de versión: los documentos con el mismo nombre (sin extensión) son versiones del mismo documento, por orden de subida. */
+  async listWithVersions(): Promise<Array<{ doc: DocumentRecord; version: number; versions: number }>> {
+    const all = (await this.d.documents.list()).sort((a, b) => a.id - b.id);
+    const groups = new Map<string, DocumentRecord[]>();
+    all.forEach((r) => { const k = baseName(r.name); groups.set(k, (groups.get(k) ?? []).concat([r])); });
+    return all.filter((r) => r.revokedAt == null).map((doc) => {
+      const g = groups.get(baseName(doc.name)) ?? [doc];
+      return { doc, version: g.findIndex((x) => x.id === doc.id) + 1, versions: g.length };
+    }).sort((a, b) => b.doc.id - a.doc.id);
+  }
+
+  /** Historial de versiones del documento (incluidas las reemplazadas o retiradas), de la más reciente a la más antigua. */
+  async versionsOf(id: number) {
+    const cur = await this.require(id);
+    const g = (await this.d.documents.list()).filter((r) => baseName(r.name) === baseName(cur.name)).sort((a, b) => a.id - b.id);
+    return g.map((r, i) => ({ doc: r, version: i + 1, superseded: r.revokedAt != null && (r.reason ?? "").startsWith("reemplazado"), retired: r.revokedAt != null })).reverse();
+  }
+
   /** Previsualización por secciones (texto ya saneado, recortado). null si está revocado o aún no extraído. */
   async preview(id: number, maxChars = 600) {
     const r = await this.require(id);
     if (r.revokedAt != null || r.entryIds.length === 0) return null;
-    return { id: r.id, name: r.name, state: r.state, sections: (await this.d.documents.sections(id)).map((s) => ({ index: s.index, title: s.title, chars: s.text.length, excerpt: s.text.slice(0, maxChars) })) };
+    return { id: r.id, name: r.name, state: r.state, sections: (await this.d.documents.sections(id)).map((s) => ({ index: s.index, title: s.title, chars: s.text.length, excerpt: s.text.slice(0, maxChars), instructionLike: looksLikeInstruction(s.text) || looksLikeInstruction(s.title) })) };
   }
 
   /**
@@ -203,7 +226,26 @@ export class DocumentService {
     }
     if (published === 0) throw new DocumentError("invalid", "No queda ningún fragmento por publicar.");
     await this.set(id, { state: "published", reviewedBy: actor });
+    await this.supersedePrevious(doc, actor);
     return this.require(id);
+  }
+
+  /**
+   * Versionado: al publicar una versión nueva, las versiones anteriores publicadas con el mismo nombre dejan de ser recuperables
+   * (sus fragmentos pasan a «obsolete») pero el registro, el archivo y la vista previa se CONSERVAN como historial hasta que una persona
+   * elimine esa versión. Solo ocurre tras la aprobación humana de la nueva.
+   */
+  private async supersedePrevious(doc: DocumentRecord, actor: number) {
+    const key = baseName(doc.name);
+    const prev = (await this.d.documents.list()).filter((r) => r.id < doc.id && r.revokedAt == null && r.state === "published" && baseName(r.name) === key);
+    for (const p of prev) {
+      for (const e of p.entryIds) {
+        const cur = await this.d.knowledge.get(e);
+        if (cur && cur.source === `document:${p.id}`) await this.archiveEntry(e, cur.status === "published" ? "obsolete" : "archived", actor);
+      }
+      await this.set(p.id, { revokedAt: this.now(), reviewedBy: actor, reason: `reemplazado_por:${doc.id}` });
+      this.log("document_superseded", { id: p.id, by: doc.id });
+    }
   }
 
   /** Rechazo en la revisión: el documento va a cuarentena y sus fragmentos se archivan. */
@@ -219,14 +261,16 @@ export class DocumentService {
   /** Revocación (retirar/eliminar): lo publicado pasa a obsolete, el resto a archived; se borran archivo y vista previa. Idempotente. */
   async revoke(id: number, actor: number | null): Promise<DocumentRecord> {
     const doc = await this.require(id);
-    if (doc.revokedAt != null) return doc;
+    const superseded = (doc.reason ?? "").startsWith("reemplazado_por:");
+    if (doc.revokedAt != null && !superseded) return doc;
     for (const e of doc.entryIds) {
       const cur = await this.d.knowledge.get(e);
       if (cur && cur.source === `document:${doc.id}`) await this.archiveEntry(e, cur.status === "published" ? "obsolete" : "archived", actor);
     }
     await this.d.files.delete(doc.fileKey);
     await this.d.documents.saveSections(id, []);
-    await this.set(id, { revokedAt: this.now(), reviewedBy: actor });
+    // Una versión reemplazada ya tenía revokedAt: al eliminarla definitivamente se borran archivo y vista previa y se marca como eliminada.
+    await this.set(id, superseded ? { reviewedBy: actor, reason: "reemplazado_eliminado" } : { revokedAt: this.now(), reviewedBy: actor });
     this.log("document_revoked", { id });
     return this.require(id);
   }

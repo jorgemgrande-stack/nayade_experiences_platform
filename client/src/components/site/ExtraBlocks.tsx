@@ -9,6 +9,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
 import { remaining, zonedTime } from "@shared/studio/countdown";
+import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
+import { parseState } from "@shared/studio/status";
+import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
 
@@ -159,7 +162,7 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
-export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink }) {
+export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
   const items = d.items;
   const side = d.layout === "side";
   const numbered = d.numbered === "on";
@@ -167,6 +170,30 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const current = Math.min(active, items.length - 1);
+  // CAP-11: enlace directo por pestaña (ancla propia o derivada del nombre)
+  const anchors = effectiveAnchors(items.map((t) => ({ anchor: t.anchor, name: t.label })), d.deepLink === "on");
+  const anchorsKey = anchors.join("|");
+  useEffect(() => {
+    if (!deepLinks) return;
+    const fromHash = () => {
+      const i = indexForHash(anchors, window.location.hash);
+      if (i < 0) return;
+      setActive(i);
+      requestAnimationFrame(() => list.current?.scrollIntoView({ block: "start", behavior: "auto" }));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinks, anchorsKey]);
+  const choose = (i: number) => {
+    setActive(i);
+    const a = anchors[i];
+    if (!deepLinks || !a) return;
+    try { window.history.replaceState(null, "", `#${a}`); } catch { /* sin historial */ }
+    // Para sincronizar elementos decorativos de la página (maqueta móvil, imagen…): `studio:tab` con la pestaña activa
+    window.dispatchEvent(new CustomEvent("studio:tab", { detail: { block: blockId ?? "", anchor: a, index: i } }));
+  };
   const onKey = (e: KeyboardEvent) => {
     const next_ = side ? "ArrowDown" : "ArrowRight";
     const prev_ = side ? "ArrowUp" : "ArrowLeft";
@@ -174,13 +201,13 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
     if (to === null) return;
     e.preventDefault();
     const next = (to + items.length) % items.length;
-    setActive(next);
+    choose(next);
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const num = (i: number) => String(i + 1).padStart(2, "0");
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
-    const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || (t.linkLabel && t.linkUrl));
+    const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
     return (
       <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}>
         {hasRich ? (
@@ -197,6 +224,7 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
                 </ul>
               )}
               {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
+              {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
               {t.linkLabel && t.linkUrl && renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}
             </div>
           </div>
@@ -211,6 +239,7 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
       <div className={cn(side && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10")}>
         <div
           ref={list}
+          data-anchors={anchors.filter(Boolean).join(" ") || undefined}
           role="tablist"
           aria-orientation={side ? "vertical" : "horizontal"}
           className={side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border"}
@@ -227,7 +256,7 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
                 aria-controls={`${id}-p${i}`}
                 aria-selected={on}
                 tabIndex={on ? 0 : -1}
-                onClick={() => setActive(i)}
+                onClick={() => choose(i)}
                 className={cn(
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   side
@@ -237,6 +266,7 @@ export function Tabs({ d, renderLink }: { d: BlockDataMap["tabs"]; renderLink?: 
               >
                 {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
                 <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
+                {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
               </button>
             );
           })}

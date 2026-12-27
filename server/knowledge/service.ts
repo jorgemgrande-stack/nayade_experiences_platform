@@ -201,7 +201,10 @@ export class KnowledgeService {
       sourceEnabled: src ? src.enabled : null, sourceLastSyncAt: src?.lastSyncAt ?? null, sourceLastStatus: src?.lastStatus ?? null,
     };
   }
-  setSourceEnabled(source: string, enabled: boolean, actor: number | null) { return this.store.setSourceEnabled(source, enabled, actor); }
+  setSourceEnabled(source: string, enabled: boolean, actor: number | null) {
+    if (source.startsWith("consumer:")) throw invalid("Nombre de fuente no válido.");
+    return this.store.setSourceEnabled(source, enabled, actor);
+  }
 
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
   async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {
