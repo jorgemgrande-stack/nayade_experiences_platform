@@ -26,7 +26,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Bold, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
+import { ArrowDown, ArrowUp, Bold, Subscript, Superscript, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { contractHref, hasLinkedPlan, linkedPriceView, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
 import { applyPeriodFromUrl, registerPeriodControl, useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
@@ -424,6 +424,12 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
               </FormatButton>
               <FormatButton label="Cursiva (Ctrl+I)" active={state("italic")} onClick={() => exec("italic")}>
                 <Italic className="h-3.5 w-3.5" />
+              </FormatButton>
+              <FormatButton label="Superíndice" active={state("superscript")} onClick={() => exec("superscript")}>
+                <Superscript className="h-3.5 w-3.5" />
+              </FormatButton>
+              <FormatButton label="Subíndice" active={state("subscript")} onClick={() => exec("subscript")}>
+                <Subscript className="h-3.5 w-3.5" />
               </FormatButton>
               <FormatButton label="Lista" active={state("insertUnorderedList")} onClick={() => exec("insertUnorderedList")}>
                 <List className="h-3.5 w-3.5" />

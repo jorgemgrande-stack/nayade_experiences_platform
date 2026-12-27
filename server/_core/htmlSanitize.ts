@@ -6,7 +6,7 @@
  * tel o rutas relativas. Texto fuera de etiquetas permitidas se escapa.
  */
 const ALLOWED = new Set([
-  "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong", "em", "b", "i", "u",
+  "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong", "em", "b", "i", "u", "sup", "sub", "mark",
   "a", "img", "blockquote", "div", "span", "section", "article", "figure", "figcaption",
   "table", "thead", "tbody", "tr", "td", "th",
 ]);
