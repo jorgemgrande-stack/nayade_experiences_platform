@@ -10,6 +10,7 @@
 
 import type { Framing, Responsive } from "./studio/responsive";
 import type { BlockSpace } from "./studio/spacing";
+import type { BgLayer } from "./studio/layers";
 import type { PartStyles } from "./studio/parts";
 import { remapEffects, type BlockEffect } from "./studio/effects";
 
@@ -771,7 +772,7 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; layers?: BgLayer[]; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
