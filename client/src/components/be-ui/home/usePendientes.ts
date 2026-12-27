@@ -62,7 +62,7 @@ const POLL = { retry: 1, staleTime: 60_000, refetchInterval: 120_000, refetchInt
 /** Contadores de telefonía y WhatsApp (solo números) para las tarjetas y para Pendientes. */
 export function useCommsCounters(a: HomeAccess) {
   const desk = trpc.zadarma.deskOverview.useQuery(undefined, { enabled: a.canPhone, ...POLL });
-  const chats = trpc.whatsappCloud.conversations.useQuery({ needsHuman: true, limit: 100, offset: 0 }, { enabled: a.canChats, ...POLL });
+  const chats = trpc.whatsappCloud.conversations.useQuery({ needsHuman: true, limit: 100 }, { enabled: a.canChats, ...POLL });
   const calls: SourceState<{ today: number; missed: number; callbacks: number }> = state(a.canPhone, desk, (d: { counts: { received: number; made: number; missed: number; pendingCallbacks: number } }) => ({
     today: d.counts.received + d.counts.made,
     missed: d.counts.missed,
