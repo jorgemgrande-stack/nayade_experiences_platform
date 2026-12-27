@@ -68,6 +68,8 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} studio-import revertir${SET} --lote=(piloto|todo|[1-9][0-9]?) --plan-hash=[0-9a-f]{64} --sha=[0-9a-f]{40}( --apply)?$`),
   // Foto de solo lectura de suscripciones, pedidos, pagos y licencias (recuentos y huellas)
   new RegExp(`^${BJ} commercial-integrity$`),
+  // Conexiones del MySQL compartido (solo lectura: recuentos, sin consultas ni direcciones; sin argumentos)
+  new RegExp(`^${BJ} db-status$`),
 ];
 export const isAllowedDrill = (cmd: string) => DRILL_ALLOWED.some((r) => r.test(cmd.trim()));
 export const DRILL_IDLE = `${BJ} list`;

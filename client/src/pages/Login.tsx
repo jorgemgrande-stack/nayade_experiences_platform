@@ -196,6 +196,11 @@ export default function Login() {
       // Invalidar caché de auth para que useAuth recargue el usuario
       await utils.auth.me.invalidate();
       const me = await utils.auth.me.fetch();
+      // Sin usuario confirmado no se navega (llevaría a un panel sin sesión y de vuelta al login)
+      if (!me) {
+        setError(t.loginErrOffline);
+        return;
+      }
       navigate(safeReturnTo() ?? homeForRole((me as { role?: string } | null)?.role));
     } catch {
       setError(t.loginErrOffline);
