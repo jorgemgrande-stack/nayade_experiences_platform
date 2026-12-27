@@ -12,8 +12,8 @@ import { AUTH_UNAVAILABLE_MSG } from "@shared/const";
 type MaybeTrpcError = { message?: unknown; data?: { httpStatus?: unknown } | null } | null | undefined;
 
 export function isAuthUnavailable(error: unknown): boolean {
-  const e = error as MaybeTrpcError;
-  return !!e && typeof e === "object" && e.message === AUTH_UNAVAILABLE_MSG;
+  const e = error as MaybeTrpcError & { data?: { appCode?: unknown } | null };
+  return !!e && typeof e === "object" && (e.message === AUTH_UNAVAILABLE_MSG || e.data?.appCode === "AUTH_UNAVAILABLE");
 }
 
 /** Espera progresiva con tope (1 s, 2 s, 4 s, 8 s, 15 s) y algo de variación para no sincronizar pestañas. */

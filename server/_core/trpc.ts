@@ -2,7 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
-import { authUnavailableTrpcError } from "./authAvailability";
+import { AuthUnavailableError, authUnavailableTrpcError } from "./authAvailability";
 import { checkRbacOrLegacy, getUserPermissions } from "./rbac";
 import { applyCustomRoleAny, checkPermission } from "../customRolesAccess";
 import { ModuleError } from "./modules/contract";
@@ -54,6 +54,11 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
     data.requiredLevel = error.cause.level;
+  }
+  // «No se pudo comprobar la sesión»: mensaje fijo y sin detalle (el cliente lo reconoce literalmente y conserva la sesión).
+  // El código de la causa (p. ej. ER_CON_COUNT_ERROR) es de infraestructura, pero no llega al cliente: solo va al registro.
+  if (error.cause instanceof AuthUnavailableError) {
+    return { ...shape, message: error.message, data: { ...data, httpStatus: 503, appCode: "AUTH_UNAVAILABLE" } };
   }
   if (error.code === "INTERNAL_SERVER_ERROR" && looksInternal(error)) {
     return { ...shape, message: "Error interno. Inténtalo más tarde.", data };

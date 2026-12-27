@@ -81,3 +81,8 @@ export function authUnavailableTrpcError(e: AuthUnavailableError): TRPCError {
 export function authUnavailableBody() {
   return { error: { json: { message: AUTH_UNAVAILABLE_MSG, code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 503 } } } };
 }
+
+/** `responseMeta` de tRPC: los errores «no se pudo comprobar la sesión» salen como HTTP 503 reintentable. */
+export function authResponseMeta({ errors }: { errors: ReadonlyArray<unknown> }): { status?: number; headers?: Record<string, string> } {
+  return errors.some((e) => isAuthUnavailable(e)) ? { status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } } : {};
+}
