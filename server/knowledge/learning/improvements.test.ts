@@ -162,7 +162,7 @@ describe("simulador por canal", () => {
     expect((await knowledge.simulate("zzzz xxxx", { channel: "whatsapp", role: "admin" })).missing).toBe("no_match");
   });
   it("estado real de la conexión por canal, sin simular disponibilidad", () => {
-    const off = { whatsapp: false, reception: false, elea: false, copilot: false, voiceTool: false };
+    const off = { whatsapp: false, reception: false, elea: false, copilot: false, voice_tool: false };
     expect(channelIntegration("whatsapp", off)).toBe("flag_off");
     expect(channelIntegration("whatsapp", { ...off, whatsapp: true })).toBe("connected");
     expect(channelIntegration("voice", { ...off, reception: true })).toBe("connected");
