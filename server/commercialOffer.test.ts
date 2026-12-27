@@ -175,6 +175,9 @@ describe("modalidad comercial en la salida pública y en el cotizador", () => {
     expect(find(pub, key)).toBeUndefined();
     // Sin productos «No publicado», el documento no cambia (misma versión)
     const clean = await (await setup()).site("published");
-    expect(withoutUnpublished(clean)).toBe(clean);
+    // De fábrica solo está así la ficha histórica `connect-phone`
+    const base = withoutUnpublished(clean);
+    expect(find(base, "connect-phone")).toBeUndefined();
+    expect(withoutUnpublished(base)).toBe(base);
   });
 });
