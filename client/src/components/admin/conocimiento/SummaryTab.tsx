@@ -52,7 +52,7 @@ export function SummaryTab({ onAdd, onTest, onOpenEntries }: { onAdd: (kind: "fa
         <Button type="button" variant="outline" onClick={() => onAdd("faq")} disabled={state === "missing"}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("conocimiento.summary.actionAddFaq")}</Button>
         <Button type="button" variant="outline" onClick={onTest}><Search className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("conocimiento.summary.actionTest")}</Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div data-be="kn-metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard icon={<BookOpen />} tone="brand" label={t("conocimiento.summary.entries")} value={number(s.total)} detail={t("conocimiento.summary.entriesHint")} onClick={onOpenEntries} />
         <MetricCard icon={<ShieldQuestion />} tone={s.unclassified > 0 ? "warning" : "neutral"} label={t("conocimiento.summary.unclassified")} value={number(s.unclassified)} detail={t("conocimiento.summary.unclassifiedHint")} onClick={onOpenEntries} />
         <MetricCard icon={<Clock />} tone={s.pendingReview > 0 ? "warning" : "neutral"} label={t("conocimiento.summary.pending")} value={number(s.pendingReview)} detail={t("conocimiento.summary.pendingHint")} onClick={onOpenEntries} />

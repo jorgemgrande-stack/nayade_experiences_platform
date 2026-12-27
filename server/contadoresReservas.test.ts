@@ -24,7 +24,8 @@ describe("contadores de reservas", () => {
 describe("panel de una empresa sin WhatsApp contratado", () => {
   it("el aviso de WhatsApp (consulta cada 15 s) solo se monta con la capacidad whatsapp-ai", () => {
     const layout = fs.readFileSync(path.resolve(__dirname, "../client/src/components/AdminLayout.tsx"), "utf8");
-    expect(layout).toContain('{subscription.mode !== "loading" && subscription.can("whatsapp-ai") && <WhatsAppNotification />}');
+    // Además de la capacidad, el aviso exige que exista la bandeja heredada (b6a9a01f): ambas condiciones siguen siendo obligatorias
+    expect(layout).toContain('{subscription.mode !== "loading" && subscription.can("whatsapp-ai") && ghlLegacyStatus.data?.available === true && <WhatsAppNotification />}');
     expect(layout.match(/<WhatsAppNotification \/>/g)).toHaveLength(1);
   });
 });

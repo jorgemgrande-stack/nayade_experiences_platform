@@ -58,6 +58,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getFooterText",
   // Clave publica (siteKey) de Turnstile de la empresa: sin ella el visitante recibia 401 y, con antirrobots activado, el formulario fallaba siempre
   "public.studioFormCaptcha",
+  // Solicitud de presupuesto del cotizador/configurador (CAP-09): el servidor recalcula el precio y registra la oportunidad en el CRM de la empresa del host
+  "studioQuote.request",
 
   // ── Blog público (solo entradas publicadas) ───────────────────────────────
   "blog.publicList",

@@ -19,7 +19,7 @@ function harness(vault: Record<string, string>, numbers: any[] = []) {
     const n = numbers.find((x) => path.endsWith(x.id)); Object.assign(n, body); return new Response(JSON.stringify(n), { status: 200 });
   });
   const d = {
-    multi: () => true, tenantId: () => "t1", webhookUrl: () => "https://x.example/api/vapi/webhook",
+    multi: () => true, tenantId: () => "big-elephant", webhookUrl: () => "https://x.example/api/vapi/webhook",
     vault: () => ({ resolve: async () => ({ apiKey: "priv-key-123456", ...vault }), save: async (_p: string, v: Record<string, string>) => { saved.push(v); Object.assign(vault, v); return { saved: Object.keys(v) }; } }), // gitleaks:allow
     vapiFetch, beforeVapi: async () => undefined, allow: () => true, lastCall: async () => null, now: () => new Date(), newSecret: () => "s".repeat(40),
   } as any;

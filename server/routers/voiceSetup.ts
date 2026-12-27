@@ -9,7 +9,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
-import { applyAssistant, buildEleaAssistant, ELEA_PROFILE } from "../voiceElea";
+import { applyAssistantForTenant, eleaPreviewFor } from "../voiceElea";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
 import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
 import { LinkError } from "../voiceCallLink";
@@ -49,11 +49,11 @@ export const voiceSetupRouter = router({
     return mintWebTestToken(await defaultVoiceSetupDeps(), origin, { id: ctx.user.id }).catch(mapError);
   }),
   /** Vista previa del asistente piloto (sin llamar a Vapi). */
-  eleaPreview: admin.query(() => buildEleaAssistant(ELEA_PROFILE)),
+  eleaPreview: admin.query(async () => { try { return eleaPreviewFor(await defaultVoiceSetupDeps()); } catch (e) { return mapError(e); } }),
   /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
   eleaApply: admin
     .input(z.object({ confirm: z.literal(true) }))
-    .mutation(async ({ ctx }) => applyAssistant(await defaultVoiceSetupDeps(), ELEA_PROFILE, { id: ctx.user.id }).catch(mapError)),
+    .mutation(async ({ ctx }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
   /** Atención telefónica de Elea (destino SIP de Vapi + interruptor); la centralita la gestiona Elephant Phone. */
   eleaPhoneStatus: admin.query(async () => eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError)),
   /** Estado real de Elea para Phone y para la pantalla: configurada / disponible / atendiendo / probada + actividad. Solo lectura. */

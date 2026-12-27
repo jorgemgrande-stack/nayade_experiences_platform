@@ -8,6 +8,8 @@ import type { Express, Request, Response } from "express";
 import type { SourceItem } from "./model";
 import type { DataSourceRegistry } from "./registry";
 import { PLAN_CATALOG_SOURCE_KEY } from "./planCatalogSource";
+import { OWN_SOURCE_KEY } from "../../shared/studio/ownCatalog";
+import { runWithTenant } from "../_core/tenant";
 import { tariffKey } from "./planPriceRef";
 
 export type PublicState = "available" | "on_request" | "coming_soon" | "in_preparation" | "retired" | "unavailable";
@@ -47,10 +49,12 @@ export function planPriceHandler(cfg: Pick<PlanPriceRouteConfig, "registry" | "t
       const tenantId = cfg.tenantOf(req);
       if (!tenantId || !KEY_RE.test(plan) || (tariff !== "monthly" && tariff !== "yearly")) return res.json(UNAVAILABLE);
       const ctx = { tenantId, draft: false };
-      const [plans, tariffs] = await Promise.all([
-        cfg.registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "planes"),
-        cfg.registry.read(ctx, PLAN_CATALOG_SOURCE_KEY, "tarifas"),
-      ]);
+      // El bloque elige entre dos fuentes AUTORIZADAS para esta empresa: su catálogo propio (`source=own`) o el concedido de Big Elephant
+      // (sin parámetro, como siempre). Nunca hay paso implícito de una a otra: lo que no se encuentra en la elegida es «retired»/«unavailable».
+      const sourceKey = req.query.source === "own" ? OWN_SOURCE_KEY : PLAN_CATALOG_SOURCE_KEY;
+      // La fuente propia lee la base de la empresa del contexto: se fija aquí con la empresa del host (nunca la del navegador)
+      const read = () => Promise.all([cfg.registry.read(ctx, sourceKey, "planes"), cfg.registry.read(ctx, sourceKey, "tarifas")]);
+      const [plans, tariffs] = await (sourceKey === OWN_SOURCE_KEY ? runWithTenant(tenantId, read) : read());
       return res.json(projectionFromRows(plans, tariffs, { plan, tariff }));
     } catch {
       return res.json(UNAVAILABLE); // sin concesión, revocada, fuente o sonda caída: falla cerrado

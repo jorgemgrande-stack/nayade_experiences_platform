@@ -40,6 +40,14 @@ Cómo se contrata: se puede solicitar una demostración con el equipo comercial.
 Estado de las funciones: Voice y Phone pueden estar en fase piloto; no prometas disponibilidad que no te hayan confirmado.
 `.trim();
 
+/**
+ * Empresa dueña de Elea. «Elea» es la recepcionista de Big Elephant, NO la predeterminada de todas las empresas: su identidad,
+ * sus instrucciones comerciales y su conocimiento solo se emiten para este tenant (la empresa sale del contexto autenticado,
+ * nunca de un dato del cliente). Las demás empresas parten sin recepcionista hasta que la personalicen.
+ */
+export const ELEA_TENANT = "big-elephant";
+export const isEleaTenant = (tenantId: string): boolean => String(tenantId ?? "").trim().toLowerCase() === ELEA_TENANT;
+
 export const ELEA_PROFILE: AssistantProfile = {
   name: "Elea",
   company: "Big Elephant",
@@ -110,6 +118,26 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
 
 const idRe = /^[A-Za-z0-9-]{8,80}$/;
 
+/** ¿Es este el perfil de Big Elephant (identidad o texto comercial propios)? Se reconoce por contenido, no solo por referencia. */
+export const isEleaOwnProfile = (p: Pick<AssistantProfile, "company" | "knowledge">): boolean => p.company === ELEA_PROFILE.company || p.knowledge === ELEA_KNOWLEDGE;
+
+/**
+ * Perfil de recepcionista de la empresa en curso. Big Elephant → Elea. Cualquier otra empresa NO hereda a Elea ni su
+ * información comercial (ni siquiera de forma provisional): queda pendiente de puesta en marcha hasta que tenga perfil propio.
+ */
+export function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">): AssistantProfile {
+  if (isEleaTenant(deps.tenantId())) return ELEA_PROFILE;
+  throw new VoiceSetupError("PRECONDITION_FAILED", "Tu recepcionista aún está pendiente de puesta en marcha: personalízala antes de crearla.");
+}
+
+/** Vista previa del asistente de la empresa en curso (sin llamar a Vapi). */
+export const eleaPreviewFor = (deps: Pick<VoiceSetupDeps, "tenantId">): Record<string, unknown> => buildEleaAssistant(receptionProfileFor(deps));
+
+/** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }) {
+  return applyAssistant(deps, receptionProfileFor(deps), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+}
+
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
 
 /**
@@ -125,6 +153,8 @@ const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.resul
  */
 export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
+  // Defensa en profundidad: ninguna empresa distinta de Big Elephant puede aplicar el perfil de Big Elephant, llegue como llegue
+  if (!isEleaTenant(deps.tenantId()) && isEleaOwnProfile(profile)) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese perfil de recepcionista no pertenece a tu empresa.");
   const webhookUrl = deps.webhookUrl();
   if (!/^https:\/\//.test(webhookUrl)) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu empresa aún no tiene una dirección pública con https: no se puede crear el asistente todavía.");
   const v = await deps.vault().resolve("vapi");

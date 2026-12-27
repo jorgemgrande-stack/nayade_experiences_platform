@@ -107,7 +107,7 @@ export default function ConfigStatus() {
   if (failed) {
     return (
       <AdminLayout>
-        <div className="max-w-4xl mx-auto px-4 py-8">
+        <div data-be="cfg-estado" className="max-w-4xl mx-auto px-4 py-8">
           <PanelError error={failed.error} onRetry={() => failed.refetch()} />
         </div>
       </AdminLayout>
@@ -132,7 +132,7 @@ export default function ConfigStatus() {
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <div data-be="cfg-estado" className="max-w-4xl mx-auto px-4 py-8 space-y-6">
         {/* Header */}
         <PanelPageHeader title={t("settingsStatus.title")} description={t("settingsStatus.intro")} />
 

@@ -1,6 +1,6 @@
 /**
- * Tipografías propias: la web no llama a Google Fonts (los visitantes no envían su IP a Google), las tres familias
- * (Playfair Display, Inter y Montserrat) se sirven desde la propia web con los mismos nombres y pesos, los ficheros
+ * Tipografías propias: la web no llama a Google Fonts (los visitantes no envían su IP a Google), las seis familias
+ * (Playfair Display, Inter, Montserrat, DM Sans, Lato y Be Vietnam Pro) se sirven desde la propia web con los mismos nombres y pesos, los ficheros
  * existen y llevan su licencia (SIL OFL 1.1).
  */
 import fs from "node:fs";
@@ -19,15 +19,15 @@ describe("tipografías propias", () => {
     }
   });
 
-  it("declara las tres familias con los nombres que ya usa la web", () => {
+  it("declara las seis familias con los nombres que ya usa la web", () => {
     const families = Array.from(css.matchAll(/@font-face\s*\{[^}]*font-family:\s*'([^']+)'/g)).map((m) => m[1]);
-    expect(new Set(families)).toEqual(new Set(["Playfair Display", "Inter", "Montserrat"]));
+    expect(new Set(families)).toEqual(new Set(["Playfair Display", "Inter", "Montserrat", "DM Sans", "Lato", "Be Vietnam Pro"]));
     expect(families.filter((f) => f === "Playfair Display")).toHaveLength(4); // normal + cursiva, latino y latino extendido
   });
 
   it("cada @font-face apunta a un fichero que existe, con display swap y rango de caracteres", () => {
     const blocks = Array.from(css.matchAll(/@font-face\s*\{([^}]*)\}/g)).map((m) => m[1]);
-    expect(blocks.length).toBe(8);
+    expect(blocks.length).toBe(20);
     for (const b of blocks) {
       const file = /url\('\/fonts\/([^']+\.woff2)'\)/.exec(b)?.[1];
       expect(file, b).toBeTruthy();
@@ -40,7 +40,7 @@ describe("tipografías propias", () => {
   it("alemán y español quedan cubiertos (latino y latino extendido) y la licencia acompaña a los ficheros", () => {
     const latin = /unicode-range:\s*(U\+0000-00FF[^;]*)/.exec(css)?.[1] ?? "";
     expect(latin).toContain("U+20AC"); // €
-    for (const pkg of ["playfair-display", "inter", "montserrat"]) {
+    for (const pkg of ["playfair-display", "inter", "montserrat", "dm-sans", "lato", "be-vietnam-pro"]) {
       expect(fs.existsSync(path.join(ROOT, `client/public/fonts/LICENSE-${pkg}.txt`))).toBe(true);
       expect(read(`client/public/fonts/LICENSE-${pkg}.txt`)).toMatch(/SIL OPEN FONT LICENSE/i);
     }
