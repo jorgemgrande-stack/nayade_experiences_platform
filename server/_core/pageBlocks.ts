@@ -8,6 +8,8 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeSpace } from "../../shared/studio/spacing";
+import { normalizeDivider } from "../../shared/studio/divider";
+import { isPartColor } from "../../shared/studio/parts";
 import { normalizeParts } from "../../shared/studio/parts";
 import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
@@ -505,11 +507,12 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const parts = normalizeParts(b.parts);
   const space = normalizeSpace(b.space);
   const label = cleanBlockLabel(b.label);
+  const divider = normalizeDivider(b.divider, isPartColor);
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(divider ? { divider } : {}) } as PageBlock;
 }
 
 /** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */
