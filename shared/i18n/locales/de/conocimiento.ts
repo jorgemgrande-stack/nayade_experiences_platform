@@ -145,7 +145,7 @@ export default {
   },
   channel: { whatsapp: "WhatsApp", voice: "Anrufe", web_chat: "Chat der Website", copilot: "Interner Assistent", admin: "Panel" },
   origin: { manual: "Von dir geschrieben", imported: "Importiert", ai_proposed: "Automatischer Vorschlag", dynamic: "Live-Abfrage" },
-  source: { manual: "Manuell", reception_legacy: "Rezeption (bisher)", studio: "Studio", catalog: "Katalog", company: "Unternehmen", document: "Dokumente", web: "Webseiten", web_externa: "Externe Website", other: "Andere Quelle" },
+  source: { manual: "Manuell", reception_legacy: "Rezeption (bisher)", studio: "Studio", catalog: "Katalog", company: "Unternehmen", studio_collections: "Studio · Einträge", studio_catalog: "Studio · Eigener Katalog", studio_global: "Studio · Globale Blöcke", document: "Dokumente", web: "Webseiten", web_externa: "Externe Website", other: "Andere Quelle" },
   sources: {
     caption: "Wissensquellen",
     colSource: "Quelle",
@@ -188,6 +188,9 @@ export default {
       studio: "Veröffentlichte Seiten Ihrer Website (Studio) und Unternehmensdaten aus den öffentlichen Einstellungen. Entwürfe, Versionen und ausgeblendete Blöcke bleiben außen vor.",
       catalog: "Beschreibungen, enthaltene Leistungen und Bedingungen Ihrer veröffentlichten Produkte. Preis und Verfügbarkeit werden immer im Moment abgefragt und nicht kopiert.",
       company: "Unternehmensprofil: Zusammenfassung, Adressen, Öffnungszeiten, Kontakt, Richtlinien und Standorte.",
+      studio_collections: "Veröffentlichte Einträge der Studio-Sammlungen. Entwürfe und zurückgezogene Einträge bleiben außen vor; Preise werden nicht kopiert.",
+      studio_catalog: "Veröffentlichte eigene Tarife deines Unternehmens: Name, Beschreibung und Leistungsumfang. Der Betrag wird nicht kopiert, sondern immer im aktuellen Katalog nachgeschlagen.",
+      studio_global: "Veröffentlichte globale Studio-Blöcke (Kopfbereiche, Hinweise, gemeinsame Texte). Der Entwurf wird nicht gelesen.",
     },
     result: { ok: "Erfolgreich", source_disabled: "Nicht synchronisiert: Die Quelle ist deaktiviert", read_failed: "Fehler beim Lesen der Quelle", empty_extraction: "Blockiert: Das Lesen lieferte nichts", blocked: "Blockiert" },
     action: { create: "Neu", update: "Geändert", unchanged: "Unverändert", obsolete: "Nicht mehr in der Quelle", reactivate: "Wieder in der Quelle", keep_manual_flag_review: "Von Hand korrigiert: bleibt erhalten" },
