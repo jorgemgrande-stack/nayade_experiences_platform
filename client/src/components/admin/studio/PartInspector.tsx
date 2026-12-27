@@ -226,7 +226,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
       </section>}
 
       {kind === "button" && <ExactButton style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartButton(b, partKey, device, prop, value), `btn:${device}:${prop}`)} />}
-      <ExactEffects style={style} device={device} where={where} text={kind === "text"} onChange={(prop, value) => set((b) => setPartFx(b, partKey, device, prop, value), `fx:${device}:${prop}`)} />
+      <ExactEffects style={style} device={device} where={where} text={kind === "text"} image={kind === "image"} onChange={(prop, value) => set((b) => setPartFx(b, partKey, device, prop, value), `fx:${device}:${prop}`)} />
       {kind === "logo" && <ExactLogo style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartLogo(b, partKey, device, prop, value), `logo:${device}:${prop}`)} />}
 
       {textual && (
