@@ -149,6 +149,18 @@ function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Arr
   );
 }
 
+// Navegación por teclado de las pestañas (flechas, Inicio y Fin) con tabulación itinerante.
+function tabKeys(keys: readonly string[], current: string, set: (k: any) => void, prefix: string) {
+  return (e: React.KeyboardEvent) => {
+    const i = keys.indexOf(current);
+    const n = e.key === "ArrowRight" ? (i + 1) % keys.length : e.key === "ArrowLeft" ? (i - 1 + keys.length) % keys.length : e.key === "Home" ? 0 : e.key === "End" ? keys.length - 1 : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    set(keys[n]);
+    requestAnimationFrame(() => document.getElementById(`${prefix}-tab-${keys[n]}`)?.focus());
+  };
+}
+
 export default function Centralita() {
   const { t } = useI18n();
   const o = trpc.zadarma.overview.useQuery(undefined, { retry: false });
@@ -165,7 +177,8 @@ export default function Centralita() {
           gate.notReady ? <PhoneSchemaPending missing={gate.missing} onRecheck={gate.recheck} checking={gate.checking} /> :
           <>
             <SimulatedBanner mode={o.data.mode} />
-            <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
+            <div role="tablist" aria-label={t("telefoniaC.pbx.title")} onKeyDown={tabKeys(tabs.map(([k]) => k), tab, setTab, "cn")} className="flex gap-1 overflow-x-auto border-b">{tabs.map(([k, l]) => <button key={k} id={`cn-tab-${k}`} role="tab" aria-selected={tab === k} aria-controls={`cn-panel-${k}`} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${tab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{l}</button>)}</div>
+            <div role="tabpanel" id={`cn-panel-${tab}`} aria-labelledby={`cn-tab-${tab}`} tabIndex={0} className="space-y-6 focus:outline-none">
             {tab === "home" && <DeskHome go={setTab} onSettings={() => setTab("settings")} />}
             {tab === "history" && <DeskHistory />}
             {tab === "pending" && <DeskPending />}
@@ -173,13 +186,16 @@ export default function Centralita() {
             {tab === "elea" && <DeskElea />}
             {tab === "settings" && (
               <div className="space-y-4">
-                <div role="tablist" className="flex gap-1 overflow-x-auto border-b">{(["config", "routing", "web", "limits"] as const).map((k) => <button key={k} role="tab" aria-selected={cfgTab === k} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : k === "routing" ? t("telefoniaPhone.settingsTabs.routing") : k === "limits" ? t("telefoniaPhone.settingsTabs.limits") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>
+                <div role="tablist" aria-label={t("telefoniaPhone.tabs.settings")} onKeyDown={tabKeys(["config", "routing", "web", "limits"], cfgTab, setCfgTab, "cs")} className="flex gap-1 overflow-x-auto border-b">{(["config", "routing", "web", "limits"] as const).map((k) => <button key={k} id={`cs-tab-${k}`} role="tab" aria-selected={cfgTab === k} aria-controls={`cs-panel-${k}`} tabIndex={cfgTab === k ? 0 : -1} onClick={() => setCfgTab(k)} className={`min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium ${cfgTab === k ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}>{k === "config" ? t("telefoniaPhone.settingsTabs.pbx") : k === "routing" ? t("telefoniaPhone.settingsTabs.routing") : k === "limits" ? t("telefoniaPhone.settingsTabs.limits") : t("telefoniaPhone.settingsTabs.web")}</button>)}</div>
+                <div role="tabpanel" id={`cs-panel-${cfgTab}`} aria-labelledby={`cs-tab-${cfgTab}`} tabIndex={0} className="space-y-4 focus:outline-none">
                 {cfgTab === "config" && <ConfigTab mode={o.data.mode} numbers={o.data.numbers} />}
                 {cfgTab === "routing" && <><DeskRoutingEditor /><DeskRouting /></>}
                 {cfgTab === "limits" && <DeskCapabilities />}
                 {cfgTab === "web" && <WebPhoneTab />}
+                </div>
               </div>
             )}
+          </div>
           </>
         )}
       </div>
