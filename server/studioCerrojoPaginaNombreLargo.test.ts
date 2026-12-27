@@ -10,8 +10,8 @@ const src = readFileSync(new URL("./pageBuilderDb.ts", import.meta.url), "utf8")
 
 describe("cerrojo de página: nombre de longitud fija", () => {
   it("el nombre se resume con MD5 al tomar y al soltar el cerrojo", () => {
-    expect(src).toContain('GET_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ${slug})), 20)');
-    expect(src).toContain('RELEASE_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ${slug})))');
+    expect(src).toContain('GET_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ?)), ?)');
+    expect(src).toContain('RELEASE_LOCK(MD5(CONCAT(DATABASE(), ":studio-page:", ?)))');
   });
   it("no queda ningún cerrojo con el nombre sin resumir", () => {
     expect(src).not.toMatch(/GET_LOCK\(CONCAT\(/);

@@ -9,7 +9,7 @@
  * importe de la reserva y el IVA de alojamiento de la empresa; si la reserva ya tenía factura (cobro web), el alojamiento
  * no se vuelve a facturar y el folio recoge solo los extras. Un pago previo de la reserva sin factura entra como pago.
  * Al cerrar (saldo 0) se emite UNA factura con el circuito de facturas del Core: número de la serie «factura»
- * (`generateDocumentNumber`), copia del emisor (`issuerSnapshotForNewInvoice`) y desglose de IVA (`chargedInvoiceAmounts`),
+ * (`generateDocumentNumberInTx`), copia del emisor (`issuerSnapshotForNewInvoice`) y desglose de IVA (`chargedInvoiceAmounts`),
  * todo en la transacción que bloquea el folio: dos cierres a la vez nunca emiten dos facturas.
  */
 import { TRPCError } from "@trpc/server";
@@ -18,7 +18,7 @@ import { bigint, int, mysqlTable, varchar } from "drizzle-orm/mysql-core";
 import { invoices } from "../drizzle/schema";
 import { chargedInvoiceAmounts } from "./invoiceCalc";
 import { issuerSnapshotForNewInvoice } from "./issuerSnapshot";
-import { generateDocumentNumber } from "./documentNumbers";
+import { ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNumbers";
 import {
   DEFAULT_ACCOMMODATION_TAX_BP,
   PREVIOUS_PAYMENT_CATEGORY,
@@ -356,7 +356,11 @@ export async function deleteFolioItem(input: { reservationId: number; itemId: nu
  * la reserva queda además pagada y enlazada a esa factura. Sin cargos, se cierra sin factura.
  */
 export async function closeFolio(input: { reservationId: number; userId: number | null; clientName?: string; clientNif?: string; clientAddress?: string }) {
-  return folioSchema(() => inTx(async (tx) => {
+  return folioSchema(async () => {
+    // Fuera de la transacción: ambos cogen su propia conexión, y con el pool lleno de cierres a la vez nadie la tendría
+    await ensureDocumentCounter("factura");
+    const issuerSnapshot = await issuerSnapshotForNewInvoice();
+    return inTx(async (tx) => {
     const r = await lockReservation(tx, input.reservationId);
     const folio = await lockFolio(tx, input.reservationId);
     const billing = await reservationBilling(tx, input.reservationId);
@@ -373,10 +377,11 @@ export async function closeFolio(input: { reservationId: number; userId: number 
       const taxBp = await accommodationTaxBp(tx);
       const lines = folioInvoiceLines(list as FolioItem[], { roomName: r.roomName, defaultTaxBp: taxBp });
       const a = chargedInvoiceAmounts(lines, totals.chargesCents / 100);
-      invoiceNumber = await generateDocumentNumber("factura", "hotel:folio", input.userId != null ? String(input.userId) : "system");
+      // El número va en la transacción de la factura: si algo falla, se deshacen juntos y la serie no queda con huecos
+      invoiceNumber = await generateDocumentNumberInTx(tx as unknown as Parameters<typeof generateDocumentNumberInTx>[0], "factura", "hotel:folio", input.userId != null ? String(input.userId) : "system");
       const issued = new Date(now);
       const [res] = await tx.insert(invoices).values({
-        issuerSnapshot: await issuerSnapshotForNewInvoice(),
+        issuerSnapshot,
         invoiceNumber,
         reservationId: r.id,
         clientName: input.clientName?.trim() || r.customerName || "Cliente",
@@ -414,7 +419,8 @@ export async function closeFolio(input: { reservationId: number; userId: number 
         updated_at = ${now}
       WHERE id = ${folio.id}`);
     return { ok: true as const, invoiceId, invoiceNumber, totalCents: totals.chargesCents };
-  }));
+    });
+  });
 }
 
 // ─── Cierre del día e informes ────────────────────────────────────────────────
