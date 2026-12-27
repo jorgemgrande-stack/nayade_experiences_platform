@@ -19,6 +19,20 @@ import { syncSource, type SourceDoc, type SyncMode, type SyncReport } from "./sy
 
 export const CATALOG_SOURCE = "catalog";
 
+/**
+ * LISTA BLANCA de columnas que el lector real puede seleccionar, por tabla. Es la única puerta: tarifas internas, costes de compra,
+ * márgenes, comisiones, proveedores o notas internas NO figuran aquí y por tanto jamás salen de la base de datos. Una prueba
+ * (catalogWhitelist.test.ts) compara cada SELECT de este fichero con esta lista y con una lista negra de nombres peligrosos.
+ */
+export const CATALOG_ALLOWED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  experiences: ["id", "slug", "title", "shortDescription", "description", "duration", "minPersons", "maxPersons", "difficulty", "includes", "excludes", "requirements"],
+  lego_packs: ["id", "slug", "title", "subtitle", "shortDescription", "description", "targetAudience", "category"],
+  room_types: ["id", "slug", "name", "shortDescription", "description", "maxAdults", "maxChildren", "maxOccupancy", "surfaceM2", "amenities"],
+  spa_treatments: ["id", "slug", "name", "shortDescription", "description", "benefits", "durationMinutes", "maxPersons"],
+  restaurants: ["id", "slug", "name", "shortDesc", "longDesc", "cuisine", "menuUrl", "maxGroupSize", "cancellationHours", "cancellationPolicy"],
+  categories: ["id", "slug", "name", "description"],
+};
+
 export interface CatalogRecord {
   type: ProductType | "category";
   id: number;

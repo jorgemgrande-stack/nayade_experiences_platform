@@ -6,12 +6,12 @@
  * de la fuente pasa a `obsolete`; todo lo nuevo o cambiado vuelve a `pending_review` (no llega a un asistente sin que una
  * persona lo apruebe); el nivel y los canales que ya eligió la persona se conservan. Idempotente.
  */
-import { decideSync, type KnowledgeEntry, type SyncDecision } from "../../shared/knowledge";
+import { decideSync, SOURCE_CHANGED_TAG, type KnowledgeEntry, type SyncDecision } from "../../shared/knowledge";
 import type { EntryInput, KnowledgeStore } from "./store";
 import { extractStudio, STUDIO_SOURCE, type ExtractOptions, type StudioReader } from "./sources/studio";
 
 export type SyncMode = "preview" | "apply";
-export interface SyncItem { action: SyncDecision; sourceRef: string; lang: string; title: string }
+export interface SyncItem { action: SyncDecision; sourceRef: string; lang: string; title: string; /** Primeras líneas del contenido propuesto (vista previa). */ excerpt?: string }
 export interface SyncResult {
   mode: SyncMode;
   /** Verdadero si se escribió en la base de datos. */
@@ -49,18 +49,24 @@ export async function syncStudio(
   const items: SyncItem[] = [];
   type Op = () => Promise<unknown>;
   const ops: Op[] = [];
-  const note = (action: SyncDecision, sourceRef: string, lang: string, title: string) => { if (items.length < 300) items.push({ action, sourceRef, lang, title }); };
+  const note = (action: SyncDecision, sourceRef: string, lang: string, title: string, excerpt?: string) => { if (items.length < 300) items.push({ action, sourceRef, lang, title, excerpt }); };
+  const excerptOf = (i: EntryInput) => [i.question, i.answer, i.content].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 240);
   const actor = opts.actor ?? null;
 
   Array.from(incoming.entries()).forEach(([k, c]) => {
     const cur = byKey.get(k) ?? null;
     const d = decideSync(cur, { hash: c.input.hash });
     if (d === "unchanged") { counts.unchanged++; return; }
-    if (d === "keep_manual_flag_review") { counts.keepManualReview++; note(d, c.sourceRef, c.lang, cur!.title); return; }
-    if (d === "create") { counts.create++; note(d, c.sourceRef, c.lang, c.input.title); ops.push(() => deps.store.create(c.input, actor)); return; }
+    if (d === "keep_manual_flag_review") {
+      counts.keepManualReview++; note(d, c.sourceRef, c.lang, cur!.title, excerptOf(c.input));
+      // El texto de la persona NO se toca; solo se deja una marca persistente para que se revise frente a la web.
+      if (!cur!.tags.includes(SOURCE_CHANGED_TAG)) ops.push(() => deps.store.update(numericId(cur!), { ...toInput(cur!), tags: [...cur!.tags, SOURCE_CHANGED_TAG] }, actor));
+      return;
+    }
+    if (d === "create") { counts.create++; note(d, c.sourceRef, c.lang, c.input.title, excerptOf(c.input)); ops.push(() => deps.store.create(c.input, actor)); return; }
     if (d === "update" || d === "reactivate") {
       d === "update" ? counts.update++ : counts.reactivate++;
-      note(d, c.sourceRef, c.lang, c.input.title);
+      note(d, c.sourceRef, c.lang, c.input.title, excerptOf(c.input));
       // Se conserva lo que decidió la persona (nivel, canales, prioridad, etiquetas añadidas); el contenido y la huella son de la fuente.
       // Archivado o desactivado por la persona se respeta; lo demás vuelve a revisión.
       const keepStatus = cur!.status === "archived" || cur!.status === "disabled";
