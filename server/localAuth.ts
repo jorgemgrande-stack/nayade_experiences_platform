@@ -23,6 +23,7 @@ import { loginLockRemaining, recordLoginFailure, recordLoginSuccess } from "./_c
 import { createHash, randomUUID } from "crypto";
 import { corporateSecret, createCorporateAccessRouter } from "./_core/corporate/access";
 import { opsLog } from "./_core/ops/log";
+import { AuthUnavailableError, toAuthUnavailable } from "./_core/authAvailability";
 import { trackLoginDevice } from "./accountSecurity/devices";
 import { getDb } from "./db";
 import { users } from "../drizzle/schema";
@@ -93,12 +94,20 @@ export async function verifySessionToken(token: string): Promise<number | null> 
 }
 
 /** Extrae el usuario de la cookie de sesión (para usar en createContext). */
-export async function getUserFromRequest(req: Request) {
+/**
+ * Igual que `getUserFromRequest`, pero lanza `AuthUnavailableError` si la sesión no se puede comprobar
+ * (base de datos sin conexión, error o tiempo de espera). `null` solo significa «sin sesión válida».
+ */
+export async function resolveUserFromRequest(req: Request) {
   // CSRF: una petición que modifica, declarada desde otro origen (incluida otra empresa de la
   // plataforma, que es el mismo «sitio» para el navegador), no se ejecuta con la sesión.
   if (isCrossOriginUnsafe(req)) return null;
   // Soporte delegado (solo si está configurado y hay una concesión vigente para este tenant)
-  const support = await getSupportUser(req);
+  let support: Awaited<ReturnType<typeof getSupportUser>>;
+  {
+    const t0 = Date.now();
+    try { support = await getSupportUser(req); } catch (err) { throw toAuthUnavailable(err, "support_lookup", t0); }
+  }
   if (support) return support as unknown as typeof users.$inferSelect;
 
   const token = readSessionToken(req);
@@ -108,10 +117,17 @@ export async function getUserFromRequest(req: Request) {
   if (!claims) return null;
   const userId = claims.userId;
 
-  const db = await getDb();
-  if (!db) return null;
-
-  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  // Con cookie firmada válida pero sin poder consultar la base de datos no se sabe si la sesión sigue vigente:
+  // no es «sin sesión» (no se expulsa) ni «con sesión» (no se concede acceso)
+  const t1 = Date.now();
+  let rows: Array<typeof users.$inferSelect>;
+  try {
+    const db = await getDb();
+    if (!db) throw new AuthUnavailableError("user_lookup", "unavailable", "DB_UNAVAILABLE", Date.now() - t1);
+    rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  } catch (err) {
+    throw toAuthUnavailable(err, "user_lookup", t1);
+  }
   const user = rows[0] ?? null;
   // Un usuario desactivado pierde el acceso aunque su JWT siga vigente (30 días).
   if (user && user.isActive === false) return null;
@@ -121,6 +137,16 @@ export async function getUserFromRequest(req: Request) {
   // Sesiones cerradas por el administrador central: vale solo la emitida DESPUÉS de la revocación
   if (user && sessionRevoked(claims.iat, user.sessionsRevokedAt)) return null;
   return user;
+}
+
+/** Compatibilidad: quien no distingue «no disponible» sigue recibiendo `null` (sin acceso) como antes. */
+export async function getUserFromRequest(req: Request) {
+  try {
+    return await resolveUserFromRequest(req);
+  } catch (err) {
+    if (err instanceof AuthUnavailableError) return null;
+    throw err;
+  }
 }
 
 /** Fallo de inicio de sesión: solo el motivo; nunca el correo, la contraseña ni si la cuenta existe. */
