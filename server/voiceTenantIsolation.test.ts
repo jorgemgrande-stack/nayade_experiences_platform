@@ -11,12 +11,16 @@ import { assistantEvidence } from "./voiceReceptionStates";
 import { buildPrompt } from "./voiceElea";
 import { DEFAULT_SETTINGS } from "../shared/receptionAi";
 import { DEFAULT_PROFILE, sanitizeProfile } from "../shared/receptionProfile";
-import type { TenantProfileLoader, TenantProfileSource } from "./receptionProfile";
+import type { TenantProfileSource } from "./receptionProfile";
+import type { ProfileOptions } from "./voiceElea";
 
 /** Cargador simulado: sin configuración (null) o con la configuración propia de la empresa sintética. */
-const noConfig: TenantProfileLoader = { load: async () => null };
-const own = (company: string, name: string, over: Partial<TenantProfileSource["settings"]> = {}, profile: unknown = {}, knowledge = "Horario: de 9 a 18 h."): TenantProfileLoader => ({
-  load: async () => ({ settings: { ...DEFAULT_SETTINGS, assistantName: name, updatedAt: "2026-12-26T10:00:00.000Z", ...over }, profile: sanitizeProfile(profile as any), company, knowledgeBlock: knowledge }),
+/** Knowledge simulado y APAGADO (sin base de datos): el comportamiento es el histórico. */
+const KNOWLEDGE_OFF = { flags: { whatsapp: false, reception: false, elea: false, copilot: false, voice_tool: false }, service: () => ({ forConsumer: async () => { throw new Error("no debe consultarse con la bandera apagada"); } }) } as any;
+const noConfig: ProfileOptions = { loader: { load: async () => null }, knowledge: KNOWLEDGE_OFF };
+const own = (company: string, name: string, over: Partial<TenantProfileSource["settings"]> = {}, profile: unknown = {}, knowledge = "Horario: de 9 a 18 h."): ProfileOptions => ({
+  knowledge: KNOWLEDGE_OFF,
+  loader: { load: async () => ({ settings: { ...DEFAULT_SETTINGS, assistantName: name, updatedAt: "2026-12-26T10:00:00.000Z", ...over }, profile: sanitizeProfile(profile as any), company, knowledgeBlock: knowledge }) },
 });
 
 const AST = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -51,7 +55,7 @@ describe("P1 · el perfil de Elea solo existe para big-elephant", () => {
     expect(ELEA_TENANT).toBe("big-elephant");
     for (const t of ["big-elephant", "Big-Elephant", " BIG-ELEPHANT "]) expect(isEleaTenant(t)).toBe(true);
     for (const t of OTHERS) expect(isEleaTenant(t)).toBe(false);
-    expect(await receptionProfileFor({ tenantId: () => "big-elephant" }, noConfig)).toBe(ELEA_PROFILE);
+    expect(await receptionProfileFor({ tenantId: () => "big-elephant" }, noConfig)).toEqual(ELEA_PROFILE);
   });
 
   it.each(OTHERS)("la empresa «%s» sin configuración propia no hereda el perfil: pendiente de puesta en marcha, sin fallback", async (t) => {
@@ -145,7 +149,7 @@ describe("P2 · cada empresa crea SU recepcionista, con su identidad y su conoci
 
   it("un fallo de lectura de la configuración se propaga (no se cae a Elea) y no llama a Vapi", async () => {
     const h = harness("hotel-sol");
-    await expect(applyAssistantForTenant(h.deps, { id: 1 }, { load: async () => { throw new Error("db caída"); } })).rejects.toThrow(/db caída/);
+    await expect(applyAssistantForTenant(h.deps, { id: 1 }, { knowledge: KNOWLEDGE_OFF, loader: { load: async () => { throw new Error("db caída"); } } })).rejects.toThrow(/db caída/);
     expect(h.calls).toHaveLength(0);
   });
 });
@@ -176,5 +180,17 @@ describe("P1 · destino SIP y estados sin identidad ajena", () => {
     expect(assistantEvidence(a, WEBHOOK, ELEA_PROFILE).instructionsCurrent).toBe(true);
     expect(assistantEvidence(a, WEBHOOK, null).instructionsCurrent).toBeNull();
     expect(assistantEvidence({ ...a, name: "Ana" }, WEBHOOK, ELEA_PROFILE).instructionsCurrent).toBeNull();
+  });
+});
+
+describe("P2 · estados: las instrucciones de una empresa se comparan con SU perfil", () => {
+  it("assistantEvidence con el perfil propio: actualizadas si coinciden con su prompt, desactualizadas si no, nunca contra Elea", async () => {
+    const { buildTenantAssistantProfile } = await import("./receptionProfile");
+    const src = { settings: { ...DEFAULT_SETTINGS, assistantName: "Marta", updatedAt: "2026-12-26T10:00:00.000Z" }, profile: DEFAULT_PROFILE, company: "Hotel Sol", knowledgeBlock: "Desayuno de 7 a 10." };
+    const prof = buildTenantAssistantProfile(src) as any;
+    const live = (content: string) => ({ name: "Marta", server: { url: WEBHOOK }, serverMessages: ["end-of-call-report"], model: { messages: [{ role: "system", content }] }, analysisPlan: { structuredDataPlan: { enabled: true } }, artifactPlan: { recordingEnabled: false } });
+    expect(assistantEvidence(live(prof.systemPrompt), WEBHOOK, prof).instructionsCurrent).toBe(true);
+    expect(assistantEvidence(live(prof.systemPrompt + " (editado a mano)"), WEBHOOK, prof).instructionsCurrent).toBe(false);
+    expect(assistantEvidence(live(buildPrompt(ELEA_PROFILE)), WEBHOOK, prof).instructionsCurrent).toBe(false);
   });
 });

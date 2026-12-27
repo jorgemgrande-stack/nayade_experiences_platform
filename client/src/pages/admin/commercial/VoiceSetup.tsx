@@ -23,6 +23,7 @@ import { ConnectCard, KeyCard, StepList, errMsg } from "./VoiceSetupParts";
 import { VoiceWebTest } from "./VoiceWebTest";
 import { VoiceElaPhone } from "./VoiceElaPhone";
 import { ReceptionStates } from "./ReceptionStates";
+import { ReceptionProfileCard } from "./ReceptionProfileCard";
 import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
@@ -76,6 +77,8 @@ export default function VoiceSetup() {
             </HeroCard>
 
             <StepList steps={d.steps} />
+
+            <ReceptionProfileCard />
 
             <ReceptionStates enabled={keyOk && !!d.assistant.id} />
 
