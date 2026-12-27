@@ -27,6 +27,7 @@ import { assertCanSwitchToFixed } from "./saleReadinessDb";
 import { OFFER_MODES, MAX_REQUEST_CTA_LENGTH, offerModeOf, showsPrice, notForSaleMessage } from "../shared/offerMode";
 import { SERVICE_DATE_MODES, serviceDateForOrder } from "../shared/storefront";
 import { publicProcedure, protectedProcedure, staffProcedure, router, permissionProcedure } from "./_core/trpc";
+import { authUnavailableTrpcError } from "./_core/authAvailability";
 import { studioPermissionsFor } from "./internalTenants/studioPermissions";
 import { catalogPermissionsFor } from "./internalTenants/catalogPermissions";
 import { TRPCError } from "@trpc/server";
@@ -414,7 +415,11 @@ export const appRouter = router({
   dataExport: dataExportRouter,
   accountSecurity: accountSecurityRouter,
   auth: router({
-    me: publicProcedure.query((opts) => toPublicUser(opts.ctx.user)),
+    me: publicProcedure.query((opts) => {
+      // Sin poder comprobar la sesión no se responde «no hay usuario» (el cliente cerraría la sesión): 503
+      if (!opts.ctx.user && opts.ctx.authUnavailable) throw authUnavailableTrpcError(opts.ctx.authUnavailable);
+      return toPublicUser(opts.ctx.user);
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
