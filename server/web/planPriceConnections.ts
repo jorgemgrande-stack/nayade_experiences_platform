@@ -46,7 +46,7 @@ export interface ConnectionFactories {
 export function planPriceConnectionsFromEnv(env: NodeJS.ProcessEnv, f: ConnectionFactories = {}): PlanPriceRouteDeps | null {
   const registryUrl = env.REGISTRY_DATABASE_URL, catalogUrl = env.PLAN_PRICE_CATALOG_DB_URL;
   if (!registryUrl || !catalogUrl) return null;
-  const create = f.createPool ?? ((uri: string) => mysql.createPool({ uri, connectionLimit: 2 }));
+  const create = f.createPool ?? ((uri: string) => mysql.createPool({ uri, connectionLimit: 2, maxIdle: 1, idleTimeout: 30_000, gracefulEnd: true } as mysql.PoolOptions));
   const grants = readOnlyPool(create(registryUrl));
   const catalog = readOnlyPool(create(catalogUrl));
   const svc = new WebAdminService({ store: (f.webStore ?? ((p) => new MysqlWebStore(p)))(catalog), refs: { moduleIds: [], planIds: () => null } });
@@ -56,10 +56,11 @@ export function planPriceConnectionsFromEnv(env: NodeJS.ProcessEnv, f: Connectio
 /** Punto de carga (hoy sin llamar): registra el proveedor solo si ambas direcciones existen. Las conexiones se crean al montar. */
 export function registerPlanPriceConnectionsFromEnv(env: NodeJS.ProcessEnv = process.env, f: ConnectionFactories = {}): boolean {
   if (!env.REGISTRY_DATABASE_URL || !env.PLAN_PRICE_CATALOG_DB_URL) return false;
+  let shared: PlanPriceRouteDeps | null = null; // el proveedor se invoca en cada petición: pools una sola vez
   registerPlanPriceConnections(() => {
-    const d = planPriceConnectionsFromEnv(env, f);
-    if (!d) throw new Error("conexiones no configuradas");
-    return d;
+    shared ??= planPriceConnectionsFromEnv(env, f);
+    if (!shared) throw new Error("conexiones no configuradas");
+    return shared;
   });
   return true;
 }
