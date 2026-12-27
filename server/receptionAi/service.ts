@@ -12,6 +12,8 @@
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
 import crypto from "node:crypto";
+import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
+import { buildProfileBlock } from "../receptionProfile";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -72,6 +74,19 @@ export interface LeadInput {
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
 
+/** Aplica el perfil de la empresa al cuerpo del asistente convencional: voz, despedida, nombre y bloque de personalización. */
+export function applyProfileToAssistant(base: Record<string, unknown>, s: ReceptionSettings, p: ReceptionProfile, company: string): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  const model = (base.model ?? {}) as Record<string, unknown>;
+  const messages = Array.isArray(model.messages) ? (model.messages as Array<Record<string, unknown>>) : [];
+  out.model = { ...model, messages: messages.map((m, i) => (i === 0 && m.role === "system" ? { ...m, content: `${String(m.content ?? "")}\n\n${buildProfileBlock(p)}` } : m)) };
+  if (p.voiceId) out.voice = { provider: "azure", voiceId: effectiveVoice(s.language, p.voiceId) };
+  if (p.farewell) out.endCallMessage = p.farewell;
+  const shown = oneLine(p.displayCompany ?? company);
+  if (p.displayCompany && shown) out.name = `Recepción ${shown}`.slice(0, 40).trim();
+  return out;
+}
+
 export interface ReceptionDeps {
   store: ReceptionStore;
   companyName: () => string;
@@ -94,6 +109,11 @@ export interface ReceptionDeps {
    * Elephant Knowledge (opcional, tras bandera POR EMPRESA). Devuelve el bloque de conocimiento comun para el prompt o `null`
    * si la bandera de esta empresa esta apagada o no hay base comun utilizable. Ausente o `null`: salida historica intacta.
    */
+  /**
+   * Perfil propio de la empresa (voz, personalidad, mensajes y reglas). Ausente, o `null` si la empresa aún no ha guardado nada: el
+   * asistente que se sincroniza es EXACTAMENTE el histórico (mismo cuerpo y mismo hash).
+   */
+  profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>;
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
@@ -283,7 +303,10 @@ export class ReceptionService {
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────
 
   private async assistantPayload(settings: ReceptionSettings, secret: string) {
-    return buildVapiAssistant({ companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
+    const base = buildVapiAssistant({ companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
+    let saved: { saved: boolean; profile: ReceptionProfile } | null = null;
+    try { saved = this.d.profile ? await this.d.profile() : null; } catch { saved = null; } // sin poder leer el perfil: el asistente no cambia
+    return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;
   }
 
   async voiceStatus(): Promise<VoiceStatus> {

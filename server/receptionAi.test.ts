@@ -5,6 +5,7 @@
  * máximo diario y su formulario de datos, registro) y la página pública del chat sobre el router de server/netPublic.
  */
 import http from "node:http";
+import { DEFAULT_PROFILE, type ReceptionProfile } from "../shared/receptionProfile";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -154,7 +155,7 @@ interface World {
   llm: { reply: string | null; fail: boolean };
 }
 
-function world(): World {
+function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>): World {
   const store = new MemoryReceptionStore();
   store.clock = () => NOW.getTime();
   const w: World = { store, leads: [], llmCalls: [], fetches: [], responses: [], creds: { apiKey: "clave-de-pruebas-vapi", webhookSecret: SECRET }, llm: { reply: "Abrimos de 9 a 14.", fail: false } } as World;
@@ -183,6 +184,7 @@ function world(): World {
     urls: { tools: () => "https://qa.example/api/vapi/reception/tools", webhook: () => "https://qa.example/api/vapi/webhook", chat: (k) => `https://qa.example/recepcion/${k}` },
     chatKeys: { sign: (v) => `clave-chat-${String(v).padStart(21, "0")}`, verify: (k, v) => k === `clave-chat-${String(v).padStart(21, "0")}` },
     now: () => NOW,
+    ...(profile ? { profile } : {}),
   });
   return w;
 }
@@ -535,5 +537,40 @@ describe("integración en el Core", () => {
     expect(item?.capabilities).toEqual(["reception-ai"]);
     const vapi = PROVIDERS.find((p) => p.id === "vapi");
     expect(vapi?.panel?.requires).toEqual(["voice-ai", "reception-ai"]);
+  });
+});
+
+describe("perfil de la empresa en la sincronización de voz (constructor único)", () => {
+  const sync = async (profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>) => {
+    const w = world(profile);
+    await w.svc.saveSettings(input(), 1);
+    await w.svc.syncVoice();
+    return w;
+  };
+  it("sin perfil guardado (ausente, null, saved:false o error de lectura) el asistente es EXACTAMENTE el histórico (mismo cuerpo)", async () => {
+    const base = (await sync()).fetches[0].body;
+    for (const p of [async () => null, async () => ({ saved: false, profile: DEFAULT_PROFILE }), async () => { throw new Error("tabla ausente"); }]) {
+      expect((await sync(p as never)).fetches[0].body).toEqual(base);
+    }
+  });
+  it("con perfil guardado: voz real del proveedor, despedida, nombre y bloque de personalización; el prompt base y sus reglas se conservan", async () => {
+    const base = (await sync()).fetches[0].body;
+    const prof: ReceptionProfile = { ...DEFAULT_PROFILE, voiceId: "es-ES-AlvaroNeural", farewell: "Hasta pronto.", displayCompany: "Buceo Mar", personality: "cercano", formality: "tu", forbiddenInfo: "Precios de otras empresas" };
+    const body = (await sync(async () => ({ saved: true, profile: prof }))).fetches[0].body;
+    expect(body.voice).toMatchObject({ provider: "azure" });
+    expect(body.endCallMessage).toBe("Hasta pronto.");
+    expect(body.name).toBe("Recepción Buceo Mar");
+    const sys = body.model.messages[0].content as string;
+    expect(sys.startsWith(base.model.messages[0].content)).toBe(true);
+    expect(sys).toContain("Personalización de la empresa");
+    expect(sys).toContain("de tú");
+    expect(sys).toContain("Precios de otras empresas");
+    expect(sys).not.toMatch(/Elea|Big Elephant/);
+    expect(body.model.tools).toEqual(base.model.tools);
+    expect(body.server).toEqual(base.server);
+  });
+  it("una voz inventada no llega al proveedor: se sustituye por la del idioma", async () => {
+    const body = (await sync(async () => ({ saved: true, profile: { ...DEFAULT_PROFILE, voiceId: "voz-inventada" } }))).fetches[0].body;
+    expect(body.voice.voiceId).not.toBe("voz-inventada");
   });
 });
