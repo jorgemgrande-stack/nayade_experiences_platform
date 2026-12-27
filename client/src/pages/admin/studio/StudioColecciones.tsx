@@ -390,6 +390,7 @@ function EntryForm({ col, initial, perms, utils, onClose }: { col: Collection; i
   const [socialImage, setSocialImage] = useState(initial?.socialImage ?? "");
   const [noindex, setNoindex] = useState(initial?.noindex ?? false);
   const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [preview, setPreview] = useState(false);
   const [leave, setLeave] = useState<null | "unpublish" | "delete">(null);
   const [redirectTo, setRedirectTo] = useState("");
@@ -421,8 +422,20 @@ function EntryForm({ col, initial, perms, utils, onClose }: { col: Collection; i
   const selectedPrice = (k: string) => (data[k] as { ref?: string } | undefined)?.ref ?? "";
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o && (!dirty || window.confirm(tx("Tienes cambios sin guardar. ¿Cerrar sin guardarlos?")))) onClose(); }}>
+    <Dialog open onOpenChange={(o) => { if (!o) { if (dirty) setConfirmClose(true); else onClose(); } }}>
       <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto" data-testid="ficha-editor">
+        <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+          <DialogContent className="max-w-md" data-testid="ficha-descartar">
+            <DialogHeader>
+              <DialogTitle>{tx("¿Cerrar sin guardar?")}</DialogTitle>
+              <DialogDescription>{tx("Tienes cambios sin guardar. ¿Cerrar sin guardarlos?")}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmClose(false)}>{tx("Seguir editando")}</Button>
+              <Button variant="destructive" onClick={() => { setConfirmClose(false); onClose(); }}>{tx("Cerrar sin guardar")}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         <DialogHeader>
           <DialogTitle>{initial ? tx("Editar ficha") : tx("Nueva ficha")}</DialogTitle>
           <DialogDescription>{tx("Los cambios no se ven en la web hasta que pulses «Publicar».")} <StatusBadge tone={STATUS_TONE[status]}>{tx(STATUS_LABEL[status])}</StatusBadge></DialogDescription>

@@ -180,7 +180,7 @@ export default {
       enableNotif: "Activar avisos del ordenador",
       notifOn: "Avisos del ordenador activados: si estás en otra pestaña, una llamada entrante mostrará una notificación; al pulsarla se abre esta pantalla.",
       notifDenied: "Los avisos del ordenador están bloqueados en el navegador. Actívalos desde el candado de la barra de direcciones.",
-      notifTitle: "Elephant Phone",
+      notifTitle: "Elephant Voice",
       notifBody: "Llamada entrante. Pulsa para atenderla.",
       unknown: "Contacto sin identificar",
       incoming: "Llamada entrante",

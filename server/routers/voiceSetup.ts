@@ -10,6 +10,8 @@ import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
 import { applyAssistantForTenant, eleaPreviewFor } from "../voiceElea";
+import { readReceptionProfile, saveReceptionProfile, ProfileNotInstalled } from "../receptionProfile";
+import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
 import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
 import { LinkError } from "../voiceCallLink";
@@ -49,7 +51,16 @@ export const voiceSetupRouter = router({
     return mintWebTestToken(await defaultVoiceSetupDeps(), origin, { id: ctx.user.id }).catch(mapError);
   }),
   /** Vista previa del asistente piloto (sin llamar a Vapi). */
-  eleaPreview: admin.query(async () => { try { return eleaPreviewFor(await defaultVoiceSetupDeps()); } catch (e) { return mapError(e); } }),
+  eleaPreview: admin.query(async () => { try { return await eleaPreviewFor(await defaultVoiceSetupDeps()); } catch (e) { return mapError(e); } }),
+  /** Perfil de la recepcionista de la empresa (personalización) y voces reales disponibles. Solo lectura. */
+  profileGet: admin.query(async () => ({ ...(await readReceptionProfile()), voices: VOICE_CATALOG })),
+  /** Guarda el perfil de la empresa en curso (no toca Vapi: aplicar los cambios al asistente es una acción aparte y explícita). */
+  profileSave: admin
+    .input(z.record(z.string(), z.unknown()))
+    .mutation(async ({ ctx, input }) => {
+      try { return { profile: await saveReceptionProfile(sanitizeProfile(input as any), ctx.user.id) }; }
+      catch (e) { if (e instanceof ProfileNotInstalled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: e.message }); throw e; }
+    }),
   /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
   eleaApply: admin
     .input(z.object({ confirm: z.literal(true) }))

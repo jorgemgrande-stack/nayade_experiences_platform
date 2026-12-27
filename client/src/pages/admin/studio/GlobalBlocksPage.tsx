@@ -209,10 +209,10 @@ function GlobalEditor({ id, canEdit, canPublish, canAdmin, denied, onGone }: { i
           </div>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", g.status === "published" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground")}>
+          <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", g.status === "published" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
             {tx(STATUS_TEXT[g.status] ?? g.status)}{g.status === "published" ? ` · v${g.publishedVersion}` : ""}
           </span>
-          {g.pending && g.status === "published" && <span className="text-xs text-amber-700 dark:text-amber-300">{tx("Hay cambios sin publicar")}</span>}
+          {g.pending && g.status === "published" && <span className="text-xs text-warning">{tx("Hay cambios sin publicar")}</span>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" size="sm" variant="outline" onClick={() => setDialog("history")}><History className="mr-1.5 h-4 w-4" aria-hidden />{tx("Historial")}</Button>
             <Button type="button" size="sm" variant="outline" disabled={!dirty || save.isPending || readOnly || !!problem} onClick={() => void doSave()}>
@@ -225,7 +225,7 @@ function GlobalEditor({ id, canEdit, canPublish, canAdmin, denied, onGone }: { i
         </div>
       </div>
 
-      {problem && <p role="alert" className="rounded-md border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-sm">{tx(problem, { n: GLOBAL_LIMITS.blocks })}</p>}
+      {problem && <p role="alert" className="rounded-md border border-warning/60 bg-warning/10 px-3 py-2 text-sm">{tx(problem, { n: GLOBAL_LIMITS.blocks })}</p>}
       {readOnly && <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm">{denied("edit")}</p>}
 
       <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
@@ -371,9 +371,9 @@ function PublishDialog({ id, mode, name, onClose, onDone }: { id: number; mode: 
         {scope.isLoading ? <p className="text-sm text-muted-foreground">{tx("Calculando el alcance…")}</p> : scope.data ? <ScopeLists scope={scope.data} /> : <p className="text-sm text-destructive">{scope.error?.message}</p>}
         {mode === "publish" && <div className="space-y-1.5"><Label htmlFor="g-note">{tx("Nota del cambio (opcional, queda en el historial)")}</Label><Input id="g-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></div>}
         {live > 0 && (
-          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
+          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warning/60 bg-warning/10 p-3 text-sm">
             <Checkbox checked={ok} onCheckedChange={(v) => setOk(v === true)} className="mt-0.5" />
-            <span><AlertTriangle className="mr-1 inline h-4 w-4 text-amber-600" aria-hidden />{tx("Entiendo que cambiará la web visible de {n} página(s) publicada(s).", { n: live })}</span>
+            <span><AlertTriangle className="mr-1 inline h-4 w-4 text-warning" aria-hidden />{tx("Entiendo que cambiará la web visible de {n} página(s) publicada(s).", { n: live })}</span>
           </label>
         )}
         <div className="flex justify-end gap-2">

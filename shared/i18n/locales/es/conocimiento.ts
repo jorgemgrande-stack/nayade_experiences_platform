@@ -248,7 +248,7 @@ export default {
     retire: "Retirar",
     retired: "Páginas retiradas: {n}",
     change: { create: "nueva", update: "ha cambiado", unchanged: "sin cambios", reactivate: "vuelve a estar disponible", obsolete: "se retiraría", keep_manual_flag_review: "tiene una corrección manual: se conserva" },
-    stopped: { page_limit: "Se alcanzó el máximo de páginas: puede haber más contenido sin leer.", request_limit: "Se alcanzó el límite de lecturas de esta ejecución: puede haber más contenido sin leer.", done: "" },
+    stopped: { page_limit: "Se alcanzó el máximo de páginas: puede haber más contenido sin leer.", request_limit: "Se alcanzó el límite de lecturas de esta ejecución: puede haber más contenido sin leer." },
     reason: {
       robots: "robots.txt no lo permite", noindex: "marcada como no indexable", private_area: "área privada o de usuario", query_string: "dirección con parámetros", not_html: "no es una página web",
       too_large: "demasiado grande", too_little_text: "muy poco texto", login_form: "formulario o acceso", off_domain: "fuera del dominio autorizado", redirect_off_domain: "redirige fuera del dominio autorizado",

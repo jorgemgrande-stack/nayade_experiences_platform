@@ -21,6 +21,10 @@
  *   node dist-cp/backup-job.js check-data-exports [--only a,b]          verificación (solo lectura) de 0011/0012/0013
  *   node dist-cp/backup-job.js invoice-integrity [--only a,b]           integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales)
  *   node dist-cp/backup-job.js erm-setup [--apply]                       base de medición es_erm (idempotente; ES_ERM_PASSWORD)
+ *   node dist-cp/backup-job.js plan-price-reader [--apply]               usuario MySQL de SOLO LECTURA y vistas del catálogo publicado (ES_PLAN_PRICE_RO_PASSWORD)
+ *   node dist-cp/backup-job.js plan-price-reader-revert [--apply]        borra ese usuario y las vistas (simulación salvo --apply)
+ *   node dist-cp/backup-job.js catalog-grants-big-elephant [--apply]     4 concesiones del catálogo publicado a big-elephant (lista cerrada)
+ *   node dist-cp/backup-job.js catalog-grants-big-elephant-revert [--apply]   revoca esas 4 (simulación salvo --apply)
  *   node dist-cp/backup-job.js purge-test-companies [--apply]             purga DEFINITIVA de las empresas de prueba (lista
  *                                                                        cerrada; simulación salvo --apply; ver purgeTestCompanies.ts)
  *   node dist-cp/backup-job.js orphans                                   recursos huérfanos del aprovisionamiento (solo lectura)
@@ -41,6 +45,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runErmSetup } from "../_core/erm/setup";
+import { PLAN_PRICE_PASSWORD_VAR, describePlan, parseDbUrl, planPriceProbeOk, redact, runPlanPriceRevert, runPlanPriceSetup } from "../../scripts/deploy/planPriceLectura";
+import { DataGrantService } from "../dataSources/service";
+import { MysqlDataGrantStore } from "../dataSources/store";
+import { SOURCE_DESCRIPTORS } from "../dataSources/descriptors";
+import { runBigElephantGrants } from "../dataSources/catalogGrantsBigElephant";
 import { orphanReport } from "../_core/provisioning/orphans";
 import mysql from "mysql2/promise";
 import { keyringFromEnv } from "../_core/tenantRegistry/crypto";
@@ -834,6 +843,64 @@ async function main() {
         const res = await runErmSetup({ admin: servers.admin(alias), host: srv.host, port: srv.port, password: process.env.ES_ERM_PASSWORD, apply: flag("--apply") });
         print({ servidor: alias, ...res });
         if (res.grants === "excess" || (res.probe && !(res.probe.write && res.probe.deleteDenied && res.probe.ddlDenied && res.probe.otherDbDenied))) process.exitCode = 1;
+        break;
+      }
+      case "plan-price-reader":
+      case "plan-price-reader-revert": {
+        // Usuario de solo lectura del catálogo publicado (scripts/deploy/planPriceLectura.ts). Red privada de Railway; la contraseña
+        // llega por variable de entorno (referencia a MySQL.ES_PLAN_PRICE_RO_PASSWORD) y nunca se imprime. Simulación salvo --apply.
+        if (!servers) die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL (servidor de la base del CRM)");
+        const crm = parseDbUrl(process.env.CRM_DATABASE_URL || die("Falta CRM_DATABASE_URL (base del CRM)"));
+        // El servidor administrado que contiene la base del CRM (sin él no se toca nada)
+        let alias: string | null = null;
+        for (const a of servers.aliases()) {
+          const [r] = await servers.admin(a).query<mysql.RowDataPacket[]>("SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", [crm.database]);
+          if (r.length) {
+            alias = a;
+            break;
+          }
+        }
+        if (!alias) die("La base del CRM no está en ningún servidor administrado de esta orden");
+        const admin = servers.admin(alias);
+        const password = process.env[PLAN_PRICE_PASSWORD_VAR];
+        const apply = flag("--apply");
+        const safe = (o: unknown) => print(JSON.parse(redact(JSON.stringify(o), [password])));
+        try {
+          if (cmd === "plan-price-reader") {
+            for (const l of describePlan({ crmDb: crm.database }, "apply")) console.log(l);
+            const res = await runPlanPriceSetup({ admin, crmDb: crm.database, conn: { host: crm.host, port: crm.port }, password, apply });
+            safe({ servidor: alias, apply, ...res });
+            if (res.grants === "excess" || (apply && !planPriceProbeOk(res))) process.exitCode = 1;
+          } else {
+            for (const l of describePlan({ crmDb: crm.database }, "revert")) console.log(l);
+            safe({ servidor: alias, ...(await runPlanPriceRevert({ admin, crmDb: crm.database, apply })) });
+          }
+        } catch (e) {
+          die(redact(String((e as Error).message), [password]));
+        }
+        break;
+      }
+      case "catalog-grants-big-elephant":
+      case "catalog-grants-big-elephant-revert": {
+        // Concesiones del catálogo publicado a big-elephant por la vía de la API (mismo servicio y validaciones), sin navegador.
+        // Lista cerrada de 4 pares fuente+colección; simulación salvo --apply; idempotente; la inversa revoca solo esas 4.
+        const dataStore = new MysqlDataGrantStore(pool);
+        try {
+          const rows = await runBigElephantGrants(
+            {
+              store: dataStore,
+              service: new DataGrantService(dataStore),
+              sources: SOURCE_DESCRIPTORS,
+              tenantExists: async (id) => !!(await store.getTenant(id)),
+              audit: (tenantId, action, details) => registry.recordEvent(tenantId, actor, action, details),
+              actor: actorLabel,
+            },
+            { mode: cmd === "catalog-grants-big-elephant" ? "grant" : "revoke", apply: flag("--apply") },
+          );
+          print({ orden: cmd, apply: flag("--apply"), concesiones: rows });
+        } catch (e) {
+          die(String((e as Error).message));
+        }
         break;
       }
       case "restore-tenant": {

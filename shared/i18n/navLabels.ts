@@ -88,6 +88,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   WhatsApp: "WhatsApp",
   "WhatsApp Business": "WhatsApp Business",
   Telefonía: "Telefonie",
+  "Elephant Voice": "Elephant Voice",
   "Panel de telefonía": "Telefonie-Übersicht",
   "Asistente de telefonía": "Telefonie-Assistent",
   "Consumo de llamadas": "Gesprächsverbrauch",
