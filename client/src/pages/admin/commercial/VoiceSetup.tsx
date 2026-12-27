@@ -24,6 +24,7 @@ import { VoiceWebTest } from "./VoiceWebTest";
 import { VoiceElaPhone } from "./VoiceElaPhone";
 import { ReceptionStates } from "./ReceptionStates";
 import { ReceptionProfileCard } from "./ReceptionProfileCard";
+import { ReceptionJourney } from "./ReceptionJourney";
 import { VoiceNumberCard } from "../telefonia/VoiceNumberCard";
 
 export default function VoiceSetup() {
@@ -75,6 +76,8 @@ export default function VoiceSetup() {
                 )}
               </div>
             </HeroCard>
+
+            <ReceptionJourney keyOk={keyOk} assistantOk={!!d.assistant.id} />
 
             <StepList steps={d.steps} />
 
