@@ -239,4 +239,27 @@ export default {
     saveError: "Das Profil konnte nicht gespeichert werden.",
     notApplied: "Speichern ändert den Assistenten beim Anbieter nicht.",
   },
+  journey: {
+    title: "Dein Weg zum Start",
+    help: "Sechs Schritte in dieser Reihenfolge. Jeder wird erst abgehakt, wenn die Plattform ihn prüft; den Start entscheidest immer du.",
+    costs: "Was ist was: deine Reception-AI-Lizenz, dein Vapi-Konto (mit Verbrauch, den Vapi berechnet), deine Telefonanlage und virtuelle Nummer (Elephant Voice oder andere) und die umgeleitete Durchwahl sind getrennte Bausteine. Die Weiterleitung bei Zadarma ist kostenlos; Vapi und andere Dienste können eigene Kosten haben. KI-Minuten sind nicht inbegriffen.",
+    noFallback: "Die Telefonanlage hat keine alternative Route: Ist der Assistent nicht verfügbar, wird der zu ihm umgeleitete Anruf nicht angenommen. Prüfe dann die Anrufe dieser Zeit und leite bei Bedarf wieder an dein Team um.",
+    unavailable: {
+      credentials: "Der Assistent kann derzeit NICHT annehmen: Der Schlüssel deines Vapi-Kontos fehlt.",
+      assistant: "Der Assistent kann derzeit NICHT annehmen: In deinem Konto ist kein Assistent ausgewählt.",
+      webhook: "Der Assistent kann derzeit nicht zuverlässig annehmen: Die Anrufmeldungen sind nicht eingerichtet.",
+      phone_unlinked: "Die Nummer oder das Telefonziel ist noch nicht mit dem Assistenten verbunden.",
+      automatic_off: "Die automatische Anrufannahme ist ausgeschaltet: Dein Team nimmt die Anrufe an.",
+    },
+    knowledgeLink: "«Wissen meines Unternehmens» öffnen",
+    status: { done: "Erledigt", todo: "Offen", optional: "Optional", blocked: "Zuerst der vorige Schritt" },
+    step: {
+      connect: { title: "Verbinde deinen Sprachdienst", text: "Nutze dein eigenes Vapi-Konto: «Ich habe ein Konto», «Konto erstellen» oder «Ich brauche Hilfe». Der Schlüssel wird verschlüsselt gespeichert und nie per E-Mail oder Chat abgefragt." },
+      personalize: { title: "Passe deine Rezeptionistin an", text: "Name, Stimme, Persönlichkeit, Begrüßung, Nachrichten und Regeln deines Unternehmens." },
+      knowledge: { title: "Bring ihr dein Geschäft bei", text: "Leistungen, Zeiten, häufige Fragen und Bedingungen unter «Wissen meines Unternehmens». Optional und nur mit deiner Erlaubnis genutzt." },
+      test: { title: "Teste sie", text: "Sprich im Browser mit deiner Rezeptionistin, bevor sie jemanden bedient." },
+      telephony: { title: "Verbinde die Telefonie", text: "Mit Elephant Voice, mit deiner bestehenden Telefonanlage oder später. Ohne sie gibt es kein Problem." },
+      start: { title: "Beginne zu bedienen", text: "Wenn du zufrieden bist, aktivierst du selbst die Anrufannahme. Sie schaltet sich nie von allein ein." },
+    },
+  },
 } as const satisfies Mirror<typeof es>;
