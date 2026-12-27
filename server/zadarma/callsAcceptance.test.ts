@@ -149,3 +149,25 @@ describe("aceptación: internas y salientes WebRTC", () => {
     expect(await store.followups({})).toHaveLength(0);
   });
 });
+
+describe("webhook: el camino crítico no depende de un CRM lento", () => {
+  it("una búsqueda de contacto que no responde no bloquea ni pierde el aviso: se persiste sin contacto", async () => {
+    const k = await kit();
+    const slow = new CallsService({ ...k.deps, contactLookup: () => new Promise(() => undefined) } as never);
+    const t0 = Date.now();
+    const out = await slow.handle(ev("NOTIFY_START", "cr1"));
+    expect(out).toBe("applied");
+    expect(Date.now() - t0).toBeLessThan(2000);
+    const [c] = await k.calls.list({});
+    expect(c.key).toBe("cr1");
+    expect(c.contactRef ?? null).toBeNull();
+  });
+  it("el aviso de fin de la misma llamada asocia el contacto cuando el CRM ya responde", async () => {
+    const k = await kit();
+    const slow = new CallsService({ ...k.deps, contactLookup: () => new Promise(() => undefined) } as never);
+    await slow.handle(ev("NOTIFY_START", "cr2"));
+    const fast = new CallsService({ ...k.deps, contactLookup: async () => ({ ref: "c-1", name: "Cliente" }) } as never);
+    await fast.handle(end("cr2", "100", "answered", 9));
+    expect((await k.calls.list({}))[0].contactRef).toBe("c-1");
+  });
+});
