@@ -18,6 +18,7 @@ import { withoutInternal, type SiteDocument } from "../web/service";
 import { videoEmbedUrl, type CommercialBlock } from "../web/schemas";
 import { mediaSrcset } from "../web/media";
 import { NO_ACTIVATION, type PanelActivation } from "./panelActivation";
+import type { ConnectRequestState } from "../../shared/connectRequestState";
 import { panelMarketplace, type PanelMarketplace } from "./panelMarketplace";
 import type { MarketplaceDocument } from "../web/service";
 import { ACADEMY_PRODUCT_KEY } from "../../shared/academyTiers";
@@ -370,7 +371,7 @@ export function attachProductTiers(items: PanelCatalogItem[]): void {
 const tenant = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 /** Rutas del Core (montar bajo /commerce), con el mismo token de servicio que la compra. */
-export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; tenantOffer?: (tenantId: string) => Promise<{ closed: boolean; anyPlan: boolean } | null> }): Router {
+export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>; purchasesEnabled: boolean; internalTenants?: ReadonlySet<string>; activation?: (tenantId: string) => Promise<ReadonlyMap<string, PanelActivation>>; marketplace?: () => Promise<MarketplaceDocument>; planOf?: (tenantId: string) => Promise<string | null>; customTermsOf?: (tenantId: string) => Promise<boolean>; tenantOffer?: (tenantId: string) => Promise<{ closed: boolean; anyPlan: boolean } | null>; /** Solicitudes y expedientes en curso de la empresa por producto (commerce/panelRequests.ts panelRequestStates). */ requestStates?: (tenantId: string) => Promise<ReadonlyMap<string, ConnectRequestState>> }): Router {
   const r = express.Router();
   r.get("/tenants/:tenantId/catalog", requireScope("commerce:purchase"), (req: Request, res: Response, _next: NextFunction) => {
     const parsed = tenant.safeParse(req.params.tenantId);
@@ -399,8 +400,10 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
           return { closed: true, anyPlan: false };
         })
       : Promise.resolve(null);
-    Promise.all([d.site(), activation, market, plan, custom, offer])
-      .then(([site, act, doc, planKey, customTerms, mine]) => {
+    // Si falla, el catálogo llega sin estado de solicitud (el panel sigue ofreciendo solicitar; el plano de control nunca duplica: devuelve la contratación en curso)
+    const requests = soft(d.requestStates?.(parsed.data), "panel_request_states_failed");
+    Promise.all([d.site(), activation, market, plan, custom, offer, requests])
+      .then(([site, act, doc, planKey, customTerms, mine, reqs]) => {
         const visible = d.internalTenants?.has(parsed.data) ? site : withoutInternal(site);
         const c = quoteCatalogFromSite(visible);
         res.setHeader("Cache-Control", "no-store");
@@ -418,7 +421,8 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
             if (mine.closed) i.blockedReason = "La contratación en línea todavía no está disponible para tu empresa: contacta con tu gestor.";
           }
         }
-        res.json({ catalog: authorized ? { ...catalog, authorized: true } : catalog });
+        const withRequests = reqs ? { ...catalog, items: catalog.items.map((i) => ({ ...i, request: reqs.get(i.key) ?? null })) } : catalog;
+        res.json({ catalog: authorized ? { ...withRequests, authorized: true } : withRequests });
       })
       .catch((e) => {
         opsLog("error", "Commerce", "panel_catalog_failed", { error: e instanceof Error ? e.name : "error" });
