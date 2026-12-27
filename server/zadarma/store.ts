@@ -486,9 +486,17 @@ export function mergeCall(c: CallRow, p: CallPatch): void {
   if (p.addExtension && !c.extensions.includes(p.addExtension)) c.extensions.push(p.addExtension);
 }
 export const cloneCall = (c: CallRow): CallRow => ({ ...c, extensions: [...c.extensions], attempts: c.attempts.map((a) => ({ ...a })) });
-/** Perdida a nivel de empresa: entrante, terminada y sin que NINGUNA extensión (ni Elea) la contestara. */
+/**
+ * Fallo de la cuenta o de la línea (saldo, límites, número sin asignar), no una llamada comercial perdida: nadie dejó de atender, la
+ * llamada no pudo establecerse por la cuenta. «failed» NO está aquí: Zadarma no documenta si es del proveedor o de un destino que no
+ * responde, y ante la duda se trata como perdida (es peor ocultar un cliente que revisar uno de más).
+ */
+const TECHNICAL_DISPOSITIONS = new Set(["no money", "no limit", "no day limit", "line limit", "no money, no limit", "unallocated number"]);
+export const isTechnicalFailure = (c: Pick<CallRow, "direction" | "state" | "disposition" | "answeredBy" | "attempts">): boolean =>
+  c.direction === "in" && c.state === "ended" && c.disposition != null && TECHNICAL_DISPOSITIONS.has(c.disposition) && !c.answeredBy && !c.attempts.some((a) => a.outcome === "answered");
+/** Perdida a nivel de empresa: entrante, terminada y sin que NINGUNA extensión (ni Elea) la contestara, y no por un fallo técnico de la cuenta. */
 export const isMissedCall = (c: Pick<CallRow, "direction" | "state" | "disposition" | "answeredBy" | "attempts">): boolean =>
-  c.direction === "in" && c.state === "ended" && c.disposition != null && c.disposition !== "answered" && !c.answeredBy && !c.attempts.some((a) => a.outcome === "answered");
+  c.direction === "in" && c.state === "ended" && c.disposition != null && c.disposition !== "answered" && !c.answeredBy && !c.attempts.some((a) => a.outcome === "answered") && !isTechnicalFailure(c);
 export function applyFollowupPatch(x: FollowupRow, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }, now: string): void {
   if (p.assignedTo !== undefined) x.assignedTo = p.assignedTo;
   if (p.addAttempt) { x.attempts += 1; x.lastAttemptAt = now; }
