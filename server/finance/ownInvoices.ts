@@ -10,6 +10,7 @@
  *    MySQL), para que comprobar lo pendiente de una factura y conciliar su cobro no se crucen entre peticiones.
  */
 import type mysql from "mysql2/promise";
+import { withNamedLock } from "../_core/poolHolders";
 import type { InvoicingStore } from "../invoicing/store";
 import type { FiscalParty, Invoice } from "../invoicing/types";
 import { FinanceError } from "./types";
@@ -183,22 +184,18 @@ export type KeyedLock = <T>(key: string, fn: () => Promise<T>) => Promise<T>;
 /** Segundos que se espera un cerrojo de MySQL antes de rendirse (503). */
 export const LOCK_WAIT_SECONDS = 10;
 
-/** `GET_LOCK` de MySQL con espera, en una conexión propia que se libera siempre. */
+/**
+ * `GET_LOCK` de MySQL con espera, en una conexión propia que se libera siempre. `fn` usa el mismo pool, así que va dentro
+ * de su cupo de retenedores (_core/poolHolders) y quien espera la misma factura no retiene ninguna conexión.
+ */
 export function mysqlKeyedLock(pool: Pick<mysql.Pool, "getConnection">): KeyedLock {
-  return async (key, fn) => {
-    const c = await pool.getConnection();
-    try {
-      const [r] = await c.query<mysql.RowDataPacket[]>("SELECT GET_LOCK(?, ?) AS ok", [key, LOCK_WAIT_SECONDS]);
-      if (Number(r[0]?.ok) !== 1) throw new FinanceError("unavailable", "Otra operación sobre la misma factura sigue en curso: inténtalo de nuevo");
-      try {
-        return await fn();
-      } finally {
-        await c.query("SELECT RELEASE_LOCK(?)", [key]).catch(() => undefined);
-      }
-    } finally {
-      c.release();
-    }
-  };
+  return (key, fn) =>
+    withNamedLock(
+      pool,
+      { get: "SELECT GET_LOCK(?, ?) AS ok", release: "SELECT RELEASE_LOCK(?)", params: [key] },
+      { key: `fin:${key}`, waitMs: LOCK_WAIT_SECONDS * 1000, busy: () => new FinanceError("unavailable", "Otra operación sobre la misma factura sigue en curso: inténtalo de nuevo") },
+      fn,
+    );
 }
 
 /** Cerrojo en memoria (pruebas o un único proceso): encadena las funciones de la misma clave. */

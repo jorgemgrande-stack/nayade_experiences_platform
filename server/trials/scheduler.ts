@@ -20,6 +20,7 @@
  * Nunca suspende, nunca cancela pruebas activas y nunca borra datos.
  */
 import type mysql from "mysql2/promise";
+import { enterHolderSlot } from "../_core/poolHolders";
 import { opsLog } from "../_core/ops/log";
 import { exemptTenantsFromEnv } from "../commercialState";
 import type { AlertFacts } from "../adminAlerts/catalog";
@@ -60,22 +61,31 @@ export interface SchedulerLock {
 export function mysqlAdvisoryLock(pool: Pick<mysql.Pool, "getConnection">): SchedulerLock {
   return {
     async acquire(name) {
-      const c = await pool.getConnection();
+      // La tarea retiene esta conexión mientras trabaja con el mismo pool: cuenta en su cupo (_core/poolHolders)
+      const leave = await enterHolderSlot(pool, Date.now() + 10_000);
+      if (!leave) return null;
+      const free = (c?: mysql.PoolConnection) => {
+        c?.release();
+        leave();
+      };
+      let c: mysql.PoolConnection | undefined;
       try {
+        c = await pool.getConnection();
         const [r] = await c.query<mysql.RowDataPacket[]>("SELECT GET_LOCK(?, 0) AS ok", [name]);
         if (Number(r[0]?.ok) !== 1) {
-          c.release();
+          free(c);
           return null;
         }
       } catch (e) {
-        c.release();
+        free(c);
         throw e;
       }
+      const held = c;
       return async () => {
         try {
-          await c.query("SELECT RELEASE_LOCK(?)", [name]);
+          await held.query("SELECT RELEASE_LOCK(?)", [name]);
         } finally {
-          c.release();
+          free(held);
         }
       };
     },
