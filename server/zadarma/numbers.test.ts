@@ -166,3 +166,25 @@ describe("paso «número» de WhatsApp AI", () => {
     expect((await svc.whatsappStep()).canConnect).toBe(true);
   });
 });
+
+import { companyNumbers, numberBelongsToCompany } from "./numbers";
+describe("titularidad de números por empresa (solo lectura)", () => {
+  it("solo constan los números vigentes de la cuenta de ESTA empresa; otro número no se asocia", async () => {
+    const { svc, deps } = await activeKit();
+    expect(await companyNumbers(deps)).toEqual([]);
+    expect(await numberBelongsToCompany(deps, "+34910000011")).toBe(false);
+    await order(svc, "3001", "34910000011");
+    expect(await companyNumbers(deps)).toEqual(["+34910000011"]);
+    expect(await numberBelongsToCompany(deps, "+34910000011")).toBe(true);
+    expect(await numberBelongsToCompany(deps, "34 910-000-011")).toBe(true);
+    expect(await numberBelongsToCompany(deps, "+34600000000")).toBe(false);
+    expect(await numberBelongsToCompany(deps, "")).toBe(false);
+  });
+  it("dos empresas no comparten titularidad", async () => {
+    const a = await activeKit();
+    const b = await activeKit();
+    await order(a.svc, "3001", "34910000011");
+    expect(await numberBelongsToCompany(a.deps, "+34910000011")).toBe(true);
+    expect(await numberBelongsToCompany(b.deps, "+34910000011")).toBe(false);
+  });
+});
