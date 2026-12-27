@@ -16,11 +16,13 @@
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/schema";
 import { getDb, savePageBlocks } from "./db";
-import { findBlock } from "../shared/studio/tree";
+import { findBlock, walk } from "../shared/studio/tree";
 import { prePublishIssues } from "../shared/studio/prePublish";
 import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
+import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
+import { isCollectionTemplateSlug } from "../shared/studio/collections";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
 
 export { PageBlocksError };
@@ -68,6 +70,7 @@ export async function resolvePublicSlug(slug: string): Promise<string> {
 }
 
 export async function setHomePage(slug: string) {
+  assertNotCollectionTemplate(slug, "no puede ser la portada");
   const d = await db();
   const page = await getPage(slug);
   if (!page) throw new PageBlocksError("La página no existe.");
@@ -375,13 +378,17 @@ async function publishPageUnlocked(slug: string, raw?: unknown, author?: string 
   }
   const blocking = prePublishIssues(blocks).find((i) => i.blocking);
   if (blocking) throw new PageBlocksError(`${blocking.block}: ${blocking.message.replace(/\{(\w+)\}/g, (_, k) => String(blocking.params?.[k] ?? ""))} Corrígelo antes de publicar.`);
+  // CAP-20: una página no se publica apuntando a un bloque global eliminado o sin publicar (la web no lo pintaría)
+  const globals = await import("./studioGlobalBlocksSqlRepo");
+  await (await import("./studioGlobalBlocksService")).assertRefsPublishable(globals.sqlGlobalsRepo(), blocks);
   const d = await db();
   if (!(await versionRows(slug)).length && page.isPublished) {
     const before = (await getPublishedBlocks(slug)) ?? ((page.content ?? "").trim() ? htmlToBlocks(plainTextToHtml(page.content ?? "")) : null);
     if (before?.length) await addVersion(slug, before, { author: null, note: "Versión publicada antes de Elephant Studio", at: page.updatedAt ? new Date(page.updatedAt) : new Date() });
   }
   await savePageBlocks(slug, blocks.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
-  await d.update(staticPages).set({ content: blocksToHtml(blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
+  // El HTML resumido (buscadores, mapa del sitio) lleva el texto de los bloques globales vinculados, tal como se ven
+  await d.update(staticPages).set({ content: blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
   await discardPageDraft(slug);
   await addVersion(slug, blocks, { author: author ?? null, note: "Publicada" });
 }
@@ -440,6 +447,42 @@ export async function getPublishedFormBlock(slug: string, blockId: string) {
     }
   }
   return { slug: target, data: block.data, localized };
+}
+
+/**
+ * Cotizador o configurador PUBLICADO (CAP-09): la definición que manda al calcular y registrar una solicitud de presupuesto. Solo la versión
+ * publicada de una página publicada (nunca un borrador) y nunca un bloque oculto en todos los dispositivos. Las opciones son SIEMPRE las
+ * del idioma principal: el navegador no puede cambiarlas.
+ */
+export async function getPublishedQuoteBlock(slug: string, blockId: string) {
+  const { sqlI18nRepo } = await import("./i18nSqlRepo");
+  const { principalSlugForLocalized } = await import("./i18nService");
+  const principal = await principalSlugForLocalized(sqlI18nRepo(), slug).catch(() => null);
+  const target = await resolvePublicSlug(principal ?? slug);
+  const page = await getPage(target);
+  if (!page?.isPublished) return null;
+  const published = await getPublishedBlocks(target);
+  const block = published ? findBlock(published, blockId)?.block : undefined;
+  if (!block || (block.type !== "quote" && block.type !== "configurator") || hiddenEverywhere(block.style)) return null;
+  return { slug: target, type: block.type, data: block.data as BlockDataMap["quote"] };
+}
+
+/**
+ * CAP-17: versión PUBLICADA del documento legal de una dirección del propio sitio (primer bloque «Documento legal» de esa página),
+ * o null si no hay página publicada o no tiene ese bloque. Es lo que un formulario guarda como «versión aceptada».
+ */
+export async function getPublishedLegalDocRef(url: string): Promise<import("../shared/studio/legalDoc").LegalDocRef | null> {
+  const { legalDocSlugFromUrl, cleanUpdatedAt, cleanVersionCode } = await import("../shared/studio/legalDoc");
+  const slug = legalDocSlugFromUrl(url);
+  if (!slug) return null;
+  const target = await resolvePublicSlug(slug);
+  const page = await getPage(target);
+  if (!page?.isPublished) return null;
+  const blocks = await getPublishedBlocks(target);
+  let data: { versionCode?: unknown; updatedAt?: unknown } | null = null;
+  if (blocks) walk(blocks, ({ block }) => { if (!data && block.type === "legal_doc") data = block.data; });
+  const d = data as { versionCode?: unknown; updatedAt?: unknown } | null;
+  return d ? { slug: target, version: cleanVersionCode(d.versionCode), updatedAt: cleanUpdatedAt(d.updatedAt) } : null;
 }
 
 /** Bloque de newsletter de una página PUBLICADA (texto legal y mensajes que vio la persona), o null. Misma resolución que el formulario. */
@@ -527,7 +570,9 @@ async function getVersion(slug: string, id: number): Promise<PageBlock[]> {
 
 /** Contenido de una versión, con los datos de la empresa (para verla antes de recuperarla). */
 export async function getPageVersionPreview(slug: string, id: number, tokens: SiteTokenData) {
-  return { blocks: renderBlockTokens(await getVersion(slug, id), tokens) };
+  const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+  const version = await getVersion(slug, id);
+  return { blocks: renderBlockTokens((await resolvePublicGlobals(version)) ?? version, tokens) };
 }
 
 /**
@@ -560,7 +605,9 @@ export async function setPagePublished(slug: string, isPublished: boolean) {
 export async function getPagePreview(slug: string, tokens: SiteTokenData) {
   const editor = await getPageEditor(slug);
   if (!editor) return null;
-  return { slug, title: editor.page.title, blocks: renderBlockTokens(editor.blocks, tokens) };
+  // La vista previa de la página ve lo PUBLICADO de cada bloque global, igual que la web
+  const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+  return { slug, title: editor.page.title, blocks: renderBlockTokens((await resolvePublicGlobals(editor.blocks)) ?? editor.blocks, tokens) };
 }
 
 // ─── Gestión de páginas ───────────────────────────────────────────────────────
@@ -609,6 +656,7 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
   const target = input.newSlug && input.newSlug !== input.slug ? input.newSlug : input.slug;
   if (target !== input.slug) {
     if (input.slug === HOME_SLUG || isLegalPageSlug(input.slug)) throw new PageBlocksError("La dirección de esta página no se puede cambiar.");
+    assertNotCollectionTemplate(input.slug, "su dirección se cambia");
     await assertFreeSlug(target);
   }
   await d.update(staticPages).set({ slug: target, title, metaTitle: input.metaTitle?.trim() || null, metaDescription: input.metaDescription?.trim() || null, updatedAt: new Date() }).where(eq(staticPages.id, page.id));
@@ -624,6 +672,8 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
     // El enlace antiguo sigue funcionando (301); nunca interrumpe el cambio
     const { redirectOnRename } = await import("./redirectsDb");
     await redirectOnRename(`/${input.slug}`, `/${target}`, actor, { published: !!page.isPublished });
+    // Sus ajustes de SEO (no indexar, imagen social, migas) la siguen a la nueva dirección
+    await (await import("./studioPageSeo")).followPageSeo({ rename: { from: input.slug, to: target } }, actor);
   }
   return { success: true, slug: target };
 }
@@ -648,6 +698,7 @@ export async function duplicateSitePage(slug: string) {
  */
 export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolean } = {}) {
   const pageToDelete = await requirePage(slug);
+  assertNotCollectionTemplate(slug, "se elimina");
   const home = await getHomeSlug();
   if (slug === home) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de eliminarla.");
   if (isLegalPageSlug(slug) && !opts.confirmLegal) throw new PageBlocksError("Es un texto legal que tu web enlaza en el pie. Confirma que quieres eliminarlo.");
@@ -659,6 +710,7 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
     await d.delete(menuItems).where(inArray(menuItems.parentId, ids));
     await d.delete(menuItems).where(inArray(menuItems.id, ids));
   }
+  await (await import("./studioPageSeo")).followPageSeo({ remove: slug });
   // Multidioma (E-1): sus traducciones se van con ella (si la migración aún no está aplicada, no hay nada que borrar)
   // Las traducciones de la página borrada se archivan (no se borran): nunca se sirven y se conservan por si se restaura
   await d.execute(sql`UPDATE page_translations SET status = 'archived' WHERE page_id = ${pageToDelete.id}`).catch(() => undefined);
@@ -773,4 +825,35 @@ export async function deleteSavedBlock(id: string) {
   const list = await readSavedBlocks();
   await writeSavedBlocks(list.filter((b) => b.id !== id));
   return { success: true };
+}
+
+// ─── Plantillas de ficha de colección (CAP-03) ───────────────────────────────
+
+/** Las plantillas de ficha se gestionan desde Colecciones: no se renombran, no se eliminan ni se ponen de portada desde Páginas. */
+function assertNotCollectionTemplate(slug: string, what: string) {
+  if (isCollectionTemplateSlug(slug)) throw new PageBlocksError(`Es la plantilla de una colección: ${what} desde Colecciones. Aquí solo se diseña.`);
+}
+
+/** Crea la página plantilla (en borrador, sin menú) con los bloques de partida. Si ya existe, no toca nada. */
+export async function ensureCollectionTemplate(slug: string, title: string, blocks: PageBlock[]) {
+  if (!isCollectionTemplateSlug(slug)) throw new PageBlocksError("La dirección de una plantilla de colección no es válida.");
+  if (await getPage(slug)) return;
+  const d = await db();
+  await d.insert(staticPages).values({ slug, title: title.slice(0, 200), content: "", isPublished: false, metaTitle: title.slice(0, 200), metaDescription: null });
+  await writeDraft(slug, normalizeBlocks(blocks));
+}
+
+/** Bloques de la plantilla: los publicados o, con `draft`, lo que abre su editor (borrador o lo publicado). */
+export async function getCollectionTemplateBlocks(slug: string, draft: boolean): Promise<PageBlock[] | null> {
+  if (!isCollectionTemplateSlug(slug)) return null;
+  if (draft) return (await getPageEditor(slug))?.blocks ?? null;
+  return getPublishedBlocks(slug);
+}
+
+/** Elimina la plantilla de una colección que se borra. */
+export async function removeCollectionTemplate(slug: string) {
+  if (!isCollectionTemplateSlug(slug)) return;
+  const d = await db();
+  await d.delete(pageBlocks).where(or(eq(pageBlocks.pageSlug, slug), eq(pageBlocks.pageSlug, draftKey(slug)), eq(pageBlocks.pageSlug, versionKey(slug)), eq(pageBlocks.pageSlug, pointKey(slug))));
+  await d.delete(staticPages).where(eq(staticPages.slug, slug));
 }

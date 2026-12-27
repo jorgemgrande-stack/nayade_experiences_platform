@@ -295,7 +295,7 @@ describe("gestión de errores", () => {
 
   it("sin respuesta del plano de control: error recuperable, los datos siguen en el formulario", async () => {
     const out = await registerTrialRequest("http://127.0.0.1:1/cp/v1/public", buildRegisterBody({ ...GOOD, termsVersion: TERMS, privacyVersion: PRIVACY, attribution: null, website: "" }, "clave-caido-0001"));
-    expect(out).toEqual({ ok: false, error: "error" });
+    expect(out).toEqual({ ok: false, error: "error", cause: "network" });
   });
 
   it("demasiados intentos desde la misma conexión: límite del plano de control", async () => {

@@ -9,7 +9,9 @@ export type PriceTariff = (typeof PRICE_TARIFFS)[number];
 export const PRICE_STATES = ["available", "on_request", "coming_soon", "in_preparation", "retired", "unavailable"] as const;
 export type PriceState = (typeof PRICE_STATES)[number];
 
-export interface PriceRef { v: 1; plan: string; tariff: PriceTariff }
+/** `source`: `own` = catálogo propio de la empresa; ausente = catálogo concedido de Big Elephant (como siempre). Nunca hay paso implícito de uno a otro. */
+export type PriceRefSource = "own";
+export interface PriceRef { v: 1; plan: string; tariff: PriceTariff; source?: PriceRefSource }
 export type PriceRefRead = { kind: "none" } | { kind: "ref"; ref: PriceRef } | { kind: "broken" };
 
 /** Lo que la fuente (Web) devuelve de una referencia: solo estado e importe público. */
@@ -38,10 +40,10 @@ const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** Sin ninguno de los tres campos = sin referencia (bloque antiguo). Con alguno y datos no válidos = enlazado e indisponible, nunca «sin referencia». */
 export function readPriceRef(item: Record<string, unknown> | null | undefined): PriceRefRead {
-  const plan = s(item?.priceRefPlan), tariff = s(item?.priceRefTariff), v = s(item?.priceRefV);
+  const plan = s(item?.priceRefPlan), tariff = s(item?.priceRefTariff), v = s(item?.priceRefV), source = s(item?.priceRefSource);
   if (!plan && !tariff && !v) return { kind: "none" };
-  if ((v && v !== "1") || !PLAN_KEY.test(plan) || !(PRICE_TARIFFS as readonly string[]).includes(tariff)) return { kind: "broken" };
-  return { kind: "ref", ref: { v: 1, plan, tariff: tariff as PriceTariff } };
+  if ((v && v !== "1") || (source && source !== "own") || !PLAN_KEY.test(plan) || !(PRICE_TARIFFS as readonly string[]).includes(tariff)) return { kind: "broken" };
+  return { kind: "ref", ref: { v: 1, plan, tariff: tariff as PriceTariff, ...(source === "own" ? { source: "own" as const } : {}) } };
 }
 export const isLinked = (item: Record<string, unknown> | null | undefined) => readPriceRef(item).kind !== "none";
 
@@ -124,20 +126,68 @@ export function readWithPeriod(read: PriceRefRead, period: BillingPeriod | null)
   return { kind: "ref", ref: { ...read.ref, tariff: period } };
 }
 
-const CONTRACT_PATH = /^(?:\/(?:es|de|en|fr))?\/contratacion\/?$/;
 export const CONTRACT_PERIOD_PARAM: Record<PriceTariff, "mensual" | "anual"> = { monthly: "mensual", yearly: "anual" };
 
 /**
- * Destino de contratación de un plan enlazado: si el botón apunta a `/contratacion`, añade `plan=` (si falta) y `periodo=` con la
- * tarifa de la referencia efectiva. Cualquier otro destino (otra ruta, otro sitio, ancla) queda intacto. Solo se llama con `canContract`.
+ * Ajustes del conmutador mensual/anual de una página (CAP-04): a qué páginas de contratación se añaden el plan y el periodo, con qué
+ * nombres de parámetro y con qué valores. De serie, lo de siempre (`/contratacion?plan=…&periodo=mensual|anual`).
  */
-export function contractHref(url: string, read: PriceRefRead): string {
+export interface PeriodConfig { paths: string[]; planParam: string; periodParam: string; values: Record<PriceTariff, string> }
+export const DEFAULT_PERIOD_CONFIG: PeriodConfig = { paths: ["/contratacion"], planParam: "plan", periodParam: "periodo", values: { monthly: "mensual", yearly: "anual" } };
+
+const PARAM_NAME = /^[a-z][a-z0-9_-]{0,29}$/i;
+const PARAM_VALUE = /^[a-z0-9][a-z0-9_.-]{0,29}$/i;
+const sx = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/** Ajustes a partir de lo que escribe la empresa (todo opcional); lo que no sea válido vuelve al valor de serie. */
+export function normalizePeriodConfig(raw: { contractPath?: unknown; planParam?: unknown; periodParam?: unknown; monthlyValue?: unknown; yearlyValue?: unknown } | null | undefined): PeriodConfig {
+  const D = DEFAULT_PERIOD_CONFIG;
+  const paths = sx(raw?.contractPath).split(/[\s,;]+/).map((p) => p.replace(/[?#].*$/, "").replace(/\/+$/, "")).filter((p) => /^\/[a-z0-9][a-z0-9/_-]{0,98}$/i.test(p));
+  const planParam = sx(raw?.planParam), periodParam = sx(raw?.periodParam);
+  const m = sx(raw?.monthlyValue), y = sx(raw?.yearlyValue);
+  const monthly = PARAM_VALUE.test(m) ? m : D.values.monthly;
+  let yearly = PARAM_VALUE.test(y) ? y : D.values.yearly;
+  // Dos valores iguales no distinguirían el periodo: se vuelve al de serie
+  if (yearly.toLowerCase() === monthly.toLowerCase()) yearly = monthly === D.values.yearly ? D.values.monthly : D.values.yearly;
+  return {
+    paths: paths.length ? paths.slice(0, 5) : D.paths,
+    planParam: PARAM_NAME.test(planParam) ? planParam : D.planParam,
+    periodParam: PARAM_NAME.test(periodParam) && periodParam !== (PARAM_NAME.test(planParam) ? planParam : D.planParam) ? periodParam : D.periodParam,
+    values: { monthly, yearly },
+  };
+}
+
+const LOCALE_PREFIX = /^\/(?:es|de|en|fr)(?=\/|$)/;
+/** ¿El destino es una de las páginas de contratación configuradas (con o sin prefijo de idioma)? */
+export function isContractPath(path: string, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): boolean {
+  const clean = path.replace(/\/+$/, "") || "/";
+  const bare = clean.replace(LOCALE_PREFIX, "") || "/";
+  return cfg.paths.some((p) => p === clean || p === bare);
+}
+
+const PERIOD_ALIASES: Record<PriceTariff, string[]> = { monthly: ["monthly", "mensual", "monatlich", "month", "mes"], yearly: ["yearly", "annual", "anual", "jaehrlich", "jährlich", "year", "ano", "año"] };
+/** Periodo que trae la dirección (`?periodo=anual`): el valor configurado o un sinónimo habitual; `null` si no hay o no se entiende. */
+export function periodFromSearch(search: string, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): PriceTariff | null {
+  let v: string | null;
+  try { v = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get(cfg.periodParam); } catch { return null; }
+  if (!v) return null;
+  const x = v.trim().toLowerCase();
+  if (x === cfg.values.yearly.toLowerCase()) return "yearly";
+  if (x === cfg.values.monthly.toLowerCase()) return "monthly";
+  return (Object.keys(PERIOD_ALIASES) as PriceTariff[]).find((t) => PERIOD_ALIASES[t].includes(x)) ?? null;
+}
+
+/**
+ * Destino de contratación de un plan enlazado: si el botón apunta a una página de contratación (de serie `/contratacion`; configurable),
+ * añade el plan (si falta) y el periodo con la tarifa de la referencia efectiva, con los nombres y valores configurados. Cualquier otro destino (otra ruta, otro sitio, ancla) queda intacto. Solo se llama con `canContract`.
+ */
+export function contractHref(url: string, read: PriceRefRead, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): string {
   if (read.kind !== "ref") return url;
   const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url.trim());
-  if (!m || !CONTRACT_PATH.test(m[1])) return url;
+  if (!m || !isContractPath(m[1], cfg)) return url;
   const qs = new URLSearchParams(m[2] ?? "");
-  if (!qs.get("plan")) qs.set("plan", read.ref.plan);
-  qs.set("periodo", CONTRACT_PERIOD_PARAM[read.ref.tariff]);
+  if (!qs.get(cfg.planParam)) qs.set(cfg.planParam, read.ref.plan);
+  qs.set(cfg.periodParam, cfg.values[read.ref.tariff]);
   return `${m[1]}?${qs.toString()}${m[3] ?? ""}`;
 }
 

@@ -9,9 +9,11 @@
  * credenciales y correo del tenant); en las pruebas, dobles en memoria por empresa. Ningún estado se comparte entre
  * empresas: las claves del límite incluyen la empresa y las credenciales se leen de la bóveda de la empresa.
  */
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { IDEMPOTENCY_KEY_RE } from "../../shared/studio/formResult";
 import { type BlockDataMap } from "../../shared/pageBlocks";
-import type { CaptchaConfig } from "./studioFormsCaptcha";
+import { CAPTCHA_MESSAGES, type CaptchaConfig, type CaptchaVerdict } from "./studioFormsCaptcha";
+import { describeLegalDocRef, type LegalDocRef } from "../../shared/studio/legalDoc";
 import { evaluateFormSubmission, FormSubmitError, formRedirect, type FormAttachment, type FormConsent, type FormSubmission } from "./studioForms";
 
 /** Dos envíos del mismo correo al mismo formulario en esta ventana no crean otra oportunidad: se anotan en la primera. */
@@ -21,6 +23,8 @@ export const FORM_MAX_BODY_CHARS = 20_000;
 export interface FormMeta {
   /** Página desde la que se envió (ruta, sin dominio) */
   page?: string;
+  /** CAP-07: web de la que venía la persona (solo el dominio; el servidor lo sanea) */
+  referrer?: string;
   utm?: Partial<Record<"source" | "medium" | "campaign" | "term" | "content", string>>;
 }
 
@@ -31,6 +35,10 @@ export interface StudioSubmitInput extends Omit<FormSubmission, "files"> {
   blockId: string;
   meta?: FormMeta;
   captchaToken?: string;
+  /** CAP-07: clave del intento (una por formulario abierto): repetir el envío con la misma clave no crea otra solicitud */
+  idempotencyKey?: string;
+  /** IP del visitante para Turnstile (`turnstileRemoteIp`); sin ella se usa la del envío */
+  captchaIp?: string | null;
 }
 
 export interface SubmissionRecord {
@@ -60,7 +68,12 @@ export interface SubmitDeps {
   captchaConfig: () => Promise<CaptchaConfig | null>;
   /** Turnstile activado en el formulario pero no utilizable: se registra para que se vea (nunca incluye datos de la persona) */
   onCaptchaUnavailable?: (reason: "not_configured" | "vault_error") => void;
-  verifyCaptcha: (token: string, secretKey: string, ip: string) => Promise<boolean>;
+  /** boolean (simple) o veredicto con la causa del fallo (mensaje distinto por causa) */
+  verifyCaptcha: (token: string, secretKey: string, ip: string) => Promise<boolean | CaptchaVerdict>;
+  /** CAP-17: versión PUBLICADA del documento legal al que remite la casilla (por su dirección); null si no existe o no es un documento legal. Tolerante: un fallo no rompe el envío. */
+  resolveLegalDoc?: (url: string) => Promise<LegalDocRef | null>;
+  /** Se avisa de la causa de un rechazo del antirrobots (para registrarla; nunca lleva datos de la persona) */
+  onCaptchaRejected?: (reason: string) => void;
   findRecent: (email: string, slug: string, blockId: string, since: number) => Promise<{ leadId: number } | null>;
   createLead: (lead: { name: string; email: string; phone?: string; company?: string; message: string }) => Promise<number>;
   addLeadNote: (leadId: number, text: string) => Promise<void>;
@@ -85,7 +98,7 @@ export interface ConsentCapture {
   locale: string;
   source: string;
   ipHash: string | null;
-  boxes: Array<{ purpose: "privacy" | "marketing_email"; text: string; given: boolean }>;
+  boxes: Array<{ purpose: "privacy" | "marketing_email"; text: string; given: boolean; docRef?: LegalDocRef }>;
 }
 
 export interface OwnerNotice {
@@ -100,7 +113,8 @@ export interface OwnerNotice {
 }
 
 export type StudioSubmitResult =
-  | { ok: true; id: number; message: string; redirectUrl: string }
+  /** `reference`: código corto que la persona ve y que queda anotado en la oportunidad del CRM; `duplicate`: el servidor ya tenía este envío */
+  | { ok: true; id: number; message: string; redirectUrl: string; reference: string; duplicate: boolean }
   | { ok: false; errors: Record<string, string> };
 
 export class StudioSubmitError extends Error {
@@ -156,6 +170,24 @@ export function ipFingerprint(ip: string, tenantId: string, secret: string): str
   return createHmac("sha256", secret).update(`studio-form:${tenantId}:${ip}`).digest("hex");
 }
 
+/** Referencia corta de un envío (p. ej. «R-7K2M9QXA»): aleatoria, sin relación con el número interno de la oportunidad. */
+export function newSubmissionReference(): string {
+  return "R-" + randomBytes(5).toString("hex").toUpperCase().slice(0, 8);
+}
+
+/** Dominio de la web de la que venía la persona (nunca la dirección completa: puede llevar datos personales). */
+export function cleanReferrer(v: unknown): string {
+  if (typeof v !== "string" || !v.trim()) return "";
+  const host = hostOf(v.trim()) ?? (/^[a-z0-9.-]{3,100}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
+  return host && /^[a-z0-9.-]{3,100}(:\d{1,5})?$/.test(host) ? host.slice(0, 100) : "";
+}
+
+/** Reintentos con la misma clave: devuelven el resultado del primero (también si aún está en curso). */
+const IDEM_TTL_MS = 30 * 60 * 1000;
+const IDEM_MAX = 5000;
+const idem = new Map<string, { at: number; p: Promise<StudioSubmitResult> }>();
+export function resetIdempotencyForTests() { idem.clear(); }
+
 const cleanPath = (v: unknown) => (typeof v === "string" && /^\/[^\s<>"']{0,199}$/.test(v) ? v : "");
 function cleanUtm(u: FormMeta["utm"]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -170,6 +202,29 @@ function cleanUtm(u: FormMeta["utm"]): Record<string, string> {
 }
 
 export async function processStudioSubmission(input: StudioSubmitInput, ip: string, deps: SubmitDeps): Promise<StudioSubmitResult> {
+  const key = input.idempotencyKey && IDEMPOTENCY_KEY_RE.test(input.idempotencyKey) ? `${deps.tenantId}:${input.slug}:${input.blockId}:${input.idempotencyKey}` : "";
+  if (!key) return processOnce(input, ip, deps);
+  const now = deps.now();
+  const hit = idem.get(key);
+  if (hit && now - hit.at < IDEM_TTL_MS) {
+    const first = await hit.p.catch(() => null);
+    if (first?.ok) return { ...first, duplicate: true };
+    // El primero falló o no era válido: este intento vuelve a evaluarse
+  }
+  if (idem.size >= IDEM_MAX) Array.from(idem.entries()).forEach(([k, v]) => { if (now - v.at >= IDEM_TTL_MS || idem.size >= IDEM_MAX) idem.delete(k); });
+  const p = processOnce(input, ip, deps);
+  idem.set(key, { at: now, p });
+  try {
+    const r = await p;
+    if (!r.ok) idem.delete(key);
+    return r;
+  } catch (e) {
+    idem.delete(key);
+    throw e;
+  }
+}
+
+async function processOnce(input: StudioSubmitInput, ip: string, deps: SubmitDeps): Promise<StudioSubmitResult> {
   if (JSON.stringify(input.values).length > FORM_MAX_BODY_CHARS) throw new StudioSubmitError("BAD_REQUEST", "El formulario es demasiado largo.");
   const found = await deps.getForm(input.slug, input.blockId);
   if (!found) throw new StudioSubmitError("NOT_FOUND", "Este formulario ya no está disponible.");
@@ -187,7 +242,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
   }
   // Mensaje de confirmación en el idioma de la página desde la que se envió (si el formulario está traducido)
   const okMessage = found.localized?.successMessage?.trim() || form.successMessage;
-  const success = (id: number): StudioSubmitResult => ({ ok: true, id, message: okMessage, redirectUrl: formRedirect(form.redirectUrl) });
+  const success = (id: number, reference = "", duplicate = false): StudioSubmitResult => ({ ok: true, id, message: okMessage, redirectUrl: formRedirect(form.redirectUrl), reference, duplicate });
   if (result.kind === "invalid") return { ok: false, errors: result.errors };
   // A un envío automático se le responde igual que a uno bueno, sin guardarlo
   if (result.kind === "spam") return success(0);
@@ -206,16 +261,39 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
       deps.onCaptchaUnavailable?.(reason);
       return { ok: false, errors: { captcha: "La verificación antirrobots no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." } };
     }
-    const ok = input.captchaToken ? await deps.verifyCaptcha(input.captchaToken, cfg.secretKey, ip) : false;
-    if (!ok) return { ok: false, errors: { captcha: "No hemos podido comprobar que no eres un robot. Acepta las cookies, recarga la página e inténtalo de nuevo." } };
+    let verdict: boolean | CaptchaVerdict;
+    try {
+      verdict = input.captchaToken ? await deps.verifyCaptcha(input.captchaToken, cfg.secretKey, input.captchaIp === undefined ? ip : (input.captchaIp ?? "desconocida")) : { ok: false, reason: "missing" };
+    } catch {
+      verdict = { ok: false, reason: "unavailable" };
+    }
+    const passed = typeof verdict === "boolean" ? verdict : verdict.ok;
+    if (!passed) {
+      const reason = typeof verdict === "boolean" ? (input.captchaToken ? "invalid" : "missing") : (verdict as { reason: keyof typeof CAPTCHA_MESSAGES }).reason;
+      deps.onCaptchaRejected?.(reason);
+      return { ok: false, errors: { captcha: CAPTCHA_MESSAGES[reason as keyof typeof CAPTCHA_MESSAGES] ?? CAPTCHA_MESSAGES.invalid } };
+    }
   }
 
+  // CAP-17: la versión del documento que la persona aceptó se fija en el momento del envío (la PUBLICADA entonces)
+  let docRef: LegalDocRef | null = null;
+  if (result.consent && form.consentDocUrl && deps.resolveLegalDoc) {
+    try {
+      docRef = await deps.resolveLegalDoc(form.consentDocUrl);
+    } catch {
+      docRef = null;
+    }
+  }
   const now = deps.now();
   const page = cleanPath(input.meta?.page) || `/${found.slug}`;
   const utm = cleanUtm(input.meta?.utm);
+  const referrer = cleanReferrer(input.meta?.referrer);
+  const reference = newSubmissionReference();
+  const sourceLabel = (form.sourceLabel ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 60);
   const title = form.title || "Formulario de la web";
-  const extra = [`Origen: ${page}`, ...Object.entries(utm).map(([k, v]) => `UTM ${k}: ${v}`)];
-  if (result.consent) extra.push(`Consentimiento RGPD: aceptado el ${new Date(now).toISOString()} · texto v${result.consent.version}: «${result.consent.text}»`);
+  // Atribución visible en la oportunidad del CRM: referencia, página de origen, web de procedencia, etiqueta de la empresa y campaña (UTM)
+  const extra = [`Referencia: ${reference}`, `Origen: ${page}`, ...(referrer ? [`Procedencia (web de la que venía): ${referrer}`] : []), ...(sourceLabel ? [`Etiqueta de procedencia: ${sourceLabel}`] : []), ...Object.entries(utm).map(([k, v]) => `UTM ${k}: ${v}`)];
+  if (result.consent) extra.push(`Consentimiento RGPD: aceptado el ${new Date(now).toISOString()} · texto v${result.consent.version}: «${result.consent.text}»${docRef ? ` · documento aceptado: ${describeLegalDocRef(docRef)}` : ""}`);
   if (result.marketing) extra.push(result.marketing.given ? `Novedades comerciales (consentimiento separado): ACEPTADAS el ${new Date(now).toISOString()} · texto v${result.marketing.version}: «${result.marketing.text}»` : `Novedades comerciales (consentimiento separado): NO aceptadas · texto v${result.marketing.version}`);
   const message = [result.lead.message, "", ...extra].join("\n").slice(0, 8000);
   const lead = { ...result.lead, message };
@@ -237,7 +315,8 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
   const consents = async (leadId: number) => {
     if (!deps.recordConsents) return;
     const boxes: ConsentCapture["boxes"] = [];
-    if (result.consent) boxes.push({ purpose: "privacy", text: result.consent.text, given: true });
+    // La versión del documento va en el texto registrado: cada versión del documento es una versión distinta del texto aceptado
+    if (result.consent) boxes.push({ purpose: "privacy", text: docRef ? `${result.consent.text} [Documento: ${describeLegalDocRef(docRef)}]` : result.consent.text, given: true, ...(docRef ? { docRef } : {}) });
     if (result.marketing) boxes.push({ purpose: "marketing_email", text: result.marketing.text, given: result.marketing.given });
     if (!boxes.length) return;
     try {
@@ -263,7 +342,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     }
   }
 
-  const id = await deps.lock(`${deps.tenantId}:${found.slug}:${input.blockId}:${createHash("sha256").update(lead.email).digest("hex").slice(0, 32)}`, async () => {
+  const { id, duplicate } = await deps.lock(`${deps.tenantId}:${found.slug}:${input.blockId}:${createHash("sha256").update(lead.email).digest("hex").slice(0, 32)}`, async () => {
     const prev = await deps.findRecent(lead.email, found.slug, input.blockId, now - FORM_DEDUPE_WINDOW_MS);
     if (prev) {
       // Mismo correo y formulario hace un momento: no se crea otra oportunidad, se anota en la que ya existe
@@ -272,7 +351,7 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
       await deps.recordSubmission(record(prev.leadId, true));
       await consents(prev.leadId);
       notify(prev.leadId, true);
-      return prev.leadId;
+      return { id: prev.leadId, duplicate: true };
     }
     let leadId: number;
     try {
@@ -285,8 +364,8 @@ export async function processStudioSubmission(input: StudioSubmitInput, ip: stri
     await deps.recordSubmission(record(leadId, false));
     await consents(leadId);
     notify(leadId, false);
-    return leadId;
+    return { id: leadId, duplicate: false };
   });
-  return success(id);
+  return success(id, reference, duplicate);
 }
 

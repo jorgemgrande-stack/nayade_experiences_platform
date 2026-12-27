@@ -13,9 +13,12 @@ export type CmpValueKey = (typeof CMP_VALUE_KEYS)[number];
 
 export interface CmpCol { name: string; summary: string; highlighted: boolean; ref: Record<string, unknown> }
 export type CmpRowKind = "text" | "price" | "group";
-export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[] }
+/** `anchor`: ancla propia de la fila (ya limpia y única); vacía = la derivada del bloque y la posición (`cmpAnchor`) */
+export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[]; anchor: string }
 export interface CmpSection { id: number; name: string | null; rows: CmpRow[] }
 export interface CmpModel { cols: CmpCol[]; sections: CmpSection[]; keyDiffs: CmpRow[]; hasGroups: boolean; rowCount: number }
+
+import { cleanAnchor } from "./anchors";
 
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 type Rec = Record<string, unknown>;
@@ -63,10 +66,19 @@ export function comparisonModel(d: Rec): CmpModel {
       current = { id: sections.length + 1, name: s(r.feature).trim() || "—", rows: [] };
       return;
     }
-    current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])) });
+    current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])), anchor: cleanAnchor(r.anchor) });
   });
   flush();
   const all = sections.flatMap((x) => x.rows);
+  // Dos filas con la misma ancla propia: la segunda lleva «-2», «-3»… (siguen siendo estables mientras no se reordenen las repetidas)
+  const seen = new Set<string>();
+  for (const row of all) {
+    if (!row.anchor) continue;
+    let a = row.anchor;
+    for (let n = 2; seen.has(a); n++) a = `${row.anchor.slice(0, 36)}-${n}`;
+    seen.add(a);
+    row.anchor = a;
+  }
   return { cols, sections, keyDiffs: all.filter((r) => r.keyDiff).slice(0, CMP_MAX_KEY_DIFFS), hasGroups, rowCount: all.length };
 }
 
@@ -84,5 +96,8 @@ export function cellKind(value: string): CellKind {
   return "text";
 }
 
-/** Identificador de ancla de una fila (estable: depende del bloque y de la posición de la fila). */
+/** Identificador de ancla de una fila sin ancla propia (depende del bloque y de la posición de la fila). */
 export const cmpAnchor = (blockId: string, rowIndex: number) => `cmp-${blockId.replace(/[^a-zA-Z0-9_-]/g, "")}-f${rowIndex + 1}`;
+
+/** Ancla efectiva de una fila: la propia (legible, p. ej. `#hotel-net-pms`) o, si no tiene, la derivada de la posición. */
+export const rowAnchor = (blockId: string, row: Pick<CmpRow, "index" | "anchor">) => row.anchor || cmpAnchor(blockId, row.index);
