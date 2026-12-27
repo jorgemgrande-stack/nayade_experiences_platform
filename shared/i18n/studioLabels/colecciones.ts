@@ -110,6 +110,8 @@ export const STUDIO_DE_COLECCIONES: Record<string, string> = {
   "Crea la primera ficha de esta colección.": "Legen Sie den ersten Eintrag dieser Sammlung an.",
   "Ficha publicada": "Eintrag veröffentlicht",
   "Tienes cambios sin guardar. ¿Cerrar sin guardarlos?": "Sie haben ungespeicherte Änderungen. Ohne Speichern schließen?",
+  "¿Cerrar sin guardar?": "Ohne Speichern schließen?",
+  "Cerrar sin guardar": "Ohne Speichern schließen",
   "Editar ficha": "Eintrag bearbeiten",
   "Los cambios no se ven en la web hasta que pulses «Publicar».": "Änderungen sind auf der Website erst sichtbar, wenn Sie auf «Veröffentlichen» klicken.",
   Título: "Titel",

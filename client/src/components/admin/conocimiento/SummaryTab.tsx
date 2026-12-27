@@ -1,9 +1,46 @@
 /** Resumen: cifras reales de `knowledge.summary` y accesos a las acciones principales. Sin porcentajes inventados. */
 import { AlertTriangle, BookOpen, Clock, FileQuestion, History, Plus, Search, ShieldQuestion } from "lucide-react";
+import { sourceKey, sourceStatusKey } from "./logic";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { Button, MetricCard, Notice, PanelEmpty, PanelError, PanelLoading, StatusBadge } from "./ui";
 import { schemaState } from "./logic";
+
+/** Qué fuentes alimentan la base: estado, cuánto hay pendiente, fecha de la última sincronización y errores. */
+function SourcesCard({ onOpenSources }: { onOpenSources?: () => void }) {
+  const { t } = useI18n();
+  const { dateTime } = useFormat();
+  const q = trpc.knowledge.sources.useQuery(undefined, { retry: false });
+  const rows = (q.data ?? []) as Array<{ source: string; enabled: boolean; lastSyncAt: string | null; lastStatus: string | null; counts: { total: number; pending: number; changedAtSource: number } }>;
+  const name = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
+  return (
+    <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="kn-sources-title">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="kn-sources-title" className="font-semibold text-foreground">{t("conocimiento.summary.sourcesTitle")}</h3>
+        {onOpenSources ? <Button type="button" variant="outline" size="sm" onClick={onOpenSources}>{t("conocimiento.summary.sourcesManage")}</Button> : null}
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">{t("conocimiento.summary.sourcesHelp")}</p>
+      {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} /> : (
+        <ul className="mt-3 space-y-2 text-sm">
+          {rows.map((r) => {
+            const sk = sourceStatusKey(r.lastStatus);
+            const bad = r.lastStatus != null && sk !== "ok";
+            return (
+              <li key={r.source} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium text-foreground">{name(r.source)}</span>
+                <StatusBadge tone={r.enabled ? "success" : "neutral"}>{r.enabled ? t("conocimiento.sources.enabledOn") : t("conocimiento.sources.enabledOff")}</StatusBadge>
+                {bad ? <StatusBadge tone="danger">{sk === "other" ? r.lastStatus : t(`conocimiento.sources.result.${sk}`)}</StatusBadge> : null}
+                {r.counts.pending > 0 ? <StatusBadge tone="warning">{t("conocimiento.summary.sourcesPending", { n: r.counts.pending })}</StatusBadge> : null}
+                {r.counts.changedAtSource > 0 ? <StatusBadge tone="warning">{t("conocimiento.summary.sourcesChanged", { n: r.counts.changedAtSource })}</StatusBadge> : null}
+                <span className="text-xs text-muted-foreground">{r.lastSyncAt ? dateTime(r.lastSyncAt) : t("conocimiento.common.never")}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function ReviewCard({ onOpenEntries }: { onOpenEntries: () => void }) {
   const { t } = useI18n();
@@ -30,7 +67,7 @@ function ReviewCard({ onOpenEntries }: { onOpenEntries: () => void }) {
   );
 }
 
-export function SummaryTab({ onAdd, onTest, onOpenEntries }: { onAdd: (kind: "faq" | "info") => void; onTest: () => void; onOpenEntries: () => void }) {
+export function SummaryTab({ onAdd, onTest, onOpenEntries, onOpenSources }: { onAdd: (kind: "faq" | "info") => void; onTest: () => void; onOpenEntries: () => void; onOpenSources?: () => void }) {
   const { t } = useI18n();
   const { date, number } = useFormat();
   const q = trpc.knowledge.summary.useQuery();
@@ -73,6 +110,7 @@ export function SummaryTab({ onAdd, onTest, onOpenEntries }: { onAdd: (kind: "fa
           <Button type="button" onClick={() => onAdd("faq")}>{t("conocimiento.summary.actionAddFaq")}</Button>
         </PanelEmpty>
       )}
+      <SourcesCard onOpenSources={onOpenSources} />
       <ReviewCard onOpenEntries={onOpenEntries} />
     </div>
   );
