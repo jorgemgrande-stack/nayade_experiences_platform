@@ -132,6 +132,11 @@ export interface WhatsappStore {
    * datos del error, solo si el estado cambia. Devuelve si el estado cambió.
    */
   updateMessageStatus(id: number, p: { status: MessageStatus; at: string | null; errorCode?: string | null; errorTitle?: string | null; wamid?: string | null }): Promise<boolean>;
+  /**
+   * Reclama un mensaje «No entregado» para reintentarlo: UPDATE condicional (solo si sigue «failed») que lo pasa a «pending».
+   * Solo una petición lo consigue; la otra recibe false y no envía. El llamador lo devuelve a «failed» al terminar.
+   */
+  claimFailedForRetry(id: number, at: string): Promise<boolean>;
   messages(conversationId: number, limit: number): Promise<WaMessage[]>;
   /** Anota en un mensaje ENTRANTE por qué su adjunto no se ha podido guardar (código y, si se puede reintentar, el id del archivo en Meta). */
   noteMessage(id: number, note: { code: string | null; title: string | null }): Promise<void>;
@@ -303,6 +308,13 @@ export class MemoryWhatsappStore implements WhatsappStore {
     m.statusAt = p.at;
     if (p.errorCode !== undefined) m.errorCode = p.errorCode;
     if (p.errorTitle !== undefined) m.errorTitle = p.errorTitle;
+    return true;
+  }
+  async claimFailedForRetry(id: number, at: string) {
+    const m = this.msgs.find((x) => x.id === id);
+    if (!m || m.direction !== "out" || m.status !== "failed") return false;
+    m.status = "pending";
+    m.statusAt = at;
     return true;
   }
   async messages(conversationId: number, limit: number) {
@@ -505,6 +517,11 @@ export class TenantDbWhatsappStore implements WhatsappStore {
       const after = rowsOf(await db.execute(sql`SELECT status FROM whatsapp_messages WHERE id = ${id}`))[0]?.status;
       return before !== after;
     });
+  }
+  claimFailedForRetry(id: number, at: string) {
+    return this.exec(async (db) =>
+      affected(await db.execute(sql`UPDATE whatsapp_messages SET status = 'pending', status_at = ${toDbTime(at)} WHERE id = ${id} AND direction = 'out' AND status = 'failed'`)) === 1,
+    );
   }
   messages(conversationId: number, limit: number) {
     return this.exec(async (db) =>

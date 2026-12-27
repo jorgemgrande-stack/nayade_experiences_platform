@@ -323,10 +323,17 @@ export class WhatsappService {
     const later = (await this.d.store.messages(c.id, 200)).some((m) => m.id > failed.id && m.direction === "out" && m.status !== "failed" && m.body === failed.body);
     if (later) throw invalid("Ese mensaje ya se envió después: no se envía otra vez.");
     const cr = this.sameNumber(c, await this.creds());
-    await this.d.store.setNeedsHuman(c.id, true);
-    const m = await this.deliver(c, { kind: "text", body: failed.body, templateName: null, origin: failed.origin, sentBy: actor }, (k) => sendText(this.d.fetch, k, c.waId, failed.body), cr);
-    await this.d.store.markRead(c.id);
-    return m;
+    // Reclamar antes de enviar: dos clics a la vez pasan las comprobaciones de arriba, pero solo uno gana este UPDATE condicional
+    if (!(await this.d.store.claimFailedForRetry(failed.id, this.now().toISOString()))) throw invalid("Ese mensaje ya se está reenviando o ya no está pendiente de reintento: no se envía otra vez.");
+    try {
+      await this.d.store.setNeedsHuman(c.id, true);
+      const m = await this.deliver(c, { kind: "text", body: failed.body, templateName: null, origin: failed.origin, sentBy: actor }, (k) => sendText(this.d.fetch, k, c.waId, failed.body), cr);
+      await this.d.store.markRead(c.id);
+      return m;
+    } finally {
+      // El intento original sigue siendo «No entregado» en el historial (el reintento es otra fila)
+      await this.d.store.updateMessageStatus(failed.id, { status: "failed", at: this.now().toISOString() }).catch(() => undefined);
+    }
   }
 
   /** Plantilla aprobada de la WABA (se comprueba en Meta que existe, está aprobada y lleva sus variables). */
