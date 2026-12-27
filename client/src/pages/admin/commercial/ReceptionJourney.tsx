@@ -9,7 +9,7 @@ import { CheckCircle2, Circle, Lock } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
-import { journeySteps, type JourneyStatus } from "@shared/receptionJourney";
+import { assistantAvailability, journeySteps, type JourneyStatus } from "@shared/receptionJourney";
 import { FormSection } from "../accounting/shared/EconomyUi";
 import { Button } from "@/components/ui/button";
 
@@ -30,6 +30,7 @@ export function ReceptionJourney({ keyOk, assistantOk }: { keyOk: boolean; assis
     profileSaved: prof.data ? prof.data.saved : null,
     state: (id) => byId.get(id) ?? "unknown",
   });
+  const availability = assistantAvailability((id) => byId.get(id) ?? "unknown");
   return (
     <FormSection title={t("voiceSetup.journey.title")} description={t("voiceSetup.journey.help")}>
       <ol aria-label={t("voiceSetup.journey.title")} className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -53,6 +54,9 @@ export function ReceptionJourney({ keyOk, assistantOk }: { keyOk: boolean; assis
           );
         })}
       </ol>
+      <p className="text-xs text-muted-foreground">{t("voiceSetup.journey.costs")}</p>
+      {availability !== "ok" && availability !== "unknown" && <p role="status" className="text-sm text-warning">{t(`voiceSetup.journey.unavailable.${availability}`)}</p>}
+      <p className="text-xs text-muted-foreground">{t("voiceSetup.journey.noFallback")}</p>
     </FormSection>
   );
 }

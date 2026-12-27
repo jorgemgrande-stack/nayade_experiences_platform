@@ -26,7 +26,25 @@ export function journeySteps(i: JourneyInput): JourneyStep[] {
     { id: "knowledge", status: "optional" },
     { id: "test", status: tested ? "done" : testable ? "todo" : "blocked" },
     // Elephant Voice, otra centralita o «más adelante»: ausencia de telefonía NO es incidencia.
-    { id: "telephony", status: i.state("phoneTarget") === "yes" ? "done" : "optional" },
+    // Solo con EVIDENCIA de una llamada telefónica real atendida por el asistente. Que exista un destino SIP en Vapi no basta: el
+    // desvío de Zadarma solo admite +NÚMERO@sip.vapi.ai (troncal propia), no un URI aleatorio.
+    { id: "telephony", status: i.state("pbxIntegration") === "yes" ? "done" : "optional" },
     { id: "start", status: i.state("autoAttention") === "yes" ? "done" : connected && tested ? "todo" : "blocked" },
   ];
+}
+
+export type AvailabilityReason = "ok" | "credentials" | "assistant" | "webhook" | "phone_unlinked" | "automatic_off" | "unknown";
+/**
+ * Por qué el asistente podría NO atender una llamada ahora, con las evidencias que la plataforma sí tiene. No hay ruta alternativa
+ * configurable en la centralita: si el asistente no está disponible, la llamada desviada no se atiende. Lo que no se puede saber
+ * desde aquí (Vapi caído, saldo, error SIP, conversación interrumpida) NO se afirma: queda «unknown».
+ */
+export function assistantAvailability(state: (id: ReceptionStateId) => "yes" | "no" | "unknown"): AvailabilityReason {
+  if (state("vapiAccount") === "no") return "credentials";
+  if (state("assistant") === "no") return "assistant";
+  if (state("webhookConfigured") === "no") return "webhook";
+  if (state("phoneTarget") === "no") return "phone_unlinked";
+  if (state("autoAttention") === "no") return "automatic_off";
+  if (["vapiAccount", "assistant", "webhookConfigured", "phoneTarget", "autoAttention"].every((id) => state(id as ReceptionStateId) === "yes")) return "ok";
+  return "unknown";
 }
