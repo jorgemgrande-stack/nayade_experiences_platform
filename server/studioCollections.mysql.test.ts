@@ -4,6 +4,9 @@
  * plantilla nunca servida y aislamiento total entre empresas. Escrita; se ejecuta en CI.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { startEssentialApp, data, errCode, type EssentialApp } from "./essentialApp.testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -17,14 +20,18 @@ describe.skipIf(!URL_)("Studio — colecciones", () => {
   let a: string;
   let b: string;
   let colId: number;
+  // La web pública (404 real, redirecciones y fichas) solo existe con el servidor estático montado
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), "colecciones-mysql-"));
   let entryId: number;
   beforeAll(async () => {
-    ess = await startEssentialApp(URL_!, "colecciones");
+    fs.copyFileSync(path.join(__dirname, "..", "client", "index.html"), path.join(dist, "index.html"));
+    ess = await startEssentialApp(URL_!, "colecciones", { webDist: dist });
     a = await ess.login("a", "admin");
     b = await ess.login("b", "admin");
   }, 300_000);
   afterAll(async () => {
     await ess?.close();
+    fs.rmSync(dist, { recursive: true, force: true });
   });
 
   it("crea una colección con campos y su plantilla de ficha", async () => {
