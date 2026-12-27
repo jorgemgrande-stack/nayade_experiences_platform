@@ -19,6 +19,8 @@ export function useAuth(options?: UseAuthOptions) {
     retry: (n, err) => isAuthUnavailable(err) && n < 4,
     retryDelay: (n) => authRetryDelay(n),
     refetchOnWindowFocus: false,
+    // Con sesión ya comprobada no se vuelve a preguntar en cada pantalla (cada una monta su AdminLayout); sin dato, siempre se pregunta
+    staleTime: (q) => (q.state.data ? 30_000 : 0),
   });
   // No se pudo comprobar la sesión: no es «sin sesión»
   const unavailable = isAuthUnavailable(meQuery.error);
