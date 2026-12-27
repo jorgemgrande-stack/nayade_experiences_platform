@@ -35,5 +35,11 @@ describe("autorización en servidor: Reception AI abre la IA de voz sin exigir E
     expect((await check([grant("reception-ai", "pending_setup")], "voice-ai")).allowed).toBe(false);
     expect((await check([grant("reception-ai", "pending_setup")], "voice-ai", { setup: true })).allowed).toBe(true);
   });
+  it("regresión: con `exact` (como hace la telefonía convencional) reception-ai NO abre voice-ai ni, por tanto, centralita ni SMS", async () => {
+    const acc = new CapabilityAccess({ list: async () => [grant("reception-ai")] } as never, { enforce: true, now: () => NOW });
+    expect((await acc.check("voice-ai", { write: false, tenantId: "t1", exact: true })).allowed).toBe(false);
+    expect((await acc.check("phone", { write: false, tenantId: "t1", exact: true })).allowed).toBe(false);
+    // sin exact (la IA de voz) sí se abre: es el producto contratado
+    expect((await acc.check("voice-ai", { write: false, tenantId: "t1" })).allowed).toBe(true);
+  });
 });
-

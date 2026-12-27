@@ -54,6 +54,12 @@ export interface ReceptionOverview {
   schema: VoiceSchemaCheck;
   /** Proveedor, modalidad de aprovisionamiento y titularidad de la cuenta (hoy: cuenta propia del cliente). */
   connection: VoiceConnectionInfo;
+  /**
+   * Alcance de estos estados: SOLO el servicio de IA (cuenta del proveedor, asistente, destino SIP del proveedor). La centralita
+   * (numeración, extensiones, timbrado, escenarios) es de Elephant Phone y NO se evalúa aquí: un fallo de IA no se presenta como
+   * avería de la centralita ni al revés, y no tener Voice no es una incidencia de Reception AI.
+   */
+  scope: { evaluates: "ai"; telephonyEvaluated: false };
 }
 
 /** Perfil con el que se comparan las instrucciones vivas: el de Elea (big-elephant) o el propio de la empresa; null si aún no tiene. */
@@ -90,5 +96,5 @@ export async function receptionOverview(deps: VoiceSetupDeps): Promise<Reception
     phone: { provisioned: phone.provisioned, enabled: phone.enabled, error: phone.error },
     activity: activity ? { webTested: activity.webTested, phoneTested: activity.phoneTested } : null,
   });
-  return { states, recordingOff: evidence ? evidence.recordingOff : null, schema, connection: voiceConnectionInfo() };
+  return { states, recordingOff: evidence ? evidence.recordingOff : null, schema, connection: voiceConnectionInfo(), scope: { evaluates: "ai", telephonyEvaluated: false } };
 }
