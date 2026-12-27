@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DOC_STATES, MAX_DOC_BYTES, bufferToBase64, canApprove, docActions, docExtension, formatBytes, isInternalLevel, validateUpload } from "../client/src/components/admin/conocimiento/documentsLogic";
+import { DOC_STATES, MAX_DOC_BYTES, bufferToBase64, canApprove, docActions, docDisplayState, docExtension, formatBytes, isInternalLevel, validateUpload } from "../client/src/components/admin/conocimiento/documentsLogic";
 import { DOCUMENT_STATES } from "./knowledge/documents/types";
 import es from "../shared/i18n/locales/es/conocimiento";
 import de from "../shared/i18n/locales/de/conocimiento";
@@ -53,5 +53,15 @@ describe("conocimiento UI: pestaña Documentos", () => {
     expect(tab).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(?:bg|text|border)-(?:red|green|blue|yellow|gray|slate|amber|orange)-\d{2,3}\b/);
     expect(tab).toContain("confirmAction");
     expect(tab).toContain("trpc.knowledge.documents.");
+  });
+});
+
+describe("estado visible del análisis", () => {
+  it("distingue infectado, análisis fallido y pendiente; ambos idiomas tienen texto", async () => {
+    expect(docDisplayState("quarantined", "infectado")).toBe("infected");
+    expect(docDisplayState("quarantined", "rechazado_en_revision")).toBe("quarantined");
+    expect(docDisplayState("error", "analisis_fallido")).toBe("scan_failed");
+    expect(docDisplayState("pending_scan", "antivirus_no_disponible")).toBe("pending_scan");
+    for (const k of ["infected", "scan_failed"]) { expect((es as any).documents.state[k]).toBeTruthy(); expect((de as any).documents.state[k]).toBeTruthy(); }
   });
 });
