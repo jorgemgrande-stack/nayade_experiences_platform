@@ -15,7 +15,7 @@ export function WhatsAppHandoffNotice() {
   const { data } = trpc.whatsappCloud.conversations.useQuery(
     { needsHuman: true, limit: 100 },
     // Con un rol sin acceso a la bandeja no se vuelve a preguntar
-    { retry: false, refetchInterval: (q) => (q.state.error ? false : 20_000) },
+    { retry: false, refetchInterval: (q) => (q.state.error ? false : 20_000), staleTime: 15_000 },
   );
   useEffect(() => {
     if (!data) return;

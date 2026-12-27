@@ -9,6 +9,7 @@
  * El CSS que se genera sale solo de listas cerradas y de números acotados (nunca de texto libre).
  */
 import { DEFAULT_BLOCK_STYLE, DEVICES, type BlockStyle, type Device, type PageBlock } from "../pageBlocks";
+import { spaceCss, type BlockSpace } from "./spacing";
 
 export const DEVICE_PROPS = ["headingSize", "headingLeading", "textSize", "textLeading", "align", "padTop", "padBottom", "height"] as const;
 export type DeviceProp = (typeof DEVICE_PROPS)[number];
@@ -193,7 +194,7 @@ export function blockDeviceCss(block: AnyBlock): string {
       byDevice[d] += `${sel} [data-qs-frame="${key}"]{object-position:${p.x}% ${p.y}%!important;transform-origin:${p.x}% ${p.y}%!important}`;
     }
   }
-  return DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("");
+  return DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("") + spaceCss((block as { space?: BlockSpace }).space, sel);
 }
 
 /** Fotos con encuadre de un bloque: clave en la página, encuadre por dispositivo y el que tenían. */
