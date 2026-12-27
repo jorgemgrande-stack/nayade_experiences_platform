@@ -32,6 +32,7 @@ import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
 import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
 import { recordLinkForCall } from "./voiceCallLinkDb";
+import { claimWebhookEvent, completeWebhookClaim, payloadFingerprint, readWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "./webhookClaim";
 
 const _pool = legacyPool();
 const _db = legacyDb();
@@ -258,6 +259,16 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     return res.status(200).json({ ok: false, error: warn });
   }
 
+  // Idempotencia: una llamada (o, sin id de llamada, un payload idéntico) crea un solo lead y un solo presupuesto.
+  // Se reclama antes de crear nada; la entrega repetida no crea lead, presupuesto ni consume número de documento.
+  const claimKey = webhookClaimKey("vapi-lead", earlyCallData.vapiCallId ?? payloadFingerprint(payload));
+  if (!(await claimWebhookEvent(_pool, claimKey))) {
+    const prev = await readWebhookClaim(_pool, claimKey);
+    if (logId) await _db.update(ghlWebhookLogs).set({ status: "procesado", errorMessage: "duplicado" }).where(eq(ghlWebhookLogs.id, logId)).catch(() => {});
+    console.log("[VAPI Webhook] Entrega repetida: no se crea otro lead");
+    return res.status(200).json({ ok: true, event: "duplicate", ...(prev?.presupuesto_url ? { presupuesto_url: prev.presupuesto_url } : {}) });
+  }
+
   try {
     // 4. Crear lead (source=vapi_llamada → no se reenvía a GHL)
     const leadId = await createLead({
@@ -352,6 +363,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
       });
     }
 
+    await completeWebhookClaim(_pool, claimKey, { leadId, presupuesto_url: presupuestoUrl });
     console.log(`[VAPI Webhook] Lead #${leadId} creado — ${quoteNumber} — ${presupuestoUrl}`);
 
     return res.status(200).json({
@@ -362,6 +374,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
 
   } catch (err: any) {
     console.error("[VAPI Webhook] Error procesando payload:", err.message);
+    await releaseWebhookClaim(_pool, claimKey); // el reintento legítimo podrá completarse
     if (logId) {
       await _db.update(ghlWebhookLogs)
         .set({ status: "error", errorMessage: err.message?.slice(0, 500) ?? "Error desconocido" })
