@@ -501,3 +501,19 @@ export class NumbersService {
     return e instanceof Error ? e : new Error("Error");
   }
 }
+
+/**
+ * Titularidad (solo lectura, solo base de datos de LA empresa de `deps`): números SINCRONIZADOS de su cuenta de telefonía y
+ * vigentes (activos o suspendidos; no los pedidos sin confirmar, fallidos ni liberados). Un número que no aparece aquí no se asocia a
+ * la empresa: tener un número en la mano no prueba que sea suyo. No llama al proveedor ni cambia nada.
+ */
+export async function companyNumbers(d: ZadarmaDeps): Promise<string[]> {
+  return (await d.store.numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+}
+
+/** ¿El número pertenece a la cuenta de telefonía de esta empresa? Compara solo dígitos (con o sin «+», espacios o guiones). */
+export async function numberBelongsToCompany(d: ZadarmaDeps, e164: string): Promise<boolean> {
+  const want = e164.replace(/\D/g, "");
+  if (!want) return false;
+  return (await companyNumbers(d)).some((n) => n.replace(/\D/g, "") === want);
+}

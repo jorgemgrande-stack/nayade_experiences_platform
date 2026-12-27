@@ -45,7 +45,7 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} orphans$`),
   // Revisión de estados comerciales del catálogo por el flujo del CRM (simulación o --apply; nunca precios ni licencias)
   // Con el modo de Stripe explícito (live o test) y, solo para el entorno de pruebas, la variante `--solo whatsapp` (sus tres revisiones)
-  new RegExp(`^${BJ} catalog-review( --apply)?( --stripe-mode (live|test))?( --solo whatsapp)?$`),
+  new RegExp(`^${BJ} catalog-review( --apply)?( --stripe-mode (live|test))?( --solo (whatsapp|pack-connect))?$`),
   // Fichas comerciales en borradores (simulación o --apply; nunca publica, ni precios ni licencias)
   new RegExp(`^${BJ} catalog-commercial-import( --apply)?$`),
   // Publicación por lotes de las fichas o reversión del último lote (simulación o --apply; solo fichas ya publicadas)
@@ -663,6 +663,8 @@ export const ORDINARY_PRODUCTION_ACTIONS = [
   "simular-purga-empresas-prueba",
   "catalogo-revision",
   "catalogo-revision-aplicar",
+  "catalogo-revision-pack",
+  "catalogo-revision-pack-aplicar",
   // Derecho adquirido del TPV: licencia auditada (con su evento) y marca de sembrado; simulación o aplicación
   "derechos-adquiridos-tpv",
   "derechos-adquiridos-tpv-aplicar",

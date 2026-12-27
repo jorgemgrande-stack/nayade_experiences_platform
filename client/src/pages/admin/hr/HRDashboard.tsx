@@ -13,14 +13,11 @@ import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { KpiCard } from "@/components/KpiCard";
 import { trpc } from "@/lib/trpc";
+import { useI18n } from "@/i18n/I18nProvider";
 import PeopleFirstSteps from "@/components/people/PeopleFirstSteps";
 
-function fmtBonusPending(amount: number | null | undefined): string {
-  if (!amount) return "Ninguno pendiente";
-  return `${Math.round(amount)} € pendientes`;
-}
-
 export default function HRDashboard() {
+  const { t } = useI18n();
   const { data: counters, isLoading } = trpc.hr.employees.counters.useQuery();
   const { data: timeSummary } = trpc.hr.timeClock.summary.useQuery();
   const { data: fiscalSummary } = trpc.hr.fiscal.summary.useQuery();
@@ -34,21 +31,21 @@ export default function HRDashboard() {
   const inactive = counters?.inactive ?? 0;
 
   return (
-    <AdminLayout title="Personal / RRHH">
+    <AdminLayout title={t("hr.title")}>
       <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <PanelPageHeader
             icon={<Briefcase />}
-            title="Personal / RRHH"
-            description="Empleados, contratos, nóminas, fichajes, vacaciones y costes laborales"
+            title={t("hr.title")}
+            description={t("hr.description")}
             actions={
               <>
                 <Link
                   href="/admin/personal/empleados"
                   className="text-xs px-3 py-2 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
                 >
-                  Ver empleados →
+                  {t("hr.viewEmployees")}
                 </Link>
               </>
             }
@@ -62,37 +59,37 @@ export default function HRDashboard() {
         {/* Sección 1: Plantilla */}
         <div className="py-5">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
-            <Users className="w-3.5 h-3.5" /> Plantilla
+            <Users className="w-3.5 h-3.5" /> {t("hr.secStaff")}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard
-              label="Empleados activos"
+              label={t("hr.active")}
               value={active}
               icon={UserCheck}
               color="emerald"
-              subLabel={isLoading ? "Cargando…" : `Sobre ${total} totales`}
+              subLabel={isLoading ? t("hr.loading") : t("hr.ofTotal", { n: total })}
               href="/admin/personal/empleados"
             />
             <KpiCard
-              label="Empleados inactivos"
+              label={t("hr.inactive")}
               value={inactive}
               icon={UserX}
               color="rose"
-              subLabel="Baja o sin contrato vigente"
+              subLabel={t("hr.inactiveSub")}
             />
             <KpiCard
-              label="Total registrados"
+              label={t("hr.totalReg")}
               value={total}
               icon={Users}
               color="blue"
-              subLabel="Plantilla histórica"
+              subLabel={t("hr.totalRegSub")}
             />
             <KpiCard
-              label="Con acceso al Portal"
+              label={t("hr.portal")}
               value={counters?.withPortalAccess ?? 0}
               icon={UserCheck}
               color="violet"
-              subLabel={`Sobre ${total} empleados`}
+              subLabel={t("hr.ofEmployees", { n: total })}
               href="/admin/personal/empleados"
             />
           </div>
@@ -101,74 +98,74 @@ export default function HRDashboard() {
         {/* Sección 2: Tiempos y vacaciones */}
         <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5" /> Tiempos y vacaciones
+            <Clock className="w-3.5 h-3.5" /> {t("hr.secTime")}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard
-              label="Trabajando ahora"
+              label={t("hr.workingNow")}
               value={timeSummary?.workingNowCount ?? 0}
               icon={UserCheck}
               color="emerald"
               subLabel={
                 timeSummary && timeSummary.workingNowCount > 0
                   ? timeSummary.workingNow.slice(0, 3).map(w => w.employeeName).filter(Boolean).join(", ")
-                  : "Nadie fichado ahora"
+                  : t("hr.nobodyClocked")
               }
               href="/admin/personal/fichajes"
             />
             <KpiCard
-              label="Horas del mes"
+              label={t("hr.monthHours")}
               value={Math.round(timeSummary?.hoursMonth ?? 0)}
               suffix=" h"
               icon={Clock}
               color="blue"
-              subLabel="Acumulado en curso"
+              subLabel={t("hr.monthHoursSub")}
               href="/admin/personal/fichajes"
             />
             <KpiCard
-              label="Fichajes incompletos"
+              label={t("hr.incomplete")}
               value={timeSummary?.incompleteCount ?? 0}
               icon={AlertCircle}
               color={timeSummary && timeSummary.incompleteCount > 0 ? "rose" : "violet"}
-              subLabel="Requieren corrección"
+              subLabel={t("hr.incompleteSub")}
               href="/admin/personal/fichajes?status=incomplete"
             />
             <KpiCard
-              label="Solicitudes pendientes"
+              label={t("hr.pendingReq")}
               value={leavesSummary?.pendingCount ?? 0}
               icon={CalendarOff}
               color={leavesSummary && leavesSummary.pendingCount > 0 ? "amber" : "violet"}
               subLabel={
                 leavesSummary && leavesSummary.pendingCount > 0
-                  ? `${leavesSummary.pendingDays} días por aprobar`
-                  : "Sin solicitudes pendientes"
+                  ? t("hr.daysToApprove", { n: leavesSummary.pendingDays })
+                  : t("hr.noPendingReq")
               }
               href="/admin/personal/vacaciones"
             />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
             <KpiCard
-              label="Vacaciones aprobadas"
+              label={t("hr.vacApproved")}
               value={leavesSummary?.vacationsApprovedCount ?? 0}
               icon={CalendarOff}
               color="emerald"
-              subLabel={`${leavesSummary?.vacationsApprovedDays ?? 0} días concedidos`}
+              subLabel={t("hr.daysGranted", { n: leavesSummary?.vacationsApprovedDays ?? 0 })}
               href="/admin/personal/vacaciones"
             />
             <KpiCard
-              label="Permisos concedidos"
+              label={t("hr.leavesGranted")}
               value={leavesSummary?.permitsApprovedCount ?? 0}
               icon={CalendarOff}
               color="blue"
-              subLabel="Bajas, permisos, asuntos propios"
+              subLabel={t("hr.leavesGrantedSub")}
               href="/admin/personal/vacaciones"
             />
             <KpiCard
-              label="Días vacaciones pendientes"
+              label={t("hr.vacPending")}
               value={leavesSummary?.pendingDays ?? 0}
               icon={Clock}
               color="amber"
-              subLabel="A la espera de decisión"
+              subLabel={t("hr.awaitingDecision")}
               href="/admin/personal/vacaciones"
             />
           </div>
@@ -177,47 +174,47 @@ export default function HRDashboard() {
         {/* Sección 3: Coste laboral */}
         <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
-            <Euro className="w-3.5 h-3.5" /> Coste laboral · {fiscalSummary?.period ?? "–"}
+            <Euro className="w-3.5 h-3.5" /> {t("hr.secCost")} · {fiscalSummary?.period ?? "–"}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard
-              label="Nóminas del mes"
+              label={t("hr.payrolls")}
               value={Math.round(fiscalSummary?.totalGross ?? 0)}
               suffix=" €"
               icon={FileText}
               color="orange"
-              subLabel={`${fiscalSummary?.payslipCount ?? 0} nóminas · Bruto total`}
+              subLabel={t("hr.payrollsSub", { n: fiscalSummary?.payslipCount ?? 0 })}
               href="/admin/personal/nominas"
             />
             <KpiCard
-              label="Seg. Social estimada"
+              label={t("hr.ssEst")}
               value={Math.round(fiscalSummary?.totalSsCompanyEstimated ?? 0)}
               suffix=" €"
               icon={Banknote}
               color="violet"
               subLabel={
                 fiscalSummary?.totalSsCompanyReal != null
-                  ? `Real: ${fiscalSummary.totalSsCompanyReal.toFixed(0)} €`
-                  : "Pendiente ajuste TGSS"
+                  ? t("hr.ssReal", { n: fiscalSummary.totalSsCompanyReal.toFixed(0) })
+                  : t("hr.ssPending")
               }
               href="/admin/personal/remesas"
             />
             <KpiCard
-              label="IRPF retenido"
+              label={t("hr.irpf")}
               value={Math.round(fiscalSummary?.totalIrpf ?? 0)}
               suffix=" €"
               icon={Receipt}
               color="blue"
-              subLabel="Suma del mes"
+              subLabel={t("hr.monthSum")}
               href="/admin/personal/nominas"
             />
             <KpiCard
-              label="Coste anual acumulado"
+              label={t("hr.annualCost")}
               value={Math.round(fiscalSummary?.yearTotalCost ?? 0)}
               suffix=" €"
               icon={TrendingUp}
               color="emerald"
-              subLabel="Bruto + SS empresa estimada"
+              subLabel={t("hr.annualCostSub")}
             />
           </div>
         </div>
@@ -225,41 +222,41 @@ export default function HRDashboard() {
         {/* Sección 3b: Bonus e Incentivos (Fase 6) */}
         <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
-            <TrendingUp className="w-3.5 h-3.5" /> Bonus e incentivos · {bonusSummary?.period ?? "–"}
+            <TrendingUp className="w-3.5 h-3.5" /> {t("hr.secBonus")} · {bonusSummary?.period ?? "–"}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard
-              label="Pagados el mes"
+              label={t("hr.bonusPaid")}
               value={Math.round(bonusSummary?.totalMonth ?? 0)}
               suffix=" €"
               icon={TrendingUp}
               color="emerald"
-              subLabel={`${bonusSummary?.monthCount ?? 0} bonus`}
+              subLabel={t("hr.bonusCount", { n: bonusSummary?.monthCount ?? 0 })}
               href="/admin/personal/bonus"
             />
             <KpiCard
-              label="En efectivo"
+              label={t("hr.cash")}
               value={Math.round(bonusSummary?.cashMonth ?? 0)}
               suffix=" €"
               icon={Euro}
               color="amber"
-              subLabel="Salida de caja del mes"
+              subLabel={t("hr.cashSub")}
             />
             <KpiCard
-              label="Pendientes de pagar"
+              label={t("hr.toPay")}
               value={bonusSummary?.pendingCount ?? 0}
               icon={AlertCircle}
               color={bonusSummary && bonusSummary.pendingCount > 0 ? "rose" : "blue"}
-              subLabel={fmtBonusPending(bonusSummary?.pendingAmount)}
+              subLabel={bonusSummary?.pendingAmount ? t("hr.pendingAmount", { n: Math.round(bonusSummary.pendingAmount) }) : t("hr.noPending")}
               href="/admin/personal/bonus?status=pendiente"
             />
             <KpiCard
-              label="Total año"
+              label={t("hr.yearTotal")}
               value={Math.round(bonusSummary?.totalYear ?? 0)}
               suffix=" €"
               icon={TrendingUp}
               color="violet"
-              subLabel="Acumulado anual"
+              subLabel={t("hr.yearAcc")}
             />
           </div>
         </div>
@@ -267,47 +264,47 @@ export default function HRDashboard() {
         {/* Sección 4: Control fiscal y alertas */}
         <div className="py-5 border-t border-foreground/[0.05]">
           <h2 className="text-xs font-bold uppercase tracking-widest text-foreground/50 mb-3 flex items-center gap-2">
-            <Receipt className="w-3.5 h-3.5" /> Control fiscal
+            <Receipt className="w-3.5 h-3.5" /> {t("hr.secFiscal")}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KpiCard
-              label="IRPF retenido (año)"
+              label={t("hr.irpfYear")}
               value={Math.round(quarterSummary?.yearIrpfRetained ?? 0)}
               suffix=" €"
               icon={Receipt}
               color="blue"
-              subLabel="Acumulado del ejercicio"
+              subLabel={t("hr.fiscalYearAcc")}
               href="/admin/personal/fiscal"
             />
             <KpiCard
-              label="SS empresa (año)"
+              label={t("hr.ssYear")}
               value={Math.round(quarterSummary?.yearSsEstimated ?? 0)}
               suffix=" €"
               icon={Banknote}
               color="violet"
-              subLabel="Estimada acumulada"
+              subLabel={t("hr.ssYearSub")}
               href="/admin/personal/fiscal"
             />
             <KpiCard
-              label="Gastos laborales pendientes"
+              label={t("hr.laborPending")}
               value={laborExpenses?.pendingCount ?? 0}
               icon={Euro}
               color={laborExpenses && laborExpenses.pendingCount > 0 ? "rose" : "emerald"}
               subLabel={
                 laborExpenses && laborExpenses.pendingAmount > 0
-                  ? `${Math.round(laborExpenses.pendingAmount)} € por conciliar`
-                  : "Todo conciliado"
+                  ? t("hr.toReconcile", { n: Math.round(laborExpenses.pendingAmount) })
+                  : t("hr.allReconciled")
               }
               href="/admin/contabilidad/gastos"
             />
             <KpiCard
-              label="Gastos laborales pagados"
+              label={t("hr.laborPaid")}
               value={laborExpenses?.paidCount ?? 0}
               icon={Euro}
               color="emerald"
               subLabel={
                 laborExpenses
-                  ? `${Math.round(laborExpenses.paidAmount)} € registrados`
+                  ? t("hr.registered", { n: Math.round(laborExpenses.paidAmount) })
                   : "—"
               }
             />

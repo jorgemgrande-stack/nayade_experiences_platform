@@ -12,6 +12,7 @@
  * Secreto opcional: variable VAPI_WEBHOOK_SECRET (header x-vapi-secret o ?secret=).
  */
 import express from "express";
+import { isAssistantRequest } from "./voiceElaPhone";
 import { companyName } from "./tenantBrand";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "crypto";
@@ -166,6 +167,12 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   if (isMultiTenant()) void recordSync("vapi", true, "Webhook de llamadas recibido (secreto correcto)").catch(() => undefined);
 
   const payload = req.body ?? {};
+  // Número SIP sin asistente (interruptor apagado): Vapi pregunta aquí qué asistente usar. No es una llamada ni un contacto: no se
+  // guarda nada ni se crea ningún lead; sin asistente en la respuesta, Vapi cuelga (documentado) y no hay consumo de conversación.
+  if (isAssistantRequest(payload)) {
+    console.warn(JSON.stringify({ ctx: "VapiWebhook", event: "assistant_request_rejected" }));
+    return res.status(200).json({ ok: false, error: "assistant_off" });
+  }
   // Consumo de Vapi (minutos y coste) con el informe final de la llamada, que llega una vez por llamada
   const report = payload.message ?? payload;
   if (report?.type === "end-of-call-report") meterVoiceCall(report.durationSeconds ?? report.call?.duration, report.cost ?? report.call?.cost, "webhook");

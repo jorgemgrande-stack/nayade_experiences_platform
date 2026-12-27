@@ -30,6 +30,13 @@ export interface UsageState {
 export interface UsageObservation {
   seconds: number;
   version: number | null;
+  /**
+   * Zadarma envía un aviso de fin POR CADA extensión que sonó (mismo pbx_call_id): la que contesta trae «answered» con la duración y
+   * las demás «cancel»/«no answer» con 0 s. `false` = aviso de un intento sin respuesta: cuenta la llamada pero NUNCA discrepa ni pisa
+   * la cifra contestada; `true` = aviso de la parte contestada, que sustituye al 0 de los intentos sin respuesta. Sin dato (undefined)
+   * rige la regla general.
+   */
+  answered?: boolean;
 }
 
 export type UsageOutcome =
@@ -52,7 +59,7 @@ export interface UsageDecision {
 
 const nonNeg = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
 const ver = (v: number | null | undefined): number | null => (v == null || !Number.isFinite(v) || v < 0 ? null : Math.floor(v));
-export const normalizeObservation = (o: UsageObservation): UsageObservation => ({ seconds: nonNeg(o.seconds), version: ver(o.version) });
+export const normalizeObservation = (o: UsageObservation): UsageObservation => ({ seconds: nonNeg(o.seconds), version: ver(o.version), ...(o.answered === undefined ? {} : { answered: o.answered }) });
 
 const clean = (seconds: number, version: number | null): UsageState => ({ seconds, version, status: "ok", conflictSeconds: null, conflictVersion: null });
 
@@ -63,6 +70,11 @@ export function decideUsage(current: UsageState | null, raw: UsageObservation): 
   const keep = (outcome: UsageOutcome, next: UsageState = current): UsageDecision => ({ outcome, next, deltaSeconds: 0, deltaCalls: 0 });
   const move = (outcome: UsageOutcome): UsageDecision => ({ outcome, next: clean(obs.seconds, obs.version), deltaSeconds: obs.seconds - current.seconds, deltaCalls: 0 });
   const conflictWith = (): UsageDecision => keep("conflict", { ...current, status: "conflict", conflictSeconds: obs.seconds, conflictVersion: obs.version });
+
+  // Intento sin respuesta de una llamada ya observada: no aporta cifra nueva (no discrepa ni pisa lo contestado).
+  if (raw.answered === false) return keep("same");
+  // La parte contestada sustituye al 0 que dejaron los intentos sin respuesta (sin versión, sería un falso conflicto).
+  if (raw.answered === true && current.status === "ok" && current.seconds === 0 && obs.seconds > 0) return move("raised");
 
   const top = Math.max(current.version ?? -1, current.conflictVersion ?? -1);
   if (current.status === "conflict") {

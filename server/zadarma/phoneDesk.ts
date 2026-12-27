@@ -1,5 +1,5 @@
 /**
- * Puesto de trabajo de Elephant Phone: resumen del día, historial comercial y pendientes de devolución.
+ * Puesto de trabajo de Elephant Voice: resumen del día, historial comercial y pendientes de devolución.
  *
  * Todo sale de los datos reales que ya guarda la plataforma (una fila por llamada de empresa). Nada se inventa: cuando el
  * proveedor no informa de algo, la respuesta lo dice con un estado explícito en vez de mostrar cero o «todo bien».

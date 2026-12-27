@@ -8,7 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { Button, Notice, PanelEmpty, PanelError, PanelLoading, StatusBadge, Switch } from "./ui";
-import { DESCRIBED_SOURCES, sourceKey, sourceStatusKey } from "./logic";
+import { DESCRIBED_SOURCES, sourceKey, sourceStatusKey, type AutoSource } from "./logic";
 import { WebExternaPanel } from "./WebExternaPanel";
 
 type Counts = { total: number; pending: number; published: number; obsolete: number; changedAtSource: number };
@@ -21,7 +21,7 @@ function usePreview(source: string) {
   const studio = trpc.knowledge.previewStudio.useMutation({ onError: (e) => toastError(e) });
   const other = trpc.knowledge.previewSource.useMutation({ onError: (e) => toastError(e) });
   const m = source === "studio" ? studio : other;
-  const run = () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as "catalog" | "company" }));
+  const run = () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as AutoSource }));
   let data: PreviewData | null = null;
   if (source === "studio" && studio.data) {
     const d = studio.data;
@@ -43,7 +43,7 @@ function useSync(source: string) {
   const studio = trpc.knowledge.syncStudio.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
   const other = trpc.knowledge.syncSource.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
   const m = source === "studio" ? studio : other;
-  return { run: () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as "catalog" | "company" })), pending: m.isPending, blocked: (m.data?.blocked ?? null) as string | null };
+  return { run: () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as AutoSource })), pending: m.isPending, blocked: (m.data?.blocked ?? null) as string | null };
 }
 
 function SourcePanel({ row, name, onOpenEntries }: { row: Row; name: string; onOpenEntries?: () => void }) {

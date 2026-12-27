@@ -205,7 +205,7 @@ describe.skipIf(!URL_)("Mi Big Elephant: matriz de rutas, plazos y estado no ver
     await put("content.edit", true);
     const ck = await jarOf("/admin/studio");
     await asManualAdmin();
-    const sinArchivo = async () => s.app(corp, "POST", "/api/upload-media", { cookie: ck });
+    const sinArchivo = () => retry429(() => s.app(corp, "POST", "/api/upload-media", { cookie: ck }));
     expect((await sinArchivo()).status).toBe(400); // pasa la guarda; falta el archivo
     for (const c of STUDIO_CATALOG_CAPS) await put(c, false); // ya sin ninguna capacidad de edición (Studio ni catálogo)
     const r = await sinArchivo();
@@ -217,7 +217,7 @@ describe.skipIf(!URL_)("Mi Big Elephant: matriz de rutas, plazos y estado no ver
     await c.query("UPDATE users SET passwordHash = ?, inviteAccepted = 1, isActive = 1 WHERE email = ?", [await bcrypt.hash(pw, 10), email]);
     await c.end();
     const login = await s.app(corp, "POST", "/api/auth/login", { body: { email, password: pw } });
-    expect((await s.app(corp, "POST", "/api/upload-media", { cookie: login.cookie! })).status).toBe(400);
+    expect((await retry429(() => s.app(corp, "POST", "/api/upload-media", { cookie: login.cookie! }))).status).toBe(400);
   }, 240_000);
 
   it("PLAZOS: con el plano de control operativo la revocación se ve dentro del TTL de la caché (≤15 s por defecto); aquí 1,5 s para probarlo", async () => {

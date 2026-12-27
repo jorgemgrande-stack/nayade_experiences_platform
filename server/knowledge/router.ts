@@ -19,6 +19,7 @@ import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
 import { TenantDbStudioReader } from "./sources/studio";
 import { TenantDbCatalogReader, syncCatalog } from "./sources/catalog";
 import { TenantDbCompanyReader, syncCompany } from "./sources/company";
+import { TenantDbCollectionsReader, TenantDbGlobalBlocksReader, TenantDbOwnCatalogReader, syncStudioCatalog, syncStudioCollections, syncStudioGlobal } from "./sources/studioContenido";
 import { syncStudio } from "./sync";
 
 const CODES: Record<KnowledgeError["code"], TRPCError["code"]> = { invalid_input: "BAD_REQUEST", not_found: "NOT_FOUND", forbidden: "FORBIDDEN" };
@@ -60,6 +61,19 @@ export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number],
   return f == null ? "not_available" : f ? "connected" : "flag_off";
 }
 
+const AUTO_SOURCES = ["catalog", "company", "studio_collections", "studio_catalog", "studio_global"] as const;
+type AutoSource = (typeof AUTO_SOURCES)[number];
+function runAutoSource(source: AutoSource, mode: "preview" | "apply", actor?: number) {
+  const store = new TenantDbKnowledgeStore();
+  switch (source) {
+    case "catalog": return syncCatalog({ store, reader: new TenantDbCatalogReader(), mode, actor });
+    case "company": return syncCompany({ store, reader: new TenantDbCompanyReader(), mode, actor });
+    case "studio_collections": return syncStudioCollections({ store, reader: new TenantDbCollectionsReader(), mode, actor });
+    case "studio_catalog": return syncStudioCatalog({ store, reader: new TenantDbOwnCatalogReader(), mode, actor });
+    case "studio_global": return syncStudioGlobal({ store, reader: new TenantDbGlobalBlocksReader(), mode, actor });
+  }
+}
+
 export const knowledgeRouter = router({
   documents: documentsRouter,
   webExterna: webExternaRouter,
@@ -91,15 +105,14 @@ export const knowledgeRouter = router({
     return { applied: r.applied, blocked: r.blocked, counts: r.counts };
   })),
   /** Vista previa SOLO LECTURA de una fuente automática (catálogo o empresa). No escribe nada y no exige activarla. */
-  previewSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ input }) => handle(async () => {
-    const store = new TenantDbKnowledgeStore();
-    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "preview" }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "preview" });
+  previewSource: adminProcedure.input(z.object({ source: z.enum(AUTO_SOURCES) })).mutation(({ input }) => handle(async () => {
+    const r = await runAutoSource(input.source, "preview");
     return { counts: r.counts, error: r.error, items: r.changes.slice(0, 100).map((c) => ({ sourceRef: c.sourceRef, title: c.title, action: c.decision, excerpt: c.excerpt ?? "" })), needsReview: r.needsReview.length };
   })),
   /** Aplica la sincronización de catálogo o empresa. Solo si la fuente está activada; lo nuevo o cambiado queda pendiente y sin clasificar. */
-  syncSource: adminProcedure.input(z.object({ source: z.enum(["catalog", "company"]) })).mutation(({ ctx, input }) => handle(async () => {
+  syncSource: adminProcedure.input(z.object({ source: z.enum(AUTO_SOURCES) })).mutation(({ ctx, input }) => handle(async () => {
     const store = new TenantDbKnowledgeStore();
-    const r = input.source === "catalog" ? await syncCatalog({ store, reader: new TenantDbCatalogReader(), mode: "apply", actor: ctx.user.id }) : await syncCompany({ store, reader: new TenantDbCompanyReader(), mode: "apply", actor: ctx.user.id });
+    const r = await runAutoSource(input.source, "apply", ctx.user.id);
     const status = r.applied ? "ok" : r.skippedReason ?? "blocked";
     await store.markSourceSynced?.(input.source, status).catch(() => undefined);
     return { applied: r.applied, blocked: r.skippedReason, error: r.error, counts: r.counts };

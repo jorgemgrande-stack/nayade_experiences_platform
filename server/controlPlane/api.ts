@@ -68,6 +68,7 @@ import { QuotaExceptionError, withState, type QuotaExceptionStore } from "../_co
 import { BUSINESS_METRICS, POLICY_CRITICAL_RATIO, POLICY_WARNING_RATIO, explainLimit } from "../_core/erm/policy";
 import { limitWithoutExceptions, tenantPolicy } from "../quotaPolicyCatalog";
 import { ModuleError } from "../_core/modules/contract";
+import type { DbMonitor } from "./dbMonitor";
 import { authenticate, getAuth, hashToken, readSessionCookie, requireScope, type ServiceToken } from "./auth";
 import type { OperatorAuthService } from "./operatorAuth";
 import { createOperatorRouter, createPublicAuthRouter } from "./operatorApi";
@@ -376,6 +377,8 @@ export interface ControlPlaneDeps {
   };
   /** Incidencias operativas y evaluación de alertas. */
   ops?: { incidents: IncidentService; runAlerts?: () => Promise<AlertRunResult | null>; alertStatus?: () => AlertSchedulerStatus };
+  /** Vigilancia de conexiones de MySQL (dbMonitor.ts): datos técnicos de la plataforma, solo superadmin. */
+  dbMonitors?: ReadonlyArray<Pick<DbMonitor, "snapshot">>;
   /** Comprobación de la BD del registro para `/readyz` (sin ella, `/readyz` solo indica que el proceso vive). */
   health?: { registryPing: () => Promise<void>; timeoutMs?: number };
   /** Tickets de soporte de clientes. */
@@ -2667,6 +2670,19 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       }),
     );
   }
+
+  router.get(
+    "/platform/db-monitor",
+    (req, res, next) => {
+      const auth = getAuth(req);
+      if (auth?.actor.type !== "operator" || auth.operator?.operator.role !== "superadmin") return void res.status(403).json({ error: "forbidden" });
+      next();
+    },
+    wrap(async (req, res) => {
+      const limit = z.coerce.number().int().min(1).max(1440).default(240).parse(req.query.limit);
+      res.json({ available: !!d.dbMonitors?.length, servers: (d.dbMonitors ?? []).map((m) => m.snapshot(limit)) });
+    }),
+  );
 
   if (d.ops) {
     const ops = d.ops;

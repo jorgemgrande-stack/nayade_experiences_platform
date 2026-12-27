@@ -9,7 +9,7 @@
 import { callRank, type CallDirection } from "../../shared/zadarma";
 import type { UsageDecision } from "../../shared/zadarmaCallUsage";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
-import { eventHash, isMissedCall, type CallPatch, type CallRow } from "./store";
+import { eventHash, isMissedCall, isTechnicalFailure, type CallPatch, type CallRow } from "./store";
 import { ZadarmaError } from "./client";
 
 /** Una extensión de la centralita son 3-4 dígitos (100, 101…); un teléfono externo trae prefijo o más cifras. */
@@ -52,6 +52,9 @@ const at = (v: unknown, zone: string = DEFAULT_ACCOUNT_TIME_ZONE): string | null
   return ms === null || Number.isNaN(ms) ? null : new Date(ms).toISOString();
 };
 const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
+
+/** Tiempo máximo que el camino crítico del aviso espera a la búsqueda de contacto (el resto del presupuesto es la persistencia). */
+export const CONTACT_LOOKUP_BUDGET_MS = 700;
 
 export type WebhookOutcome = "applied" | "duplicate" | "ignored" | "foreign";
 
@@ -134,7 +137,12 @@ export class CallsService {
     }
     const external = direction === "internal" ? null : direction === "out" ? patch.to : patch.from;
     if (external) {
-      const c = await this.d.contactLookup(external).catch(() => null);
+      // Camino crítico: el aviso se persiste sin esperar a un CRM lento. Si la búsqueda no responde a tiempo, la llamada se guarda sin
+      // contacto y un aviso posterior de la misma llamada (el fin trae los mismos números) lo asocia; nunca se pierde el aviso por ello.
+      const c = await Promise.race([
+        this.d.contactLookup(external).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), CONTACT_LOOKUP_BUDGET_MS)),
+      ]);
       if (c) patch.contactRef = c.ref;
     }
     // Huella y efecto en UNA transacción: si guardar falla, no queda marcado como procesado y el reintento de Zadarma se aplica.
@@ -145,7 +153,7 @@ export class CallsService {
     // ninguna en sus avisos (ver shared/zadarmaCallUsage.ts): sin ella, dos cifras distintas de la misma llamada quedan en conflicto.
     const answered = body.disposition === "answered" && Number.isFinite(Number(body.duration)) ? Math.max(0, Number(body.duration)) : 0;
     // Una llamada entre extensiones de la propia empresa no es tráfico de red: no se mide como llamada ni minutos.
-    const observation = isEnd && direction !== "internal" ? { seconds: answered, version: opts.providerVersion ?? null } : null;
+    const observation = isEnd && direction !== "internal" ? { seconds: answered, version: opts.providerVersion ?? null, answered: body.disposition === "answered" } : null;
     const r = await this.d.store.processCallEvent(hash, key, direction, patch, observation);
     if (!r.fresh) return none("duplicate");
     if (r.call) await this.syncFollowup(r.call).catch(() => undefined);
@@ -160,7 +168,8 @@ export class CallsService {
     if (isMissedCall(c)) { await this.d.store.ensureFollowup(c.key, "missed"); return; }
     if (c.disposition === "answered") {
       const [f] = await this.d.store.followups({ callKeys: [c.key], limit: 1 });
-      if (f && f.state === "pending" && f.reason === "missed" && f.attempts === 0) await this.d.store.updateFollowup(c.key, { state: "resolved", auto: true });
+      // Solo el pendiente que abrió el sistema y nadie ha tocado: ni asignado, ni con intentos, ni con otro motivo.
+      if (f && f.state === "pending" && f.reason === "missed" && f.attempts === 0 && f.assignedTo == null) await this.d.store.updateFollowup(c.key, { state: "resolved", auto: true });
     }
   }
 
@@ -179,7 +188,7 @@ export class CallsService {
   /** Historial para el panel, con la marca de llamada perdida y el contacto ya asociado. */
   async list(f: { limit?: number; missedOnly?: boolean; did?: string }) {
     const rows = await this.d.store.calls({ limit: Math.min(Math.max(f.limit ?? 50, 1), 200), missedOnly: f.missedOnly, did: f.did });
-    return rows.map((c: CallRow) => ({ ...c, missed: isMissedCall(c), hasRecording: !!c.recordingRef }));
+    return rows.map((c: CallRow) => ({ ...c, missed: isMissedCall(c), technicalFailure: isTechnicalFailure(c), hasRecording: !!c.recordingRef }));
   }
 
   /** Enlace temporal a la grabación (nunca se guarda): solo si la llamada es de esta empresa y la grabación consta. */

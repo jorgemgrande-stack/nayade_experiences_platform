@@ -142,7 +142,7 @@ export default {
   },
   channel: { whatsapp: "WhatsApp", voice: "Llamadas", web_chat: "Chat de la web", copilot: "Asistente interno", admin: "Panel" },
   origin: { manual: "Escrita por ti", imported: "Importada", ai_proposed: "Propuesta automática", dynamic: "Consulta en vivo" },
-  source: { manual: "Manual", reception_legacy: "Recepción (histórico)", studio: "Studio", catalog: "Catálogo", company: "Empresa", document: "Documentos", web: "Páginas web", web_externa: "Web externa", other: "Otra fuente" },
+  source: { manual: "Manual", reception_legacy: "Recepción (histórico)", studio: "Studio", catalog: "Catálogo", company: "Empresa", studio_collections: "Studio · Fichas", studio_catalog: "Studio · Catálogo propio", studio_global: "Studio · Bloques globales", document: "Documentos", web: "Páginas web", web_externa: "Web externa", other: "Otra fuente" },
   sources: {
     caption: "Fuentes de conocimiento",
     colSource: "Fuente",
@@ -185,6 +185,9 @@ export default {
       studio: "Páginas publicadas de tu web (Studio) y datos de empresa de los ajustes públicos. Borradores, versiones y bloques ocultos quedan fuera.",
       catalog: "Descripciones, servicios incluidos y condiciones de tus productos publicados. El precio y la disponibilidad se consultan siempre en el momento, no se copian.",
       company: "Perfil de la empresa: resumen, direcciones, horarios, contacto, políticas y sedes.",
+      studio_collections: "Fichas publicadas de las colecciones de Studio. Los borradores y las fichas despublicadas quedan fuera; los precios no se copian.",
+      studio_catalog: "Planes propios publicados de tu empresa: nombre, descripción y qué incluyen. El importe no se copia: se consulta siempre en el catálogo vigente.",
+      studio_global: "Bloques globales publicados de Studio (cabeceras, avisos, textos comunes). El borrador no se lee.",
     },
     result: { ok: "Correcta", source_disabled: "No se sincronizó: la fuente está desactivada", read_failed: "Error al leer la fuente", empty_extraction: "Bloqueada: la lectura salió vacía", blocked: "Bloqueada" },
     action: { create: "Nueva", update: "Con cambios", unchanged: "Sin cambios", obsolete: "Ya no está en la fuente", reactivate: "Vuelve a estar en la fuente", keep_manual_flag_review: "Corregida a mano: se conserva" },

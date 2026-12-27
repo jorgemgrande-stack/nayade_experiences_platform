@@ -599,7 +599,13 @@ async function main() {
           // `--solo whatsapp`: solo Elephant WhatsApp AI (alineación de su ficha sembrada y venta del 12/12), en este orden. Para un entorno de
           // pruebas cuyo catálogo sembrado no admite el resto de la cadena (p. ej. el alta de Life); los demás productos no se tocan
           const only = opt("--solo");
-          if (only !== undefined && only !== "whatsapp") die(`--solo no válido: ${only} (whatsapp)`);
+          if (only !== undefined && only !== "whatsapp" && only !== "pack-connect") die(`--solo no válido: ${only} (whatsapp o pack-connect)`);
+          // `--solo pack-connect`: únicamente la disponibilidad del pack Elephant Connect (27/12); ningún otro producto se toca
+          if (only === "pack-connect") {
+            const rep = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_27_PACK_CONNECT}`, changes: PACK_CONNECT_2026_12_27 });
+            console.log(`PACK-CONNECT ${JSON.stringify({ revision: REVIEW_ID_2026_12_27_PACK_CONNECT, ...rep })}`);
+            break;
+          }
           if (only === "whatsapp") {
             const soloModeRaw = (opt("--stripe-mode") ?? "live").trim().toLowerCase();
             if (soloModeRaw !== "live" && soloModeRaw !== "test") die(`Modo de Stripe no válido: ${soloModeRaw} (live o test)`);
