@@ -498,6 +498,9 @@ export const isTechnicalFailure = (c: Pick<CallRow, "direction" | "state" | "dis
 export const isMissedCall = (c: Pick<CallRow, "direction" | "state" | "disposition" | "answeredBy" | "attempts">): boolean =>
   c.direction === "in" && c.state === "ended" && c.disposition != null && c.disposition !== "answered" && !c.answeredBy && !c.attempts.some((a) => a.outcome === "answered") && !isTechnicalFailure(c);
 export function applyFollowupPatch(x: FollowupRow, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }, now: string): void {
+  // Cierre automático: solo sobre el pendiente que abrió el sistema y nadie ha tocado. Se reevalúa con la fila bloqueada, porque la lectura
+  // previa de quien llama puede estar obsoleta (una asignación manual o un intento entre medias no deben pisarse).
+  if (p.auto && p.state === "resolved" && !(x.state === "pending" && x.reason === "missed" && x.attempts === 0 && x.assignedTo == null)) return;
   if (p.assignedTo !== undefined) x.assignedTo = p.assignedTo;
   if (p.addAttempt) { x.attempts += 1; x.lastAttemptAt = now; }
   if (p.state && p.state !== x.state) {
@@ -811,14 +814,15 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     });
   }
   updateFollowup(callKey: string, p: { state?: FollowupRow["state"]; assignedTo?: number | null; addAttempt?: boolean; by?: number | null; auto?: boolean }) {
-    return this.exec(async (db) => {
+    // En transacción: FOR UPDATE en autocommit no retiene el bloqueo y dos «addAttempt» simultáneos escribirían el mismo contador.
+    return this.exec((root) => root.transaction(async (db) => {
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_call_followups WHERE call_key = ${callKey} FOR UPDATE`));
       if (!r) return null;
       const x = toFollowup(r);
       applyFollowupPatch(x, p, new Date().toISOString());
       await db.execute(sql`UPDATE zadarma_call_followups SET state = ${x.state}, assigned_to = ${x.assignedTo}, attempts = ${x.attempts}, last_attempt_at = ${dt(x.lastAttemptAt)}, auto_resolved = ${x.autoResolved ? 1 : 0}, resolved_by = ${x.resolvedBy}, resolved_at = ${dt(x.resolvedAt)} WHERE call_key = ${callKey}`);
       return x;
-    });
+    }));
   }
   addCallNote(callKey: string, author: number | null, body: string) {
     return this.exec(async (db) => {
@@ -848,7 +852,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
     });
   }
   updateSmsStatus(id: number, status: SmsStatus, error: string | null, ref?: string | null) {
-    return this.exec(async (db) => {
+    return this.exec((root) => root.transaction(async (db) => {
       const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_sms WHERE id = ${id} FOR UPDATE`));
       if (!r) return false;
       if (ref) await db.execute(sql`UPDATE zadarma_sms SET provider_ref = ${ref} WHERE id = ${id}`);
@@ -857,7 +861,7 @@ export class TenantDbZadarmaStore implements ZadarmaStore {
       if (next === cur) return false;
       await db.execute(sql`UPDATE zadarma_sms SET status = ${next}, error = COALESCE(${error}, error), status_at = CURRENT_TIMESTAMP(3) WHERE id = ${id}`);
       return true;
-    });
+    }));
   }
   smsByRef(direction: "in" | "out", ref: string) { return this.exec(async (db) => { const [r] = rowsOf(await db.execute(sql`SELECT * FROM zadarma_sms WHERE direction = ${direction} AND provider_ref = ${ref}`)); return r ? toSms(r) : null; }); }
   smsList(f: { limit: number; direction?: "in" | "out" }) {

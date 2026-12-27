@@ -33,7 +33,18 @@ export function journeySteps(i: JourneyInput): JourneyStep[] {
   ];
 }
 
-export type AvailabilityReason = "ok" | "credentials" | "assistant" | "webhook" | "phone_unlinked" | "automatic_off" | "unknown";
+export type AvailabilityReason = "ok" | "credentials" | "assistant" | "webhook" | "phone_unlinked" | "automatic_off" | "phone_optional" | "unknown";
+
+/**
+ * Incidencia = algo que impide prestar el servicio que la empresa ya usa. Informativo = una opción que la empresa aún no ha
+ * activado (telefonía, atención automática): no es un fallo. El destino telefónico solo es una incidencia si las llamadas ya se
+ * desvían al asistente; sin telefonía, Reception AI se usa por el navegador y otros canales.
+ */
+export function availabilityKind(r: AvailabilityReason): "incident" | "info" | "none" {
+  if (r === "credentials" || r === "assistant" || r === "webhook" || r === "phone_unlinked") return "incident";
+  if (r === "automatic_off" || r === "phone_optional") return "info";
+  return "none";
+}
 /**
  * Por qué el asistente podría NO atender una llamada ahora, con las evidencias que la plataforma sí tiene. No hay ruta alternativa
  * configurable en la centralita: si el asistente no está disponible, la llamada desviada no se atiende. Lo que no se puede saber
@@ -43,8 +54,10 @@ export function assistantAvailability(state: (id: ReceptionStateId) => "yes" | "
   if (state("vapiAccount") === "no") return "credentials";
   if (state("assistant") === "no") return "assistant";
   if (state("webhookConfigured") === "no") return "webhook";
-  if (state("phoneTarget") === "no") return "phone_unlinked";
+  // Sin destino telefónico: incidencia solo si las llamadas ya se desvían al asistente (centralita integrada)
+  if (state("phoneTarget") === "no" && state("pbxIntegration") === "yes") return "phone_unlinked";
   if (state("autoAttention") === "no") return "automatic_off";
+  if (state("phoneTarget") === "no") return "phone_optional";
   if (["vapiAccount", "assistant", "webhookConfigured", "phoneTarget", "autoAttention"].every((id) => state(id as ReceptionStateId) === "yes")) return "ok";
   return "unknown";
 }

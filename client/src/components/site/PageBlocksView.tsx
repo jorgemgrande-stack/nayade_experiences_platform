@@ -14,6 +14,7 @@ import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime"
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
+import type { BgLayer } from "@shared/studio/layers";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
@@ -3039,6 +3040,22 @@ function ContrastInner({ style, sober, auto, children }: { style?: CSSProperties
   return <div ref={ref} className={sober ? "studio-sober" : undefined} style={{ ...style, ...(auto && fg ? { "--primary-foreground": fg } : {}) } as CSSProperties}>{children}</div>;
 }
 
+/** Fondos multicapa (ES-009): capas apiladas detrás del contenido, con opacidad y modo de mezcla. */
+function ExtraLayers({ layers }: { layers: BgLayer[] }) {
+  return (
+    <>
+      {layers.map((l, i) => {
+        const common = { opacity: l.opacity / 100, mixBlendMode: l.blend === "normal" ? undefined : l.blend } as CSSProperties;
+        if (l.kind === "image") {
+          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.position === "center" ? undefined : l.position }} />;
+        }
+        const bg = l.kind === "gradient" ? { backgroundImage: `linear-gradient(${l.angle ?? 180}deg, ${partColorCss(l.color ?? "background")}, ${partColorCss(l.color2 ?? "background")})` } : { backgroundColor: partColorCss(l.color ?? "background") };
+        return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
+      })}
+    </>
+  );
+}
+
 /** Separadores de sección (ES-014): forma predefinida en el borde superior y/o inferior, por encima del fondo y sin capturar clics. */
 function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
   return (
@@ -3064,7 +3081,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const css = blockDeviceCss(block) + partCss(block);
-  if (!block.style) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
   if (isCustomized(block, "headingSize")) s.headingSize = "auto";
@@ -3073,6 +3090,10 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   if (isCustomized(block, "padTop")) s.padTop = "0";
   if (isCustomized(block, "padBottom")) s.padBottom = "0";
   const bg = backgroundOf(s);
+  if (block.layers?.length) {
+    bg.cls = cn(bg.cls, "relative isolate overflow-hidden");
+    bg.layers = <>{bg.layers}<ExtraLayers layers={block.layers} /></>;
+  }
   // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
   if (s.tone !== "auto" || s.textColor || s.accentColor) {
     const base = s.tone === "dark" ? DARK_INNER : s.tone === "light" ? LIGHT_COLOR_INNER : bg.inner;

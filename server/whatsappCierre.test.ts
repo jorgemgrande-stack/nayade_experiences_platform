@@ -69,6 +69,31 @@ describe("reintento manual de un envío fallido", () => {
     expect(k.posts).toHaveLength(1);
   });
 
+  it("dos clics a la vez sobre el mismo fallido envían una sola vez (reclamo condicional)", async () => {
+    const k = make({ failFirst: 1 });
+    const id = await conversation(k);
+    await expect(k.svc.reply(id, "Hola, te atendemos", 7)).rejects.toThrow();
+    const failed = (await k.store.messages(id, 50)).find((m) => m.status === "failed")!;
+    const results = await Promise.allSettled([k.svc.retryFailed(failed.id, 7), k.svc.retryFailed(failed.id, 8)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(k.posts).toHaveLength(1);
+    // el intento original sigue como «No entregado» en el historial y solo hay un reenvío
+    const out = (await k.store.messages(id, 50)).filter((m) => m.direction === "out");
+    expect(out.filter((m) => m.status === "failed")).toHaveLength(1);
+    expect(out).toHaveLength(2);
+  });
+
+  it("si el reintento reclamado falla, el original vuelve a «No entregado» y se puede reintentar de nuevo", async () => {
+    const k = make({ failFirst: 2 });
+    const id = await conversation(k);
+    await expect(k.svc.reply(id, "Hola, te atendemos", 7)).rejects.toThrow();
+    const failed = (await k.store.messages(id, 50)).find((m) => m.status === "failed")!;
+    await expect(k.svc.retryFailed(failed.id, 7)).rejects.toThrow();
+    expect((await k.store.message(failed.id))!.status).toBe("failed");
+    const again = await k.svc.retryFailed(failed.id, 7);
+    expect(again.status).toBe("sent");
+  });
+
   it("si el reintento vuelve a fallar queda registrado y no se envía nada", async () => {
     const k = make({ failFirst: 2 });
     const id = await conversation(k);
