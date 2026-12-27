@@ -89,11 +89,13 @@ export function fixedPoolOptions(
   name: string,
   def: number,
   env: Env = process.env,
-): { connectionLimit: number; maxIdle: number; idleTimeout: number } {
+): { connectionLimit: number; maxIdle: number; idleTimeout: number; gracefulEnd: boolean } {
   const connectionLimit = intFromEnv(env, name, def, 1, 100);
   return {
     connectionLimit,
     maxIdle: intFromEnv(env, "DB_FIXED_POOL_MAX_IDLE", 2, 0, connectionLimit),
     idleTimeout: intFromEnv(env, "DB_FIXED_POOL_IDLE_TIMEOUT_MS", 60_000, 1_000, 3_600_000),
+    // Las ociosas se despiden (COM_QUIT) en vez de cortarse: sin esto MySQL las cuenta como Aborted_clients
+    gracefulEnd: true,
   };
 }
