@@ -46,6 +46,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runErmSetup } from "../_core/erm/setup";
 import { PLAN_PRICE_PASSWORD_VAR, describePlan, parseDbUrl, planPriceProbeOk, redact, runPlanPriceRevert, runPlanPriceSetup } from "../../scripts/deploy/planPriceLectura";
+import { readDbStatus } from "./dbStatus";
 import { DataGrantService } from "../dataSources/service";
 import { MysqlDataGrantStore } from "../dataSources/store";
 import { SOURCE_DESCRIPTORS } from "../dataSources/descriptors";
@@ -882,6 +883,15 @@ async function main() {
           }
         } catch (e) {
           die(redact(String((e as Error).message), [password]));
+        }
+        break;
+      }
+      case "db-status": {
+        // Foto de SOLO LECTURA de las conexiones de cada servidor administrado (dbStatus.ts): recuentos, sin consultas ni direcciones.
+        if (!servers) die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL");
+        for (const a of servers.aliases()) {
+          const admin = servers.admin(a);
+          print({ servidor: a, ...(await readDbStatus({ query: async (sql) => (await admin.query<mysql.RowDataPacket[]>(sql))[0] })) });
         }
         break;
       }
