@@ -12,22 +12,58 @@ import { CartProvider } from "./contexts/CartContext";
 import { getLoginUrl } from "./const";
 import "./index.css";
 import { installStaleBuildReload } from "@/lib/staleBuildReload";
+import { authRetryDelay, checkIdentityOnce, isAuthUnavailable, queryRetry, queryRetryDelay, setReconnecting } from "@/lib/authAvailability";
+import { AuthReconnectBanner } from "@/components/auth/AuthReconnectBanner";
 
 // Pantalla abierta durante un despliegue: si falta una página de la versión anterior, recarga una vez
 installStaleBuildReload(window);
 
-const queryClient = new QueryClient();
+// 503 «no se pudo comprobar la sesión»: las lecturas reintentan con espera progresiva (máx. 4); las escrituras nunca se repiten solas
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: queryRetry, retryDelay: queryRetryDelay } },
+});
 
+let loginRedirectStarted = false;
+let recheckAttempts = 0;
+
+/**
+ * Un 401 de una petición suelta no expulsa a nadie: se revalida la identidad UNA vez (compartida entre todas las
+ * peticiones que fallan a la vez) y solo si el servidor confirma que no hay sesión se va al inicio de sesión.
+ * Si no puede confirmarlo (503, red, 5xx) se conserva la sesión, se muestra «reconectando» y se reintenta con espera progresiva.
+ */
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
-
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
-
-  if (!isUnauthorized) return;
-
-  window.location.href = getLoginUrl();
+  if (isAuthUnavailable(error)) {
+    setReconnecting(true);
+    return;
+  }
+  if (error.message !== UNAUTHED_ERR_MSG) return;
+  if (loginRedirectStarted) return;
+  void confirmThenRedirect();
 };
+
+async function confirmThenRedirect(): Promise<void> {
+  const state = await checkIdentityOnce();
+  if (state === "invalid") {
+    loginRedirectStarted = true;
+    window.location.href = getLoginUrl();
+    return;
+  }
+  if (state === "valid") {
+    // La sesión sigue vigente: el 401 fue puntual; se refrescan los datos una vez
+    setReconnecting(false);
+    recheckAttempts = 0;
+    void queryClient.invalidateQueries();
+    return;
+  }
+  // No se pudo confirmar: sin expulsar, con reintentos limitados
+  setReconnecting(true);
+  if (recheckAttempts < 5) {
+    const delay = authRetryDelay(recheckAttempts++);
+    window.setTimeout(() => void confirmThenRedirect(), delay);
+  }
+}
 
 queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
@@ -35,6 +71,8 @@ queryClient.getQueryCache().subscribe(event => {
     redirectToLoginIfUnauthorized(error);
     console.error("[API Query Error]", error);
   }
+  // Cualquier lectura correcta indica que la comprobación de sesión vuelve a funcionar
+  if (event.type === "updated" && event.action.type === "success") setReconnecting(false);
 });
 
 queryClient.getMutationCache().subscribe(event => {
@@ -74,6 +112,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <CartProvider>
         <App />
+        <AuthReconnectBanner />
       </CartProvider>
     </QueryClientProvider>
   </trpc.Provider>
