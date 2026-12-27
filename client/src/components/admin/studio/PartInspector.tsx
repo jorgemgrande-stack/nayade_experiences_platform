@@ -7,13 +7,14 @@ import { AlignCenter, AlignLeft, AlignRight, ChevronRight, ClipboardPaste, Copy,
 import { cn } from "@/lib/utils";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import ImageUploader from "@/components/ImageUploader";
+import { ExactButton } from "@/components/admin/studio/ExactButton";
 import { ExactEffects } from "@/components/admin/studio/ExactEffects";
 import { ExactLogo } from "@/components/admin/studio/ExactLogo";
 import { ExactTypography } from "@/components/admin/studio/ExactTypography";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partKind, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partKind, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -224,6 +225,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
         </div>
       </section>}
 
+      {kind === "button" && <ExactButton style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartButton(b, partKey, device, prop, value), `btn:${device}:${prop}`)} />}
       <ExactEffects style={style} device={device} where={where} text={kind === "text"} onChange={(prop, value) => set((b) => setPartFx(b, partKey, device, prop, value), `fx:${device}:${prop}`)} />
       {kind === "logo" && <ExactLogo style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartLogo(b, partKey, device, prop, value), `logo:${device}:${prop}`)} />}
 
