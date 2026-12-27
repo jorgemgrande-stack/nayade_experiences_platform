@@ -272,6 +272,8 @@ export default {
   },
   knowledge: {
     added: "Contenido añadido",
+    manage: "Gestionar todo el conocimiento",
+    manageHelp: "Documentos, fuentes, versiones y niveles de visibilidad se gestionan en Conocimiento. No necesitas contratar la Recepcionista IA.",
     title: "Lo que la IA sabe de tu negocio",
     help: "Es la base de conocimiento de tu empresa: la misma que usa la Recepcionista IA, si la tienes. La IA responde solo con esto y con tu catálogo publicado.",
     kind: "Tipo",

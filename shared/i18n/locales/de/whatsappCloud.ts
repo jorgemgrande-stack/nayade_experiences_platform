@@ -275,6 +275,8 @@ export default {
   },
   knowledge: {
     added: "Inhalt hinzugefügt",
+    manage: "Gesamtes Wissen verwalten",
+    manageHelp: "Dokumente, Quellen, Versionen und Sichtbarkeitsstufen verwaltest du unter Wissen. Die KI-Empfangskraft musst du dafür nicht buchen.",
     title: "Was die KI über dein Unternehmen weiß",
     help: "Das ist die Wissensbasis deines Unternehmens: dieselbe, die die KI-Empfangskraft nutzt, falls vorhanden. Die KI antwortet nur auf Grundlage dieser Inhalte und deines veröffentlichten Katalogs.",
     kind: "Art",

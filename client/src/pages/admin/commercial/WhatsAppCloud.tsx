@@ -841,6 +841,10 @@ function KnowledgeTab() {
   const items = q.data ?? [];
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
+        <p className="min-w-0 flex-1 text-muted-foreground">{t("whatsappCloud.knowledge.manageHelp")}</p>
+        <Button asChild variant="outline" size="sm"><Link href="/admin/conocimiento">{t("whatsappCloud.knowledge.manage")}</Link></Button>
+      </div>
       <Section icon={<Bot />} title={t("whatsappCloud.knowledge.title")} help={t("whatsappCloud.knowledge.help")}>
         <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
           <Field label={t("whatsappCloud.knowledge.kind")}>
