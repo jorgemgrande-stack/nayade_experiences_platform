@@ -8,6 +8,7 @@
  * En el editor y en la vista previa no se envía nada.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createTrialSimulator, SIM_ENDPOINT, SIM_SAMPLE, SIM_VERIFY_STATES, simVerifyToken } from "@shared/trialSimulator";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
@@ -16,15 +17,18 @@ import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
 import {
   TRIAL_COUNTRIES,
-  TRIAL_SECTORS,
   attributionFromUrl,
   buildRegisterBody,
   countFunnelStepRequest,
   defaultCountry,
   mergeAttribution,
+  cleanTag,
   parseVerifyParams,
   registerTrialRequest,
-  resendVerificationRequest,
+  resendVerificationDetailed,
+  resendWaitSeconds,
+  resolveSectors,
+  secondsLeft,
   validateTrialForm,
   verifyTrialRequest,
   type TrialAttribution,
@@ -60,11 +64,53 @@ function readAttribution(consented: boolean): TrialAttribution | null {
   return mergeAttribution(stored, page);
 }
 
+/** Etiqueta de procedencia del bloque: solo cuando la visita no trae una fuente propia (UTM). */
+function withOrigin(a: TrialAttribution | null, tag: string | undefined): TrialAttribution | null {
+  const t = cleanTag(tag, 60);
+  if (!t || a?.source) return a;
+  return { ...(a ?? {}), source: t };
+}
+
 const newKey = (): string => {
   const c = typeof crypto !== "undefined" ? crypto : undefined;
   if (c?.randomUUID) return c.randomUUID();
   return Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 };
+
+/**
+ * A qué plano de control habla este bloque: el real de la empresa (si lo tiene configurado) o, en modo laboratorio, uno simulado en
+ * memoria (shared/trialSimulator.ts) que no hace ninguna petición ni crea nada.
+ */
+function useTrialTransport(skip: boolean) {
+  const cfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: !skip, staleTime: 5 * 60_000, retry: false });
+  const simulate = cfg.data?.simulate === true;
+  const sim = useMemo(() => (simulate ? createTrialSimulator() : null), [simulate]);
+  return { fetched: cfg.isFetched, simulate, endpoint: simulate ? SIM_ENDPOINT : cfg.data?.endpoint ?? null, f: (sim?.fetch ?? fetch) as typeof fetch };
+}
+
+/** Cuenta atrás en segundos hasta una marca de tiempo; 0 = libre. */
+function useCountdown(until: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [until]);
+  return secondsLeft(until, now);
+}
+
+const fill = (text: string, seconds: number) => text.replace("{seconds}", String(seconds));
+
+function LabBanner({ children }: { children?: React.ReactNode }) {
+  return (
+    <div role="note" data-trial-lab className="mb-4 rounded-xl border border-dashed border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      <p className="font-semibold">Modo laboratorio</p>
+      <p>Todo es simulado: no se crea ninguna empresa, no se envía ningún correo y no sale ninguna petición.</p>
+      {children}
+    </div>
+  );
+}
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
@@ -88,9 +134,12 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   const tone = TONE[data.tone] ?? TONE.soft;
   const privacyHref = useLegalHref("privacidad");
   const consented = useAnalyticsConsent();
-  const cfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: !preview && !editing, staleTime: 5 * 60_000, retry: false });
-  const endpoint = cfg.data?.endpoint ?? null;
-  const unavailable = !preview && !editing && cfg.isFetched && !endpoint;
+  const { endpoint, f, simulate, fetched } = useTrialTransport(!!preview || !!editing);
+  const unavailable = !preview && !editing && fetched && !endpoint;
+  const sectors = useMemo(() => resolveSectors(data.sectors), [data.sectors]);
+  const [blockedUntil, setBlockedUntil] = useState(0);
+  const wait = useCountdown(blockedUntil);
+  const problemRef = useRef<HTMLDivElement>(null);
   const [v, setV] = useState({ fullName: "", email: "", companyName: "", sector: "", country: "ES", dial: "+34", phone: "", consent: false, marketing: false });
   const [trap, setTrap] = useState("");
   const [errors, setErrors] = useState<Partial<Record<TrialFormField, string>>>({});
@@ -115,7 +164,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   useEffect(() => {
     if (!endpoint || counted.current.visit) return;
     counted.current.visit = true;
-    countFunnelStepRequest(endpoint, "visit", readAttribution(consented));
+    countFunnelStepRequest(endpoint, "visit", withOrigin(readAttribution(consented), data.originTag), f);
   }, [endpoint, consented]);
 
   const set = <K extends keyof typeof v>(k: K, value: (typeof v)[K]) => setV((s) => ({ ...s, [k]: value }));
@@ -125,9 +174,9 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
     e.preventDefault();
     setProblem(null);
     setShowFallback(false);
-    if (busy) return;
+    if (busy || wait > 0) return;
     if (preview || editing) return setProblem("Vista previa: no se envía nada.");
-    const errs = validateTrialForm(v);
+    const errs = validateTrialForm(v, {}, sectors);
     setErrors(errs);
     const first = (Object.keys(errs) as TrialFormField[])[0];
     if (first) {
@@ -141,16 +190,23 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
     // Un doble envío del mismo contenido reutiliza la clave de idempotencia: no crea dos pruebas
     const content = JSON.stringify([v.email.trim().toLowerCase(), v.companyName.trim()]);
     if (!keyRef.current || keyRef.current.body !== content) keyRef.current = { body: content, key: newKey() };
-    const body = buildRegisterBody({ ...v, termsVersion: data.termsVersion, privacyVersion: data.privacyVersion, attribution: readAttribution(consented), website: trap }, keyRef.current.key);
+    const body = buildRegisterBody({ ...v, termsVersion: data.termsVersion, privacyVersion: data.privacyVersion, attribution: withOrigin(readAttribution(consented), data.originTag), website: trap }, keyRef.current.key);
     setBusy(true);
     try {
-      const out = await registerTrialRequest(endpoint, body);
+      const out = await registerTrialRequest(endpoint, body, f);
       if (out.ok) return setDoneEmail(v.email.trim());
       setShowFallback(true);
       if (out.error === "invalid") setProblem(out.message ? (/[.!?]$/.test(out.message) ? out.message : `${out.message}.`) : data.invalidMessage);
       else if (out.error === "closed") setProblem(data.closedMessage);
-      else if (out.error === "rate_limited") setProblem(data.rateLimitedMessage);
+      else if (out.error === "rate_limited") {
+        const s = out.retryAfterSec ?? 30;
+        setBlockedUntil(Date.now() + s * 1000);
+        setProblem(data.rateLimitedMessage);
+      } else if (out.cause === "network" || out.cause === "timeout") setProblem(data.networkMessage || data.errorMessage);
+      else if (out.cause === "unreadable") setProblem(data.unreadableMessage || data.errorMessage);
       else setProblem(data.errorMessage);
+      // En móvil el aviso queda fuera de pantalla bajo el botón: se lleva a la vista
+      requestAnimationFrame(() => problemRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     } finally {
       setBusy(false);
     }
@@ -162,6 +218,16 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
         <h3 className="font-heading text-2xl font-semibold">{data.successTitle}</h3>
         <p className="mt-2 [overflow-wrap:anywhere] text-base">{data.successMessage}</p>
         <p className="mt-2 [overflow-wrap:anywhere] text-sm text-muted-foreground">{doneEmail}</p>
+        {simulate && (
+          <LabBanner>
+            <p className="mt-1">Enlaces de verificación simulados (se abren en la página con el bloque en modo «verificación»):</p>
+            <ul className="mt-1 list-disc pl-5 [overflow-wrap:anywhere]">
+              {SIM_VERIFY_STATES.map((s) => (
+                <li key={s}><code>{`?id=1&token=${simVerifyToken(s)}`}</code></li>
+              ))}
+            </ul>
+          </LabBanner>
+        )}
       </section>
     );
   }
@@ -183,8 +249,14 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
     <form onSubmit={submit} noValidate className="w-full space-y-4 text-left" aria-label={data.buttonLabel} onFocus={() => {
       if (!endpoint || counted.current.start) return;
       counted.current.start = true;
-      countFunnelStepRequest(endpoint, "form_start", readAttribution(consented));
+      countFunnelStepRequest(endpoint, "form_start", withOrigin(readAttribution(consented), data.originTag), f);
     }}>
+      {simulate && (
+        <LabBanner>
+          <p className="mt-1">Escenarios según el correo: <code>error@</code>, <code>limite@</code>, <code>cerrado@</code>, <code>invalido@</code>, <code>lento@</code>, <code>caido@</code>, <code>ilegible@</code>; otro correo = alta correcta.</p>
+          <button type="button" className="mt-2 rounded-md border border-amber-600 px-3 py-1.5 font-medium" onClick={() => { setErrors({}); setV((s) => ({ ...s, ...SIM_SAMPLE })); }}>Rellenar con datos de prueba</button>
+        </LabBanner>
+      )}
       <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <label>
           Web
@@ -204,7 +276,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
         <Field id={fid("sector")} label={data.sectorLabel} error={err("sector")}>
           <select id={fid("sector")} className={cn(inputClass, tone.input)} value={v.sector} onChange={(e) => set("sector", e.target.value)} {...bind("sector")}>
             <option value="">{data.sectorPlaceholder}</option>
-            {TRIAL_SECTORS.map((s) => (
+            {sectors.map((s) => (
               <option key={s.key} value={s.key}>
                 {s.label}
               </option>
@@ -265,12 +337,13 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
           </label>
         </div>
       )}
-      <button type="submit" disabled={busy} aria-busy={busy} className={cn("h-12 w-full rounded-full px-7 text-base font-semibold shadow-sm transition disabled:opacity-60 sm:w-auto", tone.button)}>
-        {data.buttonLabel}
+      <button type="submit" disabled={busy || wait > 0} aria-busy={busy} className={cn("h-12 w-full rounded-full px-7 text-base font-semibold shadow-sm transition disabled:opacity-60 sm:w-auto", tone.button)}>
+        {wait > 0 ? `${data.buttonLabel} (${wait} s)` : data.buttonLabel}
       </button>
       {problem && (
-        <div role="alert" className={cn("rounded-xl px-4 py-3 text-sm", tone.error)}>
+        <div ref={problemRef} role="alert" className={cn("scroll-mb-24 rounded-xl px-4 py-3 text-sm", tone.error)}>
           <p>{problem}</p>
+          {wait > 0 && <p className="mt-1 font-medium">{fill(data.waitText || "Podrás reintentarlo en {seconds} s.", wait)}</p>}
           {showFallback && data.fallbackUrl && (
             <a href={data.fallbackUrl} className="mt-1 inline-block font-semibold underline underline-offset-4">
               {data.fallbackLabel || data.fallbackUrl}
@@ -288,20 +361,21 @@ type VerifyView = "checking" | VerifyOutcome["kind"];
 export function TrialVerify({ data, preview, editing }: { data: Data; preview?: boolean; editing?: boolean }) {
   const id = useId();
   const tone = TONE[data.tone] ?? TONE.soft;
-  const cfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: !preview && !editing, staleTime: 5 * 60_000, retry: false });
-  const endpoint = cfg.data?.endpoint ?? null;
+  const { endpoint, f, simulate, fetched } = useTrialTransport(!!preview || !!editing);
   const { locale } = useSiteLocale();
-  const params = useMemo(() => (typeof window === "undefined" ? null : parseVerifyParams(window.location.search)), []);
+  const [params, setParams] = useState(() => (typeof window === "undefined" ? null : parseVerifyParams(window.location.search)));
+  const [resendUntil, setResendUntil] = useState(0);
+  const resendWait = useCountdown(resendUntil);
   const [view, setView] = useState<VerifyView>(preview || editing ? "ready" : "checking");
   const [out, setOut] = useState<VerifyOutcome | null>(preview || editing ? { kind: "ready", url: "https://tu-empresa.example", domain: "tu-empresa.example", endsAt: Date.now() + 15 * 86_400_000 } : null);
   const [email, setEmail] = useState("");
-  const [resend, setResend] = useState<"idle" | "busy" | "done" | "limited" | "error">("idle");
+  const [resend, setResend] = useState<"idle" | "busy" | "done" | "limited" | "error" | "network">("idle");
   const started = useRef(false);
 
-  const run = async () => {
-    if (!endpoint || !params) return;
+  const run = async (p = params) => {
+    if (!endpoint || !p) return;
     setView("checking");
-    const o = await verifyTrialRequest(endpoint, params.id, params.token);
+    const o = await verifyTrialRequest(endpoint, p.id, p.token, f);
     setOut(o);
     setView(o.kind);
   };
@@ -310,18 +384,28 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
     // El token no se queda en la barra de direcciones ni en el historial
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
     if (!params) return setView("invalid");
-    if (!cfg.isFetched || started.current) return;
+    if (!fetched || started.current) return;
     started.current = true;
     if (!endpoint) return setView("closed");
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.isFetched, endpoint]);
+  }, [fetched, endpoint]);
 
   const ends = out?.kind === "ready" && out.endsAt ? new Intl.DateTimeFormat(locale || "es", { day: "numeric", month: "long", year: "numeric" }).format(new Date(out.endsAt)) : "";
   const box = "rounded-2xl bg-background/90 px-6 py-6 text-foreground shadow-sm";
   const btn = cn("h-11 rounded-full px-6 text-base font-semibold shadow-sm transition disabled:opacity-60", tone.button);
   return (
     <div aria-live="polite" className="w-full text-left">
+      {simulate && (
+        <LabBanner>
+          <p className="mt-1">Elige el estado que quieres ver al abrir el enlace del correo:</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {SIM_VERIFY_STATES.map((s) => (
+              <button key={s} type="button" className="rounded-md border border-amber-600 px-3 py-1.5 font-medium" onClick={() => { const p = { id: 1, token: simVerifyToken(s) }; setParams(p); started.current = true; setResend("idle"); void run(p); }}>{s}</button>
+            ))}
+          </div>
+        </LabBanner>
+      )}
       {view === "checking" && <p role="status" className="text-base">{data.checkingText}</p>}
       {view === "ready" && out?.kind === "ready" && (
         <section className={box} tabIndex={-1}>
@@ -353,29 +437,33 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
               className="mt-4 flex flex-col gap-2 sm:flex-row"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (resend === "busy" || !endpoint) return;
+                if (resend === "busy" || !endpoint || resendWait > 0) return;
                 setResend("busy");
-                const r = await resendVerificationRequest(endpoint, email.trim());
-                setResend(r === "accepted" ? "done" : r === "rate_limited" ? "limited" : "error");
+                const r = await resendVerificationDetailed(endpoint, email.trim(), f);
+                setResend(r.result === "accepted" ? "done" : r.result === "rate_limited" ? "limited" : r.cause === "network" || r.cause === "timeout" ? "network" : "error");
+                // Cuenta atrás: la espera que pide el servidor o, si acepta, la configurada en el bloque
+                setResendUntil(Date.now() + (r.result === "rate_limited" ? r.retryAfterSec ?? 30 : r.result === "accepted" ? resendWaitSeconds(data.resendWaitSeconds) : 5) * 1000);
               }}
             >
               <label htmlFor={`${id}-email`} className="sr-only">
                 {data.emailLabel}
               </label>
               <input id={`${id}-email`} type="email" required autoComplete="email" maxLength={254} placeholder={data.emailLabel} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(inputClass, tone.input, "sm:flex-1")} />
-              <button type="submit" disabled={resend === "busy" || !email.trim()} className={btn}>
-                {data.resendLabel}
+              <button type="submit" disabled={resend === "busy" || !email.trim() || resendWait > 0} className={btn}>
+                {resendWait > 0 ? `${data.resendLabel} (${resendWait} s)` : data.resendLabel}
               </button>
             </form>
           )}
           {resend === "done" && <p role="status" className="mt-3 text-sm">{data.resendDone}</p>}
-          {resend === "limited" && <p role="alert" className="mt-3 text-sm text-destructive">{data.rateLimitedMessage}</p>}
+          {resend === "limited" && <p role="alert" className="mt-3 text-sm text-destructive">{data.rateLimitedMessage}{resendWait > 0 ? ` ${fill(data.waitText || "Podrás reintentarlo en {seconds} s.", resendWait)}` : ""}</p>}
+          {resend === "done" && resendWait > 0 && <p className="mt-1 text-sm text-muted-foreground">{fill(data.waitText || "Podrás reintentarlo en {seconds} s.", resendWait)}</p>}
+          {resend === "network" && <p role="alert" className="mt-3 text-sm text-destructive">{data.networkMessage || data.errorMessage}</p>}
           {resend === "error" && <p role="alert" className="mt-3 text-sm text-destructive">{data.errorMessage}</p>}
         </section>
       )}
       {(view === "closed" || view === "rate_limited" || view === "error") && (
         <section className={box} tabIndex={-1} role="alert">
-          <p className="text-base">{view === "closed" ? data.closedMessage : view === "rate_limited" ? data.rateLimitedMessage : data.errorMessage}</p>
+          <p className="text-base">{view === "closed" ? data.closedMessage : view === "rate_limited" ? data.rateLimitedMessage : (out?.kind === "error" && (out.cause === "network" || out.cause === "timeout") ? data.networkMessage || data.errorMessage : data.errorMessage)}</p>
           {view !== "closed" && (
             <button type="button" className={cn(btn, "mt-3")} onClick={() => void run()}>
               {data.buttonLabel}

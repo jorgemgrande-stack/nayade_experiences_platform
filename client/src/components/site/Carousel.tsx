@@ -20,12 +20,14 @@ export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function Carousel({ children, perView, label, autoplay = false, intervalMs = 5000, className, activeIndex }: { children: ReactNode; perView: PerView; label: string; autoplay?: boolean; intervalMs?: number; className?: string; activeIndex?: number }) {
+export function Carousel({ children, perView, label, autoplay = false, intervalMs = 5000, itemSeconds, className, activeIndex }: { children: ReactNode; perView: PerView; label: string; autoplay?: boolean; intervalMs?: number; /** CAP-10: segundos propios de cada elemento (por posición); sin dato, `intervalMs` */ itemSeconds?: Array<number | undefined>; className?: string; activeIndex?: number }) {
   const items = Children.toArray(children);
   const track = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [paused, setPaused] = useState(false);
+  // Se renueva tras cada avance: el siguiente temporizador arranca aunque la posición no cambie
+  const [beat, setBeat] = useState(0);
   // Fuera de la pantalla no avanza (nadie lo ve ni puede detenerlo)
   const [inView, setInView] = useState(true);
   const root = useRef<HTMLDivElement>(null);
@@ -69,9 +71,11 @@ export function Carousel({ children, perView, label, autoplay = false, intervalM
 
   useEffect(() => {
     if (!autoplay || !inView || stopped === true || (stopped === null && paused) || pages < 2 || prefersReducedMotion()) return;
-    const t = setInterval(() => go(page + 1), intervalMs);
-    return () => clearInterval(t);
-  }, [autoplay, inView, stopped, paused, pages, page, intervalMs, go]);
+    // Cada elemento permanece sus propios segundos; el de la página actual decide cuándo pasa al siguiente
+    const own = itemSeconds?.[Math.min(page, Math.max(0, items.length - 1))];
+    const t = setTimeout(() => { go(page + 1); setBeat((n) => n + 1); }, own && own > 0 ? own * 1000 : intervalMs);
+    return () => clearTimeout(t);
+  }, [autoplay, inView, stopped, paused, pages, page, beat, intervalMs, itemSeconds, items.length, go]);
 
   useEffect(() => {
     const el = root.current;

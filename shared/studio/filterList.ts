@@ -96,3 +96,12 @@ export function searchWithFilters(search: string, f: FlFilters): string {
   const out = p.toString();
   return out ? `?${out}` : "";
 }
+
+/** Paginación: muestra solo los primeros `n` elementos (de todos los grupos, en orden). `hidden`: cuántos quedan por mostrar. */
+export function limitResult(r: FlResult, n: number): FlResult & { hidden: number } {
+  if (!Number.isFinite(n) || n <= 0) return { ...r, hidden: 0 };
+  let left = n;
+  const groups = r.groups.map((g) => { const shown = g.shown.slice(0, Math.max(0, left)); left -= shown.length; return { ...g, shown }; });
+  const shown = groups.reduce((t, g) => t + g.shown.length, 0);
+  return { groups, total: r.total, shown, hidden: r.shown - shown };
+}

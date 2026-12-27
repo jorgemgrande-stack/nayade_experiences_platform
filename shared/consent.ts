@@ -19,24 +19,28 @@ export interface ConsentState extends Granted {
   accepted: boolean;
   necessary: boolean;
   timestamp: number;
+  /** Versión de la política de cookies con la que se eligió (CAP-13). Sin ella, la elección es anterior a las versiones. */
+  version?: string;
 }
 
 export const NOTHING_GRANTED: Granted = { analytics: false, marketing: false, preferences: false };
 
 /** La elección guardada, o null si no hay ninguna válida. */
-export function parseConsent(raw: string | null | undefined): ConsentState | null {
+export function parseConsent(raw: string | null | undefined, currentVersion?: string): ConsentState | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as Partial<ConsentState> | null;
     if (!v || typeof v !== "object" || v.accepted !== true) return null;
-    return { accepted: true, necessary: true, analytics: v.analytics === true, marketing: v.marketing === true, preferences: v.preferences === true, timestamp: Number(v.timestamp) || 0 };
+    // La empresa cambió la versión de su política: la elección guardada con otra (o sin versión) ya no vale y se vuelve a pedir
+    if (currentVersion && v.version !== currentVersion) return null;
+    return { accepted: true, necessary: true, analytics: v.analytics === true, marketing: v.marketing === true, preferences: v.preferences === true, timestamp: Number(v.timestamp) || 0, ...(typeof v.version === "string" ? { version: v.version } : {}) };
   } catch {
     return null;
   }
 }
 
-export function grantedFrom(raw: string | null | undefined): Granted {
-  const s = parseConsent(raw);
+export function grantedFrom(raw: string | null | undefined, currentVersion?: string): Granted {
+  const s = parseConsent(raw, currentVersion);
   return s ? { analytics: s.analytics, marketing: s.marketing, preferences: s.preferences } : NOTHING_GRANTED;
 }
 

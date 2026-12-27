@@ -12,13 +12,13 @@ import { opsLog } from "../_core/ops/log";
 import { getTenantDatabase } from "../_core/dbRegistry";
 import { sql } from "drizzle-orm";
 import { publicBaseUrl } from "../_core/productIdentity";
-import { isMultiTenant } from "../_core/tenant";
+import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { companyName } from "../tenantBrand";
 import { buildKnowledgeBlock } from "../../shared/receptionAi";
 import { sendEmail } from "../mailer";
 import { HANDOFF_REASON_LABELS, parseHandoffEmails, WHATSAPP_CAPABILITY, WHATSAPP_INBOX_PATH, WHATSAPP_PROVIDER, WHATSAPP_WEBHOOK_PATH } from "../../shared/whatsappCloud";
 import { publishedCatalog } from "../receptionAi/catalog";
-import { TenantDbReceptionStore } from "../receptionAi/store";
+import { ReceptionNotInstalled, TenantDbReceptionStore } from "../receptionAi/store";
 import { aiCreditStatus } from "../ai/credits";
 import { disconnectWhatsapp, type DisconnectDeps } from "./disconnect";
 import type { PrivacyDeps } from "./privacy";
@@ -67,10 +67,35 @@ export async function whatsappCredentials(): Promise<Record<string, string>> {
 
 /** Conocimiento de la empresa: el de su recepcionista (Reception AI) con el catálogo publicado si lo incluye. */
 async function knowledge(): Promise<string> {
-  const settings = await reception.settings();
-  const [items, catalog] = await Promise.all([reception.knowledge(false), settings.includeCatalog ? publishedCatalog().catch(() => []) : Promise.resolve([])]);
-  return buildKnowledgeBlock({ companyName: companyName(), settings, items, catalog });
+  try {
+    const settings = await reception.settings();
+    const [items, catalog] = await Promise.all([reception.knowledge(false), settings.includeCatalog ? publishedCatalog().catch(() => []) : Promise.resolve([])]);
+    return buildKnowledgeBlock({ companyName: companyName(), settings, items, catalog });
+  } catch (e) {
+    // WhatsApp AI no exige Reception AI instalada: sin sus tablas no hay conocimiento heredado (estado «vacío»), no un fallo técnico.
+    if (e instanceof ReceptionNotInstalled) return "";
+    throw e;
+  }
 }
+
+/** Cupo diario de respuestas automáticas. Sin las tablas de Reception AI no se concede cupo (nunca hay envío automático sin cupo); la atención manual no se ve afectada. */
+export const whatsappQuota = {
+  reserve: async (day: string, limit: number) => {
+    try {
+      return await reception.reserveDaily("whatsapp_auto", day, limit);
+    } catch (e) {
+      if (e instanceof ReceptionNotInstalled) return false;
+      throw e;
+    }
+  },
+  release: async (day: string) => {
+    try {
+      await reception.releaseDaily("whatsapp_auto", day);
+    } catch (e) {
+      if (!(e instanceof ReceptionNotInstalled)) throw e;
+    }
+  },
+};
 
 /**
  * Contrato nuevo de Elephant Knowledge para WhatsApp AI (estado explícito). Con la bandera ES_KNOWLEDGE_WHATSAPP apagada
@@ -79,7 +104,7 @@ async function knowledge(): Promise<string> {
  * `knowledge()` sigue siendo lo que consume el servicio.
  */
 export function knowledgeResult(query: string, opts: { lang?: string | null } = {}): Promise<KnowledgeResult> {
-  return whatsappKnowledgeResult({ flags: knowledgeFlags(), legacy: knowledge, service: knowledgeService }, query, opts);
+  return whatsappKnowledgeResult({ flags: knowledgeFlags, tenant: getTenantIdOrDefault(), legacy: knowledge, service: knowledgeService }, query, opts);
 }
 
 const realFetch: GraphFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<GraphFetch>;
@@ -158,7 +183,7 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
     // Lectura con estado de Elephant Knowledge. Con ES_KNOWLEDGE_WHATSAPP apagada devuelve el bloque histórico (mismo texto) como `ok`.
     knowledgeReading: (query: string) => knowledgeResult(query),
     companyName,
-    quota: { reserve: (day, limit) => reception.reserveDaily("whatsapp_auto", day, limit), release: (day) => reception.releaseDaily("whatsapp_auto", day) },
+    quota: whatsappQuota,
     webhookUrl,
     notifyTeam: async ({ reason }) => {
       const title = "WhatsApp: una conversación espera a una persona";
