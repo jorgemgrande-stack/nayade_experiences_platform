@@ -30,7 +30,19 @@ export function validateUpload(f: { name: string; size: number }): UploadProblem
   return null;
 }
 
-export type DocAction = "preview" | "approve" | "reject" | "revoke" | "retry" | "process";
+export type DocAction = "preview" | "approve" | "reject" | "revoke" | "retry" | "process" | "versions";
+
+/**
+ * Estado visible del análisis. «infected» = cuarentena por antivirus (nunca extraíble); «scan_failed» = el análisis no pudo completarse
+ * (el documento NO entra al conocimiento); «pending_scan» = espera a que el antivirus esté disponible.
+ */
+export type DocDisplayState = DocState | "infected" | "scan_failed";
+export function docDisplayState(state: string, reason: string | null): DocDisplayState {
+  if (state === "quarantined" && reason === "infectado") return "infected";
+  if (state === "error" && reason === "analisis_fallido") return "scan_failed";
+  return (DOC_STATES as readonly string[]).includes(state) ? (state as DocState) : "error";
+}
+export const DOC_DISPLAY_TONE: Record<DocDisplayState, UiTone> = { ...DOC_STATE_TONE, infected: "danger", scan_failed: "danger" };
 
 /** Acciones por estado. «process» (reanalizar) solo mientras espera análisis; «retry» solo con error. */
 export function docActions(state: string): DocAction[] {

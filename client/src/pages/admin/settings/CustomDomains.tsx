@@ -349,7 +349,7 @@ export default function CustomDomains() {
       <div data-be="adm-dominios" className="max-w-6xl space-y-6">
         <div>
           <nav aria-label={t("settingsDomains.breadcrumb.label")} className="mb-1 text-sm text-muted-foreground">
-            <Link href="/admin/configuracion" className="hover:text-foreground">{t("settingsDomains.breadcrumb.settings")}</Link>
+            <Link href="/admin/configuracion" className="inline-flex min-h-6 items-center hover:text-foreground">{t("settingsDomains.breadcrumb.settings")}</Link>
             <span aria-hidden="true" className="px-2">/</span>
             <span aria-current="page" className="font-medium text-foreground">{t("settingsDomains.title")}</span>
           </nav>

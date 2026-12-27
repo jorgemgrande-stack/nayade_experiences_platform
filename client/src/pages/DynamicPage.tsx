@@ -3,6 +3,8 @@ import { trpc } from "@/lib/trpc";
 import PublicLayout from "@/components/PublicLayout";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, Home } from "lucide-react";
+import { useSiteLocale } from "@/hooks/useSiteLocale";
+import { breadcrumbAriaLabel, homeCrumbLabel } from "@shared/studio/pageSeo";
 
 // ─── Block Renderers ──────────────────────────────────────────────────────────
 function HeroBlock({ data }: { data: Record<string, unknown> }) {
@@ -192,6 +194,7 @@ function renderBlock(block: { id: number; blockType: string; data: unknown; isVi
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function DynamicPage() {
   const { slug } = useParams<{ slug: string }>();
+  const site = useSiteLocale();
 
   const { data: page, isLoading: pageLoading } = trpc.public.getPublicPage.useQuery(
     { slug: slug! },
@@ -232,13 +235,13 @@ export default function DynamicPage() {
   return (
     <PublicLayout>
       {/* Breadcrumb */}
-      <div className="bg-slate-50 border-b border-border px-6 py-3">
-        <div className="max-w-7xl mx-auto flex items-center gap-2 text-sm text-muted-foreground">
-          <Link href="/" className="hover:text-foreground transition-colors">Inicio</Link>
-          <ChevronRight size={14} />
-          <span className="text-foreground font-medium">{page.title}</span>
-        </div>
-      </div>
+      <nav aria-label={breadcrumbAriaLabel(site.locale)} className="bg-slate-50 border-b border-border px-6 py-3">
+        <ol className="max-w-7xl mx-auto flex items-center gap-2 text-sm text-muted-foreground">
+          <li><Link href={site.home} className="hover:text-foreground transition-colors">{homeCrumbLabel(site.locale, {})}</Link></li>
+          <li aria-hidden="true"><ChevronRight size={14} /></li>
+          <li aria-current="page" className="text-foreground font-medium">{page.title}</li>
+        </ol>
+      </nav>
 
       {/* Blocks */}
       {hasBlocks ? (

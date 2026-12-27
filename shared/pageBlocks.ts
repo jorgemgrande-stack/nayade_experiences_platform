@@ -24,6 +24,10 @@ export const BLOCK_TYPES = [
   "form",
   // Marketing
   "pricing", "stats", "logos",
+  // Color de acento de toda la página (CAP-01): una sola vez, en cualquier sitio; no se ve en la web
+  "page_accent",
+  // Caja de precio suelta con estado semántico, precio manual o enlazado al catálogo y botón con parámetros (CAP-22)
+  "pricebox",
   // Estructura: contenedor con columnas y módulos dentro
   "section",
   // Ventana emergente (modal) con módulos dentro (shared/studio/modal.ts)
@@ -34,6 +38,8 @@ export const BLOCK_TYPES = [
   "newsletter",
   // Prueba gratuita: alta con verificación del correo en el plano de control (shared/trialSignup.ts)
   "trial_signup",
+  // Documento legal administrable: índice lateral, versión y fecha (shared/studio/legalDoc.ts)
+  "legal_doc",
   // Aportación voluntaria: importe libre, pago único por Stripe (no es una reserva)
   "contribution",
   // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
@@ -50,9 +56,13 @@ export const BLOCK_TYPES = [
   "configurator",
   // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
   "filter_list",
+  // Listado de una colección de Studio (CAP-03): sus fichas publicadas con el mismo buscador y filtros de la lista filtrable
+  "collection_list",
+  // Bloque global vinculado (CAP-20): referencia a un bloque definido una vez (shared/studio/globalBlocks.ts); el servidor y el lienzo lo expanden
+  "global_ref",
 ] as const;
-export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string }
-export interface ComparisonRowData { feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
+export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string }
+export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
 export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
@@ -64,6 +74,8 @@ export interface GalleryImage {
 
 /** Elemento del carrusel: una foto o, con `kind: "video"`, un vídeo (`url` es entonces su imagen de portada). */
 export interface CarouselMedia extends GalleryImage {
+  /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
+  seconds?: number;
   kind?: "video";
   videoUrl?: string;
   title?: string;
@@ -77,6 +89,13 @@ export interface HeroLink { label: string; url: string; icon?: string }
 
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
+/** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
+export const IMAGE_FRAMES = ["none", "browser", "phone", "tablet"] as const;
+export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export const IMAGE_SHADOWS = ["m", "none", "s", "l"] as const;
+export type ImageShadow = (typeof IMAGE_SHADOWS)[number];
+export const IMAGE_TILTS = ["none", "left", "right"] as const;
+export type ImageTilt = (typeof IMAGE_TILTS)[number];
 export const IMAGE_FOCUS = ["0", "20", "35", "50", "65", "80", "100"] as const;
 export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
@@ -107,17 +126,25 @@ export interface BlockDataMap {
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
     shape?: "default" | "circle";
+    /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
+    frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
+    /** «on»: imagen decorativa, sin descripción a propósito (alt vacío; los lectores de pantalla la omiten). Ausente = hay que describirla. */
+    decorative?: "on" | "off";
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
-  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center" };
+  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
   columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
   contact_form: { title: string; intro: string; buttonLabel: string };
   separator: { kind: "line" | "space" };
   /** Título suelto con antetítulo y subtítulo */
-  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
+  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
+    /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+  /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
+  page_accent: { color: string };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -132,15 +159,15 @@ export interface BlockDataMap {
   before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
   /** Cotizador (CAP-09): `defaultPlan` = clave de plan del catálogo; `visibleKeys` = claves visibles (una por línea; vacío = todos) */
-  quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string };
+  quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string } & QuoteBlockExtra;
   /** Configurador comercial: como el Cotizador, más el texto del botón de prueba gratuita y las rutas de contratación, solicitud y prueba (del propio sitio o https) */
-  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string };
+  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
+  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed" };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
   /** Hueco vertical con altura a elegir */
@@ -148,7 +175,7 @@ export interface BlockDataMap {
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
   button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
-  accordion: { title: string; items: Array<{ title: string; text: string }>; firstOpen: OnOff; exclusive: OnOff };
+  accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -180,9 +207,10 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
-  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[] };
+  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[]; /** Elementos por página («Mostrar más»); sin él, todos a la vez */ pageSize?: number };
+  collection_list: { title: string; intro: string; collection: string; typeField: string; modeField: string; groupByCategory: OnOff; sort: string; maxItems: string; pageSize: string; layout: "grid" | "list"; buttonLabel: string; showIndex: OnOff };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
-  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
   cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
@@ -191,12 +219,27 @@ export interface BlockDataMap {
     errorMessage: string; consentText: string;
     /** CAP-07: consentimiento COMERCIAL opcional, casilla propia y separada de la de privacidad (apagado por defecto); nunca bloquea el envío */
     marketingConsent?: OnOff; marketingConsentText?: string;
+    /** CAP-17: documento legal (bloque «Documento legal») al que se refiere la casilla de privacidad; el servidor guarda su versión vigente junto al consentimiento */
+    consentDocUrl?: string;
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
-    captcha: OnOff };
+    captcha: OnOff;
+    /** CAP-07 (todo opcional, ver shared/studio/formResult.ts): pantalla de resultado, mensajes por tipo de fallo, enlaces posteriores y antirrobots */
+    resultTitle?: string; showReference?: OnOff; duplicateMessage?: string; rateLimitMessage?: string; unavailableMessage?: string;
+    afterLinks?: Array<{ label: string; url: string }>; captchaTheme?: "auto" | "light" | "dark"; captchaErrorMessage?: string; sourceLabel?: string };
+  /**
+   * Caja de precio (CAP-22): estado semántico (disponible, bajo solicitud, próximamente…), precio escrito a mano o enlazado al catálogo
+   * (`priceRefPlan/Tariff/V`, mismo modelo que los planes de la tabla de precios; la fuente concreta es asunto del catálogo), periodicidad
+   * y botón con parámetros dinámicos. Un precio enlazado nunca pinta el manual: su estado lo da el catálogo.
+   */
+  pricebox: { eyebrow?: string; title: string; description?: string; state: string; stateLabel?: string; price: string; periodicity: string; period?: string; note?: string; features?: string;
+    buttonLabel: string; buttonUrl: string; buttonParams?: string; tone: "plain" | "highlight" | "soft"; followPeriod?: "on" | "off";
+    priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
-  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string };
+  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string;
+    /** CAP-04: páginas de contratación (una por línea o separadas por comas), nombres de parámetro y valores del periodo; vacío = /contratacion?plan=…&periodo=mensual|anual */
+    contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Cifras destacadas, con recuento animado al aparecer */
   stats: { title: string; items: StatItem[]; animate: OnOff };
   /** Logos de clientes o marcas */
@@ -224,8 +267,20 @@ export interface BlockDataMap {
     fullNameLabel: string; emailLabel: string; emailHint: string; companyLabel: string; sectorLabel: string; sectorPlaceholder: string; countryLabel: string; phoneLabel: string;
     buttonLabel: string; consentText: string; privacyLabel: string; termsLabel: string; termsUrl: string; marketingText: string; termsVersion: string; privacyVersion: string;
     successTitle: string; successMessage: string; invalidMessage: string; closedMessage: string; rateLimitedMessage: string; errorMessage: string; fallbackLabel: string; fallbackUrl: string;
+    /** CAP-08 reutilizable: sectores propios («clave|Etiqueta» por línea; vacío = los de serie), espera entre reenvíos, textos por causa de error y etiqueta de procedencia */
+    sectors: string; resendWaitSeconds: string; networkMessage: string; unreadableMessage: string; waitText: string; originTag: string;
     checkingText: string; readyTitle: string; readyText: string; readyLinkLabel: string; readyEndsText: string; pendingTitle: string; pendingText: string; invalidLinkTitle: string; invalidLinkText: string; resendLabel: string; resendDone: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /**
+   * Documento legal administrable (CAP-17): título, versión y fecha de actualización editables, índice lateral automático de los
+   * H2/H3 con anclas estables y enlaces a otros documentos. NO trae texto legal: lo escribe quien administra. La página mantiene
+   * su historial (con reversión) y se publica con el flujo de siempre. Un formulario puede referirse a este documento para guardar
+   * la versión aceptada junto al consentimiento.
+   */
+  legal_doc: {
+    title: string; versionLabel: string; versionCode: string; updatedLabel: string; updatedAt: string; html: string;
+    tocTitle: string; tocLevels: "h2" | "h3"; relatedTitle: string; related: Array<{ label: string; url: string }>;
   };
   /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
   contribution: {
@@ -303,6 +358,18 @@ export interface BlockDataMap {
     /** Siempre una columna */
     columns: SectionColumn[];
   };
+  /**
+   * Bloque global VINCULADO (CAP-20): solo guarda la clave del global y la variante de acento de este uso; el contenido
+   * vive una sola vez en `studio_global_blocks` y se expande al pintar (servidor en la web, lienzo en el editor).
+   * `resolved`/`status`/`name` NO se guardan nunca: los rellena la expansión «annotate» del lienzo (solo lectura).
+   */
+  global_ref: {
+    globalKey: string;
+    accent: "auto" | "soft" | "brand" | "dark" | "none";
+    name?: string;
+    status?: "ok" | "missing" | "unpublished";
+    resolved?: PageBlock[];
+  };
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
@@ -328,10 +395,12 @@ export interface SectionColumn {
 /** Una sección puede llevar otra dentro (un nivel): más profundidad no se admite. */
 export const SECTION_MAX_DEPTH = 2;
 /** Módulos que no caben dentro de una columna (ocupan todo el ancho de la página). */
-export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"];
+export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal", "global_ref"];
 
 export interface PricingPlan {
   name: string;
+  /** Parámetros dinámicos del botón principal (shared/studio/linkParams.ts) */
+  buttonParams?: string;
   price: string;
   period: string;
   description: string;
@@ -349,12 +418,16 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** CAP-11: ancla propia de la pestaña (shared/studio/anchors.ts) */
+  anchor?: string;
   text: string;
   title?: string;
   bullets?: string;
   imageUrl?: string;
   imageAlt?: string;
   badge?: string;
+  /** CAP-22: insignia semántica (shared/studio/status.ts); «none» o vacío = sin ella */
+  badgeState?: string;
   linkLabel?: string;
   linkUrl?: string;
 }
@@ -366,6 +439,33 @@ export interface StatItem {
 
 export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden", "file"] as const;
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
+/**
+ * Opciones OPCIONALES del cotizador y del configurador (solo se guardan si difieren de lo de serie; ver `shared/studio/quoteBlock.ts`).
+ * Todo lo que son claves (`planKeys`, `hiddenMetrics`…) se elige con selectores sobre el catálogo de la fuente elegida, nunca a mano.
+ */
+export interface QuoteBlockExtra {
+  /** `granted` (de serie, el catálogo concedido) o `own` (el catálogo propio de la empresa de la web). */
+  source?: "granted" | "own";
+  planKeys?: string;
+  defaultInterval?: "month" | "year";
+  hiddenMetrics?: string;
+  showTax?: "on" | "off";
+  urlRead?: "on" | "off";
+  requestMode?: "links" | "form";
+  reqPhone?: "optional" | "required" | "hidden";
+  reqCompany?: "hidden" | "optional" | "required";
+  reqMessage?: "optional" | "required" | "hidden";
+  reqSubmitLabel?: string;
+  reqConsentText?: string;
+  reqSuccess?: string;
+  reqAfterLabel?: string;
+  reqAfterUrl?: string;
+  reqRedirect?: string;
+  reqNotify?: "on" | "off";
+  reqCaptcha?: "on" | "off";
+  reqCampaign?: string;
+}
+
 export interface FormFieldItem {
   kind: FormFieldKind;
   label: string;
@@ -384,6 +484,8 @@ export interface FormFieldItem {
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
   showIf: string;
   showValue: string;
+  /** CAP-07: clave estable del enlace de precarga (`#ancla?clave=valor`); vacío = la derivada de la pregunta (shared/studio/formPrefill.ts) */
+  param?: string;
   /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
   help?: string;
   accept?: string;
@@ -422,6 +524,8 @@ export interface CardItem {
   imageFocus?: CardImageFocus;
   /** Etiqueta sobre la foto (modalidad) */
   badge?: string;
+  /** CAP-22: insignia semántica junto a la etiqueta */
+  badgeState?: string;
   /** Datos clave bajo el título (duración, fechas, disponibilidad), una línea por dato */
   meta?: string;
   /** Precio: rótulo previo («Desde»), importe y aclaración («por persona, 2 o más participantes») */
@@ -708,6 +812,8 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "carousel", label: "Carrusel de imágenes", description: "Varias imágenes a la vista que se desplazan, con visor a pantalla completa" },
   { type: "cards", label: "Tarjetas", description: "Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel" },
   { type: "form", label: "Formulario a medida", description: "Elige los campos; cada respuesta llega a tu CRM" },
+  { type: "page_accent", label: "Color de acento de la página", description: "Un color de acento para toda la página; no se ve en la web, solo cambia los colores" },
+  { type: "pricebox", label: "Caja de precio", description: "Un precio con su estado (disponible, bajo solicitud, próximamente), periodicidad y botón; escrito a mano o del catálogo" },
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
   { type: "stats", label: "Cifras", description: "Números destacados que se cuentan al aparecer" },
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
@@ -716,10 +822,13 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
   { type: "contribution", label: "Aportación voluntaria", description: "Landing con importe libre y pago único por Stripe, sin reservas ni plazas (para agradecimientos, apoyo o propinas)" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "legal_doc", label: "Documento legal", description: "Aviso legal, privacidad, cookies o condiciones: índice lateral automático, versión, fecha de actualización y enlaces entre documentos (el texto lo escribes tú)" },
   { type: "trial_signup", label: "Prueba gratuita (alta con verificación)", description: "Registro de la empresa y la persona, verificación del correo y alta automática de la prueba de 15 días en la plataforma, sin tarjeta" },
   { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
+  { type: "collection_list", label: "Listado de colección", description: "Las fichas publicadas de una de tus colecciones (equipo, casos, cursos…), con buscador, filtros, orden y «Mostrar más»" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
+  { type: "global_ref", label: "Bloque global", description: "Un bloque definido una vez y vinculado: al editarlo se actualizan todas las páginas que lo usan" },
 ];
 
 export const blockLabel = (t: string): string => BLOCK_CATALOG.find((b) => b.type === t)?.label ?? "Bloque";
@@ -801,6 +910,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    collection_list: { title: "", intro: "", collection: "", typeField: "", modeField: "", groupByCategory: "off", sort: "", maxItems: "60", pageSize: "12", layout: "grid", buttonLabel: "Ver ficha", showIndex: "off" },
     filter_list: { title: "Todo lo que ofrecemos", intro: "", typeLabel: "Tipo", modeLabel: "Modalidad", layout: "grid", showIndex: "off", startOpen: "open", anchorPrefix: "", items: [{ group: "Primer grupo", title: "Primer elemento", text: "Describe aquí el elemento.", linkUrl: "", linkLabel: "", type: "", mode: "", tags: "" }] },
     map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },
@@ -832,6 +942,8 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       notifyOwner: "off",
       captcha: "off",
     },
+    page_accent: { color: "" },
+    pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",
       intro: "",
@@ -870,6 +982,11 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
     },
+    legal_doc: {
+      title: "[EJEMPLO] Título del documento", versionLabel: "Versión", versionCode: "", updatedLabel: "Última actualización", updatedAt: "",
+      html: "<h2>[EJEMPLO] Primer apartado</h2><p>[EJEMPLO: sustituye este texto por el documento revisado por tu asesoría. Este bloque no contiene ningún texto legal.]</p><h2>[EJEMPLO] Segundo apartado</h2><h3>[EJEMPLO] Subapartado</h3><p>[EJEMPLO: texto de relleno.]</p>",
+      tocTitle: "Contenido", tocLevels: "h2", relatedTitle: "Otros documentos", related: [],
+    },
     trial_signup: {
       mode: "signup",
       eyebrow: "Prueba gratuita", title: "Prueba la plataforma 15 días, sin tarjeta", intro: "Crea tu empresa, verifica tu correo y empieza a usarla. Sin cargos ni compromiso.",
@@ -883,6 +1000,10 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       rateLimitedMessage: "Has hecho varios intentos seguidos. Vuelve a intentarlo dentro de un rato; tus datos siguen aquí.",
       errorMessage: "No hemos podido registrar la prueba ahora mismo. Tus datos siguen aquí: vuelve a intentarlo en unos segundos.",
       fallbackLabel: "Solicitar la prueba por otra vía", fallbackUrl: "",
+      sectors: "", resendWaitSeconds: "60", originTag: "",
+      networkMessage: "No hemos podido conectar. Comprueba tu conexión; tus datos siguen aquí y puedes reintentarlo.",
+      unreadableMessage: "No hemos podido confirmar el registro. Antes de repetirlo, revisa tu correo (y la carpeta de no deseado): puede que ya esté hecho.",
+      waitText: "Podrás reintentarlo en {seconds} s.",
       checkingText: "Comprobando tu enlace…", readyTitle: "¡Tu prueba está lista!", readyText: "Hemos verificado tu correo y preparado tu entorno. Te hemos enviado un correo con el acceso.", readyLinkLabel: "Tu plataforma:", readyEndsText: "La prueba termina el {date}.",
       pendingTitle: "Estamos preparando tu entorno", pendingText: "Tu correo está verificado. Tu plataforma se está creando y te avisaremos por correo en cuanto esté lista.",
       invalidLinkTitle: "Este enlace no es válido o ha caducado", invalidLinkText: "Puedes pedir un enlace nuevo con tu correo.", resendLabel: "Enviarme otro enlace", resendDone: "Si hay una solicitud pendiente con esa dirección, te hemos enviado un enlace nuevo.",
@@ -897,6 +1018,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
     section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },
+    global_ref: { globalKey: "", accent: "auto" },
     modal: {
       slug: "ventana", title: "Título de la ventana", imageUrl: "", imageAlt: "", size: "m", align: "left",
       closeLabel: "Cerrar", showClose: "on", closeOnOverlay: "on", closeOnEsc: "on",

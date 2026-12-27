@@ -19,6 +19,7 @@ export default {
   emptyDesc: "Lege deinen ersten Kunden an, um Angebote zu erstellen, Verkäufe zu erfassen und Rechnungen auszustellen. Kunden entstehen auch automatisch, wenn dir jemand über deine Website schreibt.",
   createFirst: "Ersten Kunden anlegen",
   title: "Kunden",
+  tabAll: "Alle",
   description: "Deine Kunden, Privatpersonen und Unternehmen. Klicke auf einen Namen, um die Kundenakte zu öffnen.",
   exportFiltered: "Gefilterte exportieren",
   export: "Exportieren",

@@ -3720,3 +3720,39 @@ export const crmTasks = mysqlTable("crm_tasks", {
   updatedAt:   timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
 export type CrmTask = typeof crmTasks.$inferSelect;
+
+// Catálogo comercial propio de la empresa (migración 0114): planes y tarifas versionadas. Sin columna de empresa (BD por empresa).
+export const tenantPlans = mysqlTable("tenant_plans", {
+  id:               int("id").autoincrement().primaryKey(),
+  planKey:          varchar("plan_key", { length: 64 }).notNull().unique(),
+  name:             varchar("name", { length: 160 }).notNull(),
+  description:      text("description"),
+  commercialStatus: varchar("commercial_status", { length: 20 }).notNull().default("available"), // available | on_request | coming_soon | in_preparation | retired
+  sortOrder:        int("sort_order").notNull().default(0),
+  includes:         json("plan_includes").$type<string[]>().notNull(),
+  limits:           json("plan_limits").$type<string[]>().notNull(),
+  status:           varchar("status", { length: 12 }).notNull().default("draft"), // draft | published
+  version:          int("version").notNull().default(1),
+  createdBy:        int("created_by"),
+  createdAt:        bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt:        bigint("updated_at", { mode: "number" }).notNull(),
+  publishedAt:      bigint("published_at", { mode: "number" }),
+});
+export type TenantPlan = typeof tenantPlans.$inferSelect;
+
+export const tenantPlanPrices = mysqlTable("tenant_plan_prices", {
+  id:          int("id").autoincrement().primaryKey(),
+  planId:      int("plan_id").notNull(),
+  kind:        varchar("kind", { length: 12 }).notNull(), // monthly | yearly | one_time
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  currency:    varchar("currency", { length: 3 }).notNull().default("EUR"),
+  taxIncluded: boolean("tax_included").notNull().default(false),
+  taxRateBp:   int("tax_rate_bp").notNull().default(0),
+  status:      varchar("status", { length: 12 }).notNull().default("draft"), // draft | published | retired
+  sortOrder:   int("sort_order").notNull().default(0),
+  createdBy:   int("created_by"),
+  createdAt:   bigint("created_at", { mode: "number" }).notNull(),
+  publishedAt: bigint("published_at", { mode: "number" }),
+  retiredAt:   bigint("retired_at", { mode: "number" }),
+});
+export type TenantPlanPrice = typeof tenantPlanPrices.$inferSelect;

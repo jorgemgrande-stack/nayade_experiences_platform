@@ -72,6 +72,7 @@ export function EconomySummary({ children, className }: { children: ReactNode; c
   const row = items.length <= 3;
   return (
     <section
+      data-be="econ-summary"
       aria-label={t("economyShell.ui.summary")}
       className={cn(
         "rounded-xl border border-border bg-gradient-to-br from-primary/10 via-card to-card p-3 shadow-sm sm:p-4",
@@ -148,7 +149,7 @@ export function EconomyFilterBar({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label={t("economyShell.ui.filters")} className={cn("space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4", className)}>
+    <section data-be="econ-filters" aria-label={t("economyShell.ui.filters")} className={cn("space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4", className)}>
       <div className="flex flex-wrap items-end gap-3">
         {search && (
           <div className="relative min-w-[12rem] flex-1">
@@ -296,7 +297,7 @@ export function EconomyTable<T>({
   const bodyCols = columns.filter((c) => c !== titleCol && c !== amountCol && c.mobile !== "hidden");
   const al = (a?: "left" | "right" | "center") => (a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left");
   return (
-    <div className={cn("@container overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
+    <div data-be="econ-table" className={cn("@container overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
       <div className={cn("hidden overflow-auto @2xl:block", maxHeightClass)}>
         <table className="w-full text-sm">
           <caption className="sr-only">{caption}</caption>

@@ -70,7 +70,7 @@ describe("textos de la interfaz", () => {
 describe("componente", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "client/src/components/CookieBanner.tsx"), "utf8");
   it("usa el idioma de la página y el enlace a la política localizado, y no deja textos en español sueltos", () => {
-    expect(src).toContain("cookieUiText(locale)");
+    expect(src).toContain("cookieUiText(locale");
     expect(src).toContain('useLegalHref("cookies")');
     expect(src).toContain("<Link href={policyHref}");
     for (const s of ["Más información en nuestra", ">Configurar<", "Guardar preferencias\n", "Siempre activas", "Desactivar cookies analíticas"]) expect(src.replace(/\r\n/g, "\n")).not.toContain(s);

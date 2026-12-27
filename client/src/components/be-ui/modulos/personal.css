@@ -1,0 +1,111 @@
+/* Admin 2.0 · personal (RRHH) e indicadores compartidos. Todos los selectores empiezan por html[data-be-admin] (docs/elephant-source/ADMIN2_GUIA_ADOPCION.md). */
+
+/* ===== Indicador (KpiCard, usado en RRHH y otros paneles): superficie plana, el color queda solo para lo que avisa ===== */
+html[data-be-admin] [data-be="kpi-card"] {
+  background: var(--be-surface-1);
+  background-image: none;
+  border-color: var(--be-border);
+  border-radius: var(--be-r-md);
+  box-shadow: none;
+  padding: var(--be-s-3) var(--be-s-4);
+}
+html[data-be-admin] a:hover > [data-be="kpi-card"] {
+  transform: none;
+  filter: none;
+  border-color: var(--be-border-strong);
+  background: var(--be-surface-2);
+}
+/* Halo y filete inferior: decoración sin información */
+html[data-be-admin] [data-be="kpi-card"] > div:first-child,
+html[data-be-admin] [data-be="kpi-card"] > div:last-child { display: none; }
+/* Etiqueta: frase normal, no mayúsculas de color tenue */
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(2) { margin-bottom: var(--be-s-2); }
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(2) > span {
+  color: var(--be-text-2);
+  font-size: var(--be-fs-aux);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(2) > div {
+  background: var(--be-surface-3);
+  border-color: transparent;
+}
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(2) > div > svg { color: var(--be-text-2); }
+/* Cifra: neutra; solo avisos (rosa) y pendientes (ámbar) conservan su tono */
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(3) > div:first-child {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(3) > div:first-child:not([class*="text-rose"]):not([class*="text-amber"]) {
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="kpi-card"] > div:nth-child(3) > p {
+  color: var(--be-text-3);
+  font-size: var(--be-fs-aux);
+}
+
+/* ===== Personal / RRHH: cabecera sin icono decorativo, secciones legibles, tablas y filtros densos ===== */
+html[data-be-admin] [data-be="hr-page"] { min-height: 0; padding-bottom: var(--be-s-6); }
+html[data-be-admin] [data-be="hr-page"] > div:first-child { padding-top: var(--be-s-2); }
+html[data-be-admin] [data-be="hr-page"] header { margin-bottom: var(--be-s-4); padding-bottom: var(--be-s-4); }
+html[data-be-admin] [data-be="hr-page"] header > div > div[aria-hidden="true"] { display: none; }
+html[data-be-admin] [data-be="hr-page"] header h1 {
+  font-size: var(--be-fs-page);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+html[data-be-admin] [data-be="hr-page"] header p { font-size: var(--be-fs-body); }
+/* Títulos de sección del panel: 16 px, sin mayúsculas ni contraste tenue */
+html[data-be-admin] [data-be="hr-page"] h2.uppercase,
+html[data-be-admin] [data-be="hr-page"] h2.tracking-widest {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be="hr-page"] h2.uppercase svg,
+html[data-be-admin] [data-be="hr-page"] h2.tracking-widest svg { color: var(--be-text-3); }
+html[data-be-admin] [data-be="hr-page"] > div.py-5 { padding-block: var(--be-s-4); }
+html[data-be-admin] [data-be="hr-page"] .gap-3 { gap: var(--be-s-3); }
+/* Separadores «·» y textos auxiliares con contraste AA */
+html[data-be-admin] [data-be="hr-page"] .text-foreground\/30,
+html[data-be-admin] [data-be="hr-page"] .text-foreground\/40,
+html[data-be-admin] [data-be="hr-page"] .text-foreground\/50 { color: var(--be-text-3); }
+/* Filtros: campos alineados a 36 px, etiqueta de fecha legible */
+html[data-be-admin] [data-be="hr-page"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-be-admin] [data-be="hr-page"] [role="combobox"] { min-block-size: 36px; }
+html[data-be-admin] [data-be="hr-page"] label.uppercase,
+html[data-be-admin] [data-be="hr-page"] label.tracking-wider {
+  font-size: var(--be-fs-min);
+  letter-spacing: 0.04em;
+  color: var(--be-text-3);
+}
+/* Tablas: cabecera sobre superficie, cifras a la derecha en tabular, filas con aire justo */
+html[data-be-admin] [data-be="hr-page"] table { font-variant-numeric: tabular-nums; }
+html[data-be-admin] [data-be="hr-page"] thead th { background: var(--be-surface-2); }
+html[data-be-admin] [data-be="hr-page"] tbody td { padding-block: var(--be-s-3); }
+html[data-be-admin] [data-be="hr-page"] td button,
+html[data-be-admin] [data-be="hr-page"] td [role="button"] { min-block-size: var(--be-hit); min-inline-size: var(--be-hit); }
+/* Estados vacíos: sin caja punteada, mensaje centrado y tenue */
+html[data-be-admin] [data-be="hr-page"] .border-dashed {
+  border-style: solid;
+  border-color: var(--be-border);
+  background: var(--be-surface-1);
+  border-radius: var(--be-r-md);
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be="hr-page"] .max-w-2xl { max-width: 48rem; }
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="hr-page"] button,
+  html[data-be-admin] [data-be="hr-page"] input:not([type="checkbox"]):not([type="radio"]),
+  html[data-be-admin] [data-be="hr-page"] [role="combobox"] { min-block-size: var(--be-hit-touch); }
+  html[data-be-admin] [data-be="hr-page"] header h1 { font-size: 1.375rem; }
+  html[data-be-admin] [data-be="kpi-card"] > div:nth-child(3) > div:first-child { font-size: 1.25rem; }
+}
+
+/* ===== Adaptador: --accent se alimenta de una superficie neutra, así que --accent-text (derivado de él) dejaba el texto «accent» casi invisible
+   (calendarios, contadores). El texto de marca con contraste AA es --be-accent-text. ===== */
+html[data-be-admin] { --accent-text: var(--be-accent-text); }
