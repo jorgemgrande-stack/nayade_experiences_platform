@@ -106,6 +106,14 @@ export default {
     channelsTitle: "Freigegebene Kanäle",
     channelsHint: "Geschäftliche Informationen werden nur in den markierten Kanälen verwendet.",
     channelsNone: "Ist kein Kanal markiert, verwenden kundennahe Assistenten sie nicht.",
+    distTitle: "In welchen Assistenten darf sie verwendet werden?",
+    distHint: "Öffentliche Informationen müssen nicht in allen Assistenten verwendet werden: Sie entscheiden, wo sie eingesetzt werden.",
+    dist: {
+      unset: "In allen kompatiblen Kanälen", unsetHelp: "Übliches Verhalten: WhatsApp, Telefonrezeption und Web-Chat.",
+      selected: "Nur in den markierten Kanälen", selectedHelp: "Zum Beispiel eine Aktion für WhatsApp und Web-Chat, aber nicht fürs Telefon.",
+      none: "In keinem Assistenten", noneHelp: "Bleibt gespeichert und hier einsehbar, wird aber von keinem Assistenten verwendet.",
+    },
+    distNoneNotice: "Kein Assistent verwendet diese Information, bis Sie diese Option ändern.",
     saving: "Wird gespeichert…",
     err: {
       title: "Gib einen Titel ein.",

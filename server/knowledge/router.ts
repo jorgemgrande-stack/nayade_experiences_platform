@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { KNOWLEDGE_CHANNELS, KNOWLEDGE_CHANNEL_MODES, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
 import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
 import { webExternaRouter } from "./webExternaRouter";
@@ -47,6 +47,7 @@ const draft = z.object({
   tags: z.array(z.string().max(80)).max(30).optional(),
   level: level.nullish(),
   channels: z.array(z.enum(KNOWLEDGE_CHANNELS)).optional(),
+  channelMode: z.enum(KNOWLEDGE_CHANNEL_MODES).optional(),
   url: z.string().max(500).nullish(),
   priority: z.number().int().min(-3).max(3).optional(),
   validFrom: z.number().int().nullish(),
@@ -88,7 +89,7 @@ export const knowledgeRouter = router({
   create: adminProcedure.input(draft).mutation(({ ctx, input }) => handle(() => svc().create(input, ctx.user.id))),
   update: adminProcedure.input(draft.extend({ id })).mutation(({ ctx, input }) => handle(() => svc().update(input.id, input, ctx.user.id))),
   setStatus: adminProcedure.input(z.object({ id, status: z.enum(KNOWLEDGE_STATUSES) })).mutation(({ ctx, input }) => handle(() => svc().setStatus(input.id, input.status, ctx.user.id))),
-  classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)) })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id))),
+  classify: adminProcedure.input(z.object({ id, level, channels: z.array(z.enum(KNOWLEDGE_CHANNELS)), channelMode: z.enum(KNOWLEDGE_CHANNEL_MODES).optional() })).mutation(({ ctx, input }) => handle(() => svc().classify(input.id, input.level, input.channels, ctx.user.id, input.channelMode))),
   versions: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().versions(input.id))),
   review: adminProcedure.query(() => handle(() => svc().review())),
   sources: adminProcedure.query(() => handle(() => svc().sources())),

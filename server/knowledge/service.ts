@@ -4,7 +4,7 @@
  * mediante `forConsumer`, que aplica la política de acceso ANTES de recuperar y devuelve un estado explícito.
  */
 import {
-  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, SOURCE_CHANGED_TAG, accessDecision, allowedLevels, isExternal, contentHash, deriveState, detectConflicts,
+  KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, channelModeOf, type KnowledgeChannelMode, SOURCE_CHANGED_TAG, accessDecision, allowedLevels, isExternal, contentHash, deriveState, detectConflicts,
   renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
   type KnowledgeStatus, type RetrieveResult,
 } from "../../shared/knowledge";
@@ -30,6 +30,7 @@ export interface DraftInput {
   tags?: string[];
   level?: KnowledgeLevel | null;
   channels?: KnowledgeChannel[];
+  channelMode?: KnowledgeChannelMode;
   url?: string | null;
   priority?: number;
   validFrom?: number | null;
@@ -50,11 +51,12 @@ export function buildInput(d: DraftInput, base?: Partial<EntryInput>): EntryInpu
   if (!answer && !content) throw invalid("Añade el contenido o la respuesta.");
   if (d.level != null && !KNOWLEDGE_LEVELS.includes(d.level)) throw invalid("Nivel de visibilidad no válido.");
   const channels = Array.from(new Set(d.channels ?? [])).filter((c) => EXTERNAL_CHANNELS.includes(c));
+  const channelMode = normalizeChannelMode(d.channelMode, channels);
   const tags = Array.from(new Set((d.tags ?? []).map((t) => t.trim().toLowerCase().slice(0, KNOWLEDGE_LIMITS.tagMax)).filter(Boolean))).slice(0, KNOWLEDGE_LIMITS.tagsMax);
   if (d.url && !/^https?:\/\//i.test(d.url)) throw invalid("El enlace debe empezar por http:// o https://.");
   if (d.validFrom != null && d.validUntil != null && d.validUntil < d.validFrom) throw invalid("La caducidad no puede ser anterior al inicio de vigencia.");
   return {
-    kind: d.kind, title, question, answer, content, category: clean(d.category, 80), lang: clean(d.lang, 8), tags, level: d.level ?? null, channels,
+    kind: d.kind, title, question, answer, content, category: clean(d.category, 80), lang: clean(d.lang, 8), tags, level: d.level ?? null, channels: channelMode === "none" ? [] : channels, channelMode,
     status: base?.status ?? "draft", origin: base?.origin ?? "manual", source: base?.source ?? "manual", sourceRef: base?.sourceRef ?? null,
     url: clean(d.url, 500), priority: Math.max(-3, Math.min(3, Math.trunc(d.priority ?? 0))), validFrom: d.validFrom ?? null, validUntil: d.validUntil ?? null,
     conflictKey: base?.conflictKey ?? null, manualOverride: true, dynamic: base?.dynamic ?? false,
@@ -62,9 +64,17 @@ export function buildInput(d: DraftInput, base?: Partial<EntryInput>): EntryInpu
   };
 }
 
+/** «unset» solo con lista vacía; «selected» sin canales equivale a «ningún asistente» (nunca a «todos»). */
+export function normalizeChannelMode(mode: KnowledgeChannelMode | undefined, channels: readonly KnowledgeChannel[]): KnowledgeChannelMode {
+  if (mode === "none") return "none";
+  if (mode === "selected") return channels.length ? "selected" : "none";
+  if (mode === "unset") return "unset";
+  return channels.length ? "selected" : "unset";
+}
+
 const toInput = (e: KnowledgeEntry): EntryInput => ({
   kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
-  channels: e.channels, status: e.status, origin: e.origin, source: e.source, sourceRef: e.sourceRef, url: e.url, priority: e.priority, validFrom: e.validFrom,
+  channels: e.channels, channelMode: channelModeOf(e), status: e.status, origin: e.origin, source: e.source, sourceRef: e.sourceRef, url: e.url, priority: e.priority, validFrom: e.validFrom,
   validUntil: e.validUntil, conflictKey: e.conflictKey, manualOverride: e.manualOverride, dynamic: e.dynamic, hash: e.hash,
 });
 
@@ -161,10 +171,10 @@ export class KnowledgeService {
     await this.store.update(id, { ...toInput(cur), status }, actor);
   }
 
-  async classify(id: number, level: KnowledgeLevel, channels: KnowledgeChannel[], actor: number | null) {
+  async classify(id: number, level: KnowledgeLevel, channels: KnowledgeChannel[], actor: number | null, channelMode?: KnowledgeChannelMode) {
     if (!KNOWLEDGE_LEVELS.includes(level)) throw invalid("Nivel de visibilidad no válido.");
     const cur = await this.mustGet(id);
-    await this.store.update(id, { ...toInput(cur), level, channels: Array.from(new Set(channels)).filter((c) => EXTERNAL_CHANNELS.includes(c)), manualOverride: true }, actor);
+    await this.store.update(id, { ...toInput(cur), level, ...(() => { const ch = Array.from(new Set(channels)).filter((c) => EXTERNAL_CHANNELS.includes(c)); const m = normalizeChannelMode(channelMode, ch); return { channels: m === "none" ? [] : ch, channelMode: m }; })(), manualOverride: true }, actor);
   }
 
   versions(id: number) { return this.store.versions(id); }

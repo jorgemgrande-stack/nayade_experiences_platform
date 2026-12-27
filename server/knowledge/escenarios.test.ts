@@ -245,3 +245,51 @@ describe("Escenario L: dos empresas con información completamente distinta", ()
     expect((await svc.forConsumer(WA, "parking")).block).toContain("Gratis");
   });
 });
+
+describe('Distribución por canales (decisión de Dirección 27/12)', () => {
+  const mk = async (svc: KnowledgeService, level: 'public' | 'commercial' | 'internal' | 'restricted', channels: Array<'whatsapp' | 'voice' | 'web_chat'>, mode?: 'unset' | 'selected' | 'none') => {
+    const { id } = await svc.create({ kind: 'faq', title: 'Promo', question: 'Promo', answer: 'PROMO-X' }, 1);
+    await svc.classify(id, level, channels, 1, mode);
+    await svc.setStatus(id, 'published', 1);
+    return id;
+  };
+  const sees = async (svc: KnowledgeService, c: 'whatsapp' | 'voice' | 'web_chat') => (await svc.forConsumer({ channel: c }, 'promo')).block.includes('PROMO-X');
+
+  it('público sin configurar: histórico compatible, llega a todos los canales externos', async () => {
+    const { svc } = company();
+    await mk(svc, 'public', []);
+    expect([await sees(svc, 'whatsapp'), await sees(svc, 'voice'), await sees(svc, 'web_chat')]).toEqual([true, true, true]);
+  });
+  it('público limitado a WhatsApp y chat web: el recepcionista telefónico no lo usa', async () => {
+    const { svc } = company();
+    await mk(svc, 'public', ['whatsapp', 'web_chat']);
+    expect([await sees(svc, 'whatsapp'), await sees(svc, 'voice'), await sees(svc, 'web_chat')]).toEqual([true, false, true]);
+  });
+  it('público con «ningún canal» expreso no llega a ningún asistente externo, pero sigue en la lista y en el simulador del administrador', async () => {
+    const { svc } = company();
+    const id = await mk(svc, 'public', [], 'none');
+    expect([await sees(svc, 'whatsapp'), await sees(svc, 'voice'), await sees(svc, 'web_chat')]).toEqual([false, false, false]);
+    expect((await svc.simulate('promo', { channel: 'admin', role: 'admin' })).hits.map((h) => h.id)).toContain('k:' + id);
+    // Reversión: volver a «sin configurar» restablece el comportamiento histórico.
+    await svc.classify(id, 'public', [], 1, 'unset');
+    expect(await sees(svc, 'voice')).toBe(true);
+  });
+  it('«selected» sin canales nunca equivale a «todos»', async () => {
+    const { svc } = company();
+    await mk(svc, 'public', [], 'selected');
+    expect(await sees(svc, 'whatsapp')).toBe(false);
+  });
+  it('comercial: sin configurar = ningún canal; elegido = solo ese', async () => {
+    const a = company(); await mk(a.svc, 'commercial', []);
+    expect(await sees(a.svc, 'whatsapp')).toBe(false);
+    const b = company(); await mk(b.svc, 'commercial', ['voice']);
+    expect([await sees(b.svc, 'whatsapp'), await sees(b.svc, 'voice')]).toEqual([false, true]);
+  });
+  it('interno y restringido jamás llegan a un canal externo, elijas el canal que elijas', async () => {
+    for (const level of ['internal', 'restricted'] as const) {
+      const { svc } = company();
+      await mk(svc, level, ['whatsapp', 'voice', 'web_chat'], 'selected');
+      expect([await sees(svc, 'whatsapp'), await sees(svc, 'voice'), await sees(svc, 'web_chat')]).toEqual([false, false, false]);
+    }
+  });
+});

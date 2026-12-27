@@ -32,6 +32,21 @@ export type KnowledgeOrigin = (typeof KNOWLEDGE_ORIGINS)[number];
 /** Canales de consumo. `admin` es la propia pantalla del empresario (simulador incluido). */
 export const KNOWLEDGE_CHANNELS = ["whatsapp", "voice", "web_chat", "copilot", "admin"] as const;
 export type KnowledgeChannel = (typeof KNOWLEDGE_CHANNELS)[number];
+/**
+ * Distribución por canales, independiente de la clasificación:
+ * · unset: sin configurar (comportamiento histórico: «public» llega a todos los canales externos; «commercial» a ninguno hasta elegirlos);
+ * · selected: solo los canales de la lista;
+ * · none: ningún asistente externo (decisión expresa del administrador).
+ * La distribución solo RESTRINGE: nunca amplía lo que permite la clasificación.
+ */
+export const KNOWLEDGE_CHANNEL_MODES = ["unset", "selected", "none"] as const;
+export type KnowledgeChannelMode = (typeof KNOWLEDGE_CHANNEL_MODES)[number];
+export function channelModeOf(e: { channels: readonly KnowledgeChannel[]; channelMode?: KnowledgeChannelMode }): KnowledgeChannelMode {
+  if (e.channelMode === "none") return "none";
+  if (e.channelMode === "selected") return e.channels.length ? "selected" : "none";
+  if (e.channelMode === "unset") return "unset";
+  return e.channels.length ? "selected" : "unset";
+}
 /** Canales que hablan con terceros: nunca ven interno ni restringido. */
 export const EXTERNAL_CHANNELS: readonly KnowledgeChannel[] = ["whatsapp", "voice", "web_chat"];
 
@@ -58,6 +73,8 @@ export interface KnowledgeEntry {
   level: KnowledgeLevel | null;
   /** Canales externos expresamente autorizados para el nivel «commercial». El nivel «public» no necesita lista. */
   channels: KnowledgeChannel[];
+  /** Distribución por canales (ver `channelModeOf`). Ausente ⇒ se deduce de `channels` (compatibilidad con lo existente). */
+  channelMode?: KnowledgeChannelMode;
   status: KnowledgeStatus;
   origin: KnowledgeOrigin;
   /** Fuente de la que procede (p. ej. «studio», «catalog», «reception_legacy», «document:<id>»). */
@@ -120,8 +137,11 @@ export function accessDecision(e: KnowledgeEntry, c: KnowledgeConsumer, now: num
   if (e.validUntil != null && now > e.validUntil) return { allowed: false, reason: "expired" };
   if (e.level == null) return { allowed: false, reason: "unclassified" };
   if (!allowedLevels(c).includes(e.level)) return { allowed: false, reason: "level" };
-  if (isExternal(c) && e.level === "commercial" && !e.channels.includes(c.channel)) {
-    return { allowed: false, reason: "channel_not_authorized" };
+  if (isExternal(c)) {
+    const mode = channelModeOf(e);
+    // Comercial: exige canal elegido (sin configurar = ninguno). Público: sin configurar = todos los externos; elegido = solo esos; ninguno = ninguno.
+    if (e.level === "commercial" && (mode !== "selected" || !e.channels.includes(c.channel))) return { allowed: false, reason: "channel_not_authorized" };
+    if (e.level === "public" && (mode === "none" || (mode === "selected" && !e.channels.includes(c.channel)))) return { allowed: false, reason: "channel_not_authorized" };
   }
   return { allowed: true };
 }

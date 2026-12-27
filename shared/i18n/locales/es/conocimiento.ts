@@ -103,6 +103,14 @@ export default {
     channelsTitle: "Canales autorizados",
     channelsHint: "La información comercial solo se usa en los canales que marques.",
     channelsNone: "Sin ningún canal marcado, los asistentes de cara al cliente no la usarán.",
+    distTitle: "¿En qué asistentes se puede usar?",
+    distHint: "Que una información sea pública no obliga a usarla en todos los asistentes: tú decides dónde se utiliza.",
+    dist: {
+      unset: "En todos los canales compatibles", unsetHelp: "Comportamiento habitual: WhatsApp, recepcionista telefónico y chat web.",
+      selected: "Solo en los canales que marque", selectedHelp: "Por ejemplo, una promoción para WhatsApp y el chat web, pero no para el teléfono.",
+      none: "En ningún asistente", noneHelp: "Se conserva y se puede consultar aquí, pero ningún asistente la usa.",
+    },
+    distNoneNotice: "Ningún asistente usará esta información hasta que cambies esta opción.",
     saving: "Guardando…",
     err: {
       title: "Escribe un título.",

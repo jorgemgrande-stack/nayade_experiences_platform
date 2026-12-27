@@ -4,14 +4,14 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
-import { EXTERNAL_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, type KnowledgeEntry, type KnowledgeKind, type KnowledgeLevel } from "../../../../../shared/knowledge";
+import { EXTERNAL_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, channelModeOf, type KnowledgeEntry, type KnowledgeKind, type KnowledgeLevel } from "../../../../../shared/knowledge";
 import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Label, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "./ui";
 import { emptyForm, msToDate, numericId, toPayload, toggleChannel, validateForm, type DraftForm, type FormError } from "./logic";
 
 function fromEntry(e: KnowledgeEntry): DraftForm {
   return {
     kind: e.kind, title: e.title, question: e.question ?? "", answer: e.answer ?? "", content: e.content ?? "", category: e.category ?? "", lang: e.lang ?? "",
-    tags: e.tags.join(", "), level: e.level ?? "none", channels: e.channels, url: e.url ?? "", validFrom: msToDate(e.validFrom), validUntil: msToDate(e.validUntil),
+    tags: e.tags.join(", "), level: e.level ?? "none", channels: e.channels, channelMode: channelModeOf(e), url: e.url ?? "", validFrom: msToDate(e.validFrom), validUntil: msToDate(e.validUntil),
   };
 }
 
@@ -114,6 +114,33 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
               </label>
             ))}
           </fieldset>
+          {form.level === "public" && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-foreground">{t("conocimiento.form.distTitle")}</legend>
+              <p className="text-xs text-muted-foreground">{t("conocimiento.form.distHint")}</p>
+              {(["unset", "selected", "none"] as const).map((m) => (
+                <label key={m} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                  <input type="radio" name="k-dist" className="mt-1 accent-primary" checked={form.channelMode === m} onChange={() => set("channelMode", m)} />
+                  <span>
+                    <span className="block font-medium text-foreground">{t(`conocimiento.form.dist.${m}`)}</span>
+                    <span className="block text-muted-foreground">{t(`conocimiento.form.dist.${m}Help`)}</span>
+                  </span>
+                </label>
+              ))}
+              {form.channelMode === "selected" && (
+                <div className="flex flex-wrap gap-4 pl-1">
+                  {EXTERNAL_CHANNELS.map((c) => (
+                    <div key={c} className="flex items-center gap-2">
+                      <Checkbox id={`k-dch-${c}`} checked={form.channels.includes(c)} onCheckedChange={() => set("channels", toggleChannel(form.channels, c))} />
+                      <Label htmlFor={`k-dch-${c}`}>{t(`conocimiento.channel.${c}`)}</Label>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {form.channelMode === "selected" && form.channels.length === 0 && <Notice tone="warning">{t("conocimiento.form.channelsNone")}</Notice>}
+              {form.channelMode === "none" && <Notice tone="warning">{t("conocimiento.form.distNoneNotice")}</Notice>}
+            </fieldset>
+          )}
           {form.level === "commercial" && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-foreground">{t("conocimiento.form.channelsTitle")}</p>
