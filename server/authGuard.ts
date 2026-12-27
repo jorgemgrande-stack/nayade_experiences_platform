@@ -19,6 +19,7 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { verifySessionToken } from "./localAuth";
+import { authUnavailableBody, isAuthRejection, logAuthUnavailable, toAuthUnavailable } from "./_core/authAvailability";
 import { readSessionToken } from "./_core/sessionCookie";
 import { getSupportIdentity } from "./_core/support/session";
 import { sdk } from "./_core/sdk";
@@ -208,23 +209,33 @@ export function createAuthGuardMiddleware(useLocalAuth: boolean) {
 
     // Verificar sesión
     let authenticated = false;
+    const t0 = Date.now();
 
-    if (useLocalAuth) {
-      // Modo local: verificar JWT en la cookie de sesión (__Host-nayade_session por HTTPS)
-      const token = readSessionToken(req);
-      if (token) {
-        const userId = await verifySessionToken(token);
-        authenticated = userId !== null;
+    try {
+      if (useLocalAuth) {
+        // Modo local: verificar JWT en la cookie de sesión (__Host-nayade_session por HTTPS)
+        const token = readSessionToken(req);
+        if (token) {
+          const userId = await verifySessionToken(token);
+          authenticated = userId !== null;
+        }
+        if (!authenticated) authenticated = (await getSupportIdentity(req)) !== null;
+      } else {
+        // Modo Manus OAuth: usar el SDK de Manus para verificar la sesión
+        try {
+          const user = await sdk.authenticateRequest(req);
+          authenticated = user !== null;
+        } catch (err) {
+          if (!isAuthRejection(err)) throw err;
+          authenticated = false;
+        }
       }
-      if (!authenticated) authenticated = (await getSupportIdentity(req)) !== null;
-    } else {
-      // Modo Manus OAuth: usar el SDK de Manus para verificar la sesión
-      try {
-        const user = await sdk.authenticateRequest(req);
-        authenticated = user !== null;
-      } catch {
-        authenticated = false;
-      }
+    } catch (err) {
+      // No se pudo comprobar (no es una sesión inválida): 503 reintentable, sin acceso y sin expulsar
+      const e = toAuthUnavailable(err, "session_lookup", t0);
+      logAuthUnavailable("core", e);
+      res.status(503).set({ "Retry-After": "5", "Cache-Control": "no-store" }).json(authUnavailableBody());
+      return;
     }
 
     if (!authenticated) {
