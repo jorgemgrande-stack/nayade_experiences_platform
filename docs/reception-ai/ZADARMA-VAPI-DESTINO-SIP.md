@@ -33,16 +33,16 @@ Mientras exista algún punto «sin confirmar» o «falta», la integración NO s
 - `vapiWebhookRouter.ts`: un `assistant-request` (número sin asistente) se rechaza sin guardar nada ni crear leads.
 
 ## 4. Multiempresa y seguridad
-Cada empresa: su cuenta de Vapi (customer_owned), su credencial, su número, su asistente, su conocimiento y su historial. Un número no prueba propiedad: solo se usa si figura en la cuenta de telefonía de la empresa (`numberBelongsToTenant`, lista de Phone en solo lectura); Vapi rechaza duplicados dentro de la plataforma, pero la unicidad global no está documentada. Credenciales y destinos fuera de logs, informes y tarjetas nuevas. Elea solo en big-elephant.
+Cada empresa: su cuenta de Vapi (customer_owned), su credencial, su número, su asistente, su conocimiento y su historial. Un número no prueba propiedad: solo se usa si figura en la cuenta de telefonía de la empresa (`numberBelongsToTenant`; la lista la aporta Phone en solo lectura: `companyNumbers(deps)` / `numberBelongsToCompany(deps, e164)` en `server/zadarma/numbers.ts`, PR #1833, sincronizados y vigentes de ESA empresa; se conectarán cuando #1833 esté integrada, sin depender de ella ahora); Vapi rechaza duplicados dentro de la plataforma, pero la unicidad global no está documentada. Credenciales y destinos fuera de logs, informes y tarjetas nuevas. Elea solo en big-elephant.
 
 ## 5. Correlación e indisponibilidad
 - Prioridad: identificador común inequívoco → referencias verificables → propuesta por número/destino/ventana → conciliación manual. Nunca se fusiona por coincidencia horaria sola; un `answered` de la extensión 103 no prueba conversación de IA: se exige evidencia de Vapi (`voiceCallLink`, sin cambios).
 - No hay ruta alternativa configurable. El recorrido (#1825) explica el motivo cuando el asistente no puede atender (credenciales, asistente, avisos, número sin vincular, atención automática desactivada) y marca «no comprobable» lo que no se sabe (Vapi caído, saldo, error SIP). Vuelta a solo humanos: volver a desviar la extensión al equipo.
 
 ## 6. Recorrido único de aceptación Phone + Reception AI (con Jorge presente; nada se ejecuta antes)
-1. Phone: el escenario 100+101 a la vez 20 s → 103 (segundo tramo 60 s) está preparado y documentado; no se toca hasta este paso.
+1. Phone: el escenario objetivo de big-elephant (100 y 101 a la vez 20 s → 103; segundo tramo 60 s) está preparado y documentado en Phone (#1817). Esos valores son CONFIGURACIÓN de big-elephant, no fijos: por defecto el segundo tramo es de 30 s mientras la empresa no lo cambie, y la escritura real sigue protegida. No se toca hasta este paso.
 2. Reception AI: la empresa tiene cuenta Vapi propia, asistente y perfil guardado; Knowledge solo si la bandera de la empresa está encendida.
 3. Vapi: crear credencial `byo-sip-trunk` y número `byo-phone-number` con el número virtual; asignar el asistente (persona con Dirección presente).
-4. Zadarma: desvío de la 103 a `+NÚMERO@sip.vapi.ai` (primero sin `sip:`, único formato documentado).
+4. Zadarma (lo aplica Jorge presente; el cliente `setRedirection` de Phone no se invoca desde ningún sitio automático): desvío de la 103 a `+NÚMERO@sip.vapi.ai` (primero sin `sip:`, único formato documentado).
 5. Llamada real de prueba: comprobar que suena 100/101, que tras 20 s contesta el asistente y que en Phone consta UNA llamada (`answered`) y en Reception UNA conversación, sin duplicados ni doble consumo; anotar si aparece un 401 o un fallo SIP.
 6. Si falla, el desvío de la 103 se apaga (vuelta a solo humanos) y se registra qué punto de §2 resulta ser el problema.
