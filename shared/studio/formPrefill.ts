@@ -5,11 +5,16 @@
  * una de sus opciones (sin distinguir tildes ni mayúsculas). El parámetro puede ser el nombre completo de la pregunta o una
  * de sus palabras si identifica un solo campo («¿Qué experiencia te interesa?» → `experiencia`). Nada se escribe en campos de texto: un enlace no puede meter texto
  * libre en el formulario de otra persona.
+ *
+ * CAP-07: el nombre del parámetro es VISIBLE y editable por campo (`param`): si la empresa lo escribe, ese nombre manda y
+ * renombrar la pregunta no rompe los enlaces ya repartidos. Sin `param`, se deriva de la pregunta como siempre.
  */
 export interface PrefillField {
   kind: string;
   label: string;
   options?: string;
+  /** Clave estable del enlace (opcional): se normaliza igual que una pregunta */
+  param?: string;
 }
 
 const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -17,6 +22,34 @@ const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]
 /** Nombre del parámetro de un campo, a partir de su pregunta. */
 export function fieldParam(label: string): string {
   return plain(label).replace(/ /g, "-").slice(0, 40);
+}
+
+/** Parámetro efectivo de un campo: el escrito por la empresa (estable) o, si no hay, el derivado de la pregunta. */
+export function fieldKey(f: { label: string; param?: string }): string {
+  return fieldParam(f.param ?? "") || fieldParam(f.label);
+}
+
+/** Campos que admiten precarga por enlace (solo selectores y botones de opción). */
+export const isPrefillable = (kind: string): boolean => kind === "select" || kind === "radio";
+
+/** Parámetros repetidos entre campos (el segundo nunca se alcanzaría): lista de los nombres duplicados. */
+export function duplicateParams(fields: Array<{ kind: string; label: string; param?: string }>): string[] {
+  const seen = new Set<string>();
+  const dup = new Set<string>();
+  for (const f of fields) {
+    if (!isPrefillable(f.kind)) continue;
+    const k = fieldKey(f);
+    if (!k) continue;
+    if (seen.has(k)) dup.add(k);
+    seen.add(k);
+  }
+  return Array.from(dup);
+}
+
+/** Enlace de ejemplo de un campo: `#ancla?experiencia=Opción` (la primera opción) */
+export function prefillExample(f: { kind: string; label: string; options?: string; param?: string }, anchor = "formulario"): string {
+  const first = (f.options ?? "").split(/\r?\n/).map((o) => o.trim()).find(Boolean) ?? "valor";
+  return `#${anchor}?${fieldKey(f) || "campo"}=${encodeURIComponent(first)}`;
 }
 
 /** Lo que va tras «?» en un ancla (`#solicitud?experiencia=X` → `experiencia=X`); vacío si no hay. */
@@ -40,7 +73,7 @@ export function formPrefill(fields: PrefillField[], query: string): Record<strin
   } catch {
     return out;
   }
-  const slugs = fields.map((f) => fieldParam(f.label));
+  const slugs = fields.map((f) => fieldKey(f));
   // Campo al que apunta un parámetro: el de nombre idéntico o, si no hay, el único con esa palabra en su nombre
   const target = (name: string): number => {
     const exact = slugs.indexOf(name);

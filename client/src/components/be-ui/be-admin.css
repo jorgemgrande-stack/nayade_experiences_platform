@@ -23,6 +23,7 @@
 @import "./modulos/administracion.css";
 @import "./modulos/connect.css";
 @import "./modulos/personal.css";
+@import "./modulos/inicio.css";
 
 
 /* ---------- Tokens: primitivos y semánticos (modo claro) ---------- */
@@ -38,14 +39,14 @@ html[data-be-admin] {
 
   /* Radios discretos */
   --be-r-sm: 6px;
-  --be-r-md: 10px;
-  --be-r-lg: 14px;
+  --be-r-md: 9px;
+  --be-r-lg: 15px;
 
   /* Tipografía (Inter, ya autoalojada). Ningún tamaño nuevo por debajo de 12 px. */
   --be-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --be-fs-page: 1.625rem; /* 26 px */
-  --be-fs-section: 1.125rem; /* 18 px */
-  --be-fs-body: 0.9375rem; /* 15 px */
+  --be-fs-page: clamp(25px, 2.1vw, 34px);
+  --be-fs-section: 1.0625rem; /* 17 px */
+  --be-fs-body: 0.875rem; /* 14 px, referencia */
   --be-fs-aux: 0.8125rem; /* 13 px */
   --be-fs-min: 0.75rem; /* 12 px */
   --be-lh-tight: 1.25;
@@ -57,16 +58,17 @@ html[data-be-admin] {
   --be-dur: 180ms;
 
   /* Superficies y texto: claro */
-  --be-bg: #f3f5f8;
+  /* Referencia visual definitiva (Dirección 26/12): valores de style.css */
+  --be-bg: #f6f7fa;
   --be-surface-1: #ffffff;
-  --be-surface-2: #f8fafc;
-  --be-surface-3: #eef2f6;
-  --be-border: #e1e6ed;
-  --be-border-strong: #cbd3de;
-  --be-text: #171d28;
-  --be-text-2: #4a5667;
-  --be-text-3: #5d6b7d;
-  --be-shadow-1: 0 1px 2px rgb(16 24 40 / 0.06);
+  --be-surface-2: #f6f7fa;
+  --be-surface-3: #eff1f6;
+  --be-border: #e6e9ef;
+  --be-border-strong: #d5dae3;
+  --be-text: #172033;
+  --be-text-2: color-mix(in srgb, #172033 78%, #667085);
+  --be-text-3: #667085;
+  --be-shadow-1: 0 1px 2px #14244c08;
   --be-shadow-2: 0 4px 16px rgb(16 24 40 / 0.08);
   --be-shadow-3: 0 12px 32px rgb(16 24 40 / 0.14);
   --be-overlay: rgb(15 23 42 / 0.5);
@@ -112,15 +114,15 @@ html[data-be-admin] {
 
 /* ---------- Modo oscuro (el de serie para quien no ha elegido) ---------- */
 html[data-be-admin].dark {
-  --be-bg: #090d14;
-  --be-surface-1: #111826;
-  --be-surface-2: #151e2d;
-  --be-surface-3: #1b2638;
-  --be-border: #243044;
-  --be-border-strong: #3a4a63;
-  --be-text: #eef2f7;
-  --be-text-2: #b3bfce;
-  --be-text-3: #93a2b6;
+  --be-bg: #0e1420;
+  --be-surface-1: #161e2d;
+  --be-surface-2: #0e1420;
+  --be-surface-3: #1d2738;
+  --be-border: #2c3546;
+  --be-border-strong: #3d495f;
+  --be-text: #f2f5fc;
+  --be-text-2: color-mix(in srgb, #f2f5fc 78%, #a9b5ca);
+  --be-text-3: #a9b5ca;
   --be-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
   --be-shadow-2: 0 6px 20px rgb(0 0 0 / 0.4);
   --be-shadow-3: 0 16px 40px rgb(0 0 0 / 0.55);
@@ -277,12 +279,14 @@ html[data-be-admin] [data-be="crumbs"] [aria-current="page"] {
 /* ---------- Estructura: contenido ---------- */
 html[data-be-admin] [data-be="main"] {
   background: var(--be-bg);
+  /* Referencia: padding 28px 2.4vw 45px (el último tramo deja sitio al widget de Zadarma abierto) */
+  padding: 28px 2.4vw 45px;
+  scrollbar-gutter: auto;
 }
-@media (min-width: 1536px) {
-  /* Pantallas anchas: más aire lateral, sin dejar columnas estrechas en el centro */
-  html[data-be-admin] [data-be="main"] {
-    padding-inline: var(--be-s-6);
-  }
+/* Los avisos emergentes (sonner) salen bajo la cabecera: no tapan teléfono, tema, avisos ni usuario */
+html[data-be-admin] [data-sonner-toaster][data-y-position="top"] {
+  --offset-top: 76px;
+  top: 76px;
 }
 
 /* ---------- Superficies compartidas ---------- */
@@ -546,13 +550,14 @@ html[data-be-admin] .cx-stage.cx-market .cx-on-image h2.break-words {
 }
 
 /* Telefonía: los flotantes toman el aspecto del panel y no tapan lo último del contenido */
-html[data-be-admin] [data-be="main"] {
-  padding-block-end: 5rem;
-}
+/* Acceso único al teléfono: el de la cabecera (data-testid="header-phone"). El botón flotante en reposo se oculta; PhoneDock
+   sigue montado (registro, timbre y widget) y el aviso de llamada, «Activar sonido» y el widget de Zadarma siguen visibles. */
 html[data-be-admin] [data-testid="phone-dock-fab"] {
-  box-shadow: var(--be-shadow-2);
-  border: 2px solid var(--be-surface-1);
-  inset-block-end: max(var(--be-s-4), env(safe-area-inset-bottom));
+  display: none;
+}
+/* El aviso de llamada nunca excede el ancho de pantalla (320 px) */
+html[data-be-admin] [data-testid="phone-dock-call"] {
+  width: min(20rem, calc(100vw - 2rem));
 }
 html[data-be-admin] #zdrmWPhI {
   box-shadow: var(--be-shadow-3);
@@ -621,4 +626,653 @@ html[data-be-admin] [data-be="main"] [class*="max-sm:min-h-8"]:not(.sr-only) {
    (mezcla con blanco del mismo color de marca) hasta AA sobre la superficie oscura; en claro no cambia nada. */
 html[data-be-admin].dark [data-be="main"] .\@container.bg-white.h-full [class*="--auth-link"] {
   color: color-mix(in oklab, var(--auth-link) 55%, white);
+}
+
+/* =====================================================================================================================
+   Referencia visual definitiva (Dirección, 26/12/2026) · SHELL: barra lateral, cabecera y navegación.
+   Valores de ADMIN REFERENCIA/referencia/style.css (--side 236, cabecera 68, nav 39, switch 56, buscador 37…).
+   Mapeo de color: --paper→--be-surface-1, --bg→--be-bg, --ink→--be-text, --line→--be-border, --hot→--be-accent,
+   --red→--be-accent-text, --pink→--be-accent-soft (Big Elephant: #e82938). Todo cuelga de [data-be-shell], que solo existe con Admin 2.0.
+   ===================================================================================================================== */
+html[data-be-admin] {
+  --be-red: var(--be-accent-text);
+  --be-pink: var(--be-accent-soft);
+}
+html[data-be-admin] [data-be-shell] {
+  --side: 236px;
+  letter-spacing: -0.018em;
+}
+@media (max-width: 1200px) {
+  html[data-be-admin] [data-be-shell]:not([data-be-fold]) {
+    --side: 213px;
+  }
+}
+@media (min-width: 1001px) {
+  html[data-be-admin] [data-be-shell][data-be-fold] {
+    --side: 74px;
+  }
+  html[data-be-admin] [data-be-shell] .be-main-wrap {
+    margin-left: var(--side);
+  }
+}
+
+/* ---- Barra lateral ---- */
+html[data-be-admin] [data-be-shell] > aside#panel-sidebar.be-aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--side);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--be-surface-1);
+  border-right: 1px solid var(--be-border);
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 1.45;
+}
+html[data-be-admin] [data-be-shell] .be-overlay {
+  position: fixed;
+  inset: 0;
+  background: #10182860;
+  z-index: 45;
+}
+html[data-be-admin] [data-be-shell] .be-brandbar {
+  display: flex;
+  align-items: center;
+  height: 68px;
+  flex-shrink: 0;
+  border-bottom: 0;
+}
+html[data-be-admin] [data-be-shell] a.be-brand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  height: 68px;
+  padding: 0 21px;
+  font-size: 21px;
+  font-weight: 760;
+  letter-spacing: -0.05em;
+  color: var(--be-text);
+}
+html[data-be-admin] [data-be-shell] a.be-brand strong {
+  font-weight: 760;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be-shell] a.be-brand img {
+  width: 37px;
+  height: auto;
+  max-height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 0;
+}
+html[data-be-admin] [data-be-shell] .be-brand-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: var(--be-accent);
+  color: var(--be-accent-fg);
+  font-size: 18px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+html[data-be-admin] [data-be-shell] .be-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 16px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be-shell] .be-close:hover {
+  background: var(--be-bg);
+  color: var(--be-red);
+}
+/* Bloque de empresa (informativo: sin cambio de empresa) */
+html[data-be-admin] [data-be-shell] .be-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: calc(100% - 32px);
+  height: 56px;
+  margin: 10px 16px 3px;
+  padding: 10px;
+  flex-shrink: 0;
+  border: 1px solid var(--be-border);
+  border-radius: 9px;
+  background: var(--be-surface-1);
+  box-shadow: 0 1px 2px #14244c08;
+  font-size: 13px;
+  font-weight: 530;
+  text-align: left;
+}
+html[data-be-admin] [data-be-shell] .be-switch > span:not(.be-badge) {
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+}
+html[data-be-admin] [data-be-shell] .be-company-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be-shell] .be-switch small {
+  display: block;
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--be-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be-shell] .be-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--be-text-3);
+  background: color-mix(in srgb, currentColor 10%, var(--be-surface-1));
+}
+/* Navegación */
+html[data-be-admin] [data-be-shell] #panel-sidebar nav {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 13px;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar nav p.be-label {
+  margin: 21px 13px 7px;
+  padding: 0;
+  border: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+  font-size: 10.5px;
+  font-weight: 680;
+  line-height: 1.45;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  height: 39px;
+  margin: 2px 0;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 495;
+  text-align: left;
+  white-space: nowrap;
+  min-block-size: 0;
+  color: var(--be-text-2);
+  background: none;
+  box-shadow: none;
+  transition: 0.16s;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav:hover {
+  background: var(--be-bg);
+  color: var(--be-red);
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav:active {
+  transform: translateY(1px);
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav[aria-current="page"] {
+  color: var(--be-red);
+  background: var(--be-pink);
+  font-weight: 630;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav[data-active="true"] {
+  color: var(--be-red);
+  font-weight: 630;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav::before {
+  content: none;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav svg {
+  color: inherit;
+  flex-shrink: 0;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav > span:not(.sr-only) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav em,
+html[data-be-admin] [data-be-shell] .be-nav em {
+  margin-left: auto;
+  background: var(--be-pink);
+  color: var(--be-red);
+  font: 600 12px Inter, system-ui, sans-serif;
+  font-style: normal;
+  padding: 3px 7px;
+  border-radius: 6px;
+  letter-spacing: normal;
+}
+html[data-be-admin] [data-be-shell] .be-nav .be-chev {
+  margin-left: auto;
+  transition: transform 0.16s;
+}
+html[data-be-admin] [data-be-shell] .be-nav em + .be-chev {
+  margin-left: -6px;
+}
+html[data-be-admin] [data-be-shell] .be-nav[aria-expanded="true"] .be-chev {
+  transform: rotate(180deg);
+}
+html[data-be-admin] [data-be-shell] .be-tag {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--be-text-3);
+  background: var(--be-bg);
+}
+html[data-be-admin] [data-be-shell] .be-tag-new {
+  color: var(--be-red);
+  background: var(--be-pink);
+}
+html[data-be-admin] [data-be-shell] .be-nav-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 430;
+  line-height: 1.2;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be-shell] .be-nav-main {
+  display: block;
+  line-height: 1.2;
+}
+html[data-be-admin] [data-be-shell] a.be-nav:has(.be-nav-sub) {
+  height: 44px;
+}
+/* Subentradas: mismo patrón, con una guía lateral */
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub {
+  margin: 0 0 4px 22px;
+  border-left: 1px solid var(--be-border);
+  padding-left: 6px;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub .be-nav {
+  height: 36px;
+  font-size: 13.5px;
+  padding: 0 11px;
+}
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub .be-sub {
+  margin-left: 14px;
+}
+html[data-be-admin] [data-be-shell] .be-nav-skeleton div,
+html[data-be-admin] [data-be-shell] .be-nav-skeleton {
+  display: block;
+}
+html[data-be-admin] [data-be-shell] .be-nav-skeleton div {
+  height: 39px;
+  margin: 2px 0;
+  border-radius: 8px;
+  background: var(--be-surface-3);
+}
+html[data-be-admin] [data-be-shell] .be-nav-error {
+  padding: 8px 13px;
+  font-size: 13px;
+  color: var(--be-text-2);
+}
+html[data-be-admin] [data-be-shell] .be-btn {
+  margin-top: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--be-border);
+  border-radius: 9px;
+  background: var(--be-surface-1);
+  box-shadow: 0 1px 2px #14244c08;
+  font-weight: 530;
+}
+/* Zona inferior */
+html[data-be-admin] [data-be-shell] .be-bottom {
+  flex-shrink: 0;
+  max-height: 46%;
+  overflow: auto;
+  border-top: 1px solid var(--be-border);
+  padding: 10px 14px;
+}
+html[data-be-admin] [data-be-shell] .be-signature {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px 0;
+  font-size: 12px;
+  color: var(--be-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ---- Plegado a 74 px (solo > 1000 px) ---- */
+@media (min-width: 1001px) {
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-nav > span,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-nav em,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-nav .be-chev,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-nav .be-tag,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside p.be-label,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-brand strong,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-switch > span:not(.be-badge),
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-signature span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-sub {
+    display: none;
+  }
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-nav,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-switch,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside a.be-brand,
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-signature {
+    justify-content: center;
+    padding: 0;
+  }
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-switch {
+    border: none;
+    box-shadow: none;
+  }
+  html[data-be-admin] [data-be-shell][data-be-fold] aside a.be-brand img {
+    width: 36px;
+  }
+  html[data-be-admin] [data-be-shell][data-be-fold] aside .be-bottom {
+    padding: 10px 14px;
+  }
+}
+
+/* ---- Cabecera ---- */
+html[data-be-admin] [data-be-shell] header.be-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 68px;
+  flex-shrink: 0;
+  padding: 0 2.4vw;
+  background: var(--be-surface-1);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--be-border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+html[data-be-admin] [data-be-shell] .be-header .be-ico {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  color: var(--be-text-3);
+  transition: 0.16s;
+}
+html[data-be-admin] [data-be-shell] .be-header .be-ico:hover {
+  background: var(--be-bg);
+  color: var(--be-red);
+}
+html[data-be-admin] [data-be-shell] .be-header .be-pipe {
+  height: 22px;
+  border-right: 1px solid var(--be-border);
+  margin: 0 6px;
+}
+html[data-be-admin] [data-be-shell] .be-header #panel-page-title {
+  flex: 1 1 0;
+  min-width: 0;
+  min-inline-size: 0;
+  margin: 0;
+  display: block;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.45;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-be-admin] [data-be-shell] .be-header #panel-page-title b {
+  font-weight: 620;
+}
+html[data-be-admin] [data-be-shell] .be-header .be-grow {
+  flex: 1;
+}
+html[data-be-admin] [data-be-shell] .be-header button[data-be="search"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  flex: none;
+  height: 37px;
+  min-height: 37px;
+  min-inline-size: 0;
+  width: min(28vw, 370px);
+  margin-right: 12px;
+  padding: 0 11px;
+  border: 1px solid var(--be-border);
+  border-radius: 9px;
+  background: var(--be-bg);
+  color: var(--be-text-3);
+  font-size: 13px;
+  font-weight: 430;
+  white-space: nowrap;
+}
+html[data-be-admin] [data-be-shell] .be-header button[data-be="search"]:hover {
+  background: var(--be-bg);
+  border-color: var(--be-border);
+  color: var(--be-red);
+}
+html[data-be-admin] [data-be-shell] .be-header button[data-be="search"] kbd {
+  margin-left: auto;
+  padding: 2px 5px;
+  border: 1px solid var(--be-border);
+  border-radius: 5px;
+  background: var(--be-surface-1);
+  font: 11px Inter, system-ui, sans-serif;
+  color: var(--be-text-3);
+}
+html[data-be-admin] [data-be-shell] .be-dot {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--be-surface-1);
+  background: var(--be-accent);
+}
+html[data-be-admin] [data-be-shell] .be-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  background: var(--be-pink);
+  color: var(--be-red);
+  font-size: 13px;
+  font-weight: 670;
+}
+html[data-be-admin] [data-be-shell] .be-user {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  font-weight: 530;
+  border-radius: 9px;
+  padding: 0;
+  min-height: 38px;
+}
+html[data-be-admin] [data-be-shell] .be-user:hover {
+  color: var(--be-red);
+}
+html[data-be-admin] [data-be-shell] .be-header .be-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--be-border);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 530;
+  white-space: nowrap;
+  color: var(--be-text);
+}
+/* Menú de usuario (portal de Radix: cuelga de <body>, no del shell) */
+html[data-be-admin] [data-be="user-menu"] {
+  padding: 6px;
+  letter-spacing: -0.018em;
+}
+html[data-be-admin] .be-usermenu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--be-border);
+}
+html[data-be-admin] .be-usermenu-head b {
+  display: block;
+  font-weight: 620;
+  font-size: 14px;
+}
+html[data-be-admin] .be-usermenu-head small,
+html[data-be-admin] .be-menu-row small {
+  display: block;
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--be-text-3);
+}
+html[data-be-admin] .be-usermenu .be-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  background: var(--be-pink);
+  color: var(--be-red);
+  font-size: 13px;
+  font-weight: 670;
+  flex: none;
+}
+html[data-be-admin] .be-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--be-text);
+}
+html[data-be-admin] .be-menu-row:hover {
+  background: var(--be-bg);
+  color: var(--be-red);
+}
+html[data-be-admin] .be-menu-lang {
+  justify-content: space-between;
+  color: var(--be-text-2);
+}
+html[data-be-admin] .be-menu-lang:hover {
+  background: none;
+  color: var(--be-text-2);
+}
+
+/* ---- Responsive de la referencia: 1200 / 1000 / 800 / 540 ---- */
+@media (max-width: 1000px) {
+  html[data-be-admin] [data-be-shell] > aside#panel-sidebar.be-aside {
+    width: 245px;
+    transform: translateX(-101%);
+    visibility: hidden;
+    transition: transform 0.2s, visibility 0s linear 0.2s;
+  }
+  html[data-be-admin] [data-be-shell] > aside#panel-sidebar.be-aside[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s;
+  }
+  html[data-be-admin] [data-be-shell] .be-close {
+    display: inline-flex;
+  }
+}
+@media (min-width: 1001px) {
+  html[data-be-admin] [data-be-shell] .be-overlay {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  html[data-be-admin] [data-be-shell] header.be-header {
+    gap: 5px;
+  }
+  html[data-be-admin] [data-be-shell] .be-header button[data-be="search"] {
+    width: 36px;
+    border: none;
+    background: none;
+    padding: 8px;
+    margin: 0;
+  }
+  html[data-be-admin] [data-be-shell] .be-header button[data-be="search"] span,
+  html[data-be-admin] [data-be-shell] .be-header button[data-be="search"] kbd,
+  html[data-be-admin] [data-be-shell] .be-header .be-pipe,
+  html[data-be-admin] [data-be-shell] .be-header .be-profile-name,
+  html[data-be-admin] [data-be-shell] .be-header .be-extra span {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  html[data-be-admin] [data-be-shell] header.be-header {
+    height: 56px;
+    padding: 0 10px;
+  }
+  html[data-be-admin] [data-be-shell] .be-brandbar,
+  html[data-be-admin] [data-be-shell] a.be-brand {
+    height: 56px;
+  }
+  html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav {
+    height: 41px;
+  }
 }

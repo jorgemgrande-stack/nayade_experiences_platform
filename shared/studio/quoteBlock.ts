@@ -5,7 +5,8 @@
  */
 import { QUOTE_KEY_RE } from "./quoteCatalogView";
 import { serializeQuoteState } from "./quoteUrlState";
-import type { QuoteInput } from "./quoteEngine";
+import type { QuoteInput, QuoteOptions } from "./quoteEngine";
+import type { BlockDataMap } from "../pageBlocks";
 
 /** Mensaje fijo del cotizador; la empresa puede reescribirlo (y traducirlo) en las opciones del bloque. */
 export const QUOTE_DEFAULT_NOTICE = "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones";
@@ -30,6 +31,65 @@ export const visibleKeyList = (v: unknown): string[] => normalizeVisibleKeys(v).
 export function normalizeDefaultPlan(v: unknown): string {
   const k = typeof v === "string" ? v.trim().toLowerCase() : "";
   return QUOTE_KEY_RE.test(k) ? k : "";
+}
+
+/** Todas las opciones del cotizador/configurador leídas de los datos guardados del bloque, con sus valores de serie (compatibles con los bloques ya publicados). */
+export interface QuoteBlockOptions {
+  source: "granted" | "own";
+  defaultPlan: string;
+  planKeys: string[];
+  visibleKeys: string[];
+  defaultInterval: "month" | "year";
+  hiddenMetrics: string[];
+  showTax: boolean;
+  urlRead: boolean;
+  requestMode: "links" | "form";
+  reqPhone: "optional" | "required" | "hidden";
+  reqCompany: "hidden" | "optional" | "required";
+  reqMessage: "optional" | "required" | "hidden";
+  reqSubmitLabel: string;
+  reqConsentText: string;
+  reqSuccess: string;
+  reqAfterLabel: string;
+  reqAfterUrl: string;
+  reqRedirect: string;
+  reqNotify: boolean;
+  reqCaptcha: boolean;
+  reqCampaign: string;
+}
+
+const oneOfStr = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback);
+const txt = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "");
+
+export function readQuoteBlock(d: Partial<BlockDataMap["quote"]> & Record<string, unknown>): QuoteBlockOptions {
+  return {
+    source: d.source === "own" ? "own" : "granted",
+    defaultPlan: normalizeDefaultPlan(d.defaultPlan),
+    planKeys: visibleKeyList(d.planKeys),
+    visibleKeys: visibleKeyList(d.visibleKeys),
+    defaultInterval: d.defaultInterval === "year" ? "year" : "month",
+    hiddenMetrics: visibleKeyList(d.hiddenMetrics),
+    showTax: d.showTax !== "off",
+    urlRead: d.urlRead !== "off",
+    requestMode: d.requestMode === "form" ? "form" : "links",
+    reqPhone: oneOfStr(d.reqPhone, ["optional", "required", "hidden"], "optional"),
+    reqCompany: oneOfStr(d.reqCompany, ["hidden", "optional", "required"], "hidden"),
+    reqMessage: oneOfStr(d.reqMessage, ["optional", "required", "hidden"], "optional"),
+    reqSubmitLabel: txt(d.reqSubmitLabel, 60),
+    reqConsentText: txt(d.reqConsentText, 400),
+    reqSuccess: txt(d.reqSuccess, 400),
+    reqAfterLabel: txt(d.reqAfterLabel, 60),
+    reqAfterUrl: typeof d.reqAfterUrl === "string" ? d.reqAfterUrl : "",
+    reqRedirect: typeof d.reqRedirect === "string" ? d.reqRedirect : "",
+    reqNotify: d.reqNotify !== "off",
+    reqCaptcha: d.reqCaptcha === "on",
+    reqCampaign: txt(d.reqCampaign, 80),
+  };
+}
+
+/** Restricciones del motor que fija el bloque (planes ofrecidos, productos, datos ocultos y rutas). El MISMO cálculo en el navegador y en el servidor. */
+export function quoteEngineOptions(o: QuoteBlockOptions, paths?: QuoteOptions["paths"]): QuoteOptions {
+  return { allowedPlans: o.planKeys, allowedItems: o.visibleKeys, hiddenMetrics: o.hiddenMetrics, ...(paths ? { paths } : {}) };
 }
 
 /** Importe de céntimos enteros en la moneda del catálogo. Sin importe o sin moneda: null (nunca se inventa). */
