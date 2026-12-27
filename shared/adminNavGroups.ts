@@ -124,7 +124,7 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   ]);
 
   // ── Comunicaciones ──
-  const voiceItems = take(pool, ["x-telefonia", "x-mis-numeros", "x-centralita", "x-sms", "x-voz"]);
+  const voiceItems = take(pool, ["x-telefonia", "x-mis-numeros", "x-asistente-telefonia", "x-voz"]);
   const whatsapp = pool.get("x-whatsapp");
   pool.delete("x-whatsapp");
   const reception = pool.get("x-recepcion");

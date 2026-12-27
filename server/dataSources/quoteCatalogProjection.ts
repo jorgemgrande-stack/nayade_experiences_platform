@@ -36,6 +36,8 @@ export function projectQuoteCatalog(site: Pick<SiteDocument, "version" | "genera
   if (site.preview) throw new ProjectionError("preview_document", "La proyección solo se genera desde el catálogo PUBLICADO, no desde una vista previa.");
   if (!site.version || !Array.isArray(site.catalog?.products)) throw new ProjectionError("invalid_document", "Documento de catálogo no válido.");
   const rows: unknown[] = [];
+  // Componentes retirados de la venta (`legacy`): ya no salen, ni como producto ni como componente de un paquete (el paquete que los sustituye se vende por su precio).
+  const retired = new Set((site.catalog.products as unknown as Raw[]).filter((p) => rec(p.catalog).legacy).map((p) => p.key));
   for (const p of site.catalog.products as unknown as Raw[]) {
     const cat = rec(p.catalog);
     if (!FAMILIES.has(p.family) || cat.internalOnly === true || cat.legacy || !STATUSES.has(String(cat.commercialStatus ?? "on_request"))) continue;
@@ -56,7 +58,7 @@ export function projectQuoteCatalog(site: Pick<SiteDocument, "version" | "genera
       currency: basis ? basis.currency : null,
       taxRateBp: basis ? basis.rateBp : null,
       requires: Array.isArray(p.dependencies) ? p.dependencies : [],
-      bundleOf: Array.isArray(cat.bundleOf) ? cat.bundleOf : [],
+      bundleOf: Array.isArray(cat.bundleOf) ? (cat.bundleOf as unknown[]).filter((k) => !(typeof k === "string" && retired.has(k))) : [],
       compatibleWith: Array.isArray(p.compatibleWith) ? p.compatibleWith : [],
       inherits: typeof cat.inherits === "string" ? cat.inherits : null,
       quotas: Array.isArray(cat.quotas) ? (cat.quotas as unknown[]).map((q) => ({ metric: rec(q).metric, included: rec(q).included })) : [],

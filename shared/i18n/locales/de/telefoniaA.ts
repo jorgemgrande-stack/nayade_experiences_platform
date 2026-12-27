@@ -110,7 +110,7 @@ export default {
     diag: {
       title: "Diagnose der Kommunikation",
       help: "Jeder Dienst wird einzeln geprüft: Eine Lizenz oder ein verbundenes Konto allein reicht nicht, damit ein Dienst funktioniert.",
-      phone: "Elephant Phone (Telefonie, ohne KI):",
+      phone: "Telefonie und Telefonanlage (ohne KI):",
       voice: "Elephant Voice:",
     },
     reviewLoadFailed: "Es konnte nicht geprüft werden, ob Verbrauchsabweichungen zu prüfen sind. Laden Sie die Seite neu.",
