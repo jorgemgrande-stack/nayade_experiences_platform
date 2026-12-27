@@ -26,6 +26,10 @@ const PERFILES = {
     etiqueta: "Casa Ejemplo · telefonía simulada (sin Zadarma)", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
     caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], clientes: 48, negocio: true, comunicaciones: true, escala: 1,
   },
+  telefoniavacia: {
+    etiqueta: "Casa Ejemplo · telefonía simulada, sin actividad (estados vacíos)", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
+    caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], clientes: 48, negocio: true, comunicaciones: true, escala: 1,
+  },
   sinlicencia: {
     etiqueta: "Casa Ejemplo · sin telefonía contratada", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
     caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, "comms-email", "comms-whatsapp-links"], clientes: 48, negocio: true, comunicaciones: false, escala: 1,

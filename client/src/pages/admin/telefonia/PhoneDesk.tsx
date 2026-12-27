@@ -108,6 +108,7 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
   return (
     <div className="space-y-4">
       {needsSetup && <DeskSetup onSettings={onSettings} />}
+      <PhoneDialer recent={Array.from(new Set((o.recent as DeskCall[]).map((r) => otherParty(r)).filter((n) => n !== "—"))).slice(0, 5)} />
       <Section icon={<Clock />} title={t("telefoniaPhone.home.title")}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label={t("telefoniaPhone.home.received")} value={c.received} />
@@ -118,7 +119,6 @@ export function DeskHome({ go, onSettings }: { go: (tab: "history" | "pending") 
           <Stat label={t("telefoniaPhone.home.pending")} value={c.pendingCallbacks} tone="danger" onClick={() => go("pending")} />
         </div>
       </Section>
-      <PhoneDialer recent={Array.from(new Set((o.recent as DeskCall[]).map((r) => otherParty(r)).filter((n) => n !== "—"))).slice(0, 5)} />
       <Section icon={<PhoneIncoming />} title={t("telefoniaPhone.home.recent")}>
         {o.sync.state !== "ok" && !o.recent.length ? <SyncEmpty sync={o.sync} /> : !o.recent.length ? <p className="text-sm text-muted-foreground">{t("telefoniaPhone.home.recentEmpty")}</p> : (
           <ul className="divide-y">
