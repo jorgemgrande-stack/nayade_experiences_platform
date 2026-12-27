@@ -40,7 +40,7 @@ export interface ListingChange {
   /** Nivel de implantación (1 activable desde el Core · 2 portable · 3 desarrollo nuevo): de partida y nuevo. */
   implementationLevel?: { from: 1 | 2 | 3 | undefined; to: 1 | 2 | 3; /** Otros niveles de partida admitidos (p. ej. el 3 con que el entorno de pruebas sembró la ficha). */ alsoFrom?: ReadonlyArray<1 | 2 | 3> };
   /** Campos de la ficha: valor publicado de partida y valor nuevo. */
-  fields: Partial<Record<Field, { from: unknown; to: unknown }>>;
+  fields: Partial<Record<Field, { from: unknown; to: unknown; /** Otros valores de partida admitidos (p. ej. el de antes de una revisión anterior que quizá no llegó a aplicarse). */ alsoFrom?: unknown[] }>>;
   /** Textos del producto fuera de la ficha (nombre, frase corta y descripción): de partida y nuevo. */
   product?: Partial<Record<ProductText, { from: string; to: string }>>;
   /**
@@ -297,7 +297,7 @@ function startProblems(d: ProductDraft, c: ListingChange): string[] {
   }
   for (const [f, v] of Object.entries(c.fields) as Array<[Field, { from: unknown; to: unknown }]>) {
     const now = (d.commercial as Record<string, unknown>)[f];
-    if (!same(now, v.from) && !same(now, v.to)) problems.push(`el campo «${f}» de la ficha ya no es el de partida`);
+    if (!same(now, v.from) && !same(now, v.to) && !v.alsoFrom?.some((x) => same(now, x))) problems.push(`el campo «${f}» de la ficha ya no es el de partida`);
   }
   for (const [f, v] of Object.entries(c.product ?? {}) as Array<[ProductText, { from: string; to: string }]>) if (d[f] !== v.from && d[f] !== v.to) problems.push(`el texto «${f}» del producto ya no es el de partida`);
   return problems;
