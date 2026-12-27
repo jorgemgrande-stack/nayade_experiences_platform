@@ -74,17 +74,19 @@ describe("Reception AI sin telefonía", () => {
     await grant("t3", "reception-ai");
     expect(await open("t3")).toEqual({ voice: true, whatsapp: false, pbx: false, sms: false });
   });
-  // HALLAZGO: hoy `calls`, `recording` y `usageConflicts` se abren con el módulo «voice» (que reception-ai abre). Se corrige cuando Infraestructura confirme que no altera derechos comerciales vigentes; entonces `it.fails` pasa a `it`.
-  it.fails("no da por sí sola acceso al historial telefónico, a las grabaciones ni a la centralita (HALLAZGO pendiente de Infraestructura)", async () => {
+  it("no da por sí sola acceso al historial telefónico, a las grabaciones, al consumo ni a la centralita", async () => {
     await grant("t3", "reception-ai");
     expect(await allowed("t3", HISTORY)).toBe(false);
     expect(await allowed("t3", RECORDING)).toBe(false);
     expect(await allowed("t3", (c) => c.webPhoneSession())).toBe(false);
     expect(await allowed("t3", (c) => c.usageConflicts())).toBe(false);
+    expect(await allowed("t3", (c) => c.usageReport({ period: "month" }))).toBe(false);
   });
   it("su propio complemento (resumen de la IA por llamada) sí sigue disponible para ella", async () => {
     await grant("t3", "reception-ai");
     expect(await allowed("t3", AI_COMPLEMENT)).toBe(true);
+    expect(await allowed("t3", (c) => c.voiceChecks())).toBe(true);
+    expect(await allowed("t3", (c) => c.sipStatus())).toBe(true);
   });
 });
 
@@ -103,7 +105,7 @@ describe("Pack Connect (phone + reception-ai + whatsapp-ai)", () => {
     expect(await open("t5")).toEqual({ voice: true, whatsapp: true, pbx: true, sms: true });
     expect(await allowed("t5", HISTORY)).toBe(true);
   });
-  it.fails("cancelación individual (HALLAZGO: hoy Reception conserva el historial al cancelar Voice): cada producto retira solo lo suyo y la reactivación lo restituye", async () => {
+  it("cancelación individual (sin Voice, Reception no conserva el historial telefónico): cada producto retira solo lo suyo y la reactivación lo restituye", async () => {
     await grant("t5", "phone", "reception-ai", "whatsapp-ai");
     await put("t5", "phone", "cancelled");
     expect(await open("t5")).toEqual({ voice: true, whatsapp: true, pbx: false, sms: false });
