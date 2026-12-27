@@ -1,6 +1,6 @@
 # Permiso corporativo de administración de WhatsApp IA (`whatsapp.manage`)
 
-Estado: borrador para revisión de Dirección. Apilada sobre #1417 (telefonía), que a su vez depende de #1415 (revocación en sesión abierta).
+Estado: para revisión de Dirección (27/12). Rebasada sobre la cabeza actual de #1417 (telefonía), que ya está sobre integración con #1415 publicada. Solo restringe: no amplía ningún privilegio.
 Alcance: solo la empresa interna de Big Elephant (Mi Big Elephant). Empresas clientes y soporte delegado no cambian.
 Sin Meta real: pruebas con Meta simulado (sin `ES_WA_*`, sin red, sin números, contactos, ventas ni cobros).
 
