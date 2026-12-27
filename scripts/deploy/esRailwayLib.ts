@@ -34,6 +34,10 @@ export const DRILL_ALLOWED: RegExp[] = [
   /^node dist-cp\/backup-job\.js verify-files [a-z0-9][a-z0-9-]{1,62}$/,
   // Base de medición del Resource Manager (es_erm): idempotente, permisos mínimos y sonda sin restos
   new RegExp(`^${BJ} erm-setup( --apply)?$`),
+  // Usuario MySQL de solo lectura y vistas del catálogo publicado (ruta de precios por plan) y su reversión; simulación salvo --apply
+  new RegExp(`^${BJ} plan-price-reader(-revert)?( --apply)?$`),
+  // Las 4 concesiones del catálogo publicado a big-elephant (lista cerrada en el código) y su reversión; simulación salvo --apply
+  new RegExp(`^${BJ} catalog-grants-big-elephant(-revert)?( --apply)?$`),
   // Purga definitiva de las empresas de prueba (lista cerrada en el código). Simulación (con o sin la huella esperada) o borrado: el
   // borrado EXIGE la huella autorizada del plan y la referencia de auditoría; `--apply` sin ellas no es una orden permitida
   new RegExp(`^${BJ} purge-test-companies(?: --expected-plan-hash=[0-9a-f]{64}| --apply --expected-plan-hash=[0-9a-f]{64} --audit-ref=[0-9]+:[A-Za-z0-9-]{1,39})?$`),

@@ -44,6 +44,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTRACT_MAIL_CATEGORY, LIVE_MAIL_SERVICES, MAIL_TEST_SERVICES, SANDBOX_EXTRA_CATEGORIES, productionMailPlan, POSTMARK_WEBHOOK_TRIGGERS, contractMailPlan, leadNoticesMailPlan, mailAccessPlan, mailSandboxPlan, parseMailAllowlist } from "./esRailwayLib";
 import { DRILL_END_TIMEOUT_MS, DRILL_IDLE, DRILL_WAITS_FOR_END, EXCLUDED_FROM_EXPORT, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, STORAGE_BUCKETS, STORAGE_VARS, describeStorageVar, guard, checkVerifyFilesOutput, isAllowedDrill, scrub, logLineText, waitForFinOrden, meteringReferences, storageReferences, testTenantDomains, type DeployConfig, type TokenScope } from "./esRailwayLib";
+import { PLAN_PRICE_CORE_SERVICE, PLAN_PRICE_PASSWORD_VAR, PLAN_PRICE_ROUTE_FLAGS, PLAN_PRICE_URL_VAR, composeCatalogUrl, generatePassword, isRailwayPrivateHost, maskCommand, parseDbUrl, railwayRef } from "./planPriceLectura";
 import { ERM_DB_SERVICE, ERM_PASSWORD_VAR, LIVE_PLATFORM_DOMAIN_DEFAULT, livePlatformDomainProblems, meteringPlan, platformDomainsValue } from "./esRailwayLib";
 import { ACCESS_CHECKS, ACCESS_PROBE_USER, CATALOG_STAMP_FILE, WEB_CATALOG_SITE, accessProblems } from "./esRailwayLib";
 import { externalExtraordinaryChanges, extraordinaryChanges } from "./esRailwayLib";
@@ -395,7 +396,7 @@ async function main() {
   const env = arg("env");
   const sc = await scope();
   const service = cmd === "deploy" || cmd === "revert" ? arg("service") : cmd === "drill" ? "restore-drill" : undefined;
-  if (!["verify", "status", "deploy", "drill", "active-sha", "publish", "revert", "active-crm", "publish-crm", "rollback-recorded", "storage", "storage-fix", "test-gateways", "mail-live", "backup-check", "platform-domain", "metering", "mail-access", "lead-notices-mail", "contract-mail", "mail-production", "connect-channel", "custom-domains", "release-plan", "release-verify"].includes(cmd)) throw new Error(`orden desconocida: ${cmd}`);
+  if (!["verify", "status", "deploy", "drill", "active-sha", "publish", "revert", "active-crm", "publish-crm", "rollback-recorded", "storage", "storage-fix", "test-gateways", "mail-live", "backup-check", "platform-domain", "metering", "plan-price", "mail-access", "lead-notices-mail", "contract-mail", "mail-production", "connect-channel", "custom-domains", "release-plan", "release-verify"].includes(cmd)) throw new Error(`orden desconocida: ${cmd}`);
   const problems = guard(cfg, sc, { env, service });
   if (problems.length) {
     console.error(`Detenido antes de tocar nada:\n - ${problems.join("\n - ")}`);
@@ -476,6 +477,93 @@ async function main() {
     };
     if (process.argv.includes("--secret")) await apply(["restore-drill"]);
     if (process.argv.includes("--refs")) await apply(["core", "controlplane"]);
+    return;
+  }
+  if (cmd === "plan-price") {
+    // Variables de Railway de la lectura del catálogo publicado (scripts/deploy/planPriceLectura.ts). Sin opciones: SOLO LECTURA (qué hay
+    // definido, sin valores). Con opción, una sola cosa por vez y siempre con skipDeploys (el redespliegue lo coordina otra persona):
+    //   --secret        genera MySQL.ES_PLAN_PRICE_RO_PASSWORD si falta (aleatoria, enmascarada, nunca impresa) y su referencia en restore-drill
+    //   --core          PLAN_PRICE_CATALOG_DB_URL en core (host interno de Railway; la contraseña por referencia, nunca en claro)
+    //   --routes        PLAN_PRICE_ROUTE=on y QUOTE_CATALOG_ROUTE=on en core
+    //   --revert-routes / --revert-core / --revert-secret   elimina esas variables (la inversa de cada paso)
+    const t = await api<{ projectToken: { projectId: string } }>("query { projectToken { projectId } }");
+    const pid = t.projectToken.projectId;
+    const q = "query($p:String!,$e:String!,$s:String!,$u:Boolean){ variables(projectId:$p, environmentId:$e, serviceId:$s, unrendered:$u) }";
+    const vars = async (sid: string, unrendered: boolean) => (await api<{ variables: Record<string, string> }>(q, { p: pid, e: sc.environmentId, s: sid, u: unrendered })).variables;
+    const upsert = (sid: string, name: string, value: string) =>
+      api("mutation($i:VariableUpsertInput!){ variableUpsert(input:$i) }", { i: { projectId: pid, environmentId: sc.environmentId, serviceId: sid, name, value, skipDeploys: true } });
+    const remove = (sid: string, name: string) => api("mutation($i:VariableDeleteInput!){ variableDelete(input:$i) }", { i: { projectId: pid, environmentId: sc.environmentId, serviceId: sid, name } });
+    const on = (f: string) => process.argv.includes(f);
+    const dbSid = await serviceId(ERM_DB_SERVICE);
+    const drillSid = await serviceId("restore-drill");
+    const coreSid = await serviceId(PLAN_PRICE_CORE_SERVICE);
+    const passRef = railwayRef(ERM_DB_SERVICE, PLAN_PRICE_PASSWORD_VAR);
+    const state = async () => {
+      const [db, drill, core] = [await vars(dbSid, true), await vars(drillSid, true), await vars(coreSid, true)];
+      const kind = (v: string | undefined) => (v === undefined ? "no definida" : /\$\{\{[^}]+\}\}/.test(v) ? "definida (referencia)" : "definida (valor fijo)");
+      console.log(`${ERM_DB_SERVICE}: ${PLAN_PRICE_PASSWORD_VAR} ${db[PLAN_PRICE_PASSWORD_VAR] ? "definida" : "no definida"}`);
+      console.log(`restore-drill: ${PLAN_PRICE_PASSWORD_VAR} ${drill[PLAN_PRICE_PASSWORD_VAR] === passRef ? "ya como debe (referencia)" : kind(drill[PLAN_PRICE_PASSWORD_VAR])}`);
+      console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} ${kind(core[PLAN_PRICE_URL_VAR])}`);
+      for (const f of PLAN_PRICE_ROUTE_FLAGS) console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} ${core[f] === undefined ? "no definida" : core[f] === "on" ? "on" : "definida (distinta de on)"}`);
+      return { db, drill, core };
+    };
+    const effective = async (sid: string, name: string) => !!(await vars(sid, false))[name];
+    const st = await state();
+    if (on("--secret")) {
+      if (!st.db[PLAN_PRICE_PASSWORD_VAR]) {
+        const pw = generatePassword();
+        const m = maskCommand(pw);
+        if (m) console.log(m); // la consume el ejecutor de GitHub Actions: no aparece en el registro
+        await upsert(dbSid, PLAN_PRICE_PASSWORD_VAR, pw);
+        console.log(`${ERM_DB_SERVICE}: ${PLAN_PRICE_PASSWORD_VAR} creada (aleatoria, 43 caracteres; no se muestra)`);
+      } else console.log(`${ERM_DB_SERVICE}: ${PLAN_PRICE_PASSWORD_VAR} ya existe: se reutiliza`);
+      if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== passRef) await upsert(drillSid, PLAN_PRICE_PASSWORD_VAR, passRef);
+      if (!(await effective(drillSid, PLAN_PRICE_PASSWORD_VAR))) {
+        if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== undefined) await upsert(drillSid, PLAN_PRICE_PASSWORD_VAR, st.drill[PLAN_PRICE_PASSWORD_VAR]);
+        else await remove(drillSid, PLAN_PRICE_PASSWORD_VAR);
+        throw new Error("restore-drill: la referencia a la contraseña no da valor; restaurado lo anterior");
+      }
+      console.log(`restore-drill: ${PLAN_PRICE_PASSWORD_VAR} por referencia · valor efectivo presente`);
+    }
+    if (on("--core")) {
+      if (!st.db[PLAN_PRICE_PASSWORD_VAR]) throw new Error(`${ERM_DB_SERVICE}.${PLAN_PRICE_PASSWORD_VAR} no existe: ejecuta antes el paso de la contraseña`);
+      const crmUrl = (await vars(drillSid, false)).CRM_DATABASE_URL;
+      if (!crmUrl) throw new Error("restore-drill no tiene CRM_DATABASE_URL: no se puede saber dónde está la base del CRM");
+      const crm = parseDbUrl(crmUrl);
+      if (!isRailwayPrivateHost(crm.host)) throw new Error("el host de la base del CRM no es de la red privada de Railway (*.railway.internal): no se fija la variable");
+      const wanted = composeCatalogUrl({ host: crm.host, port: crm.port, passwordRef: passRef });
+      if (st.core[PLAN_PRICE_URL_VAR] === wanted) console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} ya como debe`);
+      else {
+        await upsert(coreSid, PLAN_PRICE_URL_VAR, wanted);
+        if (!(await effective(coreSid, PLAN_PRICE_URL_VAR))) {
+          if (st.core[PLAN_PRICE_URL_VAR] !== undefined) await upsert(coreSid, PLAN_PRICE_URL_VAR, st.core[PLAN_PRICE_URL_VAR]);
+          else await remove(coreSid, PLAN_PRICE_URL_VAR);
+          throw new Error(`${PLAN_PRICE_CORE_SERVICE}: la referencia no da valor; restaurado lo anterior`);
+        }
+        console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} fijada (host interno, contraseña por referencia; sin redespliegue) · valor efectivo presente`);
+      }
+    }
+    if (on("--routes")) {
+      for (const f of PLAN_PRICE_ROUTE_FLAGS) {
+        if (st.core[f] === "on") console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} ya en on`);
+        else {
+          await upsert(coreSid, f, "on");
+          console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} fijada en on (sin redespliegue)`);
+        }
+      }
+    }
+    if (on("--revert-routes")) {
+      for (const f of PLAN_PRICE_ROUTE_FLAGS) if (st.core[f] !== undefined) { await remove(coreSid, f); console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} eliminada (sin redespliegue)`); }
+    }
+    if (on("--revert-core") && st.core[PLAN_PRICE_URL_VAR] !== undefined) {
+      await remove(coreSid, PLAN_PRICE_URL_VAR);
+      console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} eliminada (sin redespliegue)`);
+    }
+    if (on("--revert-secret")) {
+      if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== undefined) await remove(drillSid, PLAN_PRICE_PASSWORD_VAR);
+      if (st.db[PLAN_PRICE_PASSWORD_VAR] !== undefined) await remove(dbSid, PLAN_PRICE_PASSWORD_VAR);
+      console.log(`${PLAN_PRICE_PASSWORD_VAR} eliminada de restore-drill y de ${ERM_DB_SERVICE}`);
+    }
     return;
   }
   if (cmd === "platform-domain") {
