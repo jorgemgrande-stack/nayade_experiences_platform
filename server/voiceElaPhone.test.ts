@@ -69,3 +69,27 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
     expect((await eleaPhoneStatus(h.d)).error).toMatch(/no el destino SIP/);
   });
 });
+
+import { zadarmaDestinationFor, zadarmaRedirectionFor, isAssistantRequest } from "./voiceElaPhone";
+
+describe("destino del desvío de Zadarma hacia Vapi (puro, sin llamadas)", () => {
+  it("quita el prefijo sip: y conserva usuario y dominio; acepta número internacional y la región UE", () => {
+    expect(zadarmaDestinationFor("sip:recepcion-abc123def456@sip.vapi.ai")).toBe("recepcion-abc123def456@sip.vapi.ai");
+    expect(zadarmaDestinationFor("+34911234567@sip.vapi.ai")).toBe("+34911234567@sip.vapi.ai");
+    expect(zadarmaDestinationFor("sip:x-abcdef123456@sip.eu.vapi.ai")).toBe("x-abcdef123456@sip.eu.vapi.ai");
+  });
+  it("rechaza formas dudosas: otro dominio, sin usuario, espacios, caracteres de inyección o vacío", () => {
+    for (const bad of [null, undefined, "", "sip:@sip.vapi.ai", "sip:abc@otro.com", "sip:abc def@sip.vapi.ai", "sip:a;b@sip.vapi.ai", "abc@sip.vapi.ai.evil.com", "sip:ab@sip.vapi.ai"]) expect(zadarmaDestinationFor(bad as any)).toBeNull();
+  });
+  it("el cuerpo del desvío es sip_uri/on y no se genera si el URI no es válido", () => {
+    expect(zadarmaRedirectionFor("sip:abc-def12345@sip.vapi.ai")).toEqual({ type: "sip_uri", destination: "abc-def12345@sip.vapi.ai", status: "on", condition: "always" });
+    expect(zadarmaRedirectionFor("sip:abc-def12345@sip.vapi.ai", "noanswer")?.condition).toBe("noanswer");
+    expect(zadarmaRedirectionFor("basura")).toBeNull();
+  });
+  it("assistant-request se reconoce y no es una llamada", () => {
+    expect(isAssistantRequest({ message: { type: "assistant-request", call: { id: "c1" } } })).toBe(true);
+    expect(isAssistantRequest({ type: "assistant-request" })).toBe(true);
+    expect(isAssistantRequest({ message: { type: "end-of-call-report" } })).toBe(false);
+    expect(isAssistantRequest(null)).toBe(false);
+  });
+});

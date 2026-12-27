@@ -29,6 +29,29 @@ export const sipNameFor = (tenantId: string): string => (isEleaTenant(tenantId) 
 const whoFor = (tenantId: string): string => (isEleaTenant(tenantId) ? "Elea" : "tu recepcionista");
 const isEleaSip = (p: any) => p?.provider === "vapi" && typeof p?.sipUri === "string" && p.sipUri.endsWith(`@${ELEA_SIP_DOMAIN}`);
 
+/**
+ * Destino del desvío de la centralita (Zadarma) hacia el destino SIP de Vapi. Zadarma confirma (27/12): POST /v1/pbx/redirection/
+ * con `type: sip_uri` y como destino «usuario@sip.vapi.ai», SIN el prefijo `sip:` (la guía oficial de Zadarma tampoco lo usa).
+ * Función pura: NO llama a Zadarma ni a Vapi y NO regenera nada; solo traduce el URI que ya existe. El resultado es secreto
+ * igual que el URI (quien lo conozca puede llamar al asistente): no se registra ni se muestra fuera del panel del administrador.
+ * Devuelve null si el URI no tiene la forma esperada (nunca un destino a medias).
+ */
+const SIP_URI_RE = /^(?:sip:)?([A-Za-z0-9._+-]{3,80})@(sip(?:\.eu)?\.vapi\.ai)$/;
+export function zadarmaDestinationFor(sipUri: string | null | undefined): string | null {
+  const m = SIP_URI_RE.exec((sipUri ?? "").trim());
+  return m ? `${m[1]}@${m[2]}` : null;
+}
+export interface ZadarmaRedirection { type: "sip_uri"; destination: string; status: "on"; condition: "always" | "noanswer" }
+/** Cuerpo del desvío (sin enviarlo). `always` para la extensión reservada del asistente; `noanswer` si se desvía una extensión humana. */
+export function zadarmaRedirectionFor(sipUri: string | null | undefined, condition: "always" | "noanswer" = "always"): ZadarmaRedirection | null {
+  const destination = zadarmaDestinationFor(sipUri);
+  return destination ? { type: "sip_uri", destination, status: "on", condition } : null;
+}
+/** `assistant-request`: Vapi lo envía al servidor cuando el número SIP no tiene asistente (interruptor apagado). No es una llamada ni un contacto. */
+export function isAssistantRequest(payload: any): boolean {
+  return String((payload?.message ?? payload)?.type ?? "") === "assistant-request";
+}
+
 export interface EleaPhoneState {
   ready: boolean; // clave + asistente conectados
   provisioned: boolean;
