@@ -11,6 +11,7 @@ import { seedElephantSource } from "./catalog/seed";
 import { applyStatusReview, fillEvidence } from "./catalog/review";
 import { EVIDENCE_2026_10_25, STATUS_REVIEW_2026_10_25 } from "./catalog/review20261025";
 import { STATUS_REVIEW_2026_11_07 } from "./catalog/review20261107";
+import { PACK_CONNECT_2026_12_27 } from "./catalog/review20261227pack";
 import { PRODUCTS } from "./catalog/elephantSourceV1";
 import { quote } from "./catalog/quote";
 import { quoteCatalogFromSite } from "./catalog/snapshot";
@@ -65,6 +66,8 @@ describe("estados comerciales normalizados", () => {
     const status = Object.fromEntries(PRODUCTS.map((p) => [p.key, p.draft.catalog.commercialStatus]));
     // Cada producto, en el estado de llegada de la última revisión que lo cambia
     const latest = new Map([...STATUS_REVIEW_2026_10_25, ...STATUS_REVIEW_2026_11_07].map((c) => [c.key, c.to]));
+    // 27/12/2026: Elephant Connect (pack) pasa a contratación asistida (review20261227pack.ts)
+    for (const c of PACK_CONNECT_2026_12_27) if (c.status) latest.set(c.key, c.status.to);
     for (const [key, to] of Array.from(latest)) expect(status[key], key).toBe(to);
     for (const c of STATUS_REVIEW_2026_11_07) if (c.technical) expect(PRODUCTS.find((p) => p.key === c.key)!.draft.technicalStatus, c.key).toBe(c.technical.to);
     for (const p of PRODUCTS) {
