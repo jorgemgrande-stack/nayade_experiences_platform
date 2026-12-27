@@ -22,7 +22,7 @@ const DIR = path.resolve(__dirname, "../../db/migrations");
 const DB = `pc_corte_${Date.now().toString(36)}`;
 const ACCT = "acct_1TestCorteMySQL01";
 const CONFIG: ConnectConfig = { mode: "test", apiKey: "rk_test_" + "b".repeat(24), webhookSecret: "whsec_" + "a".repeat(32) };
-const LATER = 10 * 60_000;
+const LATER = 40 * 60_000;
 const never = () => new Promise<never>(() => undefined);
 const tick = (ms = 200) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -100,6 +100,55 @@ describe.skipIf(!URL_)("evento de pago interrumpido por la muerte del proceso (M
     const later = proc(LATER);
     expect(await handleConnectEvent(later.d, ev)).toBe("applied");
     expect(later.quotes.paid).toEqual([{ quoteId: n, reference: `stripe:pi_corte_${n}` }]);
+  });
+
+  it("a los 10 minutos la entrega original todavía conserva la reserva", async () => {
+    const { ev } = await order("shop_order");
+    const slow = proc();
+    slow.shop.applyPaid = never;
+    void handleConnectEvent(slow.d, ev);
+    await tick();
+    const other = proc(10 * 60_000);
+    await expect(handleConnectEvent(other.d, ev)).rejects.toThrow();
+    expect(other.shop.paid).toHaveLength(0);
+  });
+
+  /** Una entrega viva pero más lenta que la reserva: su paso se queda a la espera hasta que la prueba lo hace fallar. */
+  const slowDelivery = async (ev: ConnectEvent) => {
+    const slow = proc();
+    let fail!: () => void;
+    slow.shop.applyPaid = () => new Promise<void>((_, reject) => (fail = () => reject(new Error("fallo tardío"))));
+    const run = handleConnectEvent(slow.d, ev).then(() => "resuelta", (e: Error) => e.message);
+    await tick();
+    return { fail: () => fail(), run };
+  };
+
+  it("una entrega lenta que falla DESPUÉS de que otra la relevara y aplicara no toca ni el evento ni la sesión", async () => {
+    const { sessionId, ev } = await order("shop_order");
+    const slow = await slowDelivery(ev);
+    const later = proc(LATER);
+    expect(await handleConnectEvent(later.d, ev)).toBe("applied");
+    slow.fail();
+    expect(await slow.run).toBe("fallo tardío");
+    expect(await outcomeOf(ev.id)).toBe("applied");
+    expect((await later.store.getCheckout(sessionId))?.status).toBe("paid");
+  });
+
+  it("y si falla mientras la que la relevó sigue aplicando, tampoco", async () => {
+    const { sessionId, ev } = await order("shop_order");
+    const slow = await slowDelivery(ev);
+    const later = proc(LATER);
+    let finish!: () => void;
+    later.shop.applyPaid = () => new Promise<void>((r) => (finish = r));
+    const run = handleConnectEvent(later.d, ev);
+    await tick();
+    slow.fail();
+    await slow.run;
+    expect(await outcomeOf(ev.id)).toBe("processing");
+    expect((await later.store.getCheckout(sessionId))?.status).toBe("paid");
+    finish();
+    expect(await run).toBe("applied");
+    expect(await outcomeOf(ev.id)).toBe("applied");
   });
 
   it("muere antes de marcar la sesión: el reintento sigue el camino normal", async () => {

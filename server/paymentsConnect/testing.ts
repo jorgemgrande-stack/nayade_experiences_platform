@@ -49,9 +49,11 @@ export class MemoryPaymentStore implements PaymentStore {
     this.events.set(e.eventId, { outcome: e.outcome, accountId: e.accountId, at: e.at });
     return true;
   }
-  async setEventOutcome(id: string, outcome: string) {
+  async setEventOutcome(id: string, outcome: string, claimedAt: number) {
     const e = this.events.get(id);
-    if (e) e.outcome = outcome;
+    if (!e || e.outcome !== "processing" || e.at !== claimedAt) return false;
+    e.outcome = outcome;
+    return true;
   }
   async reclaimEvent(id: string, now: number, leaseMs: number): Promise<"claimed" | "busy" | "done"> {
     const e = this.events.get(id);
@@ -84,7 +86,9 @@ export class MemoryPaymentStore implements PaymentStore {
     Object.assign(c, { status: "paid", paymentIntentId: pi, paidAt: now });
     return true;
   }
-  async revertCheckoutPaid(id: string) {
+  async revertCheckoutPaid(id: string, claim: { eventId: string; claimedAt: number }) {
+    const e = this.events.get(claim.eventId);
+    if (e?.outcome !== "processing" || e.at !== claim.claimedAt) return;
     const c = this.checkouts.get(id);
     if (c?.status === "paid") Object.assign(c, { status: "pending", paidAt: null });
   }

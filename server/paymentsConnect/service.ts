@@ -405,7 +405,7 @@ export function factsFromEventAccount(o: Record<string, any>): StripeAccountFact
  * Tiempo que una entrega conserva su evento en «processing». Vencido, se da por muerto el proceso que lo aplicaba y el
  * siguiente reintento de Stripe lo vuelve a aplicar (aplicar un evento tarda segundos; Stripe reintenta durante días).
  */
-export const EVENT_LEASE_MS = 5 * 60_000;
+export const EVENT_LEASE_MS = 30 * 60_000;
 
 /** Otra entrega tiene el evento reservado: no se contesta «repetido» (Stripe dejaría de reintentar), sino que se rechaza. */
 export class PaymentEventInProgress extends Error {
@@ -441,11 +441,11 @@ export async function handleConnectEvent(d: PaymentsDeps, ev: ConnectEvent): Pro
 
   try {
     const outcome = await applyEvent(d, ev, now, reclaimed);
-    await d.store.setEventOutcome(ev.id, outcome);
+    await d.store.setEventOutcome(ev.id, outcome, now);
     await d.store.noteEvent(mode, { id: ev.id, type: ev.type, at: now });
     return outcome;
   } catch (e) {
-    await d.store.setEventOutcome(ev.id, "failed").catch(() => undefined);
+    await d.store.setEventOutcome(ev.id, "failed", now).catch(() => undefined);
     throw e;
   }
 }
@@ -610,7 +610,7 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number, reclai
     }
   } catch (e) {
     // Solo deshace la marca quien la puso: una ya puesta antes se conserva y el evento «failed» se vuelve a retomar
-    if (won) await d.store.revertCheckoutPaid(sessionId).catch(() => undefined);
+    if (won) await d.store.revertCheckoutPaid(sessionId, { eventId: ev.id, claimedAt: now }).catch(() => undefined);
     throw e;
   }
   return "applied";

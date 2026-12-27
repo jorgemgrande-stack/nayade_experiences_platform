@@ -82,7 +82,10 @@ export function connectWebhookHandler(d: ConnectWebhookDeps) {
     try {
       outcome = await d.runInTenant(tenantId, () => handleConnectEvent(d.paymentsFor(tenantId, cfg), ev));
     } catch (e) {
-      if (e instanceof PaymentEventInProgress) return void res.status(409).json({ error: "in_progress" });
+      if (e instanceof PaymentEventInProgress) {
+        opsLog("warn", "StripeConnectWebhook", "in_progress", { eventId: ev.id });
+        return void res.status(409).json({ error: "in_progress" });
+      }
       opsLog("error", "StripeConnectWebhook", "apply_failed", { eventId: ev.id, type: ev.type, tenantId, error: e instanceof Error ? e.name : "error" });
       return void res.status(500).json({ error: "apply_failed" });
     }

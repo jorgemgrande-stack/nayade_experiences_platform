@@ -5,6 +5,7 @@
  *  R2. Pedido pagado sin factura y varios reenvíos a la vez: UNA factura.
  *  R3. Fallo entre crear la factura y enlazarla con la reserva: no queda factura huérfana y el reenvío emite UNA.
  *  R4. Fallo entre crear el expediente REAV y enlazarlo: el reenvío reutiliza el expediente.
+ *  R5. Reintentos controlados a la vez sobre un pedido pagado y sin cerrar: UN booking operativo y UNA transacción.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import mysql from "mysql2/promise";
@@ -44,10 +45,10 @@ describe.skipIf(!URL_)("Redsys: avisos simultáneos sobre un pedido directo (MyS
     return { mo: data(r).merchantOrder as string, total: data(r).totalAmountCents as number };
   };
   /** El tratamiento real del aviso, en el contexto de la empresa (lo que ejecuta la ruta tras validar la firma). */
-  const notify = async (o: { mo: string; total: number }) => {
+  const notify = async (o: { mo: string; total: number }, retry = false) => {
     const { withTenantDb } = await import("./_core/dbRegistry");
     const { applyPaymentResult } = await import("./redsysRoutes");
-    await withTenantDb(ess.ids.a, () => applyPaymentResult({ merchantOrder: o.mo, isAuthorized: true, amount: o.total, responseCode: "0000", rawData: {}, provider: "redsys" }));
+    await withTenantDb(ess.ids.a, () => applyPaymentResult({ merchantOrder: o.mo, isAuthorized: true, amount: o.total, responseCode: "0000", rawData: {}, provider: "redsys", retry }));
   };
   const invoicesOf = async (mo: string) => Number((await ess.sql("a", "SELECT COUNT(*) AS n FROM invoices i JOIN reservations r ON r.id = i.reservationId WHERE r.merchant_order = ?", [mo]))[0].n);
   const linked = async (mo: string) => (await ess.sql("a", "SELECT status, invoiceId FROM reservations WHERE merchant_order = ?", [mo]))[0];
@@ -83,6 +84,18 @@ describe.skipIf(!URL_)("Redsys: avisos simultáneos sobre un pedido directo (MyS
       expect((await linked(o.mo)).invoiceId).toBeTruthy();
     }
     expect(counts).toEqual([1, 1, 1, 1]);
+  }, 120_000);
+
+  it("R5. reintentos controlados simultáneos: un solo booking operativo y una sola transacción contable", async () => {
+    const counts: Array<[number, number, number]> = [];
+    for (let i = 0; i < 4; i++) {
+      const o = await newOrder();
+      await ess.sql("a", "UPDATE reservations SET status = 'paid', amount_paid = amount_total WHERE merchant_order = ?", [o.mo]);
+      await Promise.all(Array.from({ length: 5 }, () => notify(o, true)));
+      const n = async (table: string, col = "reservationId") => Number((await ess.sql("a", `SELECT COUNT(*) AS n FROM ${table} x JOIN reservations r ON r.id = x.${col} WHERE r.merchant_order = ?`, [o.mo]))[0].n);
+      counts.push([await invoicesOf(o.mo), await n("bookings"), await n("transactions", "reservationId_tx")]);
+    }
+    expect(counts).toEqual(Array(4).fill([1, 1, 1]));
   }, 120_000);
 
   it("R3. fallo al enlazar la factura: sin factura huérfana, y el reenvío emite una sola", async () => {
