@@ -293,3 +293,56 @@ describe('Distribución por canales (decisión de Dirección 27/12)', () => {
     }
   });
 });
+
+describe('Aceptación ampliada (Dirección 27/12)', () => {
+  it('consulta de precio sin fuente fiable: no hay cifra que citar; con ficha de catálogo solo se remite a consultar el importe vigente', async () => {
+    const sin = company();
+    await publish(sin.svc, faq('Horario', '9 a 18 h'));
+    const r0 = await sin.svc.simulate('¿cuánto cuesta la clase suelta?', WA);
+    expect(r0.hits.some((h) => /\d+\s?(€|eur)/i.test(h.text))).toBe(false);
+    const con = company([STUDIO_CATALOG_SOURCE]);
+    await syncStudioCatalog({ store: con.store, reader: new MemoryOwnCatalogReader([{ id: 1, key: 'yoga', name: 'Plan Yoga', description: 'Clases de yoga', commercialStatus: 'available', includes: [] }]), mode: 'apply' });
+    const [e] = await con.svc.list();
+    await con.svc.classify(Number(e.id.slice(2)), 'public', [], 1);
+    await con.svc.setStatus(Number(e.id.slice(2)), 'published', 1);
+    const r1 = await con.svc.forConsumer(WA, 'precio plan yoga');
+    expect(r1.block).not.toMatch(/\d+\s?(€|eur)/i);
+    expect(r1.block).toMatch(/importe no figura/i);
+  });
+
+  it('empresa con solo WhatsApp AI, solo Reception AI o Connect completo: cada canal usa su bandera y los demás conservan su contrato', async () => {
+    const { svc } = company();
+    await publish(svc, faq('Parking', 'Gratis para clientes'));
+    const legacy = async () => '# Histórico';
+    const cases: Array<[Partial<KnowledgeFlagSet>, boolean, boolean]> = [[{ whatsapp: true }, true, false], [{ reception: true }, false, true], [{ whatsapp: true, reception: true }, true, true], [{}, false, false]];
+    for (const [on, waNew, recNew] of cases) {
+      const wa = await whatsappKnowledgeResult({ flags: flagsOf(on), legacy, service: () => svc }, 'parking');
+      expect(wa.block.includes('Gratis para clientes')).toBe(waNew);
+      const rec = await receptionKnowledgeBlock(BLOCK, { flags: flagsOf(on), service: () => svc });
+      expect(rec.includes('Gratis para clientes')).toBe(recNew);
+      if (!recNew) expect(rec).toBe(buildKnowledgeBlock(BLOCK));
+    }
+  });
+
+  it('desactivar y reactivar un asistente no pierde el conocimiento ni cambia lo publicado', async () => {
+    const { svc } = company();
+    await publish(svc, faq('Parking', 'Gratis'));
+    const on = { flags: flagsOf({ whatsapp: true }), legacy: async () => 'h', service: () => svc };
+    const off = { ...on, flags: offSet() };
+    expect((await whatsappKnowledgeResult(on, 'parking')).block).toContain('Gratis');
+    expect((await whatsappKnowledgeResult(off, 'parking')).block).toBe('h');
+    expect((await whatsappKnowledgeResult(on, 'parking')).block).toContain('Gratis');
+    expect((await svc.summary()).total).toBe(1);
+  });
+
+  it('contenido comercial limitado a un canal y público limitado a otro conviven sin mezclarse', async () => {
+    const { svc } = company();
+    const a = (await svc.create({ kind: 'faq', title: 'Oferta A', question: 'oferta a', answer: 'SOLO-VOZ' }, 1)).id;
+    await svc.classify(a, 'commercial', ['voice'], 1); await svc.setStatus(a, 'published', 1);
+    const b = (await svc.create({ kind: 'faq', title: 'Oferta B', question: 'oferta b', answer: 'SOLO-WA' }, 1)).id;
+    await svc.classify(b, 'public', ['whatsapp'], 1, 'selected'); await svc.setStatus(b, 'published', 1);
+    const wa = (await svc.forConsumer(WA, 'oferta')).block, vo = (await svc.forConsumer(VOICE, 'oferta')).block;
+    expect(wa).toContain('SOLO-WA'); expect(wa).not.toContain('SOLO-VOZ');
+    expect(vo).toContain('SOLO-VOZ'); expect(vo).not.toContain('SOLO-WA');
+  });
+});

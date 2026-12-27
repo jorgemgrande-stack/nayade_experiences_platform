@@ -56,9 +56,9 @@ const draft = z.object({
 
 const svc = () => knowledgeService();
 
-/** Estado REAL de la conexión del canal con este conocimiento (bandera del asistente). Web chat aún no tiene adaptador. */
+/** Estado REAL de la conexión del canal con este conocimiento (bandera del asistente). El chat web lo sirve Reception AI (misma bandera «reception», canal web_chat). */
 export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number], flags: KnowledgeFlags): "connected" | "flag_off" | "not_available" {
-  const f = channel === "whatsapp" ? flags.whatsapp : channel === "voice" ? flags.reception : channel === "copilot" ? flags.copilot : null;
+  const f = channel === "whatsapp" ? flags.whatsapp : (channel === "voice" || channel === "web_chat") ? flags.reception : channel === "copilot" ? flags.copilot : null;
   return f == null ? "not_available" : f ? "connected" : "flag_off";
 }
 
@@ -79,6 +79,8 @@ export const knowledgeRouter = router({
   documents: documentsRouter,
   webExterna: webExternaRouter,
   /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
+  /** Vista previa SOLO LECTURA de la transición del conocimiento histórico de Reception (no escribe nada; aplicar queda sin exponer hasta autorización de Dirección). */
+  transitionPreview: adminProcedure.query(async () => handle(async () => (await import("./transition/runtime")).receptionTransitionPreview())),
   consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
   setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   improvements: improvementsRouter,
