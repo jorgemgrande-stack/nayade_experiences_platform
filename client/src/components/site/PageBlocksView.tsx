@@ -1064,6 +1064,11 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
   );
 }
 
+/** ES-012: aspecto exacto de la tarjeta «Foto arriba». «auto» (o ausente) = el de siempre. */
+const CARD_RADIUS: Record<string, string> = { auto: "rounded-2xl", none: "rounded-none", s: "rounded-lg", l: "rounded-[2rem]" };
+const CARD_SHADOW: Record<string, string> = { auto: "shadow-sm hover:shadow-md", none: "shadow-none", s: "shadow-md", l: "shadow-xl" };
+const CARD_BORDER: Record<string, string> = { auto: "border border-border", none: "border-0", strong: "border-2 border-foreground/30" };
+const CARD_RATIO: Record<string, string> = { auto: "aspect-[4/3]", wide: "aspect-video", square: "aspect-square", tall: "aspect-[3/4]" };
 const CARD_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
 const CARD_FOCUS_Y: Record<string, string> = { top: "0%", upper: "25%", center: "50%", lower: "75%", bottom: "100%" };
@@ -1224,21 +1229,25 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     if (d.variant === "flip") return <FlipCard key={i} b={b} c={c} i={i} preview={preview} />;
     const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
     const hasPrice = !!c.price?.trim();
+    const horizontal = d.cardOrientation === "horizontal";
+    const centered = d.cardAlign === "center";
+    const linkAll = d.cardLinkAll === "on" && !ed;
+    const ratio = CARD_RATIO[d.cardRatio ?? "auto"] ?? CARD_RATIO.auto;
     return (
-      <article key={i} data-fx="item" className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition hover:shadow-md">
+      <article key={i} data-fx="item" className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative")}>
         <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl}>
-          <div className="relative">
+          <div className={cn("relative", horizontal && "md:w-2/5 md:shrink-0")}>
             {c.imageUrl ? (
               <img
                 {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)}
                 alt={c.imageAlt}
-                className="aspect-[4/3] w-full object-cover"
+                className={cn("w-full object-cover", ratio, horizontal && "md:h-full md:aspect-auto")}
                 style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }}
                 loading="lazy"
                 decoding="async"
               />
             ) : (
-              <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60" aria-hidden>
+              <div className={cn("flex w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60", ratio, horizontal && "md:h-full md:aspect-auto")} aria-hidden>
                 {ed && !ed.readOnly && <ImageIcon className="h-7 w-7" />}
               </div>
             )}
@@ -1248,7 +1257,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             {parseState(c.badgeState) && <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />}
           </div>
         </ImageSlot>
-        <div data-fx="layer" className="flex flex-1 flex-col gap-2 p-5">
+        <div data-fx="layer" className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
           <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="flex-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
@@ -1260,16 +1269,16 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             </div>
           )}
           {(itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) || second) && (
-            <div className="mt-auto flex flex-wrap gap-2 pt-3">
+            <div className={cn("mt-auto flex flex-wrap gap-2 pt-3", centered && "justify-center")}>
               {itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) && (
-                <Button asChild className={BW.sm} variant={second ? "default" : "outline"} size="sm">
+                <Button asChild className={cn(BW.sm, linkAll && "after:absolute after:inset-0 after:content-['']")} variant={second ? "default" : "outline"} size="sm">
                   <SmartLink href={c.buttonUrl || "#"} preview={preview}>
                     <Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" />
                   </SmartLink>
                 </Button>
               )}
               {second && (
-                <Button asChild className={BW.sm} variant="outline" size="sm">
+                <Button asChild className={cn(BW.sm, linkAll && "relative z-10")} variant="outline" size="sm">
                   <SmartLink href={c.button2Url || "#"} preview={preview}>
                     <Txt k={`items.${i}.button2Label`} value={c.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                   </SmartLink>

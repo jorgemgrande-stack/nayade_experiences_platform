@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { withConnectionHolder } from "../_core/poolHolders";
 import { getDb } from "../db";
 import type { PaymentAccountStatus, PaymentMode } from "../../shared/paymentAccounts";
 
@@ -300,7 +301,9 @@ export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<t
       // bloqueadas (a diferencia de SELECT … FOR UPDATE, que haría esperar a esas escrituras). Nombre ≤ 64 caracteres.
       const name = `pc:${createHash("sha1").update(key).digest("hex")}`;
       const db = await exec();
-      return db.transaction(async (tx) => {
+      // Esa conexión se retiene mientras `fn` pide otras: dentro del cupo común del pool (_core/poolHolders).
+      const holder = { key: name, waitMs: ACCOUNT_LOCK_WAIT_SECONDS * 1000, busy: () => new Error("No se pudo obtener el cerrojo de la cuenta de cobros") };
+      return withConnectionHolder((db as { $client?: unknown }).$client, holder, () => db.transaction(async (tx) => {
         const [r] = (await tx.execute(sql`SELECT GET_LOCK(${name}, ${ACCOUNT_LOCK_WAIT_SECONDS}) AS got`)) as unknown as [Row[]];
         if (Number(r?.[0]?.got) !== 1) throw new Error("No se pudo obtener el cerrojo de la cuenta de cobros");
         try {
@@ -308,7 +311,7 @@ export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<t
         } finally {
           await tx.execute(sql`SELECT RELEASE_LOCK(${name})`).catch(() => undefined);
         }
-      });
+      }));
     },
   };
 }
