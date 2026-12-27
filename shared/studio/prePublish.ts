@@ -83,7 +83,8 @@ export function imagesWithoutAlt(type: string, d: Record<string, unknown>): numb
 }
 
 /** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
-export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean): PublishIssue[] {
+/** `trialOpen`: si la empresa tiene abierto el alta automática de la prueba gratuita (undefined = no se sabe todavía: no se avisa). */
+export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
   // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
@@ -104,6 +105,8 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
     };
     const d = block.data as unknown as Record<string, unknown>;
+    // ES-008: el editor siempre pinta el formulario; la web publicada solo si la empresa tiene el alta abierta (no se activa nada desde aquí)
+    if (block.type === "trial_signup" && str(d.mode) !== "verify" && trialOpen === false) add("El alta automática de la prueba gratuita no está disponible en esta empresa: en la web publicada se mostrará el aviso de registro cerrado (y el enlace de alta asistida, si lo has indicado), no el formulario.");
     // ST-21: oculto en móvil, tableta y ordenador a la vez
     if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
     if (scheduleOrderError(block.style)) {
