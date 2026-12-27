@@ -58,6 +58,8 @@ export default {
     colTitle: "Information",
     colStatus: "Status",
     colLevel: "Sichtbarkeit",
+    colUsedIn: "Verwendet von",
+    usedNone: "Kein Assistent",
     colSource: "Quelle",
     colUpdated: "Aktualisiert",
     colActions: "Aktionen",

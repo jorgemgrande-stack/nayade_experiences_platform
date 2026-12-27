@@ -55,6 +55,8 @@ export default {
     colTitle: "Información",
     colStatus: "Estado",
     colLevel: "Visibilidad",
+    colUsedIn: "La usan",
+    usedNone: "Ningún asistente",
     colSource: "Fuente",
     colUpdated: "Actualizada",
     colActions: "Acciones",

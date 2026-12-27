@@ -2,7 +2,7 @@
  * Lógica pura de la pantalla «Conocimiento de mi empresa» (sin React ni alias): mapeos estado→etiqueta, reglas de
  * visibilidad en lenguaje llano y validación del formulario. Se prueba en `server/conocimientoUi.test.ts`.
  */
-import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, type KnowledgeChannel, type KnowledgeChannelMode, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, accessDecision, type KnowledgeEntry, type KnowledgeChannel, type KnowledgeChannelMode, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus } from "../../../../../shared/knowledge";
 
 export type UiTone = "success" | "warning" | "danger" | "info" | "neutral" | "brand";
 
@@ -116,6 +116,11 @@ export function toPayload(f: DraftForm) {
     validFrom: dateToMs(f.validFrom),
     validUntil: dateToMs(f.validUntil, true),
   };
+}
+
+/** Canales externos que usan HOY esta entrada (publicada, vigente, clasificada y autorizada para el canal). Misma política que el servidor. */
+export function usedInChannels(e: KnowledgeEntry, now: number = Date.now()): KnowledgeChannel[] {
+  return EXTERNAL_CHANNELS.filter((c) => accessDecision(e, { channel: c }, now).allowed);
 }
 
 /** Interno y restringido nunca se distribuyen: no se guardan canales. Comercial exige elegirlos; público admite todos / algunos / ninguno. */
