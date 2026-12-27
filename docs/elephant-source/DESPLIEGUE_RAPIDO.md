@@ -32,7 +32,7 @@ Railway espera todas las ejecuciones de Actions del commit («Wait for CI»): un
 
 ## Suite completa en segundo plano (`.github/workflows/suite-completa.yml`)
 - No se dispara con el push. Arranca cuando Railway confirma el despliegue en live (evento `deployment_status`).
-- Pruebas obligatorias unitarias y todas las de MySQL repartidas en 3 máquinas. Anota `elephant-source/suite-completa` en el mismo SHA.
+- Pruebas obligatorias unitarias, **todas** las pruebas sin base de datos repartidas en 2 máquinas y todas las de MySQL repartidas en 3. Anota `elephant-source/suite-completa` en el mismo SHA.
 
 ## Si falla
 - Se abre una incidencia con el commit, la ejecución y la última versión enviada a production.

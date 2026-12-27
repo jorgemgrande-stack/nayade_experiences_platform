@@ -27,7 +27,7 @@ case "$1" in
       cuota) echo "Error response from daemon: error from registry: Data limit exceeded" >&2 ;;
       429) echo "Error response from daemon: received unexpected HTTP status: 429 Too Many Requests" >&2 ;;
       auth) echo "Error response from daemon: unauthorized: authentication required - incorrect username or password" >&2 ;;
-      lento) exec sleep 20 ;;
+      lento) [ -n "\${RELOJ_SIMULADO:-}" ] && exit 124; exec sleep 20 ;;
       raro) echo "Error response from daemon: algo nunca visto" >&2 ;;
       ausente) echo "Error response from daemon: manifest unknown" >&2 ;;
       red) echo "Error response from daemon: Get https://registry: net/http: TLS handshake timeout" >&2 ;;
@@ -49,10 +49,29 @@ case "$1" in
 esac
 `;
 
-function correr(env: Record<string, string> = {}) {
+// Reloj simulado: `date +%s` lee un fichero y solo avanza cuando vence el plazo de `timeout`. Así el tope de descargas
+// no depende de lo que tarde la máquina en arrancar cada proceso ni de en qué momento cambie el segundo.
+const DATE = `#!/usr/bin/env bash
+cat "$RELOJ_SIMULADO"
+`;
+const TIMEOUT = `#!/usr/bin/env bash
+plazo="$1"; shift
+echo "plazo $plazo" >> "$REGISTRO_LLAMADAS"
+rc=0; "$@" || rc=$?
+[ "$rc" -ne 124 ] || echo $(( $(cat "$RELOJ_SIMULADO") + plazo )) > "$RELOJ_SIMULADO"
+exit $rc
+`;
+
+function correr(env: Record<string, string> = {}, relojSimulado = false) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mysql-efimero-"));
   fs.writeFileSync(path.join(tmp, "docker"), DOCKER, { mode: 0o755 });
   const llamadas = path.join(tmp, "llamadas.log");
+  if (relojSimulado) {
+    fs.writeFileSync(path.join(tmp, "date"), DATE, { mode: 0o755 });
+    fs.writeFileSync(path.join(tmp, "timeout"), TIMEOUT, { mode: 0o755 });
+    fs.writeFileSync(path.join(tmp, "reloj"), "1000\n");
+    env = { ...env, RELOJ_SIMULADO: posix(path.join(tmp, "reloj")) };
+  }
   const r = spawnSync("bash", ["-c", `PATH="$(cd "$SIMULADOS" && pwd):$PATH" exec bash scripts/ci/mysql-efimero.sh 8.4 registry_test`], {
     cwd: RAIZ,
     encoding: "utf8",
@@ -84,17 +103,20 @@ describe("MySQL efímero: recuperación ante fallos de descarga", () => {
   });
 
   it("descarga colgada: se corta por tiempo, reintenta una vez y pasa al siguiente", () => {
-    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_PULL: "1" });
+    // Aquí corta el `timeout` real; el margen evita que expire antes de que el docker simulado llegue a arrancar
+    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_PULL: "3" });
     expect(r.codigo).toBe(0);
     expect(r.pulls).toEqual(["mirror.gcr.io", "mirror.gcr.io", "docker.io"]);
     expect(r.salida).toContain("mirror.gcr.io/library=tiempo");
-  });
+  }, 30_000);
 
   it("el tope total de descargas corta aunque queden alternativas", () => {
-    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_DESCARGAS: "1" });
+    const r = correr({ F_MIRROR: "lento", MYSQL_TIEMPO_DESCARGAS: "1" }, true);
     expect(r.codigo).toBe(1);
     expect(r.salida).toContain("Agotados los 1s de descarga");
     expect(r.pulls).toEqual(["mirror.gcr.io"]);
+    // La descarga recibe como plazo lo que queda del tope, no el plazo por descarga (180 s)
+    expect(r.log.filter((l) => l.startsWith("plazo "))).toEqual(["plazo 1"]);
   });
 
   it("error de red: un reintento limitado y después el siguiente", () => {
