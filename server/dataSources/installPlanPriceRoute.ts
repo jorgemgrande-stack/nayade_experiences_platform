@@ -14,6 +14,7 @@ import type { Express } from "express";
 import { isMultiTenant } from "../_core/tenant";
 import { PlanCatalogAuthority, PUBLIC_PRICE_FAMILIES, type PublishedSiteLoader } from "./planCatalogAuthority";
 import { PlanCatalogSource } from "./planCatalogSource";
+import { getOwnCatalogSource } from "../studioCatalogDb";
 import { DataSourceRegistry } from "./registry";
 import type { DataGrantReader } from "./store";
 import { mountPlanPriceRoute } from "./planPriceRoute";
@@ -38,7 +39,8 @@ export function installPlanPriceRoute(app: Pick<Express, "get">, env: NodeJS.Pro
   if (!isMultiTenant()) { log("not_mounted", { reason: "tenant_mode_not_multi" }); return false; }
   const d = deps ?? provider?.();
   if (!d) { log("not_mounted", { reason: "missing_connections_provider" }); return false; }
-  const registry = new DataSourceRegistry(d.grants).register(new PlanCatalogSource(new PlanCatalogAuthority(d.loadSite, { families: PUBLIC_PRICE_FAMILIES })));
+  const registry = new DataSourceRegistry(d.grants).register(new PlanCatalogSource(new PlanCatalogAuthority(d.loadSite, { families: PUBLIC_PRICE_FAMILIES })))
+    .register(getOwnCatalogSource()); // catálogo propio de la empresa del host (access: own); sin paso implícito al de Big Elephant
   const mounted = mountPlanPriceRoute(app, { enabled: true, registry, tenantOf: canonicalTenantOf });
   log(mounted ? "mounted" : "not_mounted");
   return mounted;

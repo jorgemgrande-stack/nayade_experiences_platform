@@ -7,7 +7,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Check, ChevronDown, CircleDot, Link2, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { linkedPriceView, readPriceRef } from "@shared/priceRef";
-import { cellKind, cmpAnchor, comparisonModel, rowDiffers, type CmpCol, type CmpRow } from "@shared/studio/comparison";
+import { cellKind, comparisonModel, rowAnchor, rowDiffers, type CmpCol, type CmpRow } from "@shared/studio/comparison";
+import { readWithPeriod } from "@shared/priceRef";
+import { useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
 import { usePriceProjection } from "@/lib/priceCatalog";
 import type { BlockDataMap } from "@shared/pageBlocks";
 
@@ -20,8 +22,12 @@ type Words = (typeof WORDS)[keyof typeof WORDS];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 
 /** Precio de una columna enlazada: nunca el texto manual; sin fuente conectada, «No disponible». */
-function ColPrice({ col, lang, compact }: { col: CmpCol; lang: string; compact?: boolean }) {
-  const read = readPriceRef(col.ref);
+function ColPrice({ col, lang, compact, follow }: { col: CmpCol; lang: string; compact?: boolean; follow?: boolean }) {
+  const base = readPriceRef(col.ref);
+  // CAP-04: si la página tiene el conmutador mensual/anual, la columna enlazada sigue el periodo elegido
+  const [period] = useBillingPeriod();
+  const controlled = usePeriodControlled();
+  const read = readWithPeriod(base, follow && controlled ? period : null);
   const status = usePriceProjection(read, lang);
   if (read.kind === "none") return compact ? <span aria-hidden="true">–</span> : null;
   const view = linkedPriceView(read, status, lang);
@@ -67,10 +73,11 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
   const differing = sections.reduce((n, s) => n + s.rows.filter(rowDiffers).length, 0);
   const status = onlyDiffs ? fill(w.diffsOnly, { n: differing }) : fill(w.showing, { n: shown, total: model.rowCount });
 
+  const follow = d.followPeriod !== "off";
   const reveal = useCallback((anchor: string) => {
-    const sec = sections.find((s) => s.rows.some((r) => cmpAnchor(blockId || uid, r.index) === anchor));
+    const sec = sections.find((s) => s.rows.some((r) => rowAnchor(blockId || uid, r) === anchor));
     if (!sec) return false;
-    const row = sec.rows.find((r) => cmpAnchor(blockId || uid, r.index) === anchor)!;
+    const row = sec.rows.find((r) => rowAnchor(blockId || uid, r) === anchor)!;
     if (sec.name !== null) setClosed((c) => { if (!c.has(sec.id)) return c; const n = new Set(c); n.delete(sec.id); return n; });
     if (onlyDiffs && !rowDiffers(row)) setOnlyDiffs(false);
     pending.current = anchor;
@@ -112,7 +119,7 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
             {c.highlighted && <span className="mx-auto rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground">{w.recommended}</span>}
             <p className="font-heading text-lg font-semibold [overflow-wrap:anywhere]">{c.name}</p>
             {c.summary && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{c.summary}</p>}
-            <ColPrice col={c} lang={lang} />
+            <ColPrice col={c} lang={lang} follow={follow} />
           </li>
         ))}
       </ul>
@@ -122,7 +129,7 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
           <h3 id={`${uid}-kd`} className="mb-3 font-heading text-base font-semibold">{w.keyDiffs}</h3>
           <ol className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="comparador-clave">
             {model.keyDiffs.map((r) => {
-              const a = cmpAnchor(blockId || uid, r.index);
+              const a = rowAnchor(blockId || uid, r);
               return (
                 <li key={r.index} className="min-w-0">
                   <a href={`#${a}`} className="underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]" onClick={(e) => { if (reveal(a)) { e.preventDefault(); window.history.replaceState(null, "", `#${a}`); } }}>
@@ -177,7 +184,7 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
                   </tr>
                 )}
                 {rows.map((r) => {
-                  const anchor = cmpAnchor(blockId || uid, r.index);
+                  const anchor = rowAnchor(blockId || uid, r);
                   return (
                     <tr key={r.index} id={anchor} hidden={isClosed} className="border-t border-border" data-testid="comparador-fila">
                       <th scope="row" tabIndex={-1} data-row-head className="sticky left-0 z-10 bg-background p-3 text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -190,7 +197,7 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
                       </th>
                       {cols.map((c, i) => (
                         <td key={i} className={colCell(c)}>
-                          {r.kind === "price" ? <ColPrice col={c} lang={lang} compact /> : <CellValue value={r.cells[i] ?? ""} w={w} />}
+                          {r.kind === "price" ? <ColPrice col={c} lang={lang} compact follow={follow} /> : <CellValue value={r.cells[i] ?? ""} w={w} />}
                         </td>
                       ))}
                     </tr>

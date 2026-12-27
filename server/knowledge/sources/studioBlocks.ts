@@ -27,7 +27,7 @@ const PERSONAL_OPINION = new Set(["testimonials", "site_reviews"]);
 /** Contenido que cambia solo o se consulta en vivo: no se copia. */
 const DYNAMIC = new Set(["blog_posts", "upcoming_dates", "countdown", "announcement"]);
 /** Bloques conocidos sin texto útil (solo imagen, espacio, botón…). */
-const NO_TEXT = new Set(["separator", "spacer", "button", "button_group", "gallery", "carousel", "slideshow", "logos", "before_after", "icon"]);
+const NO_TEXT = new Set(["separator", "spacer", "button", "button_group", "gallery", "carousel", "slideshow", "logos", "before_after", "icon", "global_ref"]);
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 const SECRET = /(?:\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,})|(?:\bBearer\s+[A-Za-z0-9._-]{16,})|(?:\b(?:api[_-]?key|secret|token|password|passwd|contrase[nñ]a|clave)\b\s*[:=]\s*\S{6,})|(?:-----BEGIN [A-Z ]*PRIVATE KEY-----)|(?:\b[A-Za-z0-9]{40,}\b)/i;
@@ -108,6 +108,7 @@ export function extractBlocks(blocks: readonly WalkInput[], now: number = Date.n
           push(plain(d.eyebrow)); head(plain(d.title)); push(plain(d.subtitle));
           break;
         case "text":
+        case "legal_doc":
           head(plain(d.title)); push(plain(d.html));
           break;
         case "columns":
@@ -153,6 +154,9 @@ export function extractBlocks(blocks: readonly WalkInput[], now: number = Date.n
         case "filter_list":
           head(plain(d.title)); push(plain(d.intro));
           for (const it of arr(d.items)) push([plain(it.group), plain(it.title), plain(it.text)].filter(Boolean).join(": "));
+          break;
+        case "collection_list":
+          head(plain(d.title)); push(plain(d.intro));
           break;
         case "map":
           head(plain(d.title)); push(plain(d.address));
