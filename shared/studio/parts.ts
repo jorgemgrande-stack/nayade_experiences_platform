@@ -9,6 +9,7 @@
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
+import { normalizeType, setTypeProp, typeCss, type PartType } from "./typography";
 
 export const PART_ALIGN = ["left", "center", "right"] as const;
 export const PART_SIZE = ["s", "m", "l", "xl"] as const;
@@ -50,7 +51,7 @@ export interface PartExtras {
   hoverBg?: string;
   hoverColor?: string;
 }
-export interface PartDeviceStyle { align?: PartAlign; size?: PartSize }
+export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
 export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
@@ -84,6 +85,8 @@ function normalizeDevice(raw: unknown): PartDeviceStyle | undefined {
   const size = oneOf(PART_SIZE, r.size);
   if (align) out.align = align;
   if (size) out.size = size;
+  const type = normalizeType(r.type);
+  if (type) out.type = type;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -207,6 +210,11 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       const own = d === "desktop" ? {} : (p[d] ?? {});
       const merged: PartDeviceStyle = { align: own.align ?? p.align, size: own.size ?? p.size };
       byDevice[d] += rule(merged, d === "desktop" ? 1 : 0);
+      // Tipografía exacta: la del dispositivo sustituye a la base, propiedad a propiedad
+      if (kind === "text" || kind === "button") {
+        const t = typeCss({ ...(p.type ?? {}), ...(own.type ?? {}) });
+        if (t) byDevice[d] += `${sel}{${t}}`;
+      }
     }
   }
   const media: Record<Device, string> = { desktop: "(min-width:1024px)", tablet: "(min-width:768px) and (max-width:1023.98px)", mobile: "(max-width:767.98px)" };
@@ -252,7 +260,7 @@ const clean = (p: PartStyle): PartStyle | undefined => {
   const out: PartStyle = { ...p };
   for (const d of ["tablet", "mobile"] as const) {
     const v = out[d];
-    if (v && !v.align && !v.size) delete out[d];
+    if (v && !v.align && !v.size && !v.type) delete out[d];
   }
   for (const k of Object.keys(out) as Array<keyof PartStyle>) if (out[k] === undefined) delete out[k];
   return Object.keys(out).length ? out : undefined;
@@ -275,6 +283,15 @@ export function setPartColor<T extends WithParts>(block: T, key: string, color: 
 export function setPartDevice<T extends WithParts>(block: T, key: string, device: Device, prop: "align" | "size", value: PartAlign | PartSize | undefined): T {
   const cur = block.parts?.[key] ?? {};
   const next: PartStyle = device === "desktop" ? { ...cur, [prop]: value } : { ...cur, [device]: { ...(cur[device] ?? {}), [prop]: value } };
+  return withPart(block, key, clean(next));
+}
+
+/** Cambia una propiedad de la tipografía exacta de la parte en el dispositivo activo (`undefined` la quita). */
+export function setPartType<T extends WithParts, K extends keyof PartType>(block: T, key: string, device: Device, prop: K, value: PartType[K] | undefined): T {
+  const cur = block.parts?.[key] ?? {};
+  const base = device === "desktop" ? cur.type : cur[device]?.type;
+  const type = setTypeProp(base, prop, value);
+  const next: PartStyle = device === "desktop" ? { ...cur, type } : { ...cur, [device]: { ...(cur[device] ?? {}), type } };
   return withPart(block, key, clean(next));
 }
 
