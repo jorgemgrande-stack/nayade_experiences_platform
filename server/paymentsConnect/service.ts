@@ -402,6 +402,20 @@ export function factsFromEventAccount(o: Record<string, any>): StripeAccountFact
 }
 
 /**
+ * Tiempo que una entrega conserva su evento en «processing». Vencido, se da por muerto el proceso que lo aplicaba y el
+ * siguiente reintento de Stripe lo vuelve a aplicar (aplicar un evento tarda segundos; Stripe reintenta durante días).
+ */
+export const EVENT_LEASE_MS = 5 * 60_000;
+
+/** Otra entrega tiene el evento reservado: no se contesta «repetido» (Stripe dejaría de reintentar), sino que se rechaza. */
+export class PaymentEventInProgress extends Error {
+  constructor() {
+    super("El evento se está aplicando en otra entrega: Stripe lo reintentará");
+    this.name = "PaymentEventInProgress";
+  }
+}
+
+/**
  * Aplica un evento YA VERIFICADO (firma comprobada fuera) en la base de esta empresa. Nunca lanza por eventos ajenos o
  * repetidos; lanza solo si fallar al aplicar un pago real, para que Stripe reintente (el evento queda «failed» y
  * reintentable).
@@ -417,10 +431,16 @@ export async function handleConnectEvent(d: PaymentsDeps, ev: ConnectEvent): Pro
   if (!account || !ev.account || ev.account !== account.accountId) return "isolated";
 
   const fresh = await d.store.claimEvent({ eventId: ev.id, accountId: ev.account, mode, type: ev.type, outcome: "processing", at: now });
-  if (!fresh && !(await d.store.reclaimFailedEvent(ev.id))) return "duplicate";
+  let reclaimed = false;
+  if (!fresh) {
+    const claim = await d.store.reclaimEvent(ev.id, now, EVENT_LEASE_MS);
+    if (claim === "done") return "duplicate";
+    if (claim === "busy") throw new PaymentEventInProgress();
+    reclaimed = true;
+  }
 
   try {
-    const outcome = await applyEvent(d, ev, now);
+    const outcome = await applyEvent(d, ev, now, reclaimed);
     await d.store.setEventOutcome(ev.id, outcome);
     await d.store.noteEvent(mode, { id: ev.id, type: ev.type, at: now });
     return outcome;
@@ -524,7 +544,7 @@ function requireContributions(d: PaymentsDeps): ContributionPort {
   return d.contributions;
 }
 
-async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promise<EventOutcome> {
+async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number, reclaimed: boolean): Promise<EventOutcome> {
   const o = ev.data.object;
   if (ev.type === "account.application.deauthorized") {
     // La empresa (o Stripe) ha retirado el acceso de la plataforma: deja de cobrar de inmediato (el interruptor se apaga)
@@ -565,7 +585,9 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
   }
   const pi = typeof o.payment_intent === "string" ? o.payment_intent : null;
   const won = await d.store.markCheckoutPaid(sessionId, pi, now);
-  if (!won) return "duplicate";
+  // Un evento retomado puede encontrar la sesión ya «paid» sin sus efectos (el proceso murió entre medias): se vuelven a
+  // aplicar, y cada puerto es idempotente
+  if (!won && !reclaimed) return "duplicate";
   try {
     if (checkout.kind === "shop_order") {
       if (!checkout.merchantOrder) throw new PaymentsError("quote_unavailable", "Sesión de pedido sin referencia");
@@ -587,7 +609,8 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number): Promi
       await closeOtherQuoteSessions(d, checkout.accountId, checkout.quoteId!, sessionId);
     }
   } catch (e) {
-    await d.store.revertCheckoutPaid(sessionId).catch(() => undefined);
+    // Solo deshace la marca quien la puso: una ya puesta antes se conserva y el evento «failed» se vuelve a retomar
+    if (won) await d.store.revertCheckoutPaid(sessionId).catch(() => undefined);
     throw e;
   }
   return "applied";

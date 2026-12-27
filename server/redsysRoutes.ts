@@ -11,8 +11,8 @@ import { sendCapiEvent } from "./metaCapiRoute";
 import { hadAdConsent } from "../shared/consent";
 import { updateReservationPayment, getReservationByMerchantOrder, getAllReservationsByMerchantOrder, createReavExpedient, attachReavDocument, upsertClientFromReservation, postConfirmOperation, createVentaPerdidaLead, getGHLCredentials } from "./db";
 import { calcularREAVSimple, validarConfiguracionREAV } from "./reav";
-import { quotes, leads, invoices, reservations, transactions, paymentInstallments, bookings, clients } from "../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { quotes, leads, invoices, reservations, transactions, paymentInstallments, bookings, clients, reavExpedients } from "../drizzle/schema";
+import { and, eq } from "drizzle-orm";
 import { sendReservationPaidNotifications, sendReservationFailedNotifications } from "./reservationEmails";
 import { getBookingByMerchantOrder, updateBooking, updateBookingPaymentAtomic, addBookingLog } from "./restaurantsDb";
 import { notifyOwner } from "./_core/notification";
@@ -25,7 +25,7 @@ import { invoiceClientForQuote } from "./invoiceClient";
 import { reservationProductFromQuoteItems } from "./reservationUtils";
 import { getBusinessEmail } from "./config";
 import { brandName, brandSetting } from "./tenantBrand";
-import { generateDocumentNumber, ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNumbers";
+import { ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNumbers";
 
 /** El presupuesto ya tiene factura (la emitió otro camino a la vez): no se emite otra. */
 class QuoteAlreadyInvoiced extends Error {}
@@ -205,7 +205,8 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         const cancelledReservation = await getReservationByMerchantOrder(result.merchantOrder);
         if (cancelledReservation?.status === "cancelled") {
           const now = Date.now();
-          await _db.update(reservations).set({
+          // Condicional sobre «cancelled»: de varios avisos simultáneos, solo uno restaura y sigue con los efectos
+          const [restored] = await _db.update(reservations).set({
             status: "paid",
             amountPaid: result.amount,
             paidAt: now,
@@ -214,8 +215,12 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
             redsysResponse: redsysResponseJson,
             redsysDsResponse: result.responseCode,
             updatedAt: now,
-          } as any).where(eq(reservations.merchantOrder, result.merchantOrder));
-          affectedRows = 1;
+          } as any).where(and(eq(reservations.merchantOrder, result.merchantOrder), eq(reservations.status, "cancelled")));
+          affectedRows = restored.affectedRows;
+          if (affectedRows === 0) {
+            console.log(`[Redsys IPN] Reserva ${result.merchantOrder} ya restaurada por otro aviso — sin downstream`);
+            return;
+          }
           console.log(`[Redsys IPN] Race condition resuelta: reserva ${result.merchantOrder} fue cancelada por cleanup job pero Redsys confirmó el pago — restaurada a paid`);
         } else if (cancelledReservation?.status === "paid" && (result.retry || paidLongEnough(cancelledReservation.paidAt)) && (await paymentEffectsPending(allCartReservations))) {
           // El pago ya estaba registrado, pero el pedido no llegó a cerrarse (fallo a medias): se completan los efectos
@@ -627,7 +632,10 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         // REAV — solo para reservas directas (no de presupuesto) con régimen REAV
         if (!resv.quoteId && !ownKind && !resv.reavExpedientId) {
           try {
-            const product = await getExpById(resv.productId);
+            // Un expediente ya creado y sin enlazar (aviso cortado a medias) se reutiliza
+            const [orphanReav] = await _db.select({ id: reavExpedients.id }).from(reavExpedients).where(eq(reavExpedients.reservationId, resv.id)).limit(1);
+            if (orphanReav) await _db.update(reservations).set({ reavExpedientId: orphanReav.id } as any).where(eq(reservations.id, resv.id));
+            const product = orphanReav ? null : await getExpById(resv.productId);
             if (product && (product as any).fiscalRegime === "reav") {
               const amountEuros = (resv.amountPaid ?? resv.amountTotal) / 100;
 
@@ -694,41 +702,52 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
             const taxAmount = totalEur - subtotal;
 
             const peopleLabel = (resv.people ?? 0) > 1 ? ` (${resv.people} personas)` : "";
-            const invoiceNumber = await generateDocumentNumber("factura", "redsys:online", "system");
             const now = new Date();
+            const issuerSnap = await issuerSnapshotForNewInvoice();
+            await ensureDocumentCounter("factura");
+            // Número, factura y vínculo en UNA transacción con la reserva bloqueada: avisos simultáneos emiten una sola, y un
+            // corte a medias no deja factura sin enlazar
+            const invoiceNumber = await _db.transaction(async (tx) => {
+              const [locked] = await tx.select({ invoiceId: reservations.invoiceId }).from(reservations).where(eq(reservations.id, resv.id)).for("update");
+              if (!locked || locked.invoiceId) return null;
+              const invoiceNumber = await generateDocumentNumberInTx(tx, "factura", "redsys:online", "system", async (candidate) => {
+                const [hit] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.invoiceNumber, candidate)).limit(1);
+                return !!hit;
+              });
+              const [invResult] = await tx.insert(invoices).values({
+                issuerSnapshot: issuerSnap,
+                invoiceNumber,
+                reservationId: resv.id,
+                clientName: resv.customerName ?? "Cliente",
+                clientEmail: resv.customerEmail ?? "",
+                clientPhone: resv.customerPhone ?? null,
+                itemsJson: [{
+                  description: `${resv.productName}${peopleLabel}`,
+                  quantity: 1,
+                  unitPrice: parseFloat(totalEur.toFixed(2)),
+                  total: parseFloat(totalEur.toFixed(2)),
+                  fiscalRegime: isReavProduct ? "reav" : "general",
+                  taxRate: effectiveTaxRate,
+                }] as any,
+                subtotal: subtotal.toFixed(2),
+                taxRate: effectiveTaxRate.toFixed(2),
+                taxAmount: taxAmount.toFixed(2),
+                total: totalEur.toFixed(2),
+                status: "cobrada",
+                paymentMethod: payMethod,
+                issuedAt: now,
+                createdAt: now,
+                updatedAt: now,
+              });
+              const invoiceId = (invResult as { insertId: number }).insertId;
 
-            const [invResult] = await _db.insert(invoices).values({
-              issuerSnapshot: await issuerSnapshotForNewInvoice(),
-              invoiceNumber,
-              reservationId: resv.id,
-              clientName: resv.customerName ?? "Cliente",
-              clientEmail: resv.customerEmail ?? "",
-              clientPhone: resv.customerPhone ?? null,
-              itemsJson: [{
-                description: `${resv.productName}${peopleLabel}`,
-                quantity: 1,
-                unitPrice: parseFloat(totalEur.toFixed(2)),
-                total: parseFloat(totalEur.toFixed(2)),
-                fiscalRegime: isReavProduct ? "reav" : "general",
-                taxRate: effectiveTaxRate,
-              }] as any,
-              subtotal: subtotal.toFixed(2),
-              taxRate: effectiveTaxRate.toFixed(2),
-              taxAmount: taxAmount.toFixed(2),
-              total: totalEur.toFixed(2),
-              status: "cobrada",
-              paymentMethod: payMethod,
-              issuedAt: now,
-              createdAt: now,
-              updatedAt: now,
+              await tx.update(reservations)
+                .set({ invoiceId, invoiceNumber, updatedAt: Date.now() } as any)
+                .where(eq(reservations.id, resv.id));
+              return invoiceNumber;
             });
-            const invoiceId = (invResult as { insertId: number }).insertId;
 
-            await _db.update(reservations)
-              .set({ invoiceId, invoiceNumber, updatedAt: Date.now() } as any)
-              .where(eq(reservations.id, resv.id));
-
-            console.log(`[Redsys IPN] Factura ${invoiceNumber} creada para reserva directa ${resv.id} (${resv.productName})`);
+            if (invoiceNumber) console.log(`[Redsys IPN] Factura ${invoiceNumber} creada para reserva directa ${resv.id} (${resv.productName})`);
           } catch (invoiceErr) {
             console.error(`[Redsys IPN] Error al crear factura para reserva directa ${resv.id}:`, invoiceErr);
           }

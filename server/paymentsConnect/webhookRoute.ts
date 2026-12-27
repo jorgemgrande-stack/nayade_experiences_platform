@@ -9,7 +9,8 @@
  *    metadato `tenant_id` solo se contrasta. Además la empresa solo aplica el evento si `event.account` es EXACTAMENTE
  *    la cuenta que ella tiene vinculada en su base. Un evento de otra cuenta queda aislado (200, sin efecto).
  *  - Cada evento se aplica una sola vez (clave `event.id` en la base de la empresa).
- *  - Responde 200 a lo ajeno/ignorado/repetido y 500 solo si falla aplicar un pago real (Stripe reintenta).
+ *  - Responde 200 a lo ajeno/ignorado/repetido, 500 solo si falla aplicar un pago real y 409 si otra entrega lo está
+ *    aplicando (en ambos casos Stripe reintenta).
  *  - Nunca se registra el cuerpo, la firma ni el secreto.
  */
 import express, { type Request, type RequestHandler, type Response, type Router } from "express";
@@ -17,7 +18,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { opsLog } from "../_core/ops/log";
 import { connectConfigState, type ConnectConfig } from "./config";
 import { verifyConnectEvent } from "./gateway";
-import { claimedTenantId, handleConnectEvent, type ConnectEvent, type EventOutcome, type PaymentsDeps } from "./service";
+import { claimedTenantId, handleConnectEvent, PaymentEventInProgress, type ConnectEvent, type EventOutcome, type PaymentsDeps } from "./service";
 
 export const CONNECT_WEBHOOK_PATH = "/api/stripe/connect/webhook";
 
@@ -81,6 +82,7 @@ export function connectWebhookHandler(d: ConnectWebhookDeps) {
     try {
       outcome = await d.runInTenant(tenantId, () => handleConnectEvent(d.paymentsFor(tenantId, cfg), ev));
     } catch (e) {
+      if (e instanceof PaymentEventInProgress) return void res.status(409).json({ error: "in_progress" });
       opsLog("error", "StripeConnectWebhook", "apply_failed", { eventId: ev.id, type: ev.type, tenantId, error: e instanceof Error ? e.name : "error" });
       return void res.status(500).json({ error: "apply_failed" });
     }
