@@ -61,7 +61,8 @@ describe("órdenes de operación permitidas", () => {
     // Lista cerrada: añadir una orden obliga a pasar por aquí y justificarla
     // +8: studio-import (importación remota de Studio, 21/12/2026); +3 (27/12/2026): lector de precios de solo lectura,
     // concesiones del catálogo publicado a big-elephant y diagnóstico de conexiones MySQL
-    expect(DRILL_ALLOWED.length).toBe(30);
+    // +1: conciliacion-pagos (solo lectura, 27/12/2026)
+    expect(DRILL_ALLOWED.length).toBe(31);
     for (const base of ["plan-price-reader", "plan-price-reader-revert", "catalog-grants-big-elephant", "catalog-grants-big-elephant-revert"]) {
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base}`), base).toBe(true);
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base} --apply`), base).toBe(true);
@@ -85,6 +86,8 @@ describe("órdenes de operación permitidas", () => {
     expect(isAllowedDrill("node dist-cp/backup-job.js invoice-integrity")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js invoice-integrity --only quantum-soulrise,selena,skibox")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js invoice-integrity --apply")).toBe(false);
+    expect(isAllowedDrill("node dist-cp/backup-job.js conciliacion-pagos")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js conciliacion-pagos --apply")).toBe(false);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js catalog-review --apply --force")).toBe(false);
