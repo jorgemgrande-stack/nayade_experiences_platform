@@ -842,7 +842,7 @@ function KnowledgeTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
-        <p className="min-w-0 flex-1 text-muted-foreground">{t("whatsappCloud.knowledge.manageHelp")}</p>
+        <p className="min-w-0 flex-1 text-muted-foreground">{t("whatsappCloud.knowledge.manageHelp")} {t("whatsappCloud.knowledge.activationNote")}</p>
         <Button asChild variant="outline" size="sm"><Link href="/admin/conocimiento">{t("whatsappCloud.knowledge.manage")}</Link></Button>
       </div>
       <Section icon={<Bot />} title={t("whatsappCloud.knowledge.title")} help={t("whatsappCloud.knowledge.help")}>
