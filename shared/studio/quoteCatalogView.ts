@@ -48,7 +48,7 @@ export const QUOTE_DEFAULT_METRICS: readonly QuoteMetricDef[] = [
   { key: "storage_gb", label: "Almacenamiento", min: 0, max: 100_000, unit: "GB" },
 ];
 export const defaultQuoteConfig = (): QuoteCatalogConfig => ({ metrics: QUOTE_DEFAULT_METRICS.map((m) => ({ ...m })), families: {}, mixedBasis: "fatal" });
-const KNOWN_QUOTA_METRICS = ["users", "sites", "storage_gb", "fiscal_entities"];
+/** Una cuota de plan con cualquier métrica con forma de clave (contacts, rooms, agents…) no invalida el plan: es informativa y solo cuenta si el cálculo la pide. */
 
 export const QUOTE_LIMITS = {
   users: { min: 0, max: 100_000 },
@@ -108,7 +108,7 @@ const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const isCents = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 100_000_000;
 const keyList = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string" && QUOTE_KEY_RE.test(x)) ? Array.from(new Set(v as string[])) : null);
 
-function parseItem(raw: unknown, cfg: QuoteCatalogConfig, metricKeys: readonly string[]): { item: QuoteItemView } | { key: string; reason: string } {
+function parseItem(raw: unknown, cfg: QuoteCatalogConfig): { item: QuoteItemView } | { key: string; reason: string } {
   if (!isRec(raw) || typeof raw.key !== "string" || !QUOTE_KEY_RE.test(raw.key)) return { key: isRec(raw) && typeof raw.key === "string" ? raw.key.slice(0, 64) : "?", reason: "clave no válida" };
   const key = raw.key;
   const bad = (reason: string) => ({ key, reason });
@@ -131,14 +131,14 @@ function parseItem(raw: unknown, cfg: QuoteCatalogConfig, metricKeys: readonly s
   if (!Array.isArray(raw.quotas ?? [])) return bad("cuotas no válidas");
   const quotas: QuoteItemView["quotas"] = [];
   for (const q of (raw.quotas ?? []) as unknown[]) {
-    if (!isRec(q) || !(typeof q.metric === "string" && metricKeys.includes(q.metric)) || !(q.included === null || (typeof q.included === "number" && Number.isInteger(q.included) && q.included >= 0))) return bad("cuota no válida");
+    if (!isRec(q) || !(typeof q.metric === "string" && QUOTE_KEY_RE.test(q.metric)) || !(q.included === null || (typeof q.included === "number" && Number.isInteger(q.included) && q.included >= 0))) return bad("cuota no válida");
     quotas.push({ metric: q.metric as QuoteMetric, included: q.included as number | null });
   }
   let addonFor: QuoteItemView["addonFor"] = null;
   if (raw.addonFor !== null && raw.addonFor !== undefined) {
     const a = raw.addonFor;
     const plans = isRec(a) ? keyList(a.plans ?? []) : null;
-    if (!isRec(a) || !(typeof a.metric === "string" && metricKeys.includes(a.metric)) || typeof a.step !== "number" || !Number.isInteger(a.step) || a.step < 1 || !plans) return bad("ampliación no válida");
+    if (!isRec(a) || !(typeof a.metric === "string" && QUOTE_KEY_RE.test(a.metric)) || typeof a.step !== "number" || !Number.isInteger(a.step) || a.step < 1 || !plans) return bad("ampliación no válida");
     addonFor = { metric: a.metric as QuoteMetric, step: a.step, plans };
   }
   return {
@@ -189,14 +189,13 @@ export function parseQuoteCatalog(raw: unknown): CatalogParse {
   if (!isRec(raw)) return { ok: false, reason: "forma no válida" };
   const config = parseQuoteConfig(raw.config);
   if (!config) return { ok: false, reason: "configuración del catálogo no válida" };
-  const metricKeys = Array.from(new Set([...KNOWN_QUOTA_METRICS, ...config.metrics.map((m) => m.key)]));
   if (typeof raw.version !== "string" || !raw.version.trim()) return { ok: false, reason: "sin versión del catálogo" };
   if (!Array.isArray(raw.items) || raw.items.length === 0 || raw.items.length > 500) return { ok: false, reason: "sin productos" };
   const rejected: QuoteCatalogView["rejected"] = [];
   const byKey = new Map<string, QuoteItemView>();
   const dups = new Set<string>();
   for (const r of raw.items) {
-    const p = parseItem(r, config, metricKeys);
+    const p = parseItem(r, config);
     if ("item" in p) {
       if (byKey.has(p.item.key)) dups.add(p.item.key);
       else byKey.set(p.item.key, p.item);
