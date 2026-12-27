@@ -212,7 +212,7 @@ export interface BlockDataMap {
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
   carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
-  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
+  cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; /** ES-012 (solo diseño «Foto arriba»; todo opcional, «auto» = el aspecto de siempre) */ cardRadius?: "auto" | "none" | "s" | "l"; cardShadow?: "auto" | "none" | "s" | "l"; cardBorder?: "auto" | "none" | "strong"; cardRatio?: "auto" | "wide" | "square" | "tall"; cardOrientation?: "auto" | "horizontal"; cardAlign?: "auto" | "center"; cardLinkAll?: "auto" | "on"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
