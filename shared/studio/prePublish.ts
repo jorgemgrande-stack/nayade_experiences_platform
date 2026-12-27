@@ -10,6 +10,7 @@ import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
 import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
+import { contrastRatio, MIN_TEXT_CONTRAST } from "./contrast";
 import { readPriceRef, type PriceRef, type ProjectionStatus } from "../priceRef";
 
 export interface PublishIssue {
@@ -33,6 +34,10 @@ const SAMPLE = /^(Escribe aquí|Escribe tu|Tu titular|Nombre del cliente|(Primer
 
 /** Botón o enlace: el texto que se ve y la clave de su destino. */
 const LINKS: ReadonlyArray<[string, string]> = [["buttonLabel", "buttonUrl"], ["button2Label", "button2Url"], ["secondaryLabel", "secondaryUrl"], ["linkLabel", "linkUrl"], ["label", "url"]];
+
+/** Textos de enlace que no dicen a dónde llevan (accesibilidad: un lector de pantalla los lee fuera de contexto). */
+export const VAGUE_LINK = /^(aquí|click aquí|clic aquí|haz clic aquí|pulsa aquí|más|ver más|leer más|saber más|mas info|más info|click here|here|read more|more|hier|hier klicken|mehr|mehr lesen)$/i;
+const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const AUDIO_OK = /^(https:\/\/|\/(?![/\\]))/i;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -100,6 +105,21 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       if (found) issues.push({ blockId: id, block: blockLabel(found.type), message: "La ancla «{anchor}» ya la usa otro bloque de la página: los enlaces irían siempre al primero. Cámbiala.", params: { anchor }, blocking: true });
     }
   });
+  // ES-032/034: estructura de títulos de la página (un solo H1, sin saltar niveles). Solo avisa.
+  let prevLevel = 0;
+  let firstH1: string | null = null;
+  walk(blocks, ({ block }) => {
+    if (block.type !== "heading" || hiddenEverywhere(block.style)) return;
+    const level = Number(String((block.data as unknown as Record<string, unknown>).level ?? "h2").slice(1)) || 2;
+    const push = (message: string, params?: PublishIssue["params"]) => issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
+    if (level === 1) {
+      if (firstH1) push("La página tiene más de un título principal (H1): los buscadores y los lectores de pantalla esperan uno solo. Cambia este a «Sección (H2)».");
+      else firstH1 = block.id;
+    }
+    if (prevLevel && level > prevLevel + 1) push("El título salta de H{from} a H{to}: no te saltes niveles (los lectores de pantalla usan la jerarquía para orientarse).", { from: prevLevel, to: level });
+    prevLevel = level;
+  });
+  const anchors = new Set(anchorOwners.keys());
   walk(blocks, ({ block }) => {
     const add = (message: string, params?: PublishIssue["params"]) => {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
@@ -107,6 +127,12 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     const d = block.data as unknown as Record<string, unknown>;
     // ES-008: el editor siempre pinta el formulario; la web publicada solo si la empresa tiene el alta abierta (no se activa nada desde aquí)
     if (block.type === "trial_signup" && str(d.mode) !== "verify" && trialOpen === false) add("El alta automática de la prueba gratuita no está disponible en esta empresa: en la web publicada se mostrará el aviso de registro cerrado (y el enlace de alta asistida, si lo has indicado), no el formulario.");
+    // ES-034: texto y fondo elegidos por la persona con poco contraste (recomendado ≥ 4,5:1)
+    const tc = block.style?.textColor, bc = block.style?.bgColor;
+    if (tc && bc && HEX6.test(tc) && HEX6.test(bc)) {
+      const ratio = contrastRatio(tc, bc);
+      if (ratio !== null && ratio < MIN_TEXT_CONTRAST) add("El texto y el fondo de este bloque tienen poco contraste ({ratio}:1; lo recomendable es {min}:1 o más): cuesta leerlo.", { ratio: Math.round(ratio * 10) / 10, min: MIN_TEXT_CONTRAST });
+    }
     // ST-21: oculto en móvil, tableta y ordenador a la vez
     if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
     if (scheduleOrderError(block.style)) {
@@ -192,6 +218,8 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
         if (urlKey === "url" && !(labelKey in o)) continue;
         if (label && (!url || url === "#" || url === "https://")) add("El botón «{label}» no tiene destino.", { label });
         else if (url.startsWith(BLOCK_HASH) && !findBlock(blocks, url.slice(BLOCK_HASH.length))) add("El botón «{label}» lleva a una sección que ya no está en la página.", { label: label || "…" });
+        else if (label && VAGUE_LINK.test(label)) add("El enlace «{label}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo «Ver los precios»).", { label });
+        if (/^#[a-z0-9_-]{1,64}$/i.test(url) && !url.startsWith("#modal-") && !url.startsWith(BLOCK_HASH) && !anchors.has(url.slice(1))) add("El botón «{label}» lleva a «{url}», pero ninguna sección de esta página tiene esa ancla (si la ancla está en un bloque global, ignora este aviso).", { label: label || "…", url });
         else if (url.startsWith("#modal-") && !modals.has(url)) add("El botón «{label}» abre una ventana que ya no está en la página.", { label: label || "…" });
       }
       for (const [k, v] of Object.entries(o)) {
