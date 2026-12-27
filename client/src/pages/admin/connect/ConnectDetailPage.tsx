@@ -32,7 +32,7 @@ import { NumberOptions } from "@/components/connect/CommsPilot";
 import { CommsComplements } from "@/components/connect/ComplementaryModules";
 import { PackCrossSell, PackSheetSections } from "@/components/connect/PackSections";
 import { isCommsKey, PHONE_ALIAS_KEY, VOICE_KEY } from "@shared/connectComms";
-import { ActivationActionsBar, AssistedFeatures, BigPrice, CorporatePrice, CorporateConnectContext, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
+import { ActivationActionsBar, AssistedFeatures, BigPrice, CorporatePrice, CorporateConnectContext, goTo, ImageKindNote, ProductIcon, ProductMedia, PurchaseDialog, RequestDialog, RequestStateNote, StateBadge, WhatsAppMetaLimit, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
 import { SHEET_ANCHORS, SheetBlocks, sheetAnchorTargets } from "@/components/connect/SheetBlocks";
 import { AMPLIAR_PATH } from "@/components/connect/LockedFeature";
 import { useConnectAttempt, useConnectCatalog, useOrderTracking, type ConnectCatalogItem } from "@/components/connect/useConnect";
@@ -360,6 +360,7 @@ function ContractPanel({
         <p className="min-w-0 break-words text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{item.name}</p>
         <StateBadge state={item.state} label={item.corporateLabel} inPlan={item.includedInPlan} unpaid={item.unpaid} />
       </div>
+      <RequestStateNote request={item.request} long />
       {active ? (
         <p className="flex items-start gap-2 text-base text-foreground">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" /> {t("connect.sheet.alreadyPart")}

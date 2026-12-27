@@ -94,6 +94,7 @@ import { createContext, useContext } from "react";
 import { ASSISTED_CONTRACT_COPY } from "@shared/netOffer";
 import { PACK_KEY } from "@shared/connectComms";
 import { PACK_UI } from "@shared/connectPack";
+import { CONNECT_REQUEST_STAGE_LABEL, CONNECT_REQUEST_STAGE_TEXT, type ConnectRequestState } from "@shared/connectRequestState";
 import { STATE_TONE, toneOf } from "@shared/marketplaceVisual";
 import { trackConnect, useViewTracking } from "./useConnectTracking";
 import type { PurchaseStatus } from "@shared/connectPurchase";
@@ -303,6 +304,22 @@ export function StatePill({ state, className, inPlan = false, unpaid = false, la
       <Icon className={cn("h-3.5 w-3.5 shrink-0 opacity-90", state === "activating" && !unpaid && "motion-safe:animate-spin")} aria-hidden="true" />
       <span className="min-w-0 break-words">{label ?? (unpaid ? t("connect.order.pendingBadge") : inPlan && state === "active" ? t("connectStrip.states.included") : texts.short[state])}</span>
     </span>
+  );
+}
+
+/**
+ * Solicitud o contratación en curso (17/11/2026): «Solicitud pendiente», «Pendiente de aceptación contractual» o
+ * «Pendiente de implantación», con su referencia. Con `long`, también qué significa (ficha).
+ */
+export function RequestStateNote({ request, long = false, className }: { request: ConnectRequestState | null | undefined; long?: boolean; className?: string }) {
+  if (!request) return null;
+  return (
+    <div role="status" className={cn("rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground", className)}>
+      <p className="font-semibold">
+        {CONNECT_REQUEST_STAGE_LABEL[request.stage]} <span className="font-normal text-muted-foreground">· {request.reference}</span>
+      </p>
+      {long && <p className="mt-0.5 text-muted-foreground">{CONNECT_REQUEST_STAGE_TEXT[request.stage]}</p>}
+    </div>
   );
 }
 
@@ -527,6 +544,7 @@ export function ProductCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
         {lead && <p className="line-clamp-4 break-words text-sm text-muted-foreground">{lead}</p>}
+        <RequestStateNote request={item.request} />
         <ActivationLine activation={plainActive(activation) ? { ...activation, state: "none" } : activation} />
         {/* Contrato con condiciones personalizadas: no se ofrece una compra que el sistema rechazaría; se dice qué hacer */}
         {showsCustomTermsNote(item, view.purchaseBlock) && (

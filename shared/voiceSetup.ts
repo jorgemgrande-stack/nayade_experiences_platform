@@ -26,6 +26,10 @@ export interface VoiceStep {
   description: string;
   status: VoiceStepStatus;
   detail: string;
+  /** Clave del texto de «detail» para traducirlo en el cliente (el texto en español queda como respaldo). */
+  detailKey?: string;
+  /** Valores del texto (fechas en ISO, nombres): el cliente los formatea en su idioma. */
+  detailArgs?: Record<string, string>;
 }
 
 export interface VoiceSetupFacts {
@@ -61,7 +65,14 @@ export interface VoiceSetup {
   total: number;
   ready: boolean;
   missing: string[];
+  /** Identificadores de lo que falta (para traducir la lista en el cliente). */
+  missingIds: VoiceMissingId[];
 }
+
+export type VoiceMissingId = "key" | "assistant" | "webhook" | "testCall";
+
+/** Texto de detalle con clave de traducción: `detail` es el español de siempre. */
+const det = (detailKey: string, detail: string, detailArgs?: Record<string, string>) => ({ detail, detailKey, ...(detailArgs ? { detailArgs } : {}) });
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
@@ -123,22 +134,22 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
       title: "Pega la clave privada de tu cuenta de Vapi",
       description: "Está en dashboard.vapi.ai, en «API Keys»: usa la «Private Key». Se guarda cifrada en la bóveda de tu empresa y no se vuelve a mostrar.",
       status: keyStatus,
-      detail: !f.available
-        ? "En esta instalación la cuenta de Vapi la configura el equipo técnico."
+      ...(!f.available
+        ? det("keyTechnical", "En esta instalación la cuenta de Vapi la configura el equipo técnico.")
         : !f.key.saved
-          ? "Todavía no hay ninguna clave guardada."
+          ? det("keyNone", "Todavía no hay ninguna clave guardada.")
           : keyOk
-            ? "Clave guardada y aceptada por Vapi."
+            ? det("keyOk", "Clave guardada y aceptada por Vapi.")
             : f.key.check === "rejected"
-              ? "Vapi rechazó la clave guardada: pega la clave privada (no la pública)."
-              : `Clave guardada sin comprobar${f.key.checkMessage ? `: ${f.key.checkMessage}` : "."}`,
+              ? det("keyRejected", "Vapi rechazó la clave guardada: pega la clave privada (no la pública).")
+              : det("keyUnchecked", `Clave guardada sin comprobar${f.key.checkMessage ? `: ${f.key.checkMessage}` : "."}`)),
     },
     {
       id: "assistant",
       title: "Elige el asistente que atiende las llamadas",
       description: "Uno de los asistentes que ya tienes creados en Vapi, o el que crea la plataforma con «Crear mi recepcionista».",
       status: after(keyOk, assistantDone),
-      detail: assistantDone ? `Asistente: ${f.assistant.name ?? f.assistant.id}.` : keyOk ? "Sin elegir." : "Disponible cuando Vapi acepte la clave.",
+      ...(assistantDone ? det("assistantChosen", `Asistente: ${f.assistant.name ?? f.assistant.id}.`, { name: f.assistant.name ?? f.assistant.id ?? "" }) : keyOk ? det("assistantNone", "Sin elegir.") : det("assistantBlocked", "Disponible cuando Vapi acepte la clave.")),
     },
     {
       id: "webhook",
@@ -146,28 +157,28 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
       description:
         "Vapi envía a tu panel el informe de cada conversación terminada, con una clave de verificación de al menos 24 caracteres: llega a «Llamadas IA» de tu empresa (y solo de la tuya).",
       status: f.secretTooShort && !webhookDone ? "attention" : after(assistantDone, webhookDone),
-      detail: connected && webhookDone
-        ? `Configurada el ${fmt(f.connectedAt!)}.`
+      ...(connected && webhookDone
+        ? det("webhookConfigured", `Configurada el ${fmt(f.connectedAt!)}.`, { at: f.connectedAt! })
         : webhookDone && evidenceAt
-          ? `Verificada: ha llegado un aviso de Vapi el ${fmt(evidenceAt)}.`
+          ? det("webhookVerified", `Verificada: ha llegado un aviso de Vapi el ${fmt(evidenceAt)}.`, { at: evidenceAt })
           : f.secretTooShort
-            ? "La clave de verificación guardada tiene menos de 24 caracteres y la plataforma la rechaza: «Actualizar instrucciones» o «Conectar con Vapi» generan una nueva."
+            ? det("webhookShort", "La clave de verificación guardada tiene menos de 24 caracteres y la plataforma la rechaza: «Actualizar instrucciones» o «Conectar con Vapi» generan una nueva.")
             : assistantDone
-              ? "Sin evidencia todavía: pulsa «Comprobar en Vapi» o haz una conversación de prueba."
-              : "Disponible cuando haya un asistente elegido.",
+              ? det("webhookNoEvidence", "Sin evidencia todavía: pulsa «Comprobar en Vapi» o haz una conversación de prueba.")
+              : det("webhookBlocked", "Disponible cuando haya un asistente elegido.")),
     },
     {
       id: "testCall",
       title: "Haz una conversación de prueba",
       description: "Habla con el asistente desde el navegador (o llama a su número) y cuelga cuando quieras: al terminar, Vapi envía el informe y aparece aquí.",
       status: after(webhookDone, callDone),
-      detail: callDone
-        ? `Conversación de prueba recibida el ${fmt(f.lastCall!.at)}.`
+      ...(callDone
+        ? det("callReceived", `Conversación de prueba recibida el ${fmt(f.lastCall!.at)}.`, { at: f.lastCall!.at })
         : webhookDone
           ? f.lastEventAt
-            ? `Aún no ha llegado ninguna conversación de este asistente (último aviso: ${fmt(f.lastEventAt)}).`
-            : "Aún no ha llegado ninguna conversación."
-          : "Disponible cuando se reciban los avisos.",
+            ? det("callNoneLastEvent", `Aún no ha llegado ninguna conversación de este asistente (último aviso: ${fmt(f.lastEventAt)}).`, { at: f.lastEventAt })
+            : det("callNone", "Aún no ha llegado ninguna conversación.")
+          : det("callBlocked", "Disponible cuando se reciban los avisos.")),
     },
     {
       id: "phoneNumber",
@@ -175,21 +186,22 @@ export function voiceSetup(f: VoiceSetupFacts): VoiceSetup {
       description:
         "Solo si el asistente va a recibir llamadas: un número de tu cuenta de Vapi, o el destino SIP que se entrega a tu centralita. No hace falta para las pruebas desde el navegador ni para usar la centralita por SIP.",
       status: phoneChosen ? "done" : "optional",
-      detail: phoneChosen
+      ...(phoneChosen
         ? isSipDestination(f.phoneNumber.number)
-          ? "Destino SIP preparado (el enlace se muestra solo a los administradores, en «Recepción de llamadas telefónicas»)."
-          : `Número: ${f.phoneNumber.number ?? f.phoneNumber.id}.`
-        : "Sin destino telefónico: no es necesario para probar desde el navegador.",
+          ? det("phoneSip", "Destino SIP preparado (el enlace se muestra solo a los administradores, en «Recepción de llamadas telefónicas»).")
+          : det("phoneNumber", `Número: ${f.phoneNumber.number ?? f.phoneNumber.id}.`, { number: f.phoneNumber.number ?? f.phoneNumber.id ?? "" })
+        : det("phoneNone", "Sin destino telefónico: no es necesario para probar desde el navegador.")),
     },
   ];
 
   const required = steps.filter((s) => s.id !== "phoneNumber");
   const missing: string[] = [];
-  if (!keyOk) missing.push("Guardar la clave privada de Vapi (y que Vapi la acepte).");
-  if (!assistantDone) missing.push("Elegir o crear el asistente.");
-  if (!webhookDone) missing.push("Recibir los avisos de las conversaciones (comprobar en Vapi o hacer una prueba).");
-  if (!callDone) missing.push("Completar una conversación de prueba.");
-  return { steps, completed: required.filter((s) => s.status === "done").length, total: required.length, ready: missing.length === 0, missing };
+  const missingIds: VoiceMissingId[] = [];
+  if (!keyOk) { missing.push("Guardar la clave privada de Vapi (y que Vapi la acepte)."); missingIds.push("key"); }
+  if (!assistantDone) { missing.push("Elegir o crear el asistente."); missingIds.push("assistant"); }
+  if (!webhookDone) { missing.push("Recibir los avisos de las conversaciones (comprobar en Vapi o hacer una prueba)."); missingIds.push("webhook"); }
+  if (!callDone) { missing.push("Completar una conversación de prueba."); missingIds.push("testCall"); }
+  return { steps, completed: required.filter((s) => s.status === "done").length, total: required.length, ready: missing.length === 0, missing, missingIds };
 }
 
 // ─── Estado funcional de Elephant Reception AI ───────────────────────────────────────────────────────────────────────

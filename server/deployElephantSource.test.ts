@@ -59,7 +59,16 @@ describe("órdenes de operación permitidas", () => {
     ])
       expect(isAllowedDrill(bad), bad).toBe(false);
     // Lista cerrada: añadir una orden obliga a pasar por aquí y justificarla
-    expect(DRILL_ALLOWED.length).toBe(27); // +8: studio-import (importación remota de Studio, 21/12/2026)
+    // +8: studio-import (importación remota de Studio, 21/12/2026); +3 (27/12/2026): lector de precios de solo lectura,
+    // concesiones del catálogo publicado a big-elephant y diagnóstico de conexiones MySQL
+    expect(DRILL_ALLOWED.length).toBe(30);
+    for (const base of ["plan-price-reader", "plan-price-reader-revert", "catalog-grants-big-elephant", "catalog-grants-big-elephant-revert"]) {
+      expect(isAllowedDrill(`node dist-cp/backup-job.js ${base}`), base).toBe(true);
+      expect(isAllowedDrill(`node dist-cp/backup-job.js ${base} --apply`), base).toBe(true);
+      expect(isAllowedDrill(`node dist-cp/backup-job.js ${base} --apply --only acme`), base).toBe(false);
+    }
+    expect(isAllowedDrill("node dist-cp/backup-job.js db-status")).toBe(true);
+    expect(isAllowedDrill("node dist-cp/backup-job.js db-status --apply")).toBe(false);
     // La purga de empresas de prueba nunca se aplica sin la huella autorizada y la referencia de auditoría
     const hash = "a".repeat(64);
     expect(isAllowedDrill("node dist-cp/backup-job.js purge-test-companies")).toBe(true);

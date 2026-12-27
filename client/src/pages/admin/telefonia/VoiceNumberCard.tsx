@@ -26,7 +26,7 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
   const assigned = q.data?.numbers.find((n) => n.assignments.some((a) => a.module === "voice")) ?? null;
   const plan = trpc.zadarma.voicePlan.useQuery({ numberId: assigned?.id ?? 1, assistantId: null }, { enabled: !!assigned, retry: false });
   const cfg = trpc.zadarma.pbx.useQuery(undefined, { retry: false, enabled: q.isSuccess && !!q.data.access.pbx.allowed });
-  const calls = trpc.zadarma.calls.useQuery({ limit: 5 }, { retry: false, enabled: q.isSuccess });
+  const calls = trpc.zadarma.calls.useQuery({ limit: 5 }, { retry: false, enabled: q.isSuccess && !!q.data.access.pbx.allowed }); // el historial es de la centralita: Reception AI sola no lo consulta (evita un 403)
   const [pick, setPick] = useState("");
   const [dest, setDest] = useState<string | null>(null);
   const [msg, setMsg] = useState("");

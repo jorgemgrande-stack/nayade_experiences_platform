@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { madridDateTime, registrantProblems, registrantSchema, type DomainOrderStatus, type DomainOrderView, type DomainQuote, type Registrant } from "@shared/domainOrders";
+import { randomId } from "@shared/randomId";
 
 const EMPTY = { holderType: "person", firstName: "", lastName: "", organizationName: "", legalForm: "", idNumber: "", contactIdNumber: "", email: "", phone: "+34 ", address: "", city: "", province: "", postalCode: "", country: "ES", spainLink: false };
 type Form = typeof EMPTY;
@@ -125,7 +126,7 @@ export function DomainBuy({ domain, onClose }: { domain: string; onClose: () => 
   const [accepted, setAccepted] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   // Una clave por intento de compra: reintentar el envío no crea otro pedido ni otro cargo
-  const orderKey = useRef(crypto.randomUUID());
+  const orderKey = useRef(randomId());
   useEffect(() => {
     quote.mutate({ domain });
     // eslint-disable-next-line react-hooks/exhaustive-deps

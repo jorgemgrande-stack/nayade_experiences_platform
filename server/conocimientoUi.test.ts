@@ -124,3 +124,18 @@ describe('conocimiento UI: «La usan»', () => {
     for (const k of ['entries.colUsedIn', 'entries.usedNone']) { expect(keys(es).includes(k)).toBe(true); expect(keys(de).includes(k)).toBe(true); }
   });
 });
+
+describe('conocimiento UI: tarjeta de transición de Reception', () => {
+  it('todas las acciones, campos y motivos del plan tienen texto en ES y DE', () => {
+    const acciones = ['import', 'review', 'conflict', 'duplicate', 'already_migrated', 'behavior', 'archived'];
+    const campos = ['businessSummary', 'address', 'openingHours', 'greeting', 'extraRules', 'tone', 'transferNumber', 'transferEnabled'];
+    const motivos = ['contains_price', 'contains_link', 'contains_phone', 'possible_secret', 'behavior_instruction', 'behavior_setting', 'same_as_native', 'differs_from_native', 'same_as_legacy', 'differs_from_legacy'];
+    const need = ['transition.title', 'transition.help', 'transition.open', 'transition.readOnly', 'transition.notInstalled', 'transition.nothing',
+      ...acciones.map((a) => `transition.action.${a}`), ...campos.map((c) => `transition.field.${c}`), ...motivos.map((m) => `transition.reason.${m}`)];
+    for (const k of need) { expect(keys(es).includes(k), `es ${k}`).toBe(true); expect(keys(de).includes(k), `de ${k}`).toBe(true); }
+  });
+  it('la tarjeta no ofrece aplicar: solo lectura', () => {
+    const src = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../client/src/components/admin/conocimiento/TransitionCard.tsx'), 'utf8');
+    expect(src.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/apply|aplicar|useMutation/i);
+  });
+});
