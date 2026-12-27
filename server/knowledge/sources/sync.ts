@@ -43,7 +43,8 @@ export interface SyncReport {
   /** `apply` pedido pero la fuente está desactivada: se devuelve el plan sin escribir. */
   applied: boolean;
   skippedReason: "source_disabled" | "read_failed" | null;
-  error: string | null;
+  /** Código controlado (ver `ReadErrorCode`), nunca un mensaje del motor. */
+  error: ReadErrorCode | null;
   counts: Record<SyncDecision, number>;
   changes: SyncChange[];
   /** Entradas con corrección manual cuya fuente ha cambiado: se conservan y quedan señaladas para revisión. */
@@ -82,12 +83,38 @@ const entryToInput = (e: KnowledgeEntry): EntryInput => ({
 
 const idOf = (e: KnowledgeEntry) => Number(e.id.replace(/^k:/, ""));
 
-/** ¿Falta una tabla (ER_NO_SUCH_TABLE / 1146), también envuelta por el ORM en `cause`? */
+/** Códigos controlados de un fallo de lectura: es lo único que sale al cliente (nunca el mensaje del motor, SQL ni tablas). */
+export type ReadErrorCode = "not_installed" | "permission_denied" | "temporary" | "read_error";
+
+function causeChain(e: unknown): any[] {
+  const out: any[] = [];
+  for (let x: any = e, n = 0; x && typeof x === "object" && n < 6; x = x.cause, n++) out.push(x);
+  return out;
+}
+
+/** Tabla inexistente SOLO con evidencia del motor (ER_NO_SUCH_TABLE / errno 1146, también envuelta en `cause`). Un mensaje suelto con «doesn't exist» no basta. */
 export function isMissingTableError(e: unknown): boolean {
-  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) {
-    if (x.code === "ER_NO_SUCH_TABLE" || x.errno === 1146 || /ER_NO_SUCH_TABLE|doesn't exist/i.test(String(x.message ?? ""))) return true;
-  }
-  return false;
+  return causeChain(e).some((x) => x.code === "ER_NO_SUCH_TABLE" || x.errno === 1146);
+}
+
+const DENIED_CODES = new Set(["ER_TABLEACCESS_DENIED_ERROR", "ER_COLUMNACCESS_DENIED_ERROR", "ER_DBACCESS_DENIED_ERROR", "ER_ACCESS_DENIED_ERROR"]);
+const DENIED_ERRNO = new Set([1044, 1045, 1142, 1143]);
+const TEMP_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EPIPE", "PROTOCOL_CONNECTION_LOST", "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT", "ER_CON_COUNT_ERROR", "ER_SERVER_SHUTDOWN"]);
+const TEMP_ERRNO = new Set([1205, 1213, 1040, 1053]);
+
+/** Clasifica un fallo de lectura en un código controlado. */
+export function classifyReadError(e: unknown): ReadErrorCode {
+  if (isMissingTableError(e)) return "not_installed";
+  const c = causeChain(e);
+  if (c.some((x) => DENIED_CODES.has(x.code) || DENIED_ERRNO.has(x.errno))) return "permission_denied";
+  if (c.some((x) => TEMP_CODES.has(x.code) || TEMP_ERRNO.has(x.errno))) return "temporary";
+  return "read_error";
+}
+
+/** Registro interno saneado: solo fuente, código controlado y códigos del motor. Ni mensaje, ni SQL, ni datos. */
+function logReadFailure(source: string, code: ReadErrorCode, e: unknown): void {
+  const x = causeChain(e).find((y) => y.code || y.errno) ?? {};
+  console.warn("[knowledge] lectura de fuente fallida", { source, code, engineCode: typeof x.code === "string" ? x.code.slice(0, 40) : null, errno: typeof x.errno === "number" ? x.errno : null });
 }
 
 export async function syncSource(args: {
@@ -104,8 +131,9 @@ export async function syncSource(args: {
   let docs: SourceDoc[];
   try { docs = await args.read(); } catch (e) {
     report.skippedReason = "read_failed";
-    // Empresa sin la migración de la fuente (0114/0115/0116): estado comprensible, sin volcar el SQL del error.
-    report.error = isMissingTableError(e) ? "not_installed" : e instanceof Error ? e.message.slice(0, 200) : "error de lectura";
+    // Al cliente solo un código controlado; el detalle técnico queda en el registro interno saneado.
+    report.error = classifyReadError(e);
+    logReadFailure(source, report.error, e);
     return report;
   }
   // Dos documentos con la misma referencia serían una fuente defectuosa: gana el primero.

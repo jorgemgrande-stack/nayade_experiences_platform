@@ -45,7 +45,14 @@ function useSync(source: string) {
   const studio = trpc.knowledge.syncStudio.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
   const other = trpc.knowledge.syncSource.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
   const m = source === "studio" ? studio : other;
-  return { run: () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as AutoSource })), pending: m.isPending, blocked: (m.data?.blocked ?? null) as string | null, notInstalled: lastError === "not_installed" };
+  return { run: () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as AutoSource })), pending: m.isPending, blocked: (m.data?.blocked ?? null) as string | null, errorCode: lastError };
+}
+
+/** Aviso por código controlado de lectura: no preparada (no es un fallo de licencia ni de activación), permisos, temporal o genérico. */
+function ReadErrorNotice({ code }: { code: string | null }) {
+  const { t } = useI18n();
+  const key = code === "not_installed" || code === "permission_denied" || code === "temporary" ? code : "read_failed";
+  return <Notice tone={key === "not_installed" ? "warning" : "danger"}>{t(`conocimiento.sources.result.${key}`)}</Notice>;
 }
 
 function SourcePanel({ row, name, onOpenEntries }: { row: Row; name: string; onOpenEntries?: () => void }) {
@@ -92,11 +99,9 @@ function SourcePanel({ row, name, onOpenEntries }: { row: Row; name: string; onO
           {!row.enabled ? <p className="text-xs text-muted-foreground">{t("conocimiento.sources.syncNeedsEnabled")}</p> : null}
           {sync.blocked === "source_disabled" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedDisabled")}</Notice> : null}
           {sync.blocked === "empty_extraction_guard" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedEmpty")}</Notice> : null}
-          {sync.notInstalled ? <Notice tone="warning">{t("conocimiento.sources.result.not_installed")}</Notice> : null}
-          {sync.blocked === "read_failed" && !sync.notInstalled ? <Notice tone="danger">{t("conocimiento.sources.result.read_failed")}</Notice> : null}
+          {sync.blocked === "read_failed" ? <ReadErrorNotice code={sync.errorCode} /> : null}
           {open && prev.failed ? <Notice tone="danger">{t("conocimiento.sources.previewError")}</Notice> : null}
-          {open && d?.error === "not_installed" ? <Notice tone="warning">{t("conocimiento.sources.result.not_installed")}</Notice> : null}
-          {open && d?.error && d.error !== "not_installed" ? <Notice tone="danger">{t("conocimiento.sources.result.read_failed")}</Notice> : null}
+          {open && d?.error ? <ReadErrorNotice code={d.error} /> : null}
           {open && d && !d.error ? (
             <div className="space-y-3" aria-live="polite">
               <p className="text-xs text-muted-foreground">{t("conocimiento.sources.previewHelp2")}</p>
