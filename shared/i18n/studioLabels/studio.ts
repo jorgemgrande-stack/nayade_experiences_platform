@@ -83,6 +83,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Descartar los cambios sin publicar": "Unveröffentlichte Änderungen verwerfen",
   "Vista previa": "Vorschau",
   "Vista previa del borrador": "Vorschau des Entwurfs",
+  "Ancho del lienzo en píxeles": "Breite der Arbeitsfläche in Pixel",
+  "Ancho del lienzo en píxeles: escribe uno o elige una referencia (320, 390, 768, 1024, 1366, 1440, 1920…)": "Breite der Arbeitsfläche in Pixel: eine eingeben oder eine Referenz wählen (320, 390, 768, 1024, 1366, 1440, 1920 …)",
   Publicar: "Veröffentlichen",
   "Publicar de nuevo los cambios en tu web": "Änderungen erneut auf deiner Website veröffentlichen",
   "Vuelve a tu borrador para publicar": "Kehre zu deinem Entwurf zurück, um zu veröffentlichen",
