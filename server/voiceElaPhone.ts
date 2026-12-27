@@ -30,31 +30,12 @@ const whoFor = (tenantId: string): string => (isEleaTenant(tenantId) ? "Elea" : 
 const isEleaSip = (p: any) => p?.provider === "vapi" && typeof p?.sipUri === "string" && p.sipUri.endsWith(`@${ELEA_SIP_DOMAIN}`);
 
 /**
- * Destino del desvío de la centralita (Zadarma) hacia el destino SIP de Vapi. Zadarma confirma (27/12): POST /v1/pbx/redirection/
- * con `type: sip_uri` y como destino «usuario@sip.vapi.ai», SIN el prefijo `sip:` (la guía oficial de Zadarma tampoco lo usa).
- * Función pura: NO llama a Zadarma ni a Vapi y NO regenera nada; solo traduce el URI que ya existe. El resultado es secreto
- * igual que el URI (quien lo conozca puede llamar al asistente): no se registra ni se muestra fuera del panel del administrador.
- * Devuelve null si el URI no tiene la forma esperada (nunca un destino a medias).
+ * Contrato GENÉRICO del destino SIP de la empresa: un URI aleatorio y secreto en su propia cuenta de Vapi (`provider: "vapi"`,
+ * `sipUri`), válido SOLO para centralitas que admitan un SIP URI arbitrario. NO es compatible con el desvío de Zadarma, que solo
+ * acepta `+NÚMERO_VIRTUAL@sip.vapi.ai` (segunda respuesta oficial de Zadarma, 27/12): para Zadarma véase `voiceZadarmaAdapter.ts`.
  */
-const SIP_URI_RE = /^(?:sip:)?([A-Za-z0-9._+-]{3,80})@(sip(?:\.eu)?\.vapi\.ai)$/;
-export function zadarmaDestinationFor(sipUri: string | null | undefined): string | null {
-  const m = SIP_URI_RE.exec((sipUri ?? "").trim());
-  return m ? `${m[1]}@${m[2]}` : null;
-}
-export interface ZadarmaRedirection { type: "sip_uri"; destination: string; status: "on"; condition: "always" | "noanswer" }
-/** Cuerpo del desvío (sin enviarlo). `always` para la extensión reservada del asistente; `noanswer` si se desvía una extensión humana. */
-export function zadarmaRedirectionFor(sipUri: string | null | undefined, condition: "always" | "noanswer" = "always"): ZadarmaRedirection | null {
-  const destination = zadarmaDestinationFor(sipUri);
-  return destination ? { type: "sip_uri", destination, status: "on", condition } : null;
-}
-/**
- * Las DOS variantes del destino (sin y con `sip:`) para probarlas con Jorge presente: Zadarma no ha confirmado cuál acepta.
- * Ninguna se aplica sola; el orden recomendado es «sin prefijo» (formato de su guía y de su respuesta).
- */
-export function zadarmaDestinationVariants(sipUri: string | null | undefined): { withoutPrefix: string; withPrefix: string } | null {
-  const d = zadarmaDestinationFor(sipUri);
-  return d ? { withoutPrefix: d, withPrefix: `sip:${d}` } : null;
-}
+export const RANDOM_SIP_URI_COMPATIBILITY = { zadarma: false, genericSipUriPbx: true } as const;
+
 /** `assistant-request`: Vapi lo envía al servidor cuando el número SIP no tiene asistente (interruptor apagado). No es una llamada ni un contacto. */
 export function isAssistantRequest(payload: any): boolean {
   return String((payload?.message ?? payload)?.type ?? "") === "assistant-request";

@@ -1,36 +1,48 @@
-# Desvío de Zadarma hacia Vapi: destino SIP (27/12/2026)
+# Zadarma → Vapi: destino del desvío y procedimiento (27/12/2026, revisado tras la 2.ª respuesta de Zadarma)
 
-Contexto: Zadarma confirma que la extensión (p. ej. 103) puede desviarse con `POST /v1/pbx/redirection/` (`pbx_number`, `status=on`, `type=sip_uri`, `destination` = «número virtual en formato internacional»`@sip.vapi.ai`). Nuestro código crea en Vapi un destino SIP propio y aleatorio (`provider: "vapi"`, `sipUri: sip:<prefijo>-<hex>@sip.vapi.ai`). Este documento separa lo COMPROBADO de lo que necesita una respuesta del proveedor. No se ha llamado a Zadarma ni a Vapi, no se ha regenerado el destino existente y no se ha tocado ningún asistente.
+**Cambio respecto a la versión anterior:** Zadarma confirma que el desvío (`POST /v1/pbx/redirection/`, `type=sip_uri`) NO admite campos ni parámetros adicionales y que «solo debe utilizarse el número virtual». Por tanto el destino SIP aleatorio por empresa **no es compatible con Zadarma**. Se mantiene (contrato genérico, `server/voiceElaPhone.ts`) solo para centralitas que admitan un SIP URI arbitrario. Para Zadarma hay un adaptador separado (`server/voiceZadarmaAdapter.ts`).
 
-Leyenda: **COMPROBADO** (documentación oficial citada o código/pruebas propias) · **PENDIENTE** (necesita respuesta de Zadarma/Vapi o una llamada real con Jorge presente).
+No se ha llamado a Zadarma ni a Vapi, ni se ha regenerado, mostrado o eliminado ningún destino existente, ni tocado el asistente de Elea.
 
-| # | Punto | Estado | Detalle |
-|---|---|---|---|
-| 1 | Formatos de SIP URI admitidos por Vapi | PENDIENTE (parcial) | Vapi documenta dos cosas distintas. (a) Números de proveedor `vapi`: el campo `sipUri` «se puede invitar por SIP INVITE» (docs.vapi.ai, phone-numbers/create); la forma exacta no tiene ejemplo. (b) Troncales BYO: `{número}@{credentialId}.sip.vapi.ai` (docs.vapi.ai/advanced/sip/sip-trunk). **La forma `+número@sip.vapi.ai` sin credencial, que usa la guía de Zadarma, NO está documentada por Vapi.** |
-| 2 | Identificación del asistente | COMPROBADO | El asistente es el asignado al número/URI en Vapi (`assistantId` del número). No hay mecanismo documentado por cabeceras SIP. Nuestro interruptor asigna/quita ese `assistantId`. |
-| 3 | Compatibilidad con el destino ya creado | PENDIENTE (Zadarma) | Nuestro URI es `usuario@sip.vapi.ai` con usuario alfanumérico. Zadarma indicó un número internacional como usuario; **no ha confirmado que acepte un usuario no numérico** en `sip_uri`. Alternativa descartada por seguridad: fijar como `sipUri` el número virtual (adivinable, y la unicidad global entre organizaciones no está documentada). Pregunta a Zadarma (§Preguntas). |
-| 4 | Cuentas Vapi propias por empresa (customer_owned) | COMPROBADO | Cada número pertenece a una sola organización de Vapi (`orgId`); el destino se crea con la clave de la empresa en SU cuenta. La bóveda, el asistente y el número son por empresa (pruebas de aislamiento). Sin cuenta global ni reutilización entre empresas. |
-| 5 | Prefijo `sip:` en Zadarma | COMPROBADO (guía) / PENDIENTE (confirmación) | Los ejemplos de Zadarma (guía oficial y su respuesta) usan `usuario@sip.vapi.ai` sin `sip:`. Implementado `zadarmaDestinationFor()` que quita el prefijo (función pura, probada). Falta que Zadarma confirme por escrito que rechaza o ignora `sip:`. |
-| 6 | Llamadas no contestadas | COMPROBADO (Zadarma) | La centralita admite `condition: always\|noanswer` en el desvío (REFERENCIA_API.md). El escenario objetivo (100+101 → 20 s → 103 → asistente) es de Phone; el desvío de 103 es `always` porque solo recibe lo que el escenario le entrega. Nada activado. |
-| 7 | Correlación con `pbx_call_id` | PENDIENTE | Vapi no documenta cabeceras SIP de entrada ni metadatos propagables en una llamada entrante; el `end-of-call-report` no se ha verificado. Hoy `extractPbxCallId` solo vincula si el id llega en metadatos/cabeceras; si no, la conversación queda «pendiente de conciliación» con candidatas por número y hora (nunca vincula sola). Preguntas a Zadarma y comprobación en la llamada de aceptación. |
-| 8 | Identificación del llamante original | PENDIENTE | No documentado en Vapi (From / P-Asserted-Identity / `customer.number`). Zadarma debe indicar qué presenta al hacer el desvío (¿llamante original o el número de la centralita?). Mientras tanto el número del llamante se usa solo como evidencia auxiliar. |
-| 9 | Comportamiento con el asistente apagado | COMPROBADO (docs) + CORREGIDO | Sin asistente en el número, Vapi envía `assistant-request` al servidor y, sin asistente en la respuesta, cuelga con error (docs create). No documentado: código SIP devuelto y consumo. **Hallazgo propio:** el webhook trataba cualquier mensaje como llamada y podía crear un lead/registro con un `assistant-request`. Corregido: se rechaza sin guardar nada (`isAssistantRequest`, con pruebas). |
-| 10 | Protección del destino SIP | COMPROBADO (riesgo) | Vapi permite autenticación opcional en el `sipUri` (usuario/contraseña del 401); sin ella, cualquier credencial del 401 se acepta. Zadarma NO puede enviar credenciales en un desvío `sip_uri` (no hay campos), así que no es aplicable aquí. Protección actual: URI aleatorio de 96 bits, nunca en logs, informes ni tarjetas; interruptor reversible (apagar = sin asistente). Riesgo residual: quien conozca el URI puede llamar al asistente (consumo en la cuenta del cliente). Mitigaciones previstas: rotación manual del destino (acción explícita, no hecha) y límite de gasto en la cuenta del cliente. |
-| 11 | Independencia entre empresas | COMPROBADO | Destino, clave, asistente y webhook se resuelven por empresa; el identificador de llamada de Phone se comprueba contra las llamadas de ESA empresa (`voiceCallLink`). Ninguna empresa usa el destino de otra ni el de Big Elephant. |
+## 1. Procedimiento completo (guía oficial de Zadarma «Integración Zadarma y VAPI.ai» contrastada con la documentación de Vapi)
+1. **Vapi:** clave privada de la organización de la empresa (cuenta propia, customer_owned; ya existe en la bóveda de la empresa).
+2. **Zadarma:** centralita virtual con una extensión y su contraseña SIP (`<centralita>-<extensión>`), y el número virtual de la empresa.
+3. **Vapi, credencial** `POST /credential`: `provider: byo-sip-trunk`, `gateways: [{ ip: "pbx.zadarma.com", inboundEnabled: false }]`, `outboundLeadingPlusEnabled: true`, `outboundAuthenticationPlan { authUsername, authPassword }` (la contraseña sale de la bóveda; nunca se muestra ni se registra).
+4. **Vapi, número** `POST /phone-number`: `provider: byo-phone-number`, `number: +NÚMERO`, `numberE164CheckEnabled: false`, `credentialId`.
+5. **Vapi, asistente** asignado al número (la guía lo hace en el panel; la API de números tiene `assistantId`, no ejecutado).
+6. **Zadarma, desvío entrante:** extensión (p. ej. 103) → «Desvío y correo de voz» → condición «Siempre» → «Servidor externo (SIP URI)» → `+NÚMERO@sip.vapi.ai` (con «+», sin «sip:»). Por API: `POST /v1/pbx/redirection/` con `pbx_number`, `status=on`, `type=sip_uri`, `destination`, `condition` y nada más.
+7. **Prueba:** una llamada real entrante (reservada a Jorge presente). La guía no describe resultado esperado.
 
-## Mejoras de software incluidas (respaldadas por la documentación)
-- `zadarmaDestinationFor` / `zadarmaRedirectionFor` (`server/voiceElaPhone.ts`): traducen el URI ya existente al formato del desvío (`type: sip_uri`, sin `sip:`), validando la forma y sin enviarlo. No regeneran el destino.
-- Rechazo de `assistant-request` en `server/vapiWebhookRouter.ts`: sin leads ni registros fantasma cuando el interruptor está apagado.
-- Pruebas en `server/voiceElaPhone.test.ts`.
+## 2. Qué está confirmado y qué no
+| Punto | Estado |
+|---|---|
+| Formato del destino `+NÚMERO@sip.vapi.ai`, sin `sip:`; solo número virtual; sin parámetros extra; desvío gratuito; sin ruta alternativa | **Confirmado por Zadarma** |
+| Un NOTIFY_END por extensión, mismo `pbx_call_id`; `answered` = atendida; `cancel` en las demás | **Confirmado por Zadarma** (lo trata Phone) |
+| Vapi acepta `+número@sip.vapi.ai` SIN credencial en el host | **SIN CONFIRMAR POR VAPI**: su documentación indica `{número}@{credentialId}.sip.vapi.ai`; la guía de Zadarma y la de Vapi se contradicen |
+| Signo «+» (Vapi muestra `{phoneNumber}` sin «+») | Sin confirmar por Vapi |
+| `inboundEnabled:false` en la guía vs entrada por desvío; IPv4 y whitelisting (401 si faltan) | Sin confirmar por Vapi |
+| Host del gateway: `pbx.zadarma.com` (guía) vs `sip.zadarma.com` (ejemplo de Vapi) | Sin confirmar |
+| IP de origen de Zadarma | **Falta en ambas documentaciones** |
+| Asignación del asistente por API (la guía usa el panel) | No ejecutado |
+| `pbx_call_id`, llamante original y cabeceras hacia Vapi | Zadarma no permite parámetros propios; Vapi no documenta cabeceras de entrada: **no llega** |
+Mientras exista algún punto «sin confirmar» o «falta», la integración NO se presenta como lista para Zadarma (`zadarmaVapiReady() === false`, probado).
 
-## Preguntas abiertas
-**Zadarma:** (1) ¿`sip_uri` acepta un usuario alfanumérico (`recepcion-<hex>@sip.vapi.ai`) o exige número? (2) ¿Debe omitirse `sip:`? (3) ¿Qué presenta como llamante al desviar (From/P-Asserted-Identity)? (4) ¿Se puede propagar `pbx_call_id` en una cabecera (p. ej. `X-Pbx-Call-Id`) a un destino `sip_uri`? (5) IP de origen de la señalización (por si Vapi las exige). **Vapi:** (6) ¿Se admite `+número@sip.vapi.ai` sin credencial? (documentado solo con `credentialId`). (7) Cabeceras SIP de entrada y metadatos en `end-of-call-report`. (8) Código SIP y consumo con asistente apagado. Ninguna se envía por mi cuenta: las de Zadarma las canaliza Phone; las de Vapi esperan a la respuesta reseller/soporte.
+## 3. Software (puro, sin acciones reales)
+- `voiceZadarmaAdapter.ts`: `zadarmaVirtualNumber`, `zadarmaDestinationFor` (null si no es un número internacional con «+»), `zadarmaRedirectionFor` (solo los 4 parámetros admitidos), `isZadarmaCompatibleDestination` (un URI aleatorio devuelve false), `numberBelongsToTenant` (titularidad frente a los números de la cuenta de ESA empresa), `ZADARMA_VAPI_CHECKLIST`.
+- `voiceElaPhone.ts`: contrato genérico (`RANDOM_SIP_URI_COMPATIBILITY.zadarma = false`) y `isAssistantRequest`.
+- `vapiWebhookRouter.ts`: un `assistant-request` (número sin asistente) se rechaza sin guardar nada ni crear leads.
 
-## Arquitectura replicable (todos los clientes)
-Por empresa: cuenta propia de Vapi (customer_owned) → destino SIP propio y secreto en esa cuenta → desvío de la extensión reservada de ESA centralita con `zadarmaRedirectionFor(sipUri)` → interruptor = asignar/quitar asistente. Nada compartido entre empresas; la aplicación real del desvío la hace Phone con su protección de escritura, previa orden de Dirección.
+## 4. Multiempresa y seguridad
+Cada empresa: su cuenta de Vapi (customer_owned), su credencial, su número, su asistente, su conocimiento y su historial. Un número no prueba propiedad: solo se usa si figura en la cuenta de telefonía de la empresa (`numberBelongsToTenant`, lista de Phone en solo lectura); Vapi rechaza duplicados dentro de la plataforma, pero la unicidad global no está documentada. Credenciales y destinos fuera de logs, informes y tarjetas nuevas. Elea solo en big-elephant.
 
-## Adenda 27/12 (revisión con Phone y licencias)
-- Variantes para la prueba con Jorge presente: `zadarmaDestinationVariants()` devuelve el destino sin y con `sip:` (no se aplica ninguna sola).
-- Phone no puede contactar con Zadarma (tiene prohibido abrir tickets o escribirles): las 5 preguntas las canaliza Dirección. Phone ya consolida avisos por `pbx_call_id`, pero una llamada desviada a Vapi no genera NOTIFY de la 103 salvo que pase por ella: sin confirmación de Zadarma a la pregunta 4, la conciliación con `vapi_calls` es por número y hora como evidencia auxiliar, nunca vinculante.
-- Licencias: comprobado que Reception AI abre la voz con IA pero NO la centralita ni los SMS (la telefonía comprueba las alternativas con `exact`); prueba de regresión en `server/capabilityAlternatives.test.ts`.
-- Estados: el resumen de Reception declara `scope: { evaluates: "ai", telephonyEvaluated: false }`: no mezcla el fallo de IA con la avería de la centralita (de Phone) ni trata la ausencia de Voice como incidencia.
+## 5. Correlación e indisponibilidad
+- Prioridad: identificador común inequívoco → referencias verificables → propuesta por número/destino/ventana → conciliación manual. Nunca se fusiona por coincidencia horaria sola; un `answered` de la extensión 103 no prueba conversación de IA: se exige evidencia de Vapi (`voiceCallLink`, sin cambios).
+- No hay ruta alternativa configurable. El recorrido (#1825) explica el motivo cuando el asistente no puede atender (credenciales, asistente, avisos, número sin vincular, atención automática desactivada) y marca «no comprobable» lo que no se sabe (Vapi caído, saldo, error SIP). Vuelta a solo humanos: volver a desviar la extensión al equipo.
+
+## 6. Recorrido único de aceptación Phone + Reception AI (con Jorge presente; nada se ejecuta antes)
+1. Phone: el escenario 100+101 a la vez 20 s → 103 (segundo tramo 60 s) está preparado y documentado; no se toca hasta este paso.
+2. Reception AI: la empresa tiene cuenta Vapi propia, asistente y perfil guardado; Knowledge solo si la bandera de la empresa está encendida.
+3. Vapi: crear credencial `byo-sip-trunk` y número `byo-phone-number` con el número virtual; asignar el asistente (persona con Dirección presente).
+4. Zadarma: desvío de la 103 a `+NÚMERO@sip.vapi.ai` (primero sin `sip:`, único formato documentado).
+5. Llamada real de prueba: comprobar que suena 100/101, que tras 20 s contesta el asistente y que en Phone consta UNA llamada (`answered`) y en Reception UNA conversación, sin duplicados ni doble consumo; anotar si aparece un 401 o un fallo SIP.
+6. Si falla, el desvío de la 103 se apaga (vuelta a solo humanos) y se registra qué punto de §2 resulta ser el problema.
