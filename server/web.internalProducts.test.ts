@@ -67,7 +67,8 @@ describe("productos internos en el catálogo web", () => {
     expect(filtered.version).not.toBe(synthetic.version);
     // Sin internos, la vista pública tiene los mismos productos y no menciona la marca
     const clean = await setup();
-    expect(keys(await clean.publicSite("published"))).toEqual(keys(await clean.site("published")));
+    // (la ficha histórica `connect-phone` está «No publicado» de fábrica y tampoco sale en lo público)
+    expect(keys(await clean.publicSite("published"))).toEqual(keys(await clean.site("published")).filter((k) => k !== "connect-phone"));
     expect(JSON.stringify(await clean.publicSite("published"))).not.toContain("internalOnly");
   });
 });
