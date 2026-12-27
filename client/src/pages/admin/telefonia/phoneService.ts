@@ -10,6 +10,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { callActive, leaderAlive, resolvePhoneStatus, shouldTakeover, type LeaderBeat, type PhoneStatus, type Registration, type SharedCall } from "@shared/phoneCoord";
+import { randomId } from "@shared/randomId";
 import { browserBusEnv, createPhoneBus, type BusCommand, type PhoneBus } from "./phoneBus";
 import { bindGestureUnlock, ringStore, startRing, stopRing, unlockSound } from "./phoneRing";
 
@@ -71,7 +72,7 @@ let readyAt = 0;
 let lastRingTry = "";
 const silenced = new Set<string>();
 let callSeq = 0;
-const TAB_ID = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2);
+const TAB_ID = randomId();
 
 type W = { zadarmaWidgetFn?: unknown; ZadarmaWebphoneAPI?: unknown; JsSIP?: { UA?: unknown } };
 /** El cargador del widget baja el resto de librerías (JsSIP, widget) de forma asíncrona: no se puede llamar al widget hasta que existan. */
