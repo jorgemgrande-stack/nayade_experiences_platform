@@ -10,7 +10,7 @@ import { LINK_UNDERLINES, SHADOW_LIMITS, TRANSFORM_LIMITS, type LinkUnderline, t
 
 type OnChange = <K extends keyof PartFx>(prop: K, value: PartFx[K] | undefined) => void;
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
-const UNDERLINE_LABEL: Record<LinkUnderline, string> = { none: "Nunca", always: "Siempre", hover: "Solo al pasar el ratón" };
+const UNDERLINE_LABEL: Record<LinkUnderline, string> = { none: "Nunca", always: "Siempre", hover: "Subrayar al pasar el ratón" };
 const DEFAULT_SHADOW: PartShadow = { x: 0, y: 4, blur: 12, spread: 0, alpha: 0.25, color: "foreground" };
 
 export function ExactEffects({ style, device, where, text, onChange }: { style: PartStyle | undefined; device: Device; where: string; text: boolean; onChange: OnChange }) {
