@@ -322,6 +322,7 @@ export default function StudioCanvas() {
       selectedId: state.selectedId,
       device: state.device,
       readOnly: state.readOnly,
+      productionView: !!state.productionView,
       raw: rawMap(state.blocks),
       onSelect: select,
       onText: (id, key, value) => post({ kind: "text", id, key, value }),

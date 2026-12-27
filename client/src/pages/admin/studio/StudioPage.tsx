@@ -263,6 +263,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [inspTab, setInspTab] = useState<InspectorTab>("content");
   /** Zoom del lienzo: null = ajustar al espacio disponible */
   const [zoom, setZoom] = useState<number | null>(null);
+  // «Ver como en producción»: oculta del lienzo los bloques ocultos en el dispositivo activo (se recuerda en este navegador)
+  const [productionView, setProductionView] = useState<boolean>(() => { try { return window.localStorage.getItem("studio-production-view") === "1"; } catch { return false; } });
+  const toggleProductionView = () => setProductionView((v) => { const n = !v; try { window.localStorage.setItem("studio-production-view", n ? "1" : "0"); } catch { /* sin almacenamiento */ } return n; });
   // «Ver historial» del listado de páginas abre el editor con el historial ya a la vista (?historial=1)
   const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
@@ -790,6 +793,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
       pageTitle,
       readOnly: !!viewing,
+      productionView,
       itemFocus: viewing ? null : itemFocus,
       selectedPart: viewing || selectedPart?.blockId !== selectedId ? null : selectedPart,
       chromeParts: chromeDraft ?? null,
@@ -799,7 +803,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1093,6 +1097,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={toggleProductionView}
+            aria-pressed={productionView}
+            title={tx("Ver como en producción: oculta del lienzo los bloques que están ocultos en este tamaño")}
+            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", productionView ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+          >
+            <Eye className="h-4 w-4" aria-hidden /> <span className="hidden xl:inline">{tx("Como en producción")}</span>
+          </button>
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
               <ZoomOut className="h-4 w-4" />
