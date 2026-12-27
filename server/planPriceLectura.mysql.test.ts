@@ -42,7 +42,8 @@ describe.skipIf(!URL_)("usuario de solo lectura del catálogo con MySQL real", (
         ('product','publicado','core_plan','published','{"interno":"borrador-secreto"}','{"name":"Publicado"}',1,'ana',1,'ana'),
         ('product','borrador','core_plan','draft','{"interno":"borrador-secreto"}',NULL,1,'ana',1,'ana');
       INSERT INTO web_prices (entry_id, kind, amount_cents, tax_rate_bp, status, note, created_at, created_by) VALUES
-        (1,'monthly',2900,2100,'approved','nota interna del precio',1,'ana'),(1,'monthly',9900,2100,'draft','precio sin aprobar',1,'ana');`);
+        (1,'monthly',2900,2100,'approved','nota interna del precio',1,'ana'),(1,'monthly',9900,2100,'draft','precio sin aprobar',1,'ana'),
+        (2,'monthly',777,2100,'approved','precio aprobado de una entrada en borrador',1,'ana');`);
   });
   afterAll(async () => {
     await clean();
@@ -81,7 +82,10 @@ describe.skipIf(!URL_)("usuario de solo lectura del catálogo con MySQL real", (
       expect(Object.keys(e[0])).not.toContain("created_by");
       expect(JSON.stringify(e)).not.toContain("borrador-secreto");
       const [p] = await c.query<mysql.RowDataPacket[]>("SELECT * FROM web_prices");
+      // El precio aprobado (777) de la entrada en borrador NO se ve; el borrador de precio tampoco
       expect(p.map((r) => Number(r.amount_cents))).toEqual([2900]);
+      const [hidden] = await c.query<mysql.RowDataPacket[]>("SELECT 1 FROM web_prices WHERE entry_id = 2 OR amount_cents = 777");
+      expect(hidden).toHaveLength(0);
       expect(Object.keys(p[0])).not.toContain("note");
       expect(Object.keys(p[0])).not.toContain("created_by");
       const fails = async (sql: string, code: RegExp) => { await expect(c.query(sql)).rejects.toMatchObject({ code: expect.stringMatching(code) }); };
@@ -102,6 +106,15 @@ describe.skipIf(!URL_)("usuario de solo lectura del catálogo con MySQL real", (
 
   it("la vista sigue al CRM: un precio aprobado nuevo aparece; un borrador no", async () => {
     await admin.query(`INSERT INTO \`${crmDb}\`.web_prices (entry_id, kind, amount_cents, tax_rate_bp, status, created_at, created_by) VALUES (1,'yearly',29000,2100,'approved',2,'ana'),(1,'yearly',1,2100,'draft',2,'ana')`);
+    // Al publicar la entrada 2, su precio aprobado aparece; al despublicarla, desaparece
+    await admin.query(`UPDATE \`${crmDb}\`.web_entries SET publication = 'published' WHERE id = 2`);
+    const c2 = await login();
+    try {
+      expect((await c2.query<mysql.RowDataPacket[]>("SELECT amount_cents FROM web_prices WHERE entry_id = 2"))[0].map((r) => Number(r.amount_cents))).toEqual([777]);
+    } finally {
+      await c2.end();
+    }
+    await admin.query(`UPDATE \`${crmDb}\`.web_entries SET publication = 'draft' WHERE id = 2`);
     const c = await login();
     try {
       const [p] = await c.query<mysql.RowDataPacket[]>("SELECT amount_cents FROM web_prices ORDER BY id");

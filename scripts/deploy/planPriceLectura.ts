@@ -33,7 +33,10 @@ export interface PlanPriceSource {
   table: string;
   /** Columnas expuestas por la vista (las que `site("published")` necesita; el resto del mapeo de filas recibe `undefined`). */
   columns: readonly string[];
-  /** Filtro de filas de la vista: solo lo que `WebAdminService.site("published")` ya trata como visible. */
+  /**
+   * Filtro de filas de la vista: solo lo que `WebAdminService.site("published")` ya trata como visible. `{crmDb}` se sustituye por la base
+   * del CRM. Los precios además se limitan a entradas publicadas (un precio aprobado de una entrada en borrador no se expone).
+   */
   where: string;
   /** Columnas NO expuestas y por qué (documentación y prueba: no pueden aparecer en `columns`). */
   excluded: Readonly<Record<string, string>>;
@@ -57,7 +60,7 @@ export const PLAN_PRICE_SOURCES: readonly PlanPriceSource[] = [
   {
     table: "web_prices",
     columns: ["id", "entry_id", "kind", "amount_cents", "currency", "unit", "tax_rate_bp", "tax_included", "status"],
-    where: "status = 'approved'",
+    where: "status = 'approved' AND entry_id IN (SELECT id FROM {crmDb}.web_entries WHERE publication = 'published')",
     excluded: {
       note: "nota interna del precio (texto libre de uso interno)",
       created_at: "metadato interno",
@@ -107,11 +110,14 @@ export interface Statement {
   params?: "password"[];
 }
 
+/** Filtro de filas con la base del CRM ya sustituida (identificador validado y entre comillas). */
+export const whereOf = (s: PlanPriceSource, crmDb: string): string => s.where.split("{crmDb}").join(quoteIdent(crmDb));
+
 /** Vista de proyección de una tabla (sin parámetros; los identificadores están validados). */
 export function viewSql(n: PlanPriceNames, s: PlanPriceSource): string {
   const { viewDb, crmDb } = names(n);
   const cols = s.columns.map(quoteIdent).join(", ");
-  return `CREATE OR REPLACE SQL SECURITY DEFINER VIEW ${quoteIdent(viewDb)}.${quoteIdent(s.table)} AS SELECT ${cols} FROM ${quoteIdent(crmDb)}.${quoteIdent(s.table)} WHERE ${s.where}`;
+  return `CREATE OR REPLACE SQL SECURITY DEFINER VIEW ${quoteIdent(viewDb)}.${quoteIdent(s.table)} AS SELECT ${cols} FROM ${quoteIdent(crmDb)}.${quoteIdent(s.table)} WHERE ${whereOf(s, crmDb)}`;
 }
 
 /** Sentencias de alta, en orden. `userExists` decide CREATE USER o ALTER USER (misma contraseña: idempotente). */
@@ -215,7 +221,7 @@ export function describePlan(n: PlanPriceNames, mode: "apply" | "revert"): strin
     lines.push(`Usuario MySQL de solo lectura: ${user}@${host} (contraseña aleatoria de 43 caracteres, generada en el job, enmascarada, no se muestra)`);
     lines.push(`Base de proyección: ${viewDb} (vistas sobre ${crmDb}); permisos: GRANT SELECT únicamente sobre estas vistas, sin GRANT OPTION ni DDL`);
     for (const s of PLAN_PRICE_SOURCES) {
-      lines.push(`  vista ${viewDb}.${s.table} ← ${crmDb}.${s.table} WHERE ${s.where}`);
+      lines.push(`  vista ${viewDb}.${s.table} ← ${crmDb}.${s.table} WHERE ${whereOf(s, crmDb)}`);
       lines.push(`    columnas concedidas: ${s.columns.join(", ")}`);
       lines.push(`    columnas excluidas: ${Object.keys(s.excluded).join(", ")}`);
     }

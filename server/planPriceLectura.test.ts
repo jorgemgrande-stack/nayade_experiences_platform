@@ -46,7 +46,7 @@ describe("lista cerrada de tablas y columnas", () => {
     for (const c of ["draft", "draft_version", "created_by", "updated_by", "published_by"]) expect(e.columns).not.toContain(c);
     for (const c of ["note", "created_by", "approved_by", "retired_by", "approved_slot"]) expect(p.columns).not.toContain(c);
     expect(e.where).toBe("publication = 'published'");
-    expect(p.where).toBe("status = 'approved'");
+    expect(p.where).toBe("status = 'approved' AND entry_id IN (SELECT id FROM {crmDb}.web_entries WHERE publication = 'published')");
   });
 
   it("las columnas que usa site(\"published\") están expuestas", () => {
@@ -64,7 +64,8 @@ describe("sentencias", () => {
       const sql = viewSql(N, s);
       expect(sql).toMatch(/^CREATE OR REPLACE SQL SECURITY DEFINER VIEW `plan_price_catalog`\.`web_(entries|prices)` AS SELECT `id`/);
       expect(sql).not.toMatch(/\*/);
-      expect(sql).toContain(`FROM \`crm_test\`.\`${s.table}\` WHERE ${s.where}`);
+      expect(sql).toContain(`FROM \`crm_test\`.\`${s.table}\` WHERE ${s.where.split("{crmDb}").join("`crm_test`")}`);
+      expect(sql).not.toContain("{crmDb}");
       expect(sql).not.toMatch(/draft|`note`|created_by/);
     }
   });
@@ -175,6 +176,11 @@ describe("órdenes permitidas en restore-drill y acciones del flujo", () => {
       expect(wf).toContain(`          - ${a}\n`);
       expect(envLine, a).not.toContain(`"${a}"`);
     }
+    // Las variables se vacían con variableUpsert + skipDeploys; nunca variableDelete (puede redesplegar, p. ej. MySQL)
+    const rail = read("scripts/deploy/esRailway.ts").replace(/\r/g, "");
+    const pp = rail.slice(rail.indexOf('if (cmd === "plan-price")'), rail.indexOf('if (cmd === "platform-domain")'));
+    expect(pp).not.toContain("variableDelete(");
+    expect(pp).toContain("skipDeploys: true");
     // Solo las acciones «-aplicar» llevan --apply o escriben variables
     const step = wf.slice(wf.indexOf("name: Lectura del catálogo publicado"), wf.indexOf("name: Integridad de facturas"));
     for (const l of step.split("\n")) if (/--apply|--secret|--core|--routes|--revert-/.test(l)) expect(l, l).toMatch(/aplicar\)/);

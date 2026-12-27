@@ -485,14 +485,17 @@ async function main() {
     //   --secret        genera MySQL.ES_PLAN_PRICE_RO_PASSWORD si falta (aleatoria, enmascarada, nunca impresa) y su referencia en restore-drill
     //   --core          PLAN_PRICE_CATALOG_DB_URL en core (host interno de Railway; la contraseña por referencia, nunca en claro)
     //   --routes        PLAN_PRICE_ROUTE=on y QUOTE_CATALOG_ROUTE=on en core
-    //   --revert-routes / --revert-core / --revert-secret   elimina esas variables (la inversa de cada paso)
+    //   --revert-routes / --revert-core / --revert-secret   VACÍA esas variables (la inversa de cada paso). NO se usa variableDelete: su entrada
+    //   (projectId, environmentId, serviceId, name) no admite skipDeploys y borrar una variable de un servicio puede redesplegarlo (en MySQL,
+    //   la base de datos). variableUpsert con valor vacío y skipDeploys:true no redespliega nada; vacía equivale a no definida en el código
+    //   (`!env.X`, `=== "on"`) y la acción de aplicar la vuelve a fijar. La eliminación definitiva, si se quiere, la hace una persona en Railway.
     const t = await api<{ projectToken: { projectId: string } }>("query { projectToken { projectId } }");
     const pid = t.projectToken.projectId;
     const q = "query($p:String!,$e:String!,$s:String!,$u:Boolean){ variables(projectId:$p, environmentId:$e, serviceId:$s, unrendered:$u) }";
     const vars = async (sid: string, unrendered: boolean) => (await api<{ variables: Record<string, string> }>(q, { p: pid, e: sc.environmentId, s: sid, u: unrendered })).variables;
     const upsert = (sid: string, name: string, value: string) =>
       api("mutation($i:VariableUpsertInput!){ variableUpsert(input:$i) }", { i: { projectId: pid, environmentId: sc.environmentId, serviceId: sid, name, value, skipDeploys: true } });
-    const remove = (sid: string, name: string) => api("mutation($i:VariableDeleteInput!){ variableDelete(input:$i) }", { i: { projectId: pid, environmentId: sc.environmentId, serviceId: sid, name } });
+    const empty = (sid: string, name: string) => upsert(sid, name, ""); // «borrar» sin redespliegue: valor vacío + skipDeploys
     const on = (f: string) => process.argv.includes(f);
     const dbSid = await serviceId(ERM_DB_SERVICE);
     const drillSid = await serviceId("restore-drill");
@@ -500,11 +503,11 @@ async function main() {
     const passRef = railwayRef(ERM_DB_SERVICE, PLAN_PRICE_PASSWORD_VAR);
     const state = async () => {
       const [db, drill, core] = [await vars(dbSid, true), await vars(drillSid, true), await vars(coreSid, true)];
-      const kind = (v: string | undefined) => (v === undefined ? "no definida" : /\$\{\{[^}]+\}\}/.test(v) ? "definida (referencia)" : "definida (valor fijo)");
+      const kind = (v: string | undefined) => (v === undefined ? "no definida" : v === "" ? "vacía (desactivada)" : /\$\{\{[^}]+\}\}/.test(v) ? "definida (referencia)" : "definida (valor fijo)");
       console.log(`${ERM_DB_SERVICE}: ${PLAN_PRICE_PASSWORD_VAR} ${db[PLAN_PRICE_PASSWORD_VAR] ? "definida" : "no definida"}`);
       console.log(`restore-drill: ${PLAN_PRICE_PASSWORD_VAR} ${drill[PLAN_PRICE_PASSWORD_VAR] === passRef ? "ya como debe (referencia)" : kind(drill[PLAN_PRICE_PASSWORD_VAR])}`);
       console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} ${kind(core[PLAN_PRICE_URL_VAR])}`);
-      for (const f of PLAN_PRICE_ROUTE_FLAGS) console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} ${core[f] === undefined ? "no definida" : core[f] === "on" ? "on" : "definida (distinta de on)"}`);
+      for (const f of PLAN_PRICE_ROUTE_FLAGS) console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} ${core[f] === undefined || core[f] === "" ? "no activa" : core[f] === "on" ? "on" : "definida (distinta de on)"}`);
       return { db, drill, core };
     };
     const effective = async (sid: string, name: string) => !!(await vars(sid, false))[name];
@@ -520,7 +523,7 @@ async function main() {
       if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== passRef) await upsert(drillSid, PLAN_PRICE_PASSWORD_VAR, passRef);
       if (!(await effective(drillSid, PLAN_PRICE_PASSWORD_VAR))) {
         if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== undefined) await upsert(drillSid, PLAN_PRICE_PASSWORD_VAR, st.drill[PLAN_PRICE_PASSWORD_VAR]);
-        else await remove(drillSid, PLAN_PRICE_PASSWORD_VAR);
+        else await empty(drillSid, PLAN_PRICE_PASSWORD_VAR);
         throw new Error("restore-drill: la referencia a la contraseña no da valor; restaurado lo anterior");
       }
       console.log(`restore-drill: ${PLAN_PRICE_PASSWORD_VAR} por referencia · valor efectivo presente`);
@@ -537,7 +540,7 @@ async function main() {
         await upsert(coreSid, PLAN_PRICE_URL_VAR, wanted);
         if (!(await effective(coreSid, PLAN_PRICE_URL_VAR))) {
           if (st.core[PLAN_PRICE_URL_VAR] !== undefined) await upsert(coreSid, PLAN_PRICE_URL_VAR, st.core[PLAN_PRICE_URL_VAR]);
-          else await remove(coreSid, PLAN_PRICE_URL_VAR);
+          else await empty(coreSid, PLAN_PRICE_URL_VAR);
           throw new Error(`${PLAN_PRICE_CORE_SERVICE}: la referencia no da valor; restaurado lo anterior`);
         }
         console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} fijada (host interno, contraseña por referencia; sin redespliegue) · valor efectivo presente`);
@@ -553,16 +556,16 @@ async function main() {
       }
     }
     if (on("--revert-routes")) {
-      for (const f of PLAN_PRICE_ROUTE_FLAGS) if (st.core[f] !== undefined) { await remove(coreSid, f); console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} eliminada (sin redespliegue)`); }
+      for (const f of PLAN_PRICE_ROUTE_FLAGS) if (st.core[f]) { await empty(coreSid, f); console.log(`${PLAN_PRICE_CORE_SERVICE}: ${f} vaciada (sin redespliegue)`); }
     }
-    if (on("--revert-core") && st.core[PLAN_PRICE_URL_VAR] !== undefined) {
-      await remove(coreSid, PLAN_PRICE_URL_VAR);
-      console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} eliminada (sin redespliegue)`);
+    if (on("--revert-core") && st.core[PLAN_PRICE_URL_VAR]) {
+      await empty(coreSid, PLAN_PRICE_URL_VAR);
+      console.log(`${PLAN_PRICE_CORE_SERVICE}: ${PLAN_PRICE_URL_VAR} vaciada (sin redespliegue)`);
     }
     if (on("--revert-secret")) {
-      if (st.drill[PLAN_PRICE_PASSWORD_VAR] !== undefined) await remove(drillSid, PLAN_PRICE_PASSWORD_VAR);
-      if (st.db[PLAN_PRICE_PASSWORD_VAR] !== undefined) await remove(dbSid, PLAN_PRICE_PASSWORD_VAR);
-      console.log(`${PLAN_PRICE_PASSWORD_VAR} eliminada de restore-drill y de ${ERM_DB_SERVICE}`);
+      if (st.drill[PLAN_PRICE_PASSWORD_VAR]) await empty(drillSid, PLAN_PRICE_PASSWORD_VAR);
+      if (st.db[PLAN_PRICE_PASSWORD_VAR]) await empty(dbSid, PLAN_PRICE_PASSWORD_VAR);
+      console.log(`${PLAN_PRICE_PASSWORD_VAR} vaciada en restore-drill y en ${ERM_DB_SERVICE} (sin redespliegue: MySQL no se redespliega)`);
     }
     return;
   }

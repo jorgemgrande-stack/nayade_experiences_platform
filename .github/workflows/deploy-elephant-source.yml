@@ -560,8 +560,10 @@ jobs:
       # credencial de escritura del CRM. SIMULACIÓN POR DEFECTO: solo las acciones «-aplicar» escriben; ninguna redespliega el core
       # (skipDeploys) y ninguna imprime valores. Detalle: scripts/deploy/planPriceLectura.ts.
       #   precios-lectura-simulacion / -aplicar          usuario, vistas, contraseña y PLAN_PRICE_CATALOG_DB_URL
-      #   precios-lectura-revertir / -revertir-aplicar   la inversa (borra usuario, vistas y variables)
-      #   precios-lectura-rutas-aplicar / -revertir-aplicar   PLAN_PRICE_ROUTE=on y QUOTE_CATALOG_ROUTE=on (o su eliminación)
+      #   precios-lectura-revertir / -revertir-aplicar   la inversa (borra usuario y vistas; VACÍA las variables)
+      #   precios-lectura-rutas-aplicar / -revertir-aplicar   PLAN_PRICE_ROUTE=on y QUOTE_CATALOG_ROUTE=on (o vaciarlas)
+      # Las variables NO se borran con variableDelete (su entrada no admite skipDeploys y borrar una variable puede redesplegar el servicio;
+      # en MySQL, la base de datos): se vacían con variableUpsert (valor vacío, skipDeploys:true). Vacía equivale a no definida para el código.
       - name: Lectura del catálogo publicado (mínimo privilegio; simulación por defecto)
         if: startsWith(inputs.action, 'precios-lectura')
         run: |
