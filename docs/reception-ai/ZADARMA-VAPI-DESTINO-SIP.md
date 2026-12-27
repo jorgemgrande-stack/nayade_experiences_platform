@@ -46,3 +46,15 @@ Cada empresa: su cuenta de Vapi (customer_owned), su credencial, su número, su 
 4. Zadarma (lo aplica Jorge presente; `setRedirection` de Phone se invoca al aplicar la configuración de la centralita (`server/zadarma/pbx.ts`), detrás de `assertRealActions` y de la protección de escritura (`protection.ts`): con la protección actual no escribe nada real): desvío de la 103 a `+NÚMERO@sip.vapi.ai` (primero sin `sip:`, único formato documentado).
 5. Llamada real de prueba: comprobar que suena 100/101, que tras 20 s contesta el asistente y que en Phone consta UNA llamada (`answered`) y en Reception UNA conversación, sin duplicados ni doble consumo; anotar si aparece un 401 o un fallo SIP.
 6. Si falla, el desvío de la 103 se apaga (vuelta a solo humanos) y se registra qué punto de §2 resulta ser el problema.
+
+## 7. Criterios de aceptación derivados de las dos respuestas oficiales de Zadarma
+
+Cada criterio se marca solo con evidencia real (llamada de aceptación con Jorge presente); hoy ninguno está probado con audio.
+
+1. **Destino**: el desvío usa solo el número virtual (`+NÚMERO@sip.vapi.ai`); sin campos ni parámetros personalizados. Cubierto por el adaptador y su prueba; falta la llamada real.
+2. **Titularidad**: el destino solo se calcula si el número figura entre los sincronizados y vigentes de la cuenta de la empresa (`planZadarmaRoute` + `vapiDestinationForCompany` de Phone (#1833), consulta `voiceSetup.zadarmaRoutePlan`, solo lectura). Sin lista fiable, sin destino.
+3. **Sin ruta alternativa**: el desvío a servidor externo es gratuito y no tiene alternativa; si el asistente no está disponible la llamada no se atiende y el panel lo dice (no se promete reparto de respaldo).
+4. **NOTIFY_END por extensión**: un evento por extensión con el mismo `pbx_call_id`; `answered` prevalece sobre los `cancel` de las demás. Es parte de Phone: aceptación = una llamada con un solo resultado final.
+5. **Que la 103 conteste (`answered`) NO prueba conversación de IA**: la correlación con Vapi solo existe si Vapi devuelve el `pbx_call_id`; hasta verlo en una llamada real, la llamada queda «pendiente de conciliación». No se presupone.
+6. **Salientes WebRTC**: llegan con NOTIFY_OUT_START/END; requieren tener esas notificaciones habilitadas en la cuenta. Es de Phone; criterio: una saliente de prueba figura en el historial.
+7. **Escritura**: ninguna de estas comprobaciones escribe en Zadarma ni en Vapi; el desvío real lo aplica Jorge presente.

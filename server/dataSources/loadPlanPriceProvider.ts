@@ -28,10 +28,13 @@ export async function loadPlanPriceProvider(env: NodeJS.ProcessEnv = process.env
   if (!isMultiTenant() || !env.REGISTRY_DATABASE_URL || !env.PLAN_PRICE_CATALOG_DB_URL) return false; // installPlanPriceRoute deja constancia si falta algo
   try {
     const mod = await load();
+    // El proveedor se invoca en CADA petición: los pools se crean una sola vez por proceso (si no, cada consulta deja
+    // conexiones ociosas para siempre y agota max_connections de toda la plataforma)
+    let shared: PlanPriceRouteDeps | null = null;
     registerPlanPriceConnections(() => {
-      const d = mod.planPriceConnectionsFromEnv(env);
-      if (!d) throw new Error("conexiones no configuradas");
-      return d;
+      shared ??= mod.planPriceConnectionsFromEnv(env);
+      if (!shared) throw new Error("conexiones no configuradas");
+      return shared;
     });
     return true;
   } catch {

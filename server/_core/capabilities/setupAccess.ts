@@ -61,6 +61,8 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.eleaPreview",
   "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview",
   "voiceSetup.profileGet", "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
+  // Plan del desvío Zadarma→Vapi con titularidad (solo lectura, no envía nada)
+  "voiceSetup.zadarmaRoutePlan",
   // Historial de llamadas de Voice (solo lectura de las propias llamadas): se debe poder consultar antes de dar la configuración por completada
   "vapiCalls.getStats",
   "vapiCalls.listCalls",
