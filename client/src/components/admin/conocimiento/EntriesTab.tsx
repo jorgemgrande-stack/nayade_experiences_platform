@@ -11,7 +11,7 @@ import {
   Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
 } from "./ui";
-import { ACTION_TARGET, LEVEL_TONE, STATUS_TONE, availableActions, canPublish, isLegacy, numericId, sourceKey, type EntryAction } from "./logic";
+import { ACTION_TARGET, LEVEL_TONE, STATUS_TONE, availableActions, canPublish, isLegacy, numericId, sourceKey, usedInChannels, type EntryAction } from "./logic";
 import { EntryDialog } from "./EntryDialog";
 import { ProvenanceDialog } from "./ProvenanceDialog";
 
@@ -110,6 +110,7 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
     },
     { key: "status", header: t("conocimiento.entries.colStatus"), cell: (e) => <div className="flex flex-wrap gap-1"><StatusBadge tone={STATUS_TONE[e.status]}>{t(`conocimiento.status.${e.status}`)}</StatusBadge>{e.tags.includes(SOURCE_CHANGED_TAG) ? <StatusBadge tone="warning">{t("conocimiento.provenance.changedBadge")}</StatusBadge> : null}</div> },
     { key: "level", header: t("conocimiento.entries.colLevel"), cell: (e) => <StatusBadge tone={LEVEL_TONE[e.level ?? "none"]} icon={e.level === "restricted" || e.level === "internal" ? <Lock /> : undefined}>{t(`conocimiento.level.${e.level ?? "none"}`)}</StatusBadge> },
+    { key: "usedIn", header: t("conocimiento.entries.colUsedIn"), cell: (e) => { const ch = usedInChannels(e); return <span className="text-xs text-muted-foreground">{ch.length ? ch.map((c) => t(`conocimiento.channel.${c}`)).join(", ") : t("conocimiento.entries.usedNone")}</span>; } },
     { key: "source", header: t("conocimiento.entries.colSource"), cell: (e) => <span className="text-sm text-muted-foreground">{sourceLabel(e.source)}</span> },
     { key: "updated", header: t("conocimiento.entries.colUpdated"), cell: (e) => <span className="text-sm text-muted-foreground">{e.updatedAt ? date(e.updatedAt) : t("conocimiento.common.unknown")}</span> },
     {

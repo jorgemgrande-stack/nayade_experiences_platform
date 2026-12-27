@@ -5,6 +5,7 @@
 import net from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClamdScanner } from "../../_core/files/scan/scanner";
+import { documentScannerEnabled } from "./runtime";
 import { FileScannerAdapter } from "./scannerAdapter";
 import { DefaultTextExtractor } from "./extractors";
 import { MemoryDocumentStore, MemoryFileStore, MemoryKnowledgeStore } from "./memory";
@@ -96,5 +97,25 @@ describe.skipIf(!REAL)("clamd local real (opt-in: KNOWLEDGE_TEST_CLAMD_HOST)", (
     const eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
     expect((await s.scan(Buffer.from(eicar))).verdict).toBe("infected");
     expect((await s.scan(TXT)).verdict).toBe("clean");
+  });
+});
+
+describe("activación del antivirus de documentos", () => {
+  it("reutiliza el antivirus del Core (CLAMD_HOST) sin variables nuevas, salvo apagado expreso; sin nada, no hay antivirus", () => {
+    expect(documentScannerEnabled({})).toBe(false);
+    expect(documentScannerEnabled({ CLAMD_HOST: "clamav" })).toBe(true);
+    expect(documentScannerEnabled({ KNOWLEDGE_DOCUMENTS_SCAN: "clamd" })).toBe(true);
+    expect(documentScannerEnabled({ CLAMD_HOST: "clamav", KNOWLEDGE_DOCUMENTS_SCAN: "off" })).toBe(false);
+    expect(documentScannerEnabled({ CLAMD_HOST: "  " })).toBe(false);
+  });
+  it("EICAR sintético: un clamd que lo detecta deja el documento en cuarentena y nada llega al conocimiento", async () => {
+    const scanner = new FileScannerAdapter(new ClamdScanner({ host: "127.0.0.1", port: await fakeClamd("found"), timeoutMs: 2000 }));
+    const documents = new MemoryDocumentStore(), files = new MemoryFileStore(), knowledge = new MemoryKnowledgeStore();
+    const svc = new DocumentService({ documents, files, scanner, extractor: new DefaultTextExtractor(), knowledge });
+    const eicar = Buffer.from("X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
+    const { id } = await svc.register({ name: "eicar.txt", data: eicar, actor: 1 });
+    const doc = await svc.process(id);
+    expect(doc.state).toBe("quarantined");
+    expect((await knowledge.list()).length).toBe(0);
   });
 });

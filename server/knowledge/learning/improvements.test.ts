@@ -167,6 +167,7 @@ describe("simulador por canal", () => {
     expect(channelIntegration("whatsapp", { ...off, whatsapp: true })).toBe("connected");
     expect(channelIntegration("voice", { ...off, reception: true })).toBe("connected");
     expect(channelIntegration("copilot", off)).toBe("flag_off");
-    expect(channelIntegration("web_chat", { ...off, whatsapp: true })).toBe("not_available");
+    expect(channelIntegration("web_chat", { ...off, whatsapp: true })).toBe("flag_off"); // el chat web lo sirve Reception AI
+    expect(channelIntegration("web_chat", { ...off, reception: true })).toBe("connected");
   });
 });

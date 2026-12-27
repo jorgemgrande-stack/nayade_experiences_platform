@@ -2,7 +2,7 @@
  * Lógica pura de la pantalla «Conocimiento de mi empresa» (sin React ni alias): mapeos estado→etiqueta, reglas de
  * visibilidad en lenguaje llano y validación del formulario. Se prueba en `server/conocimientoUi.test.ts`.
  */
-import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, type KnowledgeChannel, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, accessDecision, type KnowledgeEntry, type KnowledgeChannel, type KnowledgeChannelMode, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus } from "../../../../../shared/knowledge";
 
 export type UiTone = "success" | "warning" | "danger" | "info" | "neutral" | "brand";
 
@@ -52,13 +52,15 @@ export interface DraftForm {
   tags: string;
   level: KnowledgeLevel | "none";
   channels: KnowledgeChannel[];
+  /** Distribución de contenido público: todos los canales (sin configurar) · solo los marcados · ninguno. */
+  channelMode: KnowledgeChannelMode;
   url: string;
   validFrom: string;
   validUntil: string;
 }
 
 export const emptyForm = (kind: KnowledgeKind = "faq"): DraftForm => ({
-  kind, title: "", question: "", answer: "", content: "", category: "", lang: "", tags: "", level: "none", channels: [], url: "", validFrom: "", validUntil: "",
+  kind, title: "", question: "", answer: "", content: "", category: "", lang: "", tags: "", level: "none", channels: [], channelMode: "unset", url: "", validFrom: "", validUntil: "",
 });
 
 export type FormError = "title" | "question" | "answer" | "content" | "answerTooLong" | "contentTooLong" | "url" | "dates";
@@ -109,11 +111,26 @@ export function toPayload(f: DraftForm) {
     lang: f.lang || null,
     tags: parseTags(f.tags),
     level: f.level === "none" ? null : f.level,
-    channels: f.level === "commercial" ? f.channels.filter((c) => EXTERNAL_CHANNELS.includes(c)) : [],
+    ...channelPayload(f),
     url: f.url.trim() || null,
     validFrom: dateToMs(f.validFrom),
     validUntil: dateToMs(f.validUntil, true),
   };
+}
+
+/** Canales externos que usan HOY esta entrada (publicada, vigente, clasificada y autorizada para el canal). Misma política que el servidor. */
+export function usedInChannels(e: KnowledgeEntry, now: number = Date.now()): KnowledgeChannel[] {
+  return EXTERNAL_CHANNELS.filter((c) => accessDecision(e, { channel: c }, now).allowed);
+}
+
+/** Interno y restringido nunca se distribuyen: no se guardan canales. Comercial exige elegirlos; público admite todos / algunos / ninguno. */
+export function channelPayload(f: Pick<DraftForm, "level" | "channels" | "channelMode">): { channels: KnowledgeChannel[]; channelMode: KnowledgeChannelMode } {
+  const list = f.channels.filter((c) => EXTERNAL_CHANNELS.includes(c));
+  if (f.level === "commercial") return { channels: list, channelMode: list.length ? "selected" : "unset" };
+  if (f.level !== "public") return { channels: [], channelMode: "unset" };
+  if (f.channelMode === "none") return { channels: [], channelMode: "none" };
+  if (f.channelMode === "selected") return { channels: list, channelMode: list.length ? "selected" : "none" };
+  return { channels: [], channelMode: "unset" };
 }
 
 export function toggleChannel(list: KnowledgeChannel[], c: KnowledgeChannel): KnowledgeChannel[] {

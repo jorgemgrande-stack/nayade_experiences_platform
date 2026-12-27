@@ -6,7 +6,7 @@
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
 import {
-  KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES,
+  KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES, channelModeOf,
   type KnowledgeChannel, type KnowledgeEntry, type KnowledgeKind,
 } from "../../shared/knowledge";
 
@@ -28,6 +28,7 @@ export interface EntryInput {
   tags: string[];
   level: KnowledgeEntry["level"];
   channels: KnowledgeChannel[];
+  channelMode?: KnowledgeEntry["channelMode"];
   status: KnowledgeEntry["status"];
   origin: KnowledgeEntry["origin"];
   source: string;
@@ -82,6 +83,17 @@ const json = <T>(v: unknown, fallback: T): T => {
 const pick = <T extends string>(v: unknown, list: readonly T[], fb: T): T => (list.includes(v as T) ? (v as T) : fb);
 const ms = (v: unknown) => (v instanceof Date ? v.getTime() : v ? new Date(String(v)).getTime() : 0);
 
+/** Almacenamiento sin migración: JSON de canales; el marcador `"none"` significa «ningún asistente» (decisión expresa). */
+export function parseChannels(raw: unknown): { channels: KnowledgeChannel[]; channelMode: NonNullable<KnowledgeEntry["channelMode"]> } {
+  const list = json<string[]>(raw, []);
+  const channels = list.filter((c): c is KnowledgeChannel => (KNOWLEDGE_CHANNELS as readonly string[]).includes(c));
+  if (list.includes("none")) return { channels: [], channelMode: "none" };
+  return { channels, channelMode: channels.length ? "selected" : "unset" };
+}
+export function serializeChannels(i: { channels: readonly KnowledgeChannel[]; channelMode?: KnowledgeEntry["channelMode"] }): string {
+  return JSON.stringify(channelModeOf(i) === "none" ? ["none"] : i.channels);
+}
+
 export function toEntry(r: Row): KnowledgeEntry {
   const level = KNOWLEDGE_LEVELS.includes(r.level) ? r.level : null;
   return {
@@ -95,7 +107,7 @@ export function toEntry(r: Row): KnowledgeEntry {
     lang: r.lang ? String(r.lang) : null,
     tags: json<string[]>(r.tags, []).filter((t) => typeof t === "string"),
     level,
-    channels: json<string[]>(r.channels, []).filter((c): c is KnowledgeChannel => (KNOWLEDGE_CHANNELS as readonly string[]).includes(c)),
+    ...parseChannels(r.channels),
     status: pick(r.status, KNOWLEDGE_STATUSES, "draft"),
     origin: pick(r.origin, KNOWLEDGE_ORIGINS, "manual"),
     source: String(r.source ?? "manual"),
@@ -166,7 +178,7 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
       const res: any = await db.execute(sql`
         INSERT INTO knowledge_entries (kind, title, question, answer, content, category, lang, tags, level, channels, status, origin, source, source_ref, url, priority,
           valid_from, valid_until, hash, conflict_key, manual_override, is_dynamic, created_by, updated_by)
-        VALUES (${i.kind}, ${i.title}, ${i.question}, ${i.answer}, ${i.content}, ${i.category}, ${i.lang ?? ""}, ${JSON.stringify(i.tags)}, ${i.level}, ${JSON.stringify(i.channels)},
+        VALUES (${i.kind}, ${i.title}, ${i.question}, ${i.answer}, ${i.content}, ${i.category}, ${i.lang ?? ""}, ${JSON.stringify(i.tags)}, ${i.level}, ${serializeChannels(i)},
           ${i.status}, ${i.origin}, ${i.source}, ${i.sourceRef}, ${i.url}, ${i.priority}, ${i.validFrom}, ${i.validUntil}, ${i.hash}, ${i.conflictKey},
           ${i.manualOverride ? 1 : 0}, ${i.dynamic ? 1 : 0}, ${actor}, ${actor})`);
       const id = Number(res[0]?.insertId);
@@ -182,7 +194,7 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
       const v = Number(cur.version) + 1;
       await db.execute(sql`
         UPDATE knowledge_entries SET kind=${i.kind}, title=${i.title}, question=${i.question}, answer=${i.answer}, content=${i.content}, category=${i.category}, lang=${i.lang ?? ""},
-          tags=${JSON.stringify(i.tags)}, level=${i.level}, channels=${JSON.stringify(i.channels)}, status=${i.status}, origin=${i.origin}, url=${i.url}, priority=${i.priority},
+          tags=${JSON.stringify(i.tags)}, level=${i.level}, channels=${serializeChannels(i)}, status=${i.status}, origin=${i.origin}, url=${i.url}, priority=${i.priority},
           valid_from=${i.validFrom}, valid_until=${i.validUntil}, hash=${i.hash}, conflict_key=${i.conflictKey}, manual_override=${i.manualOverride ? 1 : 0},
           is_dynamic=${i.dynamic ? 1 : 0}, version=${v}, updated_by=${actor} WHERE id = ${id}`);
       await db.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, ${v}, ${JSON.stringify(i)}, ${actor})`);

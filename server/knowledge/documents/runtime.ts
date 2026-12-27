@@ -1,6 +1,6 @@
 /**
  * Ensamblado de la biblioteca documental en el proceso: BD de la empresa en curso + almacenamiento de objetos del Core.
- * El antivirus NO se activa por defecto: sin `KNOWLEDGE_DOCUMENTS_SCAN=clamd` el escáner responde «unavailable» y todo
+ * Sin antivirus configurado (ni `KNOWLEDGE_DOCUMENTS_SCAN=clamd` ni `CLAMD_HOST` del Core) el escáner responde «unavailable» y todo
  * documento queda en `pending_scan` (ni se extrae ni se publica). No se simula ningún antivirus.
  */
 import { clamdFromEnv } from "../../_core/files/scan/scanner";
@@ -22,7 +22,12 @@ let override: DocumentScanner | null = null;
  * NO entra al conocimiento. Tope de envío = 20 MB; espera mínima de 60 s para archivos grandes.
  */
 export function documentScannerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.KNOWLEDGE_DOCUMENTS_SCAN ?? "").trim().toLowerCase() === "clamd";
+  const v = (env.KNOWLEDGE_DOCUMENTS_SCAN ?? "").trim().toLowerCase();
+  if (v === "clamd") return true;
+  if (v === "off" || v === "0" || v === "false" || v === "no") return false;
+  // Sin ajuste expreso se reutiliza el antivirus del Core (el mismo CLAMD_HOST de Soporte y WhatsApp): sin variables nuevas por empresa.
+  // Sigue siendo fail-closed: si clamd no responde, el documento queda sin verificar y no entra al conocimiento.
+  return (env.CLAMD_HOST ?? "").trim() !== "";
 }
 function defaultScanner(): DocumentScanner {
   return new FileScannerAdapter(documentScannerEnabled() ? clamdFromEnv(process.env, { maxBytes: DOCUMENT_LIMITS.maxBytes, minTimeoutMs: 60_000 }) : null);

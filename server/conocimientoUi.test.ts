@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableActions, canPublish, dateToMs, emptyForm, isLegacy, numericId, parseTags, schemaState, toPayload, toggleChannel, validateForm } from "../client/src/components/admin/conocimiento/logic";
+import { availableActions, channelPayload, usedInChannels, canPublish, dateToMs, emptyForm, isLegacy, numericId, parseTags, schemaState, toPayload, toggleChannel, validateForm } from "../client/src/components/admin/conocimiento/logic";
 import es from "../shared/i18n/locales/es/conocimiento";
 import de from "../shared/i18n/locales/de/conocimiento";
 
@@ -86,5 +86,41 @@ describe("conocimiento UI: mejoras sugeridas y simulador por canal", () => {
       IMPROVEMENT_TYPES.forEach((t) => expect(l.improvements.type[t]).toBeTruthy());
       SIM_CHANNELS.forEach((c) => expect(l.sim.ch[c.id]).toBeTruthy());
     }
+  });
+});
+
+describe('conocimiento UI: distribución por canales', () => {
+  const base = emptyForm('faq');
+  it('público: todos (sin configurar), algunos o ninguno; elegir canales vacíos nunca significa «todos»', () => {
+    expect(channelPayload({ ...base, level: 'public', channelMode: 'unset', channels: ['voice'] })).toEqual({ channels: [], channelMode: 'unset' });
+    expect(channelPayload({ ...base, level: 'public', channelMode: 'selected', channels: ['whatsapp', 'web_chat'] })).toEqual({ channels: ['whatsapp', 'web_chat'], channelMode: 'selected' });
+    expect(channelPayload({ ...base, level: 'public', channelMode: 'selected', channels: [] })).toEqual({ channels: [], channelMode: 'none' });
+    expect(channelPayload({ ...base, level: 'public', channelMode: 'none', channels: ['whatsapp'] })).toEqual({ channels: [], channelMode: 'none' });
+  });
+  it('interno, restringido y sin clasificar no guardan canales; comercial exige elegirlos', () => {
+    for (const level of ['internal', 'restricted', 'none'] as const) expect(channelPayload({ ...base, level, channelMode: 'selected', channels: ['whatsapp'] })).toEqual({ channels: [], channelMode: 'unset' });
+    expect(channelPayload({ ...base, level: 'commercial', channelMode: 'unset', channels: ['voice'] })).toEqual({ channels: ['voice'], channelMode: 'selected' });
+  });
+  it('las claves nuevas existen en ES y DE', () => {
+    for (const k of ['form.distTitle', 'form.distHint', 'form.dist.unset', 'form.dist.selectedHelp', 'form.dist.none', 'form.distNoneNotice']) {
+      expect(keys(es).includes(k), 'es ' + k).toBe(true);
+      expect(keys(de).includes(k), 'de ' + k).toBe(true);
+    }
+  });
+});
+
+describe('conocimiento UI: «La usan»', () => {
+  const e = (over: object) => ({ id: 'k:1', kind: 'faq', title: 't', question: 'q', answer: 'a', content: null, category: null, lang: null, tags: [], level: 'public', channels: [], status: 'published', origin: 'manual', source: 'manual', sourceRef: null, url: null, priority: 0, validFrom: null, validUntil: null, updatedAt: 0, hash: '', version: 1, conflictKey: null, manualOverride: true, dynamic: false, ...over }) as never;
+  it('refleja la política real: borrador, caducada, interna o sin canal no la usa nadie', () => {
+    expect(usedInChannels(e({}))).toEqual(['whatsapp', 'voice', 'web_chat']);
+    expect(usedInChannels(e({ channels: ['whatsapp'], channelMode: 'selected' }))).toEqual(['whatsapp']);
+    expect(usedInChannels(e({ channelMode: 'none' }))).toEqual([]);
+    expect(usedInChannels(e({ status: 'draft' }))).toEqual([]);
+    expect(usedInChannels(e({ level: 'internal', channels: ['whatsapp'], channelMode: 'selected' }))).toEqual([]);
+    expect(usedInChannels(e({ validUntil: 5 }), 10)).toEqual([]);
+    expect(usedInChannels(e({ level: 'commercial', channels: ['voice'], channelMode: 'selected' }))).toEqual(['voice']);
+  });
+  it('las claves nuevas existen en ES y DE', () => {
+    for (const k of ['entries.colUsedIn', 'entries.usedNone']) { expect(keys(es).includes(k)).toBe(true); expect(keys(de).includes(k)).toBe(true); }
   });
 });
