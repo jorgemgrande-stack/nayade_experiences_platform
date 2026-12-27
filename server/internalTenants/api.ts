@@ -106,6 +106,29 @@ export function createInternalTenantsRouter(service: InternalTenantService, acti
       next(e);
     }
   };
+  /**
+   * Capacidades VIGENTES de una persona en la empresa interna, para que el servidor de la empresa recorte las de su sesión abierta
+   * (revocación efectiva, ver `_core/corporate/currentCaps.ts`). Solo el token de servicio del Core (`commerce:support` o
+   * `commerce:purchase`); 404 si la empresa no es interna o la persona no existe o no está activa.
+   */
+  if (corp) {
+    r.get("/commerce/tenants/:tenantId/corporate-capabilities", async (req, res, next) => {
+      try {
+        const auth = getAuth(req);
+        if (!auth || !(auth.scopes.has("commerce:support") || auth.scopes.has("commerce:purchase"))) return void res.status(403).json({ error: "forbidden", scope: "commerce:support" });
+        const email = String(req.query.email ?? "").trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) return void res.status(400).json({ error: "invalid_input", message: "Correo no válido" });
+        const tenantId = String(req.params.tenantId);
+        const internal = await service.get(tenantId).catch(() => null);
+        const op = internal ? (await corp.operators.list()).find((o) => o.email?.trim().toLowerCase() === email && (o.status === undefined || o.status === "active")) : undefined;
+        if (!internal || !op) return void res.status(404).json({ error: "not_found" });
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ capabilities: Array.from(effectiveCapabilities(op.role, await corp.caps.get(op.id))) });
+      } catch (e) {
+        next(e);
+      }
+    });
+  }
   r.get("/internal-tenants", requireScope("tenants:read"), handle(async () => ({ internal: await service.list() })));
   r.get("/internal-tenants/:tenantId", requireScope("tenants:read"), handle((req) => service.get(String(req.params.tenantId))));
   r.put("/internal-tenants/:tenantId", requireSuperadmin, handle((req) => service.designate(String(req.params.tenantId), body.parse(req.body), getAuth(req)!.actor)));
