@@ -120,6 +120,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     setStatus("saving");
     try {
       const r = (await withTimeout(mutateRef.current({ slug: target, blocks: s.blocks, ...(locale ? {} : { baseToken: tokenRef.current, force }) }), SAVE_TIMEOUT_MS, "El servidor no responde: no se ha podido guardar el borrador")) as { token?: string } | undefined;
+      // La respuesta de un guardado de otra página (o de una carga anterior) no toca el estado de la página actual
+      if (loadedFor.current !== target) return false;
       if (r?.token) tokenRef.current = r.token;
       if (force) setConflict(false);
       savedRevision.current = s.revision;
