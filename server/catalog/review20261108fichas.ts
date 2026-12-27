@@ -295,7 +295,7 @@ function startProblems(d: ProductDraft, c: ListingChange): string[] {
     if (d.catalog.scope !== s.scope.from && d.catalog.scope !== s.scope.to) problems.push(`ámbito «${d.catalog.scope}» (se esperaba «${s.scope.from}»)`);
     if (unit !== s.chargeUnit.from && unit !== s.chargeUnit.to) problems.push(`unidad de cobro «${unit ?? "ninguna"}» (se esperaba «${s.chargeUnit.from ?? "ninguna"}»)`);
   }
-  for (const [f, v] of Object.entries(c.fields) as Array<[Field, { from: unknown; to: unknown }]>) {
+  for (const [f, v] of Object.entries(c.fields) as Array<[Field, { from: unknown; to: unknown; alsoFrom?: unknown[] }]>) {
     const now = (d.commercial as Record<string, unknown>)[f];
     if (!same(now, v.from) && !same(now, v.to) && !v.alsoFrom?.some((x) => same(now, x))) problems.push(`el campo «${f}» de la ficha ya no es el de partida`);
   }
