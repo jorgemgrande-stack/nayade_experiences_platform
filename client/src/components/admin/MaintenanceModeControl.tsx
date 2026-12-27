@@ -57,7 +57,7 @@ export default function MaintenanceModeControl({ mode = "technical" }: { mode?: 
   const [messageDraft, setMessageDraft] = useState(defaultMessage);
 
   const utils = trpc.useUtils();
-  const settingsQ = trpc.config.getPublicSettings.useQuery();
+  const settingsQ = trpc.config.getPublicSettings.useQuery(undefined, { staleTime: 60_000 });
   const isEnabled = settingsQ.data?.site_maintenance_mode_enabled === "true";
 
   const updateMut = trpc.config.updateSystemSetting.useMutation();
