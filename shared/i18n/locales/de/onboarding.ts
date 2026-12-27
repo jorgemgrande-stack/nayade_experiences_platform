@@ -17,12 +17,12 @@ export default {
     fiscal: {
       title: "Steuerdaten",
       subtitle: "Steuernummer (NIF/CIF), Steueradresse und Steuern",
-      note: "IBAN und Bankzugangsdaten werden nicht in der Datenbank gespeichert. Hinterlege sie bei Bedarf in Railway als Umgebungsvariablen.",
+      note: "IBAN und Bankzugangsdaten werden nicht in der Datenbank gespeichert. Hinterlege sie bei Bedarf in der technischen Konfiguration des Dienstes.",
     },
     branding: { title: "Marke", subtitle: "Logo, Farben und visuelles Erscheinungsbild der Marke" },
     emails: { title: "E-Mails und Benachrichtigungen", subtitle: "E-Mail-Adressen für jede Art von Benachrichtigung (leer = Standard-E-Mail des Systems wird verwendet)" },
     modules: { title: "Aktive Module", subtitle: "Aktiviere oder deaktiviere die Module, die dein Unternehmen nutzt" },
-    integrations: { title: "Externe Integrationen", subtitle: "Zugangsdaten externer Dienste — werden nur in Railway hinterlegt, nie in der Datenbank" },
+    integrations: { title: "Externe Integrationen", subtitle: "Zugangsdaten externer Dienste — werden nur in der technischen Konfiguration des Dienstes hinterlegt, nie in der Datenbank" },
   },
   fields: {
     brand_name: "Handelsname",
@@ -69,9 +69,9 @@ export default {
   integrations: {
     noteBefore: "Die Zugangsdaten externer Integrationen werden ",
     noteBold: "nie in der Datenbank gespeichert",
-    noteAfter: ". Hinterlege sie direkt in den Umgebungsvariablen von Railway.",
+    noteAfter: ". Hinterlege sie direkt in der technischen Konfiguration des Dienstes.",
     set: "Konfiguriert",
-    pending: "Ausstehend in Railway",
+    pending: "Noch zu konfigurieren",
   },
   toast: {
     moduleError: "Fehler beim Ändern des Moduls: {message}",
