@@ -33,6 +33,15 @@ export function integrationVisible(p: ProviderDef, configured: boolean, v: Visib
   return p.panel.requires.some((c) => v.can(c));
 }
 
+/**
+ * ¿Puede la empresa GESTIONAR (guardar, comprobar) esta integración? No es lo mismo que verla: ver admite lo que ya tiene
+ * guardado y las licencias en solo lectura; gestionar exige una capacidad que sirva a la integración ACTIVA (o pendiente de
+ * configurar), y nunca se gana por tener datos previos. `w.can` debe contar solo capacidades activas o pendientes de configurar.
+ */
+export function integrationWritable(p: ProviderDef, w: VisibilityInput): boolean {
+  return integrationVisible(p, false, w);
+}
+
 interface HealthLike {
   provider: string;
   connection: Connection;

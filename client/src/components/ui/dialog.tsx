@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useReturnFocus } from "@/lib/returnFocus";
 import { useI18n } from "@/i18n/I18nProvider";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
@@ -112,12 +113,15 @@ function DialogContent({
   children,
   showCloseButton = true,
   onEscapeKeyDown,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
   const { isComposing } = useDialogComposition();
   const { t } = useI18n();
+  const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
 
   const handleEscapeKeyDown = React.useCallback(
     (e: KeyboardEvent) => {
@@ -147,6 +151,7 @@ function DialogContent({
           dialogWidthClass(className)
         )}
         onEscapeKeyDown={handleEscapeKeyDown}
+        {...focus}
         {...props}
       >
         {children}

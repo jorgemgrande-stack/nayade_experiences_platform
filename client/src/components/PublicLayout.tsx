@@ -1,7 +1,10 @@
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import PublicNav from "./PublicNav";
+import SkipToContent, { MAIN_CONTENT_ID } from "./site/SkipToContent";
+import { rememberCampaign } from "@/lib/campaign";
 import PublicFooter from "./PublicFooter";
 import WhatsAppFloatingButton from "./WhatsAppFloatingButton";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -11,12 +14,17 @@ import { brandTokens } from "@shared/loginBrand";
 import { siteAccentVars } from "@shared/siteAppearance";
 import { useSiteAppearance } from "@/lib/useSiteAppearance";
 
+/** Tiempo máximo que el pie permanece oculto mientras carga la página (después vuelve a ser visible y enfocable). */
+export const FOOTER_HOLD_MS = 2500;
+
 interface PublicLayoutProps {
   children: React.ReactNode;
   fullWidthHero?: boolean;
   darkContent?: boolean;
   /** Fuerza siempre light mode eliminando html.dark mientras el componente está montado */
   forcePublicLight?: boolean;
+  /** La página aún está cargando: el pie no se pinta hasta que llegue el contenido (así no salta de sitio). Sin efecto en el diseño final. */
+  loading?: boolean;
 }
 
 /**
@@ -27,7 +35,8 @@ function useHeaderOverlay(enabled: boolean) {
   const [overHero, setOverHero] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [location] = useLocation();
-  useEffect(() => {
+  // useLayoutEffect: la primera detección se hace antes del primer pintado; si no, el margen superior se reserva un instante y luego desaparece (CLS)
+  useLayoutEffect(() => {
     if (!enabled) {
       setOverHero(false);
       setScrolled(false);
@@ -37,9 +46,7 @@ function useHeaderOverlay(enabled: boolean) {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     let raf = 0;
-    const check = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
+    const measure = (): boolean => {
         const first = document.querySelector("main")?.firstElementChild as HTMLElement | null;
         let hero = false;
         if (first) {
@@ -52,12 +59,26 @@ function useHeaderOverlay(enabled: boolean) {
             return el.tagName === "IMG" || el.tagName === "VIDEO" || getComputedStyle(el).backgroundImage.includes("url(");
           });
         }
-        setOverHero(hero);
+        return hero;
+    };
+    const check = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setOverHero(measure()));
+    };
+    setOverHero(measure());
+    // Cuando el contenido llega con el diseño ya montado (p. ej. tras el indicador de carga), se mide en la misma microtarea y se aplica antes del pintado: con rAF el margen se retiraba un fotograma tarde (CLS)
+    let queued = false;
+    const checkNow = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        const hero = measure();
+        flushSync(() => setOverHero(hero));
       });
     };
-    check();
     const main = document.querySelector("main");
-    const mo = main ? new MutationObserver(check) : null;
+    const mo = main ? new MutationObserver(checkNow) : null;
     if (main) mo!.observe(main, { childList: true, subtree: true });
     window.addEventListener("resize", check);
     return () => {
@@ -75,6 +96,7 @@ export default function PublicLayout({
   fullWidthHero = false,
   darkContent = false,
   forcePublicLight = false,
+  loading = false,
 }: PublicLayoutProps) {
   const { adminTheme, publicTheme } = useTheme();
   // Web neutra de una empresa: sin la barra superior de la instalación propia (32 px menos de cabecera)
@@ -92,6 +114,8 @@ export default function PublicLayout({
   // Acabado editorial: la barra compacta es más alta (logo legible) y el contenido empieza debajo de ella
   const editorialBar = centered && theme?.finish === "editorial";
   const [location] = useLocation();
+  // CAP-24: la campaña de la visita se recuerda (solo con permiso de analítica o publicidad) para los enlaces que la conservan
+  useEffect(() => { rememberCampaign(); }, [location]);
   useEditorialReveal(neutral && theme?.finish === "editorial", location);
 
   // Cuando forcePublicLight=true: retirar dark de <html> mientras la página esté montada.
@@ -106,6 +130,15 @@ export default function PublicLayout({
     };
   }, [forcePublicLight]);
 
+  // El pie solo se retiene un tiempo acotado: si la petición no termina, vuelve a ser accesible (teclado y lectores)
+  const [footerWaitOver, setFooterWaitOver] = useState(false);
+  useEffect(() => {
+    if (!loading) { setFooterWaitOver(false); return; }
+    const t = window.setTimeout(() => setFooterWaitOver(true), FOOTER_HOLD_MS);
+    return () => window.clearTimeout(t);
+  }, [loading]);
+  const holdFooter = loading && !footerWaitOver;
+
   // admin oscuro + public claro → forzar variables de light mode en la sección pública
   const forceLight = !look && !forcePublicLight && adminTheme === "dark" && publicTheme === "light";
   // admin claro + public oscuro → añadir clase dark al wrapper para que dark: active
@@ -115,6 +148,7 @@ export default function PublicLayout({
     <div className={cn(addDark && "dark")}>
       <div
         data-site-root
+        data-page-loading={holdFooter ? "" : undefined}
         className={cn(
           "min-h-screen flex flex-col",
           forceLight && "force-light",
@@ -123,8 +157,9 @@ export default function PublicLayout({
         )}
         style={brand ?? undefined}
       >
+        <SkipToContent />
         <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1 focus:outline-none", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />

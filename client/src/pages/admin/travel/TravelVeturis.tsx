@@ -59,11 +59,11 @@ export function VeturisSettingsCard({ suppliers }: { suppliers: Array<{ id: numb
               </select>
             </div>
             <label className="flex items-center gap-2">
-              <Switch checked={s.bookingEnabled} disabled={save.isPending || !s.supplierId} onCheckedChange={(on) => save.mutate({ bookingEnabled: on })} aria-label="Reserva en Veturis" />
+              <Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={s.bookingEnabled} disabled={save.isPending || !s.supplierId} onCheckedChange={(on) => save.mutate({ bookingEnabled: on })} aria-label="Reserva en Veturis" />
               Reservar en Veturis al enviar la operación
             </label>
             <label className="flex items-center gap-2">
-              <Switch checked={s.inventoryEnabled} disabled={save.isPending} onCheckedChange={(on) => save.mutate({ inventoryEnabled: on })} aria-label="Comprobación de inventario" />
+              <Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={s.inventoryEnabled} disabled={save.isPending} onCheckedChange={(on) => save.mutate({ inventoryEnabled: on })} aria-label="Comprobación de inventario" />
               Comprobar disponibilidad cada día
             </label>
           </div>
@@ -92,7 +92,7 @@ export function VeturisSettingsCard({ suppliers }: { suppliers: Array<{ id: numb
                     {h.name} <span className="text-xs text-muted-foreground">· {h.hotelId}</span>
                     {h.lastAvailable != null && <span className="text-xs text-muted-foreground"> · {h.lastAvailable ? "con disponibilidad" : "sin disponibilidad"} en la última comprobación</span>}
                   </span>
-                  <Switch checked={h.active} onCheckedChange={(on) => toggle.mutate({ id: h.id, active: on })} aria-label={`Activo: ${h.name}`} />
+                  <Switch className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding" checked={h.active} onCheckedChange={(on) => toggle.mutate({ id: h.id, active: on })} aria-label={`Activo: ${h.name}`} />
                 </li>
               ))}
             </ul>

@@ -389,6 +389,8 @@ export function buildSystemPrompt(p: {
   items: readonly KnowledgeItem[];
   catalog: readonly CatalogEntry[];
   humansNow?: boolean;
+  /** Bloque de conocimiento ya resuelto (Elephant Knowledge, por empresa). Sin él, la salida es la de siempre. */
+  knowledgeBlock?: string;
 }): string {
   const s = p.settings;
   const company = oneLine(p.companyName) || "la empresa";
@@ -425,7 +427,7 @@ export function buildSystemPrompt(p: {
     if (s.transferEnabled && normalizePhone(s.transferNumber) && p.humansNow) rules.push(`Si quiere hablar con una persona, puede llamar al ${normalizePhone(s.transferNumber)}.`);
   }
   if (s.extraRules) rules.push(`Indicaciones del negocio: ${oneLine(s.extraRules)}`);
-  return `${rules.map((r) => `- ${r}`).join("\n")}\n\n# Conocimiento\n${buildKnowledgeBlock(p)}`;
+  return `${rules.map((r) => `- ${r}`).join("\n")}\n\n# Conocimiento\n${p.knowledgeBlock ?? buildKnowledgeBlock(p)}`;
 }
 
 /** Saludo por defecto (llamada o chat) en el idioma de la recepcionista. */

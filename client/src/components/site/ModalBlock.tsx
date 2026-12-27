@@ -11,6 +11,7 @@
  *   texto sí va en el resumen que se guarda para buscadores (server/_core/pageBlocks.ts, `blocksToHtml`).
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -83,7 +84,7 @@ export function usePublicModal(b: BlockOf<"modal">, enabled: boolean, autoEnable
 
   // Apertura automática (desactivada por defecto). Espera al tema (¿usa aviso de cookies?) y a la decisión de la persona
   const wantsAuto = enabled && autoEnabled && d.autoOpen !== "off";
-  const theme = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false, enabled: wantsAuto });
+  const theme = trpc.public.getTheme.useQuery(undefined, { ...PUBLIC_THEME_QUERY, enabled: wantsAuto });
   const gateIn = useRef({ themeLoaded: false, theme: undefined as CookieThemeInput | null | undefined });
   gateIn.current = { themeLoaded: theme.isSuccess || theme.isError, theme: theme.data as CookieThemeInput | undefined };
   const opener = useRef<AutoOpener | null>(null);

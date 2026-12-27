@@ -25,6 +25,7 @@ import { toastError } from "@/lib/errorMessage";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useVocabulary } from "@/lib/vocabulary";
 import { useI18n } from "@/i18n/I18nProvider";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { EntityTagsDialog, TagChip, useCrmCanWrite } from "@/components/admin/crm/CrmParts";
 import { ClientFormDialog } from "@/components/admin/crm/ClientFormDialog";
 import { CustomerEmailDeliveryList, CustomerEmailDeliveryWarning } from "@/components/admin/crm/CustomerEmailDelivery";
@@ -153,7 +154,7 @@ export default function ClientDetail({ id }: { id: number }) {
   if (history.isLoading) {
     return (
       <AdminLayout>
-        <div className="flex items-center justify-center gap-2 px-4 py-20 text-muted-foreground" role="status">
+        <div data-be="crm-ficha-state" className="flex items-center justify-center gap-2 px-4 py-20 text-muted-foreground" role="status">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {t("crmClientDetail.loading")}
         </div>
       </AdminLayout>
@@ -163,7 +164,7 @@ export default function ClientDetail({ id }: { id: number }) {
     const notFound = (history.error as { data?: { code?: string } } | null)?.data?.code === "NOT_FOUND";
     return (
       <AdminLayout>
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-20 text-center" role="alert">
+        <div data-be="crm-ficha-state" className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-20 text-center" role="alert">
           <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
           <p className="text-foreground">{notFound ? t("crmClientDetail.notFound") : errorMessage(history.error, t("crmClientDetail.loadError"))}</p>
           <div className="flex gap-2">
@@ -189,28 +190,28 @@ export default function ClientDetail({ id }: { id: number }) {
   return (
     <AdminLayout>
       <div>
-        <nav aria-label={t("crmClientDetail.breadcrumb")} className="mb-4 text-sm">
+        <nav data-be="crm-ficha-back" aria-label={t("crmClientDetail.breadcrumb")} className="mb-4 text-sm">
           <Link href="/admin/crm/clientes" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("crmClientDetail.clients")}
           </Link>
         </nav>
 
         {/* Cabecera con presencia: quién es, cómo contactarle y qué puedo hacer */}
-        <section className="mb-5 rounded-xl border border-border bg-card shadow-sm">
+        <section data-be="crm-ficha-cab" className="mb-5 rounded-xl border border-border bg-card shadow-sm">
           <header className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
             <div className="flex min-w-0 items-start gap-4">
-              <PersonAvatar name={display} id={client.id} company={kind === "empresa"} size="lg" className="hidden sm:inline-flex" />
-              <PersonAvatar name={display} id={client.id} company={kind === "empresa"} size="md" className="sm:hidden" />
+              <PersonAvatar name={display} id={client.id} company={kind === "empresa"} size="lg" className="crm-avatar hidden sm:inline-flex" />
+              <PersonAvatar name={display} id={client.id} company={kind === "empresa"} size="md" className="crm-avatar sm:hidden" />
               <div className="min-w-0">
                 <h1 className="break-words text-xl font-bold leading-tight text-foreground sm:text-2xl">{display}</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <StatusBadge tone={kind === "empresa" ? "info" : "neutral"} icon={kind === "empresa" ? <Building2 aria-hidden="true" /> : <User aria-hidden="true" />}>
+                  <StatusBadge className="crm-tag" tone={kind === "empresa" ? "info" : "neutral"} icon={kind === "empresa" ? <Building2 aria-hidden="true" /> : <User aria-hidden="true" />}>
                     {t(`crmForm.kind.${kind}`)}
                   </StatusBadge>
                   {kind === "empresa" && client.name && client.name !== client.company && <span>{t("crmClientDetail.contactPrefix", { name: client.name })}</span>}
                   <span>{t("crmClientDetail.since", { date: fmtDate(client.createdAt as unknown as string) })}</span>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2 [&>*]:max-w-full [&>*]:overflow-hidden">
+                <div data-be="crm-ficha-contacts" className="mt-3 flex flex-wrap gap-2 [&>*]:max-w-full [&>*]:overflow-hidden">
                   {client.email && (
                     <Button asChild size="sm" variant="outline" className="h-auto min-h-8 max-w-full gap-1.5 rounded-full bg-card/70 px-3 py-1">
                       <a href={`mailto:${client.email}`}><Mail className="h-3.5 w-3.5" aria-hidden="true" /> <span className="break-all text-left">{client.email}</span></a>
@@ -232,9 +233,9 @@ export default function ClientDetail({ id }: { id: number }) {
                 )}
               </div>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div data-be="crm-ficha-actions" className="flex shrink-0 flex-wrap items-center gap-2">
               {canEdit && (
-                <Button size="sm" onClick={() => setEditing(true)}>
+                <Button size="sm" data-be="crm-primary" onClick={() => setEditing(true)}>
                   <Pencil className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("crmClientDetail.editData")}
                 </Button>
               )}
@@ -274,7 +275,7 @@ export default function ClientDetail({ id }: { id: number }) {
 
         <CustomerEmailDeliveryWarning clientId={id} email={client.email} />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start">
+        <div data-be="crm-ficha-grid" className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start">
           {/* Perfil y trabajo pendiente (a la derecha en escritorio: el historial es lo principal) */}
           <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1">
             <Card title={t("crmClientDetail.taxAddress")} icon={MapPin}>
@@ -318,7 +319,7 @@ export default function ClientDetail({ id }: { id: number }) {
                 ) : openTasks.length + doneTasks.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t("crmClientDetail.tasksNone")}</p>
                 ) : (
-                  <ul className="space-y-1">
+                  <ul data-be="crm-ficha-tasks" className="space-y-1">
                     {[...openTasks, ...doneTasks].map((tk) => (
                       <li key={tk.id} className="flex items-start gap-2 rounded-lg px-1 py-1 text-sm hover:bg-muted/40">
                         <button
@@ -360,6 +361,7 @@ export default function ClientDetail({ id }: { id: number }) {
 
           {/* Actividad y notas, en dos vistas */}
           <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+            <div data-be="crm-ficha-tabs">
             <SegmentedTabs
               label={t("crmClientDetail.history")}
               value={view}
@@ -369,6 +371,7 @@ export default function ClientDetail({ id }: { id: number }) {
                 { value: "notes", label: t("crmClientDetail.notesTitle"), count: notes.data?.items.length ?? null },
               ]}
             />
+            </div>
 
             {view === "notes" && (
             <Card title={t("crmClientDetail.notesTitle")} icon={StickyNote} hideHeader>
@@ -399,14 +402,14 @@ export default function ClientDetail({ id }: { id: number }) {
                   ) : !notes.data?.items.length ? (
                     <p className="text-sm text-muted-foreground">{t("crmClientDetail.notesNone")}</p>
                   ) : (
-                    <ul className="space-y-2">
+                    <ul data-be="crm-ficha-notes" className="space-y-2">
                       {notes.data.items.map((n) => (
                         <li key={n.id} className="rounded-xl border border-border bg-muted/30 p-3">
                           <p className="whitespace-pre-wrap break-words text-sm text-foreground">{n.body}</p>
                           <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span>{n.authorName ?? t("crmClientDetail.team")} · {fmtDate(n.createdAt as unknown as string)}</span>
                             {canEdit && (
-                              <button type="button" onClick={() => deleteNote.mutate({ clientId: id, noteId: n.id })} disabled={deleteNote.isPending} className="font-medium text-destructive hover:underline">
+                              <button type="button" onClick={async () => { if (!(await confirmAction({ description: t("crmClientDetail.confirmDeleteNote"), destructive: true }))) return; deleteNote.mutate({ clientId: id, noteId: n.id }); }} disabled={deleteNote.isPending} className="font-medium text-destructive hover:underline">
                                 {t("crmClientDetail.deleteNote")}
                               </button>
                             )}
@@ -422,14 +425,14 @@ export default function ClientDetail({ id }: { id: number }) {
 
             {view === "activity" && (
             <Card title={t("crmClientDetail.history")} icon={FileText} hideHeader>
-              <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={t("crmClientDetail.filterHistory")}>
+              <div data-be="crm-ficha-filtros" className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label={t("crmClientDetail.filterHistory")}>
                 {visibleFilters.map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => setFilter(f.id)}
                     aria-pressed={filter === f.id}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium ${filter === f.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium max-sm:min-h-8 ${filter === f.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
                   >
                     {f.id === "order" ? voc.orders : t(`crmClientDetail.filter.${f.id}`)} ({filterCounts[f.id] ?? 0})
                   </button>
@@ -440,7 +443,7 @@ export default function ClientDetail({ id }: { id: number }) {
                   {activity.length === 0 ? t("crmClientDetail.historyEmpty") : t("crmClientDetail.historyNothing")}
                 </p>
               ) : (
-                <ol className="relative space-y-1 before:absolute before:bottom-2 before:left-[1.05rem] before:top-2 before:w-px before:bg-border">
+                <ol data-be="crm-ficha-linea" className="relative space-y-1 before:absolute before:bottom-2 before:left-[1.05rem] before:top-2 before:w-px before:bg-border">
                   {filtered.map((a) => {
                     const Icon = KIND_ICON[a.kind];
                     return (
@@ -451,7 +454,7 @@ export default function ClientDetail({ id }: { id: number }) {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-baseline gap-x-2">
                             <span className="break-words text-sm font-medium text-foreground">{a.title}</span>
-                            {a.status && <StatusBadge tone="neutral">{a.status}</StatusBadge>}
+                            {a.status && <StatusBadge className="crm-tag" tone="neutral">{a.status}</StatusBadge>}
                           </div>
                           {a.detail && <p className={`break-words text-xs text-muted-foreground ${a.kind === "note" ? "whitespace-pre-wrap" : "line-clamp-2"}`}>{a.detail}</p>}
                           <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
@@ -491,7 +494,7 @@ export default function ClientDetail({ id }: { id: number }) {
         />
       )}
       <Dialog open={confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(false)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent data-be="crm-dialog" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{t("crmClientDetail.deleteTitle")}</DialogTitle>
             <DialogDescription>

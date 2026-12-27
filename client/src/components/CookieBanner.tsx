@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { Link, useLocation } from "wouter";
 import { Cookie, X, ChevronDown, ChevronUp, Shield, BarChart2, Megaphone, Settings } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -9,6 +10,7 @@ import { cookieBodyFor, cookieToggleLabel, cookieUiText } from "@shared/cookieTe
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { loadConsent, saveConsent } from "@/lib/consent";
+import { consentTextOverrides } from "@shared/studio/siteUi";
 import { OPEN_PREFERENCES_EVENT, PREFERENCES_HASH, type Granted } from "@shared/consent";
 
 /** Si la persona ya decidió sobre las cookies (los módulos que se abren solos, como las ventanas emergentes, esperan a que lo haga). */
@@ -58,11 +60,15 @@ export default function CookieBanner() {
   const [marketing, setMarketing] = useState(false);
   const [preferences, setPreferences] = useState(false);
   // Solo las categorías que la web usa de verdad (misma consulta y caché que el tema de la web)
-  const { data: theme } = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const { data: theme } = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   const cats = cookieCategories(theme);
   // Textos y enlace a la política en el idioma de la página (el aviso solo informa si no hay cookies opcionales)
   const { locale } = useSiteLocale();
-  const T = cookieUiText(locale);
+  // Textos y versión propios de la empresa (Studio › Cookies); sin ellos, los de serie
+  const consentUi = theme?.siteUi?.consent;
+  const overrides = consentTextOverrides(consentUi, locale);
+  const consentVersion = consentUi?.version ?? "";
+  const T = cookieUiText(locale, overrides);
   const policyHref = useLegalHref("cookies");
   const { isOpen: cartOpen } = useCart();
 
@@ -70,13 +76,14 @@ export default function CookieBanner() {
   const [reopened, setReopened] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
+  // Sin elección vigente (nunca decidió, o la empresa cambió la versión de su política) se muestra el aviso
   useEffect(() => {
     if (!loadConsent()) {
       // Small delay so the page renders first
       const timer = setTimeout(() => setVisible(true), 800);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [consentVersion]);
 
   useEffect(() => {
     const open = () => {
@@ -148,7 +155,7 @@ export default function CookieBanner() {
             <div className="min-w-0">
               <p className="text-white font-semibold text-sm mb-1">{T.title}</p>
               <p className="text-white/60 text-xs leading-relaxed">
-                {cookieBodyFor(cats, locale)}{" "}
+                {cookieBodyFor(cats, locale, overrides)}{" "}
                 {optional && (
                   <>
                     <button
@@ -190,8 +197,8 @@ export default function CookieBanner() {
             )}
             <button
               onClick={optional ? handleAcceptAll : handleNecessaryOnly}
-              className="rounded-lg px-5 py-2 text-xs font-semibold text-white transition-all hover:opacity-90 active:scale-95"
-              style={{ background: "var(--brand-accent, oklch(0.70 0.20 42))", boxShadow: `0 2px 12px color-mix(in srgb, var(--brand-accent, oklch(0.70 0.20 42)) 35%, transparent)` }}
+              className="rounded-lg px-5 py-2 text-xs font-semibold transition-all hover:opacity-90 active:scale-95"
+              style={{ background: "var(--brand-accent, oklch(0.70 0.20 42))", color: "var(--brand-accent-foreground, #fff)", boxShadow: `0 2px 12px color-mix(in srgb, var(--brand-accent, oklch(0.70 0.20 42)) 35%, transparent)` }}
             >
               {optional ? T.accept : T.understood}
             </button>

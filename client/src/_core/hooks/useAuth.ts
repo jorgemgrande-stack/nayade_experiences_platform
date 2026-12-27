@@ -1,4 +1,5 @@
 import { getLoginUrl, isLocalAuth } from "@/const";
+import { authRetryDelay, isAuthUnavailable } from "@/lib/authAvailability";
 import { trpc } from "@/lib/trpc";
 import { TRPCClientError } from "@trpc/client";
 import { useCallback, useEffect, useMemo } from "react";
@@ -14,9 +15,13 @@ export function useAuth(options?: UseAuthOptions) {
   const utils = trpc.useUtils();
 
   const meQuery = trpc.auth.me.useQuery(undefined, {
-    retry: false,
+    // Solo se reintenta si no se pudo comprobar la sesión (503); una sesión inválida no se reintenta
+    retry: (n, err) => isAuthUnavailable(err) && n < 4,
+    retryDelay: (n) => authRetryDelay(n),
     refetchOnWindowFocus: false,
   });
+  // No se pudo comprobar la sesión: no es «sin sesión»
+  const unavailable = isAuthUnavailable(meQuery.error);
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
@@ -75,6 +80,7 @@ export function useAuth(options?: UseAuthOptions) {
     if (!redirectOnUnauthenticated) return;
     if (meQuery.isLoading || logoutMutation.isPending) return;
     if (state.user) return;
+    if (unavailable) return;
     if (typeof window === "undefined") return;
     if (window.location.pathname === redirectPath) return;
 
@@ -85,10 +91,12 @@ export function useAuth(options?: UseAuthOptions) {
     logoutMutation.isPending,
     meQuery.isLoading,
     state.user,
+    unavailable,
   ]);
 
   return {
     ...state,
+    reconnecting: unavailable,
     refresh: () => meQuery.refetch(),
     logout,
   };

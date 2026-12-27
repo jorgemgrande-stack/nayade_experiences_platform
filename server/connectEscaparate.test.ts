@@ -45,7 +45,9 @@ describe("escaparate de Elephant Connect", () => {
   it.each(["essential", "business", "enterprise", null])("ningún producto publicado desaparece por el plan (%s) ni por no tener licencias", (plan) => {
     const items = buildConnectCatalog(published, [], NOW, plan);
     // Elephant Net (07/11/2026): solo desaparecen las 19 antiguas extensiones sectoriales (no se venden sueltas)
-    expect(items.map((i) => i.key).sort()).toEqual(published.items.map((i) => i.key).filter((k) => !isNetLegacyExtension(k)).sort());
+    expect(items.map((i) => i.key).sort()).toEqual(published.items.map((i) => i.key).filter((k) => !isNetLegacyExtension(k) && k !== "connect-phone").sort());
+    // Elephant Phone es el nombre interno de la centralita (comercialmente, Elephant Voice): no es un producto aparte del escaparate
+    expect(items.map((i) => i.key)).not.toContain("connect-phone");
     expect(published.items.filter((i) => isNetLegacyExtension(i.key))).toHaveLength(19);
     expect(filterConnectItems(items, { state: "all" })).toHaveLength(items.length);
   });

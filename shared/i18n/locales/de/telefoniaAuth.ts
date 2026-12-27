@@ -1,5 +1,6 @@
 /** Telefonie · Nachweis der Autorisierung des Zadarma-Kontoinhabers zur Konfiguration seiner Telefonanlage. */
 export default {
+  loadFailed: "Die Autorisierung des Zadarma-Kontoinhabers konnte nicht geladen werden. Laden Sie die Seite neu.",
   title: "Autorisierung des Zadarma-Kontoinhabers",
   help: "Elephant Connect konfiguriert Ihre Telefonanlage bei Zadarma mit den Schlüsseln Ihres eigenen Kontos. Halten Sie fest, dass der Inhaber dieses Kontos dies autorisiert. Dieser Nachweis gibt niemandem neue Zugriffe: Nur wer die Telefonanlage ohnehin verwaltet, kann ihn sehen, anlegen oder widerrufen.",
   state: { none: "Keine Autorisierung erfasst", granted: "Autorisiert von {holder} am {date}" },

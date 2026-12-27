@@ -8,6 +8,7 @@
 // Ante cualquier duda (entrada vacía, ruta rara, cambio de alcance global) el modo es `completa`.
 import fs from "node:fs";
 import path from "node:path";
+import { DOCS_LEIDOS_POR_PRUEBAS } from "./docsOnly.mjs";
 
 /** Cambios cuyo alcance no se puede acotar: validación completa. */
 const GLOBAL = [
@@ -44,7 +45,7 @@ export function seleccionar(cambios, repo) {
   if (files.length > MAX_CAMBIOS) return completa(`demasiados ficheros (${files.length})`);
   const rara = files.find((f) => !RUTA.test(f) || f.includes(".."));
   if (rara) return completa(`ruta no reconocida: ${rara}`);
-  if (files.every((f) => SOLO_DOC.test(f))) return { modo: "documentacion", motivo: "solo documentación no ejecutable", relacionados: [], unitarias: [], mysql: [] };
+  if (files.every((f) => SOLO_DOC.test(f) && !Object.hasOwn(DOCS_LEIDOS_POR_PRUEBAS, f))) return { modo: "documentacion", motivo: "solo documentación no ejecutable", relacionados: [], unitarias: [], mysql: [] };
   const global = files.find((f) => GLOBAL.some((re) => re.test(f)));
   if (global) return completa(`cambio de alcance global: ${global}`);
 
@@ -55,6 +56,7 @@ export function seleccionar(cambios, repo) {
     (/\.mysql\.test\.ts$/.test(t) ? mysql : unitarias).add(t);
   };
   for (const f of files) if (/\.test\.ts$/.test(f)) añadir(f);
+  for (const f of files) if (Object.hasOwn(DOCS_LEIDOS_POR_PRUEBAS, f)) añadir(DOCS_LEIDOS_POR_PRUEBAS[f]);
   for (const d of DOMINIOS) if (files.some((f) => d.si.some((re) => re.test(f)))) d.unitarias.forEach(añadir);
   // Pruebas que importan o leen un fichero cambiado (muchas comprueban el código fuente y no lo importan)
   const nombres = files.filter((f) => CODIGO.test(f) && !/\.test\.ts$/.test(f)).map(nombreSin).filter((n) => n.length > 3 && n !== "index");

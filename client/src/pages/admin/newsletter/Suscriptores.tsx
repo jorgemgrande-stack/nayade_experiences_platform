@@ -661,7 +661,7 @@ function Body() {
         </PanelEmpty>
       )}
       <Tabs defaultValue="suscriptores">
-        <TabsList>
+        <TabsList className="max-sm:h-auto max-sm:[&>button]:min-h-8">
           <TabsTrigger value="suscriptores">{px("Suscriptores")}</TabsTrigger>
           <TabsTrigger value="importacion">{px("Importar")}</TabsTrigger>
           <TabsTrigger value="ajustes">{px("Ajustes")}</TabsTrigger>

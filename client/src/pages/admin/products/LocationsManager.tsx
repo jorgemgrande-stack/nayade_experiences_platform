@@ -147,11 +147,11 @@ export default function LocationsManager() {
           {sortedLocations.map((loc, idx) => (cl.pendingOnly && !cl.isPending(loc.id) ? null : (
             <div key={loc.id} className="bg-card border border-border rounded-xl p-4 sm:p-5 flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-3">
               <div className="flex flex-col items-center gap-0.5 shrink-0">
-                <button onClick={() => moveLoc(idx, "up")} disabled={idx === 0 || reorderMut.isPending} className="p-0.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsLocations.up")}>
+                <button onClick={() => moveLoc(idx, "up")} disabled={idx === 0 || reorderMut.isPending} className="p-0.5 max-sm:inline-flex max-sm:min-h-8 max-sm:min-w-8 max-sm:items-center max-sm:justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsLocations.up")}>
                   <ChevronUp className="w-4 h-4 text-muted-foreground" />
                 </button>
                 <span className="text-xs font-mono text-muted-foreground">{idx + 1}</span>
-                <button onClick={() => moveLoc(idx, "down")} disabled={idx === sortedLocations.length - 1 || reorderMut.isPending} className="p-0.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsLocations.down")}>
+                <button onClick={() => moveLoc(idx, "down")} disabled={idx === sortedLocations.length - 1 || reorderMut.isPending} className="p-0.5 max-sm:inline-flex max-sm:min-h-8 max-sm:min-w-8 max-sm:items-center max-sm:justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed" title={t("productsLocations.down")}>
                   <ChevronDown className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>

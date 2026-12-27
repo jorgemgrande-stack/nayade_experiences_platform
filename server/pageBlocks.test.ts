@@ -40,6 +40,9 @@ describe("validación y saneado de los bloques", () => {
 
   it("enlaces e imágenes: solo rutas de la web, http(s), correo y teléfono", () => {
     expect(safeLink("/servicios")).toBe("/servicios");
+    expect(safeLink("#")).toBe("");
+    expect(safeLink("https://")).toBe("");
+    expect(safeLink("#modulo-abc")).toBe("#modulo-abc");
     expect(safeLink("https://ejemplo.es/a")).toBe("https://ejemplo.es/a");
     expect(safeLink("www.ejemplo.es")).toBe("https://www.ejemplo.es");
     expect(safeLink("mailto:hola@ejemplo.es")).toBe("mailto:hola@ejemplo.es");

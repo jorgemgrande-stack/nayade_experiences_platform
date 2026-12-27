@@ -35,7 +35,7 @@ const SECRET = "s".repeat(40);
 const CONSENT = "Quiero recibir la newsletter y acepto la política de privacidad.";
 let now = 1_800_000_000_000;
 function make(tenantId = "t12-quantum-soulrise", store = new MemoryStore(), crm = new FakeCrm(), mail = new FakeMail()) {
-  const svc = new NewsletterService({ store, crm, mail, tenantId, now: () => now, secrets: () => [SECRET], baseUrl: () => "https://quantum.example", identity: () => ({ brand: "Quantum Soulrise", legalLine: "Quantum Soulrise S.L. · CIF B123" }) });
+  const svc = new NewsletterService({ store, crm, mail, tenantId, now: () => now, secrets: () => [SECRET], baseUrl: () => "https://quantum.example", identity: () => ({ brand: "Quantum Soulrise", ownBrand: "Quantum Soulrise", legalLine: "Quantum Soulrise S.L. · CIF B123" }) });
   return { svc, store, crm, mail };
 }
 const input = (email: unknown, o: Partial<{ consent: unknown; locale: string }> = {}) => ({ email, consent: o.consent ?? true, locale: o.locale ?? "es", source: "web:inicio", page: "/", consentText: CONSENT, ipHash: "h" });
@@ -278,7 +278,8 @@ describe("correos", () => {
     expect(m.text).toContain("Darme de baja");
   });
   it("la plantilla guardada manda sobre la de fábrica, campo a campo, y hay textos en de/es/en", () => {
-    expect(resolveTemplate("welcome", "es", {}).subject).toBe("Bienvenida a Quantum Soulrise ✨");
+    // La bienvenida de fábrica lleva el nombre de la empresa en curso (empresa de prueba ficticia)
+    expect(resolveTemplate("welcome", "es", {}, undefined, "Empresa de prueba").subject).toBe("Bienvenida a Empresa de prueba ✨");
     expect(resolveTemplate("welcome", "es", { welcome: { es: { subject: "Otro asunto" } } })).toMatchObject({ subject: "Otro asunto", body: DEFAULT_WELCOME.es.body });
     for (const l of ["de", "es", "en"] as const) expect(resolveTemplate("confirm", l, {}).body.length).toBeGreaterThan(30);
   });

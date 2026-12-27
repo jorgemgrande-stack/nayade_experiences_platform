@@ -45,6 +45,8 @@ const essentialTrial = (endsAt: number) => capabilitiesOfTier("essential").map((
 
 const allVisible: NavContext = { role: "admin", isFlagVisible: () => true, isModuleVisible: () => true, capabilityState: () => "active" };
 const labels = (sections: ReturnType<typeof resolveNav>) => sections.flatMap((s) => s.items.map((i) => i.label));
+// Incluye las entradas hijas (Centralita y SMS cuelgan del grupo «Elephant Voice»).
+const labelsDeep = (sections: ReturnType<typeof resolveNav>) => sections.flatMap((s) => s.items.flatMap((i) => [i.label, ...(((i as { children?: Array<{ label: string }> }).children ?? []).map((c) => c.label))]));
 
 describe("resumen de suscripción (servidor)", () => {
   it("modo single: menú de siempre, sin plan ni límites", () => {
@@ -245,14 +247,14 @@ describe("menú del panel", () => {
 
   it("licencia exclusiva de Elephant Phone: telefonía, números, centralita y SMS sí; Llamadas IA y Recepcionista no", () => {
     const only = (...caps: string[]) => resolveNav(TASK_NAV, { ...allVisible, capabilityState: (c: string) => (caps.includes(c) ? "active" : null) });
-    const phone = labels(only("phone"));
-    for (const must of ["Telefonía", "Mis números", "Centralita", "SMS"]) expect(phone, must).toContain(must);
+    const phone = labelsDeep(only("phone"));
+    for (const must of ["Elephant Voice", "Mis números", "Centralita", "SMS"]) expect(phone, must).toContain(must);
     for (const not of ["Llamadas IA", "Recepcionista IA", "WhatsApp"]) expect(phone, not).not.toContain(not);
     // Voice la incluye: con voice-ai se ve lo mismo y además las llamadas con IA; sin ninguna, nada de telefonía
-    const voice = labels(only("voice-ai"));
-    for (const must of ["Telefonía", "Mis números", "Centralita", "SMS", "Llamadas IA"]) expect(voice, must).toContain(must);
-    for (const x of ["Telefonía", "Centralita", "SMS", "Llamadas IA"]) expect(labels(only("whatsapp-ai")).includes(x) && x !== "Telefonía", x).toBe(false);
-    expect(labels(only())).not.toContain("Centralita");
+    const voice = labelsDeep(only("voice-ai"));
+    for (const must of ["Elephant Voice", "Mis números", "Centralita", "SMS", "Llamadas IA"]) expect(voice, must).toContain(must);
+    for (const x of ["Elephant Voice", "Centralita", "SMS", "Llamadas IA"]) expect(labelsDeep(only("whatsapp-ai")).includes(x), x).toBe(false);
+    expect(labelsDeep(only())).not.toContain("Centralita");
   });
 
   it("prueba vencida: las entradas siguen visibles pero marcadas como solo lectura", () => {
@@ -264,7 +266,7 @@ describe("menú del panel", () => {
 
   it("sin licencias: solo Inicio, Dominio propio (abierto a todo plan), Suscripción, Ayuda y Soporte", () => {
     const resolved = resolveNav(TASK_NAV, { ...allVisible, capabilityState: () => null });
-    expect(labels(resolved)).toEqual(["Inicio", "Dominio propio", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
+    expect(labels(resolved)).toEqual(["Inicio", "Dominio propio", "Conocimiento de mi empresa", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
   });
 
   it("agente comercial: solo ventas y facturación de cara al cliente", () => {

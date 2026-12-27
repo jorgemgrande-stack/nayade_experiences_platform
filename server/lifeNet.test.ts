@@ -210,7 +210,7 @@ describe("panel, menú y licencias", () => {
     const resolved = resolveNav(TASK_NAV, ctx, (await nav(LIFE_ONLY)).entries);
     const labels = resolved.flatMap((s) => s.items.flatMap((i) => [i.label, ...(i.children ?? []).map((c) => c.label)]));
     expect(resolved.map((s) => s.label)).toEqual([null, "Web", "Life Net", "Organización", "Suscripción", null]);
-    expect(labels).toEqual(["Inicio", "Dominio propio", "Mi día", "Agenda del hogar", "Tareas y recordatorios", "Seguimiento", "Miembros y hogar", "Usuarios y permisos", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
+    expect(labels).toEqual(["Inicio", "Dominio propio", "Conocimiento de mi empresa", "Mi día", "Agenda del hogar", "Tareas y recordatorios", "Seguimiento", "Miembros y hogar", "Usuarios y permisos", "Plan y uso", "Amplía tu empresa", "Ayuda", "Soporte"]);
     for (const banned of ["Clientes", "Pedidos", "Facturas", "Páginas", "Blog", "Marca y tema"]) expect(labels).not.toContain(banned);
   });
 

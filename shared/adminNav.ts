@@ -111,6 +111,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Módulos Home", href: "/admin/cms/modulos-home" },
       { label: "Menús", href: "/admin/cms/menus" },
       { label: "Páginas", href: "/admin/cms/paginas" },
+      { label: "Colecciones", href: "/admin/cms/colecciones" },
       { label: "Multimedia", href: "/admin/cms/multimedia" },
       { label: "Galería", href: "/admin/cms/galeria" },
     ],
@@ -152,7 +153,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Reglas de recordatorio", href: "/admin/atencion-comercial?tab=rules", key: "ac-rules" },
       { label: "Historial", href: "/admin/atencion-comercial?tab=history", key: "ac-history" },
       { label: "Configuración", href: "/admin/atencion-comercial?tab=settings", key: "ac-settings" },
-      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message" },
+      { label: "WhatsApp GHL", href: "/admin/atencion-comercial/whatsapp", key: "ac-whatsapp", icon: "message", flagKey: "ghl_inbox_legacy" },
       { label: "Agente IA Vapi", href: "/admin/atencion-comercial/agente-ia", key: "ac-vapi", icon: "bot" },
       { label: "Email Comercial", href: "/admin/atencion-comercial/email", key: "ac-email", icon: "mail", flagKey: "commercial_email_enabled" },
     ],
@@ -264,11 +265,13 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Marca y tema", href: "/admin/configuracion/marca" },
       { label: "Integraciones", href: "/admin/configuracion/integraciones" },
       { label: "Comprobar cookies", href: "/admin/configuracion/cookies" },
+      { label: "Consentimientos", href: "/admin/configuracion/consentimientos" },
       { label: "Cobros con Stripe", href: "/admin/configuracion/cobros" },
       { label: "Estado del sistema", href: "/admin/configuracion/estado" },
       { label: "Onboarding", href: "/admin/onboarding" },
       { label: "Plantillas de Email", href: "/admin/plantillas-email" },
       { label: "Cuentas de Email", href: "/admin/configuracion/email", flagKey: "commercial_email_enabled" },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento" },
     ],
   },
 ];
@@ -306,6 +309,7 @@ export const TASK_NAV: NavSection[] = [
         children: [
           { label: "Pedidos de la tienda", href: "/admin/tienda/pedidos", key: "t-pedidos-tienda", capabilities: ["shop-orders"] },
           { label: "Todos los pedidos", href: "/admin/crm?tab=reservations", key: "t-pedidos-todos", capabilities: ["shop-orders"] },
+          { label: "Aportaciones voluntarias", href: "/admin/tienda/aportaciones", key: "t-aportaciones", capabilities: ["shop-orders"] },
         ],
       },
       // Business: agenda de reservas y citas (las reservas de la empresa por fecha, con su estado operativo)
@@ -344,6 +348,9 @@ export const TASK_NAV: NavSection[] = [
     items: [
       { label: "Elephant Studio", href: "/admin/studio", key: "t-studio", icon: "sparkles", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Páginas", href: "/admin/cms/paginas", key: "t-paginas", icon: "globe", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Colecciones", href: "/admin/cms/colecciones", key: "t-colecciones", icon: "file", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Catálogo de Studio", href: "/admin/studio?catalogo=1", key: "t-studio-catalogo", icon: "package", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
+      { label: "Bloques globales", href: "/admin/studio-globales", key: "t-bloques-globales", icon: "file", roles: ADMIN, capabilities: ["cms-pages-forms", "cms-editor"] },
       { label: "Blog", href: "/admin/cms/blog", key: "t-blog", icon: "file", roles: ADMIN, capabilities: ["cms-blog"] },
       {
         label: "Contenido", href: "/admin/cms", key: "t-contenido", icon: "image", roles: ADMIN, capabilities: ["cms-editor"],
@@ -357,6 +364,7 @@ export const TASK_NAV: NavSection[] = [
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
       { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN },
     ],
   },
   {
@@ -429,29 +437,30 @@ export const TASK_NAV: NavSection[] = [
         children: [
           // WhatsApp Cloud API con el número propio de la empresa (Elephant WhatsApp AI)
           { label: "WhatsApp Business", href: "/admin/atencion-comercial/whatsapp-business", capabilities: ["whatsapp-ai"] },
-          // Bandeja heredada a través de GoHighLevel (solo para quien ya trabaja con GHL)
-          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"] },
+          // Bandeja heredada a través de GoHighLevel: solo para quien ya trabaja con GHL (no la concede una contratación nueva de WhatsApp AI)
+          { label: "Bandeja GoHighLevel", href: "/admin/atencion-comercial/whatsapp", capabilities: ["whatsapp-ai"], flagKey: "ghl_inbox_legacy" },
         ],
       },
       {
-        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai"],
+        label: "Llamadas IA", href: "/admin/atencion-comercial/agente-ia", setupHref: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", key: "x-voz", icon: "bot", roles: SALES, capabilities: ["voice-ai", "reception-ai"],
         children: [
-          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai"] },
+          { label: "Llamadas", href: "/admin/atencion-comercial/agente-ia", capabilities: ["voice-ai", "reception-ai"] },
           // Asistente de alta de Vapi (solo administración): clave, asistente, número, webhook y llamada de prueba
-          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai"], roles: ADMIN },
+          { label: "Puesta en marcha", href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", capabilities: ["voice-ai", "reception-ai"], roles: ADMIN },
         ],
       },
-      // Telefonía común (Zadarma): oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
+      // Elephant Voice (Zadarma): la entrada diaria es la centralita; la configuración técnica queda agrupada debajo. Oculta salvo que la plataforma la encienda (ZADARMA_MODE); cada módulo exige su licencia
       {
-        label: "Telefonía", href: "/admin/atencion-comercial/telefonia", key: "x-telefonia", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled",
+        label: "Elephant Voice", href: "/admin/atencion-comercial/centralita", key: "x-telefonia", icon: "users", roles: SALES, capabilities: ["phone", "voice-ai"], flagKey: "zadarma_enabled",
         children: [
-          { label: "Panel de telefonía", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
-          { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", capabilities: ["phone", "voice-ai", "whatsapp-ai"], roles: ADMIN },
+          { label: "Centralita", href: "/admin/atencion-comercial/centralita", capabilities: ["phone", "voice-ai"], roles: SALES },
+          { label: "SMS", href: "/admin/atencion-comercial/sms", capabilities: ["phone", "voice-ai"], roles: SALES },
+          { label: "Consumo de llamadas", href: "/admin/atencion-comercial/telefonia/consumo", capabilities: ["phone", "voice-ai"], roles: ADMIN },
+          { label: "Configuración", href: "/admin/atencion-comercial/telefonia", capabilities: ["phone", "voice-ai"], roles: ADMIN },
         ],
       },
       { label: "Mis números", href: "/admin/atencion-comercial/mis-numeros", key: "x-mis-numeros", icon: "tag", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
-      { label: "Centralita", href: "/admin/atencion-comercial/centralita", key: "x-centralita", icon: "users", roles: SALES, capabilities: ["phone", "voice-ai"], flagKey: "zadarma_enabled" },
-      { label: "SMS", href: "/admin/atencion-comercial/sms", key: "x-sms", icon: "message", roles: SALES, capabilities: ["phone", "voice-ai"], flagKey: "zadarma_enabled" },
+      { label: "Asistente de telefonía", href: "/admin/atencion-comercial/telefonia/configurar", key: "x-asistente-telefonia", icon: "settings", roles: ADMIN, capabilities: ["phone", "voice-ai", "whatsapp-ai"], flagKey: "zadarma_enabled" },
       { label: "Recepcionista IA", href: "/admin/atencion-comercial/recepcionista", key: "x-recepcion", icon: "bot", roles: SALES, capabilities: ["reception-ai"] },
       { label: "Cupones y plataformas", href: "/admin/marketing/cupones", key: "x-cupones", icon: "tag", roles: ADMIN, capabilities: ["deals-coupons"] },
       // Paquete Marketing: puesta en marcha y resumen de sus cuatro módulos (basta uno; lo no incluido sale como tal)
@@ -497,6 +506,7 @@ export const TASK_NAV: NavSection[] = [
           { label: "Correo transaccional (Postmark)", href: "/admin/configuracion/postmark", capabilities: ["comms-email"] },
           { label: "Plantillas de email", href: "/admin/plantillas-email", capabilities: ["comms-email"] },
           { label: "Comprobar cookies", href: "/admin/configuracion/cookies", capabilities: ["admin-panel"] },
+          { label: "Consentimientos", href: "/admin/configuracion/consentimientos", capabilities: ["admin-panel"] },
           { label: "Estado del sistema", href: "/admin/configuracion/estado", capabilities: ["admin-panel"] },
         ],
       },
@@ -655,7 +665,8 @@ export function resolveNav(sections: NavSection[], ctx: NavContext, extensions?:
       const state = capsState(item.capabilities, ctx);
       if (!state) {
         // Contratado y sin configurar: una sola entrada que lleva a su configuración (sin las pantallas de operación)
-        const cap = item.capabilities?.length === 1 ? item.capabilities[0] : null;
+        // Varias capacidades solo si la entrada declara su propia pantalla de puesta en marcha (un resumen de varios módulos no cuenta)
+        const cap = item.capabilities?.length === 1 || item.setupHref ? (item.capabilities?.find((c) => ctx.setupPending?.(c)) ?? null) : null;
         if (role === "admin" && !forceReadOnly && cap && ctx.setupPending?.(cap) && !item.hideWhenPending) {
           items.push({ ...item, href: item.setupHref ?? item.href, readOnly: false, pendingSetup: true, children: undefined });
         }
@@ -768,6 +779,10 @@ export const EXTRA_ROUTE_CAPABILITIES: ReadonlyArray<{ path: string; capabilitie
   { path: "/admin/contabilidad/gastos/categorias", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/gastos/centros-coste", capabilities: ["bill-reports"] },
   { path: "/admin/contabilidad/cuenta-resultados", capabilities: ["bill-reports"] },
+  // «Abrir Integraciones» del asistente de WhatsApp Business: la empresa con ese módulo (aunque esté pendiente de configurar)
+  // y sin plan de pasarela de pago llegaba a «No incluido en tu plan». La pantalla solo enseña lo que su licencia sirve
+  // (el servidor filtra la lista) y, sin plan general, la página la acota al servicio pedido (focusIntegration)
+  { path: "/admin/configuracion/integraciones", capabilities: ["whatsapp-ai"] },
 ];
 
 /** Ruta del panel → capacidades que la licencian (unión si varias entradas comparten ruta). */

@@ -97,9 +97,9 @@ export class ClamdScanner implements FileScanner {
   }
 }
 
-export function clamdFromEnv(env: NodeJS.ProcessEnv = process.env): ClamdScanner | null {
+export function clamdFromEnv(env: NodeJS.ProcessEnv = process.env, o: { maxBytes?: number; minTimeoutMs?: number } = {}): ClamdScanner | null {
   const host = (env.CLAMD_HOST ?? "").trim();
   const port = Number(env.CLAMD_PORT ?? 3310);
   if (!host || !Number.isInteger(port) || port <= 0) return null;
-  return new ClamdScanner({ host, port, timeoutMs: Number(env.CLAMD_TIMEOUT_MS ?? 30_000) || 30_000 });
+  return new ClamdScanner({ host, port, timeoutMs: Math.max(Number(env.CLAMD_TIMEOUT_MS ?? 30_000) || 30_000, o.minTimeoutMs ?? 0), ...(o.maxBytes ? { maxBytes: o.maxBytes } : {}) });
 }

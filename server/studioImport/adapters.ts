@@ -88,6 +88,9 @@ export class StudioPageGateway implements PageGateway {
   async publish(slug: string, author: string | null) {
     await builder.publishPage(slug, undefined, author);
   }
+  async remove(slug: string) {
+    await builder.deleteSitePage(slug);
+  }
   async setInMenu(slug: string, zone: "header" | "footer") {
     await builder.setPageInMenu(slug, zone, true);
   }

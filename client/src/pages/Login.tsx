@@ -139,7 +139,12 @@ export function LoginForm({ email, password, onEmail, onPassword, errors = {}, e
 
 export default function Login() {
   const { look } = useLoginLook();
-  const [, navigate] = useLocation();
+  const [, spaNavigate] = useLocation();
+  // Al entrar al panel se recarga la página entera: el micrófono se concede solo a /admin (Permissions-Policy por documento)
+  const navigate = (to: string) => {
+    if (to === "/admin" || to.startsWith("/admin/")) window.location.assign(to);
+    else spaNavigate(to);
+  };
   const utils = trpc.useUtils();
 
   const [email, setEmail] = useState("");
@@ -157,7 +162,8 @@ export default function Login() {
 
   useEffect(() => {
     if (meQuery.data) navigate(safeReturnTo() ?? homeForRole((meQuery.data as { role?: string } | null)?.role));
-  }, [meQuery.data, navigate]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meQuery.data]);
 
   useEffect(() => {
     if (look?.brand.fullName) document.title = `${t.loginTitle} · ${look.brand.fullName}`;
@@ -190,6 +196,11 @@ export default function Login() {
       // Invalidar caché de auth para que useAuth recargue el usuario
       await utils.auth.me.invalidate();
       const me = await utils.auth.me.fetch();
+      // Sin usuario confirmado no se navega (llevaría a un panel sin sesión y de vuelta al login)
+      if (!me) {
+        setError(t.loginErrOffline);
+        return;
+      }
       navigate(safeReturnTo() ?? homeForRole((me as { role?: string } | null)?.role));
     } catch {
       setError(t.loginErrOffline);

@@ -88,7 +88,7 @@ export default function CrmTags() {
 
   return (
     <AdminLayout>
-      <div className="max-w-4xl space-y-6">
+      <div data-be="crm-etiquetas" className="max-w-4xl space-y-6">
         <PanelPageHeader
           className="mb-0"
           icon={<Tag />}
@@ -110,7 +110,7 @@ export default function CrmTags() {
             {canWrite && <Button onClick={() => setEditing(null)}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> {t("crmTags.page.createFirst")}</Button>}
           </PanelEmpty>
         ) : (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-card shadow-sm" aria-label={t("crmTags.page.listAria")}>
+          <ul data-be="crm-etiquetas-lista" className="divide-y divide-border rounded-xl border border-border bg-card shadow-sm" aria-label={t("crmTags.page.listAria")}>
             {list.map((tg) => (
               <li key={tg.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <TagChip name={tg.name} color={tg.color} />

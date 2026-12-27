@@ -4,8 +4,11 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { changeImage } from "@shared/studio/imageMeta";
 import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
@@ -13,13 +16,17 @@ import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
 import { reindexListParts } from "@shared/studio/parts";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
-import { MIN_TEXT_CONTRAST, contrastRatio } from "@shared/studio/contrast";
+import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio, darkenToReach, mixOver } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
+import { MANUAL_PRICE_KEYS, PRICE_TARIFFS, isLinked, linkedPriceView, readPriceRef, type PriceTariff } from "@shared/priceRef";
+import { usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
+import { openCatalogManager } from "@/components/admin/studio/catalogEvents";
+import { QuoteCatalogPicker } from "@/components/admin/studio/QuoteCatalogPicker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input as PlainInput } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/admin/pageBuilder/TokenFields";
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
@@ -31,6 +38,8 @@ import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, t
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
+import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -49,6 +58,13 @@ const LEGACY_FOCUS = new Set(["focusX", "focusY"]);
 /** Las opciones del bloque abierto, para las que solo se muestran según otra (`onlyWhen`). */
 const BlockDataContext = createContext<Record<string, unknown>>({});
 const applies = (f: FieldDef, data: Record<string, unknown>) => !f.onlyWhen || data[f.onlyWhen.key] === f.onlyWhen.value;
+/** Columna del comparador a la que corresponde un campo de valor (`colCell`): sin esa columna, el campo no se muestra */
+const colOf = (f: FieldDef, data: Record<string, unknown>): { name: string } | null | undefined => {
+  if (f.colCell === undefined) return undefined;
+  const cols = Array.isArray(data.cols) ? (data.cols as Array<{ name?: string }>) : [];
+  const c = cols[f.colCell];
+  return c ? { name: (c.name ?? "").trim() } : null;
+};
 
 export function BlockInspector({
   block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null, effects,
@@ -69,6 +85,7 @@ export function BlockInspector({
   inside?: { id: string; col: number; modal?: boolean } | null;
 }) {
   const tx = useStudioText();
+  const [testing, setTesting] = useState(false);
   const def = moduleDef(block.type);
   const data = block.data as unknown as Record<string, unknown>;
   const set: SetField = (key, value, coalesce = true) =>
@@ -83,6 +100,19 @@ export function BlockInspector({
       }
       return out;
     }, coalesce ? `${block.id}:${key}` : undefined);
+  /** Cambiar o quitar la imagen principal retira lo que era de la anterior (descripción, pie, encuadre, foto de móvil) en un solo paso */
+  const setFor = (f: FieldDef): SetField =>
+    f.kind !== "image"
+      ? set
+      : (key, value, coalesce) => {
+          if (key !== f.key || typeof value !== "string") return set(key, value, coalesce);
+          const r = changeImage(data, key, value, f.altKey);
+          update((b) => ({ ...b, data: changeImage(b.data as unknown as Record<string, unknown>, key, value, f.altKey).data }) as PageBlock);
+          if (r.removed.length) {
+            const names = r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ");
+            toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names }));
+          }
+        };
   const setStyle = (patch: Partial<BlockStyle>) =>
     update((b) => {
       const cur = { ...DEFAULT_BLOCK_STYLE, ...b.style };
@@ -94,7 +124,8 @@ export function BlockInspector({
       return (isDefaultStyle(next) ? rest : { ...rest, style: next }) as PageBlock;
     }, `${block.id}:style:${Object.keys(patch).join()}`);
   if (!def) return <p className="text-sm text-muted-foreground">{tx("Este bloque no tiene opciones.")}</p>;
-  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : [])));
+  // El periodo y la versión de un precio enlazado los edita «Origen del precio» (priceRef): no se muestran aparte
+  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : f.kind === "priceRef" ? ["priceRefTariff", "priceRefV", "priceRefSource"] : [])));
   // Cada opción en su pestaña (fieldTab): textos y fotos en Contenido, aspecto en Diseño, lo que hace en Comportamiento
   const inTab = (t: InspectorTab) => def.fields.filter((f) => !altKeys.has(f.key) && applies(f, data) && fieldTab(f, pro) === t);
   const fields = inTab("content");
@@ -104,7 +135,7 @@ export function BlockInspector({
   // Solo las pestañas con opciones (Diseño y Comportamiento siempre: fondo, espacios y animación son de todos los bloques)
   const tabs: InspectorTab[] = [...(fields.length || block.type === "section" || block.type === "modal" ? (["content"] as const) : []), "design", "behavior", ...(pro ? (["advanced"] as const) : [])];
   const current: InspectorTab = tabs.includes(tab) ? tab : tabs[0];
-  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />;
+  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} block={data} />;
   const style = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   return (
     <BlockDataContext.Provider value={data}>
@@ -119,7 +150,7 @@ export function BlockInspector({
           )}
         </div>
       )}
-      <div className="flex gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label={tx("Opciones del bloque")}>
         {tabs.map((t) => (
           <button
             key={t}
@@ -128,8 +159,8 @@ export function BlockInspector({
             aria-selected={current === t}
             onClick={() => onTab(t)}
             className={cn(
-              "min-h-9 min-w-0 flex-auto rounded-md py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              tabs.length > 3 ? "px-1 text-xs" : "px-1.5 text-xs",
+              "min-h-9 min-w-0 rounded-md py-2 text-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "px-1.5 text-xs",
               current === t ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -155,9 +186,15 @@ export function BlockInspector({
       ) : current === "content" ? (
         <div className="space-y-4">
           <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Contenido compartido: los textos, enlaces y fotos son los mismos en escritorio, tableta y móvil. El encuadre se ajusta por dispositivo.")}</p>
+          {block.type === "form" && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setTesting(true)}>{tx("Probar formulario")}</Button>
+              <FormTestDialog block={block} open={testing} onClose={() => setTesting(false)} />
+            </>
+          )}
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
-              <FieldControl field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />
+              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} block={data} />
               {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
@@ -287,7 +324,7 @@ function RangeField({ label, value, min, max, step, unit, zeroLabel, onChange }:
   );
 }
 
-export function Segmented({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void }) {
+export function Segmented({ label, value, options, onChange, id }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void; id?: string }) {
   const tx = useStudioText();
   return (
     <div className="space-y-1.5">
@@ -296,6 +333,7 @@ export function Segmented({ label, value, options, onChange }: { label: string; 
         {options.map((o) => (
           <button
             key={o.value}
+            id={id && value === o.value ? id : undefined}
             type="button"
             role="radio"
             aria-checked={value === o.value}
@@ -328,8 +366,25 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
   );
 }
 
-function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
+/** Control de un campo; en la plantilla de una colección añade «Enlazar con campo» a los textos, imágenes y enlaces. */
+function FieldControl(props: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx; /** Datos del bloque abierto (para las opciones que dependen de otra, como la fuente del catálogo) */ block?: Record<string, unknown> }) {
+  const links = useCollectionFields();
+  const { field: f, value, set } = props;
+  const target = f.kind === "text" || f.kind === "rich" || f.kind === "image" || f.kind === "link" ? f.kind : null;
+  const cur = typeof value === "string" ? value : "";
+  return (
+    <>
+      <FieldControlBase {...props} />
+      {links && target && (
+        <FieldLinkPicker target={target} onPick={(token) => set(f.key, target === "image" || target === "link" ? token : target === "rich" ? `${cur}<p>${token}</p>` : `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${token}`)} />
+      )}
+    </>
+  );
+}
+
+function FieldControlBase({ field: f, value, set, targets, blockId, pro = false, ctx, block }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx; /** Datos del bloque abierto (para las opciones que dependen de otra, como la fuente del catálogo) */ block?: Record<string, unknown> }) {
   const tx = useStudioText();
+  const blockData = useContext(BlockDataContext);
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
   const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
   switch (f.kind) {
@@ -388,12 +443,14 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <ImageUploader label={tx(f.label)} value={str} onChange={(url) => set(f.key, siteRelativeFileUrl(url), false)} />;
     case "link":
       return <LinkPicker label={tx(f.label)} value={str} onChange={(url) => set(f.key, url)} targets={targets} />;
-    case "select":
-      return f.options.length > 4 ? (
+    case "select": {
+      const control = f.options.length > 4 ? (
         <SelectField label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       ) : (
         <Segmented label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       );
+      return f.hint ? <div className="space-y-1.5">{control}<p className="text-xs text-muted-foreground">{tx(f.hint)}</p></div> : control;
+    }
     case "color":
       return (
         <div className="space-y-1">
@@ -409,12 +466,20 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "quoteCatalog":
+      return <QuoteCatalogPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} pick={f.pick} value={str} source={block?.source === "own" ? "own" : "granted"} onChange={(v) => set(f.key, v, false)} />;
+    case "priceRef":
+      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? (blockData as Record<string, string>)} set={set} />;
     case "category":
       return <CategoryPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "product":
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "media":
       return <MediaEditor field={f} value={Array.isArray(value) ? (value as CarouselMedia[]) : []} set={set} blockId={blockId} />;
+    case "collection":
+      return <CollectionPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "collectionField":
+      return <CollectionFieldPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} collectionKey={f.collectionKey} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "location":
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
@@ -443,6 +508,106 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
     case "list":
       return <ListEditor field={f} value={Array.isArray(value) ? (value as Array<Record<string, string>>) : []} set={set} targets={targets} blockId={blockId} pro={pro} />;
   }
+}
+
+/**
+ * Origen del precio de un plan: escrito a mano (de serie) o del catálogo publicado. El precio escrito a mano se conserva al enlazar y
+ * vuelve al desvincular; un plan enlazado nunca enseña ese precio. Todo desde la interfaz, sin JSON ni claves a mano.
+ */
+function PriceRefField({ label, item, set }: { label: string; item: Record<string, string>; set: SetField }) {
+  const tx = useStudioText();
+  const planId = useId();
+  const tariffId = useId();
+  const read = readPriceRef(item);
+  const linked = read.kind !== "none";
+  const plans = usePlanOptions("es");
+  const status = usePriceProjection(read, "es");
+  const options = plans.data ?? [];
+  const curSource = read.kind === "ref" && read.ref.source === "own" ? "own" : "granted";
+  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan && p.source === curSource) : undefined;
+  const ownOptions = options.filter((p) => p.source === "own");
+  const grantedOptions = options.filter((p) => p.source === "granted");
+  const view = linkedPriceView(read, status, "es");
+  const tariffLabel: Record<PriceTariff, string> = { monthly: tx("Mensual"), yearly: tx("Anual") };
+  const stateLabel: Record<string, string> = {
+    available: tx("Disponible"), loading: tx("Comprobando…"), on_request: tx("Consultar precio"), coming_soon: tx("Próximamente"),
+    in_preparation: tx("En preparación"), retired: tx("Retirado"), unavailable: tx("No disponible"),
+  };
+  const noPlan = read.kind !== "ref";
+  const link = () => { set("priceRefV", "1", false); set("priceRefTariff", item.priceRefTariff || "monthly", false); };
+  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); set("priceRefSource", "", false); };
+  const pickPlan = (value: string) => {
+    // «origen:clave»: una misma clave puede existir en el catálogo propio y en el concedido; se distinguen por origen
+    const [src, ...rest] = value.split(":");
+    const key = rest.join(":");
+    const opt = options.find((p) => p.key === key && p.source === src);
+    set("priceRefV", "1", false);
+    set("priceRefSource", src === "own" ? "own" : "", false);
+    set("priceRefPlan", key, false);
+    if (opt && !(opt.tariffs as string[]).includes(item.priceRefTariff ?? "")) set("priceRefTariff", opt.tariffs[0] ?? "monthly", false);
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-2.5" data-testid="origen-precio">
+      <Segmented label={label} value={linked ? "catalog" : "manual"} options={[{ value: "manual", label: "Escrito a mano" }, { value: "catalog", label: "Del catálogo" }]} onChange={(v) => (v === "catalog" ? link() : unlink())} />
+      {linked && (
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={planId}>{tx("Plan del catálogo")}</Label>
+            <Select value={read.kind === "ref" && plan ? `${plan.source}:${plan.key}` : ""} onValueChange={pickPlan}>
+              <SelectTrigger id={planId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
+              <SelectContent>
+                {ownOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de tu empresa")}</SelectLabel>
+                    {ownOptions.map((p) => <SelectItem key={`own:${p.key}`} value={`own:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
+                {grantedOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de Big Elephant (concedido)")}</SelectLabel>
+                    {grantedOptions.map((p) => <SelectItem key={`granted:${p.key}`} value={`granted:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
+            {!plans.isLoading && options.length === 0 && (
+              <div className="space-y-1.5 rounded-md bg-muted/60 p-2" data-testid="catalogo-vacio">
+                <p className="text-xs text-muted-foreground">
+                  {plans.isError
+                    ? tx("No se pudo cargar el catálogo de planes. Inténtalo de nuevo en unos momentos.")
+                    : plans.draftPlans > 0
+                      ? tx("Tienes planes sin publicar. Publícalos en el catálogo para poder elegirlos aquí.")
+                      : tx("Tu empresa aún no tiene planes en su catálogo. Crea el primero y elígelo aquí.")}
+                </p>
+                {!plans.isError && <Button type="button" variant="outline" size="sm" onClick={openCatalogManager}>{plans.draftPlans > 0 ? tx("Abrir el catálogo") : tx("Crear catálogo")}</Button>}
+              </div>
+            )}
+            {options.length > 0 && <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={openCatalogManager}>{tx("Gestionar el catálogo")}</button>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={tariffId}>{tx("Periodo")}</Label>
+            <Select value={read.kind === "ref" ? read.ref.tariff : ""} onValueChange={(v) => set("priceRefTariff", v, false)} disabled={noPlan}>
+              <SelectTrigger id={tariffId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
+              <SelectContent>
+                {PRICE_TARIFFS.filter((t) => !plan || (plan.tariffs as string[]).includes(t)).map((t) => <SelectItem key={t} value={t}>{tariffLabel[t]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2" role="status" aria-live="polite">
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium" data-testid="estado-precio" data-estado={view.state}>
+              {noPlan ? tx("Elige un plan") : stateLabel[view.state]}
+            </span>
+            {view.priceText && <span className="text-sm font-semibold" data-testid="precio-resuelto">{view.priceText} {view.periodText}</span>}
+          </div>
+          {(view.state === "retired" || view.state === "unavailable") && !noPlan && (
+            <p className="text-xs text-destructive">{tx("Este plan ya no se ofrece o no se puede leer: la web no muestra precio ni permite contratar. Elige otro plan o desvincula.")}</p>
+          )}
+          <p className="text-xs text-muted-foreground">{tx("El precio, el periodo y el IVA salen del catálogo publicado. El precio escrito a mano se conserva y vuelve si desvinculas.")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={unlink}>{tx("Desvincular")}</Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function SelectField({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (v: string) => void }) {
@@ -546,6 +711,57 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
   );
 }
 
+/** Una colección de Studio (bloque «Listado de colección»). */
+function CollectionPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const list = q.data ?? [];
+  const missing = !!value && q.isFetched && !list.some((c) => c.slug === value);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Elige una colección")}</SelectItem>
+          {list.map((c) => <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>)}
+          {missing && <SelectItem value={value}>{tx("«{str}» (ya no existe)", { str: value })}</SelectItem>}
+        </SelectContent>
+      </Select>
+      {q.isFetched && !list.length && <p className="text-xs text-muted-foreground">{tx("Todavía no tienes colecciones: créalas en Colecciones.")}</p>}
+    </div>
+  );
+}
+
+/** Un campo de selección de la colección elegida (filtros del listado). */
+function CollectionFieldPicker({ label, hint, collectionKey, value, onChange }: { label: string; hint?: string; collectionKey: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const data = useContext(BlockDataContext);
+  const slug = String(data[collectionKey] ?? "");
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const selects = (q.data ?? []).find((c) => c.slug === slug)?.selects ?? [];
+  if (!slug) return null;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Ninguno")}</SelectItem>
+          {selects.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
 /** Una sede de la empresa (bloque «Mapa»); vacío = la primera que tenga ubicación. */
 function LocationPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const tx = useStudioText();
@@ -574,12 +790,41 @@ function LocationPicker({ label, value, onChange }: { label: string; value: stri
 }
 
 /** Carrusel: fotos y vídeos en la misma secuencia, cada uno con su tipo, sus datos y su posición. */
+/**
+ * CAP-07: parámetro de precarga de un campo de opciones, a la vista: el nombre que usa el enlace (el escrito o el derivado de la pregunta),
+ * un enlace de ejemplo y los avisos de qué lo rompería. Sin esto, cambiar la pregunta rompía los enlaces ya repartidos sin avisar.
+ */
+function PrefillReadout({ item, all }: { item: Record<string, string>; all: Array<Record<string, string>> }) {
+  const tx = useStudioText();
+  const key = fieldKey({ label: item.label ?? "", param: item.param });
+  const dup = duplicateParams(all as Array<{ kind: string; label: string; param?: string }>);
+  return (
+    <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-xs" data-testid="parametro-precarga">
+      <p>{tx("Parámetro del enlace: {p}", { p: key || tx("(sin nombre)") })}</p>
+      {key && <p className="break-all font-mono text-muted-foreground">{prefillExample({ kind: item.kind, label: item.label ?? "", options: item.options, param: item.param })}</p>}
+      {!(item.param ?? "").trim() && <p className="text-muted-foreground">{tx("Se deriva de la pregunta: si la cambias, los enlaces ya repartidos dejan de rellenar este campo. Escribe un parámetro propio para fijarlo.")}</p>}
+      {key && dup.includes(key) && <p role="alert" className="text-destructive">{tx("Otro campo usa el mismo parámetro: solo se rellenará el primero.")}</p>}
+    </div>
+  );
+}
+
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
   const { setFocus } = useContext(ItemFocusContext);
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
   const update = (key: string, patch: Partial<CarouselMedia>) => write((cur) => patchByKey(cur, key, () => patch), !("url" in patch) && !("kind" in patch));
+  // ST-06: cambiar la foto (o la portada de un vídeo) retira la descripción de la anterior
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    write((cur) => patchByKey(cur, key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<CarouselMedia>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= value.length) return;
@@ -620,8 +865,13 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
               </>
             )}
-            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
+            {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="shrink-0">{tx("Segundos en pantalla (opcional)")}</span>
+              <PlainInput type="number" inputMode="numeric" min={2} max={60} className="h-8 w-20" aria-label={tx("Segundos en pantalla del elemento {v}", { v: i + 1 })} placeholder={tx("Los del bloque")} value={g.seconds ?? ""} onChange={(e) => update(key, { seconds: e.target.value === "" ? undefined : Math.min(60, Math.max(2, Math.round(Number(e.target.value)) || 2)) })} />
+            </label>
           </div>
         );
       })}
@@ -646,6 +896,17 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
   const tx = useStudioText();
   // Por identidad del elemento, no por posición: una subida tardía no cae en la imagen que ahora ocupa su sitio
   const update = (key: string, patch: Partial<Img>) => set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, () => patch), !("url" in patch));
+  // ST-06: cambiar la imagen de un elemento de la lista retira lo que era de la anterior (descripción, pie…), como en la imagen principal
+  const replace = (key: string, url: string) => {
+    const old = value.find((x) => itemKey(x) === key);
+    const r = old ? changeImage(old as unknown as Record<string, unknown>, "url", url, "alt") : null;
+    set(field.key, (cur: unknown) => patchByKey(asImages(cur), key, (it) => {
+      const out = changeImage(it as unknown as Record<string, unknown>, "url", url, "alt").data as Record<string, unknown>;
+      for (const k of Object.keys(it)) if (!(k in out)) out[k] = undefined;
+      return out as Partial<Img>;
+    }), false);
+    if (r?.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+  };
   const { setFocus } = useContext(ItemFocusContext);
   return (
     <div className="space-y-3">
@@ -660,7 +921,8 @@ function ImagesEditor({ field, value, set, blockId }: { field: Extract<FieldDef,
             <Button type="button" variant="ghost" size="sm" className="h-7 text-destructive" onClick={() => set(field.key, (cur: unknown) => asImages(cur).filter((it) => itemKey(it) !== key), false)}>
               <Trash2 className="mr-1 h-3.5 w-3.5" />{" "}{tx("Quitar")}</Button>
           </div>
-          <ImageUploader value={g.url} onChange={(url) => update(key, { url: siteRelativeFileUrl(url) })} />
+          <ImageUploader value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
+          {!g.url && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
           <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
         </div>
         );
@@ -707,7 +969,10 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
   // Nombre de cada elemento en la lista: su titular, pregunta, nombre… (no la descripción de la imagen)
   const textKeys = field.fields.filter((f) => f.kind === "text").map((f) => f.key);
   const NAME_KEYS = ["title", "label", "question", "quote", "author", "text"];
-  const itemName = (item: Record<string, string>) => [...NAME_KEYS.filter((k) => textKeys.includes(k)), ...textKeys].map((k) => item[k]).find((v) => v && v.trim());
+  const itemName = (item: Record<string, string>) => {
+    const n = [...NAME_KEYS.filter((k) => textKeys.includes(k)), ...textKeys].map((k) => item[k]).find((v) => v && v.trim());
+    return n && item.kind === "group" ? `▸ ${n}` : n;
+  };
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">{tx(field.label)}</span>
@@ -742,7 +1007,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
             </div>
             {expanded && (
               <div className="space-y-3 border-t border-border bg-muted/20 p-3">
-                {field.fields.filter((sub) => applies(sub, blockData) && (!sub.onlyKind || item.kind === sub.onlyKind) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
+                {field.fields.filter((sub) => applies(sub, blockData) && colOf(sub, blockData) !== null && !(isLinked(item) && (MANUAL_PRICE_KEYS as readonly string[]).includes(sub.key)) && sub.key !== "priceRefTariff" && sub.key !== "priceRefV" && (!sub.onlyKind || item.kind === sub.onlyKind) && (!sub.onlyKinds || sub.onlyKinds.includes(String(item.kind ?? "text"))) && !(item.kind === "file" && ["placeholder", "role", "value", "options"].includes(sub.key)) && (pro || !sub.advanced || sub.key === "focus" || sub.key === "mobileImageUrl") && !(sub.kind === "fieldValue" && !(item[sub.refKey] ?? "").trim())).map((sub) => (
                   sub.key === "focus" ? (
                     <FramingField
                       key={sub.key}
@@ -757,17 +1022,29 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   ) : (
                   <FieldControl
                     key={sub.key}
-                    field={sub}
+                    field={colOf(sub, blockData) ? { ...sub, label: tx("Valor de «{name}»", { name: colOf(sub, blockData)!.name || tx("{itemLabel} {v}", { itemLabel: tx("Columna"), v: (sub.colCell ?? 0) + 1 }) }) } : sub}
                     value={item[sub.key]}
                     targets={targets}
                     blockId={`${blockId}-${key}`}
                     ctx={{ items: value, index: i }}
-                    set={(k, v, coalesce = true) =>
-                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce)
-                    }
+                    set={(k, v, coalesce = true) => {
+                      // ST-06: cambiar la foto de una tarjeta o diapositiva retira la descripción y lo demás que era de la anterior
+                      if (sub.kind === "image" && k === sub.key && typeof v === "string") {
+                        const r = changeImage(item as unknown as Record<string, unknown>, k, v, sub.altKey);
+                        write((cur) => patchByKey(cur, key, (it) => {
+                          const out = changeImage(it as unknown as Record<string, unknown>, k, v, sub.altKey).data as Record<string, unknown>;
+                          for (const kk of Object.keys(it)) if (!(kk in out)) out[kk] = undefined;
+                          return out as Partial<typeof it>;
+                        }), false);
+                        if (r.removed.length) toast(tx("Se han quitado {names} de la imagen anterior. Con Ctrl+Z se recuperan.", { names: r.removed.map((n) => (n === "alt" ? tx("la descripción") : n === "caption" ? tx("el pie de foto") : n === "framing" ? tx("el encuadre") : tx("la foto de móvil"))).join(", ") }));
+                        return;
+                      }
+                      write((cur) => patchByKey(cur, key, (it) => ({ [k]: (typeof v === "function" ? (v as (c: unknown) => unknown)(it[k]) : v) as string })), coalesce);
+                    }}
                   />
                   )
                 ))}
+                {field.key === "fields" && field.fields.some((s) => s.key === "param") && (item.kind === "select" || item.kind === "radio") && <PrefillReadout item={item} all={value} />}
               </div>
             )}
           </div>
@@ -788,6 +1065,22 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
           <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir {item}", { item: tx.lower(tx(field.itemLabel)) })}
         </Button>
       )}
+      {value.length < field.max && field.addKinds?.map((k) => (
+        <Button
+          key={k.label}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full border-dashed"
+          onClick={() => {
+            const added = { ...k.item };
+            write((cur) => [...cur, added]);
+            setOpenKey(itemKey(added));
+          }}
+        >
+          <Plus className="mr-1 h-4 w-4" />{" "}{tx(k.label)}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -798,7 +1091,7 @@ const BACKGROUNDS: ReadonlyArray<{ value: BlockStyle["background"]; label: strin
   { value: "none", label: "Sin fondo", swatch: "bg-background" },
   { value: "soft", label: "Suave", swatch: "bg-muted" },
   { value: "brand", label: "Color de marca", swatch: "bg-primary" },
-  { value: "dark", label: "Oscuro", swatch: "bg-slate-900" },
+  { value: "dark", label: "Oscuro", swatch: "bg-[linear-gradient(#0f172a,#0f172a)]" },
   { value: "gradient", label: "Degradado", swatch: "bg-gradient-to-br from-primary to-slate-900" },
   { value: "image", label: "Imagen", swatch: "bg-[linear-gradient(135deg,#94a3b8,#475569)]" },
   { value: "color", label: "Color propio", swatch: "bg-[linear-gradient(135deg,#f3f0e3,#e9e1d2)]" },
@@ -847,6 +1140,98 @@ function OptionalColor({ label, value, fallback, onChange }: { label: string; va
 const COLLAPSED = new Set<string>();
 
 /** Sección plegable del inspector: el título es el botón que la abre y la cierra. */
+/**
+ * Contraste de botones y texto de la sección. Todo es opcional («Como ahora» no cambia nada). Los avisos informan; el único ajuste
+ * automático es el que la persona acepta con «Aplicar», después de ver cómo quedaría, y se deshace con Ctrl+Z.
+ */
+function ContrastControls({ style, setStyle }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void }) {
+  const tx = useStudioText();
+  const accent = /^#[0-9a-fA-F]{6}$/.test(style.accentColor) ? style.accentColor : "";
+  const current = style.btnText === "dark" ? DARK_TEXT : LIGHT_TEXT;
+  const ratio = accent && style.btnText !== "auto" ? contrastRatio(current, accent) : null;
+  const best = accent ? bestTextColor(accent) : null;
+  const bestRatio = accent && best ? contrastRatio(best, accent) : null;
+  const low = ratio !== null && ratio < MIN_TEXT_CONTRAST;
+  const darker = accent && style.btnText !== "dark" ? darkenToReach(accent, current) : null;
+  const textHex = style.textColor || (style.tone === "dark" ? "#f8fafc" : style.tone === "light" ? "#27251d" : "");
+  const bgHex = style.background === "color" ? style.bgColor : style.background === "dark" ? "#0f172a" : "";
+  const strengths = textHex && bgHex && style.textStrength !== "keep" ? contrastRatio(mixOver(textHex, bgHex, Number(style.textStrength)) ?? "", bgHex) : null;
+  return (
+    <StyleGroup title={tx("Contraste de botones y texto")}>
+      <Segmented
+        label={tx("Texto de los botones")}
+        value={style.btnText}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "auto", label: tx("Automático") },
+          { value: "light", label: tx("Claro") },
+          { value: "dark", label: tx("Oscuro") },
+        ]}
+        onChange={(v) => setStyle({ btnText: v as BlockStyle["btnText"] })}
+      />
+      <Segmented
+        label={tx("Intensidad del texto secundario")}
+        value={style.textStrength}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "100", label: "100 %" },
+          { value: "90", label: "90 %" },
+          { value: "80", label: "80 %" },
+        ]}
+        onChange={(v) => setStyle({ textStrength: v as BlockStyle["textStrength"] })}
+      />
+      <Segmented
+        label={tx("Aspecto de los botones")}
+        value={style.btnLook}
+        options={[
+          { value: "keep", label: tx("Sin cambios") },
+          { value: "sober", label: tx("Sobrio (contorno)") },
+        ]}
+        onChange={(v) => setStyle({ btnLook: v as BlockStyle["btnLook"] })}
+      />
+      {strengths !== null && (
+        <p className={cn("text-xs", strengths >= MIN_TEXT_CONTRAST ? "text-muted-foreground" : "font-medium text-destructive")}>
+          {tx("Texto secundario al {n} %: contraste {r} a 1.", { n: style.textStrength, r: strengths.toFixed(1) })}
+        </p>
+      )}
+      {accent ? (
+        <div className="space-y-2 rounded-md border border-border p-2" data-contrast-hint>
+          <p role={low ? "alert" : undefined} className={cn("text-xs", low ? "font-medium text-destructive" : "text-muted-foreground")}>
+            {ratio === null
+              ? tx("Con «Automático», el texto de los botones se calcula según su color.")
+              : low
+                ? tx("Contraste del texto del botón: {n} a 1 (bajo). Mínimo recomendado: 4,5 a 1.", { n: ratio.toFixed(1) })
+                : tx("Contraste del texto del botón: {n} a 1.", { n: ratio.toFixed(1) })}
+          </p>
+          {low && best && bestRatio !== null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("Vista previa:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: accent, color: best }}>{tx("Botón")}</span>
+                {bestRatio.toFixed(1)} {tx("a 1")}
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ btnText: best === DARK_TEXT ? "dark" : "light" })}>
+                {best === DARK_TEXT ? tx("Aplicar texto oscuro") : tx("Aplicar texto claro")}
+              </Button>
+            </div>
+          )}
+          {low && darker && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {tx("O un acento algo más oscuro:")}
+                <span aria-hidden className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: darker, color: current }}>{tx("Botón")}</span>
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => setStyle({ accentColor: darker })}>{tx("Aplicar este acento")}</Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{tx("Con el color de marca, «Automático» calcula el texto de los botones para que se lea; no cambia la marca.")}</p>
+      )}
+    </StyleGroup>
+  );
+}
+
 function StyleGroup({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(!COLLAPSED.has(title));
   const bodyId = useId();
@@ -1133,6 +1518,20 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
         />
       </StyleGroup>
 
+      <StyleGroup title={tx("Textos largos")}>
+        <Segmented
+          label={tx("Palabras que no caben")}
+          value={style.longText ?? "off"}
+          options={[
+            { value: "off", label: tx("Como ahora") },
+            { value: "wrap", label: tx("Partir en botones y pestañas") },
+          ]}
+          onChange={(v) => setStyle({ longText: v as BlockStyle["longText"] })}
+        />
+        <p className="text-xs text-muted-foreground">{tx("Útil con textos largos en alemán o con mucho zoom: los botones, pestañas y desplegables parten la palabra en lugar de salirse de la pantalla. No recorta nada.")}</p>
+      </StyleGroup>
+      <ContrastControls style={style} setStyle={setStyle} />
+
       {pro && <StyleGroup title={tx("Texto")}>
           <>
             <SelectField label={tx("Tipo de letra de los títulos")} value={style.headingFont} options={FONT_OPTIONS} onChange={(v) => setStyle({ headingFont: v as BlockStyle["headingFont"] })} />
@@ -1204,6 +1603,20 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
         <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("En el modo profesional tienes además tipos de letra, borde, esquinas y sombra, espacios y una pestaña «Avanzado» con ajustes para el móvil y ancla.")}</p>
       )}
 
+      {part === "behavior" && !pro && (
+        <StyleGroup title={tx("Visibilidad")}>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor={`${anchorId}-visible`} className="font-normal">{tx("Mostrar este bloque en la web")}</Label>
+            <Switch
+              id={`${anchorId}-visible`}
+              checked={style.hideOn.length < DEVICE_OPTIONS.length}
+              onCheckedChange={(v) => setStyle({ hideOn: v ? [] : DEVICE_OPTIONS.map((d) => d.value) })}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">{style.hideOn.length >= DEVICE_OPTIONS.length ? tx("Ahora está oculto: nadie lo verá hasta que lo actives. Los formularios importados empiezan así, para que los configures antes.") : tx("Si lo desactivas, el bloque se queda en tu página pero deja de verse en la web.")}</p>
+        </StyleGroup>
+      )}
+
       {part === "behavior" && (
       <StyleGroup title={tx("Animación")}>
         <div className="space-y-1">
@@ -1251,9 +1664,12 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={`${anchorId}-show-until`} className="text-xs font-normal">{tx("Hasta (incluido)")}</Label>
-                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
+                  <PlainInput id={`${anchorId}-show-until`} type="date" value={style.showUntil} min={style.showFrom || undefined} aria-invalid={style.showFrom && style.showUntil && style.showFrom > style.showUntil ? true : undefined} onChange={(e) => setStyle({ showUntil: e.target.value })} />
                 </div>
               </div>
+              {!!style.showFrom && !!style.showUntil && style.showFrom > style.showUntil && (
+                <p role="alert" className="text-xs font-medium text-destructive">{tx("«Desde» es posterior a «Hasta»: el bloque no se vería nunca y no se podrá publicar. Cambia una de las dos fechas.")}</p>
+              )}
             </div>
           </StyleGroup>
           <StyleGroup title={tx("Enlace")}>

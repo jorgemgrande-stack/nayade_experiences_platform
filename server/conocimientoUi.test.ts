@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { availableActions, canPublish, dateToMs, emptyForm, isLegacy, numericId, parseTags, schemaState, toPayload, toggleChannel, validateForm } from "../client/src/components/admin/conocimiento/logic";
+import es from "../shared/i18n/locales/es/conocimiento";
+import de from "../shared/i18n/locales/de/conocimiento";
+
+const keys = (o: object, p = ""): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v as object, `${p}${k}.`) : [`${p}${k}`]));
+
+describe("conocimiento UI (lógica pura)", () => {
+  it("identifica entradas históricas y ids numéricos", () => {
+    expect(isLegacy({ id: "r:5", source: "x" })).toBe(true);
+    expect(isLegacy({ id: "k:5", source: "reception_legacy" })).toBe(true);
+    expect(numericId({ id: "k:12" })).toBe(12);
+    expect(numericId({ id: "r:12" })).toBeNull();
+  });
+  it("acciones por estado; las históricas no tienen", () => {
+    expect(availableActions({ id: "k:1", source: "manual", status: "draft", level: null })).toEqual(["publish", "archive"]);
+    expect(availableActions({ id: "k:1", source: "manual", status: "published", level: "public" })).toEqual(["disable", "archive"]);
+    expect(availableActions({ id: "k:1", source: "manual", status: "archived", level: null })).toEqual(["restore"]);
+    expect(availableActions({ id: "r:1", source: "reception_legacy", status: "published", level: "public" })).toEqual([]);
+    expect(canPublish({ level: null })).toBe(false);
+  });
+  it("valida el formulario", () => {
+    expect(validateForm(emptyForm("faq"))).toEqual(["title", "question", "answer"]);
+    expect(validateForm({ ...emptyForm("info"), title: "T", content: "x", url: "ftp://a" })).toEqual(["url"]);
+    expect(validateForm({ ...emptyForm("info"), title: "T", content: "x", validFrom: "2026-02-01", validUntil: "2026-01-01" })).toEqual(["dates"]);
+  });
+  it("payload: canales solo con nivel comercial y etiquetas limpias", () => {
+    const f = { ...emptyForm("faq"), title: " T ", question: "q", answer: "a", level: "commercial" as const, channels: ["whatsapp" as const, "admin" as const], tags: "A, a, b" };
+    const p = toPayload(f);
+    expect(p.channels).toEqual(["whatsapp"]);
+    expect(p.tags).toEqual(["a", "b"]);
+    expect(toPayload({ ...f, level: "public" }).channels).toEqual([]);
+    expect(toPayload({ ...f, level: "none" }).level).toBeNull();
+  });
+  it("utilidades", () => {
+    expect(parseTags("x,\ny, x")).toEqual(["x", "y"]);
+    expect(toggleChannel(["voice"], "voice")).toEqual([]);
+    expect(dateToMs("")).toBeNull();
+    expect(schemaState({ ready: false, missing: ["a"], legacyReady: true })).toBe("missing");
+    expect(schemaState({ ready: null, missing: [], legacyReady: null })).toBe("unknown");
+  });
+  it("es y de tienen las mismas claves", () => {
+    expect(keys(de).sort()).toEqual(keys(es).sort());
+  });
+});
+
+describe("fuentes: etiquetas y estados", () => {
+  it("reconoce la fuente empresa y traduce el resultado de la última sincronización", async () => {
+    const { sourceKey, sourceStatusKey } = await import("../client/src/components/admin/conocimiento/logic");
+    expect(sourceKey("company")).toBe("company");
+    expect(sourceStatusKey("ok")).toBe("ok");
+    expect(sourceStatusKey("empty_extraction")).toBe("empty_extraction");
+    expect(sourceStatusKey("read_failed")).toBe("read_failed");
+    expect(sourceStatusKey("algo raro")).toBe("other");
+    expect(sourceStatusKey(null)).toBe("other");
+  });
+});
+
+import { IMPROVEMENT_TYPES, SIM_CHANNELS, filterImprovements, parseOutdated, simChannel, validateApprove, validateProposal } from "../client/src/components/admin/conocimiento/logic";
+
+describe("conocimiento UI: mejoras sugeridas y simulador por canal", () => {
+  it("filtra por tipo sin tocar el original", () => {
+    const l = [{ type: "outdated" }, { type: "employee" }, { type: "outdated" }];
+    expect(filterImprovements(l, "outdated")).toHaveLength(2);
+    expect(filterImprovements(l, "all")).toHaveLength(3);
+    expect(l).toHaveLength(3);
+  });
+  it("valida aprobación y propuesta", () => {
+    expect(validateApprove({ question: "", answer: "" })).toEqual(["question", "answer"]);
+    expect(validateApprove({ question: "q", answer: "a".repeat(2001) })).toEqual(["answerTooLong"]);
+    expect(validateApprove({ question: "q", answer: "a" })).toEqual([]);
+    expect(validateProposal({ title: " " })).toEqual(["title"]);
+  });
+  it("interpreta el motivo de «desactualizada»", () => {
+    expect(parseOutdated("expired")).toEqual({ reason: "expired", term: null });
+    expect(parseOutdated("legacy_term:Reception")).toEqual({ reason: "legacy_term", term: "Reception" });
+  });
+  it("los cuatro canales del simulador mapean a su canal y público/interno", () => {
+    expect(SIM_CHANNELS.map((c) => c.id)).toEqual(["whatsapp_ai", "reception_ai", "web_chat", "copilot"]);
+    expect(simChannel("reception_ai").channel).toBe("voice");
+    expect(simChannel("copilot").audience).toBe("internal");
+    expect(SIM_CHANNELS.filter((c) => c.audience === "public")).toHaveLength(3);
+  });
+  it("todos los tipos y canales tienen texto en es y de", () => {
+    for (const l of [es, de] as any[]) {
+      IMPROVEMENT_TYPES.forEach((t) => expect(l.improvements.type[t]).toBeTruthy());
+      SIM_CHANNELS.forEach((c) => expect(l.sim.ch[c.id]).toBeTruthy());
+    }
+  });
+});

@@ -96,7 +96,7 @@ export class DocumentsService {
     await this.requireAccount();
     // La documentación es del país del DESTINO; sin país explícito no se sabe a cuál corresponde y no se recoge.
     await this.assertDocuments(country, directionId);
-    assertRealActions(this.d, "El envío de documentación del titular");
+    assertRealActions(this.d, "El envío de documentación del titular", "documents");
     const { groupId } = await this.api((a) => a.documentGroupCreate(toProviderInput(holder, directionId)));
     const label = (clean(holder.organization) || `${clean(holder.firstName)} ${clean(holder.lastName)}`).slice(0, 160);
     const g = await this.d.store.createDocGroup({ providerGroupId: groupId, directionId, label, createdBy: actor });
@@ -110,7 +110,7 @@ export class DocumentsService {
     if (g.state === "approved") throw new ZadarmaServiceError("precondition", "La documentación ya está aprobada y no se puede modificar.");
     const bad = validateDocHolder(holder);
     if (bad) throw new ZadarmaServiceError("invalid_input", bad);
-    assertRealActions(this.d, "El envío de documentación del titular");
+    assertRealActions(this.d, "El envío de documentación del titular", "documents");
     await this.api((a) => a.documentGroupUpdate(g.providerGroupId!, toProviderInput(holder, g.directionId)));
     await this.d.store.updateDocGroup(id, { state: g.files.length ? "incomplete" : "draft", issues: [] });
     return this.get(id);
@@ -128,7 +128,7 @@ export class DocumentsService {
     if (data.byteLength > DOC_FILE_LIMIT_BYTES) throw new ZadarmaServiceError("invalid_input", `El archivo no puede superar ${Math.round(DOC_FILE_LIMIT_BYTES / 1024 / 1024)} MB.`);
     const mime = sniffMime(data);
     if (!mime) throw new ZadarmaServiceError("invalid_input", "Solo se admiten imágenes JPG o PNG y archivos PDF.");
-    assertRealActions(this.d, "El envío de documentación del titular");
+    assertRealActions(this.d, "El envío de documentación del titular", "documents");
     const name = fileName.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "documento";
     await this.api((a) => a.documentUpload(g.providerGroupId!, type, { name, mime, data }));
     await this.d.store.upsertDocFile(id, { type, name, size: data.byteLength });

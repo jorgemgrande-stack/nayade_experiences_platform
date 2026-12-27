@@ -87,9 +87,9 @@ describe.skipIf(!URL_)("Voice · asistente de alta de Vapi (aplicación real, do
     expect(errCode(await m("saveKey", { apiKey: KEY_A }, agA))).toBe("FORBIDDEN");
   });
 
-  it("empresa nueva: cinco pasos pendientes; en la prueba gratuita no se llama a Vapi", async () => {
+  it("empresa nueva: cuatro pasos obligatorios pendientes; en la prueba gratuita no se llama a Vapi", async () => {
     const s = await ok(q("status"));
-    expect(s).toMatchObject({ multi: true, completed: 0, total: 5, ready: false, keyMasked: null });
+    expect(s).toMatchObject({ multi: true, completed: 0, total: 4, ready: false, keyMasked: null });
     expect(s.webhookUrl).toBe(`https://${ess.host("a")}/api/vapi/webhook`);
     const r = await m("saveKey", { apiKey: KEY_A });
     expect(r.status).toBe(403);
@@ -129,7 +129,7 @@ describe.skipIf(!URL_)("Voice · asistente de alta de Vapi (aplicación real, do
     expect(accounts.get(KEY_B)!.assistants.get(AS).server).toBeUndefined();
     expect(JSON.stringify(r)).not.toContain(assistant.server.secret);
     const s = await ok(q("status"));
-    expect(s.steps.map((x: any) => x.status)).toEqual(["done", "done", "done", "done", "todo"]);
+    expect(s.steps.map((x: any) => x.status)).toEqual(["done", "done", "done", "todo", "done"]);
     expect((await q("status")).text).not.toContain(assistant.server.secret);
     expect(await ok(q("verify"))).toEqual({ ok: true, problems: [] });
   });

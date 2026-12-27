@@ -24,7 +24,7 @@ export default function CmsSectionNav({ className }: { className?: string }) {
   const path = location.split("?")[0].replace(/\/+$/, "");
   const current = path === "/admin/cms" ? "/admin/cms/slideshow" : path;
   return (
-    <nav aria-label={tx("Contenidos")} className={cn("mb-4 -mx-1 overflow-x-auto", className)}>
+    <nav data-be="cms-nav" aria-label={tx("Contenidos")} className={cn("mb-4 -mx-1 overflow-x-auto", className)}>
       <ul className="flex min-w-max gap-1 border-b border-border px-1">
         {SECTIONS.map((s) => {
           const active = current === s.href || current.startsWith(`${s.href}/`);

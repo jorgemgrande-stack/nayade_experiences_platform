@@ -175,7 +175,9 @@ export default function Bonos() {
                     </label>
                   ))}
                 </div>
-                {(catalog.data?.treatments ?? []).length === 0 && <p className="text-xs text-muted-foreground">Aún no hay tratamientos: el bono valdrá para todos los que crees.</p>}
+                {catalog.isError ? (
+                  <PanelError error={catalog.error} onRetry={() => void catalog.refetch()} />
+                ) : catalog.data && catalog.data.treatments.length === 0 && <p className="text-xs text-muted-foreground">Aún no hay tratamientos: el bono valdrá para todos los que crees.</p>}
               </fieldset>
               <div className="space-y-1.5">
                 <Label htmlFor="care-pk-desc">Descripción (opcional)</Label>
@@ -185,7 +187,7 @@ export default function Bonos() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button>
-            <Button disabled={upsert.isPending} onClick={save}>Guardar</Button>
+            <Button disabled={upsert.isPending || !catalog.data} onClick={save}>Guardar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

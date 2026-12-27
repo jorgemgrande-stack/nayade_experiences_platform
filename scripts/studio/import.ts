@@ -13,6 +13,7 @@
  *    (que solo reescribe su borrador).
  *  - Escribe SOLO en el tenant de `--tenant`. Conexión: REGISTRY_ADMIN_DATABASE_URL + REGISTRY_KEYS/REGISTRY_ACTIVE_KEY_ID
  *    (la BD del tenant se obtiene del registro; los DSN no se imprimen), o `--dsn-env VAR` para una BD local de pruebas.
+ *  - Modo por lotes (`batch`, scripts/studio/importBatch.ts): solo borradores; ver docs/studio/importacion.md §8.
  *  - Salida: informe JSON por la salida estándar (o los ficheros indicados) y código de salida 1 si hay errores.
  */
 import fs from "node:fs";
@@ -66,6 +67,19 @@ async function tenantDsn(tenant: string): Promise<string> {
   }
 }
 
+/** Conexión al tenant para el modo por lotes (misma lógica que `run`: BD de laboratorio con --dsn-env o registro). */
+async function connectTenant(tenant: string, dsnEnv?: string): Promise<void> {
+  if (dsnEnv) {
+    process.env.DATABASE_URL = process.env[dsnEnv] || die(`La variable ${dsnEnv} está vacía`);
+    process.env.TENANT_MODE = "single";
+  } else {
+    process.env.TENANT_MODE = "multi";
+    const dsn = await tenantDsn(tenant);
+    const { setConnectionResolver } = await import("../../server/_core/dbRegistry");
+    setConnectionResolver((id) => (id === tenant ? dsn : null));
+  }
+}
+
 async function main() {
   if (!cmd || cmd === "help") return console.log("Ver la cabecera de scripts/studio/import.ts");
   if (cmd === "validate") {
@@ -79,6 +93,10 @@ async function main() {
     if (out) fs.writeFileSync(out, text);
     else process.stdout.write(text);
     return;
+  }
+  if (cmd === "batch") {
+    const { runBatchCli } = await import("./importBatch");
+    return runBatchCli(args.slice(1), connectTenant);
   }
   if (cmd !== "run") die(`Orden desconocida: ${cmd}`);
 

@@ -6,6 +6,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { PanelLoading, PanelError, PanelEmpty } from "@/components/admin/PanelStates";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { trpc } from "@/lib/trpc";
+import { retryUnlessDenied } from "@/lib/retryUnlessDenied";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, CircleDashed, Loader2, ShieldCheck } from "lucide-react";
 import { Link, useSearch } from "wouter";
@@ -13,7 +14,8 @@ import { Button } from "@/components/ui/button";
 import { integrationReturnFrom } from "@shared/connectModuleState";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
-import { fieldFormatProblem, groupIntegrations, type PanelField, type PanelIntegration } from "@shared/integrationsPanel";
+import { fieldFormatProblem, focusIntegration, groupIntegrations, type PanelField, type PanelIntegration } from "@shared/integrationsPanel";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 
 const STATE_STYLE: Record<PanelIntegration["state"], { icon: typeof Circle; className: string }> = {
   off: { icon: Circle, className: "text-muted-foreground" },
@@ -287,18 +289,25 @@ function ProviderCard({ p, onChanged }: { p: PanelIntegration; onChanged: () => 
 
 export default function Integrations() {
   const { t, locale } = useI18n();
-  const avail = trpc.integrations.available.useQuery();
-  const list = trpc.integrations.list.useQuery(undefined, { enabled: avail.data?.available === true });
-  const groups = groupIntegrations((list.data ?? []) as PanelIntegration[]);
+  const avail = trpc.integrations.available.useQuery(undefined, { retry: retryUnlessDenied });
+  const list = trpc.integrations.list.useQuery(undefined, { enabled: avail.data?.available === true, retry: retryUnlessDenied });
+  // Sin plan general (ni administración ni pasarela de pago) solo se llega aquí por un módulo Connect: solo su servicio
+  const sub = usePanelSubscription();
+  const moduleOnly = sub.mode === "tasks" && !sub.can("admin-panel") && !sub.can("shop-checkout");
+  const service = new URLSearchParams(useSearch()).get("servicio");
+  const all = (list.data ?? []) as PanelIntegration[];
+  const groups = groupIntegrations(moduleOnly ? focusIntegration(all, service) : all);
 
   return (
     <AdminLayout>
-      <div className="max-w-3xl space-y-6">
+      <div data-be="cfg-integraciones" className="max-w-3xl space-y-6">
         <PanelPageHeader title={t("settingsPayments.integrations.title")} description={t("settingsPayments.integrations.intro")} />
         <ModuleReturn ready={groups.length > 0} />
 
         {avail.isLoading || (avail.data?.available && list.isLoading) ? (
           <PanelLoading />
+        ) : avail.isError ? (
+          <PanelError title={t("settingsPayments.integrations.loadError")} error={avail.error} onRetry={() => void avail.refetch()} />
         ) : !avail.data?.available ? (
           <div className="bg-card border border-border/50 rounded-xl p-5 text-sm text-muted-foreground">
             {t("settingsPayments.integrations.technicalTeam")}

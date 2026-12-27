@@ -195,7 +195,7 @@ export default function BonusManager() {
 
   return (
     <AdminLayout title="Bonus e Incentivos — Personal">
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6">
           <PanelPageHeader
@@ -301,7 +301,7 @@ export default function BonusManager() {
                               {MethodIcon && <MethodIcon className="w-3 h-3" />}
                               {METHOD_LABEL[r.paymentMethod]}
                             </span>
-                          ) : <span className="text-foreground/30">—</span>}
+                          ) : <span className="text-muted-foreground">—</span>}
                         </td>
                         <td className="px-4 py-3 text-xs text-foreground/60 max-2xl:hidden">{fmtDate(r.paidAt)}</td>
                         <td className="px-4 py-3 text-center">

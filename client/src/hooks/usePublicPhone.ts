@@ -1,11 +1,12 @@
 import { trpc } from "@/lib/trpc";
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 
 /**
  * Contacto de la web pública: nombre, teléfono, email y dirección de la propia empresa (sus ajustes, vía el tema
  * público), en cualquier modo. Sin un dato configurado, vacío: nunca los de otra empresa ni valores fijos.
  */
 export function usePublicContact() {
-  const theme = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const theme = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   const t = theme.data;
   const neutral = t ? t.neutralSite : true;
   const phone = t?.contact.phone ?? "";

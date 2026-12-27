@@ -9,8 +9,10 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toastError } from "@/components/admin/PanelStates";
+import { PanelError, toastError } from "@/components/admin/PanelStates";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { useI18n } from "@/i18n/I18nProvider";
+import { serviceFieldProps, serviceSecretProps } from "@/lib/credentialFields";
 
 export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }) {
   const { t } = useI18n();
@@ -23,7 +25,8 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
   const done = () => { setPass(""); setPbx(""); setExt(""); setEditing(false); void utils.zadarma.sipStatus.invalidate(); void utils.zadarma.voicePlan.invalidate(); };
   const save = trpc.zadarma.saveSipCredentials.useMutation({ onSuccess: () => { toast.success(t("telefoniaSip.saved")); done(); }, onError: (e) => { setPass(""); toastError(e); } });
   const clear = trpc.zadarma.clearSipCredentials.useMutation({ onSuccess: () => { toast.success(t("telefoniaSip.removed")); done(); }, onError: (e) => toastError(e) });
-  if (st.isLoading || st.isError || !st.data) return null;
+  if (st.isError) return <PanelError error={st.error} onRetry={() => st.refetch()} />;
+  if (st.isLoading || !st.data) return null;
   const configured = st.data.configured;
   const form = !configured || editing;
   return (
@@ -39,9 +42,9 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
           autoComplete="off"
           onSubmit={(e) => { e.preventDefault(); save.mutate({ pbxId: pbxId.trim(), extension: extension.trim(), password }); }}
         >
-          <label className="text-sm">{t("telefoniaSip.pbxId")}<Input inputMode="numeric" value={pbxId} onChange={(e) => setPbx(e.target.value)} maxLength={10} autoComplete="off" /></label>
+          <label className="text-sm">{t("telefoniaSip.pbxId")}<Input inputMode="numeric" value={pbxId} onChange={(e) => setPbx(e.target.value)} maxLength={10} {...serviceFieldProps("sipPbxId")} /></label>
           <label className="text-sm">{t("telefoniaSip.extension")}<Input inputMode="numeric" value={extension} onChange={(e) => setExt(e.target.value)} maxLength={5} autoComplete="off" /></label>
-          <label className="text-sm">{t("telefoniaSip.password")}<Input type="password" value={password} onChange={(e) => setPass(e.target.value)} maxLength={64} autoComplete="new-password" /></label>
+          <label className="text-sm">{t("telefoniaSip.password")}<Input type="password" value={password} onChange={(e) => setPass(e.target.value)} maxLength={64} {...serviceSecretProps("sipPassword")} /></label>
           <p className="text-xs text-muted-foreground sm:col-span-3">{t("telefoniaSip.passwordHelp")}</p>
           <div className="flex gap-2 sm:col-span-3">
             <Button type="submit" size="sm" disabled={save.isPending || !pbxId || !extension || !password}>{configured ? t("telefoniaSip.replace") : t("telefoniaSip.save")}</Button>
@@ -51,7 +54,7 @@ export function SipCredentialsCard({ outsideSteps }: { outsideSteps?: string[] }
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>{t("telefoniaSip.replace")}</Button>
-          <Button size="sm" variant="outline" onClick={() => { if (window.confirm(t("telefoniaSip.removeConfirm"))) clear.mutate(); }} disabled={clear.isPending}>{t("telefoniaSip.remove")}</Button>
+          <Button size="sm" variant="outline" onClick={async () => { if (await confirmAction({ description: t("telefoniaSip.removeConfirm"), destructive: true })) clear.mutate(); }} disabled={clear.isPending}>{t("telefoniaSip.remove")}</Button>
         </div>
       )}
       {outsideSteps && outsideSteps.length > 0 && (

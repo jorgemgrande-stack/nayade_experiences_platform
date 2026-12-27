@@ -9,7 +9,7 @@ export type NewsletterMsgKey = "consentText" | "successMessage" | "invalidEmailM
 
 export const NEWSLETTER_MESSAGES: Record<NewsletterLang, Record<NewsletterMsgKey, string>> = {
   es: {
-    consentText: "Quiero recibir la newsletter semanal de Quantum Soulrise y acepto la política de privacidad. Puedo darme de baja en cualquier momento.",
+    consentText: "Quiero recibir la newsletter semanal de {brand} y acepto la política de privacidad. Puedo darme de baja en cualquier momento.",
     successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.",
     invalidEmailMessage: "Introduce un correo electrónico válido.",
     noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.",
@@ -19,7 +19,7 @@ export const NEWSLETTER_MESSAGES: Record<NewsletterLang, Record<NewsletterMsgKey
     forbiddenMessage: "No se ha podido enviar el formulario desde esta dirección.",
   },
   de: {
-    consentText: "Ich möchte den wöchentlichen Newsletter von Quantum Soulrise erhalten und stimme der Datenschutzerklärung zu. Ich kann mich jederzeit abmelden.",
+    consentText: "Ich möchte den wöchentlichen Newsletter von {brand} erhalten und stimme der Datenschutzerklärung zu. Ich kann mich jederzeit abmelden.",
     successMessage: "Danke! Wir haben dir eine E-Mail gesendet, um deine Anmeldung zu bestätigen.",
     invalidEmailMessage: "Bitte gib eine gültige E-Mail-Adresse ein.",
     noConsentMessage: "Um dich anzumelden, musst du der Einwilligung zustimmen.",
@@ -29,7 +29,7 @@ export const NEWSLETTER_MESSAGES: Record<NewsletterLang, Record<NewsletterMsgKey
     forbiddenMessage: "Das Formular konnte von dieser Adresse aus nicht gesendet werden.",
   },
   en: {
-    consentText: "I would like to receive the weekly Quantum Soulrise newsletter and I accept the privacy policy. I can unsubscribe at any time.",
+    consentText: "I would like to receive the weekly {brand} newsletter and I accept the privacy policy. I can unsubscribe at any time.",
     successMessage: "Thank you! We have sent you an email to confirm your subscription.",
     invalidEmailMessage: "Please enter a valid email address.",
     noConsentMessage: "To subscribe you need to accept the consent.",
@@ -49,9 +49,19 @@ export function newsletterLang(raw: unknown, fallback: NewsletterLang = "de"): N
  * Texto a mostrar: el del bloque si lo tiene y no es el texto español de fábrica; si no, el de fábrica del idioma.
  * (Un bloque recién creado guarda el español de fábrica: en una web alemana o inglesa eso no debe verse.)
  */
-export function newsletterMessage(locale: unknown, key: NewsletterMsgKey, value?: unknown): string {
+export function newsletterMessage(locale: unknown, key: NewsletterMsgKey, value?: unknown, brand?: string): string {
   const lang = newsletterLang(locale);
   const v = typeof value === "string" ? value.trim() : "";
-  if (v && (lang === "es" || v !== NEWSLETTER_MESSAGES.es[key])) return v;
-  return NEWSLETTER_MESSAGES[lang][key];
+  if (v && (lang === "es" || v !== withBrand(NEWSLETTER_MESSAGES.es[key], brand))) return v;
+  return withBrand(NEWSLETTER_MESSAGES[lang][key], brand);
+}
+
+/**
+ * Los textos de fábrica pueden llevar «{brand}»: se sustituye por el nombre de la empresa en curso. Sin nombre se quita
+ * la mención («de {brand}», «von {brand}», «{brand} »), nunca se deja el de otra empresa.
+ */
+export function withBrand(text: string, brand?: string): string {
+  const b = (brand ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80);
+  if (b) return text.replace(/\{brand\}/g, () => b);
+  return text.replace(/\s(?:de|von) \{brand\}/g, "").replace(/\{brand\}\s/g, "");
 }

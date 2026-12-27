@@ -68,6 +68,33 @@ export interface OrderResult {
   activated: boolean;
 }
 export type RegistrationResult = { kind: "created"; userId: string } | { kind: "code" } | { kind: "link" };
+/** Cuenta del socio (GET /v1/reseller/account/info/). Los porcentajes son los literales del proveedor: cómo se aplican NO está confirmado. */
+export interface ResellerAccount {
+  balance: number | null;
+  credit: number | null;
+  currency: string;
+  resellerFee: number | null;
+  userFee: number | null;
+}
+/** Cliente asociado tal como lo lista el proveedor (GET /v1/reseller/users/list/). */
+export interface ResellerClient {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  organization: string | null;
+  phone: string | null;
+  createdAt: string | null;
+  lastLoginAt: string | null;
+  balance: number | null;
+  currency: string | null;
+  /** Número de SIP del cliente (no es numeración contratada). */
+  sipsCount: number | null;
+  active: boolean;
+  allowTopup: boolean;
+  allowApi: boolean;
+}
+export interface ResellerClientPage { total: number; totalPages: number; page: number; clients: ResellerClient[] }
 export interface ProviderUser {
   id: string;
   email: string;
@@ -93,7 +120,7 @@ export interface RegisterInput {
   lastName?: string;
   organization?: string;
   country: string;
-  city: string;
+  city?: string;
   address?: string;
   phone?: string;
   language?: string;
@@ -113,6 +140,13 @@ export interface ExtensionInfo {
   name: string | null;
   callerId: string | null;
   recording: string | null;
+}
+/** Menú de voz de la centralita tal como lo informa el proveedor (solo lectura). */
+export interface IvrMenuInfo { id: string; title: string | null; active: boolean | null }
+/** Escenario de un menú: a qué extensiones suena en cada nivel y tras cuántos segundos (solo lectura). */
+export interface IvrScenarioInfo {
+  id: string; title: string | null; pushButton: number | null;
+  first: string[]; second: string[]; secondDelay: number | null; third: string[]; thirdDelay: number | null;
 }
 export interface IvrScenarioInput {
   title: string;
@@ -196,20 +230,36 @@ export interface ZadarmaApi {
   createExtensions(start: number | "any", quantity: number): Promise<Array<{ number: string }>>;
   setExtensionRecording(ext: string, on: boolean, email?: string): Promise<void>;
   setRedirection(i: RedirectionInput): Promise<void>;
+  /** Lecturas de la centralita efectiva (GET /v1/pbx/ivr/ y /v1/pbx/ivr/scenario/). No modifican nada. */
+  ivrMenus(): Promise<IvrMenuInfo[]>;
+  ivrScenarios(menuId: string): Promise<IvrScenarioInfo[]>;
+  /** Edita un escenario existente (PUT /v1/pbx/ivr/scenario/edit/, cuerpo JSON). CERRADA con dinero/cuentas reales: la firma del cuerpo JSON no está confirmada. */
+  editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }): Promise<void>;
   createIvr(): Promise<{ menuId: string }>;
   createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]): Promise<{ scenarioId: string }>;
   createExtLine(name: string, server: { host: string; port?: number; login: string; secret: string }): Promise<{ id: string }>;
   // Llamadas
   callback(from: string, to: string, sip?: string): Promise<{ time: number | null }>;
   recordingLink(pbxCallId: string): Promise<{ links: string[]; validUntil: string | null }>;
+  callWebhookInfo(): Promise<{ url: string; notifications: Record<string, boolean> }>;
   setCallWebhook(url: string, notify: { start: boolean; internal: boolean; end: boolean; outStart: boolean; outEnd: boolean; answer: boolean }): Promise<void>;
   setSmsWebhook(url: string): Promise<void>;
   webrtcKey(sipOrExtension: string): Promise<{ key: string }>;
+  /** Integración del widget WebRTC: existe o no y dominios autorizados (solo lectura). */
+  webrtcInfo(): Promise<{ exists: boolean; domains: string[]; shape: string | null; position: string | null }>;
+  webrtcCreate(domain: string): Promise<void>;
+  webrtcAddDomain(domain: string): Promise<void>;
+  /** Logins SIP de la cuenta (solo lectura): las extensiones de la centralita figuran como «<cuenta>-<extensión>». */
+  listSipLogins(): Promise<string[]>;
   // SMS
   smsSenders(phone: string): Promise<string[]>;
   sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult>;
   // Distribuidor
   resellerInfo(): Promise<{ balance: number; currency: string }>;
+  /** Cuenta del socio completa (saldo, crédito y porcentajes). Solo lectura. */
+  resellerAccount(): Promise<ResellerAccount>;
+  /** Clientes asociados, 50 por página (la primera es la 1). Solo lectura. */
+  resellerUsers(page: number): Promise<ResellerClientPage>;
   registerUser(i: RegisterInput): Promise<RegistrationResult>;
   confirmRegistration(email: string, code: string): Promise<{ userId: string }>;
   findUser(by: { id?: string; email?: string }): Promise<ProviderUser | null>;
@@ -443,6 +493,21 @@ export class HttpZadarmaClient implements ZadarmaApi {
   }
   async setExtensionRecording(ext: string, on: boolean, email?: string) { await this.call("PUT", "/v1/pbx/internal/recording/", { id: ext, status: on ? "on" : "off", email }); }
   async setRedirection(i: RedirectionInput) { await this.call("POST", "/v1/pbx/redirection/", { pbx_number: i.extension, status: i.status, type: i.type, destination: i.destination, condition: i.condition }); }
+  async ivrMenus(): Promise<IvrMenuInfo[]> {
+    const r = await this.call("GET", "/v1/pbx/ivr/");
+    return (Array.isArray(r.ivrs) ? r.ivrs : []).map((m: any) => ({ id: String(m.menu_id ?? m.id ?? ""), title: m.title ?? null, active: m.status === undefined ? null : m.status === true || m.status === "true" || m.status === "on" || m.status === 1 }));
+  }
+  async ivrScenarios(menuId: string): Promise<IvrScenarioInfo[]> {
+    const r = await this.call("GET", "/v1/pbx/ivr/scenario/", { menu_id: menuId });
+    const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(typeof x === "object" && x ? (x as any).number ?? (x as any).extension ?? "" : x)).filter(Boolean) : []);
+    return (Array.isArray(r.scenarios) ? r.scenarios : []).map((s: any) => ({
+      id: String(s.id ?? ""), title: s.title ?? null, pushButton: asNum(s.push_button),
+      first: list(s.first_sips), second: list(s.second_sips), secondDelay: asNum(s.second_sips_delay), third: list(s.third_sips), thirdDelay: asNum(s.third_sips_delay),
+    }));
+  }
+  async editScenario(id: string, i: { title?: string; queueStrategy?: IvrScenarioInput["queueStrategy"]; numbers: Array<{ number: string; delay: number; duration: number }> }) {
+    await this.call("PUT", "/v1/pbx/ivr/scenario/edit/", { id, title: i.title, queue_strategy: i.queueStrategy, numbers: JSON.stringify(i.numbers) }); // editar con cuerpo JSON NO está verificado (routingWrite=unverified): en producción esta operación está bloqueada
+  }
   async createIvr() { return { menuId: String((await this.call("POST", "/v1/pbx/ivr/create/")).menu_id) }; }
   async createScenario(menuId: string, pushButton: number, i: IvrScenarioInput, didNumbers?: string[]) {
     // La creación admite extensiones separadas por espacio; la estrategia de cola y los retardos se fijan en la edición (cuerpo JSON,
@@ -462,6 +527,11 @@ export class HttpZadarmaClient implements ZadarmaApi {
     const r = await this.call("GET", "/v1/pbx/record/request/", { pbx_call_id: pbxCallId });
     return { links: r.links ?? (r.link ? [r.link] : []), validUntil: r.lifetime_till ?? null };
   }
+  async callWebhookInfo() {
+    const r = await this.call("GET", "/v1/pbx/callinfo/");
+    const n = (r.notifications ?? {}) as Record<string, unknown>;
+    return { url: String(r.url ?? "").trim(), notifications: Object.fromEntries(Object.entries(n).map(([k, v]) => [k, asBool(v)])) };
+  }
   async setCallWebhook(url: string, n: Parameters<ZadarmaApi["setCallWebhook"]>[1]) {
     await this.call("POST", "/v1/pbx/callinfo/url/", { url });
     await this.call("POST", "/v1/pbx/callinfo/notifications/", { notify_start: n.start, notify_internal: n.internal, notify_end: n.end, notify_out_start: n.outStart, notify_out_end: n.outEnd, notify_answer: n.answer });
@@ -470,6 +540,13 @@ export class HttpZadarmaClient implements ZadarmaApi {
     await this.call("POST", "/v1/pbx/webhooks/url/", { url });
     await this.call("POST", "/v1/pbx/webhooks/hooks/", { sms: true });
   }
+  async listSipLogins() { return ((await this.call("GET", "/v1/sip/")).sips ?? []).map((x: { id?: unknown }) => String(x.id ?? "")).filter(Boolean); }
+  async webrtcInfo() {
+    const r = await this.call("GET", "/v1/webrtc/");
+    return { exists: asBool(r.is_exists), domains: Array.isArray(r.domains) ? r.domains.map(String) : [], shape: r.settings?.shape ? String(r.settings.shape) : null, position: r.settings?.position ? String(r.settings.position) : null };
+  }
+  async webrtcCreate(domain: string) { await this.call("POST", "/v1/webrtc/create/", { domain }); }
+  async webrtcAddDomain(domain: string) { await this.call("POST", "/v1/webrtc/domain/", { domain }); }
   async webrtcKey(sip: string) { return { key: String((await this.call("GET", "/v1/webrtc/get_key/", { sip })).key) }; }
   async smsSenders(phone: string) { return ((await this.call("GET", "/v1/sms/senderid/", { phones: digits(phone) })).senders ?? []).map(String); }
   async sendSms(numbers: string[], message: string, sender?: string): Promise<SmsSendResult> {
@@ -478,8 +555,24 @@ export class HttpZadarmaClient implements ZadarmaApi {
     return { messages: Number(r.messages ?? 0), cost: asNum(r.cost), currency: r.currency ?? null, denied: (r.denied_numbers ?? []).map((d: any) => ({ number: String(d.number), reason: String(d.message ?? "") })) };
   }
   async resellerInfo() { const r = await this.call("GET", "/v1/reseller/account/info/", {}, { user: false }); return { balance: Number(r.balance), currency: String(r.currency) }; }
+  async resellerAccount(): Promise<ResellerAccount> {
+    const r = await this.call("GET", "/v1/reseller/account/info/", {}, { user: false });
+    return { balance: asNum(r.balance), credit: asNum(r.credit), currency: String(r.currency ?? ""), resellerFee: asNum(r.reseller_fee), userFee: asNum(r.user_fee) };
+  }
+  async resellerUsers(page: number): Promise<ResellerClientPage> {
+    const r = await this.call("GET", "/v1/reseller/users/list/", { page: Math.max(1, Math.floor(page)) }, { user: false });
+    const text = (v: unknown) => (v == null || v === "" ? null : String(v));
+    return {
+      total: asNum(r.total) ?? 0, totalPages: asNum(r.total_pages) ?? 0, page: asNum(r.page) ?? page,
+      clients: (r.users ?? []).map((u: any): ResellerClient => ({
+        id: String(u.id), email: String(u.email ?? ""), firstName: text(u.first_name), lastName: text(u.last_name), organization: text(u.organization), phone: text(u.phone),
+        createdAt: text(u.created), lastLoginAt: text(u.last_login), balance: asNum(u.balance), currency: text(u.currency), sipsCount: asNum(u.sips_count),
+        active: asBool(u.is_active), allowTopup: asBool(u.allow_topup), allowApi: asBool(u.allow_api_requests),
+      })),
+    };
+  }
   async registerUser(i: RegisterInput): Promise<RegistrationResult> {
-    const r = await this.call("POST", "/v1/reseller/users/registration/new/", { email: i.email, first_name: i.firstName, last_name: i.lastName, organization: i.organization, country: i.country, city: i.city, address: i.address, phone: i.phone, language: i.language, currency: i.currency }, { user: false });
+    const r =await this.call("POST", "/v1/reseller/users/registration/new/", { email: i.email, first_name: i.firstName, last_name: i.lastName, organization: i.organization, country: i.country, city: i.city, address: i.address, phone: i.phone, language: i.language, currency: i.currency }, { user: false });
     if (r.user_id != null) return { kind: "created", userId: String(r.user_id) };
     // Tres formas de respuesta documentadas: sin id (se confirma por enlace del correo o con un código); se distingue por el texto del proveedor.
     return /code/i.test(String(r.message ?? "")) ? { kind: "code" } : { kind: "link" };

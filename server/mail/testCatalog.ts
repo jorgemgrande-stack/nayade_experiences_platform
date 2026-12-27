@@ -81,6 +81,7 @@ export const CIRCUIT: Readonly<Record<string, TemplateCircuit>> = {
   "admin.antivirus_saturation": "programada",
   "admin.antivirus_threat": "programada",
   "admin.antivirus_recovered": "programada",
+  "admin.attachments_scope_review": "programada",
   // Envíos de una persona del equipo desde el CRM
   "contract.invitation": "manual",
   "contract.payment_setup": "manual",

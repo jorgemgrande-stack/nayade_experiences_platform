@@ -56,7 +56,8 @@ describe.skipIf(!URL_)("Elephant Studio — formularios a medida (aplicación re
   it("un envío anónimo válido entra en el CRM como oportunidad, con su cliente y todas las respuestas", async () => {
     const r = await send("a", "inscripcion", { f0: "Lucía Gómez", f1: "lucia@visitante.example", f2: "Avanzado", f3: "manipulado" });
     expect(r.status, JSON.stringify(r.json?.error?.json?.message ?? r.json)).toBe(200);
-    expect(data(r).studio).toEqual({ ok: true, message: "¡Inscripción recibida!", redirectUrl: "/gracias" });
+    expect(data(r).studio).toMatchObject({ ok: true, message: "¡Inscripción recibida!", redirectUrl: "/gracias", duplicate: false });
+    expect(data(r).studio.reference).toMatch(/^R-[0-9A-F]{8}$/);
     const [lead] = await leadsA("lucia@visitante.example");
     expect(lead).toMatchObject({ name: "Lucía Gómez", source: "web_formulario" });
     expect(lead.message).toContain("Curso: Avanzado");

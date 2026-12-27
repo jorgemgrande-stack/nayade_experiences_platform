@@ -1,5 +1,6 @@
 /** Telefonía · registro de la autorización del titular de la cuenta de Zadarma para configurar su centralita. */
 export default {
+  loadFailed: "No se pudo cargar la autorización del titular de la cuenta de Zadarma. Vuelve a cargar la página.",
   title: "Autorización del titular de Zadarma",
   help: "Elephant Connect configura tu centralita en Zadarma con las claves de tu propia cuenta. Deja constancia de que el titular de esa cuenta lo autoriza. Este registro no da acceso a nadie nuevo: solo quien ya administra la centralita puede verlo, crearlo o revocarlo.",
   state: { none: "Sin autorización registrada", granted: "Autorizado por {holder} el {date}" },

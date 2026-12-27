@@ -8,8 +8,21 @@ function stored(): string | null {
   }
 }
 
-export const loadConsent = (): ConsentState | null => parseConsent(stored());
-export const readGranted = (): Granted => grantedFrom(stored());
+/**
+ * Versión vigente de la política de cookies de la empresa (Studio › Cookies); vacía = sin versiones (todo sigue como antes).
+ * La fija el tema de la web al cargarse. Si cambia, se avisa a quien escucha la elección para que se vuelva a pedir.
+ */
+let currentVersion = "";
+export function setConsentVersion(v: string | null | undefined): void {
+  const next = (v ?? "").trim();
+  if (next === currentVersion) return;
+  currentVersion = next;
+  if (typeof window !== "undefined") queueMicrotask(() => window.dispatchEvent(new Event(CONSENT_EVENT)));
+}
+export const getConsentVersion = (): string => currentVersion;
+
+export const loadConsent = (): ConsentState | null => parseConsent(stored(), currentVersion || undefined);
+export const readGranted = (): Granted => grantedFrom(stored(), currentVersion || undefined);
 
 type ProviderWindow = Window & { gtag?: (...a: unknown[]) => void; fbq?: (...a: unknown[]) => void; __elephantGa4Id?: string };
 
@@ -29,7 +42,7 @@ export function applyConsent(g: Granted): void {
 }
 
 export function saveConsent(choice: Granted): void {
-  const state: ConsentState = { accepted: true, necessary: true, ...choice, timestamp: Date.now() };
+  const state: ConsentState = { accepted: true, necessary: true, ...choice, timestamp: Date.now(), ...(currentVersion ? { version: currentVersion } : {}) };
   try {
     localStorage.setItem(CONSENT_KEY, JSON.stringify(state));
   } catch {

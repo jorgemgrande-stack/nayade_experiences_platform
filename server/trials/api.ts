@@ -39,6 +39,9 @@ const attributionSchema = z
     landingPath: z.string().max(300).nullable().optional(),
     // Solo la red del clic de anuncio (gclid → google, fbclid → meta, msclkid → microsoft), nunca el identificador
     adClick: z.string().max(20).nullable().optional(),
+    // Plan e items elegidos en el configurador (?plan=essential&items=a,b): informan al equipo comercial, no cambian la prueba
+    plan: z.string().max(40).nullable().optional(),
+    items: z.string().max(200).nullable().optional(),
   })
   // Claves desconocidas (gclid, fbclid…) se descartan: la medición nunca impide registrarse
   .strip();
