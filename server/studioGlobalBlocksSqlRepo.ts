@@ -9,6 +9,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getDb, savePageBlocks } from "./db";
+import { withNamedLock } from "./_core/poolHolders";
 import { blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
 import { blockToRowData, getPublishedBlocks } from "./pageBuilderDb";
 import { collectGlobalRefs, GLOBAL_KEY_RE, type GlobalUsage } from "../shared/studio/globalBlocks";
@@ -229,15 +230,16 @@ export class SqlGlobalsRepo implements GlobalsRepo {
   async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const d = await exec();
     // Cerrojo con nombre por global (MD5: MySQL admite 64 caracteres). Mismo patrón que withPageLock.
-    return d.transaction(async (tx) => {
-      const got = (await tx.execute(sql`SELECT GET_LOCK(MD5(CONCAT(DATABASE(), ":studio-global:", ${key})), 20) AS ok`)) as unknown as Array<Array<Record<string, unknown>>>;
-      if (Number(Object.values(got[0]?.[0] ?? {})[0]) !== 1) throw new GlobalBlocksError("CONFLICT", "Otra sesión está cambiando este bloque global en este momento. Inténtalo de nuevo en unos segundos.");
-      try {
-        return await fn();
-      } finally {
-        await tx.execute(sql`SELECT RELEASE_LOCK(MD5(CONCAT(DATABASE(), ":studio-global:", ${key})))`);
-      }
-    });
+    return withNamedLock(
+      d.$client,
+      {
+        get: 'SELECT GET_LOCK(MD5(CONCAT(DATABASE(), ":studio-global:", ?)), ?) AS ok',
+        release: 'SELECT RELEASE_LOCK(MD5(CONCAT(DATABASE(), ":studio-global:", ?)))',
+        params: [key],
+      },
+      { key: `studio-global:${key}`, waitMs: 20_000, busy: () => new GlobalBlocksError("CONFLICT", "Otra sesión está cambiando este bloque global en este momento. Inténtalo de nuevo en unos segundos.") },
+      fn,
+    );
   }
 }
 

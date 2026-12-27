@@ -16,6 +16,7 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "./db";
+import { withConnectionHolder } from "./_core/poolHolders";
 import { EditionError, isMissingEditionsSchema } from "./editionsDb";
 import {
   ENROLLMENT_SERVICE_LIMITS,
@@ -171,7 +172,14 @@ const dayIn = (ms: number, tz: string) => {
 export async function prepareEnrollmentQuote(enrollmentId: number, deps: { createQuote: CreateQuoteFn; createLead: CreateLeadFn; actor: Actor; now?: number }): Promise<PreparedQuote> {
   const now = deps.now ?? Date.now();
   const d = await db();
-  const result = await d.transaction(async (tx) => {
+  // La transacción retiene una conexión con la inscripción bloqueada mientras `createLead` y `createQuote` piden otras
+  // del mismo pool: va dentro del cupo de retenedores (_core/poolHolders); las repeticiones esperan sin retener nada.
+  const holder = {
+    key: `enrollment-quote:${enrollmentId}`,
+    waitMs: 30_000,
+    busy: () => new EditionError("CONFLICT", "Hay muchas operaciones a la vez: no se ha preparado el presupuesto. Repítelo en unos segundos."),
+  };
+  const result = await withConnectionHolder((d as { $client?: unknown }).$client, holder, () => d.transaction(async (tx) => {
     const t = tx as unknown as Exec;
     // Bloquea la inscripción: una segunda petición espera aquí y verá el presupuesto ya enlazado. Sin 0078 la columna no
     // existe y sale el error de esquema (aviso claro en el router).
@@ -238,7 +246,7 @@ export async function prepareEnrollmentQuote(enrollmentId: number, deps: { creat
     });
     await run(t, sql`UPDATE edition_enrollments SET quote_id = ${created.quoteId}, lead_id = COALESCE(lead_id, ${leadId}), updated_at = ${now} WHERE id = ${enrollmentId}`);
     return { enrollmentId, quoteId: created.quoteId, quoteNumber: created.quoteNumber, status: "borrador", total: line.total, created: true, replacedQuoteId: previous, leadId };
-  });
+  }));
   if (result.created && result.leadId) {
     const { logActivity } = await import("./db");
     await logActivity("lead", result.leadId, "enrollment_quote_prepared", deps.actor.id, deps.actor.name, { enrollmentId, quoteId: result.quoteId, quoteNumber: result.quoteNumber, replacedQuoteId: result.replacedQuoteId });
