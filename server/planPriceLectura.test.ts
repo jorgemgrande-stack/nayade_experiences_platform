@@ -165,12 +165,12 @@ describe("la simulación no imprime nada secreto", () => {
 describe("órdenes permitidas en restore-drill y acciones del flujo", () => {
   const BJ = "node dist-cp/backup-job.js";
   it("solo las cuatro órdenes, con o sin --apply, y nada más", () => {
-    for (const c of ["plan-price-reader", "plan-price-reader --apply", "plan-price-reader-revert", "plan-price-reader-revert --apply", "catalog-grants-big-elephant", "catalog-grants-big-elephant --apply", "catalog-grants-big-elephant-revert --apply"]) expect(isAllowedDrill(`${BJ} ${c}`), c).toBe(true);
-    for (const c of ["plan-price-reader --user=root", "plan-price-reader --apply --other", "catalog-grants-big-elephant --tenant=otra", "catalog-grants-big-elephant-revert --all"]) expect(isAllowedDrill(`${BJ} ${c}`), c).toBe(false);
+    for (const c of ["plan-price-reader", "plan-price-reader --apply", "plan-price-reader-revert", "plan-price-reader-revert --apply", "catalog-grants-big-elephant", "catalog-grants-big-elephant --apply", "catalog-grants-big-elephant-revert --apply", "db-status"]) expect(isAllowedDrill(`${BJ} ${c}`), c).toBe(true);
+    for (const c of ["plan-price-reader --user=root", "plan-price-reader --apply --other", "catalog-grants-big-elephant --tenant=otra", "catalog-grants-big-elephant-revert --all", "db-status --apply"]) expect(isAllowedDrill(`${BJ} ${c}`), c).toBe(false);
   });
   it("las acciones del flujo existen y son extraordinarias (entorno protegido de production)", () => {
     const wf = read(".github/workflows/deploy-elephant-source.yml").replace(/\r/g, "");
-    const actions = ["precios-lectura-simulacion", "precios-lectura-aplicar", "precios-lectura-revertir", "precios-lectura-revertir-aplicar", "precios-lectura-rutas-aplicar", "precios-lectura-rutas-revertir-aplicar", "concesiones-big-elephant-simulacion", "concesiones-big-elephant-aplicar", "concesiones-big-elephant-revertir", "concesiones-big-elephant-revertir-aplicar"];
+    const actions = ["precios-lectura-simulacion", "precios-lectura-aplicar", "precios-lectura-revertir", "precios-lectura-revertir-aplicar", "precios-lectura-rutas-aplicar", "precios-lectura-rutas-revertir-aplicar", "concesiones-big-elephant-simulacion", "concesiones-big-elephant-aplicar", "concesiones-big-elephant-revertir", "concesiones-big-elephant-revertir-aplicar", "diagnostico-conexiones"];
     const envLine = wf.split("\n").find((l) => l.trim().startsWith("environment:"))!;
     for (const a of actions) {
       expect(wf).toContain(`          - ${a}\n`);
