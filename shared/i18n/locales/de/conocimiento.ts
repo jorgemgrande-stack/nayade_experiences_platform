@@ -251,7 +251,7 @@ export default {
     retire: "Zurückziehen",
     retired: "Zurückgezogene Seiten: {n}",
     change: { create: "neu", update: "geändert", unchanged: "unverändert", reactivate: "wieder verfügbar", obsolete: "würde zurückgezogen", keep_manual_flag_review: "hat eine manuelle Korrektur: bleibt erhalten" },
-    stopped: { page_limit: "Maximale Seitenzahl erreicht: Es kann weitere ungelesene Inhalte geben.", request_limit: "Lesegrenze dieses Durchlaufs erreicht: Es kann weitere ungelesene Inhalte geben.", done: "" },
+    stopped: { page_limit: "Maximale Seitenzahl erreicht: Es kann weitere ungelesene Inhalte geben.", request_limit: "Lesegrenze dieses Durchlaufs erreicht: Es kann weitere ungelesene Inhalte geben." },
     reason: {
       robots: "robots.txt erlaubt es nicht", noindex: "als nicht indexierbar markiert", private_area: "privater oder Benutzerbereich", query_string: "Adresse mit Parametern", not_html: "keine Webseite",
       too_large: "zu groß", too_little_text: "zu wenig Text", login_form: "Formular oder Login", off_domain: "außerhalb der freigegebenen Domain", redirect_off_domain: "leitet außerhalb der freigegebenen Domain weiter",
