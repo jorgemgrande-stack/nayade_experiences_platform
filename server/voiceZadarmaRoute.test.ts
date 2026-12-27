@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { planZadarmaRoute } from "./voiceZadarmaRoute";
 
-const own = (n: string[]) => ({ ownNumbers: async () => n });
+import { zadarmaDestinationFor } from "./voiceZadarmaAdapter";
+// Misma regla que vapiDestinationForCompany (Phone): solo dígitos; sin número propio, sin destino.
+const own = (n: string[]) => ({ destinationFor: async (v: string) => n.some((o) => o.replace(/\D/g, "") === v.replace(/\D/g, "")) ? { ok: true as const, destination: zadarmaDestinationFor(v)! } : { ok: false as const, reason: "not_company_number" as const } });
 
 describe("plan del desvío Zadarma → Vapi con titularidad", () => {
   it("número propio: destino +N@sip.vapi.ai, sin aplicar nada", async () => {
@@ -15,7 +17,7 @@ describe("plan del desvío Zadarma → Vapi con titularidad", () => {
     expect(JSON.stringify(r)).not.toContain("sip.vapi.ai");
   });
   it("lista no disponible: falla cerrado", async () => {
-    const r = await planZadarmaRoute("+34900111222", { ownNumbers: async () => { throw new Error("sin BD"); } });
+    const r = await planZadarmaRoute("+34900111222", { destinationFor: async () => { throw new Error("sin BD"); } });
     expect(r).toMatchObject({ ok: false, reason: "numbers_unavailable" });
   });
   it("sin «+» o inválido: no se adivina", async () => {

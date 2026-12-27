@@ -52,7 +52,7 @@ Cada empresa: su cuenta de Vapi (customer_owned), su credencial, su número, su 
 Cada criterio se marca solo con evidencia real (llamada de aceptación con Jorge presente); hoy ninguno está probado con audio.
 
 1. **Destino**: el desvío usa solo el número virtual (`+NÚMERO@sip.vapi.ai`); sin campos ni parámetros personalizados. Cubierto por el adaptador y su prueba; falta la llamada real.
-2. **Titularidad**: el destino solo se calcula si el número figura entre los sincronizados y vigentes de la cuenta de la empresa (`planZadarmaRoute` + `companyNumbers` de Phone, consulta `voiceSetup.zadarmaRoutePlan`, solo lectura). Sin lista fiable, sin destino.
+2. **Titularidad**: el destino solo se calcula si el número figura entre los sincronizados y vigentes de la cuenta de la empresa (`planZadarmaRoute` + `vapiDestinationForCompany` de Phone (#1833), consulta `voiceSetup.zadarmaRoutePlan`, solo lectura). Sin lista fiable, sin destino.
 3. **Sin ruta alternativa**: el desvío a servidor externo es gratuito y no tiene alternativa; si el asistente no está disponible la llamada no se atiende y el panel lo dice (no se promete reparto de respaldo).
 4. **NOTIFY_END por extensión**: un evento por extensión con el mismo `pbx_call_id`; `answered` prevalece sobre los `cancel` de las demás. Es parte de Phone: aceptación = una llamada con un solo resultado final.
 5. **Que la 103 conteste (`answered`) NO prueba conversación de IA**: la correlación con Vapi solo existe si Vapi devuelve el `pbx_call_id`; hasta verlo en una llamada real, la llamada queda «pendiente de conciliación». No se presupone.

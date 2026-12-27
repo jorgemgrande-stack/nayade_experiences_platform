@@ -15,7 +15,7 @@ import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
 import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
 import { LinkError } from "../voiceCallLink";
-import { defaultOwnNumbers, planZadarmaRoute } from "../voiceZadarmaRoute";
+import { defaultDestinationFor, planZadarmaRoute } from "../voiceZadarmaRoute";
 import { receptionOverview } from "../voiceReceptionStates";
 import { connectVoice, defaultVoiceSetupDeps, disconnectVoice, getVoiceSetup, listVoiceResources, saveVoiceKey, verifyVoice, VoiceSetupError } from "../voiceSetup";
 
@@ -77,7 +77,7 @@ export const voiceSetupRouter = router({
   /** Plan del desvío de Zadarma hacia Vapi para un número de la empresa (solo lectura, no envía nada). Sin titularidad comprobada, sin destino. */
   zadarmaRoutePlan: admin
     .input(z.object({ virtualNumber: z.string().min(5).max(24), condition: z.enum(["always", "noanswer"]).default("always") }))
-    .query(async ({ input }) => planZadarmaRoute(input.virtualNumber, { ownNumbers: defaultOwnNumbers }, input.condition)),
+    .query(async ({ input }) => planZadarmaRoute(input.virtualNumber, { destinationFor: defaultDestinationFor }, input.condition)),
   /** Resultado de IA de una llamada comercial (solo si el vínculo es firme: por identificador, nunca por proximidad). */
   aiResultForCall: admin.input(z.object({ pbxCallId: z.string().min(6).max(64) })).query(async ({ input }) => aiResultForCommercialCall(input.pbxCallId)),
   unreconciled: admin.query(async () => { await reconcilePending().catch(() => undefined); return listUnreconciled(); }),
