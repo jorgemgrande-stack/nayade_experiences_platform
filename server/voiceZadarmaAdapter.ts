@@ -45,7 +45,9 @@ export function zadarmaRedirectionFor(virtualNumber: string | null | undefined, 
 /** Titularidad: un número solo se usa si figura entre los de la cuenta de telefonía de ESTA empresa (lista de Phone, solo lectura). */
 export function numberBelongsToTenant(virtualNumber: string | null | undefined, ownNumbers: ReadonlyArray<string>): boolean {
   const n = zadarmaVirtualNumber(virtualNumber);
-  return !!n && ownNumbers.some((o) => zadarmaVirtualNumber(o) === n);
+  // Igual que Phone (numberBelongsToCompany): se comparan solo dígitos; la lista propia puede venir con o sin «+».
+  const digits = (x: string) => x.replace(/\D/g, "");
+  return !!n && ownNumbers.some((o) => digits(o) === digits(n));
 }
 
 export type ZadarmaVapiPoint = "documented_zadarma" | "unconfirmed_vapi" | "missing_in_both";
