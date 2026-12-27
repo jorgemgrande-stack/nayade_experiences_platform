@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { PhoneIncoming, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { pollInterval } from "@/lib/authAvailability";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n/I18nProvider";
 import { claimPhoneHere, usePhone } from "@/pages/admin/telefonia/phoneService";
@@ -17,10 +18,11 @@ import { claimPhoneHere, usePhone } from "@/pages/admin/telefonia/phoneService";
 export function IncomingCallNotice() {
   const { t } = useI18n();
   const phone = usePhone();
-  // No se consulta si se comprobó que el esquema de la empresa aún no está preparado (evitaría un error cada 3 s).
+  // No se consulta si se comprobó que el esquema de la empresa aún no está preparado (evitaría un error en cada sondeo).
   const schema = trpc.zadarma.phoneSchema.useQuery(undefined, { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 });
   const blocked = schema.data?.checked === true && schema.data.ready === false;
-  const q = trpc.zadarma.deskIncoming.useQuery(undefined, { retry: false, refetchInterval: 3000, refetchOnWindowFocus: true, enabled: !blocked });
+  const q = trpc.zadarma.deskIncoming.useQuery(undefined, { retry: false, // Cada 6 s (antes 3 s): cada pestaña abierta cuenta contra el pool de conexiones. Con 503 se espacia aún más.
+    refetchInterval: pollInterval(6000), refetchOnWindowFocus: true, enabled: !blocked });
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const calls = (q.data ?? []).filter((c) => !hidden.has(c.key));
   const first = calls[0];

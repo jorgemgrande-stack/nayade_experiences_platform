@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useLocation as useWouterLocation } from "wouter";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { pollInterval } from "@/lib/authAvailability";
 import { useTheme } from "@/contexts/ThemeContext";
 import MaintenanceModeControl, { maintenanceControlMode } from "./admin/MaintenanceModeControl";
 
@@ -313,13 +314,13 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const utils = trpc.useUtils();
   const { data: feed, isLoading: feedLoading, isError: feedIsError, error: feedError, refetch: refetchFeed } = trpc.notifications.feed.useQuery(undefined, {
     enabled: chrome.notifications,
-    refetchInterval: 60_000,
+    refetchInterval: pollInterval(60_000),
     refetchIntervalInBackground: false,
   });
 
   // Respuestas del equipo de soporte aún sin leer (aviso en «Ayuda»; solo si el canal de soporte existe y el rol lo permite)
   const supportOn = trpc.support.available.useQuery(undefined, { enabled: isTaskNav && ["admin", "agente", "monitor", "adminrest", "controler", "readonly"].includes(userRole), staleTime: 300_000, retry: false });
-  const supportList = trpc.support.list.useQuery(undefined, { enabled: supportOn.data === true, retry: false, refetchInterval: 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const supportList = trpc.support.list.useQuery(undefined, { enabled: supportOn.data === true, retry: false, refetchInterval: pollInterval(60_000), refetchIntervalInBackground: false, refetchOnWindowFocus: true });
   const supportUnread = Number((supportList.data as { unread?: number } | undefined)?.unread ?? 0);
 
   const totalAlerts = feed?.totalAlerts ?? 0;
