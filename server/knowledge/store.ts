@@ -199,7 +199,7 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
 
   sources() {
     return this.exec(async (db) =>
-      rowsOf(await db.execute(sql`SELECT source, is_enabled, last_sync_at, last_status FROM knowledge_sources ORDER BY source`)).map((r) => ({
+      rowsOf(await db.execute(sql`SELECT source, is_enabled, last_sync_at, last_status FROM knowledge_sources WHERE source NOT LIKE 'consumer:%' ORDER BY source`)).map((r) => ({
         source: String(r.source), enabled: r.is_enabled === 1 || r.is_enabled === true, lastSyncAt: r.last_sync_at ? new Date(ms(r.last_sync_at)).toISOString() : null, lastStatus: r.last_status ?? null,
       })));
   }
