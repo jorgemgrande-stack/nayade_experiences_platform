@@ -44,7 +44,7 @@ export function ExactEffects({ style, device, where, text, onChange }: { style: 
       </div>
       <fieldset className="space-y-2">
         <legend className="flex w-full items-center justify-between text-sm font-medium">
-          <span>{tx("Sombra")}</span>
+          <span>{tx("Sombra exacta")}</span>
           <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => onChange("shadow", sh ? undefined : DEFAULT_SHADOW)}>{sh ? tx("Quitar sombra") : tx("Añadir sombra")}</button>
         </legend>
         {sh && (

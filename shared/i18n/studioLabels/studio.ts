@@ -91,7 +91,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Fluido: crece con el ancho de pantalla (rem)": "Fließend: wächst mit der Bildschirmbreite (rem)",
   "Letras (em)": "Buchstaben (em)",
   "Sombra, giro y enlaces": "Schatten, Drehung und Links",
-  "Sombra": "Schatten",
+  "Sombra exacta": "Exakter Schatten",
   "Quitar sombra": "Schatten entfernen",
   "Añadir sombra": "Schatten hinzufügen",
   "Horizontal (px)": "Horizontal (px)",
