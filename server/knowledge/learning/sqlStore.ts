@@ -1,4 +1,4 @@
-/** Persistencia de «Mejoras sugeridas» en la BD de la empresa en curso (tablas de pending-migration/knowledge_suggestions.sql). */
+/** Persistencia de «Mejoras sugeridas» en la BD de la empresa en curso (tablas de db/migrations/0118_knowledge_suggestions.sql). */
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../../_core/dbRegistry";
 import { isMissingTable } from "../store";

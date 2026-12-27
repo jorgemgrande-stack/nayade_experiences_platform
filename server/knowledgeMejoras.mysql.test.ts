@@ -12,8 +12,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { startEssentialApp, data, errCode, type EssentialApp } from "./essentialApp.testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
-const SQL = readFileSync(path.resolve(__dirname, "knowledge/learning/pending-migration/knowledge_suggestions.sql"), "utf8");
-const DOWN = readFileSync(path.resolve(__dirname, "knowledge/learning/pending-migration/knowledge_suggestions.down.sql"), "utf8");
+const SQL = readFileSync(path.resolve(__dirname, "../db/migrations/0118_knowledge_suggestions.sql"), "utf8");
+const DOWN = readFileSync(path.resolve(__dirname, "../db/migrations/0118_knowledge_suggestions.down.sql"), "utf8");
 const statements = (s: string) => s.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").split(";").map((x) => x.trim()).filter(Boolean);
 
 describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos empresas", () => {
@@ -29,6 +29,8 @@ describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos e
   }, 900_000);
 
   it("sin las tablas: incidencia de preparación explícita, nada simulado", async () => {
+    // La migración 0118 ya viene aplicada por el arranque del entorno: se revierte para simular una empresa sin actualizar.
+    for (const s of statements(DOWN)) await ess.sql("a", s);
     const r = await q("improvements.list", {}, adA);
     expect(r.status).not.toBe(200);
     expect(errCode(r)).toBe("PRECONDITION_FAILED");
