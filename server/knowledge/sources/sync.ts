@@ -6,7 +6,7 @@
  *  - `preview` calcula el plan sin escribir. `apply` solo escribe si la fuente está activada en knowledge_sources (nace desactivada).
  *  - Si el lector falla NO se da de baja nada: un fallo de lectura no equivale a «la fuente está vacía».
  */
-import { contentHash, decideSync, type KnowledgeEntry, type SyncDecision } from "../../../shared/knowledge";
+import { contentHash, decideSync, SOURCE_CHANGED_TAG, type KnowledgeEntry, type SyncDecision } from "../../../shared/knowledge";
 import { KNOWLEDGE_LIMITS } from "../../../shared/knowledge";
 import type { EntryInput, KnowledgeStore } from "../store";
 
@@ -33,6 +33,8 @@ export interface SyncChange {
   sourceRef: string;
   title: string;
   decision: SyncDecision;
+  /** Primeras líneas del contenido propuesto (vista previa). */
+  excerpt?: string;
 }
 
 export interface SyncReport {
@@ -114,7 +116,7 @@ export async function syncSource(args: {
 
   for (const p of plan) {
     report.counts[p.decision]++;
-    if (p.decision !== "unchanged") report.changes.push({ sourceRef: p.ref, title: p.title, decision: p.decision });
+    if (p.decision !== "unchanged") report.changes.push({ sourceRef: p.ref, title: p.title, decision: p.decision, excerpt: p.next ? [p.next.question, p.next.answer, p.next.content].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 240) : undefined });
     if (p.decision === "keep_manual_flag_review") report.needsReview.push(p.ref);
   }
   if (mode === "preview") return report;
@@ -129,7 +131,9 @@ export async function syncSource(args: {
       await store.update(idOf(p.cur), { ...p.next, level: p.cur.level, channels: p.cur.channels, priority: p.cur.priority, validFrom: p.cur.validFrom, validUntil: p.cur.validUntil, status: "pending_review" }, actor);
     } else if (p.decision === "obsolete" && p.cur) await store.update(idOf(p.cur), { ...entryToInput(p.cur), status: "obsolete" }, actor);
     else if (p.decision === "reactivate" && p.cur) await store.update(idOf(p.cur), { ...entryToInput(p.cur), status: "pending_review" }, actor);
-    // unchanged / keep_manual_flag_review: no se escribe nada.
+    // Corrección manual con la fuente cambiada: el texto no se toca; solo una marca persistente para revisarlo.
+    else if (p.decision === "keep_manual_flag_review" && p.cur && !p.cur.tags.includes(SOURCE_CHANGED_TAG)) await store.update(idOf(p.cur), { ...entryToInput(p.cur), tags: [...p.cur.tags, SOURCE_CHANGED_TAG] }, actor);
+    // unchanged: no se escribe nada.
   }
   report.applied = true;
   return report;
