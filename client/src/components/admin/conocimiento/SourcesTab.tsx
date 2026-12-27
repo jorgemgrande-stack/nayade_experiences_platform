@@ -1,83 +1,144 @@
-/** Fuentes: lista real de `knowledge.sources` con interruptor por fuente. Sin fuentes, estado vacío honesto. */
+/**
+ * Fuentes: qué información hay disponible de cada fuente autorizada, activarla o desactivarla, previsualizar su contenido, ver cuándo
+ * se actualizó y si hubo error. Nada se publica: lo que entra queda pendiente de revisión y sin clasificar.
+ */
+import { useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
-import { Button, Notice, PanelDataList, PanelEmpty, PanelError, PanelLoading, Switch, type PanelColumn } from "./ui";
-import { sourceKey } from "./logic";
+import { Button, Notice, PanelEmpty, PanelError, PanelLoading, StatusBadge, Switch } from "./ui";
+import { DESCRIBED_SOURCES, sourceKey, sourceStatusKey } from "./logic";
 
-type Row = { source: string; enabled: boolean; lastSyncAt: string | null; lastStatus: string | null };
+type Counts = { total: number; pending: number; published: number; obsolete: number; changedAtSource: number };
+type Row = { source: string; enabled: boolean; lastSyncAt: string | null; lastStatus: string | null; counts: Counts; syncable: boolean };
+type PreviewItem = { sourceRef: string; title: string; action: string; excerpt: string };
+type PreviewData = { counts: { create: number; update: number; unchanged: number; obsolete: number; keepManual: number }; items: PreviewItem[]; excluded: Array<[string, number]>; error: string | null };
 
-function StudioPreview() {
-  const { t } = useI18n();
-  const m = trpc.knowledge.previewStudio.useMutation({ onError: (e) => toastError(e) });
-  const utils = trpc.useUtils();
-  const sync = trpc.knowledge.syncStudio.useMutation({
-    onSuccess: (r) => { void utils.knowledge.sources.invalidate(); void utils.knowledge.list.invalidate(); void utils.knowledge.summary.invalidate(); if (r.applied) toast.success(t("conocimiento.sources.syncDone")); },
-    onError: (e) => toastError(e),
-  });
-  const d = m.data;
-  const c = d?.counts;
-  const excluded = d ? Object.entries(d.excluded) : [];
-  return (
-    <section className="space-y-3 rounded-lg border border-border p-4" aria-labelledby="kn-preview-title">
-      <h2 id="kn-preview-title" className="text-base font-semibold text-foreground">{t("conocimiento.sources.previewTitle")}</h2>
-      <p className="text-sm text-muted-foreground">{t("conocimiento.sources.previewHelp")}</p>
-      <Button type="button" variant="outline" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? t("conocimiento.sources.previewRunning") : t("conocimiento.sources.previewButton")}</Button>
-      <Button type="button" className="ml-2" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? t("conocimiento.sources.syncRunning") : t("conocimiento.sources.syncButton")}</Button>
-      {sync.data?.blocked === "source_disabled" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedDisabled")}</Notice> : null}
-      {sync.data?.blocked === "empty_extraction_guard" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedEmpty")}</Notice> : null}
-      {m.isError ? <Notice tone="danger">{t("conocimiento.sources.previewError")}</Notice> : null}
-      {c ? (
-        <div className="space-y-3">
-          <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-            <li>{t("conocimiento.sources.previewCreate")}: <strong>{c.create}</strong></li>
-            <li>{t("conocimiento.sources.previewUpdate")}: <strong>{c.update}</strong></li>
-            <li>{t("conocimiento.sources.previewUnchanged")}: <strong>{c.unchanged}</strong></li>
-            <li>{t("conocimiento.sources.previewObsolete")}: <strong>{c.obsolete}</strong></li>
-            <li>{t("conocimiento.sources.previewManual")}: <strong>{c.keepManualReview}</strong></li>
-          </ul>
-          {d && d.items.length === 0 && c.create === 0 ? <p className="text-sm text-muted-foreground">{t("conocimiento.sources.previewNothing")}</p> : null}
-          {d && d.items.length > 0 ? (
-            <div>
-              <h3 className="text-sm font-medium text-foreground">{t("conocimiento.sources.previewItems")}</h3>
-              <ul className="mt-1 max-h-72 space-y-1 overflow-y-auto text-sm text-muted-foreground">
-                {d.items.map((it) => <li key={`${it.sourceRef}|${it.lang}`} className="break-words">{it.title}</li>)}
-              </ul>
-            </div>
-          ) : null}
-          {excluded.length > 0 ? <p className="text-xs text-muted-foreground">{t("conocimiento.sources.previewExcluded")}: {excluded.map(([k, n]) => `${k} (${n})`).join(", ")}</p> : null}
-        </div>
-      ) : null}
-    </section>
-  );
+/** Misma forma para las tres fuentes con sincronización propia. */
+function usePreview(source: string) {
+  const studio = trpc.knowledge.previewStudio.useMutation({ onError: (e) => toastError(e) });
+  const other = trpc.knowledge.previewSource.useMutation({ onError: (e) => toastError(e) });
+  const m = source === "studio" ? studio : other;
+  const run = () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as "catalog" | "company" }));
+  let data: PreviewData | null = null;
+  if (source === "studio" && studio.data) {
+    const d = studio.data;
+    data = { counts: { create: d.counts.create, update: d.counts.update, unchanged: d.counts.unchanged, obsolete: d.counts.obsolete, keepManual: d.counts.keepManualReview }, items: d.items.map((i) => ({ sourceRef: `${i.sourceRef}|${i.lang}`, title: i.title, action: i.action, excerpt: i.excerpt ?? "" })), excluded: Object.entries(d.excluded), error: null };
+  } else if (source !== "studio" && other.data) {
+    const d = other.data;
+    data = { counts: { create: d.counts.create, update: d.counts.update, unchanged: d.counts.unchanged, obsolete: d.counts.obsolete, keepManual: d.counts.keep_manual_flag_review }, items: d.items, excluded: [], error: d.error };
+  }
+  return { run, pending: m.isPending, failed: m.isError, data };
 }
 
-export function SourcesTab() {
+function useSync(source: string) {
+  const { t } = useI18n();
+  const utils = trpc.useUtils();
+  const done = (r: { applied: boolean; blocked: string | null; error?: string | null }) => {
+    void utils.knowledge.sources.invalidate(); void utils.knowledge.list.invalidate(); void utils.knowledge.summary.invalidate();
+    if (r.applied) toast.success(t("conocimiento.sources.syncDone"));
+  };
+  const studio = trpc.knowledge.syncStudio.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+  const other = trpc.knowledge.syncSource.useMutation({ onSuccess: done, onError: (e) => toastError(e) });
+  const m = source === "studio" ? studio : other;
+  return { run: () => (source === "studio" ? studio.mutate() : other.mutate({ source: source as "catalog" | "company" })), pending: m.isPending, blocked: (m.data?.blocked ?? null) as string | null };
+}
+
+function SourcePanel({ row, name, onOpenEntries }: { row: Row; name: string; onOpenEntries?: () => void }) {
   const { t } = useI18n();
   const { dateTime } = useFormat();
   const utils = trpc.useUtils();
-  const q = trpc.knowledge.sources.useQuery();
-  const m = trpc.knowledge.setSource.useMutation({
+  const toggle = trpc.knowledge.setSource.useMutation({
     onSuccess: () => { void utils.knowledge.sources.invalidate(); void utils.knowledge.list.invalidate(); toast.success(t("conocimiento.sources.saved")); },
     onError: (e) => toastError(e),
   });
+  const prev = usePreview(row.source);
+  const sync = useSync(row.source);
+  const [open, setOpen] = useState(false);
+  const key = sourceKey(row.source);
+  const statusKey = sourceStatusKey(row.lastStatus);
+  const bad = row.lastStatus != null && statusKey !== "ok";
+  const c = row.counts;
+  const id = `kn-src-${row.source.replace(/[^a-z0-9]/gi, "-")}`;
+  const d = prev.data;
+  return (
+    <li className="space-y-3 rounded-xl border border-border bg-card p-4" aria-labelledby={`${id}-t`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 id={`${id}-t`} className="font-semibold text-foreground">{name}</h3>
+          {key && (DESCRIBED_SOURCES as readonly string[]).includes(key) ? <p className="mt-0.5 text-sm text-muted-foreground">{t(`conocimiento.sources.desc.${key}`)}</p> : null}
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={row.enabled} disabled={toggle.isPending} aria-label={t("conocimiento.sources.toggleLabel", { name })} onCheckedChange={(v) => toggle.mutate({ source: row.source, enabled: v })} />
+          <StatusBadge tone={row.enabled ? "success" : "neutral"}>{row.enabled ? t("conocimiento.sources.enabledOn") : t("conocimiento.sources.enabledOff")}</StatusBadge>
+        </label>
+      </div>
+      <p className="text-sm text-muted-foreground">{t("conocimiento.sources.countsLine", { total: c.total, pending: c.pending, published: c.published, obsolete: c.obsolete })}</p>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span>{t("conocimiento.sources.colLastSync")}: {row.lastSyncAt ? dateTime(row.lastSyncAt) : t("conocimiento.common.never")}</span>
+        {row.lastStatus ? <StatusBadge tone={bad ? "danger" : "success"}>{statusKey === "other" ? row.lastStatus : t(`conocimiento.sources.result.${statusKey}`)}</StatusBadge> : null}
+      </p>
+      {c.changedAtSource > 0 ? <Notice tone="warning">{t("conocimiento.sources.changedAtSource", { n: c.changedAtSource })}{onOpenEntries ? <> <button type="button" className="underline underline-offset-2" onClick={onOpenEntries}>{t("conocimiento.sources.viewEntries")}</button></> : null}</Notice> : null}
+      {row.syncable ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={prev.pending} onClick={() => { prev.run(); setOpen(true); }}>{prev.pending ? t("conocimiento.sources.previewRunning") : t("conocimiento.sources.previewFor", { name })}</Button>
+            <Button type="button" disabled={sync.pending || !row.enabled} onClick={() => sync.run()}>{sync.pending ? t("conocimiento.sources.syncRunning") : t("conocimiento.sources.syncFor", { name })}</Button>
+          </div>
+          {!row.enabled ? <p className="text-xs text-muted-foreground">{t("conocimiento.sources.syncNeedsEnabled")}</p> : null}
+          {sync.blocked === "source_disabled" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedDisabled")}</Notice> : null}
+          {sync.blocked === "empty_extraction_guard" ? <Notice tone="warning">{t("conocimiento.sources.syncBlockedEmpty")}</Notice> : null}
+          {sync.blocked === "read_failed" ? <Notice tone="danger">{t("conocimiento.sources.result.read_failed")}</Notice> : null}
+          {open && prev.failed ? <Notice tone="danger">{t("conocimiento.sources.previewError")}</Notice> : null}
+          {open && d?.error ? <Notice tone="danger">{t("conocimiento.sources.result.read_failed")}</Notice> : null}
+          {open && d && !d.error ? (
+            <div className="space-y-3" aria-live="polite">
+              <p className="text-xs text-muted-foreground">{t("conocimiento.sources.previewHelp2")}</p>
+              <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+                <li>{t("conocimiento.sources.previewCreate")}: <strong>{d.counts.create}</strong></li>
+                <li>{t("conocimiento.sources.previewUpdate")}: <strong>{d.counts.update}</strong></li>
+                <li>{t("conocimiento.sources.previewUnchanged")}: <strong>{d.counts.unchanged}</strong></li>
+                <li>{t("conocimiento.sources.previewObsolete")}: <strong>{d.counts.obsolete}</strong></li>
+                <li>{t("conocimiento.sources.previewManual")}: <strong>{d.counts.keepManual}</strong></li>
+              </ul>
+              {d.items.length === 0 && d.counts.create === 0 ? <p className="text-sm text-muted-foreground">{t("conocimiento.sources.previewNothing")}</p> : null}
+              {d.items.length > 0 ? (
+                <div>
+                  <h4 className="text-sm font-medium text-foreground">{t("conocimiento.sources.previewItems")}</h4>
+                  <ul className="mt-1 max-h-80 space-y-2 overflow-y-auto pr-1 text-sm">
+                    {d.items.map((it) => (
+                      <li key={it.sourceRef} className="rounded-lg border border-border p-2">
+                        <p className="flex flex-wrap items-center gap-2"><span className="break-words font-medium text-foreground">{it.title}</span><StatusBadge tone={it.action === "obsolete" ? "warning" : it.action === "keep_manual_flag_review" ? "info" : "neutral"}>{t(`conocimiento.sources.action.${it.action}`)}</StatusBadge></p>
+                        {it.excerpt ? <p className="mt-1 break-words text-xs text-muted-foreground">{it.excerpt}</p> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {d.excluded.length > 0 ? <p className="text-xs text-muted-foreground">{t("conocimiento.sources.previewExcluded")}: {d.excluded.map(([k, n]) => `${k} (${n})`).join(", ")}</p> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+export function SourcesTab({ onOpenEntries }: { onOpenEntries?: () => void } = {}) {
+  const { t } = useI18n();
+  const q = trpc.knowledge.sources.useQuery();
   if (q.isLoading) return <PanelLoading />;
   if (q.isError) return <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} />;
   const rows = (q.data ?? []) as Row[];
-  if (rows.length === 0) return <div className="space-y-4"><StudioPreview /><PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} /></div>;
+  if (rows.length === 0) return <PanelEmpty title={t("conocimiento.sources.emptyTitle")} description={t("conocimiento.sources.emptyDescription")} />;
   const name = (s: string) => { const k = sourceKey(s); return k ? t(`conocimiento.source.${k}`) : s; };
-  const columns: PanelColumn<Row>[] = [
-    { key: "source", header: t("conocimiento.sources.colSource"), cell: (r) => <span className="font-medium text-foreground">{name(r.source)}</span> },
-    { key: "enabled", header: t("conocimiento.sources.colEnabled"), cell: (r) => <Switch checked={r.enabled} disabled={m.isPending} aria-label={t("conocimiento.sources.toggleLabel", { name: name(r.source) })} onCheckedChange={(v) => m.mutate({ source: r.source, enabled: v })} /> },
-    { key: "sync", header: t("conocimiento.sources.colLastSync"), cell: (r) => <span className="text-sm text-muted-foreground">{r.lastSyncAt ? dateTime(r.lastSyncAt) : t("conocimiento.common.never")}</span> },
-    { key: "status", header: t("conocimiento.sources.colStatus"), cell: (r) => <span className="text-sm text-muted-foreground">{r.lastStatus ?? t("conocimiento.common.unknown")}</span> },
-  ];
   return (
     <div className="space-y-4">
       <Notice tone="neutral">{t("conocimiento.sources.help")}</Notice>
-      <StudioPreview />
-      <PanelDataList rows={rows} columns={columns} rowKey={(r) => r.source} caption={t("conocimiento.sources.caption")} />
+      <ul className="space-y-3" aria-label={t("conocimiento.sources.caption")}>
+        {rows.map((r) => <SourcePanel key={r.source} row={r} name={name(r.source)} onOpenEntries={onOpenEntries} />)}
+      </ul>
     </div>
   );
 }

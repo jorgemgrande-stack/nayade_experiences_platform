@@ -350,6 +350,9 @@ export function detectConflicts(entries: readonly KnowledgeEntry[]): KnowledgeCo
  * una corrección manual NUNCA se sobrescribe; el cambio de la fuente queda como propuesta pendiente de revisión.
  */
 export type SyncDecision = "create" | "update" | "unchanged" | "keep_manual_flag_review" | "obsolete" | "reactivate";
+/** Etiqueta que marca una entrada corregida a mano cuya fuente ha cambiado después: se conserva el texto y queda pendiente de revisión. */
+export const SOURCE_CHANGED_TAG = "fuente-cambiada";
+
 export function decideSync(existing: Pick<KnowledgeEntry, "hash" | "manualOverride" | "status"> | null, incoming: { hash: string } | null): SyncDecision {
   if (!existing && incoming) return "create";
   if (existing && !incoming) return existing.status === "obsolete" ? "unchanged" : "obsolete";
