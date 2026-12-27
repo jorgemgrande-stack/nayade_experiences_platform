@@ -1,5 +1,5 @@
 /**
- * Marcador de Elephant Phone, accesible desde Inicio: teclado, pegado, búsqueda de contactos del CRM por nombre/empresa/teléfono,
+ * Marcador de Elephant Voice, accesible desde Inicio: teclado, pegado, búsqueda de contactos del CRM por nombre/empresa/teléfono,
  * extensiones internas y recientes. Llama con el teléfono web de la propia persona (llamada directa desde el navegador); NO es la
  * «devolución de llamada a una extensión», que sigue cerrada. El audio y la marcación los hace el marcador oficial: aquí se
  * prepara el número y se abre; nunca se toca nada interno del widget.
