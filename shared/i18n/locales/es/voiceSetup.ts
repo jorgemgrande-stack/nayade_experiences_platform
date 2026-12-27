@@ -236,4 +236,27 @@ export default {
     saveError: "No se pudo guardar el perfil.",
     notApplied: "Guardar no modifica el asistente del proveedor.",
   },
+  journey: {
+    title: "Tu recorrido para empezar a atender",
+    help: "Seis pasos, en este orden. Cada uno se marca solo cuando la plataforma lo comprueba; empezar a atender es siempre una decisión tuya.",
+    costs: "Qué es qué: tu licencia de Reception AI, tu cuenta de Vapi (con sus consumos, que factura Vapi), tu centralita y número virtual (Elephant Voice u otra) y la extensión desviada son piezas distintas. El desvío de Zadarma es gratuito; Vapi y otros servicios pueden tener costes propios. No hay minutos de IA incluidos.",
+    noFallback: "La centralita no tiene ruta alternativa: si el asistente no está disponible, la llamada desviada a él no se atiende. Si ocurre, revisa las llamadas de esas horas y, si hace falta, vuelve a atender solo con personas desviando de nuevo a tu equipo.",
+    unavailable: {
+      credentials: "Ahora mismo el asistente NO puede atender: falta la clave de tu cuenta de Vapi.",
+      assistant: "Ahora mismo el asistente NO puede atender: no hay un asistente elegido en tu cuenta.",
+      webhook: "Ahora mismo el asistente NO puede atender con garantías: falta configurar los avisos de llamada.",
+      phone_unlinked: "El número o destino de teléfono aún no está vinculado al asistente.",
+      automatic_off: "La atención automática de llamadas está desactivada: las llamadas las atiende tu equipo.",
+    },
+    knowledgeLink: "Abrir «Conocimiento de mi empresa»",
+    status: { done: "Hecho", todo: "Pendiente", optional: "Opcional", blocked: "Antes, el paso anterior" },
+    step: {
+      connect: { title: "Conecta tu servicio de voz", text: "Usa tu propia cuenta de Vapi: «ya tengo cuenta», «crear mi cuenta» o «necesito ayuda». La clave se guarda cifrada y nunca se pide por correo ni por chat." },
+      personalize: { title: "Personaliza tu recepcionista", text: "Nombre, voz, personalidad, saludo, mensajes y reglas de tu empresa." },
+      knowledge: { title: "Enséñale tu negocio", text: "Servicios, horarios, preguntas frecuentes y condiciones, en «Conocimiento de mi empresa». Es opcional y solo se usa con tu permiso." },
+      test: { title: "Pruébala", text: "Habla con tu recepcionista desde el navegador antes de que atienda a nadie." },
+      telephony: { title: "Conecta la telefonía", text: "Con Elephant Voice, con la centralita que ya uses, o más adelante. No tenerla no es un problema." },
+      start: { title: "Empieza a atender", text: "Cuando estés conforme, decides tú activar la atención de las llamadas. Nunca se activa sola." },
+    },
+  },
 } as const;

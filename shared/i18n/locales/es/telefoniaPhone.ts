@@ -1,4 +1,4 @@
-/** Elephant Phone: puesto de trabajo (inicio, historial, pendientes). Lenguaje de uso diario, sin términos técnicos. */
+/** Elephant Voice (centralita; capacidad técnica «phone»): puesto de trabajo (inicio, historial, pendientes). Lenguaje de uso diario, sin términos técnicos. */
 export default {
   tabs: { home: "Inicio", history: "Historial", pending: "Pendientes", team: "Equipo", elea: "Reception AI", settings: "Configuración" },
   settingsTabs: { pbx: "Centralita", routing: "Reparto actual", web: "Teléfono web", limits: "Funciones" },

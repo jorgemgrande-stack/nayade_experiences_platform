@@ -1,5 +1,5 @@
 /**
- * Puesto de trabajo de Elephant Voice (centralita; antes Elephant Phone): Inicio (resumen de hoy), Historial comercial y Pendientes de devolver.
+ * Puesto de trabajo de Elephant Voice (centralita; capacidad técnica «phone»): Inicio (resumen de hoy), Historial comercial y Pendientes de devolver.
  * Todo viene de datos reales de la empresa; los estados vacíos distinguen «aún no llega nada», «sin resultados con estos
  * filtros» y «sin número conectado». Sin datos de ejemplo ni botones de demostración.
  */

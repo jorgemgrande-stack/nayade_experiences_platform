@@ -84,7 +84,7 @@ export function PhoneIncludes() {
   return (
     <section aria-labelledby="cx-incluye-phone" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="phone-includes">
       <h2 id="cx-incluye-phone" className="flex items-center gap-2 text-lg font-semibold text-foreground">
-        <PhoneCall className="h-5 w-5 text-primary" aria-hidden="true" /> {px("Qué incluye Elephant Phone")}
+        <PhoneCall className="h-5 w-5 text-primary" aria-hidden="true" /> {px("Qué incluye la telefonía de Elephant Voice")}
       </h2>
       <p className="text-sm text-muted-foreground">{px("Telefonía convencional, sin inteligencia artificial. Elephant Voice la incluye. Hoy se prueba en simulación: no opera con el proveedor real hasta su autorización.")}</p>
       <ul className="grid gap-3 sm:grid-cols-2">

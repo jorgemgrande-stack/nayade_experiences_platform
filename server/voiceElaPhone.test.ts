@@ -69,3 +69,17 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
     expect((await eleaPhoneStatus(h.d)).error).toMatch(/no el destino SIP/);
   });
 });
+
+import { isAssistantRequest, RANDOM_SIP_URI_COMPATIBILITY } from "./voiceElaPhone";
+
+describe("contrato genérico del destino SIP", () => {
+  it("el URI aleatorio NO se declara compatible con Zadarma", () => {
+    expect(RANDOM_SIP_URI_COMPATIBILITY.zadarma).toBe(false);
+  });
+  it("assistant-request se reconoce y no es una llamada", () => {
+    expect(isAssistantRequest({ message: { type: "assistant-request", call: { id: "c1" } } })).toBe(true);
+    expect(isAssistantRequest({ type: "assistant-request" })).toBe(true);
+    expect(isAssistantRequest({ message: { type: "end-of-call-report" } })).toBe(false);
+    expect(isAssistantRequest(null)).toBe(false);
+  });
+});

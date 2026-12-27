@@ -60,6 +60,8 @@ export function receptionService(): ReceptionService {
     companyName,
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
+    // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.
+    profile: async () => { const { readReceptionProfile } = await import("../receptionProfile"); const r = await readReceptionProfile(); return { saved: r.saved, profile: r.profile }; },
     catalog: () => publishedCatalog(),
     slots: slotsAndBookings,
     createLead: async (l) => {

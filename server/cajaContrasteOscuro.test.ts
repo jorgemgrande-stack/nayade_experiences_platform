@@ -1,7 +1,7 @@
 /**
  * Caja con la sesión abierta en modo oscuro: el texto secundario (categorías, «Subtotal», precios por unidad…) usa
  * el token `text-muted-foreground` y llega a AA (4,5:1) sobre las superficies oscuras de la caja. El gris heredado
- * (`text-gray-400`, que en oscuro se pinta con oklch(0.56 …)) se quedaba en 4,3:1.
+ * (`text-gray-400`) se corrigió en la regla global a oklch(0.60 …), que llega a AA.
  */
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
@@ -52,10 +52,10 @@ describe("caja en modo oscuro con la sesión abierta: contraste AA del texto sec
     for (const [name, bg] of Object.entries(SURFACES)) expect(ratio(fg, bg), name).toBeGreaterThanOrEqual(AA);
   });
 
-  it("el gris heredado se quedaba por debajo de AA (por eso se sustituye)", () => {
+  it("la regla global del gris heredado en oscuro ya llega a AA sobre la tarjeta", () => {
     const gray400 = css.match(/\.dark \.text-gray-400, \.dark \.text-slate-400 \{ color: (oklch\([^)]+\))/)?.[1];
     expect(gray400).toBeTruthy();
-    expect(ratio(parse(gray400!), SURFACES.tarjeta)).toBeLessThan(AA);
+    expect(ratio(parse(gray400!), SURFACES.tarjeta)).toBeGreaterThanOrEqual(AA);
   });
 
   it("la caja abierta no usa ese gris: categorías, «Subtotal» y el resto del texto secundario van con el token", () => {

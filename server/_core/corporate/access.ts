@@ -131,6 +131,11 @@ async function signCaps(c: { tid: string; email: string; caps: CorporateCapabili
 
 /** Capacidades firmadas de la sesión corporativa del usuario autenticado, o `null` si no entró por Mi Big Elephant (o la cookie no es de él / de esta empresa). */
 export async function readCorporateCaps(req: Pick<Request, "headers">, userEmail: string | null | undefined, env: NodeJS.ProcessEnv = process.env): Promise<Set<CorporateCapability> | null> {
+  return (await readCorporateSession(req, userEmail, env))?.caps ?? null;
+}
+
+/** Como `readCorporateCaps`, con la fecha de emisión de la cookie y la empresa (para contrastar con las capacidades vigentes). */
+export async function readCorporateSession(req: Pick<Request, "headers">, userEmail: string | null | undefined, env: NodeJS.ProcessEnv = process.env): Promise<{ caps: Set<CorporateCapability>; issuedAtMs: number; tenant: string } | null> {
   const secret = corporateSecret(env);
   const tenant = peekTenantContext()?.tenantId;
   if (!secret || !tenant || !userEmail) return null;
@@ -139,7 +144,7 @@ export async function readCorporateCaps(req: Pick<Request, "headers">, userEmail
   try {
     const { payload } = await jwtVerify(decodeURIComponent(raw), new TextEncoder().encode(secret), { algorithms: ["HS256"], audience: AUD });
     if (payload.typ !== CAPS_TYP || payload.tid !== tenant || String(payload.email ?? "").toLowerCase() !== userEmail.trim().toLowerCase()) return null;
-    return new Set(Array.isArray(payload.caps) ? payload.caps.filter(isCapability) : []);
+    return { caps: new Set(Array.isArray(payload.caps) ? payload.caps.filter(isCapability) : []), issuedAtMs: (typeof payload.iat === "number" ? payload.iat : 0) * 1000, tenant };
   } catch {
     return null;
   }

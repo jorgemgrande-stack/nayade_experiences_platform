@@ -48,3 +48,17 @@ describe("reintentos", () => {
     expect([0, 1, 2, 3].map((n) => queryRetry(n, e))).toEqual([true, true, true, false]);
   });
 });
+
+describe("sondeos (pollInterval)", () => {
+  it("ritmo normal; con 503 se espacia ×4 (mínimo 30 s) y no se queda parado", async () => {
+    const { pollInterval } = await import("../client/src/lib/authAvailability");
+    const ok = { state: { error: null } };
+    const caido = { state: { error: { message: AUTH_UNAVAILABLE_MSG } } };
+    const otro = { state: { error: { message: "otro" } } };
+    expect(pollInterval(6000)(ok)).toBe(6000);
+    expect(pollInterval(6000)(caido)).toBe(30_000);
+    expect(pollInterval(15_000)(caido)).toBe(60_000);
+    expect(pollInterval(60_000)(caido)).toBe(240_000);
+    expect(pollInterval(6000)(otro)).toBe(6000);
+  });
+});

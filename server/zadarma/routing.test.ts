@@ -63,3 +63,31 @@ describe("borrador y aplicación controlada (laboratorio)", () => {
     expect(sim.ledger.filter((l) => l.op === "scenario_edit")).toHaveLength(1);
   });
 });
+
+import { pickMainMenu } from "./routing";
+import { ELEA_DEFAULT_SECONDS, ELEA_TARGET_SECONDS, EMPTY_DRAFT, eleaSeconds, planChanges, validateDraft } from "../../shared/phoneRouting";
+
+describe("menú principal y duración configurable del segundo tramo", () => {
+  const sc = (id: string, pushButton: number) => ({ id, pushButton, title: null, first: [], second: [], secondDelay: null }) as never;
+  it("no toma «el primero»: elige el único menú con escenario sin pulsar", () => {
+    const menus = [{ id: "m1", active: true }, { id: "m2", active: true }];
+    expect(pickMainMenu(menus, { m1: [sc("a", 1)], m2: [sc("b", -1)] })?.menu.id).toBe("m2");
+  });
+  it("con varios candidatos, el único activo; si sigue la duda, ninguno (no se escribe)", () => {
+    expect(pickMainMenu([{ id: "m1", active: false }, { id: "m2", active: true }], { m1: [sc("a", -1)], m2: [sc("b", -1)] })?.menu.id).toBe("m2");
+    expect(pickMainMenu([{ id: "m1", active: true }, { id: "m2", active: true }], { m1: [sc("a", -1)], m2: [sc("b", -1)] })).toBeNull();
+    expect(pickMainMenu([{ id: "m1", active: true }], { m1: [sc("a", 1)] })).toBeNull();
+  });
+  it("el segundo tramo conserva 30 s por defecto y admite 60 s sin romper nada", () => {
+    expect(ELEA_DEFAULT_SECONDS).toBe(30);
+    expect(ELEA_TARGET_SECONDS).toBe(60);
+    const base = { ...EMPTY_DRAFT, first: { extensions: ["100", "101"], ringSeconds: 20, simultaneous: true }, elea: { ...EMPTY_DRAFT.elea, enabled: true, extension: "103" } };
+    expect(eleaSeconds(base)).toBe(30);
+    const sixty = { ...base, elea: { ...base.elea, ringSeconds: 60 } };
+    expect(eleaSeconds(sixty)).toBe(60);
+    expect(validateDraft(sixty, ["100", "101", "103"])).toEqual([]);
+    expect(validateDraft({ ...base, elea: { ...base.elea, ringSeconds: 3 } }, ["100", "101", "103"]).map((p) => p.field)).toContain("elea.ringSeconds");
+    expect(planChanges(base, sixty).length).toBeGreaterThan(0);
+    expect(planChanges(base, { ...base })).toEqual([]);
+  });
+});

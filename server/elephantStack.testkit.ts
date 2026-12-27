@@ -130,7 +130,7 @@ export async function verifyTrialDomain(s: ElephantStack, email: string, first?:
   return v;
 }
 
-export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean; /** Con `support`: control de adjuntos POR EMPRESA (denegación por defecto, ajuste en MySQL del CRM), como en producción. Por defecto sin límite. */ attachmentAccess?: boolean; /** Con `attachmentAccess`: control del análisis antivirus (denegado hasta que un superadmin lo active). El modo fija cómo responde el servicio antivirus simulado. */ antivirus?: "up" | "down" | "stale" | "unconfigured" } = { label: "e2e" }): Promise<ElephantStack> {
+export async function startElephantStack(url: string, o: { label: string; perMinute?: number; opsAccessSecret?: string; corporateSecret?: string; humanOperators?: boolean; usage?: boolean; humanOrigin?: string; corporateOrigin?: (domain: string) => string; /** Administración central de telefonía (recorrido de validación; pestaña Socios del CRM) */ telephony?: boolean; support?: boolean; /** Con `support`: `false` = adjuntos APAGADOS (sin servicio, como en producción con CP_SUPPORT_ATTACHMENTS sin definir). Por defecto activos. */ supportAttachments?: boolean; /** Con `support`: control de adjuntos POR EMPRESA (denegación por defecto, ajuste en MySQL del CRM), como en producción. Por defecto sin límite. */ attachmentAccess?: boolean; /** Con `attachmentAccess`: control del análisis antivirus (denegado hasta que un superadmin lo active). El modo fija cómo responde el servicio antivirus simulado. */ antivirus?: "up" | "down" | "stale" | "unconfigured"; /** Monta las rutas REST de subida (/api/upload*) */ uploads?: boolean } = { label: "e2e" }): Promise<ElephantStack> {
   const run = crypto.randomBytes(3).toString("hex");
   const REG_DB = `${o.label}_reg_${run}`;
   const CRM_DB = `${o.label}_crm_${run}`;
@@ -419,6 +419,7 @@ export async function startElephantStack(url: string, o: { label: string; perMin
   a.use("/api/trpc", capabilityRouteGuard(getCapabilityAccess));
   a.use("/api/trpc", createAuthGuardMiddleware(true));
   a.use(redsysRouter);
+  if (o.uploads) a.use((await import("./uploadRoutes")).default);
   a.use(invoicePreviewRouter);
   a.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext: createLocalContext, onError: () => undefined }));
   const appServer = http.createServer(a);

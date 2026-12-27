@@ -2,6 +2,9 @@ import { Router, Request, Response } from "express";
 import multer from "multer";
 import { storagePut } from "./storage";
 import { sdk } from "./_core/sdk";
+import { corporateContextFor } from "./_core/corporate/context";
+import { studioLevelAllowed } from "./internalTenants/studioPermissions";
+import { catalogLevelAllowed } from "./internalTenants/catalogPermissions";
 import { createMediaFile } from "./db";
 import { getUserFromRequest } from "./localAuth";
 import { isMultiTenant } from "./_core/tenant";
@@ -56,6 +59,13 @@ async function requireAdmin(req: Request, res: Response, next: () => void) {
         return;
       }
       (req as Request & { adminUser: typeof user }).adminUser = user;
+    }
+    // Sesión de Mi Big Elephant: las subidas solo sirven a quien conserva alguna capacidad de edición (Studio o catálogo) vigente
+    const adminUser = (req as Request & { adminUser: { email?: string | null } }).adminUser;
+    const corp = await corporateContextFor(req, adminUser);
+    if (corp && !studioLevelAllowed(corp.caps, "edit") && !catalogLevelAllowed(corp.caps, "edit")) {
+      res.status(403).json({ error: "Acceso denegado. Tu permiso de edición ya no está vigente." });
+      return;
     }
     next();
   } catch {

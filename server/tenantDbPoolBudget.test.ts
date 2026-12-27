@@ -102,8 +102,8 @@ describe("configuración por entorno", () => {
   });
 
   it("pools fijos: tamaño configurable y cierre de ociosas", () => {
-    expect(fixedPoolOptions("X_POOL", 5, {})).toEqual({ connectionLimit: 5, maxIdle: 2, idleTimeout: 60_000 });
-    expect(fixedPoolOptions("X_POOL", 5, { X_POOL: "3", DB_FIXED_POOL_MAX_IDLE: "9" })).toEqual({ connectionLimit: 3, maxIdle: 3, idleTimeout: 60_000 });
+    expect(fixedPoolOptions("X_POOL", 5, {})).toEqual({ connectionLimit: 5, maxIdle: 2, idleTimeout: 60_000, gracefulEnd: true });
+    expect(fixedPoolOptions("X_POOL", 5, { X_POOL: "3", DB_FIXED_POOL_MAX_IDLE: "9" })).toEqual({ connectionLimit: 3, maxIdle: 3, idleTimeout: 60_000, gracefulEnd: true });
     expect(fixedPoolOptions("X_POOL", 5, { X_POOL: "0" }).connectionLimit).toBe(1);
   });
 });
@@ -119,7 +119,7 @@ describe("opciones de mysql2", () => {
     delete process.env.TENANT_MODE;
     expect(await getTenantDatabase("lo-que-sea")).toBeTruthy();
     expect(created.pools).toHaveLength(1);
-    expect(created.pools[0].opts).toEqual({ uri: "mysql://u:p@db.invalid:3306/app", connectionLimit: 10 });
+    expect(created.pools[0].opts).toEqual({ uri: "mysql://u:p@db.invalid:3306/app", connectionLimit: 10, gracefulEnd: true });
     expect(getTenantPoolStats().connectionsReserved).toBe(0);
   });
 });

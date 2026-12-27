@@ -31,6 +31,15 @@ export function queryRetryDelay(attempt: number, error: unknown): number {
   return isAuthUnavailable(error) ? authRetryDelay(attempt) : Math.min(1000 * 2 ** attempt, 30_000);
 }
 
+/**
+ * Intervalo de un sondeo (`refetchInterval`): el normal, o más espaciado (×4, mínimo 30 s) mientras la última respuesta fue
+ * «no se pudo comprobar la sesión» (503). Evita una tormenta de peticiones contra una base de datos saturada; al volver el
+ * servicio la primera respuesta correcta restablece el ritmo normal.
+ */
+export function pollInterval(baseMs: number): (query: { state: { error: unknown } }) => number {
+  return (query) => (isAuthUnavailable(query.state.error) ? Math.max(baseMs * 4, 30_000) : baseMs);
+}
+
 // ── Estado global «reconectando» ────────────────────────────────────────────
 let reconnecting = false;
 const listeners = new Set<() => void>();

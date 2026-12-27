@@ -12,7 +12,7 @@ export type TrpcContext = {
   /** Fallo temporal al comprobar la sesión (503): `user` es null pero NO significa «sin sesión». */
   authUnavailable?: AuthUnavailableError | null;
   /** Capacidades corporativas firmadas de la sesión (solo si el usuario entró desde Mi Big Elephant); `null`/ausente → sin restricción corporativa. */
-  corporate?: { caps: ReadonlySet<CorporateCapability> } | null;
+  corporate?: { caps: ReadonlySet<CorporateCapability>; verified?: boolean } | null;
 };
 
 export async function createContext(

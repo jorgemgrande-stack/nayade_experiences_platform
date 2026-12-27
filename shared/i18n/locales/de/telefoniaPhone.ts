@@ -1,7 +1,7 @@
 import type { Mirror } from "../../core";
 import type es from "../es/telefoniaPhone";
 
-/** Elephant Phone: Arbeitsplatz (Start, Verlauf, Offenes). Alltagssprache, keine Fachbegriffe. */
+/** Elephant Voice (Telefonanlage; technische Fähigkeit «phone»): Arbeitsplatz (Start, Verlauf, Offenes). Alltagssprache, keine Fachbegriffe. */
 export default {
   tabs: { home: "Start", history: "Verlauf", pending: "Offen", team: "Team", elea: "Reception AI", settings: "Einstellungen" },
   settingsTabs: { pbx: "Telefonzentrale", routing: "Aktuelle Verteilung", web: "Web-Telefon", limits: "Funktionen" },

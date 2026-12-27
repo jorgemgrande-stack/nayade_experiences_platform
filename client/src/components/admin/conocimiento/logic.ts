@@ -134,7 +134,7 @@ export const isKnownDeny = (r: string): boolean => (SIM_DENY_KEYS as readonly st
 /** Etiqueta de una fuente: las conocidas se traducen; el resto se muestra tal cual. */
 export function sourceKey(source: string): string | null {
   const base = source.split(":")[0];
-  return ["manual", "reception_legacy", "studio", "catalog", "company", "document", "web", "web_externa"].includes(base) ? base : null;
+  return ["manual", "reception_legacy", "studio", "catalog", "company", "studio_collections", "studio_catalog", "studio_global", "document", "web", "web_externa"].includes(base) ? base : null;
 }
 
 /** Estado de la última sincronización de una fuente → clave de texto («other» = se muestra tal cual). */
@@ -147,7 +147,9 @@ export function sourceStatusKey(status: string | null): "ok" | "source_disabled"
 }
 
 /** Fuentes con descripción propia en la pantalla de Fuentes. */
-export const DESCRIBED_SOURCES = ["studio", "catalog", "company"] as const;
+export const DESCRIBED_SOURCES = ["studio", "catalog", "company", "studio_collections", "studio_catalog", "studio_global"] as const;
+/** Fuentes automáticas que se previsualizan y sincronizan con previewSource y syncSource (todas salvo studio, que tiene su propio método). */
+export type AutoSource = "catalog" | "company" | "studio_collections" | "studio_catalog" | "studio_global";
 
 // ── Mejoras sugeridas ─────────────────────────────────────────────────────────
 export const IMPROVEMENT_TYPES = ["faq_gap", "company_incomplete", "contradiction", "outdated", "new_qa", "employee"] as const;

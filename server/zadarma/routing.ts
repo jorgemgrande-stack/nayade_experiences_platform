@@ -8,7 +8,7 @@
  * - Lo que la API no permite leer (horarios, festivos, nombres de extensión) se declara «no verificable», no se rellena.
  */
 import { PROVIDER_CAPABILITIES, type PhoneOperation, type Support } from "../../shared/phoneCapabilities";
-import { canApply, EMPTY_DRAFT, planChanges, validateDraft, type RoutingDraft } from "../../shared/phoneRouting";
+import { canApply, EMPTY_DRAFT, eleaSeconds, planChanges, validateDraft, type RoutingDraft } from "../../shared/phoneRouting";
 import { ZadarmaError, type IvrScenarioInfo } from "./client";
 import { ZadarmaServiceError, assertRealActions, type ZadarmaDeps } from "./deps";
 
@@ -40,6 +40,17 @@ export function diffAgainstTarget(scenarios: IvrScenarioInfo[] | null, t: Routin
       row("second", s.second.join(", ") || "—", tgt.second, setKey(s.second) === setKey(t.second)),
     ],
   };
+}
+
+/**
+ * Menú principal y escenario «sin pulsar» (-1) que gestiona la entrada. NO se toma «el primero de la lista»: es el único menú que
+ * tiene ese escenario; con varios candidatos, el único activo; si sigue habiendo duda, null (y no se escribe nada).
+ */
+export function pickMainMenu<M extends { id: string; active: boolean | null }>(menus: M[], byMenu: Record<string, IvrScenarioInfo[]>): { menu: M; scenario: IvrScenarioInfo } | null {
+  const cands = menus.flatMap((m) => { const sc = (byMenu[m.id] ?? []).find((x) => x.pushButton === -1); return sc ? [{ menu: m, scenario: sc }] : []; });
+  if (cands.length === 1) return cands[0];
+  const active = cands.filter((c) => c.menu.active === true);
+  return active.length === 1 ? active[0] : null;
 }
 
 /** Capacidades del laboratorio (proveedor simulado): permite ensayar la aplicación de reparto, nunca el horario (que el proveedor no ofrece). */
@@ -80,8 +91,8 @@ export class RoutingService {
     let currentSource: "provider" | "draft" | "none" = "none";
     try {
       const eff = await this.effective();
-      const main = eff.menus[0]?.scenarios.find((s) => s.pushButton === -1) ?? null;
-      current = draftFromScenario(main);
+      const found = pickMainMenu(eff.menus, Object.fromEntries(eff.menus.map((m) => [m.id, m.scenarios])));
+      current = draftFromScenario(found?.scenario ?? null);
       if (current) currentSource = "provider";
     } catch { /* sin lectura posible (simulado o cerrado): se compara con el borrador guardado */ }
     if (!current) { current = await this.draft(); if (current) currentSource = "draft"; }
@@ -101,11 +112,13 @@ export class RoutingService {
     if (this.d.mode() !== "simulated") assertRealActions(this.d, "La aplicación del reparto de la centralita", "pbx_apply");
     const api = await this.d.api();
     const menus = await api.ivrMenus();
-    const sc = menus[0] ? (await api.ivrScenarios(menus[0].id)).find((s) => s.pushButton === -1) : null;
-    if (!sc) throw new ZadarmaServiceError("precondition", "No se encuentra el escenario «sin pulsar» que gestiona la entrada: no se cambia nada.");
+    const byMenu: Record<string, IvrScenarioInfo[]> = {};
+    for (const m of menus) byMenu[m.id] = await api.ivrScenarios(m.id);
+    const sc = pickMainMenu(menus, byMenu)?.scenario;
+    if (!sc) throw new ZadarmaServiceError("precondition", "No se identifica con certeza el menú principal y su escenario «sin pulsar»: no se cambia nada.");
     const numbers = [
       ...next.first.extensions.map((n) => ({ number: n, delay: 0, duration: next.first.ringSeconds })),
-      ...(next.elea.enabled && next.elea.extension ? [{ number: next.elea.extension, delay: next.first.ringSeconds, duration: 30 }] : []),
+      ...(next.elea.enabled && next.elea.extension ? [{ number: next.elea.extension, delay: next.first.ringSeconds, duration: eleaSeconds(next) }] : []),
     ];
     try { await api.editScenario(sc.id, { title: sc.title ?? undefined, numbers }); } catch (e) { throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", e.message) : e; }
     await this.saveDraft(next, actor);
@@ -120,7 +133,8 @@ export class RoutingService {
       const menus = await api.ivrMenus();
       const scenarios: Record<string, IvrScenarioInfo[]> = {};
       for (const m of menus) scenarios[m.id] = await api.ivrScenarios(m.id);
-      const main = menus[0] ? scenarios[menus[0].id] : null;
+      const found = pickMainMenu(menus, scenarios);
+      const main = found ? scenarios[found.menu.id] : null;
       return {
         source: "provider" as const,
         menus: menus.map((m) => ({ ...m, scenarios: scenarios[m.id] ?? [] })),

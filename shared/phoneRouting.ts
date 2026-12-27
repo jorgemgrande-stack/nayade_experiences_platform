@@ -14,7 +14,7 @@ export interface RoutingDraft {
   /** Nivel 1: a quién suena primero. */
   first: { extensions: string[]; ringSeconds: number; simultaneous: boolean };
   /** Atención por Elea al no contestar nadie, y qué hacer si Elea falla. */
-  elea: { enabled: boolean; extension: string | null; ifFails: FallbackRule };
+  elea: { enabled: boolean; extension: string | null; ifFails: FallbackRule; /** Duración del segundo tramo (Elea). Sin valor: ELEA_DEFAULT_SECONDS (la configuración existente no cambia). */ ringSeconds?: number };
   /** Horario comercial en la zona de la empresa. */
   schedule: { days: number[]; from: string; to: string };
   holidays: string[];
@@ -24,6 +24,10 @@ export interface RoutingDraft {
   updatedAt?: string | null;
   updatedBy?: number | null;
 }
+/** Duración del segundo tramo hasta la aceptación real (el escenario objetivo acordado usa ELEA_TARGET_SECONDS). */
+export const ELEA_DEFAULT_SECONDS = 30;
+export const ELEA_TARGET_SECONDS = 60;
+export const eleaSeconds = (d: Pick<RoutingDraft, "elea">): number => d.elea.ringSeconds ?? ELEA_DEFAULT_SECONDS;
 export const EMPTY_DRAFT: RoutingDraft = {
   mainNumber: null,
   first: { extensions: [], ringSeconds: 20, simultaneous: true },
@@ -61,6 +65,7 @@ export function validateDraft(d: RoutingDraft, known: string[]): Problem[] {
       if (d.first.extensions.includes(d.elea.extension)) p.push({ field: "elea.extension", code: "conflict" });
     }
     // Si Elea falla debe haber una alternativa segura distinta de «seguir con Elea».
+    if (d.elea.ringSeconds !== undefined && (!Number.isInteger(d.elea.ringSeconds) || d.elea.ringSeconds < 5 || d.elea.ringSeconds > 120)) p.push({ field: "elea.ringSeconds", code: "range" });
     if (d.elea.ifFails.action === "elea") p.push({ field: "elea.ifFails", code: "invalid" });
   }
   if (!d.schedule.days.length || d.schedule.days.some((x) => !Number.isInteger(x) || x < 0 || x > 6)) p.push({ field: "schedule.days", code: "invalid" });
@@ -95,7 +100,7 @@ export function planChanges(current: RoutingDraft | null, next: RoutingDraft, pr
   const kinds: ChangeKind[] = [];
   if (!same([...cur.first.extensions].sort(), [...next.first.extensions].sort()) || cur.first.simultaneous !== next.first.simultaneous) kinds.push("ring_first");
   if (cur.first.ringSeconds !== next.first.ringSeconds) kinds.push("ring_delay");
-  if (cur.elea.enabled !== next.elea.enabled || cur.elea.extension !== next.elea.extension) kinds.push("elea_level");
+  if (cur.elea.enabled !== next.elea.enabled || cur.elea.extension !== next.elea.extension || eleaSeconds(cur) !== eleaSeconds(next)) kinds.push("elea_level");
   if (!same(cur.elea.ifFails, next.elea.ifFails)) kinds.push("elea_fallback");
   if (!same(cur.schedule, next.schedule)) kinds.push("schedule");
   if (!same([...cur.holidays].sort(), [...next.holidays].sort())) kinds.push("holidays");

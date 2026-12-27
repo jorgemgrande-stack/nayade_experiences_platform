@@ -168,12 +168,12 @@ export async function getTenantDatabase(tenantId?: string): Promise<Database | n
 }
 
 function tenantPoolOptions(uri: string, p: TenantPoolPolicy): mysql.PoolOptions {
-  return { uri, connectionLimit: p.connectionsPerTenant, maxIdle: p.maxIdle, idleTimeout: p.idleTimeoutMs };
+  return { uri, connectionLimit: p.connectionsPerTenant, maxIdle: p.maxIdle, idleTimeout: p.idleTimeoutMs, gracefulEnd: true };
 }
 
 /** Pool único de single/shadow: mismo tamaño que siempre (10), configurable con DB_POOL_CONNECTIONS. */
 function singlePoolOptions(uri: string): mysql.PoolOptions {
-  return { uri, connectionLimit: intFromEnv(process.env, "DB_POOL_CONNECTIONS", 10, 1, 100) };
+  return { uri, connectionLimit: intFromEnv(process.env, "DB_POOL_CONNECTIONS", 10, 1, 100), gracefulEnd: true };
 }
 
 async function createEntry(id: string, key: string, fl: Inflight): Promise<Entry | null> {
