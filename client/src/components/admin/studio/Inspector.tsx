@@ -4,6 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,12 +19,14 @@ import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio, darkenToReach, mixOver } from "@shared/studio/contrast";
 import { trpc } from "@/lib/trpc";
 import { MANUAL_PRICE_KEYS, PRICE_TARIFFS, isLinked, linkedPriceView, readPriceRef, type PriceTariff } from "@shared/priceRef";
-import { priceCatalogConnected, usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
+import { usePlanOptions, usePriceProjection } from "@/lib/priceCatalog";
+import { openCatalogManager } from "@/components/admin/studio/catalogEvents";
+import { QuoteCatalogPicker } from "@/components/admin/studio/QuoteCatalogPicker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input as PlainInput } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/admin/pageBuilder/TokenFields";
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
@@ -36,6 +39,7 @@ import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
+import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -120,7 +124,8 @@ export function BlockInspector({
       return (isDefaultStyle(next) ? rest : { ...rest, style: next }) as PageBlock;
     }, `${block.id}:style:${Object.keys(patch).join()}`);
   if (!def) return <p className="text-sm text-muted-foreground">{tx("Este bloque no tiene opciones.")}</p>;
-  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : [])));
+  // El periodo y la versión de un precio enlazado los edita «Origen del precio» (priceRef): no se muestran aparte
+  const altKeys = new Set(def.fields.flatMap((f) => (f.kind === "image" && f.altKey ? [f.altKey] : f.kind === "priceRef" ? ["priceRefTariff", "priceRefV", "priceRefSource"] : [])));
   // Cada opción en su pestaña (fieldTab): textos y fotos en Contenido, aspecto en Diseño, lo que hace en Comportamiento
   const inTab = (t: InspectorTab) => def.fields.filter((f) => !altKeys.has(f.key) && applies(f, data) && fieldTab(f, pro) === t);
   const fields = inTab("content");
@@ -130,7 +135,7 @@ export function BlockInspector({
   // Solo las pestañas con opciones (Diseño y Comportamiento siempre: fondo, espacios y animación son de todos los bloques)
   const tabs: InspectorTab[] = [...(fields.length || block.type === "section" || block.type === "modal" ? (["content"] as const) : []), "design", "behavior", ...(pro ? (["advanced"] as const) : [])];
   const current: InspectorTab = tabs.includes(tab) ? tab : tabs[0];
-  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} />;
+  const control = (f: FieldDef) => <FieldControl key={f.key} field={f} value={data[f.key]} set={set} targets={targets} blockId={block.id} pro={pro} block={data} />;
   const style = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   return (
     <BlockDataContext.Provider value={data}>
@@ -189,7 +194,7 @@ export function BlockInspector({
           )}
           {fields.map((f) => (
             <div key={f.key} className="space-y-3">
-              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} />
+              <FieldControl field={f} value={data[f.key]} set={setFor(f)} targets={targets} blockId={block.id} pro={pro} block={data} />
               {block.type === "html" && f.key === "html" && <HtmlRemovedNotice html={String(data.html ?? "")} stored={Array.isArray(data.removed) ? (data.removed as string[]) : []} onSeen={() => set("removed", [], false)} />}
               {f.kind === "image" && f.altKey && !!data[f.key] && (
                 <FieldControl field={def.fields.find((x) => x.key === f.altKey)!} value={data[f.altKey]} set={set} targets={targets} blockId={block.id} pro={pro} />
@@ -361,8 +366,25 @@ function HtmlRemovedNotice({ html, stored, onSeen }: { html: string; stored: str
   );
 }
 
-function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx }) {
+/** Control de un campo; en la plantilla de una colección añade «Enlazar con campo» a los textos, imágenes y enlaces. */
+function FieldControl(props: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx; /** Datos del bloque abierto (para las opciones que dependen de otra, como la fuente del catálogo) */ block?: Record<string, unknown> }) {
+  const links = useCollectionFields();
+  const { field: f, value, set } = props;
+  const target = f.kind === "text" || f.kind === "rich" || f.kind === "image" || f.kind === "link" ? f.kind : null;
+  const cur = typeof value === "string" ? value : "";
+  return (
+    <>
+      <FieldControlBase {...props} />
+      {links && target && (
+        <FieldLinkPicker target={target} onPick={(token) => set(f.key, target === "image" || target === "link" ? token : target === "rich" ? `${cur}<p>${token}</p>` : `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${token}`)} />
+      )}
+    </>
+  );
+}
+
+function FieldControlBase({ field: f, value, set, targets, blockId, pro = false, ctx, block }: { field: FieldDef; value: unknown; set: SetField; targets: LinkTarget[]; blockId: string; pro?: boolean; ctx?: ListCtx; /** Datos del bloque abierto (para las opciones que dependen de otra, como la fuente del catálogo) */ block?: Record<string, unknown> }) {
   const tx = useStudioText();
+  const blockData = useContext(BlockDataContext);
   // Un campo opcional sin guardar muestra su valor «de serie», el primero
   const str = typeof value === "string" ? value : f.kind === "select" && f.optional ? f.options[0].value : "";
   switch (f.kind) {
@@ -421,12 +443,14 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       return <ImageUploader label={tx(f.label)} value={str} onChange={(url) => set(f.key, siteRelativeFileUrl(url), false)} />;
     case "link":
       return <LinkPicker label={tx(f.label)} value={str} onChange={(url) => set(f.key, url)} targets={targets} />;
-    case "select":
-      return f.options.length > 4 ? (
+    case "select": {
+      const control = f.options.length > 4 ? (
         <SelectField label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       ) : (
         <Segmented label={tx(f.label)} value={str} options={f.options} onChange={(v) => set(f.key, v, false)} />
       );
+      return f.hint ? <div className="space-y-1.5">{control}<p className="text-xs text-muted-foreground">{tx(f.hint)}</p></div> : control;
+    }
     case "color":
       return (
         <div className="space-y-1">
@@ -442,14 +466,20 @@ function FieldControl({ field: f, value, set, targets, blockId, pro = false, ctx
       );
     case "icon":
       return <IconPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "quoteCatalog":
+      return <QuoteCatalogPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} pick={f.pick} value={str} source={block?.source === "own" ? "own" : "granted"} onChange={(v) => set(f.key, v, false)} />;
     case "priceRef":
-      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? {}} set={set} />;
+      return <PriceRefField label={tx(f.label)} item={ctx?.items[ctx.index] ?? (blockData as Record<string, string>)} set={set} />;
     case "category":
       return <CategoryPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "product":
       return <ProductPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "media":
       return <MediaEditor field={f} value={Array.isArray(value) ? (value as CarouselMedia[]) : []} set={set} blockId={blockId} />;
+    case "collection":
+      return <CollectionPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "collectionField":
+      return <CollectionFieldPicker label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined} collectionKey={f.collectionKey} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "location":
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
@@ -493,7 +523,10 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
   const plans = usePlanOptions("es");
   const status = usePriceProjection(read, "es");
   const options = plans.data ?? [];
-  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan) : undefined;
+  const curSource = read.kind === "ref" && read.ref.source === "own" ? "own" : "granted";
+  const plan = read.kind === "ref" ? options.find((p) => p.key === read.ref.plan && p.source === curSource) : undefined;
+  const ownOptions = options.filter((p) => p.source === "own");
+  const grantedOptions = options.filter((p) => p.source === "granted");
   const view = linkedPriceView(read, status, "es");
   const tariffLabel: Record<PriceTariff, string> = { monthly: tx("Mensual"), yearly: tx("Anual") };
   const stateLabel: Record<string, string> = {
@@ -502,10 +535,14 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
   };
   const noPlan = read.kind !== "ref";
   const link = () => { set("priceRefV", "1", false); set("priceRefTariff", item.priceRefTariff || "monthly", false); };
-  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); };
-  const pickPlan = (key: string) => {
-    const opt = options.find((p) => p.key === key);
+  const unlink = () => { set("priceRefPlan", "", false); set("priceRefTariff", "", false); set("priceRefV", "", false); set("priceRefSource", "", false); };
+  const pickPlan = (value: string) => {
+    // «origen:clave»: una misma clave puede existir en el catálogo propio y en el concedido; se distinguen por origen
+    const [src, ...rest] = value.split(":");
+    const key = rest.join(":");
+    const opt = options.find((p) => p.key === key && p.source === src);
     set("priceRefV", "1", false);
+    set("priceRefSource", src === "own" ? "own" : "", false);
     set("priceRefPlan", key, false);
     if (opt && !(opt.tariffs as string[]).includes(item.priceRefTariff ?? "")) set("priceRefTariff", opt.tariffs[0] ?? "monthly", false);
   };
@@ -516,15 +553,36 @@ function PriceRefField({ label, item, set }: { label: string; item: Record<strin
         <div className="space-y-2">
           <div className="space-y-1.5">
             <Label htmlFor={planId}>{tx("Plan del catálogo")}</Label>
-            <Select value={read.kind === "ref" && plan ? read.ref.plan : ""} onValueChange={pickPlan}>
+            <Select value={read.kind === "ref" && plan ? `${plan.source}:${plan.key}` : ""} onValueChange={pickPlan}>
               <SelectTrigger id={planId} className="w-full"><SelectValue placeholder={tx("Elige un plan")} /></SelectTrigger>
               <SelectContent>
-                {options.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
+                {ownOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de tu empresa")}</SelectLabel>
+                    {ownOptions.map((p) => <SelectItem key={`own:${p.key}`} value={`own:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
+                {grantedOptions.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{tx("Catálogo de Big Elephant (concedido)")}</SelectLabel>
+                    {grantedOptions.map((p) => <SelectItem key={`granted:${p.key}`} value={`granted:${p.key}`}>{p.label}</SelectItem>)}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
             {!plans.isLoading && options.length === 0 && (
-              <p className="text-xs text-muted-foreground">{priceCatalogConnected ? tx("No hay planes publicados para elegir.") : tx("Esta empresa aún no tiene acceso a los precios del catálogo: no hay planes para elegir.")}</p>
+              <div className="space-y-1.5 rounded-md bg-muted/60 p-2" data-testid="catalogo-vacio">
+                <p className="text-xs text-muted-foreground">
+                  {plans.isError
+                    ? tx("No se pudo cargar el catálogo de planes. Inténtalo de nuevo en unos momentos.")
+                    : plans.draftPlans > 0
+                      ? tx("Tienes planes sin publicar. Publícalos en el catálogo para poder elegirlos aquí.")
+                      : tx("Tu empresa aún no tiene planes en su catálogo. Crea el primero y elígelo aquí.")}
+                </p>
+                {!plans.isError && <Button type="button" variant="outline" size="sm" onClick={openCatalogManager}>{plans.draftPlans > 0 ? tx("Abrir el catálogo") : tx("Crear catálogo")}</Button>}
+              </div>
             )}
+            {options.length > 0 && <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={openCatalogManager}>{tx("Gestionar el catálogo")}</button>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={tariffId}>{tx("Periodo")}</Label>
@@ -653,6 +711,57 @@ function ProductPicker({ label, value, onChange }: { label: string; value: strin
   );
 }
 
+/** Una colección de Studio (bloque «Listado de colección»). */
+function CollectionPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const list = q.data ?? [];
+  const missing = !!value && q.isFetched && !list.some((c) => c.slug === value);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Elige una colección")}</SelectItem>
+          {list.map((c) => <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>)}
+          {missing && <SelectItem value={value}>{tx("«{str}» (ya no existe)", { str: value })}</SelectItem>}
+        </SelectContent>
+      </Select>
+      {q.isFetched && !list.length && <p className="text-xs text-muted-foreground">{tx("Todavía no tienes colecciones: créalas en Colecciones.")}</p>}
+    </div>
+  );
+}
+
+/** Un campo de selección de la colección elegida (filtros del listado). */
+function CollectionFieldPicker({ label, hint, collectionKey, value, onChange }: { label: string; hint?: string; collectionKey: string; value: string; onChange: (v: string) => void }) {
+  const tx = useStudioText();
+  const id = useId();
+  const data = useContext(BlockDataContext);
+  const slug = String(data[collectionKey] ?? "");
+  const q = trpc.studioCollections.collectionChoices.useQuery(undefined, { staleTime: 30_000, retry: false });
+  const selects = (q.data ?? []).find((c) => c.slug === slug)?.selects ?? [];
+  if (!slug) return null;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{tx("Ninguno")}</SelectItem>
+          {selects.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
 /** Una sede de la empresa (bloque «Mapa»); vacío = la primera que tenga ubicación. */
 function LocationPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const tx = useStudioText();
@@ -681,6 +790,24 @@ function LocationPicker({ label, value, onChange }: { label: string; value: stri
 }
 
 /** Carrusel: fotos y vídeos en la misma secuencia, cada uno con su tipo, sus datos y su posición. */
+/**
+ * CAP-07: parámetro de precarga de un campo de opciones, a la vista: el nombre que usa el enlace (el escrito o el derivado de la pregunta),
+ * un enlace de ejemplo y los avisos de qué lo rompería. Sin esto, cambiar la pregunta rompía los enlaces ya repartidos sin avisar.
+ */
+function PrefillReadout({ item, all }: { item: Record<string, string>; all: Array<Record<string, string>> }) {
+  const tx = useStudioText();
+  const key = fieldKey({ label: item.label ?? "", param: item.param });
+  const dup = duplicateParams(all as Array<{ kind: string; label: string; param?: string }>);
+  return (
+    <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-xs" data-testid="parametro-precarga">
+      <p>{tx("Parámetro del enlace: {p}", { p: key || tx("(sin nombre)") })}</p>
+      {key && <p className="break-all font-mono text-muted-foreground">{prefillExample({ kind: item.kind, label: item.label ?? "", options: item.options, param: item.param })}</p>}
+      {!(item.param ?? "").trim() && <p className="text-muted-foreground">{tx("Se deriva de la pregunta: si la cambias, los enlaces ya repartidos dejan de rellenar este campo. Escribe un parámetro propio para fijarlo.")}</p>}
+      {key && dup.includes(key) && <p role="alert" className="text-destructive">{tx("Otro campo usa el mismo parámetro: solo se rellenará el primero.")}</p>}
+    </div>
+  );
+}
+
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
   const { setFocus } = useContext(ItemFocusContext);
@@ -741,6 +868,10 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
             <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
             {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="shrink-0">{tx("Segundos en pantalla (opcional)")}</span>
+              <PlainInput type="number" inputMode="numeric" min={2} max={60} className="h-8 w-20" aria-label={tx("Segundos en pantalla del elemento {v}", { v: i + 1 })} placeholder={tx("Los del bloque")} value={g.seconds ?? ""} onChange={(e) => update(key, { seconds: e.target.value === "" ? undefined : Math.min(60, Math.max(2, Math.round(Number(e.target.value)) || 2)) })} />
+            </label>
           </div>
         );
       })}
@@ -913,6 +1044,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   />
                   )
                 ))}
+                {field.key === "fields" && field.fields.some((s) => s.key === "param") && (item.kind === "select" || item.kind === "radio") && <PrefillReadout item={item} all={value} />}
               </div>
             )}
           </div>

@@ -16,6 +16,7 @@
 import { isSiteFont, parseSiteFonts, SITE_FONT_KEYS, type SiteFonts } from "../../shared/siteFonts";
 import { parseSiteAppearance, SITE_APPEARANCE_KEYS, SITE_APPEARANCE_MODES, type SiteAppearance } from "../../shared/siteAppearance";
 import { CHROME_MAX_LENGTH, CHROME_SETTING, parseChromeParts, serializeChromeParts } from "../../shared/studio/chrome";
+import { parseSiteUi, serializeSiteUi, SITE_UI_LIMITS, SITE_UI_SETTING, type SiteUi } from "../../shared/studio/siteUi";
 import type { PartStyles } from "../../shared/studio/parts";
 import { parseFooterSocial, validateFooterSocial, type SocialLink } from "../../shared/footer";
 import { normalizeWhatsapp, parseWhatsappButtonConfig, WHATSAPP_BUTTON_SETTING, type WhatsappButtonConfig } from "../../shared/whatsappButton";
@@ -37,7 +38,7 @@ export const HEADER_CTA_TEXTS = ["keep", "auto", "light", "dark"] as const;
 export const SITE_FINISHES = ["standard", "editorial"] as const;
 export const HEADER_CTA_LABEL_MAX = 40;
 export const FOOTER_TEXT_MAX = 240;
-export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", CHROME_SETTING, ...SITE_APPEARANCE_KEYS, ...SITE_FONT_KEYS] as const;
+export const SITE_CHROME_KEYS = ["site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", CHROME_SETTING, SITE_UI_SETTING, ...SITE_APPEARANCE_KEYS, ...SITE_FONT_KEYS] as const;
 
 /** Enlace del botón de la cabecera: página de la web (/contacto), ancla, http(s), correo o teléfono. */
 export function siteLink(v: string | undefined | null): string | null {
@@ -99,6 +100,8 @@ export interface PublicTheme {
   finish: (typeof SITE_FINISHES)[number];
   /** Ajustes propios de partes de la cabecera y el pie (shared/studio/chrome.ts); null = los de serie */
   chromeParts: PartStyles | null;
+  /** Segundo botón y enlace de acceso de la cabecera, y versión y textos del aviso de cookies (shared/studio/siteUi.ts); null = los de serie */
+  siteUi: SiteUi | null;
 }
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -225,7 +228,12 @@ export function cleanThemeValues(values: Record<string, string>): Record<string,
       continue;
     }
     if (k === "analytics_meta_pixel_id" && !META_PIXEL_ID.test(val)) throw new ThemeValueError(k, "Identificador no válido: usa el número de tu pixel de Meta");
-    if (k !== CHROME_SETTING && val.length > 600) throw new ThemeValueError(k, "Texto demasiado largo");
+    if (k !== CHROME_SETTING && k !== SITE_UI_SETTING && val.length > 600) throw new ThemeValueError(k, "Texto demasiado largo");
+    if (k === SITE_UI_SETTING) {
+      if (val.length > SITE_UI_LIMITS.json) throw new ThemeValueError(k, "Demasiados ajustes");
+      clean[k] = serializeSiteUi(parseSiteUi(val) ?? {});
+      continue;
+    }
     if (k === CHROME_SETTING) {
       if (val.length > CHROME_MAX_LENGTH) throw new ThemeValueError(k, "Demasiados ajustes");
       clean[k] = serializeChromeParts(parseChromeParts(val));
@@ -305,6 +313,7 @@ export function buildTheme(
       metaPixelId: opts.multi ? metaPixelId(get("analytics_meta_pixel_id")) : null,
     },
     ...siteChrome(get),
+    siteUi: opts.multi ? parseSiteUi(get(SITE_UI_SETTING)) : null,
   };
 }
 

@@ -18,10 +18,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
@@ -55,11 +56,14 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
+import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
+import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/components/admin/studio/GlobalBlocksStudio";
+import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
@@ -78,6 +82,8 @@ import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
+import { CatalogManager } from "@/components/admin/studio/CatalogManager";
+import { onOpenCatalogManager } from "@/components/admin/studio/catalogEvents";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { useContentLocale } from "@/hooks/useContentLocale";
 import { localeAutonym } from "@/hooks/useSiteLocale";
@@ -107,6 +113,10 @@ function readMode(): boolean {
 export default function StudioPage({ slug }: { slug?: string }) {
   const { loading, isAuthenticated, user } = useAuth();
   const [location] = useLocation();
+  // Admin 2.0: el editor no pasa por AdminLayout; sin esto html[data-be-admin] nunca llega a Studio y su hoja de estilos no se aplica.
+  // Solo presentación (shared/admin2.ts): apagada, el editor es el de siempre; no toca el lienzo ni la web pública.
+  const { data: publicSettings } = trpc.config.getPublicSettings.useQuery(undefined, { enabled: isAuthenticated, staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false });
+  useAdmin2(publicSettings);
   const tx = useStudioText();
   const role = (user as { role?: string } | null)?.role;
   // Quien no es administrador solo consulta los permisos corporativos; el administrador no espera nada
@@ -140,7 +150,7 @@ function StudioForLanguage({ routeSlug }: { routeSlug: string | null }) {
   const content = useContentLocale();
   if (!content.ready) return <PanelSpinner />;
   // Un editor distinto por idioma: ningún guardado, historial ni selección pasa de una versión a otra
-  return <Studio key={content.locale} routeSlug={routeSlug} content={content} />;
+  return <CollectionFieldsProvider slug={routeSlug}><Studio key={content.locale} routeSlug={routeSlug} content={content} /></CollectionFieldsProvider>;
 }
 
 function Studio({ routeSlug, content }: { routeSlug: string | null; content: ReturnType<typeof useContentLocale> }) {
@@ -195,6 +205,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
   // Botón flotante de WhatsApp: su panel no tapa el lienzo, que pinta lo que se está editando
   const [waOpen, setWaOpen] = useState(false);
+  // Catálogo propio de la empresa: se abre desde Sitio › Catálogo y desde el selector de planes del inspector
+  const [catalogOpen, setCatalogOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("catalogo"));
+  useEffect(() => onOpenCatalogManager(() => setCatalogOpen(true)), []);
   const [waDraft, setWaDraft] = useState<WhatsappDraft | null>(null);
   // Lo guardado del botón (borrador o, si no hay, lo publicado) es lo que pinta el lienzo; el borrador lo publica «Publicar»
   const waSaved = trpc.whatsappButton.get.useQuery(undefined, { retry: false, refetchOnWindowFocus: false }).data;
@@ -271,6 +284,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [fxLive, setFxLive] = useState(false);
   const [fxPlay, setFxPlay] = useState<FxPlay | null>(null);
 
+  // Bloques globales (CAP-20): vinculados por referencia; el lienzo los pinta con su contenido publicado, de solo lectura
+  const globals = useGlobalCatalog();
+  const [convertOpen, setConvertOpen] = useState(false);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const savedBlocks = savedQ.data ?? [];
@@ -428,6 +444,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const saveChosen = !selected ? [] : found?.parent === null && blocks.length > 1 ? blocks.filter((b) => saveIds.includes(b.id)) : [selected];
   // Al abrir el diálogo vienen marcados el bloque o, si es de un conjunto, todas sus piezas
   const saving = saveName !== null;
+  /** Lo que pasaría a ser un bloque global: el bloque de primer nivel seleccionado o, si es de un conjunto, todo el conjunto */
+  const convertRun = found && found.parent === null ? groupRun(blocks, found.index) : null;
+  const convertChosen = !selected || !found || found.parent !== null ? [] : convertRun ? blocks.slice(convertRun.from, convertRun.to + 1) : [selected];
   useEffect(() => {
     if (!saving || !found) return;
     const run = found.parent === null ? groupRun(blocks, found.index) : null;
@@ -477,6 +496,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       walk(s.blocks, (f) => types.add(f.block.type));
       if (Array.from(types).some((t) => !modules.some((m) => m.type === t))) return toast.error(tx("Ese bloque usa un módulo que no está disponible en tu plan."));
       added = asGroup(copyBlocks(s.blocks, blocks), s.name);
+    } else if (p.what === "global") {
+      // Vinculado: la página solo guarda la referencia; el contenido es el del bloque global publicado
+      const g = globals.items.find((x) => x.key === p.value);
+      if (!g) return toast.error(tx("Ese bloque global ya no existe."));
+      if (g.status !== "published") toast.warning(tx("«{name}» aún no está publicado: no se verá en la web y esta página no se podrá publicar con él hasta que lo publiques.", { name: g.name }));
+      added = [createBlock("global_ref", { globalKey: g.key })];
     } else return;
     added = withUniqueModalSlugs(added, blocks);
     if (tooMany(countBlocks(added))) return;
@@ -759,7 +784,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     const msg: ToCanvas & { studio: 1 } = {
       studio: 1,
       kind: "state",
-      blocks: shownBlocks,
+      blocks: globals.forCanvas(shownBlocks),
       selectedId: viewing ? null : selectedId,
       device,
       tokens: (tokens.data ?? {}) as ToCanvas["tokens"],
@@ -774,7 +799,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1202,6 +1227,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
+              globals={globals}
               onDeleteSaved={(id) => deleteSaved.mutate({ id })}
               onRenameSaved={(id, name) => renameSaved.mutate({ id, name })}
               onTemplate={(key) => setTemplateKey(key)}
@@ -1217,6 +1243,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onOpenPage={(s) => void openPage(s)}
               onGlobalStyle={() => setGlobalOpen(true)}
               onWhatsapp={openWhatsapp}
+              onCatalog={() => setCatalogOpen(true)}
               onImportHtml={!viewing && !lang && doc.loaded ? () => setImportOpen(true) : undefined}
               onSiteChrome={() => setChromeOpen(true)}
               guide={
@@ -1416,6 +1443,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   >
                     <BookmarkPlus className="h-4 w-4" />
                   </button>
+                  {selected.type !== "global_ref" && (
+                    <button
+                      type="button"
+                      onClick={() => setConvertOpen(true)}
+                      disabled={!!viewing || found?.parent !== null}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title={found?.parent !== null ? tx("Solo se pueden convertir en global los bloques de primer nivel: selecciona la sección entera") : tx("Convertir en bloque global vinculado: se edita una vez y cambia en todas las páginas que lo usen")}
+                      aria-label={tx("Convertir en bloque global")}
+                    >
+                      <Link2 className="h-4 w-4" />
+                    </button>
+                  )}
                   <span className="shrink-0 text-xs text-muted-foreground">{tx("{v} de {parentSectionN}", { v: found ? found.index + 1 : 0, parentSectionN: parentSection?.block.type === "section" || parentSection?.block.type === "modal" ? (parentSection.block.data.columns[found!.col]?.blocks.length ?? 0) : blocks.length })}</span>
                 </>
               ) : (
@@ -1485,6 +1524,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 </div>
                 ) : (
                 <div className="mt-4 space-y-4">
+                {selected.type === "global_ref" ? (
+                  <GlobalRefInspector
+                    block={selected}
+                    catalog={globals}
+                    update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
+                    onUnlinked={(copy) => { doc.change(replaceRefWithCopy(blocks, selected.id, copy)); select(copy[0]?.id ?? null); }}
+                  />
+                ) : (<>
                 <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                 <BlockInspector
                   key={selected.id}
@@ -1509,6 +1556,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onSelectBlock={select}
                   inside={parentSection && found ? { id: parentSection.block.id, col: found.col, modal: parentSection.block.type === "modal" } : null}
                 />
+                </>)}
                 </div>
                 )}
                 </StudioDeviceContext.Provider>
@@ -1800,6 +1848,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </SheetContent>
       </Sheet>
 
+      <CatalogManager open={catalogOpen} onOpenChange={setCatalogOpen} />
       <ImportHtmlDialog
         open={importOpen}
         mode="section"
@@ -1834,6 +1883,19 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           const at = addAt;
           setAddAt(null);
           if (at) insert(payload, at);
+        }}
+      />
+
+      <ConvertToGlobalDialog
+        open={convertOpen && !!selected && found?.parent === null}
+        blocks={convertChosen}
+        defaultName={selected ? tx(blockLabel(selected.type)) : ""}
+        onClose={() => setConvertOpen(false)}
+        onConverted={(key) => {
+          setConvertOpen(false);
+          const ref = createBlock("global_ref", { globalKey: key });
+          doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
+          select(ref.id);
         }}
       />
 

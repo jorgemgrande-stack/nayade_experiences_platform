@@ -148,9 +148,11 @@ export const COOKIE_UI_TEXT: Record<"es" | "de" | "en", CookieUiText> = {
   },
 };
 
-export function cookieUiText(locale: string | null | undefined): CookieUiText {
+export function cookieUiText(locale: string | null | undefined, overrides?: Partial<CookieUiText> | null): CookieUiText {
   const base = (locale ?? "").toLowerCase().split("-")[0];
-  return (COOKIE_UI_TEXT as Record<string, CookieUiText>)[base] ?? COOKIE_UI_TEXT.es;
+  const t = (COOKIE_UI_TEXT as Record<string, CookieUiText>)[base] ?? COOKIE_UI_TEXT.es;
+  // Textos propios de la empresa (Studio › Cookies): solo lo que escribió; el resto sigue siendo el de serie
+  return overrides && Object.keys(overrides).length ? { ...t, ...overrides } : t;
 }
 
 const fill = (s: string, vars: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
@@ -161,8 +163,8 @@ export function cookieToggleLabel(t: CookieUiText, on: boolean, category: string
 }
 
 /** Texto principal del aviso, en el idioma pedido, para las categorías que la web usa de verdad. */
-export function cookieBodyFor(c: CookieCategories, locale: string | null | undefined): string {
-  const t = cookieUiText(locale);
+export function cookieBodyFor(c: CookieCategories, locale: string | null | undefined, overrides?: Partial<CookieUiText> | null): string {
+  const t = cookieUiText(locale, overrides);
   if (!hasOptionalCookies(c)) return t.bodyNone;
   const thirdParty = c.analytics || c.marketing;
   const owner = c.preferences && thirdParty ? t.ownerBoth : c.preferences ? t.ownerOwn : t.ownerThird;
