@@ -20,6 +20,7 @@ import { isMultiTenant } from "./_core/tenant";
 import { checkWebhookSecret, webhookSecretMatches } from "./_core/webhookSecret";
 import { recordSync } from "./_core/credentials/health";
 import { placeholderEmail } from "../shared/placeholderEmail";
+import { claimWebhookEvent, payloadFingerprint, releaseWebhookClaim, webhookClaimKey } from "./webhookClaim";
 
 const _pool = legacyPool();
 const _db = legacyDb();
@@ -126,6 +127,7 @@ ghlWebhookRouter.post("/api/ghl/webhook", express.json({ limit: "1mb" }), async 
     return;
   }
 
+  let claimKey: string | null = null;
   try {
     // 5. Extraer campos del contacto GHL
     // GHL puede anidar los datos en payload.contact o enviarlos en la raíz
@@ -178,6 +180,15 @@ ghlWebhookRouter.post("/api/ghl/webhook", express.json({ limit: "1mb" }), async 
       return;
     }
 
+    // Idempotencia: el mismo contacto+evento (o, sin ids, el mismo payload) crea un solo lead aunque GHL repita la entrega
+    claimKey = webhookClaimKey("ghl-lead", contactId ? `${effectiveEvent}|${contactId}` : payloadFingerprint(payload));
+    if (!(await claimWebhookEvent(_pool, claimKey))) {
+      claimKey = null;
+      if (logId) await _db.update(ghlWebhookLogs).set({ status: "procesado", errorMessage: "duplicado" }).where(eq(ghlWebhookLogs.id, logId)).catch(() => {});
+      console.log(`[GHL Webhook] Entrega repetida (${effectiveEvent}): no se crea otro lead`);
+      return;
+    }
+
     await createLead({
       name,
       email: email || placeholderEmail("ghl", contactId),
@@ -201,6 +212,7 @@ ghlWebhookRouter.post("/api/ghl/webhook", express.json({ limit: "1mb" }), async 
 
   } catch (err: any) {
     console.error(`[GHL Webhook] Error procesando evento ${effectiveEvent}:`, err.message);
+    if (claimKey) await releaseWebhookClaim(_pool, claimKey);
     if (logId) {
       await _db.update(ghlWebhookLogs)
         .set({ status: "error", errorMessage: err.message?.slice(0, 500) ?? "Error desconocido" })

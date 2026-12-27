@@ -13,6 +13,7 @@ import ImageUploader from "@/components/ImageUploader";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
+import { LayersEditor } from "@/components/admin/studio/LayersEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
@@ -230,6 +231,7 @@ export function BlockInspector({
         <div className="space-y-5">
           <DeviceDesign block={block} update={update} />
           {pro && <SpacingEditor block={block} update={update} />}
+          {pro && <LayersEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}

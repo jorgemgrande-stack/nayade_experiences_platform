@@ -71,7 +71,7 @@ export default function VoiceSetup() {
                   <p className="text-sm text-muted-foreground">{t("voiceSetup.progress.readyHint")}</p>
                 ) : (
                   <ul className="list-disc pl-5 text-sm text-muted-foreground">
-                    {d.missing.map((m) => <li key={m}>{m}</li>)}
+                    {d.missing.map((m, i) => { const id = d.missingIds?.[i]; const txt = id ? t(`voiceSetup.missingStep.${id}`) : m; return <li key={m}>{txt === `voiceSetup.missingStep.${id}` ? m : txt}</li>; })}
                   </ul>
                 )}
               </div>

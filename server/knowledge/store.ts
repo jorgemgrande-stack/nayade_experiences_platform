@@ -173,33 +173,35 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
 
   get(id: number) { return this.exec(async (db) => { const r = rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries WHERE id = ${id}`))[0]; return r ? toEntry(r) : null; }); }
 
+  /** Entrada + copia de versión 1 en UNA transacción: si falla la copia, no queda una entrada sin historial. */
   create(i: EntryInput, actor: number | null) {
-    return this.exec(async (db) => {
-      const res: any = await db.execute(sql`
+    return this.exec((db) => db.transaction(async (tx) => {
+      const res: any = await tx.execute(sql`
         INSERT INTO knowledge_entries (kind, title, question, answer, content, category, lang, tags, level, channels, status, origin, source, source_ref, url, priority,
           valid_from, valid_until, hash, conflict_key, manual_override, is_dynamic, created_by, updated_by)
         VALUES (${i.kind}, ${i.title}, ${i.question}, ${i.answer}, ${i.content}, ${i.category}, ${i.lang ?? ""}, ${JSON.stringify(i.tags)}, ${i.level}, ${serializeChannels(i)},
           ${i.status}, ${i.origin}, ${i.source}, ${i.sourceRef}, ${i.url}, ${i.priority}, ${i.validFrom}, ${i.validUntil}, ${i.hash}, ${i.conflictKey},
           ${i.manualOverride ? 1 : 0}, ${i.dynamic ? 1 : 0}, ${actor}, ${actor})`);
       const id = Number(res[0]?.insertId);
-      await db.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, 1, ${JSON.stringify(i)}, ${actor})`);
+      await tx.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, 1, ${JSON.stringify(i)}, ${actor})`);
       return id;
-    });
+    }));
   }
 
+  /** Bloqueo de fila + UPDATE + copia de versión en UNA transacción: dos escrituras simultáneas se serializan (versiones consecutivas, sin choque con uq_knowledge_version). */
   update(id: number, i: EntryInput, actor: number | null) {
-    return this.exec(async (db) => {
-      const cur = rowsOf(await db.execute(sql`SELECT version FROM knowledge_entries WHERE id = ${id} FOR UPDATE`))[0];
+    return this.exec((db) => db.transaction(async (tx) => {
+      const cur = rowsOf(await tx.execute(sql`SELECT version FROM knowledge_entries WHERE id = ${id} FOR UPDATE`))[0];
       if (!cur) return false;
       const v = Number(cur.version) + 1;
-      await db.execute(sql`
+      await tx.execute(sql`
         UPDATE knowledge_entries SET kind=${i.kind}, title=${i.title}, question=${i.question}, answer=${i.answer}, content=${i.content}, category=${i.category}, lang=${i.lang ?? ""},
           tags=${JSON.stringify(i.tags)}, level=${i.level}, channels=${serializeChannels(i)}, status=${i.status}, origin=${i.origin}, url=${i.url}, priority=${i.priority},
           valid_from=${i.validFrom}, valid_until=${i.validUntil}, hash=${i.hash}, conflict_key=${i.conflictKey}, manual_override=${i.manualOverride ? 1 : 0},
           is_dynamic=${i.dynamic ? 1 : 0}, version=${v}, updated_by=${actor} WHERE id = ${id}`);
-      await db.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, ${v}, ${JSON.stringify(i)}, ${actor})`);
+      await tx.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, ${v}, ${JSON.stringify(i)}, ${actor})`);
       return true;
-    });
+    }));
   }
 
   versions(id: number) {

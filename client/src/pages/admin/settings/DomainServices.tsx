@@ -18,6 +18,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
 import { madridDateTime, registrantProblems, registrantSchema, type DomainAmount, type Registrant } from "@shared/domainOrders";
 import { MAIL_PLAN, TRANSFER_NEEDS_CODE, type DomainAcceptance, type DomainTerms, type DomainServicesState, type DomainServiceView, type MxRecord } from "@shared/domainServices";
+import { randomId } from "@shared/randomId";
 import { MailAdmin } from "./MailAdmin";
 import { EMPTY_REGISTRANT, RegistrantFields, registrantOf, type RegistrantForm } from "./DomainPurchase";
 import "./domainStage.css";
@@ -143,7 +144,7 @@ function MailOffer({ state }: { state: DomainServicesState["mail"] }) {
   const after = useAfterBuy();
   const buy = trpc.domains.mailBuy.useMutation({ onSuccess: async (o) => { await after(o); quote.reset(); } });
   // Una clave por oferta mostrada: reintentar el envío no crea otro pedido ni otro cargo
-  const key = useRef(crypto.randomUUID());
+  const key = useRef(randomId());
   const q = quote.data;
   if (!state.domains.length) {
     return (
@@ -159,7 +160,7 @@ function MailOffer({ state }: { state: DomainServicesState["mail"] }) {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="space-y-1.5 sm:flex-1">
           <Label htmlFor="correo-dominio" className="text-sm font-medium">{t("settingsDomains.mail.domain")}</Label>
-          <select id="correo-dominio" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={domain} onChange={(e) => { setDomain(e.target.value); quote.reset(); key.current = crypto.randomUUID(); }}>
+          <select id="correo-dominio" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={domain} onChange={(e) => { setDomain(e.target.value); quote.reset(); key.current = randomId(); }}>
             {state.domains.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         </div>
@@ -196,7 +197,7 @@ function TransferOffer() {
   const quote = trpc.domains.transferQuote.useMutation();
   const after = useAfterBuy();
   const buy = trpc.domains.transferBuy.useMutation({ onSuccess: async (o) => { await after(o); quote.reset(); } });
-  const key = useRef(crypto.randomUUID());
+  const key = useRef(randomId());
   const q = quote.data;
   const pay = () => {
     if (!q) return;
@@ -208,7 +209,7 @@ function TransferOffer() {
   };
   return (
     <div className="space-y-3">
-      <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); setHolder(false); key.current = crypto.randomUUID(); if (domain.trim()) quote.mutate({ domain: domain.trim(), locale: language }); }}>
+      <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); setHolder(false); key.current = randomId(); if (domain.trim()) quote.mutate({ domain: domain.trim(), locale: language }); }}>
         <div className="space-y-1.5 sm:flex-1">
           <Label htmlFor="traslado-dominio" className="text-sm font-medium">{t("settingsDomains.transfer.domain")}</Label>
           <Input id="traslado-dominio" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="miempresa.es" autoComplete="off" spellCheck={false} />
