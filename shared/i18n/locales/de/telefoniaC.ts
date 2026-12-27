@@ -180,7 +180,7 @@ export default {
       enableNotif: "Computer-Benachrichtigungen aktivieren",
       notifOn: "Computer-Benachrichtigungen sind aktiv: Bei einem eingehenden Anruf in einem anderen Tab erscheint eine Benachrichtigung; ein Klick öffnet diese Ansicht.",
       notifDenied: "Computer-Benachrichtigungen sind im Browser blockiert. Aktivieren Sie sie über das Schloss-Symbol in der Adressleiste.",
-      notifTitle: "Elephant Phone",
+      notifTitle: "Elephant Voice",
       notifBody: "Eingehender Anruf. Zum Annehmen klicken.",
       unknown: "Unbekannter Kontakt",
       incoming: "Eingehender Anruf",
