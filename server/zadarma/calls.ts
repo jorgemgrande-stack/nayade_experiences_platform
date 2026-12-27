@@ -53,6 +53,9 @@ const at = (v: unknown, zone: string = DEFAULT_ACCOUNT_TIME_ZONE): string | null
 };
 const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
 
+/** Tiempo máximo que el camino crítico del aviso espera a la búsqueda de contacto (el resto del presupuesto es la persistencia). */
+export const CONTACT_LOOKUP_BUDGET_MS = 700;
+
 export type WebhookOutcome = "applied" | "duplicate" | "ignored" | "foreign";
 
 /**
@@ -134,7 +137,12 @@ export class CallsService {
     }
     const external = direction === "internal" ? null : direction === "out" ? patch.to : patch.from;
     if (external) {
-      const c = await this.d.contactLookup(external).catch(() => null);
+      // Camino crítico: el aviso se persiste sin esperar a un CRM lento. Si la búsqueda no responde a tiempo, la llamada se guarda sin
+      // contacto y un aviso posterior de la misma llamada (el fin trae los mismos números) lo asocia; nunca se pierde el aviso por ello.
+      const c = await Promise.race([
+        this.d.contactLookup(external).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), CONTACT_LOOKUP_BUDGET_MS)),
+      ]);
       if (c) patch.contactRef = c.ref;
     }
     // Huella y efecto en UNA transacción: si guardar falla, no queda marcado como procesado y el reintento de Zadarma se aplica.
