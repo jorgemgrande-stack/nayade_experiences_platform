@@ -130,10 +130,17 @@ export const isEleaOwnProfile = (p: Pick<AssistantProfile, "company" | "knowledg
  *  - cualquier otra empresa → SU propio perfil (reception_settings + reception_profile + su conocimiento). Sin configuración
  *    propia queda «pendiente de puesta en marcha»: jamás hereda a Elea ni información de Big Elephant, ni como valor provisional.
  */
-export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, loader?: import("./receptionProfile").TenantProfileLoader): Promise<AssistantProfile> {
-  if (isEleaTenant(deps.tenantId())) return ELEA_PROFILE;
+export interface ProfileOptions {
+  /** Cargador de la configuración de la empresa (pruebas). */
+  loader?: import("./receptionProfile").TenantProfileLoader;
+  /** Banderas/servicio de Elephant Knowledge para Elea (pruebas). Por defecto: las de la empresa (apagadas, fail-closed). */
+  knowledge?: Partial<Pick<import("./knowledge/adapters/elea").EleaKnowledgeDeps, "flags" | "service" | "timeoutMs">>;
+}
+
+export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<AssistantProfile> {
+  if (isEleaTenant(deps.tenantId())) return eleaProfileWithKnowledge(opts);
   const m = await import("./receptionProfile");
-  const src = await (loader ?? m.defaultTenantProfileLoader).load();
+  const src = await (opts.loader ?? m.defaultTenantProfileLoader).load();
   if (!src) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu recepcionista aún está pendiente de puesta en marcha: personalízala antes de crearla.");
   const own = m.buildTenantAssistantProfile(src);
   // Nunca debe salir un perfil con la identidad o el texto comercial de Elea
@@ -141,14 +148,25 @@ export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">
   return own;
 }
 
+/**
+ * Elea con el conocimiento de Elephant Knowledge SOLO si la bandera `elea` de big-elephant está encendida (apagada por defecto:
+ * perfil y prompt históricos, byte a byte). Con la bandera encendida, cualquier fallo, vacío o timeout degrada al texto histórico.
+ * No sincroniza nada con Vapi: la resincronización es una acción manual y aprobada.
+ */
+async function eleaProfileWithKnowledge(opts: ProfileOptions): Promise<AssistantProfile> {
+  const [{ eleaProfileFor }, rt] = await Promise.all([import("./knowledge/adapters/elea"), opts.knowledge?.service ? Promise.resolve(null) : import("./knowledge/runtime")]);
+  const service = opts.knowledge?.service ?? (() => rt!.knowledgeService());
+  return eleaProfileFor(ELEA_TENANT, ELEA_PROFILE, { legacyKnowledge: ELEA_KNOWLEDGE, service, ...(opts.knowledge?.flags ? { flags: opts.knowledge.flags } : {}), ...(opts.knowledge?.timeoutMs ? { timeoutMs: opts.knowledge.timeoutMs } : {}) });
+}
+
 /** Vista previa del asistente de la empresa en curso (sin llamar a Vapi). */
-export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, loader?: import("./receptionProfile").TenantProfileLoader): Promise<Record<string, unknown>> {
-  return buildEleaAssistant(await receptionProfileFor(deps, loader));
+export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<Record<string, unknown>> {
+  return buildEleaAssistant(await receptionProfileFor(deps, opts));
 }
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, loader?: import("./receptionProfile").TenantProfileLoader) {
-  return applyAssistant(deps, await receptionProfileFor(deps, loader), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}) {
+  return applyAssistant(deps, await receptionProfileFor(deps, opts), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);

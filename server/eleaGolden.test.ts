@@ -21,7 +21,8 @@ describe("Elea histórica: hashes fijados", () => {
   });
   it("big-elephant resuelve exactamente el perfil histórico; la vista previa coincide byte a byte", async () => {
     const d = { tenantId: () => "big-elephant" };
-    expect(await receptionProfileFor(d)).toBe(ELEA_PROFILE);
-    expect(JSON.stringify(await eleaPreviewFor(d))).toBe(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)));
+    const off = { knowledge: { flags: { whatsapp: false, reception: false, elea: false, copilot: false, voice_tool: false }, service: () => ({ forConsumer: async () => { throw new Error("no debe consultarse"); } }) as any } };
+    expect(await receptionProfileFor(d, off)).toEqual(ELEA_PROFILE);
+    expect(JSON.stringify(await eleaPreviewFor(d, off))).toBe(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)));
   });
 });
