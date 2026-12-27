@@ -9,10 +9,14 @@
 import type { Express, Request, Response } from "express";
 import type { DataSourceRegistry } from "./registry";
 import { QUOTE_SOURCE_KEY } from "../../shared/studio/quoteCatalogView";
-import { parseQuoteCatalog, type QuoteItemView } from "../../shared/studio/quoteCatalogView";
+import { parseQuoteCatalog, type QuoteCatalogConfig, type QuoteItemView } from "../../shared/studio/quoteCatalogView";
+import type { OwnCatalogSource } from "./ownCatalogSource";
+import { loadOwnQuoteCatalog } from "./ownQuoteCatalog";
+import { runWithTenant } from "../_core/tenant";
 
 export const QUOTE_CATALOG_PATH = "/api/public/quote-catalog";
-export type PublicQuoteCatalog = { state: "available"; version: string; items: QuoteItemView[] } | { state: "unavailable" };
+/** `config` solo viaja con un catálogo propio (métricas y familias del catálogo); el concedido de serie no lo lleva. */
+export type PublicQuoteCatalog = { state: "available"; version: string; items: QuoteItemView[]; config?: QuoteCatalogConfig } | { state: "unavailable" };
 const UNAVAILABLE: PublicQuoteCatalog = { state: "unavailable" };
 const MAX_ROWS = 500;
 
@@ -31,14 +35,22 @@ export interface QuoteCatalogRouteConfig {
   enabled: boolean;
   registry: DataSourceRegistry;
   tenantOf: (req: Request) => string | null | undefined;
+  /** Catálogo PROPIO de la empresa (`?source=own`): sin él, esa elección es «no disponible». */
+  own?: Pick<OwnCatalogSource, "version" | "list">;
 }
 
-export function quoteCatalogHandler(cfg: Pick<QuoteCatalogRouteConfig, "registry" | "tenantOf">) {
+export function quoteCatalogHandler(cfg: Pick<QuoteCatalogRouteConfig, "registry" | "tenantOf" | "own">) {
   return async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const tenantId = cfg.tenantOf(req);
       if (!tenantId) return res.json(UNAVAILABLE);
+      // Única lectura de la query: elegir entre las dos fuentes AUTORIZADAS para esta empresa; nunca hay paso de una a otra
+      if (req.query.source === "own") {
+        if (!cfg.own) return res.json(UNAVAILABLE);
+        const own = cfg.own;
+        return res.json(await runWithTenant(tenantId, () => loadOwnQuoteCatalog(own, tenantId)));
+      }
       const ctx = { tenantId, draft: false };
       const [items, summary] = await Promise.all([
         cfg.registry.read(ctx, QUOTE_SOURCE_KEY, "items", { limit: MAX_ROWS }),

@@ -64,7 +64,7 @@ export function KpiCard({ label, value, suffix = "", change, positive, subLabel,
   const s = KPI_STYLES[color];
   const animated = useCountUp(value);
   const inner = (
-    <div className={cn("group relative flex flex-col justify-between p-4 rounded-xl border transition-all duration-300 overflow-hidden h-full", s.bg, s.border, href && "cursor-pointer hover:scale-[1.02] hover:brightness-110")}>
+    <div data-be="kpi-card" className={cn("group relative flex flex-col justify-between p-4 rounded-xl border transition-all duration-300 overflow-hidden h-full", s.bg, s.border, href && "cursor-pointer hover:scale-[1.02] hover:brightness-110")}>
       <div className={cn("absolute -top-3 -right-3 w-14 h-14 rounded-full blur-xl opacity-50 group-hover:opacity-80 transition-opacity", s.glow)} />
       <div className="flex items-center justify-between mb-3 relative z-10">
         <span className={cn("min-w-0 break-words text-xs font-semibold uppercase tracking-wider", s.label)}>{label}</span>

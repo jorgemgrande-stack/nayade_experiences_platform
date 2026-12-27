@@ -5,10 +5,11 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { KNOWLEDGE_LEVELS, type KnowledgeChannel, type KnowledgeLevel } from "../../../../../shared/knowledge";
 import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, confirmAction, type PanelColumn, type PanelRowAction,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
 } from "./ui";
 import { LEVEL_TONE } from "./logic";
 import { APPROVE_CHANNELS, DOC_ACCEPT, DOC_STATE_TONE, bufferToBase64, canApprove, docActions, docKind, formatBytes, isInternalLevel, validateUpload, type DocAction } from "./documentsLogic";

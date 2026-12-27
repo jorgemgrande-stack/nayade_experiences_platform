@@ -136,3 +136,41 @@ export function sourceKey(source: string): string | null {
   const base = source.split(":")[0];
   return ["manual", "reception_legacy", "studio", "catalog", "document", "web"].includes(base) ? base : null;
 }
+
+// ── Mejoras sugeridas ─────────────────────────────────────────────────────────
+export const IMPROVEMENT_TYPES = ["faq_gap", "company_incomplete", "contradiction", "outdated", "new_qa", "employee"] as const;
+export type ImprovementTypeUi = (typeof IMPROVEMENT_TYPES)[number];
+export const IMPROVEMENT_TONE: Record<ImprovementTypeUi, UiTone> = { faq_gap: "warning", company_incomplete: "info", contradiction: "danger", outdated: "warning", new_qa: "brand", employee: "neutral" };
+
+/** Filtra por tipo (o todos) sin tocar el original. */
+export function filterImprovements<T extends { type: string }>(list: readonly T[], type: ImprovementTypeUi | "all"): T[] {
+  return type === "all" ? list.slice() : list.filter((i) => i.type === type);
+}
+
+export type ApproveError = "question" | "answer" | "answerTooLong";
+export function validateApprove(f: { question: string; answer: string }): ApproveError[] {
+  const e: ApproveError[] = [];
+  if (!f.question.trim()) e.push("question");
+  if (!f.answer.trim()) e.push("answer");
+  if (f.answer.length > KNOWLEDGE_LIMITS.answerMax) e.push("answerTooLong");
+  return e;
+}
+export const validateProposal = (f: { title: string }): Array<"title"> => (f.title.trim() ? [] : ["title"]);
+
+/** Motivo de «outdated» («expired», «stale», «legacy_term:Nombre») → clave y dato. */
+export function parseOutdated(detail: string | null): { reason: "expired" | "stale" | "legacy_term"; term: string | null } {
+  const [r, ...rest] = (detail ?? "").split(":");
+  return { reason: r === "expired" || r === "legacy_term" ? r : "stale", term: rest.join(":") || null };
+}
+export const CORE_KIND_KEYS = ["contact", "schedule", "location", "policy"] as const;
+
+// ── Simulador por canal ───────────────────────────────────────────────────────
+/** Los cuatro consumidores. «audience»: público (nunca ve interno/restringido) o interno (equipo autenticado). */
+export const SIM_CHANNELS = [
+  { id: "whatsapp_ai", channel: "whatsapp", audience: "public" },
+  { id: "reception_ai", channel: "voice", audience: "public" },
+  { id: "web_chat", channel: "web_chat", audience: "public" },
+  { id: "copilot", channel: "copilot", audience: "internal" },
+] as const satisfies ReadonlyArray<{ id: string; channel: KnowledgeChannel; audience: "public" | "internal" }>;
+export type SimChannelId = (typeof SIM_CHANNELS)[number]["id"];
+export const simChannel = (id: SimChannelId) => SIM_CHANNELS.find((c) => c.id === id)!;

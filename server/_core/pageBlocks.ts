@@ -20,6 +20,7 @@ import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
   BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
+import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
 import { videoEmbedUrl } from "../../shared/videoEmbed";
 import { safeMapEmbed, safeMapLink } from "../../shared/mapEmbed";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
@@ -29,7 +30,10 @@ import { normalizeLocalDateTime } from "../../shared/studio/countdown";
 import { QUOTE_DEFAULT_NOTICE, normalizeDefaultPlan, normalizeVisibleKeys } from "../../shared/studio/quoteBlock";
 import { CONFIGURATOR_DEFAULT_PATHS, normalizeConfiguratorPath } from "../../shared/studio/configuratorUrl";
 import { cleanAnchorPrefix } from "../../shared/studio/filterList";
+import { fieldParam } from "../../shared/studio/formPrefill";
+import { cleanAnchor } from "../../shared/studio/anchors";
 import { migrateLegacyComparison } from "../../shared/studio/comparison";
+import { cleanUpdatedAt, cleanVersionCode, relatedDocs } from "../../shared/studio/legalDoc";
 
 export class PageBlocksError extends Error {}
 
@@ -45,9 +49,12 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T)
 }
 
 /** Enlace de un botón: ruta de la web (/contacto), ancla, http(s), correo o teléfono. Lo demás, vacío. */
+/** Un único enlace a campo de una colección (`{{campo.foto}}`, `{{campo.enlace.url}}`): válido como dirección en una plantilla de ficha. */
+const FIELD_LINK_RE = /^\{\{campo\.[a-z][a-z0-9_]{0,39}(\.(url|alt|label))?\}\}$/;
 export function safeLink(v: unknown): string {
   const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
   if (!s) return "";
+  if (FIELD_LINK_RE.test(s)) return s;
   // Un «#» suelto (o «https://») es un valor provisional, no un destino: no se conserva
   if (s === "#") return "";
   if (/^\/(?!\/)/.test(s) || s.startsWith("#")) return s;
@@ -66,6 +73,7 @@ export function safeLink(v: unknown): string {
 export function safeImage(v: unknown): string {
   const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
   if (!s) return "";
+  if (FIELD_LINK_RE.test(s)) return s;
   const own = siteRelativeFileUrl(s);
   if (own !== s) return own;
   if (/^\/(?!\/)/.test(s) || /^https?:\/\/[^\s]+$/i.test(s)) return s;
@@ -117,7 +125,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       };
     }
     case "button":
-      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center") };
+      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d) };
     case "columns":
       return {
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
@@ -142,7 +150,9 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
     case "comparison": {
       // Bloque antiguo (plan1..3 + a..c): se lee como columnas sin perder nada; el espejo plan1..3 se mantiene por compatibilidad
       const src = Array.isArray(d.cols) ? d : { ...d, ...migrateLegacyComparison(d) };
-      const c = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      const c0 = normalizeBySchema(type, src) as unknown as BlockDataMap["comparison"];
+      // CAP-05: anclas de fila ya limpias
+      const c = { ...c0, rows: c0.rows.map((r) => { const a = cleanAnchor(r.anchor); const { anchor: _drop, ...rest } = r; return a ? { ...rest, anchor: a } : rest; }) };
       const names = (c.cols ?? []).map((x) => x.name);
       return { ...c, plan1: names[0] ?? "", plan2: names[1] ?? "", plan3: names[2] ?? "" };
     }
@@ -156,6 +166,17 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Solo claves de catálogo válidas; el mensaje fijo nunca queda vacío (es una garantía hacia quien cotiza)
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar" };
     }
+    case "tabs":
+    case "accordion": {
+      // CAP-11/21: las anclas se guardan ya limpias (minúsculas, números y guiones)
+      const t = normalizeBySchema(type, d) as unknown as { items: Array<{ anchor?: string }> };
+      return { ...t, items: t.items.map((x) => { const a = cleanAnchor(x.anchor); const { anchor: _drop, ...rest } = x; return a ? { ...rest, anchor: a } : rest; }) } as PageBlock["data"];
+    }
+    case "form": {
+      // CAP-07: el parámetro de precarga es una clave (minúsculas, números y guiones); lo demás se descarta
+      const f = normalizeBySchema(type, d) as unknown as BlockDataMap["form"];
+      return { ...f, fields: f.fields.map((x) => { const p = fieldParam(x.param ?? ""); const { param: _drop, ...rest } = x; return p ? { ...rest, param: p } : rest; }) };
+    }
     case "filter_list": {
       const f = normalizeBySchema(type, d) as unknown as BlockDataMap["filter_list"];
       return { ...f, anchorPrefix: cleanAnchorPrefix(f.anchorPrefix) };
@@ -165,6 +186,16 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Igual que el cotizador (claves válidas, mensaje fijo nunca vacío) y rutas solo del propio sitio o https: nunca javascript: ni //host
       const P = CONFIGURATOR_DEFAULT_PATHS;
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar", trialLabel: q.trialLabel.trim() || "Probar gratis 15 días", contractPath: normalizeConfiguratorPath(q.contractPath, P.contract), requestPath: normalizeConfiguratorPath(q.requestPath, P.request), trialPath: normalizeConfiguratorPath(q.trialPath, P.trial) };
+    }
+    case "global_ref": {
+      // Solo la clave del global y el acento de este uso: lo expandido (resolved/status/name) vive en el lienzo, nunca se guarda
+      const key = typeof d.globalKey === "string" ? d.globalKey.trim() : "";
+      return { globalKey: GLOBAL_KEY_RE.test(key) ? key : "", accent: oneOf(d.accent, GLOBAL_ACCENTS, "auto") };
+    }
+    case "legal_doc": {
+      const l = normalizeBySchema(type, d) as unknown as BlockDataMap["legal_doc"];
+      // Fecha real AAAA-MM-DD y versión corta y segura; las filas de «otros documentos» sin texto o sin destino no se guardan
+      return { ...l, updatedAt: cleanUpdatedAt(l.updatedAt), versionCode: cleanVersionCode(l.versionCode), related: relatedDocs(l.related) };
     }
     case "map": {
       const m = normalizeBySchema(type, d) as unknown as BlockDataMap["map"];
@@ -247,13 +278,18 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
     case "location":
       return typeof v === "string" && /^[a-z0-9-]{1,128}$/.test(v) ? v : "";
+    case "collection":
+      return typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : "";
+    case "collectionField":
+      return typeof v === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : "";
     case "media": {
       const raw = Array.isArray(v) ? v : [];
       if (raw.length > f.max) throw new PageBlocksError(`El carrusel admite hasta ${f.max} fotos y vídeos.`);
       return raw
         .map((i): CarouselMedia | null => {
           if (!isObj(i)) return null;
-          const base = { url: safeImage(i.url), alt: str(i.alt) };
+          const secs = clampInt(i.seconds, 2, 60, 0);
+          const base = { url: safeImage(i.url), alt: str(i.alt), ...(secs ? { seconds: secs } : {}) };
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
           const videoUrl = videoEmbedUrl(link) ? link : "";
@@ -261,6 +297,9 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
         })
         .filter((i): i is CarouselMedia => !!i);
     }
+    case "quoteCatalog":
+      // Claves del catálogo (las comprueba el servidor contra el catálogo al calcular, nunca el navegador)
+      return f.pick === "plan" ? normalizeDefaultPlan(v) : normalizeVisibleKeys(v);
     case "priceRef":
       // No se descarta lo ilegible: una referencia rota sigue siendo «enlazada e indisponible», nunca «sin referencia»
       return typeof v === "string" ? v.trim().slice(0, 64) : "";
@@ -583,6 +622,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "podcast":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.episodes.map((e) => `${h(3, e.title)}<p>${esc(e.text)}</p>`));
         break;
+      case "pricebox":
+        parts.push(h(2, b.data.title), b.data.description ? `<p>${esc(b.data.description)}</p>` : "", b.data.priceRefPlan ? "" : `<p>${esc([b.data.price, b.data.period].filter(Boolean).join(" "))}</p>`, link(b.data.buttonUrl, b.data.buttonLabel));
+        break;
       case "tabs":
         parts.push(h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
         break;
@@ -602,6 +644,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(b.data.linkUrl ? link(b.data.linkUrl, b.data.label || b.data.alt) : b.data.label ? `<p>${esc(b.data.label)}</p>` : "");
         break;
       case "spacer":
+      case "page_accent":
         break;
       case "button_group":
         parts.push(...b.data.items.map((it) => link(it.url, it.label)));
@@ -624,6 +667,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "trial_signup":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         break;
+      case "legal_doc":
+        parts.push(h(i === 0 ? 1 : 2, b.data.title), b.data.html);
+        break;
       case "contribution":
         parts.push(h(1, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...String(b.data.body ?? "").split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`));
         break;
@@ -641,6 +687,12 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "filter_list":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
         b.data.items.forEach((it) => parts.push(h(3, it.title), it.text ? `<p>${esc(it.text)}</p>` : "", link(it.linkUrl, it.linkLabel || it.title)));
+        break;
+      case "collection_list":
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
+        break;
+      case "global_ref":
+        // Su texto lo aporta el global publicado al regenerar la página (server/studioGlobalBlocksService.ts)
         break;
       case "map":
         parts.push(h(2, b.data.title), b.data.address ? `<p>${esc(b.data.address)}</p>` : "", link(b.data.linkUrl, b.data.linkLabel || "Abrir mapa"));

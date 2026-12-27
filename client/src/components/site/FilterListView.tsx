@@ -6,13 +6,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { applyFilters, filterListModel, filtersFromSearch, isFiltering, NO_FILTERS, searchWithFilters, type FlFilters, type FlItem } from "@shared/studio/filterList";
+import { applyFilters, filterListModel, filtersFromSearch, isFiltering, limitResult, NO_FILTERS, searchWithFilters, type FlFilters, type FlItem } from "@shared/studio/filterList";
 import type { BlockDataMap } from "@shared/pageBlocks";
 
 const WORDS = {
-  es: { search: "Buscar", placeholder: "Escribe para buscar", all: "Todos", clear: "Limpiar filtros", showing: "Mostrando {n} de {total}", groupCount: "{n} de {total}", empty: "No hay resultados con estos filtros.", index: "Grupos", open: "Abrir o cerrar el grupo {name}", noGroup: "Otros", filters: "Filtros", group: "Grupo", tags: "Etiquetas" },
-  de: { search: "Suchen", placeholder: "Zum Suchen tippen", all: "Alle", clear: "Filter zurücksetzen", showing: "{n} von {total} werden angezeigt", groupCount: "{n} von {total}", empty: "Keine Ergebnisse mit diesen Filtern.", index: "Gruppen", open: "Gruppe {name} öffnen oder schließen", noGroup: "Weitere", filters: "Filter", group: "Gruppe", tags: "Schlagwörter" },
-  en: { search: "Search", placeholder: "Type to search", all: "All", clear: "Clear filters", showing: "Showing {n} of {total}", groupCount: "{n} of {total}", empty: "No results with these filters.", index: "Groups", open: "Open or close the group {name}", noGroup: "Other", filters: "Filters", group: "Group", tags: "Tags" },
+  es: { search: "Buscar", placeholder: "Escribe para buscar", all: "Todos", more: "Mostrar más", clear: "Limpiar filtros", showing: "Mostrando {n} de {total}", groupCount: "{n} de {total}", empty: "No hay resultados con estos filtros.", index: "Grupos", open: "Abrir o cerrar el grupo {name}", noGroup: "Otros", filters: "Filtros", group: "Grupo", tags: "Etiquetas" },
+  de: { search: "Suchen", placeholder: "Zum Suchen tippen", all: "Alle", more: "Mehr anzeigen", clear: "Filter zurücksetzen", showing: "{n} von {total} werden angezeigt", groupCount: "{n} von {total}", empty: "Keine Ergebnisse mit diesen Filtern.", index: "Gruppen", open: "Gruppe {name} öffnen oder schließen", noGroup: "Weitere", filters: "Filter", group: "Gruppe", tags: "Schlagwörter" },
+  en: { search: "Search", placeholder: "Type to search", all: "All", more: "Show more", clear: "Clear filters", showing: "Showing {n} of {total}", groupCount: "{n} of {total}", empty: "No results with these filters.", index: "Groups", open: "Open or close the group {name}", noGroup: "Other", filters: "Filters", group: "Group", tags: "Tags" },
 } as const;
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -52,12 +52,17 @@ export function FilterListView({ d, blockId, lang: langIn, editing, renderLink }
   const [closed, setClosed] = useState<Set<string>>(() => new Set(d.startOpen === "closed" ? model.groups.map((g) => g.id) : []));
   const focusAnchor = useRef<string | null>(null);
   const [tick, setTick] = useState(0);
-  const result = useMemo(() => applyFilters(model, filters), [model, filters]);
+  const full = useMemo(() => applyFilters(model, filters), [model, filters]);
+  // Paginación opcional (listado de una colección): «Mostrar más» añade otra página; al filtrar vuelve a la primera
+  const pageSize = typeof d.pageSize === "number" && d.pageSize > 0 ? Math.floor(d.pageSize) : 0;
+  const [pages, setPages] = useState(1);
+  const result = useMemo(() => (pageSize ? limitResult(full, pageSize * pages) : { ...full, hidden: 0 }), [full, pageSize, pages]);
   const filtering = isFiltering(filters);
   const layout = d.layout === "list" ? "list" : "grid";
 
   const update = useCallback((next: FlFilters) => {
     setFilters(next);
+    setPages(1);
     // Al filtrar, los grupos con resultados se abren para que no queden ocultos
     if (isFiltering(next)) setClosed(new Set());
     if (syncUrl) window.history.replaceState(window.history.state, "", `${window.location.pathname}${searchWithFilters(window.location.search, next)}${window.location.hash}`);
@@ -175,6 +180,11 @@ export function FilterListView({ d, blockId, lang: langIn, editing, renderLink }
               </section>
             );
           })
+        )}
+        {result.hidden > 0 && (
+          <p className="text-center">
+            <button type="button" onClick={() => setPages((n) => n + 1)} className={cn("min-h-11 rounded-md border border-border px-5 py-2 text-sm font-semibold hover:bg-muted", ring)} data-testid="lista-mas">{w.more} ({result.hidden})</button>
+          </p>
         )}
       </div>
     </div>

@@ -145,11 +145,14 @@
                     "pricing",
                     "stats",
                     "logos",
+                    "page_accent",
+                    "pricebox",
                     "section",
                     "modal",
                     "upcoming_dates",
                     "newsletter",
                     "trial_signup",
+                    "legal_doc",
                     "contribution",
                     "site_reviews",
                     "before_after",
@@ -166,7 +169,9 @@
                     "map",
                     "quote",
                     "configurator",
-                    "filter_list"
+                    "filter_list",
+                    "collection_list",
+                    "global_ref"
                   ]
                 },
                 "data": {

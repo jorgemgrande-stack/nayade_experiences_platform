@@ -7,7 +7,9 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { knowledgeFlags, type KnowledgeFlags } from "./flags";
 import { documentsRouter } from "./documentsRouter";
+import { improvementsRouter } from "./improvementsRouter";
 import { knowledgeService } from "./runtime";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
@@ -47,8 +49,15 @@ const draft = z.object({
 
 const svc = () => knowledgeService();
 
+/** Estado REAL de la conexión del canal con este conocimiento (bandera del asistente). Web chat aún no tiene adaptador. */
+export function channelIntegration(channel: (typeof KNOWLEDGE_CHANNELS)[number], flags: KnowledgeFlags = knowledgeFlags()): "connected" | "flag_off" | "not_available" {
+  const f = channel === "whatsapp" ? flags.whatsapp : channel === "voice" ? flags.reception : channel === "copilot" ? flags.copilot : null;
+  return f == null ? "not_available" : f ? "connected" : "flag_off";
+}
+
 export const knowledgeRouter = router({
   documents: documentsRouter,
+  improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   list: adminProcedure
     .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
@@ -76,5 +85,5 @@ export const knowledgeRouter = router({
   /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure
     .input(z.object({ query: z.string().min(1).max(300), channel: z.enum(KNOWLEDGE_CHANNELS).default("whatsapp"), lang: z.string().max(8).nullish() }))
-    .query(({ input }) => handle(() => svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang }))),
+    .query(({ input }) => handle(async () => ({ ...(await svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang })), integration: channelIntegration(input.channel) }))),
 });

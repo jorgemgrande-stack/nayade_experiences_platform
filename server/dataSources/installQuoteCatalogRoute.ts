@@ -10,6 +10,7 @@ import { planPriceConnectionsProvider, type PlanPriceRouteDeps } from "./install
 import { QuoteCatalogAuthority } from "./quoteCatalogAuthority";
 import { QuoteCatalogSource } from "./quoteCatalogSource";
 import { DataSourceRegistry } from "./registry";
+import { getOwnCatalogSource } from "../studioCatalogDb";
 import { mountQuoteCatalogRoute } from "./quoteCatalogRoute";
 import { canonicalTenantOf } from "./planPriceTenant";
 
@@ -22,7 +23,7 @@ export function installQuoteCatalogRoute(app: Pick<Express, "get">, env: NodeJS.
   const d = deps ?? planPriceConnectionsProvider()?.();
   if (!d) { log("not_mounted", { reason: "missing_connections_provider" }); return false; }
   const registry = new DataSourceRegistry(d.grants).register(new QuoteCatalogSource(new QuoteCatalogAuthority(d.loadSite)));
-  const mounted = mountQuoteCatalogRoute(app, { enabled: true, registry, tenantOf: canonicalTenantOf });
+  const mounted = mountQuoteCatalogRoute(app, { enabled: true, registry, tenantOf: canonicalTenantOf, own: getOwnCatalogSource() });
   log(mounted ? "mounted" : "not_mounted");
   return mounted;
 }
