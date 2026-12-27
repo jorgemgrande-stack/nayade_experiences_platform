@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import { getDb, savePageBlocks } from "./db";
 import { withNamedLock } from "./_core/poolHolders";
 import { blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
-import { blockToRowData, getPublishedBlocks } from "./pageBuilderDb";
+import { blockToRowData, getPublishedBlocks, withPageLock } from "./pageBuilderDb";
 import { collectGlobalRefs, GLOBAL_KEY_RE, type GlobalUsage } from "../shared/studio/globalBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
 import { GlobalBlocksError, type AffectedPage, type GlobalRow, type GlobalVersionRow, type GlobalsRepo } from "./studioGlobalBlocksService";
@@ -206,22 +206,34 @@ export class SqlGlobalsRepo implements GlobalsRepo {
       const drafts: string[] = [];
       // Lo publicado de cada página que lo usa
       const live = rowsOf(await d.execute(sql`SELECT DISTINCT pageSlug FROM page_blocks WHERE blockType = 'global_ref' AND pageSlug NOT LIKE '%:%' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.globalKey')) = ${key}`));
+      // Cada página se lee y se escribe DENTRO de su cerrojo (el mismo que usan guardar y publicar desde el editor): un guardado
+      // simultáneo espera en lugar de perderse. Se toma de una en una y se suelta antes de pasar a la siguiente.
       for (const r of live) {
         const slug = String(r.pageSlug);
-        const blocks = await getPublishedBlocks(slug);
-        if (!blocks) continue;
-        const next = replace(blocks);
-        await savePageBlocks(slug, next.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
-        published.push(slug);
+        const done = await withPageLock(slug, async () => {
+          const blocks = await getPublishedBlocks(slug);
+          if (!blocks) return false;
+          const next = replace(blocks);
+          await savePageBlocks(slug, next.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
+          return true;
+        });
+        if (done) published.push(slug);
       }
       // Sus borradores
       const like = `%"global_ref"%`;
-      for (const r of rowsOf(await d.execute(sql`SELECT id, pageSlug, data FROM page_blocks WHERE pageSlug LIKE ${`${DRAFT_PREFIX}%`} AND CAST(data AS CHAR) LIKE ${like}`))) {
-        const data = parseJson<{ blocks?: unknown } & Record<string, unknown>>(r.data, {});
-        const blocks = readStoredBlocks(data.blocks);
-        if (!collectGlobalRefs(blocks).some((x) => x.key === key)) continue;
-        await d.execute(sql`UPDATE page_blocks SET data = ${JSON.stringify({ ...data, blocks: replace(blocks), rev: Date.now() })} WHERE id = ${Number(r.id)}`);
-        drafts.push(String(r.pageSlug).slice(DRAFT_PREFIX.length));
+      for (const r of rowsOf(await d.execute(sql`SELECT pageSlug FROM page_blocks WHERE pageSlug LIKE ${`${DRAFT_PREFIX}%`} AND CAST(data AS CHAR) LIKE ${like}`))) {
+        const slug = String(r.pageSlug).slice(DRAFT_PREFIX.length);
+        // El borrador se vuelve a leer dentro del cerrojo: lo que otra sesión guardó mientras tanto es lo que se reescribe
+        const done = await withPageLock(slug, async () => {
+          const row = rowsOf(await d.execute(sql`SELECT id, data FROM page_blocks WHERE pageSlug = ${`${DRAFT_PREFIX}${slug}`}`))[0];
+          if (!row) return false;
+          const data = parseJson<{ blocks?: unknown } & Record<string, unknown>>(row.data, {});
+          const blocks = readStoredBlocks(data.blocks);
+          if (!collectGlobalRefs(blocks).some((x) => x.key === key)) return false;
+          await d.execute(sql`UPDATE page_blocks SET data = ${JSON.stringify({ ...data, blocks: replace(blocks), rev: Date.now() })} WHERE id = ${Number(row.id)}`);
+          return true;
+        });
+        if (done) drafts.push(slug);
       }
       return { published, drafts };
     });

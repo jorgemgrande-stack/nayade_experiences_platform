@@ -421,5 +421,16 @@ export default {
     channels: "Canales autorizados",
     approved: "Documento aprobado y publicado.",
   },
+  transition: {
+    title: "Conocimientos antiguos de Reception",
+    help: "Mira qué información de la recepcionista se podría pasar al conocimiento común de tu empresa. Solo se muestra: no se guarda nada ni se toca a la recepcionista.",
+    open: "Ver vista previa",
+    readOnly: "Vista previa de solo lectura. Para incorporar estos datos hace falta la autorización expresa de la dirección; lo antiguo se conserva siempre intacto.",
+    notInstalled: "Reception AI no está preparada en esta empresa: no hay nada que revisar.",
+    nothing: "No hay conocimientos antiguos que revisar.",
+    action: { import: "Se podría importar", review: "Revisar antes", conflict: "Respuesta distinta", duplicate: "Repetida", already_migrated: "Ya pasada", behavior: "Es comportamiento, no conocimiento", archived: "Archivada" },
+    field: { businessSummary: "Resumen del negocio", address: "Dirección", openingHours: "Horario", greeting: "Saludo", extraRules: "Reglas extra", tone: "Tono", transferNumber: "Número de transferencia", transferEnabled: "Transferencia" },
+    reason: { contains_price: "Contiene importes: confirma que siguen vigentes", contains_link: "Contiene enlaces", contains_phone: "Contiene teléfonos", possible_secret: "Podría contener un dato reservado", behavior_instruction: "Es una instrucción de comportamiento", behavior_setting: "Ajuste de comportamiento del asistente", same_as_native: "Ya existe igual en el conocimiento común", differs_from_native: "Existe con otra respuesta en el conocimiento común", same_as_legacy: "Repetida en los conocimientos antiguos", differs_from_legacy: "Otra pregunta igual con respuesta distinta" },
+  },
   loadError: "No se ha podido cargar el conocimiento",
 } as const;

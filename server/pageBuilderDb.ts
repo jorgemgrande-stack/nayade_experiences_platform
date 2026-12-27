@@ -310,7 +310,7 @@ export async function recoverRestorePoint(slug: string, owner: string, id: numbe
 }
 
 /** Exclusión mutua por página: quien guarda o publica espera a quien ya está comprobando la versión. */
-async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+export async function withPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
   const d = await db();
   // Cerrojo con nombre (no bloquea filas: el trabajo de dentro escribe en otras conexiones sin esperar a esta), en una
   // conexión propia y dentro del cupo del pool: esa conexión se retiene mientras `fn` pide otras (_core/poolHolders).

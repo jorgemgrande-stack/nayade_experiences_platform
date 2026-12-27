@@ -69,6 +69,8 @@ const PUBLISH = [
 const ADMIN = [
   // Borrado definitivo y configuración crítica del sitio
   "deleteSitePage", "deleteMediaFile", "getSiteSettings", "updateSiteSettings", "testGHLConnection", "getGHLStatus",
+  // SEO crítico: indexación, robots.txt y datos estructurados de la página y del sitio
+  "getPageSeo", "setPageSeo", "setSiteSeo",
   // Idiomas del sitio
   "i18nPlanDefaultLocale", "i18nSetDefaultLocale", "i18nRollbackDefaultLocale", "i18nDefaultChanges", "i18nPurchaseReadiness", "i18nModule",
   "i18nModuleActivate", "i18nAddLocale", "i18nRemoveLocale", "i18nSettings",

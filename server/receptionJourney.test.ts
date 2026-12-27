@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assistantAvailability, journeySteps } from "../shared/receptionJourney";
+import { assistantAvailability, availabilityKind, journeySteps } from "../shared/receptionJourney";
 
 const st = (m: Record<string, "yes" | "no" | "unknown"> = {}) => (id: string) => m[id] ?? "unknown";
 const by = (i: Parameters<typeof journeySteps>[0]) => Object.fromEntries(journeySteps(i).map((s) => [s.id, s.status]));
@@ -37,8 +37,16 @@ describe("indisponibilidad del asistente: motivo honesto, sin inventar lo que no
     expect(assistantAvailability(st({ ...ok, vapiAccount: "no" }))).toBe("credentials");
     expect(assistantAvailability(st({ ...ok, assistant: "no" }))).toBe("assistant");
     expect(assistantAvailability(st({ ...ok, webhookConfigured: "no" }))).toBe("webhook");
-    expect(assistantAvailability(st({ ...ok, phoneTarget: "no" }))).toBe("phone_unlinked");
+    expect(assistantAvailability(st({ ...ok, phoneTarget: "no", pbxIntegration: "yes" }))).toBe("phone_unlinked");
     expect(assistantAvailability(st({ ...ok, autoAttention: "no" }))).toBe("automatic_off");
+  });
+  it("sin telefonía el destino no vinculado es opcional (informativo), no una incidencia", () => {
+    expect(assistantAvailability(st({ ...ok, phoneTarget: "no" }))).toBe("phone_optional");
+    expect(assistantAvailability(st({ ...ok, phoneTarget: "no", pbxIntegration: "no" }))).toBe("phone_optional");
+    expect(availabilityKind("phone_optional")).toBe("info");
+    expect(availabilityKind("phone_unlinked")).toBe("incident");
+    expect(availabilityKind("automatic_off")).toBe("info");
+    expect(availabilityKind("ok")).toBe("none");
   });
   it("sin evidencia suficiente no se afirma nada: unknown (Vapi caído, saldo, error SIP no se conocen desde aquí)", () => {
     expect(assistantAvailability(st())).toBe("unknown");
