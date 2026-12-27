@@ -63,7 +63,7 @@ export default function TpvAdvancedPage() {
           </div>
         )}
         <Tabs defaultValue="caja">
-          <TabsList className="mb-4 flex flex-wrap h-auto">
+          <TabsList className="mb-4 flex flex-wrap h-auto max-sm:h-auto max-sm:[&>button]:min-h-8">
             <TabsTrigger value="caja">Caja, turnos y arqueos</TabsTrigger>
             <TabsTrigger value="autorizaciones">Autorizaciones</TabsTrigger>
             {s.isManager && <TabsTrigger value="auditoria">Auditoría</TabsTrigger>}

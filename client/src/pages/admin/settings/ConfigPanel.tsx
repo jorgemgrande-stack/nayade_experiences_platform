@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { PanelError } from "@/components/admin/PanelStates";
 import { WorkplaceLocks } from "@/components/connect/WorkplaceLocks";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { configSectionsFor, type SectionDef, type SectionId } from "./configSections";
@@ -317,6 +318,7 @@ function FlagRow({ flagKey, name, description, enabled, riskLevel, onRequestChan
         <p className="text-xs font-mono text-muted-foreground/50 mt-0.5">{flagKey}</p>
       </div>
       <Switch
+        className="max-sm:h-8 max-sm:border-y-[7px] max-sm:bg-clip-padding"
         checked={enabled}
         disabled={isPending}
         onCheckedChange={(checked) => onRequestChange(flagKey, name, checked)}
@@ -408,6 +410,8 @@ function AuditLog() {
         <div className="flex justify-center py-8">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
         </div>
+      ) : logsQ.isError ? (
+        <PanelError error={logsQ.error} onRetry={() => logsQ.refetch()} />
       ) : !logsQ.data?.length ? (
         <p className="text-sm text-muted-foreground text-center py-8">
           {hasFilters ? t("settingsConfig.audit.noResults") : t("settingsConfig.audit.empty")}
@@ -673,7 +677,7 @@ export default function ConfigPanel() {
 
   return (
     <AdminLayout>
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div data-be="cfg-panel" className="max-w-5xl mx-auto px-4 py-8">
         <PanelPageHeader title={t("settingsConfig.title")} description={licensed ? t("settingsConfig.introLicensed") : t("settingsConfig.introLegacy")} />
         <WorkplaceLocks place="admin" className="mb-6" />
 

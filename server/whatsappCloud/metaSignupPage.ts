@@ -4,9 +4,11 @@
  * empresa: el canje del código lo hace después el panel, con su sesión.
  */
 import { randomBytes } from "node:crypto";
-import type { Request, Response } from "express";
-import { GRAPH_VERSION, META_SIGNUP_MESSAGE } from "../../shared/whatsappCloud";
-import { metaPlatform, readState, type MetaPlatform } from "./metaSignup";
+import express, { type Request, type RequestHandler, type Response, type Router } from "express";
+import rateLimit from "express-rate-limit";
+import { normalizeHost } from "../_core/tenantRegistry/host";
+import { GRAPH_VERSION, META_SIGNUP_MESSAGE, META_SIGNUP_PATH } from "../../shared/whatsappCloud";
+import { metaPlatform, readState, signupCentralHost, type MetaPlatform } from "./metaSignup";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -62,4 +64,25 @@ export function metaSignupPageHandler(o: { platform?: () => MetaPlatform | null;
     );
     res.status(200).type("text/html; charset=utf-8").send(html(p, state.returnOrigin, nonce));
   };
+}
+
+/**
+ * Origen central de «Conectar con Meta» (ES_WA_SIGNUP_ORIGIN, p. ej. connect.bigelephant.es): su host no es de ninguna
+ * empresa, así que se atiende ANTES de resolverla (como el acceso centralizado). Solo GET {META_SIGNUP_PATH} y solo en ese
+ * host; en cualquier otro host, o con otra ruta, no hace nada y la petición sigue su curso normal. La página no lee ni
+ * escribe datos de ninguna empresa: el estado firmado dice a qué panel vuelve el resultado.
+ */
+export function createMetaSignupCentralRouter(o: { host: string; platform?: () => MetaPlatform | null; now?: () => Date; perIpMinute?: number }): Router {
+  const r = express.Router({ caseSensitive: true });
+  const onlyCentral: RequestHandler = (req, _res, next) => (normalizeHost(req.headers.host) === o.host ? next() : next("router"));
+  const limiter = rateLimit({ windowMs: 60_000, limit: o.perIpMinute ?? 120, standardHeaders: true, legacyHeaders: false });
+  r.get(META_SIGNUP_PATH, onlyCentral, limiter, metaSignupPageHandler({ platform: o.platform, now: o.now }));
+  return r;
+}
+
+/** El router del origen central, si el servidor tiene la app de Meta configurada y un origen central válido; si no, `null`. */
+export function metaSignupCentralFromEnv(env: Record<string, string | undefined> = process.env): { host: string; router: Router } | null {
+  const platform = metaPlatform(env);
+  const host = signupCentralHost(platform);
+  return host ? { host, router: createMetaSignupCentralRouter({ host, platform: () => metaPlatform(env) }) } : null;
 }

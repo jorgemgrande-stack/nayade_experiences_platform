@@ -19,6 +19,7 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { verifySessionToken } from "./localAuth";
+import { authUnavailableBody, isAuthRejection, logAuthUnavailable, toAuthUnavailable } from "./_core/authAvailability";
 import { readSessionToken } from "./_core/sessionCookie";
 import { getSupportIdentity } from "./_core/support/session";
 import { sdk } from "./_core/sdk";
@@ -32,6 +33,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "auth.logout",
 
   // ── Router "public" — contenido público general ───────────────────────────
+  "public.contributionAvailable",
+  "public.contributionStart",
   "public.getFeaturedExperiences",
   "public.getExperiences",
   "public.getExperienceBySlug",
@@ -43,6 +46,7 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getSlideshowItems",
   "public.getMenuItems",
   "public.submitLead",
+  "public.studioTrialConfig",
   "public.submitBudget",
   "public.getPublicPage",
   "public.getPublicPageBlocks",
@@ -53,6 +57,10 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   "public.getPageAlternates",
   // Pie de la web: texto del pie en el idioma de la página
   "public.getFooterText",
+  // Clave publica (siteKey) de Turnstile de la empresa: sin ella el visitante recibia 401 y, con antirrobots activado, el formulario fallaba siempre
+  "public.studioFormCaptcha",
+  // Solicitud de presupuesto del cotizador/configurador (CAP-09): el servidor recalcula el precio y registra la oportunidad en el CRM de la empresa del host
+  "studioQuote.request",
 
   // ── Blog público (solo entradas publicadas) ───────────────────────────────
   "blog.publicList",
@@ -98,6 +106,8 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   // ── Reseñas ───────────────────────────────────────────────────────────────
   "reviews.getPublicReviews",
   "reviews.submitReview",
+  "reviews.getSiteReviews",
+  "reviews.submitSiteReview",
 
   // ── Restaurantes — router nuevo (sin 'e') ─────────────────────────────────
   "restaurants.getAll",
@@ -199,23 +209,33 @@ export function createAuthGuardMiddleware(useLocalAuth: boolean) {
 
     // Verificar sesión
     let authenticated = false;
+    const t0 = Date.now();
 
-    if (useLocalAuth) {
-      // Modo local: verificar JWT en la cookie de sesión (__Host-nayade_session por HTTPS)
-      const token = readSessionToken(req);
-      if (token) {
-        const userId = await verifySessionToken(token);
-        authenticated = userId !== null;
+    try {
+      if (useLocalAuth) {
+        // Modo local: verificar JWT en la cookie de sesión (__Host-nayade_session por HTTPS)
+        const token = readSessionToken(req);
+        if (token) {
+          const userId = await verifySessionToken(token);
+          authenticated = userId !== null;
+        }
+        if (!authenticated) authenticated = (await getSupportIdentity(req)) !== null;
+      } else {
+        // Modo Manus OAuth: usar el SDK de Manus para verificar la sesión
+        try {
+          const user = await sdk.authenticateRequest(req);
+          authenticated = user !== null;
+        } catch (err) {
+          if (!isAuthRejection(err)) throw err;
+          authenticated = false;
+        }
       }
-      if (!authenticated) authenticated = (await getSupportIdentity(req)) !== null;
-    } else {
-      // Modo Manus OAuth: usar el SDK de Manus para verificar la sesión
-      try {
-        const user = await sdk.authenticateRequest(req);
-        authenticated = user !== null;
-      } catch {
-        authenticated = false;
-      }
+    } catch (err) {
+      // No se pudo comprobar (no es una sesión inválida): 503 reintentable, sin acceso y sin expulsar
+      const e = toAuthUnavailable(err, "session_lookup", t0);
+      logAuthUnavailable("core", e);
+      res.status(503).set({ "Retry-After": "5", "Cache-Control": "no-store" }).json(authUnavailableBody());
+      return;
     }
 
     if (!authenticated) {

@@ -53,6 +53,8 @@ export default {
   total3: "Gesamt: {formatEur}",
   dif: "⚠ Diff.: {formatEur}",
   cancelar: "Abbrechen",
+  confirmPerdido: "Dieses Angebot als verloren markieren?",
+  confirmCancelarEnvio: "Diese geplante E-Mail abbrechen?",
   guardarBorrador: "Entwurf speichern",
   crearYEnviarAl: "Erstellen und an Kunden senden",
   lineasGeneradasAutomaticamente: "Automatisch erzeugte Zeilen ({length})",

@@ -1041,7 +1041,7 @@ export function ProposalLeadButton({ leadId, leadName }: { leadId: number; leadN
       <Button
         size="sm"
         variant="ghost"
-        className="text-primary hover:text-primary/80 h-7 px-2 text-xs"
+        className="text-primary hover:text-primary/80 h-7 max-sm:h-8 px-2 text-xs"
         title={t("crmProposals.list.newCommercial")}
         aria-label={`${t("crmProposals.list.newCommercial")}: ${leadName}`}
         onClick={() => setOpen(true)}

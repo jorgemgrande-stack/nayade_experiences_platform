@@ -10,6 +10,7 @@
  */
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
+import { ZADARMA_SIP_PROVIDER, type SipCredentials } from "./sipCredentials";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { getTenantId, isMultiTenant } from "../_core/tenant";
 import { capabilitiesFor, ZADARMA_MODULES, ZADARMA_PROVIDER, ZADARMA_WEBHOOK_PATH, type ZadarmaModule } from "../../shared/zadarma";
@@ -18,12 +19,15 @@ import { HttpZadarmaClient, ZadarmaError, type ProviderCredentials, type Zadarma
 import { httpPartnerLinkClient, simulatedPartnerLinkIssuer } from "./partnerLink";
 import { readOnlyFetch } from "./pilotReadOnly";
 import { contactByPhone } from "./contacts";
+import { DEFAULT_ACCOUNT_TIME_ZONE } from "./calls";
 import type { ZadarmaDeps } from "./deps";
 import { currentCentralConfig, loadCentralConfig } from "./centralConfig";
 import { LINK_MODALITIES, MAIN_MODALITIES, effectivePolicy, type EffectivePolicy, type LinkModality, type TelephonyEnvLimits } from "../../shared/zadarmaPolicy";
 import { guardApi, providerGuard } from "./protection";
 import { SimDirectory, SimulatedZadarmaClient, applySimScenarios } from "./simulated";
 import { TenantDbZadarmaStore } from "./store";
+import { TenantDbPartnerClientStore, type PartnerDeps } from "./partnerClients";
+import { MemoryConnectRequestChannel, httpConnectRequestChannel, type ConnectRequestChannel } from "./connectChannel";
 
 export type ZadarmaMode = "off" | "simulated" | "live";
 const envMode = (): ZadarmaMode => {
@@ -52,28 +56,43 @@ export function envLimits(): TelephonyEnvLimits {
 /** Política vigente con la última configuración central leída. */
 export const currentPolicy = (): EffectivePolicy => effectivePolicy(envLimits(), currentCentralConfig());
 export const loadPolicy = async (): Promise<EffectivePolicy> => effectivePolicy(envLimits(), await loadCentralConfig());
-/** El modo del entorno, que la configuración central solo puede rebajar. */
-export const zadarmaMode = (): ZadarmaMode => (envMode() === "off" ? "off" : currentPolicy().mode);
+/**
+ * Autorización del modo REAL por empresa. ZADARMA_MODE=live es una variable global del entorno, pero NO abre el modo real a todas
+ * las empresas: solo a las de ZADARMA_PILOT_TENANTS (lista de la plataforma; una empresa no puede autorizarse a sí misma) y, si el
+ * operador central guardó configuración, solo a las que también figuren en su lista `pilotTenants` (apagada por defecto: vacía).
+ * Para autorizar una empresa: añadir su identificador a ZADARMA_PILOT_TENANTS y a la lista del panel central de telefonía.
+ * Si la configuración central existe pero no se puede leer, no se autoriza a nadie.
+ */
+export const liveAuthorized = (tenant: string = getTenantId()): boolean => {
+  const central = currentCentralConfig();
+  if (central === "unavailable" || (central && !central.pilotTenants.includes(tenant.toLowerCase()))) return false;
+  return pilotTenants().has(tenant.toLowerCase());
+};
+/**
+ * El modo de ESTA empresa: el del entorno (que la configuración central solo puede rebajar) y, si es «live», solo con autorización
+ * expresa de la empresa; sin ella, «off» (ni simulado con datos ficticios, ni claves de su bóveda, ni red).
+ */
+export const zadarmaMode = (tenant: string = getTenantId()): ZadarmaMode => {
+  if (envMode() === "off") return "off";
+  const m = currentPolicy().mode;
+  return m === "live" && !liveAuthorized(tenant) ? "off" : m;
+};
 /** Empresas autorizadas para el piloto con efectos reales (variable de la plataforma, no editable por la empresa). */
 export const pilotTenants = (): Set<string> => new Set((process.env.ZADARMA_PILOT_TENANTS ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean));
 export const globalRealActionsOpen = () => process.env.ZADARMA_REAL_ACTIONS === "1";
 /** Barrera global + autorización explícita de la empresa. */
-export const realActionsOpen = (tenant: string = getTenantId()) => {
-  const central = currentCentralConfig();
-  if (central === "unavailable" || (central && !central.pilotTenants.includes(tenant.toLowerCase()))) return false;
-  return globalRealActionsOpen() && pilotTenants().has(tenant.toLowerCase());
-};
+export const realActionsOpen = (tenant: string = getTenantId()) => globalRealActionsOpen() && liveAuthorized(tenant);
 export const smsEnabled = () => process.env.ZADARMA_SMS_ENABLED === "1";
 
 /** Estado simulado por empresa (en memoria del proceso: se pierde al reiniciar; solo para el recorrido de prueba). */
-const simulated = new Map<string, { client: SimulatedZadarmaClient; creds: ProviderCredentials | null }>();
+const simulated = new Map<string, { client: SimulatedZadarmaClient; creds: ProviderCredentials | null; sip: SipCredentials | null }>();
 /** Distribuidor simulado e índice global: UNO para todo el proceso (como el distribuidor y el registro reales), no uno por empresa. */
 const simDirectory = new SimDirectory();
 const simIndex = new MemoryProviderAccountIndex();
 const simFor = (tenant: string) => {
   let s = simulated.get(tenant);
   if (!s) {
-    s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null };
+    s = { client: new SimulatedZadarmaClient(undefined, simDirectory), creds: null, sip: null };
     applySimScenarios(s.client, process.env.ZADARMA_SIM_SCENARIO ?? "");
     simulated.set(tenant, s);
   }
@@ -107,20 +126,31 @@ export function partnerCredentials(): ProviderCredentials | null {
   return userKey && userSecret ? { userKey, userSecret } : null;
 }
 
+/** Zona de la cuenta de Zadarma (ZADARMA_ACCOUNT_TIMEZONE, zona IANA); si falta o no es válida, la por defecto. */
+const accountTimeZone = (): string => {
+  const z = (process.env.ZADARMA_ACCOUNT_TIMEZONE ?? "").trim();
+  try { if (z) { new Intl.DateTimeFormat("en", { timeZone: z }); return z; } } catch { /* zona no válida: la de siempre */ }
+  return DEFAULT_ACCOUNT_TIME_ZONE;
+};
+
 export function zadarmaDeps(): ZadarmaDeps {
   const tenant = getTenantId();
-  const mode = zadarmaMode();
+  const mode = zadarmaMode(tenant);
+  // Empresa sin autorización con ZADARMA_MODE=live (o integración apagada): todo cerrado, sin tocar bóveda ni red.
+  const off = mode === "off";
+  const closed = () => new ZadarmaError("no_credentials", "La telefonía no está activada para esta empresa.");
   // El simulado pasa por los mismos límites y reintentos que el real.
   const sim = () => guardApi(simFor(tenant).client, `sim:${tenant}`);
   const http = (credentials: ProviderCredentials) => new HttpZadarmaClient({ credentials, guard: providerGuard });
   return {
     store,
     mode: () => (mode === "live" ? "live" : "simulated"),
-    policy: loadPolicy,
-    realActionsOpen: () => realActionsOpen(tenant),
-    accountIndex: mode === "simulated" ? simIndex : liveIndex,
+    policy: async () => { const p = await loadPolicy(); return p.mode === "live" && off ? { ...p, mode: "off" } : p; },
+    realActionsOpen: () => !off && realActionsOpen(tenant),
+    accountIndex: mode === "live" ? liveIndex : simIndex,
     tenantId: () => tenant,
     api: async (): Promise<ZadarmaApi> => {
+      if (off) throw closed();
       if (mode === "simulated") {
         const s = simFor(tenant);
         if (!s.creds) throw new ZadarmaError("no_credentials", "La empresa aún no tiene cuenta de telefonía activa.");
@@ -131,11 +161,13 @@ export function zadarmaDeps(): ZadarmaDeps {
       return http(c);
     },
     partnerApi: async () => {
+      if (off) return null;
       if (mode === "simulated") return sim();
       const c = partnerCredentials();
       return c ? http(c) : null;
     },
     catalogApi: async () => {
+      if (off) return null;
       if (mode === "simulated") return { api: sim(), source: "simulated" as const };
       const own = await vaultCreds();
       if (own) return { api: http(own), source: "account" as const };
@@ -145,24 +177,51 @@ export function zadarmaDeps(): ZadarmaDeps {
       const plain: ZadarmaFetch = (url, init) => globalThis.fetch(url, init as RequestInit) as unknown as ReturnType<ZadarmaFetch>;
       return { api: new HttpZadarmaClient({ credentials: cat, guard: providerGuard, fetch: readOnlyFetch(plain) }), source: "platform" as const };
     },
-    partnerLink: mode === "simulated" ? simulatedPartnerLinkIssuer : livePartnerLink,
-    apiWith: (c) => (mode === "simulated" ? guardApi(simFor(tenant).client.withCredentials(c), `sim:${tenant}:${c.userKey}:${c.userSecret.length}`) : http(c)),
+    partnerLink: off ? { issue: async () => { throw closed(); } } : mode === "simulated" ? simulatedPartnerLinkIssuer : livePartnerLink,
+    apiWith: (c) => (off ? (() => { throw closed(); })() : mode === "simulated" ? guardApi(simFor(tenant).client.withCredentials(c), `sim:${tenant}:${c.userKey}:${c.userSecret.length}`) : http(c)),
     saveCredentials: async (c, actor) => {
+      if (off) throw closed();
       if (mode === "simulated") { simFor(tenant).creds = c; return; }
       await getVault().save(ZADARMA_PROVIDER, { userKey: c.userKey, userSecret: c.userSecret }, actor);
     },
     clearCredentials: async () => {
-      if (mode === "simulated") { simFor(tenant).creds = null; return; }
+      if (off) throw closed();
+      // Desconectar la cuenta también retira las credenciales SIP de esa cuenta (son de la misma cuenta del proveedor)
+      if (mode === "simulated") { simFor(tenant).creds = null; simFor(tenant).sip = null; return; }
       await getVault().clear(ZADARMA_PROVIDER);
+      await getVault().clear(ZADARMA_SIP_PROVIDER);
     },
-    hasCredentials: async () => (mode === "simulated" ? !!simFor(tenant).creds : !!(await vaultCreds())),
+    sip: {
+      get: async () => {
+        if (off) return null;
+        if (mode === "simulated") return simFor(tenant).sip;
+        try {
+          const v = await getVault().resolve(ZADARMA_SIP_PROVIDER);
+          return v.pbxId && v.extension && v.password ? { pbxId: v.pbxId, extension: v.extension, password: v.password } : null;
+        } catch {
+          return null;
+        }
+      },
+      save: async (c, actor) => {
+        if (off) throw closed();
+        if (mode === "simulated") { simFor(tenant).sip = c; return; }
+        await getVault().save(ZADARMA_SIP_PROVIDER, { pbxId: c.pbxId, extension: c.extension, password: c.password }, actor);
+      },
+      clear: async () => {
+        if (off) throw closed();
+        if (mode === "simulated") { simFor(tenant).sip = null; return; }
+        await getVault().clear(ZADARMA_SIP_PROVIDER);
+      },
+    },
+    hasCredentials: async () => (off ? false : mode === "simulated" ? !!simFor(tenant).creds : !!(await vaultCreds())),
     webhookUrl: () => {
       const base = publicBaseUrl().replace(/\/+$/, "");
       return /^https:\/\/[^\s/]+$/.test(base) ? `${base}${ZADARMA_WEBHOOK_PATH}` : "";
     },
-    webhookSecret: async () => (mode === "simulated" ? simFor(tenant).creds?.userSecret : (await vaultCreds())?.userSecret),
+    webhookSecret: async () => (off ? undefined : mode === "simulated" ? simFor(tenant).creds?.userSecret : (await vaultCreds())?.userSecret),
     contactLookup: contactByPhone,
     now: () => new Date(),
+    accountTimeZone: accountTimeZone,
   };
 }
 
@@ -182,10 +241,11 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     if (m === "sms" && !smsEnabled()) { out[m] = { module: m, allowed: false, reason: "Elephant SMS aún no está abierto: su producto comercial está pendiente de decisión." }; continue; }
     try {
       // Una licencia basta: la propia del módulo o la de telefonía convencional (`phone`)
+      // `exact` en las licencias alternativas: Reception AI abre la voz con IA, pero NO la centralita ni los SMS
       let d = await getCapabilityAccess().check(capabilitiesFor(m)[0], { write, setup: o.setup });
       for (const alt of capabilitiesFor(m).slice(1)) {
         if (d.allowed) break;
-        const a = await getCapabilityAccess().check(alt, { write, setup: o.setup });
+        const a = await getCapabilityAccess().check(alt, { write, setup: o.setup, exact: true });
         if (a.allowed) d = a;
       }
       out[m] = { module: m, allowed: d.allowed, reason: d.allowed ? null : d.reason || "No está incluido en tu plan." };
@@ -194,4 +254,28 @@ export async function moduleAccess(write: boolean, o: { setup?: boolean } = {}):
     }
   }
   return out;
+}
+
+// ── Programa de socios ───────────────────────────────────────────────────────────
+
+/** Empresa que opera el programa de socios (la de Big Elephant). Solo ella ve los clientes asociados y puede vincularlos. */
+export const partnerOperatorTenant = (): string => (process.env.ZADARMA_PARTNER_TENANT ?? "big-elephant").trim().toLowerCase();
+export const isPartnerOperator = (tenant: string = getTenantId()): boolean => zadarmaMode() !== "off" && tenant.toLowerCase() === partnerOperatorTenant();
+/** Interruptor del registro REAL de clientes asociados: apagado salvo ZADARMA_PARTNER_REGISTRATION=1. */
+export const partnerRegistrationOpen = (): boolean => process.env.ZADARMA_PARTNER_REGISTRATION === "1";
+const partnerStore = new TenantDbPartnerClientStore();
+/**
+ * Canal con el registro central de solicitudes de Connect (plano de control). Simulado: en memoria del proceso (no sale ninguna
+ * petición). Real: petición firmada con el secreto compartido; sin plano de control alcanzable, la solicitud no se da por registrada.
+ */
+const simConnectChannel = new MemoryConnectRequestChannel();
+const liveConnectChannel = httpConnectRequestChannel({ url: process.env.CONNECT_REQUEST_URL || undefined, secret: process.env.SUPPORT_JWT_SECRET });
+export const connectChannel = (): ConnectRequestChannel => (zadarmaMode() === "live" ? liveConnectChannel : simConnectChannel);
+export function partnerDeps(): PartnerDeps {
+  const d = zadarmaDeps();
+  return {
+    store: partnerStore, partnerApi: d.partnerApi, mode: d.mode, realActionsOpen: d.realActionsOpen, registrationSwitch: partnerRegistrationOpen, now: d.now,
+    // Lo leído del proveedor se comunica al registro central (solo hechos true/false/null). Nunca rompe la lectura.
+    report: (tenantId, facts) => connectChannel().sync({ tenantId, service: "telephony", by: partnerOperatorTenant(), facts }).then(() => undefined, () => undefined),
+  };
 }

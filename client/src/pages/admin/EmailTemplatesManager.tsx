@@ -197,7 +197,7 @@ export default function EmailTemplatesManager() {
           <div className="flex flex-wrap gap-1 p-3 border-b shrink-0">
             {categories.map(cat => (
               <button key={cat.id} type="button" aria-pressed={activeCategory === cat.id} onClick={() => setActiveCategory(cat.id)}
-                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeCategory === cat.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:bg-accent"}`}>
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium max-sm:min-h-8 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeCategory === cat.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:bg-accent"}`}>
                 {cat.label} ({cat.count})
               </button>
             ))}

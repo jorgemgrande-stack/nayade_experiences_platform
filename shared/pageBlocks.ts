@@ -24,6 +24,10 @@ export const BLOCK_TYPES = [
   "form",
   // Marketing
   "pricing", "stats", "logos",
+  // Color de acento de toda la página (CAP-01): una sola vez, en cualquier sitio; no se ve en la web
+  "page_accent",
+  // Caja de precio suelta con estado semántico, precio manual o enlazado al catálogo y botón con parámetros (CAP-22)
+  "pricebox",
   // Estructura: contenedor con columnas y módulos dentro
   "section",
   // Ventana emergente (modal) con módulos dentro (shared/studio/modal.ts)
@@ -32,14 +36,36 @@ export const BLOCK_TYPES = [
   "upcoming_dates",
   // Newsletter: inscripción pública con doble confirmación (server/newsletter)
   "newsletter",
+  // Prueba gratuita: alta con verificación del correo en el plano de control (shared/trialSignup.ts)
+  "trial_signup",
+  // Documento legal administrable: índice lateral, versión y fecha (shared/studio/legalDoc.ts)
+  "legal_doc",
+  // Aportación voluntaria: importe libre, pago único por Stripe (no es una reserva)
+  "contribution",
+  // Opiniones de clientes del sitio (con formulario opcional): tabla reviews, entityType 'site'
+  "site_reviews",
   // Comparador, avisos, audio y contenido con interacción (client/src/components/site/ExtraBlocks.tsx)
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
   "icon", "spacer", "button_group", "accordion",
   // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
   "map",
+  // Cotizador (CAP-09): calcula con el catálogo publicado, sin contratar nada (shared/studio/quoteEngine.ts)
+  "quote",
+  // Configurador comercial: el cotizador con el contrato de la web original (parámetros plan/items…, prueba gratuita y contratación)
+  "configurator",
+  // Lista filtrable y buscable por tipo, modalidad y texto, con grupos y contadores (shared/studio/filterList.ts)
+  "filter_list",
+  // Listado de una colección de Studio (CAP-03): sus fichas publicadas con el mismo buscador y filtros de la lista filtrable
+  "collection_list",
+  // Bloque global vinculado (CAP-20): referencia a un bloque definido una vez (shared/studio/globalBlocks.ts); el servidor y el lienzo lo expanden
+  "global_ref",
 ] as const;
+export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string }
+export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
+/** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
+export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
 
 export interface GalleryImage {
   url: string;
@@ -48,6 +74,8 @@ export interface GalleryImage {
 
 /** Elemento del carrusel: una foto o, con `kind: "video"`, un vídeo (`url` es entonces su imagen de portada). */
 export interface CarouselMedia extends GalleryImage {
+  /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
+  seconds?: number;
   kind?: "video";
   videoUrl?: string;
   title?: string;
@@ -61,6 +89,13 @@ export interface HeroLink { label: string; url: string; icon?: string }
 
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
+/** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
+export const IMAGE_FRAMES = ["none", "browser", "phone", "tablet"] as const;
+export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export const IMAGE_SHADOWS = ["m", "none", "s", "l"] as const;
+export type ImageShadow = (typeof IMAGE_SHADOWS)[number];
+export const IMAGE_TILTS = ["none", "left", "right"] as const;
+export type ImageTilt = (typeof IMAGE_TILTS)[number];
 export const IMAGE_FOCUS = ["0", "20", "35", "50", "65", "80", "100"] as const;
 export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 
@@ -91,17 +126,25 @@ export interface BlockDataMap {
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
     shape?: "default" | "circle";
+    /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
+    frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
+    /** «on»: imagen decorativa, sin descripción a propósito (alt vacío; los lectores de pantalla la omiten). Ausente = hay que describirla. */
+    decorative?: "on" | "off";
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
-  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center" };
+  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
   columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
   contact_form: { title: string; intro: string; buttonLabel: string };
   separator: { kind: "line" | "space" };
   /** Título suelto con antetítulo y subtítulo */
-  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center" };
+  heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
+    /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+  /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
+  page_accent: { color: string };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -115,11 +158,16 @@ export interface BlockDataMap {
   html: { html: string; removed: string[] };
   before_after: { title: string; beforeImageUrl: string; beforeAlt: string; beforeLabel: string; afterImageUrl: string; afterAlt: string; afterLabel: string; start: "25" | "50" | "75"; caption: string };
   announcement: { text: string; linkLabel: string; linkUrl: string; tone: "brand" | "dark" | "soft"; dismissible: "on" | "off" };
+  /** Cotizador (CAP-09): `defaultPlan` = clave de plan del catálogo; `visibleKeys` = claves visibles (una por línea; vacío = todos) */
+  quote: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string } & QuoteBlockExtra;
+  /** Configurador comercial: como el Cotizador, más el texto del botón de prueba gratuita y las rutas de contratación, solicitud y prueba (del propio sitio o https) */
+  configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff };
+  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: Array<{ feature: string; a: string; b: string; c: string }> };
+  /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
   /** Hueco vertical con altura a elegir */
@@ -127,7 +175,7 @@ export interface BlockDataMap {
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
   button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
-  accordion: { title: string; items: Array<{ title: string; text: string }>; firstOpen: OnOff; exclusive: OnOff };
+  accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;
@@ -137,6 +185,8 @@ export interface BlockDataMap {
     cardLabel: string; requestLabel: string;
     /** Direcciones de producto (separadas por comas) que se muestran al principio aunque sean de otra categoría */
     firstSlugs: string;
+    /** Mensaje opcional para el visitante cuando no hay productos publicados (vacío: el bloque no se muestra, como siempre) */
+    emptyText?: string;
   };
   /** Últimas entradas publicadas del blog de la empresa (las del CMS; la web se actualiza sola al publicar) */
   blog_posts: { title: string; intro: string; limit: "3" | "6" | "9"; showExcerpt: OnOff; buttonLabel: string; layout: "grid" | "carousel" };
@@ -157,20 +207,39 @@ export interface BlockDataMap {
     zoomSeconds?: "12" | "16" | "20" | "28";
   };
   /** Carrusel de imágenes: varias a la vista, con visor a pantalla completa opcional */
+  filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[]; /** Elementos por página («Mostrar más»); sin él, todos a la vez */ pageSize?: number };
+  collection_list: { title: string; intro: string; collection: string; typeField: string; modeField: string; groupByCategory: OnOff; sort: string; maxItems: string; pageSize: string; layout: "grid" | "list"; buttonLabel: string; showIndex: OnOff };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
-  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
   cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
   form: { title: string; intro: string; fields: FormFieldItem[]; submitLabel: string; successMessage: string; redirectUrl: string; consent: OnOff;
     /** E-7: textos propios (cadenas separadas, traducibles); vacío = el texto de siempre */
     errorMessage: string; consentText: string;
+    /** CAP-07: consentimiento COMERCIAL opcional, casilla propia y separada de la de privacidad (apagado por defecto); nunca bloquea el envío */
+    marketingConsent?: OnOff; marketingConsentText?: string;
+    /** CAP-17: documento legal (bloque «Documento legal») al que se refiere la casilla de privacidad; el servidor guarda su versión vigente junto al consentimiento */
+    consentDocUrl?: string;
     /** E-7: aviso por correo al propietario con cada envío (apagado por defecto) */
     notifyOwner: OnOff;
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
-    captcha: OnOff };
+    captcha: OnOff;
+    /** CAP-07 (todo opcional, ver shared/studio/formResult.ts): pantalla de resultado, mensajes por tipo de fallo, enlaces posteriores y antirrobots */
+    resultTitle?: string; showReference?: OnOff; duplicateMessage?: string; rateLimitMessage?: string; unavailableMessage?: string;
+    afterLinks?: Array<{ label: string; url: string }>; captchaTheme?: "auto" | "light" | "dark"; captchaErrorMessage?: string; sourceLabel?: string };
+  /**
+   * Caja de precio (CAP-22): estado semántico (disponible, bajo solicitud, próximamente…), precio escrito a mano o enlazado al catálogo
+   * (`priceRefPlan/Tariff/V`, mismo modelo que los planes de la tabla de precios; la fuente concreta es asunto del catálogo), periodicidad
+   * y botón con parámetros dinámicos. Un precio enlazado nunca pinta el manual: su estado lo da el catálogo.
+   */
+  pricebox: { eyebrow?: string; title: string; description?: string; state: string; stateLabel?: string; price: string; periodicity: string; period?: string; note?: string; features?: string;
+    buttonLabel: string; buttonUrl: string; buttonParams?: string; tone: "plain" | "highlight" | "soft"; followPeriod?: "on" | "off";
+    priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Tabla de precios: planes o tarifas con sus características y botón; uno puede destacarse */
-  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string };
+  pricing: { title: string; intro: string; plans: PricingPlan[]; billing?: "off" | "on"; monthlyLabel?: string; annualLabel?: string; annualBadge?: string;
+    /** CAP-04: páginas de contratación (una por línea o separadas por comas), nombres de parámetro y valores del periodo; vacío = /contratacion?plan=…&periodo=mensual|anual */
+    contractPath?: string; planParam?: string; periodParam?: string; monthlyValue?: string; yearlyValue?: string };
   /** Cifras destacadas, con recuento animado al aparecer */
   stats: { title: string; items: StatItem[]; animate: OnOff };
   /** Logos de clientes o marcas */
@@ -186,6 +255,56 @@ export interface BlockDataMap {
     eyebrow: string; title: string; intro: string; emailLabel: string; emailPlaceholder: string; buttonLabel: string;
     consentText: string; privacyLabel: string; successMessage: string; invalidEmailMessage: string; noConsentMessage: string; errorMessage: string;
     tone: "soft" | "dark" | "brand";
+  };
+  /**
+   * Alta de la prueba gratuita (15 días, sin tarjeta) con verificación del correo: lo hace el plano de control con sus servicios
+   * de siempre (shared/trialSignup.ts). `mode` «signup» pinta el formulario y «verify» la página a la que llega el enlace del correo.
+   * Todos los textos son editables y traducibles; las versiones de las condiciones y de la privacidad se registran con cada alta.
+   */
+  trial_signup: {
+    mode: "signup" | "verify";
+    eyebrow: string; title: string; intro: string;
+    fullNameLabel: string; emailLabel: string; emailHint: string; companyLabel: string; sectorLabel: string; sectorPlaceholder: string; countryLabel: string; phoneLabel: string;
+    buttonLabel: string; consentText: string; privacyLabel: string; termsLabel: string; termsUrl: string; marketingText: string; termsVersion: string; privacyVersion: string;
+    successTitle: string; successMessage: string; invalidMessage: string; closedMessage: string; rateLimitedMessage: string; errorMessage: string; fallbackLabel: string; fallbackUrl: string;
+    /** CAP-08 reutilizable: sectores propios («clave|Etiqueta» por línea; vacío = los de serie), espera entre reenvíos, textos por causa de error y etiqueta de procedencia */
+    sectors: string; resendWaitSeconds: string; networkMessage: string; unreadableMessage: string; waitText: string; originTag: string;
+    checkingText: string; readyTitle: string; readyText: string; readyLinkLabel: string; readyEndsText: string; pendingTitle: string; pendingText: string; invalidLinkTitle: string; invalidLinkText: string; resendLabel: string; resendDone: string;
+    tone: "soft" | "dark" | "brand";
+  };
+  /**
+   * Documento legal administrable (CAP-17): título, versión y fecha de actualización editables, índice lateral automático de los
+   * H2/H3 con anclas estables y enlaces a otros documentos. NO trae texto legal: lo escribe quien administra. La página mantiene
+   * su historial (con reversión) y se publica con el flujo de siempre. Un formulario puede referirse a este documento para guardar
+   * la versión aceptada junto al consentimiento.
+   */
+  legal_doc: {
+    title: string; versionLabel: string; versionCode: string; updatedLabel: string; updatedAt: string; html: string;
+    tocTitle: string; tocLevels: "h2" | "h3"; relatedTitle: string; related: Array<{ label: string; url: string }>;
+  };
+  /** Aportación voluntaria (importe libre, pago único por Stripe Connect). No es una reserva: sin plazas ni accesos. Todos los textos, traducibles. */
+  contribution: {
+    eyebrow: string; title: string; subtitle: string; body: string; signature: string; imageUrl: string; imageAlt: string;
+    /** Punto focal de la fotografía (0–100, como el bloque Imagen); sin valor, el centro */
+    focusX?: ImageFocus; focusY?: ImageFocus;
+    ctaLabel: string; formTitle: string; amounts: string; otherLabel: string; otherPlaceholder: string; nameLabel: string; emailLabel: string;
+    messageLabel: string; messagePlaceholder: string; payLabel: string; payLabelEmpty: string; note: string;
+    cancelledMessage: string; invalidAmountMessage: string; invalidDataMessage: string; errorMessage: string; unavailableMessage: string;
+    /**
+     * Modalidad mensual (suscripción de Stripe). Apagada por defecto: solo aparece con «on» Y con el ajuste de empresa
+     * `contributions_monthly_enabled` encendido en el servidor. Los textos son opcionales: sin valor, se usan los de serie de cada idioma.
+     */
+    monthlyEnabled?: "off" | "on";
+    monthlyChoiceLabel?: string; onceLabel?: string; monthlyLabel?: string; monthlyInfo?: string; monthlyConsentLabel?: string; monthlyConsentMessage?: string; monthlyPayLabel?: string;
+  };
+  /** Opiniones de clientes del sitio, aprobadas y en el idioma de la página, con formulario opcional (todos los textos, traducibles) */
+  site_reviews: {
+    eyebrow: string; title: string; intro: string; limit: "3" | "6" | "9" | "12"; emptyText: string;
+    /** Presentación (rejilla o carrusel), enlaces a «todos los testimonios» y a «dejar una reseña», y textos de lectura (todos opcionales) */
+    layout?: "grid" | "carousel"; viewAllLabel?: string; viewAllUrl?: string; writeLabel?: string; writeUrl?: string;
+    moreLabel?: string; readMoreLabel?: string; readLessLabel?: string;
+    showForm: "on" | "off"; formTitle: string; nameLabel: string; emailLabel: string; ratingLabel: string; bodyLabel: string;
+    consentText: string; privacyLabel: string; buttonLabel: string; successMessage: string; noConsentMessage: string; errorMessage: string;
   };
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
@@ -239,6 +358,18 @@ export interface BlockDataMap {
     /** Siempre una columna */
     columns: SectionColumn[];
   };
+  /**
+   * Bloque global VINCULADO (CAP-20): solo guarda la clave del global y la variante de acento de este uso; el contenido
+   * vive una sola vez en `studio_global_blocks` y se expande al pintar (servidor en la web, lienzo en el editor).
+   * `resolved`/`status`/`name` NO se guardan nunca: los rellena la expansión «annotate» del lienzo (solo lectura).
+   */
+  global_ref: {
+    globalKey: string;
+    accent: "auto" | "soft" | "brand" | "dark" | "none";
+    name?: string;
+    status?: "ok" | "missing" | "unpublished";
+    resolved?: PageBlock[];
+  };
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
@@ -264,10 +395,12 @@ export interface SectionColumn {
 /** Una sección puede llevar otra dentro (un nivel): más profundidad no se admite. */
 export const SECTION_MAX_DEPTH = 2;
 /** Módulos que no caben dentro de una columna (ocupan todo el ancho de la página). */
-export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"];
+export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal", "global_ref"];
 
 export interface PricingPlan {
   name: string;
+  /** Parámetros dinámicos del botón principal (shared/studio/linkParams.ts) */
+  buttonParams?: string;
   price: string;
   period: string;
   description: string;
@@ -285,12 +418,16 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** CAP-11: ancla propia de la pestaña (shared/studio/anchors.ts) */
+  anchor?: string;
   text: string;
   title?: string;
   bullets?: string;
   imageUrl?: string;
   imageAlt?: string;
   badge?: string;
+  /** CAP-22: insignia semántica (shared/studio/status.ts); «none» o vacío = sin ella */
+  badgeState?: string;
   linkLabel?: string;
   linkUrl?: string;
 }
@@ -302,6 +439,33 @@ export interface StatItem {
 
 export const FORM_FIELD_KINDS = ["text", "email", "phone", "number", "date", "time", "select", "radio", "multi", "checkbox", "textarea", "hidden", "file"] as const;
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
+/**
+ * Opciones OPCIONALES del cotizador y del configurador (solo se guardan si difieren de lo de serie; ver `shared/studio/quoteBlock.ts`).
+ * Todo lo que son claves (`planKeys`, `hiddenMetrics`…) se elige con selectores sobre el catálogo de la fuente elegida, nunca a mano.
+ */
+export interface QuoteBlockExtra {
+  /** `granted` (de serie, el catálogo concedido) o `own` (el catálogo propio de la empresa de la web). */
+  source?: "granted" | "own";
+  planKeys?: string;
+  defaultInterval?: "month" | "year";
+  hiddenMetrics?: string;
+  showTax?: "on" | "off";
+  urlRead?: "on" | "off";
+  requestMode?: "links" | "form";
+  reqPhone?: "optional" | "required" | "hidden";
+  reqCompany?: "hidden" | "optional" | "required";
+  reqMessage?: "optional" | "required" | "hidden";
+  reqSubmitLabel?: string;
+  reqConsentText?: string;
+  reqSuccess?: string;
+  reqAfterLabel?: string;
+  reqAfterUrl?: string;
+  reqRedirect?: string;
+  reqNotify?: "on" | "off";
+  reqCaptcha?: "on" | "off";
+  reqCampaign?: string;
+}
+
 export interface FormFieldItem {
   kind: FormFieldKind;
   label: string;
@@ -320,6 +484,8 @@ export interface FormFieldItem {
   /** Condición: solo se muestra si el campo anterior con esta pregunta tiene la respuesta `showValue` (vacío: siempre) */
   showIf: string;
   showValue: string;
+  /** CAP-07: clave estable del enlace de precarga (`#ancla?clave=valor`); vacío = la derivada de la pregunta (shared/studio/formPrefill.ts) */
+  param?: string;
   /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
   help?: string;
   accept?: string;
@@ -358,6 +524,8 @@ export interface CardItem {
   imageFocus?: CardImageFocus;
   /** Etiqueta sobre la foto (modalidad) */
   badge?: string;
+  /** CAP-22: insignia semántica junto a la etiqueta */
+  badgeState?: string;
   /** Datos clave bajo el título (duración, fechas, disponibilidad), una línea por dato */
   meta?: string;
   /** Precio: rótulo previo («Desde»), importe y aclaración («por persona, 2 o más participantes») */
@@ -391,6 +559,9 @@ export interface FeatureItem {
   icon: string;
   title: string;
   text: string;
+  /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
+  imageUrl?: string;
+  imageAlt?: string;
 }
 export interface TestimonialItem {
   quote: string;
@@ -498,6 +669,10 @@ export interface BlockStyle {
   minHeightM: number;
   /** Portada y presentación: la foto llena la altura mínima del bloque. Apagado, se ven como siempre (lo ya publicado no cambia). */
   coverFill: "off" | "on";
+  /** Contraste (opcional, «keep» = como siempre): texto de los botones, intensidad del texto secundario y variante sobria de los botones */
+  btnText: "keep" | "auto" | "light" | "dark";
+  textStrength: "keep" | "100" | "90" | "80";
+  btnLook: "keep" | "sober";
   contentY: (typeof BLOCK_CONTENT_YS)[number];
   contentWidth: (typeof BLOCK_CONTENT_WIDTHS)[number];
   /** Capa sobre la foto: dirección y fuerza (0 = la de la capa elegida) */
@@ -516,15 +691,17 @@ export interface BlockStyle {
   bgMotion: (typeof BLOCK_BG_MOTIONS)[number];
   bgMotionAmount: number;
   bgMotionSeconds: number;
+  /** Opcional: los botones, pestañas y resúmenes de este bloque parten las palabras largas en vez de salirse (400 % de zoom, alemán). «off» = como siempre. */
+  longText: "off" | "wrap";
 }
 export const DEFAULT_BLOCK_STYLE: BlockStyle = {
   background: "none", bgColor: "", gradient: "brand", bgImage: "", overlay: "dark", padTop: "0", padBottom: "0", marginTop: "0", marginBottom: "0",
   headingFont: "auto", textFont: "auto", headingSize: "auto", textSize: "auto", align: "auto", headingColor: "auto",
   border: "none", radius: "0", shadow: "none", hideOn: [], showFrom: "", showUntil: "", mobileAlign: "auto", mobileSpacing: "same", anchor: "", animation: "none",
   bgColor2: "", gradAngle: "180", textColor: "", accentColor: "", tone: "auto", padX: "0",
-  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
+  minHeight: "auto", minHeightPx: 600, minHeightM: 0, coverFill: "off", btnText: "keep", textStrength: "keep", btnLook: "keep", contentY: "center", contentWidth: "auto", overlayDir: "flat", overlayOpacity: 0,
   bgX: 50, bgY: 50, bgZoom: 100, bgMobile: "same", bgXM: 50, bgYM: 50, bgZoomM: 100, bgFitM: "cover",
-  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20,
+  bgMotion: "off", bgMotionAmount: 9, bgMotionSeconds: 20, longText: "off",
 };
 /** Campos de composición que solo cuentan con su opción activa (el resto se guarda como el de serie) */
 const STYLE_ONLY_WITH_IMAGE: ReadonlyArray<keyof BlockStyle> = ["bgImage", "overlay", "overlayDir", "overlayOpacity", "bgX", "bgY", "bgZoom", "bgMobile", "bgMotion", "bgMotionAmount", "bgMotionSeconds"];
@@ -622,7 +799,9 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "podcast", label: "Audio y podcast", description: "Portada y episodios con reproductor" },
   { type: "tabs", label: "Pestañas", description: "Varios contenidos en el mismo sitio, uno cada vez" },
   { type: "timeline", label: "Línea temporal", description: "Hitos o pasos en orden" },
-  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara hasta tres opciones" },
+  { type: "comparison", label: "Comparativa de planes", description: "Tabla que compara varias opciones, con grupos y diferencias clave" },
+  { type: "quote", label: "Cotizador", description: "Calcula la cuota con el catálogo: plan, usuarios, sedes y módulos, sin contratar nada" },
+  { type: "configurator", label: "Configurador", description: "Elige plan, módulos, sectores y paquetes y calcula el total con el catálogo; lleva a la prueba gratuita, la solicitud o la contratación" },
   { type: "icon", label: "Icono", description: "Un icono suelto, con texto y enlace si quieres" },
   { type: "spacer", label: "Espaciador", description: "Un hueco entre bloques con la altura que elijas" },
   { type: "button_group", label: "Grupo de botones", description: "Varios botones juntos en la misma fila" },
@@ -633,14 +812,23 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "carousel", label: "Carrusel de imágenes", description: "Varias imágenes a la vista que se desplazan, con visor a pantalla completa" },
   { type: "cards", label: "Tarjetas", description: "Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel" },
   { type: "form", label: "Formulario a medida", description: "Elige los campos; cada respuesta llega a tu CRM" },
+  { type: "page_accent", label: "Color de acento de la página", description: "Un color de acento para toda la página; no se ve en la web, solo cambia los colores" },
+  { type: "pricebox", label: "Caja de precio", description: "Un precio con su estado (disponible, bajo solicitud, próximamente), periodicidad y botón; escrito a mano o del catálogo" },
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
   { type: "stats", label: "Cifras", description: "Números destacados que se cuentan al aparecer" },
   { type: "logos", label: "Logos de clientes", description: "Las marcas que confían en ti" },
   { type: "section", label: "Contenedor con columnas", description: "Agrupa y coloca otros bloques en una a cuatro columnas" },
   { type: "modal", label: "Ventana emergente", description: "Una ventana con módulos dentro que se abre desde un botón, un enlace o sola" },
+  { type: "site_reviews", label: "Opiniones de clientes (con formulario)", description: "Las opiniones aprobadas de tus clientes y un formulario para dejar una nueva; nada se publica sin tu aprobación" },
+  { type: "contribution", label: "Aportación voluntaria", description: "Landing con importe libre y pago único por Stripe, sin reservas ni plazas (para agradecimientos, apoyo o propinas)" },
   { type: "newsletter", label: "Newsletter", description: "Formulario de inscripción a tu newsletter con consentimiento y doble confirmación por correo" },
+  { type: "legal_doc", label: "Documento legal", description: "Aviso legal, privacidad, cookies o condiciones: índice lateral automático, versión, fecha de actualización y enlaces entre documentos (el texto lo escribes tú)" },
+  { type: "trial_signup", label: "Prueba gratuita (alta con verificación)", description: "Registro de la empresa y la persona, verificación del correo y alta automática de la prueba de 15 días en la plataforma, sin tarjeta" },
+  { type: "filter_list", label: "Lista filtrable", description: "Tarjetas agrupadas con buscador y filtros por tipo y modalidad" },
+  { type: "collection_list", label: "Listado de colección", description: "Las fichas publicadas de una de tus colecciones (equipo, casos, cursos…), con buscador, filtros, orden y «Mostrar más»" },
   { type: "map", label: "Mapa", description: "Una sede o tus oficinas en un mapa, con enlace para abrirlo" },
   { type: "upcoming_dates", label: "Próximas fechas", description: "Las próximas convocatorias de tus productos, con sus plazas y un botón para solicitar plaza" },
+  { type: "global_ref", label: "Bloque global", description: "Un bloque definido una vez y vinculado: al editarlo se actualizan todas las páginas que lo usan" },
 ];
 
 export const blockLabel = (t: string): string => BLOCK_CATALOG.find((b) => b.type === t)?.label ?? "Bloque";
@@ -700,12 +888,14 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     podcast: { title: "Escucha nuestro podcast", intro: "", coverUrl: "", coverAlt: "", episodes: [{ title: "Episodio 1", text: "De qué trata este episodio.", audioUrl: "" }] },
     tabs: { title: "", items: [{ label: "Primera pestaña", text: "Escribe aquí su contenido." }, { label: "Segunda pestaña", text: "Y aquí el de la segunda." }] },
     timeline: { title: "Cómo trabajamos", intro: "", items: [{ date: "Paso 1", title: "Hablamos", text: "Nos cuentas lo que necesitas." }, { date: "Paso 2", title: "Propuesta", text: "Te enviamos una propuesta clara." }, { date: "Paso 3", title: "En marcha", text: "Nos ponemos manos a la obra." }] },
-    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", rows: [{ feature: "Primera característica", a: "sí", b: "sí", c: "" }, { feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
+    comparison: { title: "Compara las opciones", intro: "", plan1: "Básico", plan2: "Completo", plan3: "", cols: [{ name: "Básico", summary: "" }, { name: "Completo", summary: "" }], startOpen: "open", rows: [{ kind: "text", feature: "Primera característica", a: "sí", b: "sí", c: "" }, { kind: "text", feature: "Segunda característica", a: "no", b: "sí", c: "" }] },
+    quote: { title: "Calcula tu cuota", intro: "", defaultPlan: "essential", visibleKeys: "", notice: "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones", requestLabel: "Solicitar presupuesto", contractLabel: "Contratar" },
+    configurator: { title: "Configura tu Elephant", intro: "", defaultPlan: "essential", visibleKeys: "", notice: "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones", requestLabel: "Solicitar presupuesto", contractLabel: "Contratar", trialLabel: "Probar gratis 15 días", contractPath: "/contratacion", requestPath: "/contratacion", trialPath: "/prueba-gratuita" },
     icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
     spacer: { size: "m", mobileSize: "same" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
     accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
-    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "" },
+    products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "", emptyText: "" },
     blog_posts: { title: "Últimas entradas", intro: "", limit: "3", showExcerpt: "on", buttonLabel: "Ver todas las entradas", layout: "grid" },
     slideshow: {
       slides: [newSlide("Tu titular principal", "Explica en una frase qué ofreces y a quién"), newSlide("Segunda diapositiva", "Destaca un servicio, una promoción o una novedad")],
@@ -720,6 +910,8 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       zoomAmount: "9",
       zoomSeconds: "20",
     },
+    collection_list: { title: "", intro: "", collection: "", typeField: "", modeField: "", groupByCategory: "off", sort: "", maxItems: "60", pageSize: "12", layout: "grid", buttonLabel: "Ver ficha", showIndex: "off" },
+    filter_list: { title: "Todo lo que ofrecemos", intro: "", typeLabel: "Tipo", modeLabel: "Modalidad", layout: "grid", showIndex: "off", startOpen: "open", anchorPrefix: "", items: [{ group: "Primer grupo", title: "Primer elemento", text: "Describe aquí el elemento.", linkUrl: "", linkLabel: "", type: "", mode: "", tags: "" }] },
     map: { title: "Dónde estamos", source: "sede", locationSlug: "", embedUrl: "", address: "", linkUrl: "", linkLabel: "", height: "m" },
     carousel: { title: "", images: [], perView: "3", autoplay: "off", lightbox: "on" },
     cards: {
@@ -745,9 +937,13 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       consent: "on",
       errorMessage: "",
       consentText: "",
+      marketingConsent: "off",
+      marketingConsentText: "",
       notifyOwner: "off",
       captcha: "off",
     },
+    page_accent: { color: "" },
+    pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",
       intro: "",
@@ -768,15 +964,61 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     },
     logos: { title: "Confían en nosotros", logos: [], grayscale: "on" },
     upcoming_dates: { title: "Próximas fechas", intro: "", productSlug: "", categorySlug: "", limit: "6", emptyText: "", layout: "classic" },
+    contribution: {
+      eyebrow: "Aportación voluntaria", title: "Gracias por tu apoyo", subtitle: "Si quieres agradecerlo, puedes hacerlo aquí con total libertad.",
+            body: "Si has compartido con nosotros un momento valioso y sientes el deseo de agradecerlo con una aportación económica, hemos creado este espacio para ti.\n\nPuedes elegir libremente la cantidad que consideres adecuada, sin ninguna obligación.\n\nCada gesto se recibe con sincero agradecimiento y nos ayuda a seguir adelante con nuestro trabajo.\n\nGracias por tu confianza.",
+      signature: "Con gratitud,\nTu nombre", imageUrl: "", imageAlt: "", ctaLabel: "Quiero realizar una aportación", formTitle: "Tu aportación",
+      amounts: "20, 50, 100, 150", otherLabel: "Otro importe", otherPlaceholder: "Importe en €", nameLabel: "Tu nombre", emailLabel: "Tu correo electrónico",
+      messageLabel: "Mensaje personal (opcional)", messagePlaceholder: "Si quieres, escríbeme unas palabras", payLabel: "Aportar {amount}", payLabelEmpty: "Elige un importe",
+      note: "Pago único y seguro con Stripe. No necesitas crear una cuenta. Es una aportación voluntaria: no es una reserva ni una compra.",
+      cancelledMessage: "El pago no se ha completado. No se ha cobrado nada; puedes intentarlo de nuevo cuando quieras.",
+      invalidAmountMessage: "Introduce un importe válido (a partir de 0,50 €).", invalidDataMessage: "Escribe tu nombre y un correo electrónico válido.",
+      errorMessage: "No hemos podido iniciar el pago. Inténtalo de nuevo en unos minutos.", unavailableMessage: "Las aportaciones aún no están disponibles. Vuelve a intentarlo más adelante.",
+    },
     newsletter: {
-      eyebrow: "Newsletter", title: "Un impulso para tu alma, cada semana.", intro: "Recibe inspiración, reflexiones y novedades de Indira directamente en tu correo.",
+      eyebrow: "Newsletter", title: "Recibe nuestras novedades", intro: "Suscríbete y te contaremos lo más interesante directamente en tu correo.",
       emailLabel: "Tu correo electrónico", emailPlaceholder: "tu@correo.com", buttonLabel: "Quiero recibir la newsletter",
       consentText: "Quiero recibir la newsletter semanal y acepto la política de privacidad. Puedo darme de baja en cualquier momento.", privacyLabel: "Política de privacidad",
       successMessage: "¡Gracias! Te hemos enviado un correo para confirmar tu inscripción.", invalidEmailMessage: "Introduce un correo electrónico válido.",
       noConsentMessage: "Para inscribirte tienes que aceptar el consentimiento.", errorMessage: "No hemos podido completar la inscripción. Inténtalo de nuevo en unos minutos.", tone: "soft",
     },
+    legal_doc: {
+      title: "[EJEMPLO] Título del documento", versionLabel: "Versión", versionCode: "", updatedLabel: "Última actualización", updatedAt: "",
+      html: "<h2>[EJEMPLO] Primer apartado</h2><p>[EJEMPLO: sustituye este texto por el documento revisado por tu asesoría. Este bloque no contiene ningún texto legal.]</p><h2>[EJEMPLO] Segundo apartado</h2><h3>[EJEMPLO] Subapartado</h3><p>[EJEMPLO: texto de relleno.]</p>",
+      tocTitle: "Contenido", tocLevels: "h2", relatedTitle: "Otros documentos", related: [],
+    },
+    trial_signup: {
+      mode: "signup",
+      eyebrow: "Prueba gratuita", title: "Prueba la plataforma 15 días, sin tarjeta", intro: "Crea tu empresa, verifica tu correo y empieza a usarla. Sin cargos ni compromiso.",
+      fullNameLabel: "Nombre y apellidos", emailLabel: "Correo electrónico de trabajo", emailHint: "Te enviaremos un enlace para verificarlo.", companyLabel: "Nombre comercial o empresa",
+      sectorLabel: "Sector", sectorPlaceholder: "Elige tu sector", countryLabel: "País", phoneLabel: "Teléfono (opcional)",
+      buttonLabel: "Crear mi prueba gratuita", consentText: "Acepto la política de privacidad y las condiciones de la prueba gratuita.", privacyLabel: "Política de privacidad", termsLabel: "Condiciones de la prueba", termsUrl: "",
+      marketingText: "Quiero recibir novedades y ofertas (opcional, puedes darte de baja cuando quieras).", termsVersion: "2026-10-21", privacyVersion: "2026-12-11",
+      successTitle: "Revisa tu correo", successMessage: "Si los datos son correctos, recibirás un correo con un enlace para verificar la dirección y empezar la prueba. Mira también en la carpeta de correo no deseado.",
+      invalidMessage: "Revisa los datos: no los hemos podido aceptar. Usa un correo permanente (no temporal) y escribe tu nombre completo.",
+      closedMessage: "El registro automático de la prueba no está disponible ahora mismo. Escríbenos y te abrimos la prueba con alta asistida.",
+      rateLimitedMessage: "Has hecho varios intentos seguidos. Vuelve a intentarlo dentro de un rato; tus datos siguen aquí.",
+      errorMessage: "No hemos podido registrar la prueba ahora mismo. Tus datos siguen aquí: vuelve a intentarlo en unos segundos.",
+      fallbackLabel: "Solicitar la prueba por otra vía", fallbackUrl: "",
+      sectors: "", resendWaitSeconds: "60", originTag: "",
+      networkMessage: "No hemos podido conectar. Comprueba tu conexión; tus datos siguen aquí y puedes reintentarlo.",
+      unreadableMessage: "No hemos podido confirmar el registro. Antes de repetirlo, revisa tu correo (y la carpeta de no deseado): puede que ya esté hecho.",
+      waitText: "Podrás reintentarlo en {seconds} s.",
+      checkingText: "Comprobando tu enlace…", readyTitle: "¡Tu prueba está lista!", readyText: "Hemos verificado tu correo y preparado tu entorno. Te hemos enviado un correo con el acceso.", readyLinkLabel: "Tu plataforma:", readyEndsText: "La prueba termina el {date}.",
+      pendingTitle: "Estamos preparando tu entorno", pendingText: "Tu correo está verificado. Tu plataforma se está creando y te avisaremos por correo en cuanto esté lista.",
+      invalidLinkTitle: "Este enlace no es válido o ha caducado", invalidLinkText: "Puedes pedir un enlace nuevo con tu correo.", resendLabel: "Enviarme otro enlace", resendDone: "Si hay una solicitud pendiente con esa dirección, te hemos enviado un enlace nuevo.",
+      tone: "soft",
+    },
+    site_reviews: {
+      eyebrow: "", title: "Lo que dicen nuestros clientes", intro: "", limit: "6", emptyText: "",
+      showForm: "on", formTitle: "Deja tu opinión", nameLabel: "Tu nombre", emailLabel: "Tu correo (opcional, no se publica)", ratingLabel: "Valoración (opcional)",
+      bodyLabel: "Tu opinión", consentText: "Acepto que mi opinión se publique en la web con mi nombre, una vez revisada, y la política de privacidad.", privacyLabel: "Política de privacidad",
+      buttonLabel: "Enviar mi opinión", successMessage: "¡Gracias! Hemos recibido tu opinión; se publicará cuando la hayamos revisado.",
+      noConsentMessage: "Para enviar tu opinión tienes que aceptar que se publique.", errorMessage: "No hemos podido enviar tu opinión. Revisa los datos e inténtalo de nuevo.",
+    },
     // Las columnas nacen vacías aquí; createSection (shared/studio/tree.ts) las llena al insertarla
     section: { layout: "1-1", gap: "m", valign: "top", mobile: "stack", tablet: "auto", width: "normal", vspace: "normal", composition: "default", columns: [{ blocks: [] }, { blocks: [] }] },
+    global_ref: { globalKey: "", accent: "auto" },
     modal: {
       slug: "ventana", title: "Título de la ventana", imageUrl: "", imageAlt: "", size: "m", align: "left",
       closeLabel: "Cerrar", showClose: "on", closeOnOverlay: "on", closeOnEsc: "on",
@@ -832,8 +1074,20 @@ export function newCard(title = "Nueva tarjeta"): CardItem {
   return { imageUrl: "", imageAlt: "", title, text: "Describe en una o dos frases lo que quieres destacar.", buttonLabel: "", buttonUrl: "", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
 
+/** Bloques con botones: solo en ellos tiene sentido calcular el color del texto del botón. */
+export const BUTTON_BLOCK_TYPES: readonly BlockType[] = ["hero", "button", "button_group", "columns", "cta", "countdown", "products", "blog_posts", "newsletter", "contact_form", "form", "pricing", "cards", "slideshow"];
+
+/**
+ * Diseño de un bloque recién añadido (ST-08): el texto del botón sale «Automático» (blanco u oscuro, el de más contraste con el color de marca).
+ * Solo vale para altas nuevas: los bloques ya guardados conservan su valor («Sin cambios» si nunca se tocó), y la persona puede cambiarlo en el inspector.
+ */
+export function newBlockStyle(type: BlockType): BlockStyle | undefined {
+  return BUTTON_BLOCK_TYPES.includes(type) ? { ...DEFAULT_BLOCK_STYLE, btnText: "auto" } : undefined;
+}
+
 export function createBlock<K extends BlockType>(type: K, data?: Partial<BlockDataMap[K]>): BlockOf<K> {
-  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) } } as unknown as BlockOf<K>;
+  const style = newBlockStyle(type);
+  return { id: newBlockId(), type, data: { ...defaultBlockData(type), ...(data ?? {}) }, ...(style ? { style } : {}) } as unknown as BlockOf<K>;
 }
 
 /** Copia de un bloque con otro identificador (duplicar). */
@@ -962,7 +1216,7 @@ export const PAGE_TEMPLATES = [
 export type PageTemplateKey = (typeof PAGE_TEMPLATES)[number]["key"];
 
 /** Bloque con diseño propio (el resto, el de serie). */
-const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...DEFAULT_BLOCK_STYLE, ...style } });
+const styled = <B extends PageBlock>(b: B, style: Partial<BlockStyle>): B => ({ ...b, style: { ...(b.style ?? DEFAULT_BLOCK_STYLE), ...style } });
 
 /** Sección con columnas ya rellena (las plantillas no dependen del editor). */
 function sectionWith(layout: SectionLayout, columns: PageBlock[][], data: Partial<Omit<BlockDataMap["section"], "layout" | "columns">> = {}): BlockOf<"section"> {
@@ -1073,5 +1327,7 @@ export function templateBlocks(key: PageTemplateKey, title: string): PageBlock[]
 
 /** Texto de la casilla de privacidad de los formularios si la empresa no escribe uno propio (E-7). */
 export const DEFAULT_FORM_CONSENT_TEXT = "He leído y acepto la política de privacidad.";
+/** Casilla comercial opcional de un formulario (CAP-07): texto de serie si la empresa no escribe el suyo. */
+export const DEFAULT_FORM_MARKETING_TEXT = "Quiero recibir novedades comerciales por correo (opcional; puedes darte de baja cuando quieras).";
 /** Mensajes por defecto de los formularios (la empresa puede sustituirlos; cadenas separadas para traducirlas). */
 export const DEFAULT_FORM_ERROR_MESSAGE = "No hemos podido enviar el formulario. Inténtalo de nuevo en unos minutos.";

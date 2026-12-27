@@ -8,8 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { LeadWebRequestBlock } from "../LeadWebRequestBlock";
+import { LeadConsentsBlock } from "../LeadConsentsBlock";
 import { FileText, XCircle, Phone, Mail, MessageSquare, RefreshCw, BellOff, Bell } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PanelError } from "@/components/admin/PanelStates";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { DT_FULL, EUR2, OpportunityStatus, Priority, QuoteStatus, OpportunityBadge, QuoteStatusBadge, PriorityDot, ScheduledJobsMini } from "../shared/crmCommon";
 import { CrmFormSection } from "../shared/ui/CrmUi";
 
@@ -30,7 +33,7 @@ export function LeadDetailModal({
   const utils = trpc.useUtils();
   const voc = useVocabulary();
 
-  const { data, isLoading } = trpc.crm.leads.get.useQuery({ id: leadId });
+  const { data, isLoading, isError, error, refetch } = trpc.crm.leads.get.useQuery({ id: leadId });
 
   const addNote = trpc.crm.leads.addNote.useMutation({
     onSuccess: () => {
@@ -86,6 +89,15 @@ export function LeadDetailModal({
     },
     onError: (e) => toast.error(errorToastMessage(e)),
   });
+
+  if (isError) {
+    return (
+      <DialogContent className="w-[95vw] max-w-2xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{t("panelStates.errorTitle")}</DialogTitle>
+        <PanelError error={error} onRetry={() => { void refetch(); }} />
+      </DialogContent>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -160,6 +172,9 @@ export function LeadDetailModal({
             </ul>
           </CrmFormSection>
         )}
+
+        {/* CAP-07: consentimientos registrados (texto y versión, fecha, baja) */}
+        <LeadConsentsBlock leadId={leadId} />
 
         {/* Request details */}
         <CrmFormSection title={t("crmOpps.seccionSolicitud")} className="space-y-2">
@@ -377,7 +392,7 @@ export function LeadDetailModal({
           variant="outline"
           size="sm"
           className="border-danger/30 text-danger hover:bg-danger/10"
-          onClick={() => markLost.mutate({ id: leadId })}
+          onClick={async () => { if (!(await confirmAction({ description: t("crmLeads.confirmMarcarPerdido"), destructive: true }))) return; markLost.mutate({ id: leadId }); }}
         >
           <XCircle className="w-4 h-4 mr-1" />{" "}{t("crmLeads.marcarPerdido")}</Button>
         {/* Botón 'Generar presupuesto' eliminado — flujo correcto es 'Crear Presupuesto' que abre el modal */}

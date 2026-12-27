@@ -25,5 +25,5 @@ export function ModuleSummaries({ days, summary, can }: { days: HomePeriod; summ
     can.clients && summary.newClients && <Compact key="c" icon={Users} label={t("home.summary.newClients")} detail={t("home.kpi.lastDays", { days })} value={value(summary.newClients)} href="/admin/crm/clientes" />,
   ].filter(Boolean);
   if (!items.length) return null;
-  return <div className="grid gap-3 sm:grid-cols-2">{items}</div>;
+  return <div data-be="home-resumen" className="grid gap-3 sm:grid-cols-2">{items}</div>;
 }

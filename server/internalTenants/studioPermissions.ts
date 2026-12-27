@@ -44,7 +44,7 @@ export class StudioCapabilityError extends Error {
 
 const EDIT = [
   // Lienzo, borradores y vista previa (importHtmlPreview solo analiza y valida: no guarda, no publica)
-  "pageEditor", "pagePreview", "importHtmlPreview", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
+  "pageEditor", "pagePreview", "importHtmlPreview", "simulateForm", "pageExport", "pageImportPreview", "pageImportDraft", "pagePoints", "pagePoint", "recoverPoint", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
   "savedBlocks", "saveReusableBlock", "renameSavedBlock", "deleteSavedBlock",
   // Páginas (nacen en borrador, sin publicar)
   "sitePages", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
@@ -88,8 +88,43 @@ const EXTRA = new Map<string, StudioLevel>([
   ["whatsappButton.publish", "publish"],
 ]);
 
+/**
+ * Catálogo propio de la empresa (`studioCatalog.*`, Fase A). Leer y preparar borradores = edición; lo que cambia lo que ve la web
+ * (publicar o retirar tarifas y planes, y editar un plan ya publicado) = publicación. Sin clasificar → administración (fail-closed).
+ */
+export const STUDIO_CATALOG_LEVELS: Readonly<Record<string, StudioLevel>> = {
+  overview: "edit", listPlans: "edit", listProducts: "edit", createPlan: "edit", deletePlan: "edit", createPrice: "edit", updatePrice: "edit", deletePrice: "edit",
+  updatePlan: "publish", setPlanPublished: "publish", publishPrice: "publish", retirePrice: "publish",
+};
+
+/**
+ * Bloques globales (CAP-20, router `studioGlobalBlocks`): leer y editar borradores = edición; publicar o retirar (cambia la web en vivo) =
+ * publicación; eliminar (con o sin desvincular en todas las páginas) = administración. Lo no clasificado exige administración (falla cerrado).
+ */
+export const GLOBAL_BLOCKS_LEVELS: Readonly<Record<string, StudioLevel>> = {
+  list: "edit", get: "edit", scope: "edit", versions: "edit", versionPreview: "edit", create: "edit", saveDraft: "edit", discardDraft: "edit", revert: "edit", unlinkCopy: "edit",
+  publish: "publish", unpublish: "publish",
+  remove: "admin",
+};
+
 /** Procedimientos de `cms.*` abiertos a cualquier usuario autenticado (solo informan; no cambian nada). */
 const OPEN = new Set(["cms.studioPermissions"]);
+
+/**
+ * Colecciones y fichas dinámicas (CAP-03, router `studioCollections`): editar = crear y modificar fichas y verlas en vista previa;
+ * publicar = publicar, despublicar y recuperar versiones (cambia lo que está en vivo); administrar = crear, reconfigurar y eliminar
+ * colecciones y eliminar fichas. Los procedimientos `public*` son de lectura pública y no llevan nivel. Lo no clasificado exige `admin`.
+ */
+const COLLECTIONS_EDIT = ["list", "get", "entries", "entry", "saveEntry", "previewEntry", "entryVersions", "reorderEntries", "exportCsv", "importCsv", "templateHealth", "priceOptions", "collectionChoices", "byTemplate"] as const;
+const COLLECTIONS_PUBLISH = ["publishEntry", "unpublishEntry", "restoreVersion"] as const;
+export const CLASSIFIED_COLLECTIONS_PROCEDURES: readonly string[] = [...COLLECTIONS_EDIT, ...COLLECTIONS_PUBLISH, "create", "update", "saveFields", "deleteCollection", "deleteEntry"];
+
+function collectionsLevel(name: string): StudioLevel | null {
+  if (name.startsWith("public")) return null;
+  if ((COLLECTIONS_EDIT as readonly string[]).includes(name)) return "edit";
+  if ((COLLECTIONS_PUBLISH as readonly string[]).includes(name)) return "publish";
+  return "admin";
+}
 
 /** Routers enteros que son de administración de Studio: dominios, redirecciones y SEO. */
 const ADMIN_ROUTERS = ["domains.", "redirects.", "seoControl."] as const;
@@ -99,8 +134,11 @@ export function studioLevelFor(path: string): StudioLevel | null {
   if (OPEN.has(path)) return null;
   const extra = EXTRA.get(path);
   if (extra) return extra;
+  if (path.startsWith("studioCatalog.")) return STUDIO_CATALOG_LEVELS[path.slice("studioCatalog.".length)] ?? "admin";
   if (path.startsWith("cms.")) return LEVEL_BY_CMS.get(path.slice(4)) ?? "admin";
+  if (path.startsWith("studioCollections.")) return collectionsLevel(path.slice("studioCollections.".length));
   if (ADMIN_ROUTERS.some((p) => path.startsWith(p))) return "admin";
+  if (path.startsWith("studioGlobalBlocks.")) return GLOBAL_BLOCKS_LEVELS[path.slice("studioGlobalBlocks.".length)] ?? "admin";
   return null;
 }
 

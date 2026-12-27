@@ -83,3 +83,39 @@ d("tickets de soporte (MySQL)", () => {
     expect(mine.items.map((t) => t.id)).toEqual([x.id]);
   });
 });
+
+d("confirmación y valoración (MySQL): una por ciclo aunque lleguen a la vez", () => {
+  let pool: mysql.Pool;
+  let svc: TicketService;
+  beforeAll(async () => {
+    pool = mysql.createPool({ uri: url!, multipleStatements: true, connectionLimit: 6 });
+    await pool.query("DROP TABLE IF EXISTS support_ticket_events, support_tickets");
+    await pool.query(fs.readFileSync(path.resolve(__dirname, "../db/registry/0006_support_tickets.sql"), "utf8"));
+    svc = new TicketService(new MysqlTicketStore(pool), async (t) => t === "acme");
+  });
+  afterAll(async () => {
+    await pool?.query("DROP TABLE IF EXISTS support_ticket_events, support_tickets");
+    await pool?.end();
+  });
+  it("diez valoraciones y diez confirmaciones simultáneas dejan una sola de cada; reabrir y resolver abre ciclo nuevo", async () => {
+    const t = await svc.create({ tenantId: "acme", title: "Ciclo", description: "Descripción larga" }, "customer:acme/x@acme.example");
+    await svc.setStatus(t.id, "resolved", "crm:agent", "ok");
+    const who = "customer:acme/x@acme.example";
+    const ratings = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => svc.rateResolution(t.id, (i % 5) + 1, null, who, { tenantId: "acme" })));
+    const confirms = await Promise.all(Array.from({ length: 10 }, () => svc.confirmResolution(t.id, who, { tenantId: "acme" }).then((r) => r.created, () => false)));
+    expect(ratings.filter((r) => r.status === "fulfilled").length).toBe(1);
+    expect(confirms.filter(Boolean).length).toBe(1);
+    const [rows] = (await pool.query("SELECT to_value FROM support_ticket_events WHERE ticket_id = ? AND internal = 1 AND (to_value LIKE 'rating:%' OR to_value = 'confirmed')", [t.id])) as unknown as [any[]];
+    expect(rows.length).toBe(2);
+    expect((await svc.must(t.id, "acme")).status).toBe("closed"); // confirmar cierra
+    await expect(svc.setStatus(t.id, "open", who, "Intento de reabrir", "acme")).rejects.toThrow(); // cerrada no se reabre
+    const u = await svc.create({ tenantId: "acme", title: "Ciclo 2", description: "Descripción larga" }, who);
+    await svc.setStatus(u.id, "resolved", "crm:agent", "ok");
+    await svc.rateResolution(u.id, 2, null, who, { tenantId: "acme" });
+    await svc.setStatus(u.id, "open", who, "Vuelve a fallar", "acme");
+    await svc.setStatus(u.id, "resolved", "crm:agent", "otra vez");
+    await svc.rateResolution(u.id, 5, "Ahora sí", who, { tenantId: "acme" });
+    const [again] = (await pool.query("SELECT COUNT(*) AS n FROM support_ticket_events WHERE ticket_id = ? AND to_value LIKE 'rating:%'", [u.id])) as unknown as [any[]];
+    expect(Number(again[0].n)).toBe(2); // una por ciclo
+  }, 60_000);
+});

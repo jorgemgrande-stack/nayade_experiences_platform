@@ -5,10 +5,11 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { staffProcedure, router } from "../_core/trpc";
+import { staffProcedure as baseStaffProcedure, router } from "../_core/trpc";
 import { eq, desc, and, or, like, isNotNull, sql } from "drizzle-orm";
 import { ghlConversations, ghlMessages, ghlWebhookEvents, siteSettings } from "../../drizzle/schema";
 import { getGHLCredentials } from "../db";
+import { ghlInboxLegacyAvailable } from "../ghlInboxLegacy";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 import { integrationEnv } from "../_core/tenantConfig";
 import { protectLegacySecret, revealLegacySecret } from "../_core/credentials/legacyFields";
@@ -17,7 +18,17 @@ import { isPublishedDefaultSecret, MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecre
 const _pool = legacyPool();
 const db = legacyDb();
 
+const legacyAvailable = () => ghlInboxLegacyAvailable(_pool, async () => !!(await getGHLCredentials()));
+/** La bandeja heredada solo se sirve a quien ya trabaja con GoHighLevel; WhatsApp AI no la abre a nuevas contrataciones. */
+const staffProcedure = baseStaffProcedure.use(async ({ next }) => {
+  if (!(await legacyAvailable())) throw new TRPCError({ code: "FORBIDDEN", message: "La bandeja de GoHighLevel es una integración heredada: no está disponible en tu empresa." });
+  return next();
+});
+
 export const ghlInboxRouter = router({
+  /** Si la bandeja heredada está disponible en esta empresa (la navegación la oculta si no). */
+  legacyStatus: baseStaffProcedure.query(async () => ({ available: await legacyAvailable() })),
+
   // ─── Listar conversaciones ────────────────────────────────────────────────
   listConversations: staffProcedure
     .input(z.object({

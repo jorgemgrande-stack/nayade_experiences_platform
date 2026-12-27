@@ -39,6 +39,7 @@ import { checkEligibility, type EligibilityConfig } from "./eligibility";
 import { needsVies, type VatCheck, type VatVerifier } from "./vies";
 import { checkTaxId } from "./taxIds";
 import { heldMessage } from "../licensing/heldCapabilities";
+import { revalidateQuote, type SeenTerms } from "./catalogRevalidation";
 
 /** Etiqueta de Stripe para seguir este flujo en el Dashboard (sufijo de 8 letras, recomendación de Stripe). */
 export const INTEGRATION_IDENTIFIER = "elephant-source-checkout-rqzmvtak";
@@ -65,8 +66,10 @@ export interface CheckoutUrls {
 
 export class StripeCheckoutError extends Error {
   constructor(
-    public readonly code: "not_found" | "invalid_state" | "unsupported" | "unavailable" | "conflict",
+    public readonly code: "not_found" | "invalid_state" | "unsupported" | "unavailable" | "conflict" | "reconfirm",
     message: string,
+    /** Solo en «reconfirm»: qué cambió y las condiciones vigentes, para pedir una nueva confirmación. */
+    public readonly details?: { changes: string[]; current: { catalogVersion: string; netCents: number; currency: string; taxRateBp: number } },
   ) {
     super(message);
     this.name = "StripeCheckoutError";
@@ -126,6 +129,12 @@ export interface CheckoutDeps {
    * (`checkoutLines.ts`); sin él, solo un plan sin complementos.
    */
   quote?: (r: QuoteRequest) => Promise<QuoteResult>;
+  /**
+   * D2: antes de abrir el pago, el servidor relee el catálogo publicado y compara versión, importe y moneda con el presupuesto del
+   * pedido (y con lo que vio la persona). Si cambian, exige nueva confirmación; «bajo solicitud» no se cobra. Requiere `quote`.
+   * Desactivado por defecto: no cambia nada hasta que se active.
+   */
+  revalidateCatalog?: boolean;
   /**
    * ¿Se añaden tras la activación las partidas mensuales de un plan anual (`deferredItems.ts`)? Sin ello, esa
    * combinación no se cobra por Checkout (se cobraría el primer mes sin que Stripe lo renovase).
@@ -216,7 +225,7 @@ export class StripeCheckoutService {
   }
 
   /** Abre (o reutiliza) la Checkout Session del pedido. */
-  async start(orderId: number, actor: string): Promise<CheckoutStart> {
+  async start(orderId: number, actor: string, seen?: SeenTerms): Promise<CheckoutStart> {
     // Sin política fiscal no se cobra de verdad: se rechaza antes de leer o crear nada en Stripe
     if (!this.policy) {
       opsLog("warn", "StripeCheckout", "tax_policy_pending", { orderId, actor });
@@ -242,6 +251,14 @@ export class StripeCheckoutService {
       if (held.length) {
         opsLog("warn", "StripeCheckout", "already_held", { orderId, products: held.map((h) => h.key), actor });
         throw new StripeCheckoutError("conflict", heldMessage(held[0]));
+      }
+    }
+    if (this.d.revalidateCatalog && this.d.quote) {
+      const r = revalidateQuote(o.quote, await this.d.quote(o.request), o.request.interval as "month" | "year", seen);
+      if (!r.ok) {
+        opsLog("warn", "StripeCheckout", r.kind === "request_only" ? "request_only" : "reconfirm_needed", { orderId, actor, changes: r.kind === "reconfirm" ? r.changes : [] });
+        if (r.kind === "request_only") throw new StripeCheckoutError("unsupported", r.message);
+        throw new StripeCheckoutError("reconfirm", r.message, { changes: r.changes, current: r.current });
       }
     }
     const lines = this.d.quote ? await this.modularLines(o, policy) : await this.planOnlyLines(o, plan, policy);

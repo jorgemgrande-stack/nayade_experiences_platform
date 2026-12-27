@@ -9,6 +9,7 @@
  *  - Con imagen de fondo, el texto del panel va en blanco sobre un velo oscuro.
  *  - Instalación única (Náyade): sus colores y textos de siempre.
  */
+import { accentInk } from "./siteAppearance";
 import { authBrand, type AuthBrand, type AuthBrandThemeInput } from "./authBrand";
 
 export interface LoginThemeInput extends AuthBrandThemeInput {
@@ -216,6 +217,8 @@ export function brandTokens(theme: Pick<LoginThemeInput, "neutralSite" | "primar
     "--sidebar-primary-foreground": fg,
     "--sidebar-ring": primary,
     "--brand-accent": accent,
+    "--brand-accent-foreground": accentInk(accent),
+    "--cta-fg": accentInk(accent),
     // Superficies oscuras compartidas (aviso de cookies y paneles flotantes): grafito de Big Elephant
     "--brand-surface": NEUTRAL_INK,
     "--brand-surface-2": "#222a38",

@@ -90,7 +90,7 @@ export default function GestoriaExpedientes() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div data-be="contab-page" className="space-y-6">
         <PanelPageHeader icon={<FolderArchive />} title={t("gestoria.dossiers.title")} description={t("gestoria.dossiers.description")} />
 
         <div className="grid items-start gap-4 lg:grid-cols-2">

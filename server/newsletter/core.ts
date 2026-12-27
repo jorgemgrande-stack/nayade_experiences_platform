@@ -102,20 +102,34 @@ export interface MailTemplate {
 }
 export type TemplatesJson = { welcome?: Partial<Record<Locale, Partial<MailTemplate>>>; confirm?: Partial<Record<Locale, Partial<MailTemplate>>> };
 
-export const DEFAULT_WELCOME: Record<Locale, MailTemplate> = {
-  es: {
-    subject: "Bienvenida a Quantum Soulrise ✨",
-    body: "Hola,\n\nGracias por unirte a nuestra comunidad.\n\nA partir de ahora recibirás cada semana inspiración, reflexiones y novedades para acompañarte en tu camino de crecimiento y conexión interior.\n\nMe alegra que formes parte de este espacio.\n\nCon cariño,\n\nIndira\nQuantum Soulrise",
-  },
-  de: {
-    subject: "Willkommen bei Quantum Soulrise ✨",
-    body: "Hallo,\n\nvielen Dank, dass du Teil unserer Gemeinschaft wirst.\n\nAb jetzt erhältst du jede Woche Inspiration, Gedanken und Neuigkeiten, die dich auf deinem Weg des Wachstums und der inneren Verbindung begleiten.\n\nIch freue mich, dass du diesen Raum mit uns teilst.\n\nMit Liebe,\n\nIndira\nQuantum Soulrise",
-  },
-  en: {
-    subject: "Welcome to Quantum Soulrise ✨",
-    body: "Hello,\n\nThank you for joining our community.\n\nFrom now on you will receive inspiration, reflections and news every week to accompany you on your path of growth and inner connection.\n\nI'm glad you are part of this space.\n\nWith love,\n\nIndira\nQuantum Soulrise",
-  },
+/** Nombre de la empresa apto para un correo: una línea, sin caracteres de control (va al asunto). Vacío si no hay. */
+export function mailBrand(raw: unknown): string {
+  return typeof raw === "string" ? raw.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+}
+
+const WELCOME_BODY: Record<Locale, { hello: string; text: string; glad: string; bye: string }> = {
+  es: { hello: "Hola,", text: "Gracias por unirte a nuestra comunidad.\n\nA partir de ahora recibirás cada semana inspiración, reflexiones y novedades para acompañarte en tu camino de crecimiento y conexión interior.", glad: "Me alegra que formes parte de este espacio.", bye: "Con cariño" },
+  de: { hello: "Hallo,", text: "vielen Dank, dass du Teil unserer Gemeinschaft wirst.\n\nAb jetzt erhältst du jede Woche Inspiration, Gedanken und Neuigkeiten, die dich auf deinem Weg des Wachstums und der inneren Verbindung begleiten.", glad: "Ich freue mich, dass du diesen Raum mit uns teilst.", bye: "Mit Liebe" },
+  en: { hello: "Hello,", text: "Thank you for joining our community.\n\nFrom now on you will receive inspiration, reflections and news every week to accompany you on your path of growth and inner connection.", glad: "I'm glad you are part of this space.", bye: "With love" },
 };
+const WELCOME_SUBJECT: Record<Locale, { brand: (b: string) => string; neutral: string }> = {
+  es: { brand: (b) => `Bienvenida a ${b} ✨`, neutral: "Te damos la bienvenida ✨" },
+  de: { brand: (b) => `Willkommen bei ${b} ✨`, neutral: "Herzlich willkommen ✨" },
+  en: { brand: (b) => `Welcome to ${b} ✨`, neutral: "Welcome ✨" },
+};
+
+/**
+ * Correo de bienvenida de fábrica: lleva el nombre de la empresa en curso (asunto y firma) y, sin nombre, queda neutro. Nunca nombra
+ * a otra empresa. Solo es el valor de fábrica: lo que la empresa haya guardado (por campo e idioma) manda siempre.
+ */
+export function defaultWelcome(locale: Locale, brand?: string): MailTemplate {
+  const b = mailBrand(brand);
+  const p = WELCOME_BODY[locale];
+  const s = WELCOME_SUBJECT[locale];
+  return { subject: b ? s.brand(b) : s.neutral, body: `${p.hello}\n\n${p.text}\n\n${p.glad}\n\n${p.bye}${b ? `,\n\n${b}` : "."}` };
+}
+/** Sin nombre de empresa (neutra). Para el nombre propio, `defaultWelcome(locale, brand)`. */
+export const DEFAULT_WELCOME: Record<Locale, MailTemplate> = { es: defaultWelcome("es"), de: defaultWelcome("de"), en: defaultWelcome("en") };
 export const DEFAULT_CONFIRM: Record<Locale, MailTemplate> = {
   es: { subject: "Confirma tu inscripción a la newsletter", body: "Hola,\n\nHas pedido recibir nuestra newsletter semanal. Para confirmar que esta dirección es tuya, pulsa el botón de abajo.\n\nSi no has sido tú, ignora este correo: no recibirás nada." },
   de: { subject: "Bitte bestätige deine Anmeldung zum Newsletter", body: "Hallo,\n\ndu hast darum gebeten, unseren wöchentlichen Newsletter zu erhalten. Bitte bestätige mit dem Button unten, dass diese Adresse dir gehört.\n\nWenn du das nicht warst, ignoriere diese E-Mail: Du erhältst nichts." },
@@ -129,9 +143,9 @@ export const BUTTON: Record<Locale, { confirm: string; unsub: string; why: strin
 };
 
 /** Plantilla efectiva: la guardada por la empresa o, en su defecto, la de fábrica (por campo). */
-export function resolveTemplate(kind: "welcome" | "confirm", locale: string, json: TemplatesJson | null | undefined, tenantDefault?: string): MailTemplate {
+export function resolveTemplate(kind: "welcome" | "confirm", locale: string, json: TemplatesJson | null | undefined, tenantDefault?: string, brand?: string): MailTemplate {
   const l = templateLocale(locale, tenantDefault);
-  const base = (kind === "welcome" ? DEFAULT_WELCOME : DEFAULT_CONFIRM)[l];
+  const base = kind === "welcome" ? defaultWelcome(l, brand) : DEFAULT_CONFIRM[l];
   const mine = json?.[kind]?.[l];
   return { subject: cleanText(mine?.subject, 200) || base.subject, body: (typeof mine?.body === "string" ? mine.body : "").slice(0, 6000).trim() || base.body };
 }
@@ -150,6 +164,8 @@ export interface MailIdentity {
   /** Datos de identificación del responsable (razón social, NIF, domicilio, contacto): una línea. */
   legalLine: string;
   logoUrl?: string | null;
+  /** Nombre propio de la empresa para los textos de fábrica; vacío si no tiene (`brand` puede ser un texto de relleno). */
+  ownBrand?: string;
   /** Kit visual de la empresa (marca, colores, enlaces). Sin él, un kit mínimo con `brand`/`legalLine`, colores neutros y sin logotipo. */
   kit?: TenantVisualKit;
 }

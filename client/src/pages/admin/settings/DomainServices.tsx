@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
+import { PanelError } from "@/components/admin/PanelStates";
 import { serviceSecretProps } from "@/lib/credentialFields";
 import { useI18n } from "@/i18n/I18nProvider";
 import { localizeIntegrationText } from "@shared/i18n/integrationsDe";
@@ -473,5 +474,6 @@ export default function DomainServices() {
     refetchOnWindowFocus: false,
     refetchInterval: (q) => (q.state.data?.orders.some((o) => o.status === "submitting" || (o.status === "awaiting_payment" && !!o.paymentUrl)) ? 15_000 : false),
   });
+  if (services.isError && !services.data) return <PanelError error={services.error} onRetry={() => { void services.refetch(); }} />;
   return services.data ? <ServiceCards data={services.data} /> : null;
 }

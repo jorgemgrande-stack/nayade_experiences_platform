@@ -70,3 +70,35 @@ describe("capacidades vigentes de la sesión corporativa", () => {
     expect(url).toBe("http://127.0.0.1:4000/cp/v1/commerce/tenants/propia/corporate-capabilities?email=ana%40big.example");
   });
 });
+
+describe("un fallo al leer las capacidades no deja fuera a nadie ni concede nada", () => {
+  beforeEach(() => resetCurrentCapsCache());
+  const failures: Array<[string, CapsFetch]> = [
+    ["red caída", async () => { throw new Error("ECONNREFUSED"); }],
+    ["tiempo agotado", async () => { throw new DOMException("aborted", "AbortError"); }],
+    ["HTTP 500", reply(500)],
+    ["HTTP 401", reply(401)],
+    ["cuerpo mal formado", reply(200, { capabilities: "todas" })],
+    ["JSON inválido", async () => ({ status: 200, json: async () => { throw new SyntaxError("json"); } })],
+  ];
+  it.each(failures)("%s: sesión reciente = lo que llevaba la cookie (sin dejar fuera), nunca más, y no verificado", async (_n, f) => {
+    const r = await runV({ now: 5 * 60_000, issuedAtMs: 4 * 60_000, fetchImpl: f });
+    expect(sorted(r.caps)).toEqual(sorted(cookie));
+    expect(r.verified).toBe(false);
+    // Con una cookie más pequeña tampoco se añade nada.
+    resetCurrentCapsCache();
+    const small = new Set<CorporateCapability>(["content.edit"]);
+    expect(sorted((await runV({ now: 5 * 60_000, issuedAtMs: 4 * 60_000, fetchImpl: f, caps: small })).caps)).toEqual(["content.edit"]);
+  });
+  it.each(failures)("%s: sesión antigua sin nada conocido = sin capacidades (no se concede)", async (_n, f) => {
+    const r = await runV({ now: 60 * 60_000, issuedAtMs: 0, fetchImpl: f });
+    expect(sorted(r.caps)).toEqual([]);
+    expect(r.verified).toBe(false);
+  });
+  it.each(failures)("%s: lo revocado antes sigue revocado y lo vigente sigue disponible (última respuesta conocida)", async (_n, f) => {
+    await run({ now: 1_000, fetchImpl: reply(200, { capabilities: ["content.edit"] }) }); // catalog.* revocadas
+    const r = await runV({ now: 60_000, fetchImpl: f });
+    expect(sorted(r.caps)).toEqual(["content.edit"]);
+    expect(r.verified).toBe(false);
+  });
+});

@@ -31,7 +31,9 @@ import { getModuleAccess } from "./_core/modules/runtime";
 import { getStorefront } from "./storefront";
 import { productPath, SECTOR_LIST_PATH, SHOP_PATH } from "../shared/storefront";
 import { EMPTY_SITEMAP, robotsTxt, searchIndexingOff } from "./searchIndexing";
+import { NOINDEX_PATHS } from "../shared/contributionPaths";
 import { xhtmlLinks } from "./sitemapI18n";
+import { isCollectionTemplateSlug } from "../shared/studio/collections";
 
 /** Módulo sectorial contratado y activo (en una sola empresa, lo instalado). */
 async function moduleOn(id: string): Promise<boolean> {
@@ -120,7 +122,15 @@ sitemapRouter.get("/robots.txt", async (_req, res, next) => {
   const off = await searchIndexingOff().catch(() => false);
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=3600");
-  res.status(200).send(robotsTxt(base, off));
+  let site: import("../shared/studio/pageSeo").SiteSeo = {};
+  if (!off) {
+    try {
+      site = await (await import("./studioPageSeo")).readSiteSeo();
+    } catch {
+      /* robots.txt de siempre */
+    }
+  }
+  res.status(200).send(robotsTxt(base, off, site));
 });
 
 sitemapRouter.get("/sitemap.xml", async (_req, res) => {
@@ -135,7 +145,7 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     const BASE_URL = publicBaseUrl().replace(/\/+$/, "");
     const url = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => urlEntry(BASE_URL, loc, lastmod, changefreq, priority);
     const pageRows = multi
-      ? (await db.select({ slug: staticPages.slug, content: staticPages.content, updatedAt: staticPages.updatedAt }).from(staticPages).where(eq(staticPages.isPublished, true))).filter((r) => !isLegalPlaceholder(r.slug, r.content))
+      ? (await db.select({ slug: staticPages.slug, content: staticPages.content, updatedAt: staticPages.updatedAt }).from(staticPages).where(eq(staticPages.isPublished, true))).filter((r) => !isLegalPlaceholder(r.slug, r.content) && !isCollectionTemplateSlug(r.slug))
       : [];
     // Blog (solo multi y con la capacidad contratada): /blog y sus entradas publicadas, nunca borradores
     const blogRows = multi && (await blogLicensed()) ? await listPublishedForSitemap(Date.now()) : null;
@@ -197,7 +207,28 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     // Las fichas de producto localizadas solo existen en la tienda de una pyme (`/<idioma>/tienda/<slug>`)
     const i18nPlan = multi ? await sitemapI18nPlan(BASE_URL, catalogKind === "generic" ? expRows : [], { catalog: catalogKind === "generic" && expRows.length > 0, posts: blogRows ?? [] }) : null;
     const entries: string[] = [];
-    const seen = new Set<string>();
+    // Las páginas con noindex (agradecimiento de aportaciones, también traducidas) no se listan
+    const seen = new Set<string>(NOINDEX_PATHS);
+    // Páginas con «no indexar» propia (Elephant Studio › Ajustes de la página): ni ellas ni sus traducciones entran en el sitemap
+    if (multi) {
+      try {
+        const { readPageSeoMap } = await import("./studioPageSeo");
+        for (const [slug, e] of Object.entries(await readPageSeoMap())) {
+          if (!e.noindex) continue;
+          const path = slug === "inicio" ? "/" : `/${slug}`;
+          seen.add(path);
+          for (const a of i18nPlan?.alternatesFor.get(path) ?? []) {
+            try {
+              seen.add(new URL(a.href).pathname);
+            } catch {
+              /* alternativa sin URL válida */
+            }
+          }
+        }
+      } catch {
+        /* sin ajustes de SEO por página, el sitemap es el de siempre */
+      }
+    }
     const add = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => {
       if (seen.has(loc)) return;
       seen.add(loc);
@@ -238,6 +269,16 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     if (blogRows && blogRows.length > 0) {
       add("/blog", blogRows[0] ? formatDate(blogRows[0].updatedAt) : undefined, "weekly", "0.7");
       for (const r of blogRows) add(`/blog/${r.slug}`, formatDate(r.updatedAt));
+    }
+
+    // Fichas PUBLICADAS de las colecciones de Studio (sin las marcadas «no indexar»; despublicadas y eliminadas no figuran)
+    if (multi) {
+      try {
+        const { collectionsService } = await import("./studioCollectionsRuntime");
+        for (const e of await collectionsService().sitemapEntries()) add(e.path, formatDate(new Date(e.lastmod)));
+      } catch {
+        /* empresa sin colecciones (migración 0115 sin aplicar): el sitemap sigue como siempre */
+      }
     }
 
     // /experiencias/:slug (slugs malformados ya excluidos en la query)

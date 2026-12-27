@@ -53,7 +53,7 @@ export class SmsService {
     const bad = list.find((r) => !/^\+\d{8,15}$/.test(r));
     if (bad) throw new ZadarmaServiceError("invalid_input", `El número ${bad} no es válido (formato internacional, p. ej. +34600111222).`);
     const sender = normalize(i.sender);
-    assertRealActions(this.d, "El envío real de SMS");
+    assertRealActions(this.d, "El envío real de SMS", "sms");
     if (!(await this.smsNumbers()).some((n) => n.e164 === sender)) throw new ZadarmaServiceError("precondition", "Ese remitente no es un número de tu empresa con envío de SMS.");
 
     const rows: SmsRow[] = [];

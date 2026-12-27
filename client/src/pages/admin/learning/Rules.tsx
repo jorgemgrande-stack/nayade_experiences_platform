@@ -139,6 +139,7 @@ function ExtensionCatalogForm() {
   const save = trpc.learning.admin.setExtensionCatalog.useMutation({ onSuccess: () => { toast.success(t("learningManage.rules.extension.saved")); utils.learning.admin.getExtensionCatalog.invalidate(); }, onError: (e) => toastError(e) });
   const exp = cat.data?.experiences.find((e) => e.id === experienceId);
   const valid = experienceId !== "" && v30 !== "" && v60 !== "" && v30 !== v60;
+  const unread = cur.isError || cur.isLoading;
   const sel = "mt-1 block w-full rounded-md border bg-background px-2 py-1.5";
   return (
     <section className="rounded-xl border bg-card p-4 text-sm" data-testid="extension-catalog">
@@ -149,7 +150,7 @@ function ExtensionCatalogForm() {
           ? t("learningManage.rules.extension.current", { product: cur.data.catalog.productName, offers: cur.data.catalog.offers.map((o) => t("learningManage.rules.extension.offer", { days: o.days, price: format.currency(o.priceCents / 100) })).join(" · ") })
           : cur.data?.config ? t("learningManage.rules.extension.current", { product: `#${cur.data.config.experienceId}`, offers: t("learningManage.rules.extension.noOffers") }) : t("learningManage.rules.extension.none")}
       </p>
-      {cat.isLoading ? <PanelLoading /> : cat.isError ? <PanelError error={cat.error} onRetry={() => cat.refetch()} /> : (
+      {cur.isError ? <div className="mt-3"><PanelError error={cur.error} onRetry={() => cur.refetch()} /></div> : cat.isLoading ? <PanelLoading /> : cat.isError ? <PanelError error={cat.error} onRetry={() => cat.refetch()} /> : (
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           <label className="block">{t("learningManage.rules.extension.product")}
             <select className={sel} value={experienceId} onChange={(e) => { setExperienceId(e.target.value ? Number(e.target.value) : ""); setV30(""); setV60(""); }}>
@@ -167,7 +168,7 @@ function ExtensionCatalogForm() {
           ))}
         </div>
       )}
-      <div className="mt-3 flex justify-end"><Button size="sm" disabled={!valid || save.isPending} onClick={() => save.mutate({ experienceId: Number(experienceId), variants: { 30: Number(v30), 60: Number(v60) } })}>{t("learningManage.rules.extension.save")}</Button></div>
+      {!cur.isError && <div className="mt-3 flex justify-end"><Button size="sm" disabled={!valid || unread || save.isPending} onClick={() => save.mutate({ experienceId: Number(experienceId), variants: { 30: Number(v30), 60: Number(v60) } })}>{t("learningManage.rules.extension.save")}</Button></div>}
     </section>
   );
 }

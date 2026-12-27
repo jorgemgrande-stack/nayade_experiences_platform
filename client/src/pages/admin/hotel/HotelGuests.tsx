@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { PanelLoading } from "@/components/admin/PanelStates";
+import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { Button } from "@/components/ui/button";
@@ -106,7 +106,9 @@ export default function HotelGuests() {
             </div>
             <Card>
               <CardContent className="p-0">
-                {q.isLoading ? <PanelLoading /> : list.length === 0 ? (
+                {q.isLoading ? <PanelLoading /> : q.isError ? (
+                  <div className="p-4"><PanelError error={q.error} onRetry={() => { void q.refetch(); }} /></div>
+                ) : list.length === 0 ? (
                   <EmptyStep title={query ? "Ningún huésped coincide" : "Aún no hay fichas"} text={query ? "Prueba con otro dato." : "Registra a los huéspedes desde Recepción, con el botón de huéspedes de cada llegada."} href={query ? undefined : "/admin/hotel/recepcion"} action={query ? undefined : "Ir a recepción"} />
                 ) : (
                   <div className="overflow-x-auto">

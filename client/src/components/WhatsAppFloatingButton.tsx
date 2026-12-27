@@ -1,4 +1,5 @@
 import { trackWhatsAppClick } from '@/lib/ga4';
+import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { trpc } from "@/lib/trpc";
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
@@ -32,7 +33,7 @@ const SIDE = {
 export default function WhatsAppFloatingButton() {
   // Número de la empresa que sirve la web (en single, el de siempre); sin número, sin botón
   // (misma consulta y caché que useTenantTheme; sin importarlo para no crear un ciclo con PublicLayout)
-  const { data: saved } = trpc.public.getTheme.useQuery(undefined, { staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const { data: saved } = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
   const preview = useContext(WhatsappPreviewContext);
   const draft = preview?.draft;
   const theme = saved && draft ? { ...saved, whatsappButton: draft.config, contact: { ...saved.contact, whatsapp: draft.whatsapp } } : saved;

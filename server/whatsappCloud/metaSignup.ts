@@ -9,6 +9,7 @@
  *  - Un número que nuestra app ya envía a la dirección de OTRA empresa no se conecta ni se toca.
  *  - La conexión manual no se sobrescribe: hay que quitarla antes.
  */
+import { normalizeHost } from "../_core/tenantRegistry/host";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { MetaSignupProgress } from "../../shared/whatsappCloud";
 import { GraphError, NUMBER_UNVERIFIED_CODE, PHONE_ID_RE, WABA_ID_RE, accountHasPhone, exchangeSignupCode, registerPhone, subscribeApp, subscribedApps, type GraphFetch } from "./graph";
@@ -31,6 +32,19 @@ export function metaPlatform(env: Record<string, string | undefined> = process.e
   if (!/^\d{5,30}$/.test(appId) || !appSecret || !/^\d{5,30}$/.test(configId)) return null;
   const origin = t("ES_WA_SIGNUP_ORIGIN").replace(/\/+$/, "");
   return { appId, appSecret, configId, tenants: new Set(t("ES_WA_SIGNUP_TENANTS").split(",").map((s) => s.trim()).filter(Boolean)), origin: /^https:\/\/[^/]+$/.test(origin) ? origin : null };
+}
+
+/**
+ * Host del origen central de la ventana de Meta (ES_WA_SIGNUP_ORIGIN), ya normalizado. Es el único host, fuera de las
+ * empresas, donde se sirve la ventana: sin origen central o sin app configurada, ninguno.
+ */
+export function signupCentralHost(p: MetaPlatform | null): string | null {
+  if (!p?.origin) return null;
+  try {
+    return normalizeHost(new URL(p.origin).host);
+  } catch {
+    return null;
+  }
 }
 
 /** `*` abre el botón a cualquier empresa: así una compra nueva no necesita que toquemos la configuración. */

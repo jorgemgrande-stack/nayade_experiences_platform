@@ -93,6 +93,8 @@ describe("secciones de la web según lo contratado", () => {
     expect(composePageTitle("Quiénes somos", "Asesoría Norte")).toBe("Quiénes somos · Asesoría Norte");
     expect(composePageTitle(null, "Asesoría Norte")).toBe("Asesoría Norte");
     expect(composePageTitle("Asesoría Norte", "Asesoría Norte")).toBe("Asesoría Norte");
+    expect(composePageTitle("Taller | Asesoría Norte", "Asesoría Norte")).toBe("Taller | Asesoría Norte");
+    expect(composePageTitle("Ayurveda · Quantum Soul Rise", "Quantum Soulrise")).toBe("Ayurveda · Quantum Soul Rise");
     expect(composePageTitle("  ", null)).toBe("");
   });
 });
@@ -132,5 +134,38 @@ describe("la web pública usa estas decisiones", () => {
     expect(read("shared/siteUiText.ts")).toContain('nfHome: "Volver al inicio"');
     expect(nf).not.toMatch(/Page Not Found|Go Home|Sorry/);
     expect(nf).toMatch(/<PublicLayout>/);
+  });
+
+  it("la cabecera centrada detecta la portada antes del primer pintado (CLS) y el resto de variantes no cambia", () => {
+    const layout = read("client/src/components/PublicLayout.tsx");
+    // Primera medición síncrona en useLayoutEffect; el rAF queda para scroll y mutaciones
+    expect(layout).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(!enabled\)/);
+    expect(layout).toContain("setOverHero(measure());");
+    expect(layout).toContain("requestAnimationFrame(() => setOverHero(measure()))");
+    // Sigue limitada a la cabecera centrada o a la clásica con superposición
+    expect(layout).toContain("useHeaderOverlay(centered || classicOverlay)");
+    // Márgenes por variante intactos (editorial, centrada, neutra, clásica) y sin el retoque anterior de la carga
+    expect(layout).toContain('!fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]")');
+    expect(layout).not.toContain("loading && centered");
+  });
+
+  it("CLS: el contenido que llega tras la carga se mide en la misma microtarea y la tienda retiene el pie mientras carga", () => {
+    const layout = read("client/src/components/PublicLayout.tsx");
+    expect(layout).toContain("new MutationObserver(checkNow)");
+    expect(layout).toContain("flushSync(() => setOverHero(hero))");
+    expect(read("client/src/pages/Shop.tsx")).toContain("<PublicLayout loading={isLoading}>");
+  });
+});
+
+describe("estabilidad visual: reservas de espacio mientras llegan los datos (CLS)", () => {
+  it("las opiniones dejan hueco para tantas tarjetas como su límite, con la altura de una tarjeta", () => {
+    const src = read("client/src/components/site/SiteReviews.tsx");
+    expect(src).toContain("Array.from({ length: Math.min(limit, 12) }");
+    expect(src).toContain("h-[21.5rem] animate-pulse");
+  });
+  it("la tienda deja el hueco del buscador y de las categorías mientras carga el catálogo", () => {
+    const src = read("client/src/pages/Shop.tsx");
+    expect(src).toContain('data-testid="filtros-hueco"');
+    expect(src).toMatch(/isLoading && \(\s*<div className="mt-4 space-y-3" aria-hidden="true"/);
   });
 });

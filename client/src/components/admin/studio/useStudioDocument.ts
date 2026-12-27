@@ -6,11 +6,19 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { trpc } from "@/lib/trpc";
 import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
+import { createSerialQueue } from "@shared/studio/serialQueue";
+import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
 
 const AUTOSAVE_MS = 1500;
+/** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
+const SAVE_TIMEOUT_MS = 20_000;
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
+
+const backupKey = (slug: string) => `studio-copia-local:${slug}`;
+/** ¿El error del servidor es «otra sesión ha guardado antes»? */
+export const isConflict = (e: unknown) => (e as { data?: { code?: string } } | null)?.data?.code === "CONFLICT";
 
 /**
  * `locale`: idioma adicional que se edita, o null para la versión principal. Es fijo durante toda la vida del editor
@@ -33,14 +41,25 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
         data: principalEditor.data && { ...principalEditor.data, hasDraft: principalEditor.data.source === "draft" },
         isFetching: principalEditor.isFetching, error: principalEditor.error, refetch: principalEditor.refetch,
       };
-  const saveDraft = trpc.cms.savePageDraft.useMutation();
-  const saveTranslation = trpc.cms.saveTranslationBlocks.useMutation();
+  // Sin conexión el guardado debe FALLAR al momento (y avisar), no quedarse esperando a que vuelva la red: con el modo de
+  // red por defecto de la biblioteca la petición se pausa y el indicador se queda para siempre en «Guardando…».
+  const saveDraft = trpc.cms.savePageDraft.useMutation({ networkMode: "always" });
+  const saveTranslation = trpc.cms.saveTranslationBlocks.useMutation({ networkMode: "always" });
+  // ¿Hay conexión? Lo avisa el navegador; al volver, lo que quedó sin guardar se guarda solo
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const [state, dispatch] = useReducer(docReducer, initial);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Si hay un borrador guardado sin publicar (se sabe al momento, sin esperar a que se refresque la lista de páginas)
   const [hasDraft, setHasDraft] = useState(false);
+  // Qué versión del servidor tiene delante este editor (cambia con cada guardado, publicación o recuperación, de cualquier sesión)
+  const tokenRef = useRef<string | null>(null);
+  // Otra sesión ha cambiado la página: no se guarda nada más hasta que la persona decida (su trabajo local se conserva)
+  const [conflict, setConflict] = useState(false);
+  const conflictRef = useRef(false);
+  conflictRef.current = conflict;
+  const [backup, setBackup] = useState<PageBlock[] | null>(null);
   const savedRevision = useRef(0);
   const loadedFor = useRef<string | null>(null);
   const stateRef = useRef(state);
@@ -53,6 +72,14 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!slug || !editor.data || loadedFor.current === slug || editor.isFetching) return;
     loadedFor.current = slug;
     savedRevision.current = 0;
+    tokenRef.current = (editor.data as { token?: string }).token ?? null;
+    setConflict(false);
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem(backupKey(slug)) : null;
+      setBackup(raw ? (JSON.parse(raw) as PageBlock[]) : null);
+    } catch {
+      setBackup(null);
+    }
     dispatch({ type: "load", blocks: editor.data.blocks as PageBlock[] });
     setStatus("idle");
     setError(null);
@@ -64,17 +91,37 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
 
   // La función de guardar es estable: el autoguardado solo se programa al cambiar el documento (si un guardado falla,
   // no se reintenta en bucle; se reintenta con el siguiente cambio o con «Guardar»)
-  const mutateRef = useRef<(v: { slug: string; blocks: PageBlock[] }) => Promise<unknown>>(saveDraft.mutateAsync);
-  mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ ...v, locale }) : saveDraft.mutateAsync;
+  const mutateRef = useRef<(v: { slug: string; blocks: PageBlock[]; baseToken?: string | null; force?: boolean }) => Promise<{ token?: string } | unknown>>(saveDraft.mutateAsync);
+  mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ slug: v.slug, blocks: v.blocks, locale }) : saveDraft.mutateAsync;
 
-  const save = useCallback(async (): Promise<boolean> => {
+  /** Guarda una copia del trabajo local fuera del servidor: nunca se pierde por resolver un conflicto. */
+  const keepLocalCopy = useCallback((blocks: PageBlock[]) => {
+    const target = slugRef.current;
+    if (!target) return;
+    try {
+      window.localStorage.setItem(backupKey(target), JSON.stringify(blocks));
+    } catch { /* sin espacio: el trabajo sigue en pantalla */ }
+    setBackup(blocks);
+  }, []);
+
+  const raiseConflict = useCallback(() => {
+    keepLocalCopy(stateRef.current.blocks);
+    setConflict(true);
+    setStatus("error");
+    setError("Esta página ha cambiado en otra pestaña o por otra persona.");
+  }, [keepLocalCopy]);
+
+  const runSave = useCallback(async (force = false): Promise<boolean> => {
     const s = stateRef.current;
     const target = slugRef.current;
     if (!target || loadedFor.current !== target) return false;
+    if (conflictRef.current && !force) return false;
     if (s.revision === savedRevision.current) return true;
     setStatus("saving");
     try {
-      await mutateRef.current({ slug: target, blocks: s.blocks });
+      const r = (await withTimeout(mutateRef.current({ slug: target, blocks: s.blocks, ...(locale ? {} : { baseToken: tokenRef.current, force }) }), SAVE_TIMEOUT_MS, "El servidor no responde: no se ha podido guardar el borrador")) as { token?: string } | undefined;
+      if (r?.token) tokenRef.current = r.token;
+      if (force) setConflict(false);
       savedRevision.current = s.revision;
       setHasDraft(true);
       setSavedAt(new Date());
@@ -84,20 +131,71 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       void utils.cms.pagesOverview.invalidate();
       return true;
     } catch (e) {
+      if (isConflict(e)) {
+        raiseConflict();
+        return false;
+      }
       setStatus("error");
       setError((e as Error).message || "No se ha podido guardar el borrador");
       return false;
     }
-  }, [utils]);
+  }, [utils, locale, raiseConflict]);
+
+  // Los guardados se encadenan: nunca hay dos en vuelo con la misma base. Un segundo autoguardado espera al primero, lee el
+  // documento VIGENTE y el token que devolvió el servidor; si ya no hay nada que guardar, no hace nada. Así un guardado
+  // propio no choca con el anterior (falso aviso «esta página ha cambiado en otro sitio»).
+  const saveQueue = useRef(createSerialQueue<boolean>());
+  const save = useCallback((force = false): Promise<boolean> => saveQueue.current(() => runSave(force)), [runSave]);
+
+  // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
+  const saveAgain = useRef(save);
+  saveAgain.current = save;
+  useEffect(() => {
+    const goOffline = () => setOffline(true);
+    const goOnline = () => {
+      setOffline(false);
+      if (!conflictRef.current && stateRef.current.revision !== savedRevision.current) void saveAgain.current();
+    };
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
+  // Al volver a la pestaña: si otra sesión ha cambiado la página, se detecta ya (sin esperar a guardar)
+  useEffect(() => {
+    if (locale || !slug) return;
+    const check = async () => {
+      if (document.visibilityState !== "visible" || loadedFor.current !== slug || conflictRef.current || tokenRef.current == null) return;
+      try {
+        const fresh = await utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 });
+        const token = (fresh as { token?: string } | null)?.token;
+        if (!token || token === tokenRef.current || loadedFor.current !== slug) return;
+        if (stateRef.current.revision === savedRevision.current) {
+          // Sin cambios locales pendientes: se adopta lo que hay en el servidor
+          loadedFor.current = null;
+          await utils.cms.pageEditor.invalidate({ slug });
+        } else raiseConflict();
+      } catch { /* sin red: se comprobará al guardar */ }
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [slug, locale, utils, raiseConflict]);
 
   // Autoguardado del borrador poco después del último cambio
   useEffect(() => {
     // En pausa mientras se pregunta qué hacer con los cambios pendientes
-    if (paused || state.revision === savedRevision.current || loadedFor.current !== slug) return;
+    if (paused || conflict || state.revision === savedRevision.current || loadedFor.current !== slug) return;
     setStatus((st) => (st === "saving" ? st : "pending"));
     const t = setTimeout(() => void save(), AUTOSAVE_MS);
     return () => clearTimeout(t);
-  }, [state.revision, slug, save, paused]);
+  }, [state.revision, slug, save, paused, conflict]);
 
   /** Descarta lo que aún no se ha guardado: a partir de aquí este editor no escribe nada más. */
   const abandon = useCallback(() => {
@@ -105,19 +203,26 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     savedRevision.current = stateRef.current.revision;
   }, []);
 
-  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatch({ type: "change", blocks, coalesceKey }), []);
+  // El documento vigente se actualiza al instante (no al siguiente renderizado): un guardado que llega justo después de un
+  // cambio (Ctrl+S mientras se escribe, cambio de bloque, publicar) siempre incluye ese cambio.
+  const dispatchNow = useCallback((action: Parameters<typeof dispatch>[0]) => {
+    stateRef.current = docReducer(stateRef.current, action);
+    dispatch(action);
+  }, []);
+  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatchNow({ type: "change", blocks, coalesceKey }), [dispatchNow]);
   /**
    * Cambia un bloque a partir de su versión VIGENTE (lo usan el inspector, el lienzo y las subidas), esté en la página
    * o dentro de una columna. Si es una sección y cambia su reparto, sus columnas se ajustan sin perder contenido.
    */
   const updateBlock = useCallback(
     (id: string, fn: (b: PageBlock) => PageBlock, coalesceKey?: string) =>
-      dispatch({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey }),
-    [],
+      dispatchNow({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey }),
+    [dispatchNow],
   );
 
   /** Tras publicar (sin borrador) o recuperar una versión (queda como borrador) en el servidor: lo del editor ya está guardado. */
-  const markSaved = useCallback((draftRemains: boolean) => {
+  const markSaved = useCallback((draftRemains: boolean, token?: string) => {
+    if (token) tokenRef.current = token;
     savedRevision.current = stateRef.current.revision;
     setHasDraft(draftRemains);
     setStatus("idle");
@@ -127,10 +232,13 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   /** Vuelve a cargar la página desde el servidor (al descartar el borrador). */
   const reload = useCallback(async () => {
     loadedFor.current = null;
+    setConflict(false);
     const target = slugRef.current ?? "";
     if (locale) await utils.cms.translationStudio.invalidate({ slug: target, locale });
     else await utils.cms.pageEditor.invalidate({ slug: target });
   }, [utils, locale]);
+
+  const saveNow = useCallback(() => save(false), [save]);
 
   return {
     editor,
@@ -138,16 +246,44 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     blocks: state.blocks,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
-    undo: () => dispatch({ type: "undo" }),
-    redo: () => dispatch({ type: "redo" }),
+    undo: () => dispatchNow({ type: "undo" }),
+    redo: () => dispatchNow({ type: "redo" }),
     change,
     updateBlock,
     dirty,
     hasDraft,
     status,
+    /** El navegador dice que no hay conexión: el estado «No se ha guardado» es por eso y se resuelve solo al volver. */
+    offline,
     savedAt,
     error,
-    save,
+    save: saveNow,
+    /** Versión del servidor sobre la que se edita (para publicar o recuperar sin pisar otros cambios). */
+    token: locale ? null : tokenRef.current,
+    conflict,
+    /** El servidor ha rechazado una operación porque la página cambió: se conserva el trabajo y se pregunta. */
+    reportConflict: raiseConflict,
+    /** Resolver: conservar lo mío (sobrescribe lo que guardó la otra sesión). */
+    keepMine: () => save(true),
+    /** Resolver: cargar lo último del servidor; mi trabajo queda como copia local recuperable. */
+    loadTheirs: async () => {
+      keepLocalCopy(stateRef.current.blocks);
+      await reload();
+    },
+    backup,
+    /** Vuelve a poner en el editor la copia local guardada (queda como cambio pendiente). */
+    restoreBackup: () => {
+      if (!backup) return;
+      dispatch({ type: "change", blocks: backup });
+      const target = slugRef.current;
+      if (target) try { window.localStorage.removeItem(backupKey(target)); } catch { /* nada */ }
+      setBackup(null);
+    },
+    discardBackup: () => {
+      const target = slugRef.current;
+      if (target) try { window.localStorage.removeItem(backupKey(target)); } catch { /* nada */ }
+      setBackup(null);
+    },
     markSaved,
     reload,
     abandon,

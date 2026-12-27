@@ -237,6 +237,16 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
       );
     case "spacer":
       return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }} />;
+    case "page_accent":
+      return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }}><span className="rounded-full" style={{ width: 10, height: 10, background: b.data.color || C.accent }} /></span>;
+    case "pricebox":
+      return (
+        <span className="flex flex-col items-center gap-[3px] rounded-[3px] border p-[4px]" style={{ borderColor: C.border }}>
+          <Bar w="30%" h={3} color={C.accent} />
+          <Bar w="45%" h={5} color="#94a3b8" />
+          <Bar w="80%" h={5} color={C.accent} />
+        </span>
+      );
     case "button_group":
       return (
         <span className="flex justify-center gap-[4px] py-[3px]">
@@ -303,6 +313,14 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           <Bar w="80%" h={2} />
         </span>
       );
+    case "collection_list":
+    case "filter_list":
+      return (
+        <span className="flex flex-col gap-[3px]">
+          <Bar w="100%" h={5} color={C.soft} />
+          <span className="grid grid-cols-3 gap-[2px]">{times(6, (i) => <i key={i} className="block h-[7px] rounded-[1px]" style={{ background: C.card, border: `1px solid ${C.border}` }} />)}</span>
+        </span>
+      );
     case "timeline":
       return (
         <span className="flex flex-col gap-[4px] pl-[4px]">
@@ -312,6 +330,21 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
               <Bar w="55%" h={3} />
             </span>
           ))}
+        </span>
+      );
+    case "quote":
+    case "configurator":
+      return (
+        <span className="flex gap-[4px]">
+          <span className="flex w-[60%] flex-col gap-[3px]">
+            {times(3, (i) => (
+              <Bar key={i} w="90%" h={5} color={C.border} />
+            ))}
+          </span>
+          <Box className="flex w-[40%] flex-col gap-[3px] p-[4px]">
+            <Bar w="70%" h={6} color={C.accent} />
+            <Bar w="50%" h={3} />
+          </Box>
         </span>
       );
     case "comparison":

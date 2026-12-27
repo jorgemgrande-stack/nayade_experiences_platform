@@ -4,6 +4,7 @@ import { AiUnavailableError } from "../ai/provider";
 import { licensedAiProvider } from "../ai/own";
 import { aiCreditStatus, warnAiCredits } from "../ai/credits";
 import { aiCreditsFor } from "../../shared/aiCredits";
+import { llmFailureLog } from "../ai/llmDiagnostics";
 
 export type Role = "system" | "user" | "assistant" | "tool" | "function";
 
@@ -299,12 +300,18 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   // Cuota mensual de tokens de la plataforma (cantidad 0: solo comprueba que no esté ya excedida). Con la cuenta propia
   // de la empresa el coste es suyo y no se frena aquí.
   if (provider.source !== "tenant") {
-    await enforceQuota(Metrics.LLM_TOKENS_INPUT, 0);
-    await enforceQuota(Metrics.LLM_TOKENS_OUTPUT, 0);
-    // Prueba gratuita: cuota de prueba de la IA de la plataforma (server/trialRestrictions.ts)
-    const { enforceTrialQuota } = await import("../trialRestrictions");
-    await enforceTrialQuota(Metrics.LLM_TOKENS_INPUT, 0);
-    await enforceTrialQuota(Metrics.LLM_TOKENS_OUTPUT, 0);
+    try {
+      await enforceQuota(Metrics.LLM_TOKENS_INPUT, 0);
+      await enforceQuota(Metrics.LLM_TOKENS_OUTPUT, 0);
+      // Prueba gratuita: cuota de prueba de la IA de la plataforma (server/trialRestrictions.ts)
+      const { enforceTrialQuota } = await import("../trialRestrictions");
+      await enforceTrialQuota(Metrics.LLM_TOKENS_INPUT, 0);
+      await enforceTrialQuota(Metrics.LLM_TOKENS_OUTPUT, 0);
+    } catch (e) {
+      // Diagnóstico sin datos sensibles (ver server/ai/llmDiagnostics.ts)
+      console.warn(JSON.stringify(llmFailureLog(e, provider)));
+      throw e;
+    }
   }
 
   const {
@@ -397,6 +404,10 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
         warnAiCredits(creditsBefore, spent);
       }
     }
+  } catch (e) {
+    // Diagnóstico sin datos sensibles: categoría y código HTTP, nunca la clave, el texto del proveedor ni los mensajes
+    console.warn(JSON.stringify(llmFailureLog(e, provider)));
+    throw e;
   } finally {
     // Sin respuesta (error o excepción) el consumo medido es 0: se devuelve toda la reserva
     await inRes?.settle(usage?.prompt_tokens ?? 0);

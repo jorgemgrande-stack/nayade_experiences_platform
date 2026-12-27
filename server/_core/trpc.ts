@@ -2,6 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
+import { AuthUnavailableError, authUnavailableTrpcError } from "./authAvailability";
 import { checkRbacOrLegacy, getUserPermissions } from "./rbac";
 import { applyCustomRoleAny, checkPermission } from "../customRolesAccess";
 import { ModuleError } from "./modules/contract";
@@ -16,6 +17,11 @@ import { CapabilityUnverifiableError } from "./corporate/currentCaps";
 const isAiExhausted = (e: QuotaExceededError) => e.metric === "ai.credits" || e.metric.startsWith("llm.tokens.");
 import { inputTouchesSecrets, maskForSupport, supportProcedureKind } from "./support/policy";
 import { auditSupportEvent } from "./support/session";
+
+/** 401 si no hay sesión válida; 503 si no se pudo comprobar (el cliente conserva la sesión y reintenta). */
+export function unauthenticatedError(ctx: { authUnavailable?: Parameters<typeof authUnavailableTrpcError>[0] | null }): TRPCError {
+  return ctx.authUnavailable ? authUnavailableTrpcError(ctx.authUnavailable) : new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+}
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -55,6 +61,11 @@ export function sanitizeErrorShape<S extends { message: string; data: object }>(
   if (error.cause instanceof StudioCapabilityError) {
     data.appCode = STUDIO_ERROR_CODE;
     data.requiredLevel = error.cause.level;
+  }
+  // «No se pudo comprobar la sesión»: mensaje fijo y sin detalle (el cliente lo reconoce literalmente y conserva la sesión).
+  // El código de la causa (p. ej. ER_CON_COUNT_ERROR) es de infraestructura, pero no llega al cliente: solo va al registro.
+  if (error.cause instanceof AuthUnavailableError) {
+    return { ...shape, message: error.message, data: { ...data, httpStatus: 503, appCode: "AUTH_UNAVAILABLE" } };
   }
   if (error.code === "INTERNAL_SERVER_ERROR" && looksInternal(error)) {
     return { ...shape, message: "Error interno. Inténtalo más tarde.", data };
@@ -186,7 +197,7 @@ const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
 
   if (!ctx.user) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+    throw unauthenticatedError(ctx);
   }
 
   return next({
@@ -204,7 +215,7 @@ export const adminProcedure = baseProcedure.use(
     const { ctx, next } = opts;
 
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     // Sesión corporativa con capacidad suficiente para este procedimiento de Studio (la guarda anterior ya la comprobó):
     // el rol de panel no es lo que decide aquí. Fuera de ese caso, el permiso de siempre.
@@ -235,7 +246,7 @@ export const staffProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     const allowed = await checkRbacOrLegacy(
       ctx.user.id,
@@ -266,7 +277,7 @@ export const staffProcedure = baseProcedure.use(
 export function permissionProcedure(permissionKey: string, fallbackRoles: string[]) {
   return baseProcedure.use(async ({ ctx, next, path }) => {
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     // Studio con sesión corporativa: decide la capacidad (ya comprobada por `corporateStudioGate`), no el rol de panel
     if (hasCorporateStudioGrant(ctx, path)) return next({ ctx: { ...ctx, user: ctx.user } });
@@ -293,7 +304,7 @@ export function permissionProcedure(permissionKey: string, fallbackRoles: string
 export function anyPermissionProcedure(permissionKeys: string[], fallbackRoles: string[]) {
   return baseProcedure.use(async ({ ctx, next }) => {
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     let allowed: boolean;
     try {
@@ -319,7 +330,7 @@ export const partnerProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     const allowed = ["partner_admin", "partner_user"].includes(ctx.user.role as string);
     if (!allowed) {
@@ -342,7 +353,7 @@ export const supplierProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     const allowed = (ctx.user.role as string) === "supplier";
     if (!allowed) {
@@ -365,7 +376,7 @@ export const adminrestProcedure = baseProcedure.use(
     const { ctx, next } = opts;
 
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     const allowed = await checkPermission(
       ctx.user.id,
@@ -400,7 +411,7 @@ export const employeeProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     const allowed = ["employee", "monitor"].includes(ctx.user.role as string);
     if (!allowed) {
@@ -419,7 +430,7 @@ export const gestoriaProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
     if (!ctx.user) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      throw unauthenticatedError(ctx);
     }
     if (ctx.user.role !== "gestoria") {
       throw new TRPCError({ code: "FORBIDDEN", message: "Acceso restringido al portal de gestoría" });

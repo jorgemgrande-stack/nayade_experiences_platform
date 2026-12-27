@@ -46,12 +46,14 @@ export type FromCanvas =
   | { kind: "ready" }
   | { kind: "select"; id: string | null }
   | { kind: "text"; id: string; key: string; value: string }
+  /** Se está escribiendo un texto sobre la página y aún no se ha confirmado (true) o ya se confirmó (false) */
+  | { kind: "typing"; pending: boolean }
   /** Se ha navegado sobre la página hasta ese elemento del bloque */
   | { kind: "item"; id: string; index: number }
   /** Se ha pulsado una parte (texto) de un bloque: titular, subtítulo, botón… */
   | { kind: "part"; id: string; key: string }
   /** Se ha pulsado una parte de la cabecera o del pie (logotipo, navegación, teléfono, botón, enlaces) */
-  | { kind: "chromePart"; key: string }
+  | { kind: "chromePart"; key: string; menuItem?: number }
   | { kind: "whatsapp" }
   /** Elegir una imagen de la biblioteca multimedia para el campo `key` del bloque (pulsando la imagen o su hueco) */
   | { kind: "pickImage"; id: string; key: string }
@@ -73,8 +75,8 @@ export function isToCanvas(v: unknown): v is ToCanvas {
 }
 
 /** Datos del arrastre: `module:<tipo>`, `preset:<clave>` o `block:<id>` (reordenar). */
-/** `saved:<id>` es un bloque de «Mis bloques» (se inserta una copia). */
-export function parseDragPayload(p: string): { what: "module" | "preset" | "block" | "saved"; value: string } | null {
-  const m = /^(module|preset|block|saved):([a-z0-9_-]{1,64})$/i.exec(p);
-  return m ? { what: m[1] as "module" | "preset" | "block" | "saved", value: m[2] } : null;
+/** `saved:<id>` es un bloque de «Mis bloques» (se inserta una copia). `global:<clave>` es un bloque global (se inserta VINCULADO, por referencia). */
+export function parseDragPayload(p: string): { what: "module" | "preset" | "block" | "saved" | "global"; value: string } | null {
+  const m = /^(module|preset|block|saved|global):([a-z0-9_-]{1,64})$/i.exec(p);
+  return m ? { what: m[1] as "module" | "preset" | "block" | "saved" | "global", value: m[2] } : null;
 }

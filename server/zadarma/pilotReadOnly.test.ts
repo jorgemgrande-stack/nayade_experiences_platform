@@ -14,8 +14,14 @@ describe("lista de operaciones permitidas", () => {
     for (const p of [
       "/v1/request/callback/", "/v1/request/checknumber/", "/v1/webrtc/get_key/", "/v1/reseller/users/api_key/", "/v1/pbx/internal/100/password/",
       "/v1/pbx/record/request/", "/v1/direct_numbers/available/1/", "/v1/sms/send/", "/v1/direct_numbers/order/", "/v1/reseller/users/topup/",
-      "/v1/info/balance", "/v1/info/balance/x", "/v1/INFO/balance/", "/v1/pbx/internal/100/info/", "/v1/reseller/users/find/", "/v1/sms/senderid/", "/pbx/ext_lines/", "//v1/info/balance/",
+      "/v1/info/balance", "/v1/info/balance/x", "/v1/INFO/balance/", "/v1/pbx/internal/100/info/x/", "/v1/pbx/internal/abc/info/", "/v1/pbx/internal/1234567/status/", "/v1/pbx/internal/100/status", "/v1/pbx/internal/100/recording/", "/v1/pbx/internal/100/callerid/", "/v1/pbx/internal/recording/", "/v1/sip/callerid/", "/v1/pbx/internal/100/status/../password/", "/v1/reseller/users/find/", "/v1/sms/senderid/", "/pbx/ext_lines/", "//v1/info/balance/",
     ]) expect(isPilotAllowed("GET", p), p).toBe(false);
+  });
+  it("extensión: solo GET de status/info con id numérico", () => {
+    for (const p of ["/v1/pbx/internal/100/status/", "/v1/pbx/internal/100/info/"]) {
+      expect(isPilotAllowed("GET", p)).toBe(true);
+      for (const m of ["POST", "PUT", "DELETE", "PATCH", "HEAD"]) expect(isPilotAllowed(m, p), m + p).toBe(false);
+    }
   });
   it("ninguna ruta de la lista tiene efecto conocido", () => {
     for (const p of PILOT_READ_ALLOWLIST) expect(p).not.toMatch(/password|api_key|get_key|request|record|send|order|topup|create|registration/);
@@ -45,6 +51,20 @@ describe("transporte de solo lectura", () => {
   });
 });
 
+describe("transporte: rutas de extensión", () => {
+  it("rechaza query, hash, cuerpo y método distinto de GET", async () => {
+    let sent = 0;
+    const f = readOnlyFetch(async () => { sent++; return { status: 200, text: async () => "{}" }; });
+    const b = "https://api.zadarma.com/v1/pbx/internal/100/info/";
+    await expect(f(b + "?x=1", { method: "GET", headers: {} })).rejects.toBeInstanceOf(PilotBlockedError);
+    await expect(f(b + "#h", { method: "GET", headers: {} })).rejects.toBeInstanceOf(PilotBlockedError);
+    await expect(f(b, { method: "GET", headers: {}, body: "a=1" })).rejects.toBeInstanceOf(PilotBlockedError);
+    for (const m of ["POST", "PUT", "DELETE"]) await expect(f(b, { method: m, headers: {} })).rejects.toBeInstanceOf(PilotBlockedError);
+    await expect(f("https://api.zadarma.com/v1/pbx/internal/100/info/x/", { method: "GET", headers: {} })).rejects.toBeInstanceOf(PilotBlockedError);
+    expect(sent).toBe(0);
+  });
+});
+
 describe("informe sin datos sensibles", () => {
   it("la forma conserva campos y tipos, no valores", () => {
     expect(shapeOf({ status: "success", balance: 0.4, currency: "EUR", list: [{ a: 1 }, { a: 2 }] })).toEqual({ status: "string", balance: "number", currency: "string", list: ["n=2", { a: "number" }] });
@@ -65,6 +85,9 @@ describe("ejecución completa con respuestas simuladas", () => {
     if (path === "/v1/tariff/") return { status: "success", info: { tariff_name: "Standard", is_active: true, cost: 0, currency: "EUR", user_id: 12345 } };
     if (path === "/v1/direct_numbers/") return { status: "success", info: [] };
     if (path === "/v1/reseller/account/info/") return { status: "error", message: "Reseller access is not allowed" };
+    if (path === "/v1/pbx/internal/100/status/") return { status: "success", pbx_id: 98765, number: "100", is_online: true };
+    if (path === "/v1/pbx/internal/100/info/") return { status: "success", pbx_id: 98765, caller_id: "+34911222333", record_store: false, record_email: "" };
+    if (path === "/v1/pbx/webhooks/") return { status: "success", url: "https://hooks.example/secret-path", sms: 0 };
     return { status: "success" };
   };
   it("consulta solo lo permitido, anota rechazos, no filtra claves y bloquea el control", async () => {
@@ -76,12 +99,16 @@ describe("ejecución completa con respuestas simuladas", () => {
       return { status: b.status === "error" ? 400 : 200, text: async () => JSON.stringify(b) };
     };
     const rep = await runPilotReadOnly({ key: KEY, secret: SECRET, fetch, limits: { perMinute: 100, statisticsPerMinute: 10 }, sleep: async () => {} });
-    expect(seen.every((s) => s.method === "GET" && PILOT_READ_ALLOWLIST.includes(s.path))).toBe(true);
+    expect(seen.every((s) => s.method === "GET" && isPilotAllowed(s.method, s.path))).toBe(true);
     expect(seen.some((s) => s.path === "/v1/request/callback/")).toBe(false);
     expect(rep.requestsSent).toBe(seen.length);
     const by = Object.fromEntries(rep.results.map((r) => [r.id, r]));
     expect(by["auth-saldo"]).toMatchObject({ outcome: "ok", facts: { saldo: 0.4, moneda: "EUR" } });
     expect(by["reseller-cuenta"]).toMatchObject({ outcome: "rechazada" });
+    expect(by["extension-100-estado"]).toMatchObject({ outcome: "ok", facts: { online: true } });
+    expect(by["extension-100-ajustes"]).toMatchObject({ outcome: "ok", facts: { callerid_configurado: true, grabacion_activa: false, grabacion_correo_configurado: false } });
+    expect(by["centralita-hooks"]!.facts).toMatchObject({ url_configurado: true, sms_configurado: false });
+    expect(JSON.stringify(rep)).not.toMatch(/911222333|hooks\.example|98765/);
     expect(by["bloqueo-prueba"]).toMatchObject({ outcome: "bloqueada" });
     expect(rep.idCandidates).toContain("/v1/tariff/.info.user_id");
     const text = JSON.stringify(rep);

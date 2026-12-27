@@ -30,6 +30,17 @@ export const OFFER_MODE_PUBLIC_LABELS: Record<Exclude<OfferMode, "fixed">, strin
   priced_request: "Por solicitud",
 };
 
+/**
+ * «No mostrar el precio en este idioma» (traducción del producto, campo `hidePrice` = "1"): un producto «precio visible,
+ * solo por solicitud» se presenta en ese idioma como «bajo petición» (sin precio ni opciones de precio) y sigue
+ * presentándose igual en los demás. Nunca convierte un producto en comprable ni cambia el de precio fijo.
+ */
+export const HIDE_PRICE_FIELD = "hidePrice";
+export const hidesPriceIn = (fields: Record<string, string> | null | undefined): boolean => fields?.[HIDE_PRICE_FIELD] === "1";
+export function localizedOfferMode(mode: OfferMode, hidePrice: boolean): OfferMode {
+  return hidePrice && mode === "priced_request" ? "on_request" : mode;
+}
+
 export const DEFAULT_REQUEST_CTA = "Solicitar información";
 export const MAX_REQUEST_CTA_LENGTH = 80;
 

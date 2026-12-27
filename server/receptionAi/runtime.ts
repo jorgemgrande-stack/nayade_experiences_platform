@@ -15,6 +15,9 @@ import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { createLead } from "../db";
 import { companyName } from "../tenantBrand";
 import { RECEPTION_CAPABILITY } from "../../shared/receptionAi";
+import { receptionKnowledgeBlockOrNull } from "../knowledge/adapters/reception";
+import { knowledgeFlags } from "../knowledge/flags";
+import { knowledgeService } from "../knowledge/runtime";
 import { publishedCatalog, slotsAndBookings } from "./catalog";
 import { ReceptionService, type LlmMessage } from "./service";
 import { TenantDbReceptionStore } from "./store";
@@ -55,6 +58,8 @@ export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
     companyName,
+    // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
+    knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     catalog: () => publishedCatalog(),
     slots: slotsAndBookings,
     createLead: async (l) => {

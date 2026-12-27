@@ -13,7 +13,7 @@ const OUT = process.env.OUT ?? "capturas-telefonia-permiso";
 const W = Number(process.env.VP ?? 1440);
 fs.mkdirSync(OUT, { recursive: true });
 const ready = JSON.parse(fs.readFileSync(process.env.STACK_LOG, "utf8").split("\n").find((l) => l.includes('"ready":true')));
-const QA = ready.qa;
+const QA = ready.qaPermiso ?? ready.qa;
 const results = [];
 const problems = [];
 let n = 0;

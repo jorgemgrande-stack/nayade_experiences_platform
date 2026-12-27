@@ -16,6 +16,8 @@ export interface TranslationFieldDef {
   long?: boolean;
   /** Campo para buscadores (se agrupa aparte) */
   seo?: boolean;
+  /** Interruptor (guarda «1» o nada), no un texto */
+  flag?: boolean;
 }
 
 export const TRANSLATION_FIELD_SETS = {
@@ -30,6 +32,7 @@ export const TRANSLATION_FIELD_SETS = {
     { key: "includes", label: "Incluye (una línea por elemento)", max: 4000, long: true },
     { key: "excludes", label: "No incluye (una línea por elemento)", max: 4000, long: true },
     { key: "requestCtaLabel", label: "Texto del botón de solicitud", max: 80 },
+    { key: "hidePrice", label: "No mostrar el precio en este idioma", max: 1, flag: true },
   ],
   variant: [
     { key: "name", label: "Nombre de la opción", max: 128 },

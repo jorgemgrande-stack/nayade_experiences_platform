@@ -50,7 +50,7 @@ export function SetupStatusCard({ plan }: { plan: SetupPlan }) {
       )}
       <Link
         href={SETUP_WIZARD_PATH}
-        className="mt-4 inline-flex items-center gap-1 rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-4 inline-flex items-center gap-1 rounded max-sm:min-h-8 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {next ? t("onboardingShared.status.continue", { step: stepTitle(next) }) : t("onboardingShared.status.review")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Link>

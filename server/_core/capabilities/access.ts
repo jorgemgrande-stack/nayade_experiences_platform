@@ -15,6 +15,13 @@ export interface CapabilityAccessOptions {
   enforce?: boolean;
 }
 
+/**
+ * Capacidades que, además de la propia, abren las pantallas y procedimientos de una capacidad (decisión comercial del
+ * 25/12/2026): la IA de voz que hoy protege `voice-ai` es el producto Elephant Reception AI, que no exige Elephant Voice.
+ * Es aditivo: quien ya tiene `voice-ai` conserva todo. La inversa NO existe: `reception-ai` no se abre con `voice-ai`.
+ */
+export const CAPABILITY_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = { "voice-ai": ["reception-ai"] };
+
 export class CapabilityAccess {
   private cache = new Map<string, { at: number; list: Awaited<ReturnType<CapabilityReader["list"]>> }>();
   private readonly ttl: number;
@@ -73,10 +80,19 @@ export class CapabilityAccess {
     return this.now();
   }
   /** Decisión para el tenant actual. Lanza si no puede verificarse (quien llama falla cerrado). */
-  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string; setup?: boolean }): Promise<Decision> {
+  /** `exact`: solo la capacidad nombrada, sin las alternativas (p. ej. la centralita se abre con `voice-ai` histórica, no con Reception AI). */
+  async check(capabilityId: string, o: { write: boolean; siteId?: string | null; tenantId?: string; setup?: boolean; exact?: boolean }): Promise<Decision> {
     if (!this.enforcing()) return { allowed: true, status: "active" };
     const list = await this.load(o.tenantId ?? getTenantId());
-    return decide(list, capabilityId, { write: o.write, siteId: o.siteId ?? null, now: this.now(), setup: o.setup });
+    const opts = { write: o.write, siteId: o.siteId ?? null, now: this.now(), setup: o.setup };
+    const first = decide(list, capabilityId, opts);
+    if (first.allowed || o.exact) return first;
+    // Licencias que abren también estas pantallas (Elephant Reception AI abre las de IA de voz): solo suman, nunca restan
+    for (const alt of CAPABILITY_ALTERNATIVES[capabilityId] ?? []) {
+      const d = decide(list, alt, opts);
+      if (d.allowed) return d;
+    }
+    return first;
   }
 }
 

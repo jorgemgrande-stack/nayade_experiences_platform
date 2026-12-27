@@ -35,6 +35,7 @@ import { MysqlTenantRegistryStore } from "../_core/tenantRegistry/mysqlStore";
 import { MysqlAccountIndex } from "../paymentsConnect/accountIndex";
 import { MysqlProviderAccountIndex } from "../zadarma/accountIndex";
 import { MysqlTelephonyStore } from "./telephonyStore";
+import { MysqlConnectRequestStore } from "./connectRequests";
 import { TenantRegistryService } from "../_core/tenantRegistry/service";
 import { platformDomainsFromEnv } from "../_core/tenantRegistry/platformDomains";
 import { ProvisioningService } from "../_core/provisioning/service";
@@ -56,6 +57,7 @@ import { MysqlCapabilityStore } from "../_core/capabilities/store";
 import { TemporaryCapabilities } from "./temporaryCapabilities";
 import { MysqlTenantLimitStore } from "../_core/limits/store";
 import { MysqlCourtesyStore } from "../_core/courtesy/store";
+import { MysqlDataGrantStore } from "../dataSources/store";
 import { REGISTRY_FEATURE_TABLES, missingTables, watchLateMigrations } from "./lateMigrations";
 import { MysqlInternalTenantStore } from "../internalTenants/store";
 import { MysqlCorporateCapabilityStore } from "../internalTenants/capabilities";
@@ -130,6 +132,7 @@ import { operatorAuthFromEnv } from "./operatorSetup";
 import { DEFAULT_CORE_INTERNAL_URL, coreAccessClient } from "./tenantAccess";
 import { commerceCircuits } from "./commerceCircuits";
 import { collectJobCircuits, jobCircuitAlerts } from "./jobCircuits";
+import { collectWhatsappSupervision, whatsappSupervisionAlerts } from "./whatsappSupervision";
 import { domainProviderFromEnv } from "./domainProvider";
 import { dinahostingFromEnv } from "./dinahostingClient";
 import { domainPurchaseFromEnv } from "../commerce/domainPurchaseConfig";
@@ -139,6 +142,8 @@ import { MysqlDomainServiceStore, MysqlMailRenewalStore, MysqlMailAudit } from "
 import { autoDnsHosts, createDinahostingDns } from "./managedDns";
 import { MysqlDomainOrderStore, MysqlDomainRenewalStore } from "../commerce/domainOrdersMysql";
 import { outboxMfaNotice, outboxOperatorSecurityMail, outboxResetMailer, resetUnavailableReason } from "./operatorResetMail";
+import { AttachmentAccess } from "../_core/support/attachmentAccess";
+import { AttachmentAntivirus } from "../_core/support/attachmentAntivirus";
 import { LeadNoticeService, MysqlSettingsStore, crmUrlFromEnv, settingsTablesReady } from "../crm/leadNotices";
 import { AdminAlertService } from "../adminAlerts/service";
 import { MysqlAdminAlertStore, adminAlertTablesReady } from "../adminAlerts/store";
@@ -148,8 +153,13 @@ import { SaleTraceService, SaleTraceWatcher } from "../commerce/saleTrace";
 import { MysqlSaleTraceReader } from "../commerce/saleTraceStore";
 import { DeployWatcher, RestoreDrillWatcher, SERVED_STATUSES, UptimeMonitor, githubGet, isTestTenant } from "../adminAlerts/operations";
 import { AttachmentService, MysqlAttachmentStore, attachmentsTableReady } from "../_core/support/attachments";
+import { clamdFromEnv } from "../_core/files/scan/scanner";
+import { ScanWorker } from "../_core/files/scan/worker";
+import { opsLog } from "../_core/ops/log";
 import { CannedReplyStore } from "../_core/support/cannedReplies";
 import { SupportDirectory } from "../_core/support/directory";
+import { AntivirusWatcher, type AvStatus } from "../adminAlerts/antivirus";
+import { AttachmentScopeReviewWatcher, type ScopeReviewView } from "../adminAlerts/scopeReview";
 import { DataRequestService, operatorAssignees } from "../dataRequests/service";
 import { MysqlDataRequestStore, dataRequestTablesReady } from "../dataRequests/store";
 import { FinanceService } from "../finance/service";
@@ -332,6 +342,10 @@ async function main() {
     const t = setInterval(() => void platformMail.mailer!.service.drain(50).catch(() => undefined), every);
     t.unref?.();
   }
+  // Estado del antivirus para las alertas (se rellena cuando arranca el análisis de adjuntos, más abajo)
+  const avStatusRef: { current?: () => Promise<AvStatus | null> } = {};
+  // Alcance «General con revisión» de los adjuntos: se rellena al montar el control por empresa (más abajo)
+  const scopeReviewRef: { current?: () => Promise<ScopeReviewView | null> } = {};
   const internalStoreRef: { current?: { ids(): Promise<ReadonlySet<string>> } } = {};
   let crm: { service: CrmService; store: MysqlCrmStore } | undefined;
   if (crmPool) {
@@ -455,6 +469,10 @@ async function main() {
   const courtesyReady = await pool.query("SELECT 1 FROM tenant_courtesy_grants LIMIT 0").then(() => true, () => false);
   const courtesy = courtesyReady ? new MysqlCourtesyStore(pool) : undefined;
   console.log(JSON.stringify({ ctx: "Courtesy", enabled: courtesyReady, ...(courtesyReady ? {} : { reason: "registry_migration_0020_missing" }) }));
+  // Concesiones de fuentes de datos de Studio (registro 0025): sin la migración no existen las rutas de gestión (y el acceso a fuentes ajenas sigue cerrado)
+  const dataSourcesReady = await pool.query("SELECT 1 FROM data_source_grants LIMIT 0").then(() => true, () => false);
+  const dataSources = dataSourcesReady ? new MysqlDataGrantStore(pool) : undefined;
+  console.log(JSON.stringify({ ctx: "DataSources", enabled: dataSourcesReady, ...(dataSourcesReady ? {} : { reason: "registry_migration_0025_missing" }) }));
   // Empresas corporativas internas (registro 0021): sin la migración no hay empresas internas y nada cambia
   const internalReady = await pool.query("SELECT 1 FROM tenant_license_class LIMIT 0").then(() => true, () => false);
   const internalTenants = internalReady ? new MysqlInternalTenantStore(pool) : undefined;
@@ -473,6 +491,7 @@ async function main() {
   // Índice global de cuentas de cobro (registro 0018): sin la tabla, la reserva responde 501 y el Core falla cerrado
   // Índice global de cuentas de telefonía (registro 0022, Zadarma): sin la tabla, la reserva responde 501 y el Core falla cerrado
   const providerAccountsReady = await pool.query("SELECT 1 FROM tenant_provider_accounts LIMIT 0").then(() => true, () => false);
+  const connectRequestsReady = await pool.query("SELECT 1 FROM connect_requests LIMIT 0").then(() => true, () => false);
   const telephonyReady = await pool.query("SELECT 1 FROM telephony_audit LIMIT 0").then(() => true, () => false);
   // El programa de socios (registro 0023) es opcional: sin su tabla, el resto de la telefonía central sigue funcionando
   const telephonyPartnerReady = telephonyReady && (await pool.query("SELECT 1 FROM telephony_partner_program LIMIT 0").then(() => true, () => false));
@@ -1056,6 +1075,9 @@ async function main() {
     // son de prueba y las publicaciones las vigila production); CP_UPTIME_WATCH / CP_DEPLOY_WATCH = 1 o 0 lo fuerzan
     const isProduction = (process.env.RAILWAY_ENVIRONMENT_NAME ?? "").trim() === "production";
     const watch = (v: string | undefined) => v === "1" || (v !== "0" && isProduction);
+    // Una sola instancia: guarda en memoria la caída en curso, las muestras de errores y el último recuento de bloqueos
+    const antivirusWatcher = new AntivirusWatcher({ status: async () => (avStatusRef.current ? avStatusRef.current() : null), store: alertStore, raise });
+    const scopeReviewWatcher = new AttachmentScopeReviewWatcher({ scope: async () => (scopeReviewRef.current ? scopeReviewRef.current() : null), store: alertStore, raise });
     const uptime = watch(process.env.CP_UPTIME_WATCH)
       ? new UptimeMonitor({
           store: alertStore,
@@ -1108,6 +1130,10 @@ async function main() {
           ...(internalAlerts && internalStoreRef.current
             ? [{ name: "internalResources", run: async () => { let n = 0; for (const id of Array.from(await internalStoreRef.current!.ids())) n += (await internalAlerts.service.run(id)).newEvents; return n; } }]
             : []),
+          // Antivirus: no disponible, firmas, cola, errores, saturación, hallazgos y recuperación (una alerta por causa)
+          { name: "antivirus", run: () => antivirusWatcher.tick() },
+          // Revisión cada 90 días del alcance general de adjuntos: solo avisa, nunca corta el servicio
+          { name: "attachmentScopeReview", run: () => scopeReviewWatcher.tick() },
           ...(uptime ? [{ name: "uptime", run: async () => (await uptime.tick()).down }] : []),
           ...(deploys ? [{ name: "deploys", run: () => deploys.tick() }] : []),
           // Traza de las altas de pago: al detectar el primer cobro, a los 20 minutos y a las 48 horas (factura)
@@ -1115,6 +1141,10 @@ async function main() {
           // Tareas en segundo plano en cortocircuito para una empresa (Core, por el canal interno): un aviso por apertura
           ...(jobCircuitsClient
             ? [{ name: "jobCircuits", run: async () => { const v = await collectJobCircuits({ client: jobCircuitsClient, listTenants: () => store.listTenants(), operator: "system:admin-alerts" }); const list = jobCircuitAlerts(v.circuits, Date.now()); for (const a of list) await raise(a.id, a.facts); return list.length; } }]
+            : []),
+          // WhatsApp IA por empresa: fallos persistentes (envío por Meta, proveedor de IA, licencia sin aplicar); un aviso por empresa, causa y día
+          ...(jobCircuitsClient
+            ? [{ name: "whatsappSupervision", run: async () => { const v = await collectWhatsappSupervision({ client: jobCircuitsClient, listTenants: () => store.listTenants(), operator: "system:admin-alerts" }); const list = whatsappSupervisionAlerts(v.companies, Date.now()); for (const a of list) await raise(a.id, a.facts); return list.length; } }]
             : []),
         ],
         consumption,
@@ -1208,8 +1238,29 @@ async function main() {
   // salvaguardas de seguridad (análisis antivirus, retirada, CSV seguro). Sin el interruptor no hay rutas ni subida.
   const attachmentsSwitch = (process.env.CP_SUPPORT_ATTACHMENTS ?? "").trim().toLowerCase() === "on";
   const attachmentsTable = await attachmentsTableReady(pool);
-  const supportAttachments = attachmentsSwitch && attachmentsTable ? new AttachmentService(new MysqlAttachmentStore(pool)) : null;
-  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable }));
+  // Análisis antivirus: con ClamAV (CLAMD_HOST) los archivos nacen en CUARENTENA; sin él, los adjuntos NO se activan.
+  // CP_SUPPORT_ATTACHMENTS_SCAN=off lo desactiva de forma explícita (solo para pruebas): los archivos pasan como «skipped».
+  const scanOff = (process.env.CP_SUPPORT_ATTACHMENTS_SCAN ?? "").trim().toLowerCase() === "off";
+  const scanner = scanOff ? null : clamdFromEnv(process.env);
+  // Control por empresa (denegación por defecto): sin el almacén de ajustes del CRM no se montan adjuntos para nadie
+  // Control del análisis antivirus: sin activación explícita de un superadmin NINGUNA empresa usa adjuntos (se suma a la lista por empresa)
+  const avRequeue: { fn: (() => Promise<number>) | null } = { fn: null };
+  const supportAttachmentAntivirus = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAntivirus({ settings: new MysqlSettingsStore(crmPool), scanner: clamdFromEnv(process.env), switchOn: attachmentsSwitch, tableReady: attachmentsTable, scanOff, onActivated: async () => (avRequeue.fn ? avRequeue.fn() : 0) }) : null;
+  const supportAttachmentAccess = crmPool && (await settingsTablesReady(crmPool)) ? new AttachmentAccess({ settings: new MysqlSettingsStore(crmPool), ...(supportAttachmentAntivirus ? { gate: () => supportAttachmentAntivirus.gate(), scanningActive: () => supportAttachmentAntivirus.active(), scanningReady: async () => (await supportAttachmentAntivirus.status()).canActivate } : {}) }) : null;
+  // El escáner ya NO es requisito de arranque: la puerta global (antivirus activado o modo temporal «sin analizar» vigente) decide
+  // si hay adjuntos, y sin la puerta o con un fallo ninguna empresa los usa. Los archivos sin analizar nunca se marcan limpios.
+  if (supportAttachmentAccess) scopeReviewRef.current = async () => { const s = await supportAttachmentAccess.scope(); return { standing: s.standing, reviewDueAt: s.reviewDueAt, reviewOverdue: s.reviewOverdue }; };
+  const attachmentsReady = attachmentsSwitch && attachmentsTable && !!supportAttachmentAccess && !!supportAttachmentAntivirus;
+  const supportAttachments = attachmentsReady ? new AttachmentService(new MysqlAttachmentStore(pool), { initialScan: () => supportAttachmentAntivirus!.initialScan(), unscannedAllowed: () => supportAttachmentAntivirus!.unscannedAllowed() }) : null;
+  if (supportAttachments) avRequeue.fn = () => supportAttachments.requeueUnscanned();
+  let supportScanWorker: ScanWorker | null = null;
+  if (supportAttachments && scanner) {
+    supportScanWorker = new ScanWorker(supportAttachments.scanStore(), scanner, { log: (event, data) => opsLog(event === "scan_failed" || event === "scan_tick_failed" ? "error" : event === "scan_blocked" ? "warn" : "info", "Support", event, data) });
+    supportScanWorker.start();
+    avStatusRef.current = () => supportScanWorker!.status();
+  }
+  console.log(JSON.stringify({ ctx: "Support", attachments: !!supportAttachments, switch: attachmentsSwitch, table: attachmentsTable, scan: scanOff ? "off" : scanner ? "clamd" : "none", ...(attachmentsSwitch && attachmentsTable && !scanOff && !scanner ? { reason: "scanner_not_configured" } : {}) }));
+  if (scanOff && supportAttachments) console.warn(JSON.stringify({ ctx: "Support", event: "attachments_scan_disabled", warning: "Los adjuntos se aceptan SIN análisis antivirus (CP_SUPPORT_ATTACHMENTS_SCAN=off)" }));
   // Los archivos subidos y nunca enviados con un mensaje caducan a las 24 h: se purgan cada hora (y al arrancar)
   if (supportAttachments) {
     const purge = () => void supportAttachments.purgePending().catch(() => undefined);
@@ -1224,6 +1275,9 @@ async function main() {
     tickets,
     supportReplies,
     supportAttachments,
+    supportAttachmentAccess,
+    supportAttachmentAntivirus,
+    supportScanStatus: supportScanWorker ? () => supportScanWorker!.status() : null,
     supportDirectory,
     billing,
     billingStore,
@@ -1258,6 +1312,7 @@ async function main() {
     support: new SupportAdmin(pool),
     paymentAccounts: paymentAccountsReady ? new MysqlAccountIndex(pool) : undefined,
     providerAccounts: providerAccountsReady ? new MysqlProviderAccountIndex(pool) : undefined,
+    connectRequests: connectRequestsReady ? { store: new MysqlConnectRequestStore(pool) } : undefined,
     telephony: telephonyReady ? { store: new MysqlTelephonyStore(pool), ring: telephonyPartnerReady ? () => ring : undefined } : undefined,
     allowedOrigins: (process.env.CP_ALLOWED_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
     internalCapabilities,
@@ -1279,6 +1334,7 @@ async function main() {
     capabilities,
     limits,
     courtesy,
+    ...(dataSources ? { dataSources } : {}),
     internalTenants,
     quotaExceptions,
     trials,

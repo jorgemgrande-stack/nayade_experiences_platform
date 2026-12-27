@@ -30,6 +30,13 @@ describe("menú del panel", () => {
     expect(item(pending, "x-marketing-resumen")).toBeUndefined();
     expect(item(pending, "x-voz")?.href).toBe("/admin/atencion-comercial/agente-ia/puesta-en-marcha");
   });
+  it("Llamadas IA con solo Reception AI pendiente: aparece como pendiente de configurar", () => {
+    const only = lic({ setupPending: ["reception-ai"] });
+    expect(item(only, "x-voz")).toMatchObject({ href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha", pendingSetup: true });
+  });
+  it("resumen de varios módulos sin pantalla propia: no aparece aunque haya uno pendiente", () => {
+    expect(item(lic({ setupPending: ["email-campaigns"] }), "x-marketing-resumen")).toBeUndefined();
+  });
   it("módulo activo: la entrada de siempre, sin marca", () => {
     const wa = item(lic({ visible: ["admin-panel", "whatsapp-ai"] }), "x-whatsapp");
     expect(wa?.pendingSetup).toBeUndefined();

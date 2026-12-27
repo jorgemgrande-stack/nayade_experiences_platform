@@ -223,7 +223,7 @@ export default function DataExportPage() {
     <AdminLayout>
       <div className="max-w-5xl space-y-6">
         <div>
-          <Link href="/admin/suscripcion" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
+          <Link href="/admin/suscripcion" className="inline-flex items-center gap-1 max-sm:min-h-8 text-sm text-muted-foreground hover:text-foreground mb-2">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             {t("subscription.hero.title")}
           </Link>

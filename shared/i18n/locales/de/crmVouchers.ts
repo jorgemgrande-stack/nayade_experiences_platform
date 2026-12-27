@@ -17,6 +17,7 @@ export default {
   estado: "Status",
   acciones: "Aktionen",
   noSeEncontraronBonos: "Keine Gutscheine gefunden",
+  errorCarga: "Die Gutscheine konnten nicht geladen werden",
   canjeado: "Eingelöst",
   verReserva: "Buchung anzeigen",
   verExpedienteDeAnulacion: "Stornierungsvorgang anzeigen",

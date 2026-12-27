@@ -58,7 +58,7 @@ export function LockedFeature({ capability, product, children, className, compac
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-foreground truncate">{item ? localizeConnectText(item.name, locale) : t("connectStrip.notIncluded")}</span>
         {!compact && (
-          <span className="block text-xs text-muted-foreground truncate">
+          <span className="line-clamp-2 text-xs text-muted-foreground">
             {item ? `${stateLabel(item.state)}${item.tagline ? ` · ${localizeConnectText(item.tagline, locale)}` : ""}` : t("connectStrip.discover")}
           </span>
         )}

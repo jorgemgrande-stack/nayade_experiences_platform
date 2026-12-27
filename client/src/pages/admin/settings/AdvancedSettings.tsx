@@ -1,6 +1,7 @@
 import { useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
 import { PanelPageHeader } from "@/components/admin/PanelUi";
+import { PanelError } from "@/components/admin/PanelStates";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -37,6 +38,8 @@ function FeatureFlagsTab() {
           <span className="font-semibold">{t("settingsGeneral.advanced.caution")}</span> {t("settingsGeneral.advanced.cautionText")}
         </div>
       </div>
+
+      {flagsQ.isError && <PanelError error={flagsQ.error} onRetry={() => flagsQ.refetch()} />}
 
       {flagsQ.isLoading && (
         <div className="flex justify-center py-12">
@@ -173,6 +176,8 @@ function SystemSettingsTab() {
           {t("settingsGeneral.advanced.defaultsNotice")}
         </div>
       </div>
+
+      {settingsQ.isError && <PanelError error={settingsQ.error} onRetry={() => settingsQ.refetch()} />}
 
       {settingsQ.isLoading && (
         <div className="flex justify-center py-12">

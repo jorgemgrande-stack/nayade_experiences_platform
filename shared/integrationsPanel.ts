@@ -74,6 +74,14 @@ export function fieldFormatProblem(f: Pick<PanelField, "control" | "options" | "
 }
 
 /** Integraciones agrupadas en el orden de los grupos; los grupos vacíos no se muestran. */
+/**
+ * Empresa que llega a Integraciones solo por un módulo Connect (sin plan general): se enseña únicamente el servicio
+ * pedido en `?servicio=`. Si el servicio no existe o no se pidió, nada (no se abre el resto de integraciones).
+ */
+export function focusIntegration(list: PanelIntegration[], service: string | null): PanelIntegration[] {
+  return service ? list.filter((p) => p.id === service) : [];
+}
+
 export function groupIntegrations(list: PanelIntegration[]): Array<(typeof INTEGRATION_GROUPS)[number] & { items: PanelIntegration[] }> {
   return INTEGRATION_GROUPS.map((g) => ({ ...g, items: list.filter((p) => p.group === g.id) })).filter((g) => g.items.length > 0);
 }

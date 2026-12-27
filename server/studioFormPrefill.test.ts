@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldParam, formPrefill, hashQuery } from "../shared/studio/formPrefill";
+import { fieldParam, formPrefill, hashQuery, searchQuery } from "../shared/studio/formPrefill";
 import { hashTarget } from "../client/src/lib/scrollToHash";
 
 const fields = [
@@ -62,5 +62,46 @@ describe("tarjeta comercial (precio, datos clave, segundo botón, encuadre)", ()
     bad.data.items[0].imageFocus = "diagonal";
     const [b] = normalizeBlocks([bad]) as any[];
     expect(b.data.items[0].imageFocus).toBe("center");
+  });
+});
+
+describe("preselección tolerante a espacios (retiros)", () => {
+  const f = [
+    { kind: "select", label: "Erlebnis", options: "Natur Retreat\nSeelenweg Retreat\nDía de Naturaleza\nRetiro en la Naturaleza" },
+  ];
+  it("«NaturRetreat» y «DíadeNaturaleza» eligen la opción con espacios", () => {
+    expect(formPrefill(f, "erlebnis=NaturRetreat")).toEqual({ f0: "Natur Retreat" });
+    expect(formPrefill(f, "erlebnis=SeelenwegRetreat")).toEqual({ f0: "Seelenweg Retreat" });
+    expect(formPrefill(f, "erlebnis=D%C3%ADadeNaturaleza")).toEqual({ f0: "Día de Naturaleza" });
+    expect(formPrefill(f, "erlebnis=RetiroenlaNaturaleza")).toEqual({ f0: "Retiro en la Naturaleza" });
+  });
+  it("un valor que no coincide sigue sin preseleccionar nada", () => {
+    expect(formPrefill(f, "erlebnis=Otro")).toEqual({});
+  });
+});
+
+describe("formulario de contratación desde el enlace del cotizador (dirección con «?»)", () => {
+  const contratacion = [
+    { kind: "text", label: "Nombre", options: "" },
+    { kind: "select", label: "Plan", options: "Essential\nBusiness\nEnterprise" },
+    { kind: "select", label: "Periodo", options: "Mensual\nAnual" },
+    { kind: "select", label: "Tipo de solicitud", options: "Contratación\nPresupuesto" },
+    { kind: "select", label: "Motivo", options: "proposal\nassisted_contract" },
+  ];
+  it("quita la interrogación de la dirección", () => {
+    expect(searchQuery("?plan=essential&periodo=anual")).toBe("plan=essential&periodo=anual");
+    expect(searchQuery("")).toBe("");
+  });
+  it("«Contratar»: plan y periodo", () => {
+    expect(formPrefill(contratacion, searchQuery("?plan=business&periodo=anual"))).toEqual({ f1: "Business", f2: "Anual" });
+  });
+  it("«Solicitar presupuesto»: además el tipo de solicitud", () => {
+    expect(formPrefill(contratacion, searchQuery("?plan=enterprise&periodo=mensual&solicitud=presupuesto"))).toEqual({ f1: "Enterprise", f2: "Mensual", f3: "Presupuesto" });
+  });
+  it("enlace clásico de la web original (motivo=proposal)", () => {
+    expect(formPrefill(contratacion, "plan=enterprise&motivo=proposal")).toEqual({ f1: "Enterprise", f4: "proposal" });
+  });
+  it("valores inválidos, HTML y texto libre se ignoran", () => {
+    expect(formPrefill(contratacion, "plan=Inventado&periodo=semana&solicitud=%3Cimg%20src%3Dx%3E&nombre=Intruso&motivo=otro&utm_source=qa")).toEqual({});
   });
 });

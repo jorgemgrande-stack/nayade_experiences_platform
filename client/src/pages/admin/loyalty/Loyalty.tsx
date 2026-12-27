@@ -831,7 +831,7 @@ export default function Loyalty() {
           <>
             {disabledNote && <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{disabledNote}</div>}
             <Tabs value={tab} onValueChange={(v) => navigate(v === "resumen" ? "/admin/fidelizacion" : `/admin/fidelizacion/${v}`, { replace: true })}>
-              <TabsList>
+              <TabsList className="max-sm:h-auto max-sm:[&>button]:min-h-8">
                 <TabsTrigger value="resumen">Resumen</TabsTrigger>
                 <TabsTrigger value="monederos">Monederos</TabsTrigger>
                 <TabsTrigger value="reglas">Reglas</TabsTrigger>

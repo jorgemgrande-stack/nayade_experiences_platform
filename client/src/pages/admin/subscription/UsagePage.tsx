@@ -174,7 +174,7 @@ function UsagePageCommercial() {
     <AdminLayout>
       <div className="max-w-4xl space-y-6">
         <div>
-          <Link href="/admin/suscripcion" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <Link href="/admin/suscripcion" className="inline-flex items-center gap-1 max-sm:min-h-8 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> {t("subscription.hero.title")}
           </Link>
           <h1 className="text-2xl font-bold text-foreground mt-1">{t("subscription.usage.pageTitle")}</h1>

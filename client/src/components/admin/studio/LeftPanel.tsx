@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { blockLabel, createBlock, PAGE_TEMPLATES, templateBlocks, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
 import { LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
+import { GlobalsGroup, type GlobalCatalog } from "./GlobalBlocksStudio";
+import { GLOBAL_CATEGORY_LABELS, type GlobalCategory } from "@shared/studio/globalBlocks";
 import { moduleIcon } from "./icons";
 import { libraryElements, wasClick } from "@shared/studio/insertion";
 import { groupRun } from "@shared/studio/groups";
@@ -51,6 +53,8 @@ export function LeftPanel(props: {
   groupSide?: GroupChoice;
   onUngroup: (groupId: string) => void;
   onRenameSaved: (id: string, name: string) => void;
+  /** Bloques globales de la empresa (se insertan vinculados, por referencia) */
+  globals: GlobalCatalog;
   /** Mis diseños: bloques guardados para reutilizar (se inserta una copia) */
   savedBlocks: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
   onDeleteSaved: (id: string) => void;
@@ -70,6 +74,8 @@ export function LeftPanel(props: {
   onSiteChrome: () => void;
   /** Botón flotante de WhatsApp (configuración de todo el sitio) */
   onWhatsapp: () => void;
+  /** Catálogo propio de la empresa (planes y tarifas) */
+  onCatalog?: () => void;
   /** Importar un fragmento HTML como bloques en este borrador */
   onImportHtml?: () => void;
   /** Guía de primeros pasos, encima de la biblioteca */
@@ -81,15 +87,29 @@ export function LeftPanel(props: {
     { key: "structure", label: tx("Estructura") },
     { key: "site", label: tx("Sitio") },
   ];
+  // Patrón de pestañas WAI-ARIA: una sola parada de tabulador (la activa), flechas/Inicio/Fin para moverse, y cada pestaña ligada a su panel
+  const tabId = (k: LeftTab) => `studio-left-tab-${k}`;
+  const panelId = (k: LeftTab) => `studio-left-panel-${k}`;
+  const moveTab = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const to = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    props.onTab(tabs[to].key);
+    document.getElementById(tabId(tabs[to].key))?.focus();
+  };
   return (
     <div data-studio-library className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-3 gap-1 border-b border-border p-2" role="tablist" aria-label={tx("Panel")}>
-        {tabs.map((t) => (
+        {tabs.map((t, i) => (
           <button
             key={t.key}
+            id={tabId(t.key)}
             type="button"
             role="tab"
             aria-selected={props.tab === t.key}
+            aria-controls={panelId(t.key)}
+            tabIndex={props.tab === t.key ? 0 : -1}
+            onKeyDown={(e) => moveTab(e, i)}
             onClick={() => props.onTab(t.key)}
             className={cn("rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", props.tab === t.key ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
           >
@@ -98,10 +118,16 @@ export function LeftPanel(props: {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <div role="tabpanel" id={panelId("add")} aria-labelledby={tabId("add")} hidden={props.tab !== "add"}>
         {props.tab === "add" && props.guide}
-        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} onImportHtml={props.onImportHtml} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
+        {props.tab === "add" && <Library modules={props.modules} presets={props.presets} onInsert={props.onInsert} onTemplate={props.onTemplate} saved={props.savedBlocks} globals={props.globals} onDeleteSaved={props.onDeleteSaved} pageEmpty={!props.blocks.length} onWhatsapp={props.onWhatsapp} onImportHtml={props.onImportHtml} destination={props.destination} onAtEnd={props.onAtEnd} groupSide={props.groupSide} onRenameSaved={props.onRenameSaved} />}
+        </div>
+        <div role="tabpanel" id={panelId("structure")} aria-labelledby={tabId("structure")} hidden={props.tab !== "structure"}>
         {props.tab === "structure" && <Structure {...props} />}
-        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} />}
+        </div>
+        <div role="tabpanel" id={panelId("site")} aria-labelledby={tabId("site")} hidden={props.tab !== "site"}>
+        {props.tab === "site" && <Site pages={props.pages} currentSlug={props.currentSlug} onOpenPage={props.onOpenPage} onGlobalStyle={props.onGlobalStyle} onSiteChrome={props.onSiteChrome} onWhatsapp={props.onWhatsapp} onCatalog={props.onCatalog} />}
+        </div>
       </div>
     </div>
   );
@@ -138,12 +164,14 @@ function Preview({ blocks, title, description, children }: { blocks: PageBlock[]
 /** Plantillas de página completa (las mismas que al crear una página, salvo «En blanco»). */
 const FULL_TEMPLATES = PAGE_TEMPLATES.filter((t) => t.key !== "blank");
 
-export type GroupKey = "templates" | "sections" | "elements" | "saved";
+export type GroupKey = "templates" | "sections" | "elements" | "saved" | "global";
 const GROUPS: ReadonlyArray<{ key: GroupKey; label: string; hint: string }> = [
   { key: "elements", label: "Elementos", hint: "Texto, imagen, icono, botones, formularios, galerías…" },
   { key: "sections", label: "Secciones prediseñadas", hint: "Varios bloques ya compuestos y listos para usar" },
   { key: "templates", label: "Plantillas completas", hint: "Páginas enteras listas para adaptar" },
-  { key: "saved", label: "Mis diseños", hint: "Lo que has guardado para reutilizar" },
+  // CAP-20: tres conceptos distintos. Globales = vinculados (cambian en todas las páginas); Mis diseños = copias independientes; Plantillas = para crear páginas.
+  { key: "global", label: "Globales", hint: "Bloques vinculados: se editan una vez y cambian en todas las páginas" },
+  { key: "saved", label: "Mis diseños", hint: "Copias que has guardado: cada uso es independiente" },
 ];
 const REVEAL_EVENT = "elephant-studio-biblioteca-mostrar";
 /** Despliega un grupo de la biblioteca y lo lleva a la vista (p. ej. las plantillas desde la guía). */
@@ -203,7 +231,7 @@ function Group({ id, label, hint, count, open, onToggle, children }: { id: Group
 }
 
 function Library({
-  modules, presets, onInsert, onTemplate, saved, onDeleteSaved, pageEmpty, onWhatsapp, onImportHtml, destination, onAtEnd, groupSide, onRenameSaved,
+  modules, presets, onInsert, onTemplate, saved, globals, onDeleteSaved, pageEmpty, onWhatsapp, onImportHtml, destination, onAtEnd, groupSide, onRenameSaved,
 }: {
   onWhatsapp: () => void;
   onImportHtml?: () => void;
@@ -216,6 +244,7 @@ function Library({
   onRenameSaved: (id: string, name: string) => void;
   onTemplate: (key: PageTemplateKey) => void;
   saved: Array<{ id: string; name: string; block: PageBlock; blocks: PageBlock[] }>;
+  globals: GlobalCatalog;
   onDeleteSaved: (id: string) => void;
   /** Con la página vacía, las plantillas se ofrecen desplegadas */
   pageEmpty: boolean;
@@ -273,6 +302,7 @@ function Library({
     sections: categories.reduce((n, c) => n + c.presetList.length, 0),
     elements: elements.reduce((n, g) => n + g.list.length, 0),
     saved: savedList.length,
+    global: globals.items.filter((i) => libraryMatch(q, i.name, tx(GLOBAL_CATEGORY_LABELS[i.category as GlobalCategory] ?? "Otro"), "global vinculado")).length,
   };
   const whatsapp = libraryMatch(q, tx("Botón flotante de WhatsApp"), tx("Contacto directo en una esquina de toda la web"), "whatsapp chat globo burbuja contacto telefono mensaje flotante", "Botón flotante de WhatsApp");
   const nothing = searching && !whatsapp && Object.values(counts).every((n) => n === 0);
@@ -372,7 +402,7 @@ function Library({
             {g.key === "sections" &&
               categories.map((c) => (
                 <div key={c.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(c.label)}</h2>
                   <div className="grid grid-cols-2 gap-2">
                     {c.presetList.map((p) => {
                       const blocks = presetSamples.get(p.key) ?? [];
@@ -397,7 +427,7 @@ function Library({
             {g.key === "elements" &&
               elements.map((cat) => (
                 <div key={cat.key} className="space-y-2">
-                  <h3 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h3>
+                  <h2 className="px-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx(cat.label)}</h2>
                   <div className={cn("grid", columns === 3 ? "grid-cols-3 gap-1" : "grid-cols-2 gap-2")}>
                 {cat.list.map((m) => {
                   const Icon = moduleIcon(m.icon);
@@ -420,6 +450,7 @@ function Library({
                   </div>
                 </div>
               ))}
+            {g.key === "global" && <GlobalsGroup items={globals.items} loaded={globals.loaded} error={globals.error} query={q} onInsert={onInsert} insertable={insertable} />}
             {g.key === "saved" &&
               (saved.length === 0 ? (
                 <p className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">{tx("Guarda aquí un bloque o una sección con su diseño para reutilizarlo en cualquier página: selecciónalo y pulsa «Guardar en Mis diseños» en el panel derecho.")}</p>
@@ -642,7 +673,7 @@ function PageRow({ p, current, onOpen }: { p: SitePage; current: boolean; onOpen
   );
 }
 
-function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void }) {
+function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onWhatsapp, onCatalog }: { pages: SitePage[]; currentSlug: string; onOpenPage: (slug: string) => void; onGlobalStyle: () => void; onSiteChrome: () => void; onWhatsapp: () => void; onCatalog?: () => void }) {
   const tx = useStudioText();
   const byTitle = (a: SitePage, b: SitePage) => a.title.localeCompare(b.title, "es");
   const home = pages.filter((p) => p.isHome);
@@ -651,7 +682,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
   const sub = (title: string, list: SitePage[]) =>
     list.length > 0 && (
       <div className="space-y-0.5">
-        <h4 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h4>
+        <h3 className="px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground">{title}</h3>
         {list.map((p) => (
           <PageRow key={p.slug} p={p} current={p.slug === currentSlug} onOpen={() => onOpenPage(p.slug)} />
         ))}
@@ -662,7 +693,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
     <div className="space-y-4 p-3">
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-paginas">
         <div className="flex items-center justify-between px-2 pb-1 pt-1">
-          <h3 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h3>
+          <h2 id="sitio-paginas" className="text-sm font-semibold">{tx("Páginas")}</h2>
           <Link href="/admin/cms/paginas?nueva=1" className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary hover:bg-muted">
             <Plus className="h-3.5 w-3.5" />{" "}{tx("Nueva página")}</Link>
         </div>
@@ -672,7 +703,7 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
         <Link href="/admin/cms/paginas" className="mt-1 block rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">{tx("Gestionar páginas: crear, duplicar y eliminar")}</Link>
       </section>
       <section className="rounded-xl border border-border p-1.5" aria-labelledby="sitio-ajustes">
-        <h3 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h3>
+        <h2 id="sitio-ajustes" className="px-2 pb-1 pt-1 text-sm font-semibold">{tx("Configuración del sitio")}</h2>
         <p className="px-2 pb-1 text-xs text-muted-foreground">{tx("Afecta a todas las páginas de tu web.")}</p>
         <button type="button" onClick={onGlobalStyle} className={settingClass}>
           <Palette className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
@@ -695,6 +726,15 @@ function Site({ pages, currentSlug, onOpenPage, onGlobalStyle, onSiteChrome, onW
             <span className="block text-xs text-muted-foreground">{tx("Botón flotante de contacto en toda la web")}</span>
           </span>
         </button>
+        {onCatalog && (
+          <button type="button" onClick={onCatalog} className={settingClass} data-testid="abrir-catalogo">
+            <Tags className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+            <span>
+              <span className="block text-sm font-medium">{tx("Catálogo")}</span>
+              <span className="block text-xs text-muted-foreground">{tx("Planes y precios propios de tu empresa")}</span>
+            </span>
+          </button>
+        )}
         {SITE_SETTINGS.map((l) => (
           <Link key={l.href} href={l.href} className={settingClass}>
             <l.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

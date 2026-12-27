@@ -138,7 +138,7 @@ export default function ReviewsManager() {
   const hasHotel = sub.can("hotel-net");
   const hasSpa = sub.mode === "legacy";
   const sectorKey = useMemo(() => (hasHotel && hasSpa ? "subtitle" : hasHotel ? "subtitleHotel" : hasSpa ? "subtitleSpa" : "subtitleGeneric"), [hasHotel, hasSpa]);
-  const [filterType, setFilterType] = useState<"all" | "hotel" | "spa">("all");
+  const [filterType, setFilterType] = useState<"all" | "hotel" | "spa" | "site">("all");
   const [filterStatus, setFilterStatus] = useState<
     "all" | "pending" | "approved" | "rejected"
   >("all");
@@ -151,7 +151,7 @@ export default function ReviewsManager() {
 
   const { data, isLoading, isError, error, refetch } = trpc.reviews.adminGetReviews.useQuery({
     entityType:
-      filterType === "all" ? undefined : (filterType as "hotel" | "spa"),
+      filterType === "all" ? undefined : (filterType as "hotel" | "spa" | "site"),
     status:
       filterStatus === "all"
         ? undefined
@@ -204,7 +204,7 @@ export default function ReviewsManager() {
 
         {/* Filtros */}
         <div className="flex flex-wrap gap-3 items-center">
-          {(hasHotel || hasSpa) && (
+          {(
           <div className="flex items-center gap-2">
             <Label className="text-sm text-muted-foreground whitespace-nowrap">
               {t("reviewsAdmin.filter.type")}
@@ -223,6 +223,7 @@ export default function ReviewsManager() {
                 <SelectItem value="all">{t("reviewsAdmin.filter.all")}</SelectItem>
                 {hasHotel && <SelectItem value="hotel">Hotel</SelectItem>}
                 {hasSpa && <SelectItem value="spa">SPA</SelectItem>}
+                <SelectItem value="site">{t("reviewsAdmin.filter.site")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -283,8 +284,15 @@ export default function ReviewsManager() {
                     ) : (
                       <Sparkles className="w-3.5 h-3.5" />
                     )}
-                    {review.entityType === "hotel" ? "Hotel" : "SPA"} #{review.entityId}
+                    {review.entityType === "site"
+                      ? `${t("reviewsAdmin.entity.site")}${review.locale ? ` · ${review.locale.toUpperCase()}` : ""}`
+                      : `${review.entityType === "hotel" ? "Hotel" : "SPA"} #${review.entityId}`}
                   </div>
+                  {review.source === "historic" && (
+                    <span className="rounded-lg bg-muted px-2 py-1 text-xs font-medium text-muted-foreground" title={t("reviewsAdmin.source.noConsent")}>
+                      {t("reviewsAdmin.source.historic")}
+                    </span>
+                  )}
 
                   {/* Autor y fecha */}
                   <div className="flex items-center gap-2">
@@ -309,7 +317,7 @@ export default function ReviewsManager() {
                   </div>
 
                   <div className="ml-auto flex items-center gap-2 flex-wrap">
-                    <StarDisplay rating={review.rating} />
+                    {review.rating > 0 && <StarDisplay rating={review.rating} />}
                     <ReviewStatusBadge status={review.status} />
                     <span className="text-xs text-muted-foreground">
                       {format.date(review.createdAt)}

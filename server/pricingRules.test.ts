@@ -200,7 +200,7 @@ describe("reglas de precios: aplicación en el servidor", () => {
     const src = read("server/routers.ts");
     const single = src.slice(src.indexOf("createAndPay:"), src.indexOf("cartCheckout: publicProcedure"));
     expect(single).toMatch(/pricePerPerson = webRulePrice\(await activePricingRules\(\)/);
-    expect(src).toMatch(/pricingRules: await webRulesForProduct\(/);
+    expect(src).toMatch(/pricingRules: (?:showsPrice\(exp\) \? )?await webRulesForProduct\(/);
     expect(read("client/src/pages/Checkout.tsx")).toMatch(/estimateCartLine\(/);
   });
 

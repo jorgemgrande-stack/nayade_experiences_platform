@@ -112,7 +112,19 @@ describe("detección de PR solo de documentación", () => {
     expect(secrets).not.toMatch(/\n    if:/);
   });
 
-  it("ninguna prueba lee del disco un .md de docs/ (si lo hiciera, omitir suites ocultaría su rotura)", () => {
+  it("un documento que lee alguna prueba no es «solo documentación» y arrastra esa prueba", async () => {
+    const { classify } = await load();
+    // @ts-expect-error módulo de CI sin tipos
+    const { seleccionar } = await import("../scripts/ci/seleccion-pruebas.mjs");
+    const doc = "docs/runbooks/COBROS_STRIPE_EMPRESA.md";
+    expect(classify([[f(doc)]]).docsOnly).toBe(false);
+    const r = seleccionar([doc], { pruebas: [], leer: () => "", existe: () => true });
+    expect(r.modo).toBe("afectadas");
+    expect(r.unitarias).toContain("server/aportacionMensual.test.ts");
+  });
+
+  it("toda prueba que lee del disco un .md de docs/ lo tiene declarado (si no, omitir suites ocultaría su rotura)", async () => {
+    const declarados = ((await import(/* @vite-ignore */ pathToFileURL(SCRIPT).href)) as { DOCS_LEIDOS_POR_PRUEBAS: Record<string, string> }).DOCS_LEIDOS_POR_PRUEBAS;
     const root = path.resolve(__dirname, "..");
     let hits: string[] = [];
     try {
@@ -122,7 +134,7 @@ describe("detección de PR solo de documentación", () => {
     }
     for (const file of hits) {
       const src = fs.readFileSync(path.join(root, file), "utf8");
-      expect(/readFileSync\([^)]*docs\/[^)]*\.md/.test(src), file).toBe(false);
+      for (const m of src.matchAll(/readFileSync\([^)]*?(docs\/[A-Za-z0-9_./-]*\.md)/g)) expect(declarados[m[1]!], `${file} lee ${m[1]}`).toBe(file);
     }
   });
 });

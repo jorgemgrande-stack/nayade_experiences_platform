@@ -12,58 +12,59 @@ import { GA4Loader } from "./components/GA4Loader";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { SiteDocumentLang } from "./components/SiteDocumentLang";
-import { HomeGate, LocaleBlogGate, LocaleProductGate, LocaleSlugGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
+import { CollectionEntryGate, HomeGate, LocaleBlogGate, LocaleProductGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
-// ── PUBLIC PAGES (carga inmediata — visibles sin autenticación) ──────────────
-import Home from "./pages/Home";
-import TenantHome from "./pages/TenantHome";
-import Experiences from "./pages/Experiences";
-import ExperienceDetail from "./pages/ExperienceDetail";
-import Shop from "./pages/Shop";
-import ProductDetail from "./pages/ProductDetail";
+// ── PUBLIC PAGES (lazy: fuera del chunk de entrada; mientras carga el chunk de una página, el Suspense del Router muestra su fallback. Las consultas de arranque (tema público) no las cubre el Suspense: cada gate gestiona su propio isLoading) ──────────────
+const Home = lazy(() => import("./pages/Home"));
+const TenantHome = lazy(() => import("./pages/TenantHome"));
+const Experiences = lazy(() => import("./pages/Experiences"));
+const ExperienceDetail = lazy(() => import("./pages/ExperienceDetail"));
+const Shop = lazy(() => import("./pages/Shop"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
 import { CatalogRoute } from "./components/StorefrontRoute";
-import Gallery from "./pages/Gallery";
-import BudgetRequest from "./pages/BudgetRequest";
-import Colegios from "./pages/Colegios";
-import TenantGroups from "./pages/TenantGroups";
-import CanjearCupon from "./pages/CanjearCupon";
-import VerificarBono from "./pages/VerificarBono";
-import RegistrarGasto from "./pages/RegistrarGasto";
-import Contact from "./pages/Contact";
-import Locations from "./pages/Locations";
-import TenantLocations from "./pages/TenantLocations";
-import LegoPacksHome from "./pages/LegoPacksHome";
-import LegoPacksList from "./pages/LegoPacksList";
-import LegoPackDetail from "./pages/LegoPackDetail";
-import Hotel from "./pages/Hotel";
-import Spa from "./pages/Spa";
-import Restaurantes from "./pages/Restaurantes";
-import RestauranteDetail from "./pages/RestauranteDetail";
-import RestauranteReservaOk from "./pages/RestauranteReservaOk";
-import RestauranteReservaKo from "./pages/RestauranteReservaKo";
-import ReservaOk from "./pages/ReservaOk";
-import ReservaError from "./pages/ReservaError";
-import SetPassword from "./pages/SetPassword";
-import Login from "./pages/Login";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import DynamicPage from "./pages/DynamicPage";
-import QuoteAcceptance from "./pages/QuoteAcceptance";
-import ProposalView from "./pages/ProposalView";
-import HotelRoom from "./pages/HotelRoom";
-import SpaDetail from "./pages/SpaDetail";
-import RestaurantBooking from "./pages/RestaurantBooking";
-import Checkout from "./pages/Checkout";
-import PoliticaPrivacidad from "./pages/PoliticaPrivacidad";
-import TerminosCondiciones from "./pages/TerminosCondiciones";
-import PoliticaCookies from "./pages/PoliticaCookies";
-import CondicionesCancelacion from "./pages/CondicionesCancelacion";
-import Blog from "./pages/Blog";
-import BlogPost from "./pages/BlogPost";
+const Gallery = lazy(() => import("./pages/Gallery"));
+const BudgetRequest = lazy(() => import("./pages/BudgetRequest"));
+const Colegios = lazy(() => import("./pages/Colegios"));
+const TenantGroups = lazy(() => import("./pages/TenantGroups"));
+const CanjearCupon = lazy(() => import("./pages/CanjearCupon"));
+const VerificarBono = lazy(() => import("./pages/VerificarBono"));
+const RegistrarGasto = lazy(() => import("./pages/RegistrarGasto"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Locations = lazy(() => import("./pages/Locations"));
+const TenantLocations = lazy(() => import("./pages/TenantLocations"));
+const LegoPacksHome = lazy(() => import("./pages/LegoPacksHome"));
+const LegoPacksList = lazy(() => import("./pages/LegoPacksList"));
+const LegoPackDetail = lazy(() => import("./pages/LegoPackDetail"));
+const Hotel = lazy(() => import("./pages/Hotel"));
+const Spa = lazy(() => import("./pages/Spa"));
+const Restaurantes = lazy(() => import("./pages/Restaurantes"));
+const RestauranteDetail = lazy(() => import("./pages/RestauranteDetail"));
+const RestauranteReservaOk = lazy(() => import("./pages/RestauranteReservaOk"));
+const RestauranteReservaKo = lazy(() => import("./pages/RestauranteReservaKo"));
+const ReservaOk = lazy(() => import("./pages/ReservaOk"));
+const ReservaError = lazy(() => import("./pages/ReservaError"));
+const SetPassword = lazy(() => import("./pages/SetPassword"));
+const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const DynamicPage = lazy(() => import("./pages/DynamicPage"));
+const QuoteAcceptance = lazy(() => import("./pages/QuoteAcceptance"));
+const ProposalView = lazy(() => import("./pages/ProposalView"));
+const HotelRoom = lazy(() => import("./pages/HotelRoom"));
+const SpaDetail = lazy(() => import("./pages/SpaDetail"));
+const RestaurantBooking = lazy(() => import("./pages/RestaurantBooking"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const PoliticaPrivacidad = lazy(() => import("./pages/PoliticaPrivacidad"));
+const TerminosCondiciones = lazy(() => import("./pages/TerminosCondiciones"));
+const PoliticaCookies = lazy(() => import("./pages/PoliticaCookies"));
+const CondicionesCancelacion = lazy(() => import("./pages/CondicionesCancelacion"));
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
 
 // ── ADMIN PAGES (lazy — solo se cargan cuando el usuario navega a /admin) ────
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const PendientesPage = lazy(() => import("./pages/admin/home/PendientesPage"));
 
 // CMS
 const SlideshowManager = lazy(() => import("./pages/admin/cms/SlideshowManager"));
@@ -74,7 +75,9 @@ const IdiomasPage = lazy(() => import("./pages/admin/cms/Idiomas"));
 const RedireccionesPage = lazy(() => import("./pages/admin/cms/Redirecciones"));
 const TraducirPagina = lazy(() => import("./pages/admin/cms/TraducirPagina"));
 const StudioPage = lazy(() => import("./pages/admin/studio/StudioPage"));
+const StudioColecciones = lazy(() => import("./pages/admin/studio/StudioColecciones"));
 const StudioCanvas = lazy(() => import("./pages/admin/studio/StudioCanvas"));
+const GlobalBlocksPage = lazy(() => import("./pages/admin/studio/GlobalBlocksPage"));
 const MultimediaManager = lazy(() => import("./pages/admin/cms/MultimediaManager"));
 const HomeModulesManager = lazy(() => import("./pages/admin/cms/HomeModulesManager"));
 const GalleryManager = lazy(() => import("./pages/admin/cms/GalleryManager"));
@@ -181,6 +184,7 @@ const BrandTheme = lazy(() => import("./pages/admin/settings/BrandTheme"));
 const CustomDomains = lazy(() => import("./pages/admin/settings/CustomDomains"));
 const IntegrationsSettings = lazy(() => import("./pages/admin/settings/Integrations"));
 const CookieCheck = lazy(() => import("./pages/admin/settings/CookieCheck"));
+const ConsentPolicy = lazy(() => import("./pages/admin/settings/ConsentPolicy"));
 const CobrosSettings = lazy(() => import("./pages/admin/settings/Cobros"));
 const PostmarkSettings = lazy(() => import("./pages/admin/settings/PostmarkSettings"));
 const AdvancedSettings = lazy(() => import("./pages/admin/settings/AdvancedSettings"));
@@ -202,6 +206,7 @@ const PrimerosPasos = lazy(() => import("./pages/admin/setup/PrimerosPasos"));
 const CRMDashboard = lazy(() => import("./pages/admin/crm/CRMDashboard"));
 const ClientsManager = lazy(() => import("./pages/admin/crm/ClientsManager"));
 const ClientDetail = lazy(() => import("./pages/admin/crm/ClientDetail"));
+const ContributionsList = lazy(() => import("./pages/admin/shop/Contributions"));
 const OnlineOrdersList = lazy(() => import("./pages/admin/shop/OnlineOrders"));
 const OnlineOrderDetail = lazy(() => import("./pages/admin/shop/OnlineOrders").then((m) => ({ default: m.OnlineOrderDetail })));
 const CrmTags = lazy(() => import("./pages/admin/crm/CrmTags"));
@@ -262,8 +267,11 @@ const TelefoniaPanel = lazy(() => import("./pages/admin/telefonia/TelefoniaPanel
 const TelefoniaAsistente = lazy(() => import("./pages/admin/telefonia/TelefoniaAsistente"));
 const Centralita = lazy(() => import("./pages/admin/telefonia/Centralita"));
 const SmsPage = lazy(() => import("./pages/admin/telefonia/Sms"));
+const ConsumoLlamadas = lazy(() => import("./pages/admin/telefonia/ConsumoLlamadas"));
+const SociosZadarma = lazy(() => import("./pages/admin/telefonia/Socios"));
 const VoiceSetup = lazy(() => import("./pages/admin/commercial/VoiceSetup"));
 const ReceptionAi = lazy(() => import("./pages/admin/commercial/ReceptionAi"));
+const Conocimiento = lazy(() => import("./pages/admin/conocimiento/Conocimiento"));
 const Copilot = lazy(() => import("./pages/admin/Copilot"));
 const Automatizaciones = lazy(() => import("./pages/admin/Automatizaciones"));
 const EmailInbox = lazy(() => import("./pages/admin/commercial/EmailInbox"));
@@ -407,6 +415,9 @@ function Router() {
         )}
       </Route>
 
+      {/* Pendientes del equipo (Admin 2.0): ruta aditiva, mismo acceso que el Inicio */}
+      <Route path="/admin/pendientes">{() => <Suspense fallback={<AdminLoadingFallback />}><PendientesPage /></Suspense>}</Route>
+
       {/* CMS */}
       <Route path="/admin/cms">{() => <Suspense fallback={<AdminLoadingFallback />}><SlideshowManager /></Suspense>}</Route>
       <Route path="/admin/cms/slideshow">{() => <Suspense fallback={<AdminLoadingFallback />}><SlideshowManager /></Suspense>}</Route>
@@ -418,6 +429,9 @@ function Router() {
       <Route path="/admin/cms/paginas">{() => <Suspense fallback={<AdminLoadingFallback />}><PagesManager /></Suspense>}</Route>
       {/* Elephant Studio y su lienzo (se carga dentro del marco del editor) */}
       <Route path="/admin/studio-lienzo">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioCanvas /></Suspense>}</Route>
+      <Route path="/admin/cms/colecciones">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioColecciones /></Suspense>}</Route>
+      {/* Bloques globales de Studio (CAP-20): lista, edición, alcance, publicación e historial */}
+      <Route path="/admin/studio-globales">{() => <Suspense fallback={<AdminLoadingFallback />}><GlobalBlocksPage /></Suspense>}</Route>
       <Route path="/admin/studio/:slug">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={p.slug} /></Suspense>}</Route>
       <Route path="/admin/studio">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioPage /></Suspense>}</Route>
       <Route path="/admin/cms/multimedia">{() => <Suspense fallback={<AdminLoadingFallback />}><MultimediaManager /></Suspense>}</Route>
@@ -585,6 +599,8 @@ function Router() {
       <Route path="/admin/atencion-comercial/whatsapp">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppGHLInbox /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/whatsapp-business">{() => <Suspense fallback={<AdminLoadingFallback />}><WhatsAppCloud /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/mis-numeros">{() => <Suspense fallback={<AdminLoadingFallback />}><TelephonyAccessGate><MisNumeros /></TelephonyAccessGate></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/telefonia/socios">{() => <Suspense fallback={<AdminLoadingFallback />}><SociosZadarma /></Suspense>}</Route>
+      <Route path="/admin/atencion-comercial/telefonia/consumo">{() => <Suspense fallback={<AdminLoadingFallback />}><ConsumoLlamadas /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/telefonia/configurar">{() => <Suspense fallback={<AdminLoadingFallback />}><TelephonyAccessGate><TelefoniaAsistente /></TelephonyAccessGate></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/telefonia">{() => <Suspense fallback={<AdminLoadingFallback />}><TelephonyAccessGate><TelefoniaPanel /></TelephonyAccessGate></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/centralita">{() => <Suspense fallback={<AdminLoadingFallback />}><TelephonyAccessGate><Centralita /></TelephonyAccessGate></Suspense>}</Route>
@@ -594,6 +610,7 @@ function Router() {
       <Route path="/admin/copilot">{() => <Suspense fallback={<AdminLoadingFallback />}><Copilot /></Suspense>}</Route>
       <Route path="/admin/automatizaciones">{() => <Suspense fallback={<AdminLoadingFallback />}><Automatizaciones /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/recepcionista">{() => <Suspense fallback={<AdminLoadingFallback />}><ReceptionAi /></Suspense>}</Route>
+      <Route path="/admin/conocimiento">{() => <Suspense fallback={<AdminLoadingFallback />}><Conocimiento /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial/email">{() => <Suspense fallback={<AdminLoadingFallback />}><EmailInbox /></Suspense>}</Route>
       <Route path="/admin/atencion-comercial">{() => <Suspense fallback={<AdminLoadingFallback />}><CommercialFollowupDashboard /></Suspense>}</Route>
 
@@ -606,6 +623,7 @@ function Router() {
       <Route path="/admin/crm/presupuestos">{() => <Suspense fallback={<AdminLoadingFallback />}><CRMDashboard /></Suspense>}</Route>
       <Route path="/admin/crm/reservas">{() => <Suspense fallback={<AdminLoadingFallback />}><CRMDashboard /></Suspense>}</Route>
       <Route path="/admin/tienda/pedidos/:pedido">{(params) => <Suspense fallback={<AdminLoadingFallback />}><OnlineOrderDetail key={params.pedido} merchantOrder={decodeURIComponent(params.pedido)} /></Suspense>}</Route>
+      <Route path="/admin/tienda/aportaciones">{() => <Suspense fallback={<AdminLoadingFallback />}><ContributionsList /></Suspense>}</Route>
       <Route path="/admin/tienda/pedidos">{() => <Suspense fallback={<AdminLoadingFallback />}><OnlineOrdersList /></Suspense>}</Route>
       <Route path="/admin/crm/clientes/:id">{(params) => <Suspense fallback={<AdminLoadingFallback />}><ClientDetail key={params.id} id={Number(params.id)} /></Suspense>}</Route>
       <Route path="/admin/crm/clientes">{() => <Suspense fallback={<AdminLoadingFallback />}><ClientsManager /></Suspense>}</Route>
@@ -658,6 +676,7 @@ function Router() {
       <Route path="/admin/configuracion">{() => <Suspense fallback={<AdminLoadingFallback />}><ConfigPanel /></Suspense>}</Route>
       <Route path="/admin/configuracion/marca">{() => <Suspense fallback={<AdminLoadingFallback />}><BrandTheme /></Suspense>}</Route>
       <Route path="/admin/configuracion/dominios">{() => <Suspense fallback={<AdminLoadingFallback />}><CustomDomains /></Suspense>}</Route>
+      <Route path="/admin/configuracion/consentimientos">{() => <Suspense fallback={<AdminLoadingFallback />}><ConsentPolicy /></Suspense>}</Route>
       <Route path="/admin/configuracion/cookies">{() => <Suspense fallback={<AdminLoadingFallback />}><CookieCheck /></Suspense>}</Route>
       <Route path="/admin/configuracion/integraciones">{() => <Suspense fallback={<AdminLoadingFallback />}><IntegrationsSettings /></Suspense>}</Route>
       <Route path="/admin/configuracion/cobros">{() => <Suspense fallback={<AdminLoadingFallback />}><CobrosSettings /></Suspense>}</Route>
@@ -693,7 +712,7 @@ function Router() {
       <Route path="/:locale/blog">{(p) => <LocaleBlogGate locale={p.locale} Page={Blog} />}</Route>
       <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} />}</Route>
       {/* Multidioma (E-1): /de/ueber-uns. Va tras todas las rutas conocidas: solo lo que antes era «no encontrada» */}
-      <Route path="/:locale/:slug">{(p) => <LocaleSlugGate locale={p.locale} slug={p.slug} />}</Route>
+      <Route path="/:locale/:slug">{(p) => <CollectionEntryGate prefix={p.locale} slug={p.slug} />}</Route>
       <Route component={NotFound} />
     </Switch>
     </AdminRouteGate>

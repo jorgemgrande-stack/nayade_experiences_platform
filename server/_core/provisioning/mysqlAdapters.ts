@@ -224,6 +224,15 @@ export const CORE_DEFAULT_SETTINGS: ReadonlyArray<{ key: string; category: strin
   { key: "seo_og_image_url", category: "seo", label: "Imagen para redes sociales (URL)", isPublic: true },
 ];
 
+/**
+ * Ajustes de aspecto que solo se siembran al dar de alta una empresa nueva (nunca en las existentes: no hay copia retroactiva).
+ * Se insertan con INSERT IGNORE: si la clave ya existe, sea de serie o elegida por una persona, no se toca. ST-08: el texto del
+ * botón de la cabecera sale «Automático» (blanco u oscuro, el de más contraste con el color de marca) y se puede cambiar en Studio.
+ */
+export const NEW_TENANT_THEME_DEFAULTS: Readonly<Record<string, { value: string; label: string }>> = {
+  site_header_cta_text: { value: "auto", label: "Color del texto del botón de la cabecera" },
+};
+
 export class MysqlTenantSeeder implements TenantSeeder {
   async seedAdmin(dsn: string, input: { email: string; name: string }): Promise<{ created: boolean; inviteToken?: string }> {
     const conn = await mysql.createConnection({ uri: dsn });
@@ -304,6 +313,10 @@ export class MysqlTenantSeeder implements TenantSeeder {
           "INSERT INTO system_settings (`key`, value, category, label) VALUES (?, ?, 'brand', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)",
           [key, value, key],
         );
+      }
+      // Aspecto de una empresa nueva (no pisa lo ya guardado)
+      for (const [key, d] of Object.entries(NEW_TENANT_THEME_DEFAULTS)) {
+        await conn.query("INSERT IGNORE INTO system_settings (`key`, value, category, label) VALUES (?, ?, 'theme', ?)", [key, d.value, d.label]);
       }
       // Ajustes editables del Core: el panel solo muestra y guarda claves que ya existen como fila
       for (const s of CORE_DEFAULT_SETTINGS) {

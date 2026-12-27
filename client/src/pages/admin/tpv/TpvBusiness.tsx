@@ -46,6 +46,7 @@ export function TpvOperatorsEditor({ registerId, registerName }: { registerId: n
   const setRole = trpc.tpv.setRegisterOperatorRole.useMutation(saved("No se ha podido cambiar el permiso."));
   const remove = trpc.tpv.removeRegisterOperator.useMutation(saved("No se ha podido quitar al operador."));
   if (!enabled) return null;
+  if (opsQ.isError && !opsQ.data) return <div className="mt-2"><PanelError error={opsQ.error} onRetry={() => { void opsQ.refetch(); }} /></div>;
   const ops = opsQ.data ?? [];
   const busy = add.isPending || setRole.isPending || remove.isPending;
   const askRemove = async (userId: number, name: string) => {
@@ -129,6 +130,7 @@ export function TpvReturnRequests() {
     // Tras una negativa (p. ej. le han retirado la caja) la lista deja de ofrecer lo que ya no puede resolver
     onSettled: () => utils.tpv.listReturnRequests.invalidate(),
   });
+  if (q.isError && !q.data) return <PanelError error={q.error} onRetry={() => { void q.refetch(); }} />;
   if (!q.data) return null;
   if (!q.data.enabled) return null;
   const list = q.data.requests;
@@ -199,6 +201,7 @@ export function TpvSupervision() {
 /** Informe consolidado por establecimiento (Enterprise). */
 export function TpvConsolidated({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }) {
   const q = trpc.tpv.reports.consolidated.useQuery({ dateFrom, dateTo }, { retry: false });
+  if (q.isError && !q.data) return <PanelError error={q.error} onRetry={() => { void q.refetch(); }} />;
   if (!q.data) return null;
   return (
     <section aria-labelledby="tpv-consolidado" className="rounded-xl border border-border bg-card">
@@ -242,6 +245,8 @@ export function TpvSessionReturns({ sessionId }: { sessionId: number }) {
           <DialogHeader><DialogTitle className="text-white">Ventas de esta caja</DialogTitle></DialogHeader>
           <div className="max-h-[60vh] overflow-y-auto space-y-2">
             {/* Quien autoriza (permiso o supervisor de la caja) resuelve aquí mismo las solicitudes */}
+            {sales.isError && !sales.data && <PanelError error={sales.error} onRetry={() => { void sales.refetch(); }} />}
+            {reqs.isError && !reqs.data && <PanelError error={reqs.error} onRetry={() => { void reqs.refetch(); }} />}
             {reqs.data?.canAuthorize && <div className="rounded-lg bg-background text-foreground"><TpvReturnRequests /></div>}
             {(sales.data ?? []).map((s) => (
               <div key={s.id} className="rounded-lg border border-gray-700 p-2">
