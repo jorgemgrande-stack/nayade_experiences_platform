@@ -10,6 +10,7 @@ import { cookieBodyFor, cookieToggleLabel, cookieUiText } from "@shared/cookieTe
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { loadConsent, saveConsent } from "@/lib/consent";
+import { consentTextOverrides } from "@shared/studio/siteUi";
 import { OPEN_PREFERENCES_EVENT, PREFERENCES_HASH, type Granted } from "@shared/consent";
 
 /** Si la persona ya decidió sobre las cookies (los módulos que se abren solos, como las ventanas emergentes, esperan a que lo haga). */
@@ -63,7 +64,11 @@ export default function CookieBanner() {
   const cats = cookieCategories(theme);
   // Textos y enlace a la política en el idioma de la página (el aviso solo informa si no hay cookies opcionales)
   const { locale } = useSiteLocale();
-  const T = cookieUiText(locale);
+  // Textos y versión propios de la empresa (Studio › Cookies); sin ellos, los de serie
+  const consentUi = theme?.siteUi?.consent;
+  const overrides = consentTextOverrides(consentUi, locale);
+  const consentVersion = consentUi?.version ?? "";
+  const T = cookieUiText(locale, overrides);
   const policyHref = useLegalHref("cookies");
   const { isOpen: cartOpen } = useCart();
 
@@ -71,13 +76,14 @@ export default function CookieBanner() {
   const [reopened, setReopened] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
+  // Sin elección vigente (nunca decidió, o la empresa cambió la versión de su política) se muestra el aviso
   useEffect(() => {
     if (!loadConsent()) {
       // Small delay so the page renders first
       const timer = setTimeout(() => setVisible(true), 800);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [consentVersion]);
 
   useEffect(() => {
     const open = () => {
@@ -149,7 +155,7 @@ export default function CookieBanner() {
             <div className="min-w-0">
               <p className="text-white font-semibold text-sm mb-1">{T.title}</p>
               <p className="text-white/60 text-xs leading-relaxed">
-                {cookieBodyFor(cats, locale)}{" "}
+                {cookieBodyFor(cats, locale, overrides)}{" "}
                 {optional && (
                   <>
                     <button

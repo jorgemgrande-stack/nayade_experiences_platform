@@ -321,7 +321,7 @@ export default function EmployeeDetail() {
 
   return (
     <AdminLayout title={employee.fullName}>
-      <div className="min-h-screen bg-background text-foreground">
+      <div data-be="hr-page" className="min-h-screen bg-background text-foreground">
         {/* Header */}
         <div className="pt-4 sm:pt-6 pb-4 border-b border-foreground/[0.08]">
           <Link href="/admin/personal/empleados" className="inline-flex items-center gap-1 text-xs text-foreground/60 hover:text-foreground/90 mb-3">

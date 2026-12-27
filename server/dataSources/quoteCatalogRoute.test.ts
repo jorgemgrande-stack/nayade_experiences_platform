@@ -48,8 +48,9 @@ describe("desactivada por defecto", () => {
     expect(mountQuoteCatalogRoute(express(), { enabled: false, registry: reg, tenantOf: () => "a" })).toBe(false);
     expect(mountQuoteCatalogRoute(express(), null)).toBe(false);
   });
-  it("el descriptor queda preparado pero SIN registrar (la lista permitida sigue siendo solo «catalogo-planes»)", () => {
-    expect(SOURCE_DESCRIPTORS.map((d) => d.key)).toEqual(["catalogo-planes"]);
+  it("el descriptor queda registrado en la lista permitida (Fase A: «catalogo-planes» y «catalogo-cotizador»)", () => {
+    expect(SOURCE_DESCRIPTORS.map((d) => d.key)).toEqual(["catalogo-planes", "catalogo-cotizador"]);
+    expect(SOURCE_DESCRIPTORS.find((d) => d.key === "catalogo-cotizador")?.status).toBe("authorized");
     const d = quoteCatalogDescriptor();
     expect(d).toEqual({ ...describeSource(new QuoteCatalogSource(new QuoteCatalogAuthority(async () => synthSite()))), status: "provisional" });
     expect(d.collections.map((c) => c.key)).toEqual(["items", "resumen"]);
@@ -112,7 +113,7 @@ describe("concesión, aislamiento y campos públicos", () => {
     const raw = JSON.stringify((await s.get("acme")).body);
     expect(raw).not.toMatch(/SECRETO|thirdPartyCosts|margin|acme|sortOrder|offer|draft/);
     const item = (await s.get("acme")).body!.items.find((i: { key: string }) => i.key === "essential");
-    expect(Object.keys(item).sort()).toEqual(["addonFor", "bundleOf", "commercialStatus", "compatibleWith", "currency", "family", "inherits", "key", "monthlyCents", "name", "planned", "quotas", "requires", "scope", "taxRateBp", "unit", "yearlyCents"]);
+    expect(Object.keys(item).sort()).toEqual(["addonFor", "bundleOf", "commercialStatus", "compatibleWith", "currency", "family", "inherits", "key", "monthlyCents", "name", "onceCents", "planned", "quotas", "requires", "scope", "taxIncluded", "taxRateBp", "unit", "yearlyCents"]);
   });
   it("otra empresa sin concesión no ve nada, ni eligiendo empresa por parámetro, cabecera ajena o ruta; sin Host de empresa, nada", async () => {
     const s = await setup();

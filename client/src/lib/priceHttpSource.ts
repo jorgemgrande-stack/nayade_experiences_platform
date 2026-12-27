@@ -14,7 +14,7 @@ export interface HttpPriceSourceOptions { fetchImpl?: typeof fetch; timeoutMs?: 
 export function createHttpPriceSource(opts: HttpPriceSourceOptions = {}) {
   const timeoutMs = opts.timeoutMs ?? PRICE_FETCH_TIMEOUT_MS;
   return {
-    /** La ruta pública no lista planes; los planes enlazados llegan por importación de documentos. */
+    /** La ruta pública consulta por clave y no lista: el listado del editor sale de `studioCatalog.listPlans` (sesión de editor, ver `usePlanOptions`). */
     listPlans: async (): Promise<never[]> => [],
     resolve: async (ref: PriceRef, _locale: string, signal?: AbortSignal): Promise<PriceProjection> => {
       const ctrl = new AbortController();
@@ -23,7 +23,7 @@ export function createHttpPriceSource(opts: HttpPriceSourceOptions = {}) {
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
         const doFetch = opts.fetchImpl ?? globalThis.fetch;
-        const url = `${PLAN_PRICE_URL}?plan=${encodeURIComponent(ref.plan)}&tariff=${encodeURIComponent(ref.tariff)}`;
+        const url = `${PLAN_PRICE_URL}?plan=${encodeURIComponent(ref.plan)}&tariff=${encodeURIComponent(ref.tariff)}${ref.source === "own" ? "&source=own" : ""}`;
         const res = await doFetch(url, { method: "GET", credentials: "omit", cache: "no-store", headers: { Accept: "application/json" }, signal: ctrl.signal });
         if (!res.ok) return { state: "unavailable" };
         return parsePublicProjection(await res.json());

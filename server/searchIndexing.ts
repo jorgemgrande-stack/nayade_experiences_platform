@@ -10,6 +10,7 @@ import { configChangeLogs, systemSettings } from "../drizzle/schema";
 import { getSystemSetting, invalidateConfigCache } from "./config";
 import { getDb } from "./db";
 import { isMultiTenant } from "./_core/tenant";
+import { buildRobotsTxt, type SiteSeo } from "../shared/studio/pageSeo";
 
 export const SEARCH_NOINDEX_KEY = "site_noindex";
 
@@ -19,9 +20,10 @@ export async function searchIndexingOff(): Promise<boolean> {
 }
 
 /** robots.txt de la empresa (con la web oculta, nada se rastrea). */
-export function robotsTxt(base: string, off: boolean): string {
+export function robotsTxt(base: string, off: boolean, site: SiteSeo = {}): string {
   if (off) return "User-agent: *\nDisallow: /\n";
-  return `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`;
+  // Sin reglas propias, EXACTAMENTE el de siempre; con ellas (Studio › Ajustes del sitio) solo se añaden reglas
+  return buildRobotsTxt(base, site);
 }
 
 export const EMPTY_SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n`;

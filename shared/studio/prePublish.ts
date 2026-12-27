@@ -9,6 +9,7 @@ import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
+import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
 import { readPriceRef, type PriceRef, type ProjectionStatus } from "../priceRef";
 
 export interface PublishIssue {
@@ -39,7 +40,7 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unkn
 
 /** Lo que se sabe del catálogo de precios al revisar: estado de cada referencia (clave «plan|tarifa») y si hay una fuente conectada. */
 export interface PriceReview { status: Record<string, ProjectionStatus>; connected: boolean }
-export const priceRefKey = (r: Pick<PriceRef, "plan" | "tariff">) => `${r.plan}|${r.tariff}`;
+export const priceRefKey = (r: Pick<PriceRef, "plan" | "tariff" | "source">) => (r.source === "own" ? `own:${r.plan}|${r.tariff}` : `${r.plan}|${r.tariff}`);
 /** Referencias legibles y distintas de los planes enlazados de todos los bloques de precios (también dentro de secciones). */
 export function collectPriceRefs(blocks: PageBlock[]): PriceRef[] {
   const seen = new Map<string, PriceRef>();
@@ -51,6 +52,34 @@ export function collectPriceRefs(blocks: PageBlock[]): PriceRef[] {
     }
   });
   return Array.from(seen.values());
+}
+
+/**
+ * Imágenes de un bloque sin texto alternativo. Una imagen marcada como decorativa no cuenta (alt vacío a propósito). Pura y
+ * compartida con el servidor; no mira los vídeos ni las imágenes que aún no se han elegido.
+ */
+export function imagesWithoutAlt(type: string, d: Record<string, unknown>): number {
+  let n = 0;
+  const check = (url: unknown, alt: unknown) => {
+    if (str(url) && !str(alt)) n++;
+  };
+  if (type === "image") {
+    if (str(d.decorative) !== "on") check(d.url, d.alt);
+    return n;
+  }
+  if (type === "gallery" || type === "carousel") {
+    list(d.images).forEach((i) => i.kind !== "video" && check(i.url, i.alt));
+    return n;
+  }
+  if (type === "before_after") {
+    check(d.beforeImageUrl, d.beforeAlt);
+    check(d.afterImageUrl, d.afterAlt);
+    return n;
+  }
+  // Portadas, columnas, diapositivas, tarjetas y ventajas: la foto (`imageUrl`) y su descripción (`imageAlt`), en el bloque y en sus elementos
+  check(d.imageUrl, d.imageAlt);
+  for (const v of Object.values(d)) if (Array.isArray(v)) (v as Array<Record<string, unknown>>).forEach((x) => x && typeof x === "object" && check(x.imageUrl, x.imageAlt));
+  return n;
 }
 
 /** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
@@ -107,6 +136,15 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     }
 
     if (block.type === "image" && !str(d.url)) add("La imagen no está elegida: no se verá.");
+    if (block.type === "image" && str(d.url) && str(d.frame) && str(d.frame) !== "none" && !str(d.alt)) add("La captura enmarcada no tiene descripción: la necesitan los lectores de pantalla y los buscadores.");
+    if (block.type === "legal_doc") {
+      if (hasExampleText(d)) issues.push({ blockId: block.id, block: blockLabel(block.type), message: "El documento legal aún contiene texto de ejemplo ([EJEMPLO…]): sustitúyelo por el texto revisado antes de publicar.", blocking: true });
+      if (!str(d.versionCode)) add("El documento legal no indica su versión: los formularios no podrán guardar qué versión se aceptó.");
+      if (!cleanUpdatedAt(d.updatedAt)) add("El documento legal no tiene una fecha de actualización válida (AAAA-MM-DD).");
+    }
+    // CAP-19: una foto sin descripción no la entienden ni los lectores de pantalla ni los buscadores (solo avisa: puede ser decorativa)
+    const noAlt = imagesWithoutAlt(block.type, d);
+    if (noAlt) add(noAlt === 1 ? "Una imagen no tiene descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestra. Descríbela o márcala como decorativa." : "{n} imágenes no tienen descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestran.", noAlt === 1 ? undefined : { n: noAlt });
     if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     // Aviso suave: las fotos sin archivo se omiten en la web 

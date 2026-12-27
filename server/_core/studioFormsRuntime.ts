@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { getDb, createLead } from "../db";
 import { escapeHtml } from "./tenantSeo";
 import { getVault } from "./credentials/runtime";
-import { readCaptchaConfig, verifyTurnstile } from "./studioFormsCaptcha";
+import { readCaptchaConfig, verifyTurnstileDetailed } from "./studioFormsCaptcha";
 import { ENV } from "./env";
 import { allowFormSubmit, type FormAttachment } from "./studioForms";
 import { LEAD_ATTACHMENT_OWNER, splitAttachmentName } from "../../shared/formFiles";
@@ -159,8 +159,10 @@ export async function defaultSubmitDeps(): Promise<SubmitDeps> {
     now: () => Date.now(),
     allow: (k) => allowFormSubmit(k),
     getForm: getPublishedFormBlock,
+    resolveLegalDoc: async (url) => (await import("../pageBuilderDb")).getPublishedLegalDocRef(url),
     captchaConfig: () => readCaptchaConfig(getVault()),
-    verifyCaptcha: (t, s, ip) => verifyTurnstile(t, s, ip),
+    verifyCaptcha: (t, s, ip) => verifyTurnstileDetailed(t, s, ip),
+    onCaptchaRejected: (reason) => console.warn(`[studioForms] antirrobots rechazado (${reason}) · empresa ${peekTenantContext()?.tenantId ?? "single"}`),
     findRecent,
     createLead: async (lead) => (await createLead({ ...lead, source: "web_formulario", leadSourceCode: "HOME_FORM" })).id,
     addLeadNote,

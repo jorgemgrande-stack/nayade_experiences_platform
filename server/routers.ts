@@ -213,10 +213,12 @@ import { adsManagerRouter } from "./adsManager/router";
 import { accountingGeneralRouter } from "./accountingGeneral/router";
 import { receptionAiRouter } from "./receptionAi/router";
 import { knowledgeRouter } from "./knowledge/router";
+import { studioCollectionsRouter } from "./studioCollectionsRouter";
 import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
+import { studioGlobalBlocksRouter } from "./routers/studioGlobalBlocks";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
 import { postmarkTenantRouter } from "./routers/postmarkTenant";
@@ -232,6 +234,8 @@ import { tpvRouter } from "./routers/tpv";
 import { tpvAdvancedRouter } from "./routers/tpvAdvanced";
 import { discountsRouter } from "./routers/discounts";
 import { legoPacksRouter, calculateLegoPackPrice } from "./routers/legoPacks";
+import { studioCatalogRouter } from "./routers/studioCatalog";
+import { studioQuoteRouter } from "./routers/studioQuote";
 import { expensesModuleRouter } from "./routers/expenses";
 import { gestoriaRouter } from "./routers/gestoria";
 import { ticketingRouter } from "./routers/ticketing";
@@ -622,6 +626,8 @@ export const appRouter = router({
         const slug = await resolvePublicSlug(i18n?.principalSlug ?? input.slug);
         const [row] = await db.select().from(staticPages).where(eq(staticPages.slug, slug)).limit(1);
         if (!row || !row.isPublished) return null;
+        // La plantilla de ficha de una colección es solo un molde: no se sirve por su propia dirección
+        if ((await import("../shared/studio/collections")).isCollectionTemplateSlug(row.slug)) return null;
         // Texto legal de relleno de la plantilla, sin completar: nunca se publica en nombre de la empresa
         const { isLegalPlaceholder } = await import("../shared/tenantNav");
         if (isLegalPlaceholder(row.slug, row.content)) return null;
@@ -630,7 +636,9 @@ export const appRouter = router({
         const tokens = await readSiteTokenData();
         // Página hecha con el constructor: sus bloques publicados (saneados), con los datos de la empresa
         const { renderBlockTokens } = await import("./_core/pageBlocks");
-        const blocks = await getPublishedBlocks(row.slug);
+        // Bloques globales vinculados (CAP-20): la web ve el contenido PUBLICADO de cada global; sin referencias no se consulta nada
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const blocks = await resolvePublicGlobals(await getPublishedBlocks(row.slug));
         // Página traducida y validada: su propio contenido, nunca mezclado con el del principal
         if (i18n?.kind === "translated") {
           const { renderBlockTokens: renderTranslated } = await import("./_core/pageBlocks");
@@ -642,7 +650,7 @@ export const appRouter = router({
             html: "",
             metaTitle: i18n.page.metaTitle ? renderSiteTokens(i18n.page.metaTitle, tokens) : null,
             metaDescription: i18n.page.metaDescription ? renderSiteTokens(i18n.page.metaDescription, tokens) : null,
-            blocks: filterScheduledBlocks(renderTranslated(i18n.page.blocks ?? [], tokens) as any[], Date.now()),
+            blocks: filterScheduledBlocks(renderTranslated((await resolvePublicGlobals(i18n.page.blocks ?? [])) ?? [], tokens) as any[], Date.now()),
             i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: false },
           }, input.locale);
         }
@@ -657,6 +665,11 @@ export const appRouter = router({
           blocks: blocks ? (await import("../shared/pageBlocks")).filterScheduledBlocks(renderBlockTokens(blocks, tokens) as any[], Date.now()) : null,
         }, i18n?.kind === "principal" ? undefined : input.locale);
       }),
+
+    /** Migas de la página que se ve (Elephant Studio › Ajustes de la página); sin migas activas, `crumbs: null`. */
+    getPageCrumbs: publicProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .query(async ({ input }) => (await import("./studioPageSeo")).crumbsForPublicPage(input)),
 
     /** E-7: clave pública de Turnstile de ESTA empresa (null si no la ha configurado: el formulario funciona sin ella). */
     studioFormCaptcha: publicProcedure.query(async () => {
@@ -815,9 +828,12 @@ export const appRouter = router({
           /** E-7: página de origen y UTM (el servidor los sanea); respuesta del widget Turnstile si la empresa lo activó */
           meta: z.object({
             page: z.string().max(200).optional(),
+            referrer: z.string().max(300).optional(),
             utm: z.object({ source: z.string().max(100), medium: z.string().max(100), campaign: z.string().max(100), term: z.string().max(100), content: z.string().max(100) }).partial().optional(),
           }).optional(),
           captchaToken: z.string().max(2048).optional(),
+          /** CAP-07: clave de idempotencia del intento (una por formulario abierto) */
+          idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
           /** Archivos de los campos «file», en base64 (se validan contra el formulario publicado) */
           files: z.array(z.object({ key: z.string().regex(/^f\d{1,2}$/), name: z.string().min(1).max(200), data: z.string().max(14_000_000) })).max(5).optional(),
         }).optional(),
@@ -848,6 +864,7 @@ export const appRouter = router({
           const sf = input.studioForm;
           const { processStudioSubmission, StudioSubmitError, sameSiteRequest } = await import("./_core/studioFormsSubmit");
           const { defaultSubmitDeps } = await import("./_core/studioFormsRuntime");
+          const { turnstileRemoteIp } = await import("./_core/studioFormsCaptcha");
           // CSRF: el envío tiene que salir de esta misma web (el navegador manda siempre Origin en un POST entre sitios)
           const hdr = (n: string) => { const v = ctx.req.headers[n]; return Array.isArray(v) ? v[0] : v; };
           if (!sameSiteRequest({ origin: hdr("origin"), referer: hdr("referer"), hosts: [hdr("x-forwarded-host"), hdr("host")] })) {
@@ -855,9 +872,9 @@ export const appRouter = router({
           }
           const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "desconocida";
           try {
-            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, files: sf.files }, ip, await defaultSubmitDeps());
+            const r = await processStudioSubmission({ slug: sf.slug, blockId: sf.blockId, values: sf.values, consent: sf.consent, marketingConsent: sf.marketingConsent, website: sf.website, elapsedMs: sf.elapsedMs, meta: sf.meta, captchaToken: sf.captchaToken, idempotencyKey: sf.idempotencyKey, captchaIp: turnstileRemoteIp({ reqIp: ctx.req.ip || ctx.req.socket.remoteAddress, cfConnectingIp: hdr("cf-connecting-ip"), trustCloudflare: process.env.STUDIO_TRUST_CF_IP === "1" }), files: sf.files }, ip, await defaultSubmitDeps());
             if (!r.ok) return { success: false, studio: { ok: false as const, errors: r.errors } };
-            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl } };
+            return { id: r.id, success: true, studio: { ok: true as const, message: r.message, redirectUrl: r.redirectUrl, reference: r.reference, duplicate: r.duplicate } };
           } catch (e) {
             if (e instanceof StudioSubmitError) throw new TRPCError({ code: e.code, message: e.message });
             throw e;
@@ -1598,7 +1615,9 @@ export const appRouter = router({
         const { sessionSecret } = await import("./_core/sessionSecret");
         const secret = sessionSecret();
         if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No se puede firmar el archivo: falta la clave del servidor." });
-        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: page.blocks });
+        // CAP-20: un bloque global es de ESTA empresa; el archivo lleva su contenido publicado como copia, nunca la referencia
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        const doc = buildExport({ title: page.page?.title ?? input.slug, blocks: (await resolvePublicGlobals(page.blocks)) ?? page.blocks });
         // Sello opaco ligado a esta empresa: sin él (o con otro) la importación se rechaza
         return { ...doc, seal: sealPage(doc, getTenantIdOrDefault(), secret) };
       }),
@@ -1806,6 +1825,31 @@ export const appRouter = router({
         const { updatePageSettings } = await import("./pageBuilderDb");
         const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
         return pageBuilderCall(() => updatePageSettings(input, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" }));
+      }),
+
+    /** SEO de una página (no indexar, imagen social, migas, datos estructurados) y del sitio (nombre de «Inicio», robots.txt). */
+    getPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .query(async ({ input }) => {
+        const m = await import("./studioPageSeo");
+        const [map, site] = await Promise.all([m.readPageSeoMap(), m.readSiteSeo()]);
+        return { entry: map[input.slug] ?? {}, site };
+      }),
+
+    setPageSeo: adminProcedure
+      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), entry: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { savePageSeo } = await import("./studioPageSeo");
+        return savePageSeo(input.slug, input.entry, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
+      }),
+
+    setSiteSeo: adminProcedure
+      .input(z.object({ site: z.record(z.string(), z.unknown()) }))
+      .mutation(async ({ input, ctx }) => {
+        const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
+        const { saveSiteSeo } = await import("./studioPageSeo");
+        return saveSiteSeo(input.site, { id: u.id ?? null, name: u.name ?? u.email ?? "Admin" });
       }),
 
     duplicateSitePage: adminProcedure
@@ -3623,11 +3667,13 @@ export const appRouter = router({
   marketingPack: marketingPackRouter,
   receptionAi: receptionAiRouter,
   knowledge: knowledgeRouter,
+  studioCollections: studioCollectionsRouter,
   whatsappCloud: whatsappCloudRouter,
   // Elephant Connect · numeración y telefonía común (Zadarma): apagada salvo ZADARMA_MODE
   zadarma: zadarmaRouter,
   aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
+  studioGlobalBlocks: studioGlobalBlocksRouter,
   copilot: copilotRouter,
   automations: automationsRouter,
   postmarkTenant: postmarkTenantRouter,
@@ -3662,6 +3708,8 @@ export const appRouter = router({
   discounts: discountsRouter,
   settlements: settlementsRouter,
   legoPacks: legoPacksRouter,
+  studioCatalog: studioCatalogRouter,
+  studioQuote: studioQuoteRouter,
   ticketing: ticketingRouter,
   reav: router({
     // Expedientes

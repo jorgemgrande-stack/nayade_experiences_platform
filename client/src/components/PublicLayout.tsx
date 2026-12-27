@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import PublicNav from "./PublicNav";
+import SkipToContent, { MAIN_CONTENT_ID } from "./site/SkipToContent";
+import { rememberCampaign } from "@/lib/campaign";
 import PublicFooter from "./PublicFooter";
 import WhatsAppFloatingButton from "./WhatsAppFloatingButton";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -112,6 +114,8 @@ export default function PublicLayout({
   // Acabado editorial: la barra compacta es más alta (logo legible) y el contenido empieza debajo de ella
   const editorialBar = centered && theme?.finish === "editorial";
   const [location] = useLocation();
+  // CAP-24: la campaña de la visita se recuerda (solo con permiso de analítica o publicidad) para los enlaces que la conservan
+  useEffect(() => { rememberCampaign(); }, [location]);
   useEditorialReveal(neutral && theme?.finish === "editorial", location);
 
   // Cuando forcePublicLight=true: retirar dark de <html> mientras la página esté montada.
@@ -153,8 +157,9 @@ export default function PublicLayout({
         )}
         style={brand ?? undefined}
       >
+        <SkipToContent />
         <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
-        <main data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1 focus:outline-none", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />

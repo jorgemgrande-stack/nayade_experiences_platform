@@ -43,6 +43,7 @@ export default {
     skipped_quota: "Tageslimit für Antworten erreicht: Erhöhe das Tageslimit unter „KI-Modus“",
     skipped_credits: "Keine KI-Guthaben mehr in diesem Monat: Erweitere das Kontingent oder warte auf die Erneuerung; die Unterhaltung wird nicht pausiert",
     skipped_window: "Außerhalb des 24-Stunden-Fensters",
+    skipped_knowledge: "Die KI hat nicht geantwortet: Im Unternehmenswissen fehlen Informationen oder es konnte nicht abgerufen werden",
     error: "Die KI hat nicht geantwortet",
   },
   handoffReason: {

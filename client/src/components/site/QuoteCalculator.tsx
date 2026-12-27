@@ -10,10 +10,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuoteCatalog } from "@/lib/quoteCatalogSource";
 import { computeQuote, type QuoteInput, type QuoteLine, type QuoteResult } from "@shared/studio/quoteEngine";
-import { QUOTE_LIMITS, type QuoteCatalogView, type QuoteItemView, type QuoteMetric } from "@shared/studio/quoteCatalogView";
+import { QUOTE_LIMITS, QUOTE_PLAN_FAMILY, type QuoteCatalogView, type QuoteItemView, type QuoteMetric } from "@shared/studio/quoteCatalogView";
+import { QuoteRequestForm } from "./QuoteRequestForm";
 import { parseQuoteState } from "@shared/studio/quoteUrlState";
 import { CONFIGURATOR_ITEM_FAMILIES, configuratorLinks, mergeConfiguratorSearch, parseConfiguratorQuery, type ConfiguratorPaths } from "@shared/studio/configuratorUrl";
-import { QUOTE_DEFAULT_NOTICE, formatQuoteMoney, formatQuoteTaxRate, mergeQuoteSearch, visibleKeyList } from "@shared/studio/quoteBlock";
+import { QUOTE_DEFAULT_NOTICE, formatQuoteMoney, formatQuoteTaxRate, mergeQuoteSearch, quoteEngineOptions, readQuoteBlock } from "@shared/studio/quoteBlock";
 import type { BlockDataMap } from "@shared/pageBlocks";
 
 const WORDS = {
@@ -26,6 +27,7 @@ const WORDS = {
     assisted: "{plan} se fija por contrato: el importe es «desde» y te asesoramos para ajustarlo.", savings: "Ahorros", savingYear: "Con el plan anual ahorras {n} al año frente a 12 mensualidades.", savingBundle: "«{name}»: ahorras {n} al mes frente a contratar por separado.",
     suggestion: "Con «{name}» ahorrarías {n} al mes.", pick: "Elegir {name}", problems: "Revisa tu configuración", warnings: "Avisos", stateSelf: "Se puede contratar directamente", stateRequest: "Se contrata por solicitud", stateNo: "No disponible para contratar ahora",
     blocking: "Todavía no disponible: {names}", planFromUrl: "El plan de la dirección no existe; se usa {plan}.", notice: QUOTE_DEFAULT_NOTICE,
+    oneOff: "pago único", onceFee: "Pagos únicos", inclVat: "IVA incluido", vatIncl: "de los que IVA ({rate})", requestOpen: "Rellenar la solicitud", editorFormHint: "En la web, aquí se abre el formulario de solicitud de presupuesto (se ve en la vista previa).", afterTrial: "Probar",
     fam: { extension: "Extensiones", industry_module: "Módulos sectoriales", usage: "Uso", service: "Servicios", net_module: "Módulos Net", net_bundle: "Paquetes Net", connect: "Connect", connect_bundle: "Paquetes Connect", extra: "Extras" },
   },
   de: {
@@ -37,6 +39,7 @@ const WORDS = {
     assisted: "{plan} wird vertraglich festgelegt: Der Betrag gilt „ab“, wir beraten Sie zur Anpassung.", savings: "Ersparnis", savingYear: "Mit dem Jahrestarif sparen Sie {n} pro Jahr gegenüber 12 Monatsbeiträgen.", savingBundle: "„{name}“: Sie sparen {n} pro Monat gegenüber Einzelbuchung.",
     suggestion: "Mit „{name}“ sparen Sie {n} pro Monat.", pick: "{name} wählen", problems: "Bitte prüfen Sie Ihre Konfiguration", warnings: "Hinweise", stateSelf: "Direkt buchbar", stateRequest: "Buchung auf Anfrage", stateNo: "Derzeit nicht buchbar",
     blocking: "Noch nicht verfügbar: {names}", planFromUrl: "Der Tarif aus der Adresse existiert nicht; es wird {plan} verwendet.", notice: "Nichts wird automatisch gebucht: Das Team prüft Ihre Konfiguration und bestätigt Ihnen Preis und Bedingungen schriftlich",
+    oneOff: "Einmalzahlung", onceFee: "Einmalzahlungen", inclVat: "inkl. MwSt.", vatIncl: "davon MwSt. ({rate})", requestOpen: "Anfrage ausfüllen", editorFormHint: "Auf der Website öffnet sich hier das Formular für die Angebotsanfrage (in der Vorschau sichtbar).", afterTrial: "Testen",
     fam: { extension: "Erweiterungen", industry_module: "Branchenmodule", usage: "Nutzung", service: "Dienste", net_module: "Net-Module", net_bundle: "Net-Pakete", connect: "Connect", connect_bundle: "Connect-Pakete", extra: "Extras" },
   },
   en: {
@@ -48,6 +51,7 @@ const WORDS = {
     assisted: "{plan} is set by contract: the amount is “from” and we advise you to adjust it.", savings: "Savings", savingYear: "With the yearly plan you save {n} a year compared with 12 monthly payments.", savingBundle: "“{name}”: you save {n} a month compared with buying separately.",
     suggestion: "With “{name}” you would save {n} a month.", pick: "Choose {name}", problems: "Please review your configuration", warnings: "Notices", stateSelf: "Can be contracted directly", stateRequest: "Contracted by request", stateNo: "Not available to contract now",
     blocking: "Not available yet: {names}", planFromUrl: "The plan in the address does not exist; {plan} is used.", notice: "Nothing is contracted automatically: the team reviews your configuration and confirms price and conditions to you in writing",
+    oneOff: "one-off payment", onceFee: "One-off payments", inclVat: "incl. VAT", vatIncl: "of which VAT ({rate})", requestOpen: "Fill in the request", editorFormHint: "On the website the quote request form opens here (visible in the preview).", afterTrial: "Try",
     fam: { extension: "Extensions", industry_module: "Industry modules", usage: "Usage", service: "Services", net_module: "Net modules", net_bundle: "Net bundles", connect: "Connect", connect_bundle: "Connect bundles", extra: "Extras" },
   },
 };
@@ -61,16 +65,16 @@ const FIELD = `h-11 w-full min-w-0 rounded-md border border-input bg-background 
 let urlOwner: string | null = null;
 
 interface Sel { on: boolean; qty: string }
-interface QState { plan: string; interval: "month" | "year"; sel: Record<string, Sel>; users: string; sites: string; storageGb: string; dirty: boolean }
+interface QState { plan: string; interval: "month" | "year"; sel: Record<string, Sel>; users: string; sites: string; storageGb: string; /** Métricas propias del catálogo (por clave). */ extra: Record<string, string>; dirty: boolean }
 
-function initialState(defaultPlan: string, readUrl: boolean, configurator = false): QState {
-  const base: QState = { plan: defaultPlan, interval: "month", sel: {}, users: "", sites: "", storageGb: "", dirty: false };
+function initialState(defaultPlan: string, readUrl: boolean, configurator = false, defaultInterval: "month" | "year" = "month"): QState {
+  const base: QState = { plan: defaultPlan, interval: defaultInterval, sel: {}, users: "", sites: "", storageGb: "", extra: {}, dirty: false };
   if (!readUrl || typeof window === "undefined") return base;
   // El configurador entiende los parámetros de la web original (periodo, usuarios, items=clave*cantidad…) y también los del cotizador
   const input = configurator ? parseConfiguratorQuery(window.location.search, defaultPlan) : parseQuoteState(window.location.search, defaultPlan).input;
   const sel: Record<string, Sel> = {};
   for (const it of input.items ?? []) sel[it.key] = { on: true, qty: String(it.quantity ?? 1) };
-  return { plan: input.plan, interval: input.interval, sel, users: input.users === undefined ? "" : String(input.users), sites: input.sites === undefined ? "" : String(input.sites), storageGb: input.storageGb === undefined ? "" : String(input.storageGb), dirty: false };
+  return { plan: input.plan, interval: input.interval, sel, users: input.users === undefined ? "" : String(input.users), sites: input.sites === undefined ? "" : String(input.sites), storageGb: input.storageGb === undefined ? "" : String(input.storageGb), extra: {}, dirty: false };
 }
 
 const intOrUndef = (s: string): number | undefined => (s.trim() === "" ? undefined : /^\d{1,7}$/.test(s.trim()) ? Number(s.trim()) : Number.NaN);
@@ -109,29 +113,36 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
   const lang = (langIn ?? (typeof document === "undefined" ? "es" : document.documentElement.lang) ?? "es").slice(0, 2).toLowerCase();
   const w: Words = WORDS[lang as keyof typeof WORDS] ?? WORDS.es;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const src = useQuoteCatalog();
+  const opts = useMemo(() => readQuoteBlock(d as never), [d]);
+  const src = useQuoteCatalog(opts.source);
   const catalog = src.status === "ready" ? src.catalog : null;
 
-  if (!editing && typeof window !== "undefined" && urlOwner === null) urlOwner = blockId;
-  const isOwner = !editing && urlOwner === blockId;
+  // Con «leer la selección de la dirección» desactivado, este bloque ni lee ni escribe la dirección
+  if (!editing && opts.urlRead && typeof window !== "undefined" && urlOwner === null) urlOwner = blockId;
+  const isOwner = !editing && opts.urlRead && urlOwner === blockId;
   useEffect(() => {
-    if (!editing && urlOwner === null) urlOwner = blockId;
+    if (!editing && opts.urlRead && urlOwner === null) urlOwner = blockId;
     return () => { if (urlOwner === blockId) urlOwner = null; };
-  }, [editing, blockId]);
+  }, [editing, blockId, opts.urlRead]);
 
-  const [st, setSt] = useState<QState>(() => initialState(d.defaultPlan || "essential", isOwner, !!configurator));
+  // Plan de serie solo con el catálogo concedido de siempre; con el propio se parte del primero (o del que elija la empresa)
+  const [st, setSt] = useState<QState>(() => initialState(opts.defaultPlan || (opts.source === "granted" ? "essential" : ""), isOwner, !!configurator, opts.defaultInterval));
+  const [formOpen, setFormOpen] = useState(false);
   const patch = (p: Partial<QState>) => setSt((s) => ({ ...s, ...p, dirty: true }));
   const setSel = (key: string, p: Partial<Sel>) => setSt((s) => ({ ...s, dirty: true, sel: { ...s.sel, [key]: { ...(s.sel[key] ?? { on: false, qty: "1" }), ...p } } }));
 
-  const plans = useMemo(() => (catalog ? catalog.items.filter((i) => i.family === "core_plan") : []), [catalog]);
+  const plans = useMemo(() => (catalog ? catalog.items.filter((i) => i.family === QUOTE_PLAN_FAMILY && (opts.planKeys.length === 0 || opts.planKeys.includes(i.key))) : []), [catalog, opts.planKeys]);
   const visible = useMemo(() => {
     if (!catalog) return [] as QuoteItemView[];
-    const only = visibleKeyList(d.visibleKeys);
-    return catalog.items.filter((i) => i.family !== "core_plan" && i.family !== "addon" && (!configurator || CONFIGURATOR_ITEM_FAMILIES.includes(i.family)) && (only.length === 0 || only.includes(i.key)));
-  }, [catalog, d.visibleKeys, configurator]);
+    const only = opts.visibleKeys;
+    return catalog.items.filter((i) => i.family !== QUOTE_PLAN_FAMILY && i.family !== "addon" && (!configurator || opts.source !== "granted" || CONFIGURATOR_ITEM_FAMILIES.includes(i.family)) && (only.length === 0 || only.includes(i.key)));
+  }, [catalog, opts.visibleKeys, opts.source, configurator]);
+  /** Métricas que se piden: las del catálogo menos las que el bloque oculta. */
+  const metricDefs = useMemo(() => (catalog ? catalog.config.metrics.filter((m) => !opts.hiddenMetrics.includes(m.key)) : []), [catalog, opts.hiddenMetrics]);
+  const qtyApplies = (it: QuoteItemView) => it.scope === "site" || !!it.unit || it.onceCents !== null;
   const byKey = useMemo(() => new Map((catalog?.items ?? []).map((i) => [i.key, i])), [catalog]);
 
-  const planKey = plans.some((p) => p.key === st.plan) ? st.plan : plans.some((p) => p.key === d.defaultPlan) ? d.defaultPlan : plans[0]?.key ?? st.plan;
+  const planKey = plans.some((p) => p.key === st.plan) ? st.plan : plans.some((p) => p.key === opts.defaultPlan) ? opts.defaultPlan : plans[0]?.key ?? st.plan;
   const planMissing = !!catalog && plans.length > 0 && planKey !== st.plan;
   const plan = byKey.get(planKey);
 
@@ -147,13 +158,21 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
     for (const it of visible) {
       const s = st.sel[it.key];
       if (!s?.on || lockedBy.has(it.key)) continue;
-      const q = it.scope === "site" || it.unit ? Number(s.qty.trim() === "" ? 1 : s.qty) : 1;
+      const q = qtyApplies(it) ? Number(s.qty.trim() === "" ? 1 : s.qty) : 1;
       items.push({ key: it.key, quantity: q });
     }
-    return { plan: planKey, interval: st.interval, items, users: intOrUndef(st.users), sites: intOrUndef(st.sites), storageGb: intOrUndef(st.storageGb) };
-  }, [visible, st, lockedBy, planKey]);
+    const metrics: Record<string, number> = {};
+    for (const m of metricDefs) {
+      if (m.key === "users" || m.key === "sites" || m.key === "storage_gb") continue;
+      const v = intOrUndef(st.extra[m.key] ?? "");
+      if (v !== undefined) metrics[m.key] = v;
+    }
+    return { plan: planKey, interval: st.interval, items, users: intOrUndef(st.users), sites: intOrUndef(st.sites), storageGb: intOrUndef(st.storageGb), ...(Object.keys(metrics).length ? { metrics } : {}) };
+  }, [visible, st, lockedBy, planKey, metricDefs]);
 
-  const result: QuoteResult | null = useMemo(() => (catalog ? computeQuote(catalog, input) : null), [catalog, input]);
+  // Las mismas restricciones que aplica el servidor al registrar la solicitud (planes y productos ofrecidos, datos ocultos, rutas)
+  const engineOpts = useMemo(() => quoteEngineOptions(opts, configurator ? { contract: configurator.paths.contract, request: configurator.paths.request } : undefined), [opts, configurator]);
+  const result: QuoteResult | null = useMemo(() => (catalog ? computeQuote(catalog, input, engineOpts) : null), [catalog, input, engineOpts]);
 
   // Estado en la dirección: solo el cotizador propietario, solo tras tocar algo, conservando los demás parámetros
   useEffect(() => {
@@ -163,13 +182,13 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
       const s = st.sel[it.key];
       if (!s?.on) continue;
       const q = /^\d{1,4}$/.test(s.qty.trim()) ? Number(s.qty) : 1;
-      items.push(q > 1 && q <= QUOTE_LIMITS.quantity.max && (it.scope === "site" || it.unit) ? { key: it.key, quantity: q } : { key: it.key });
+      items.push(q > 1 && q <= QUOTE_LIMITS.quantity.max && qtyApplies(it) ? { key: it.key, quantity: q } : { key: it.key });
     }
     const num = (v: number | undefined) => (v !== undefined && Number.isInteger(v) ? v : undefined);
     const url: QuoteInput = { plan: planKey, interval: st.interval, items, users: num(intOrUndef(st.users)), sites: num(intOrUndef(st.sites)), storageGb: num(intOrUndef(st.storageGb)) };
     const search = configurator ? mergeConfiguratorSearch(window.location.search, url) : mergeQuoteSearch(window.location.search, url);
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
-  }, [isOwner, st, visible, planKey, configurator]);
+  }, [isOwner, st, visible, planKey, configurator, metricDefs]);
 
   const money = (c: number | null | undefined, cur: string | null | undefined) => formatQuoteMoney(c, cur, lang);
   const link = (href: string, label: string, primary: boolean, testId: string) => {
@@ -207,24 +226,28 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
     if (l.status === "included_in_bundle") return w.included;
     const unit = money(l.unitCents, cur);
     const total = money(l.amountCents, cur);
-    return `${l.quantity > 1 && unit ? `${l.quantity} × ${unit} = ` : ""}${total ?? w.consult}${l.interval === "year" ? w.perYear : w.perMonth}`;
+    return `${l.quantity > 1 && unit ? `${l.quantity} × ${unit} = ` : ""}${total ?? w.consult}${l.interval === "once" ? ` · ${w.oneOff}` : l.interval === "year" ? w.perYear : w.perMonth}`;
   };
+  const taxIncl = totals?.taxIncluded === true;
   const totalRow = (id: string, label: string, cents: number, taxCents: number, show: boolean) =>
     show ? (
       <div key={id} className="border-t border-border py-3 first:border-t-0">
         <dt className="text-sm text-muted-foreground">{label}</dt>
         <dd className="mt-1">
           <span data-testid={`cotizador-total-${id}`} className="text-2xl font-bold [overflow-wrap:anywhere]">{fromPrefix}{money(cents, cur)}</span>{" "}
-          <span className="text-sm text-muted-foreground">{w.withoutVat}</span>
-          <span data-testid={`cotizador-iva-${id}`} className="mt-1 block text-sm text-muted-foreground">
-            {fill(w.vat, { rate })}: {money(taxCents, cur)} · {money(cents + taxCents, cur)} {w.withVat}
-          </span>
+          <span className="text-sm text-muted-foreground">{taxIncl ? w.inclVat : w.withoutVat}</span>
+          {opts.showTax && (
+            <span data-testid={`cotizador-iva-${id}`} className="mt-1 block text-sm text-muted-foreground">
+              {taxIncl ? `${fill(w.vatIncl, { rate })}: ${money(taxCents, cur)}` : `${fill(w.vat, { rate })}: ${money(taxCents, cur)} · ${money(cents + taxCents, cur)} ${w.withVat}`}
+            </span>
+          )}
         </dd>
       </div>
     ) : null;
   const stateText = result.contracting.state === "self_service" ? w.stateSelf : result.contracting.state === "request" ? w.stateRequest : w.stateNo;
 
   const metricInput = (id: string, label: string, metric: QuoteMetric, value: string, set: (v: string) => void, lim: { min: number; max: number }, placeholder?: string) => {
+    // (la ayuda de cuota incluida solo se pinta si el plan declara esa métrica)
     const inc = quotaOf(catalog, plan, metric);
     const hint = inc === undefined ? null : inc === null ? w.byContract : fill(w.includedIn, { plan: plan?.name ?? "", n: inc });
     return (
@@ -241,8 +264,10 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
   const itemPrice = (it: QuoteItemView): string => {
     const yearly = st.interval === "year" && it.yearlyCents !== null;
     const cents = yearly ? it.yearlyCents : it.monthlyCents;
+    const basis = it.taxIncluded ? w.inclVat : w.withoutVat;
+    if (cents === null && it.onceCents !== null) { const o = money(it.onceCents, it.currency); return o ? `${o} · ${w.oneOff} ${basis}` : w.consult; }
     const m = money(cents, it.currency);
-    return m ? `${m}${yearly ? w.perYear : w.perMonth}${it.unit ? ` · ${it.unit}` : ""} ${w.withoutVat}` : w.consult;
+    return m ? `${m}${yearly ? w.perYear : w.perMonth}${it.unit ? ` · ${it.unit}` : ""} ${basis}` : w.consult;
   };
   const statusBadge = (it: QuoteItemView) => (it.commercialStatus === "coming_soon" ? w.soon : it.commercialStatus === "in_preparation" ? w.prep : it.planned ? w.planned : it.commercialStatus === "on_request" ? w.onRequest : null);
 
@@ -269,24 +294,30 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
             </div>
           </fieldset>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {metricInput("usuarios", w.users, "users", st.users, (v) => patch({ users: v }), QUOTE_LIMITS.users)}
-          {metricInput("sedes", w.sites, "sites", st.sites, (v) => patch({ sites: v }), QUOTE_LIMITS.sites, "1")}
-          {metricInput("almacenamiento", w.storage, "storage_gb", st.storageGb, (v) => patch({ storageGb: v }), QUOTE_LIMITS.storageGb)}
-        </div>
+        {metricDefs.length > 0 && (
+          <div className="grid gap-4 sm:grid-cols-3" data-testid="cotizador-metricas">
+            {metricDefs.map((m) => {
+              const lim = { min: m.min, max: m.max };
+              if (m.key === "users") return <div key={m.key}>{metricInput("usuarios", w.users, "users", st.users, (v) => patch({ users: v }), lim)}</div>;
+              if (m.key === "sites") return <div key={m.key}>{metricInput("sedes", w.sites, "sites", st.sites, (v) => patch({ sites: v }), lim, m.defaultValue !== undefined ? String(m.defaultValue) : undefined)}</div>;
+              if (m.key === "storage_gb") return <div key={m.key}>{metricInput("almacenamiento", w.storage, "storage_gb", st.storageGb, (v) => patch({ storageGb: v }), lim)}</div>;
+              return <div key={m.key}>{metricInput(m.key, m.unit ? `${m.label} (${m.unit})` : m.label, m.key, st.extra[m.key] ?? "", (v) => setSt((s) => ({ ...s, dirty: true, extra: { ...s.extra, [m.key]: v } })), lim, m.defaultValue !== undefined ? String(m.defaultValue) : undefined)}</div>;
+            })}
+          </div>
+        )}
         {visible.length > 0 && (
           <div className="space-y-4" data-testid="cotizador-items">
             <h3 className="text-lg font-semibold">{w.options}</h3>
             {families.map((fam) => (
               <fieldset key={fam} className="min-w-0 space-y-2">
-                <legend className="mb-1 text-sm font-medium text-muted-foreground">{(w.fam as Record<string, string>)[fam] ?? fam}</legend>
+                <legend className="mb-1 text-sm font-medium text-muted-foreground">{catalog.config.families[fam] ?? (w.fam as Record<string, string>)[fam] ?? fam}</legend>
                 {visible.filter((i) => i.family === fam).map((it) => {
                   const lock = lockedBy.get(it.key);
                   const s = st.sel[it.key];
                   const checked = !!s?.on || !!lock;
                   const badge = statusBadge(it);
                   const needs = it.requires.map((k) => byKey.get(k)?.name ?? k);
-                  const qtyShown = checked && !lock && (it.scope === "site" || !!it.unit);
+                  const qtyShown = checked && !lock && qtyApplies(it);
                   return (
                     <div key={it.key} className="flex flex-wrap items-start gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground">
                       <label className="flex min-h-11 min-w-0 flex-1 basis-60 cursor-pointer items-start gap-3">
@@ -332,6 +363,7 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
               {totalRow("mensual", w.monthlyFee, totals.monthlyCents, totals.monthlyTaxCents, totals.monthlyCents > 0 || totals.yearlyCents === 0)}
               {totalRow("anual", w.yearlyFee, totals.yearlyCents, totals.yearlyTaxCents, totals.yearlyCents > 0)}
               {totalRow("anualizado", w.annualized, totals.annualizedCents, totals.annualizedTaxCents, true)}
+              {totalRow("unico", w.onceFee, totals.onceCents, totals.onceTaxCents, totals.onceCents > 0)}
             </dl>
           ) : (
             <p data-testid="cotizador-sin-total" className="font-semibold">{w.consult}</p>
@@ -372,7 +404,19 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
           <p className="font-semibold">{stateText}</p>
           {result.contracting.blocking.length > 0 && <p data-testid="cotizador-bloqueo" className="text-sm text-muted-foreground">{fill(w.blocking, { names: result.contracting.blocking.join(", ") })}</p>}
           {result.contracting.links.contract && link(cfgLinks?.contract ?? result.contracting.links.contract, d.contractLabel || "Contratar", true, "cotizador-enlace-contratar")}
-          {result.contracting.links.request && link(cfgLinks?.request ?? result.contracting.links.request, d.requestLabel || "Solicitar presupuesto", result.contracting.state === "request", "cotizador-enlace-solicitud")}
+          {result.contracting.links.request && opts.requestMode !== "form" && link(cfgLinks?.request ?? result.contracting.links.request, d.requestLabel || "Solicitar presupuesto", result.contracting.state === "request", "cotizador-enlace-solicitud")}
+          {result.contracting.links.request && opts.requestMode === "form" && (
+            <>
+              <button type="button" data-testid="cotizador-solicitud-abrir" aria-expanded={formOpen} onClick={() => setFormOpen((v) => !v)}
+                className={cn(buttonVariants({ variant: result.contracting.state === "request" ? "default" : "outline", size: "lg" }), "min-h-11 w-full justify-center whitespace-normal text-center", FOCUS)}>
+                {d.requestLabel || "Solicitar presupuesto"}
+              </button>
+              {formOpen && (editing
+                ? <p data-testid="cotizador-solicitud-editor" className="text-sm text-muted-foreground">{w.editorFormHint}</p>
+                : <QuoteRequestForm opts={opts} blockId={blockId} input={input} result={result} lang={lang}
+                    after={opts.reqAfterLabel && opts.reqAfterUrl ? <div data-testid="cotizador-solicitud-despues">{link(opts.reqAfterUrl, opts.reqAfterLabel, false, "cotizador-solicitud-enlace")}</div> : undefined} />)}
+            </>
+          )}
           {cfgLinks && configurator && link(cfgLinks.trial, configurator.trialLabel || "Probar gratis 15 días", false, "configurador-enlace-prueba")}
           <div data-testid="cotizador-aviso">{notice}</div>
         </div>

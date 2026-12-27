@@ -312,3 +312,35 @@ html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) ul.divide-y li > d
 html[data-be-admin] [data-be="main"]:has([data-be="cms-nav"]) .absolute.bottom-0.bg-gradient-to-t {
   background-color: rgb(0 0 0 / 0.72);
 }
+
+/* ===== Fase 8 · Biblioteca multimedia: cuadrícula que se adapta al ancho, zona de subida discreta, fichas planas ===== */
+html[data-be-admin] [data-be="cms-media"] [role="button"].border-dashed {
+  border-width: 1px;
+  border-radius: var(--be-r-md);
+  background: var(--be-surface-2);
+  border-color: var(--be-border-strong);
+}
+html[data-be-admin] [data-be="cms-media"] [role="button"].border-dashed:hover { background: var(--be-surface-3); }
+html[data-be-admin] [data-be="cms-media"] [role="button"].border-dashed p.text-xs { opacity: 1; color: var(--be-text-3); }
+html[data-be-admin] [data-be="cms-media"] .grid.grid-cols-2 {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--be-s-3);
+}
+html[data-be-admin] [data-be="cms-media"] .grid.grid-cols-2 > .group {
+  border-radius: var(--be-r-md);
+  border-color: var(--be-border);
+  box-shadow: none;
+}
+html[data-be-admin] [data-be="cms-media"] .grid.grid-cols-2 > .group:hover { border-color: var(--be-accent-line); }
+/* Acciones de cada ficha (copiar, eliminar): objetivo táctil de 24 px, 40 en pantalla táctil */
+html[data-be-admin] [data-be="cms-media"] .group button { min-block-size: var(--be-hit); }
+@media (hover: none) {
+  html[data-be-admin] [data-be="cms-media"] .group button { min-block-size: var(--be-hit-touch); }
+}
+/* Vista de lista */
+html[data-be-admin] [data-be="cms-media"] .overflow-hidden.rounded-xl.border { border-radius: var(--be-r-md); }
+html[data-be-admin] [data-be="cms-media"] table td { padding-block: var(--be-s-2); }
+html[data-be-admin] [data-be="cms-media"] table td button { min-block-size: var(--be-hit); min-inline-size: var(--be-hit); }
+@media (max-width: 640px) {
+  html[data-be-admin] [data-be="cms-media"] header > div:last-child { width: 100%; }
+}

@@ -23,6 +23,7 @@ import { SocialIcon } from "@/components/site/SocialIcon";
 import { SOCIAL_LABELS } from "@shared/footer";
 import { isDarkColor } from "@shared/siteAppearance";
 import { siteUiText } from "@shared/siteUiText";
+import HeaderExtras from "@/components/site/HeaderExtras";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -601,6 +602,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                   </Link>
                 </Button>
               ))}
+            <HeaderExtras />
             {/* Toggle tema público */}
             {modeButton("text-foreground")}
             {showCart && <CartIcon />}
@@ -754,6 +756,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                   {customCta.label}
                 </Button>
               ))}
+            <HeaderExtras mobile onNavigate={mobileNavigate} />
           </div>
         </div>
       </div>
