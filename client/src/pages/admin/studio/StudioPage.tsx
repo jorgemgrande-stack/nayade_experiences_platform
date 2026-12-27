@@ -90,6 +90,7 @@ import { localeAutonym } from "@/hooks/useSiteLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { TranslationSettings, type PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth } from "@shared/studio/previewWidth";
 
 const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: typeof Monitor }> = [
   { key: "desktop", label: "Ordenador", width: 1280, icon: Monitor },
@@ -238,6 +239,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const slugNow = useRef(slug);
   slugNow.current = slug;
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
+  // Ancho libre del lienzo (null = el del dispositivo elegido)
+  const [customWidth, setCustomWidth] = useState<number | null>(null);
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
   const wide = typeof window !== "undefined" ? window.innerWidth >= 1100 : true;
@@ -974,7 +977,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const dev = DEVICES.find((d) => d.key === device)!;
+  const baseDev = DEVICES.find((d) => d.key === device)!;
+  const dev = customWidth ? { ...baseDev, width: customWidth } : baseDev;
+  /** Aplica un ancho libre y edita la configuración del dispositivo que le corresponde en la web */
+  const applyWidth = (raw: unknown) => {
+    const w = clampPreviewWidth(raw);
+    if (w == null) return;
+    setCustomWidth(w);
+    setDevice(deviceForWidth(w));
+    setZoom(null);
+  };
   const pad = area.w < 500 ? 12 : device === "desktop" ? 20 : 28;
   const fitScale = Math.min(1, Math.max(0.3, (area.w - pad * 2) / dev.width));
   const scale = zoom ?? fitScale;
@@ -1092,6 +1104,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 aria-label={tx(d.label)}
                 title={tx("{label} ({width} px)", { label: tx(d.label), width: d.width })}
                 onClick={() => {
+                  setCustomWidth(null);
                   setDevice(d.key);
                   if (d.key === "mobile") markGuide("mobile");
                 }}
@@ -1101,6 +1114,24 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               </button>
             ))}
           </div>
+          <label className="ml-1 hidden items-center gap-1 rounded-lg bg-muted px-2 py-1 text-xs text-muted-foreground xl:flex">
+            <span className="sr-only">{tx("Ancho del lienzo en píxeles")}</span>
+            <input
+              key={dev.width}
+              type="number"
+              inputMode="numeric"
+              list="studio-preview-widths"
+              min={PREVIEW_WIDTH_MIN}
+              max={PREVIEW_WIDTH_MAX}
+              defaultValue={dev.width}
+              onBlur={(e) => { if (clampPreviewWidth(e.target.value) !== dev.width) applyWidth(e.target.value); }}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+              title={tx("Ancho del lienzo en píxeles: escribe uno o elige una referencia (320, 390, 768, 1024, 1366, 1440, 1920…)")}
+              className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <span aria-hidden>px</span>
+            <datalist id="studio-preview-widths">{PREVIEW_WIDTH_PRESETS.map((w) => <option key={w} value={w} />)}</datalist>
+          </label>
           <button
             type="button"
             onClick={toggleProductionView}
