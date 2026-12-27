@@ -124,7 +124,7 @@ describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos e
     expect(wa.policy.external).toBe(true);
     expect(wa.integration).toBe("flag_off");
     const web = await ok(q("simulate", { query: "tarifa interna", channel: "web_chat" }, adA));
-    expect(web.integration).toBe("not_available");
+    expect(web.integration).toBe("flag_off"); // el chat web lo sirve Reception AI: sigue su bandera (apagada por defecto)
     const cp = await ok(q("simulate", { query: "tarifa interna", channel: "copilot" }, adA));
     expect(JSON.stringify(cp.hits)).toContain("TARIFA-INT-5");
     expect(cp.policy.levels).toContain("internal");
