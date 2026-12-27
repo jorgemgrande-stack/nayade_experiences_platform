@@ -109,7 +109,7 @@ if (process.env.DEMO_QA_TELEFONIA === "1") {
       if (req.url === "/qa/grant") {
         const list = await s.cp("GET", `/internal-tenants/${tenantId}/permissions`, { headers: (await sess("root")).headers });
         const target = (list.json.operators as Array<{ id: number; email: string }>).find((o) => String(o.email).startsWith(b.who));
-        const r = await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${target!.id}`, { headers: (await sess("root")).headers, body: { capability: "telephony.manage", allowed: b.allowed } });
+        const r = await s.cp("PUT", `/internal-tenants/${tenantId}/permissions/${target!.id}`, { headers: (await sess("root")).headers, body: { capability: b.capability ?? "telephony.manage", allowed: b.allowed } });
         return out(r.status, { status: r.status });
       }
       if (req.url === "/qa/enter") {

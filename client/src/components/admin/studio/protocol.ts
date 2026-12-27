@@ -27,6 +27,8 @@ export type ToCanvas = {
   tokens: SiteTokens;
   pageTitle: string;
   readOnly: boolean;
+  /** «Ver como en producción»: los bloques ocultos en el dispositivo activo no se pintan (no ocupan espacio). Por defecto, se ven atenuados para poder administrarlos. */
+  productionView?: boolean;
   /** Elemento del bloque en el que se trabaja (diapositiva, imagen, tarjeta…) */
   itemFocus: { blockId: string; index: number } | null;
   /** Parte seleccionada (titular, subtítulo, botón…) dentro del bloque seleccionado */

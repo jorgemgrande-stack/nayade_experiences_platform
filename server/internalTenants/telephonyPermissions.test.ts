@@ -27,7 +27,7 @@ describe("matriz de roles: telephony.manage", () => {
   it("por defecto solo el superadministrador; administración y el resto, no (D1); no se crea telephony.view (D2)", () => {
     expect(effectiveCapabilities("superadmin").has("telephony.manage")).toBe(true);
     for (const r of ["admin", "sales", "support", "readonly", "desconocido"]) expect(effectiveCapabilities(r).has("telephony.manage"), r).toBe(false);
-    expect(ROLE_DEFAULT_CAPABILITIES.admin.length).toBe(CORPORATE_CAPABILITIES.length - 1);
+    expect(ROLE_DEFAULT_CAPABILITIES.admin.length).toBe(CORPORATE_CAPABILITIES.length - 2); // sin telephony.manage ni whatsapp.manage (permisos de gestión por área)
     expect((CORPORATE_CAPABILITIES as readonly string[]).includes("telephony.view")).toBe(false);
   });
   it("la concesión explícita por persona la da a cualquier rol que no sea superadmin y se puede retirar; al superadmin no se le quita", () => {
@@ -38,8 +38,8 @@ describe("matriz de roles: telephony.manage", () => {
     expect(effectiveCapabilities("superadmin", { "telephony.manage": false }).has("telephony.manage")).toBe(true);
   });
   it("el resto de capacidades de administración no cambia (no regresión)", () => {
-    const rest = (r: string) => Array.from(effectiveCapabilities(r)).filter((c) => c !== "telephony.manage").sort();
-    expect(rest("admin")).toEqual(CORPORATE_CAPABILITIES.filter((c) => c !== "telephony.manage").sort());
+    const rest = (r: string) => Array.from(effectiveCapabilities(r)).filter((c) => c !== "telephony.manage" && c !== "whatsapp.manage").sort();
+    expect(rest("admin")).toEqual(CORPORATE_CAPABILITIES.filter((c) => c !== "telephony.manage" && c !== "whatsapp.manage").sort());
     expect(rest("sales")).toEqual(["catalog.edit", "comms.manage", "content.edit", "modules.view", "usage.view"]);
   });
   it("la capacidad no cambia el rol de panel: sin escalada", () => {

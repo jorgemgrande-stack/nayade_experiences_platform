@@ -105,6 +105,8 @@ export interface StudioEdit {
   selectedId: string | null;
   device: Device;
   readOnly: boolean;
+  /** Vista «como en producción»: el bloque oculto en este dispositivo no se pinta ni ocupa espacio */
+  productionView?: boolean;
   /** Bloques tal y como se guardan (con los marcadores {{…}} sin sustituir), para editarlos sobre la página */
   raw: Map<string, PageBlock>;
   onSelect: (id: string | null) => void;
@@ -3216,7 +3218,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
         if (payload) ed.onDrop(payload, at, parent, col);
       }}
     >
-      <div className={cn(hiddenHere && "opacity-40")}>{children}</div>
+      <div className={cn(hiddenHere && (ed.productionView ? "hidden" : "opacity-40"))}>{children}</div>
       {showFrame && !ed.readOnly && (
         <>
           <div
@@ -3230,7 +3232,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
           </span>
         </>
       )}
-      {hiddenHere && (
+      {hiddenHere && !ed.productionView && (
         <span className={cn("pointer-events-none absolute z-40 inline-flex items-center gap-1 rounded-md bg-slate-900/85 px-2 py-0.5 font-sans text-[11px] font-medium text-white", selected ? "left-2 top-2" : "right-2 top-2")}>
           <EyeOff className="h-3 w-3" aria-hidden /> Oculto en {DEVICE_LABEL[ed.device]}
         </span>
