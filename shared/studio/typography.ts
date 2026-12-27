@@ -79,3 +79,41 @@ export function setTypeProp<K extends keyof PartType>(t: PartType | undefined, k
   else next[key] = value;
   return normalizeType(next);
 }
+
+/** Medidas exactas del logotipo (ES-001): alto y ancho máximo, por dispositivo. Opcionales: sin ellas rige el tamaño predefinido. */
+export interface LogoBox { height?: TypeValue; maxWidth?: TypeValue }
+const LOGO_LIMITS = {
+  height: { px: [16, 320], rem: [1, 20] } as Partial<Record<TypeUnit, [number, number]>>,
+  maxWidth: { px: [32, 1200], rem: [2, 75], "%": [10, 100], vw: [5, 100] } as Partial<Record<TypeUnit, [number, number]>>,
+};
+function logoValue(raw: unknown, prop: keyof typeof LOGO_LIMITS): TypeValue | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const v = num(r.v);
+  const lim = typeof r.u === "string" ? LOGO_LIMITS[prop][r.u as TypeUnit] : undefined;
+  if (v === undefined || !lim) return undefined;
+  return { v: round(clampTo(v, lim[0], lim[1])), u: r.u as TypeUnit };
+}
+export function normalizeLogoBox(raw: unknown): LogoBox | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: LogoBox = {};
+  const h = logoValue(r.height, "height");
+  const w = logoValue(r.maxWidth, "maxWidth");
+  if (h) out.height = h;
+  if (w) out.maxWidth = w;
+  return Object.keys(out).length ? out : undefined;
+}
+export function logoBoxCss(b: LogoBox | undefined): string {
+  if (!b) return "";
+  let css = "";
+  if (b.height) css += `height:${b.height.v}${b.height.u}!important;width:auto!important;max-height:none!important;`;
+  if (b.maxWidth) css += `max-width:${b.maxWidth.v}${b.maxWidth.u}!important;object-fit:contain!important;`;
+  return css;
+}
+export function setLogoProp(b: LogoBox | undefined, key: keyof LogoBox, value: TypeValue | undefined): LogoBox | undefined {
+  const next: LogoBox = { ...(b ?? {}) };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  return normalizeLogoBox(next);
+}

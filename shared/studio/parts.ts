@@ -9,7 +9,7 @@
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
-import { normalizeType, setTypeProp, typeCss, type PartType } from "./typography";
+import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, typeCss, type LogoBox, type PartType, type TypeValue } from "./typography";
 
 export const PART_ALIGN = ["left", "center", "right"] as const;
 export const PART_SIZE = ["s", "m", "l", "xl"] as const;
@@ -51,7 +51,7 @@ export interface PartExtras {
   hoverBg?: string;
   hoverColor?: string;
 }
-export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType }
+export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType; /** Medidas exactas del logotipo (solo partes de logo) */ logo?: LogoBox }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
 export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
@@ -87,6 +87,8 @@ function normalizeDevice(raw: unknown): PartDeviceStyle | undefined {
   if (size) out.size = size;
   const type = normalizeType(r.type);
   if (type) out.type = type;
+  const logo = normalizeLogoBox(r.logo);
+  if (logo) out.logo = logo;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -211,6 +213,10 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       const merged: PartDeviceStyle = { align: own.align ?? p.align, size: own.size ?? p.size };
       byDevice[d] += rule(merged, d === "desktop" ? 1 : 0);
       // Tipografía exacta: la del dispositivo sustituye a la base, propiedad a propiedad
+      if (kind === "logo") {
+        const l = logoBoxCss({ ...(p.logo ?? {}), ...(own.logo ?? {}) });
+        if (l) byDevice[d] += `${sel}{${l}}`;
+      }
       if (kind === "text" || kind === "button") {
         const t = typeCss({ ...(p.type ?? {}), ...(own.type ?? {}) });
         if (t) byDevice[d] += `${sel}{${t}}`;
@@ -260,7 +266,7 @@ const clean = (p: PartStyle): PartStyle | undefined => {
   const out: PartStyle = { ...p };
   for (const d of ["tablet", "mobile"] as const) {
     const v = out[d];
-    if (v && !v.align && !v.size && !v.type) delete out[d];
+    if (v && !v.align && !v.size && !v.type && !v.logo) delete out[d];
   }
   for (const k of Object.keys(out) as Array<keyof PartStyle>) if (out[k] === undefined) delete out[k];
   return Object.keys(out).length ? out : undefined;
@@ -292,6 +298,15 @@ export function setPartType<T extends WithParts, K extends keyof PartType>(block
   const base = device === "desktop" ? cur.type : cur[device]?.type;
   const type = setTypeProp(base, prop, value);
   const next: PartStyle = device === "desktop" ? { ...cur, type } : { ...cur, [device]: { ...(cur[device] ?? {}), type } };
+  return withPart(block, key, clean(next));
+}
+
+/** Cambia el alto o el ancho máximo exactos del logotipo en el dispositivo activo (`undefined` lo quita). */
+export function setPartLogo<T extends WithParts>(block: T, key: string, device: Device, prop: keyof LogoBox, value: TypeValue | undefined): T {
+  const cur = block.parts?.[key] ?? {};
+  const base = device === "desktop" ? cur.logo : cur[device]?.logo;
+  const logo = setLogoProp(base, prop, value);
+  const next: PartStyle = device === "desktop" ? { ...cur, logo } : { ...cur, [device]: { ...(cur[device] ?? {}), logo } };
   return withPart(block, key, clean(next));
 }
 
