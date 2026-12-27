@@ -348,11 +348,11 @@ export const zadarmaRouter = router({
   webPhoneSession: staffFor("pbx").query(({ ctx }) => handle(() => webPhone().session(ctx.user.id))),
   webPhoneStaff: adminFor("pbx").query(() => handle(async () => (await getAllUsers()).filter((u) => !["user", "partner_admin", "partner_user", "supplier", "gestoria"].includes(String(u.role))).map((u) => ({ id: u.id, name: u.name ?? u.email ?? `#${u.id}`, email: u.email ?? null })))),
   webPhoneIdentify: staffFor("pbx").input(z.object({ number: z.string().max(30) })).query(({ input }) => handle(() => webPhone().identify(input.number))),
-  calls: staffFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
+  calls: staffFor("pbx").input(z.object({ limit: z.number().int().min(1).max(200).default(50), missedOnly: z.boolean().default(false), did: z.string().max(30).optional() }).optional()).query(({ input }) => handle(() => calls().list(input ?? {}))),
   // Revisión de discrepancias del consumo de llamadas (informativo, sin facturación). Solo administración, con módulo de telefonía en vigor.
-  usageConflicts: adminFor("pbx", "voice").query(() => handle(() => callUsage().conflicts())),
+  usageConflicts: adminFor("pbx").query(() => handle(() => callUsage().conflicts())),
   // Consumo registrado del periodo (mes natural en UTC, últimos 30 días o todo), siempre desde el registro persistido de la empresa
-  usageReport: adminFor("pbx", "voice")
+  usageReport: adminFor("pbx")
     .input(z.object({ period: z.enum(["month", "last30", "all"]).default("month") }).optional())
     .query(({ input }) => handle(() => {
       const now = new Date();
@@ -360,8 +360,8 @@ export const zadarmaRouter = router({
       const from = p === "month" ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString() : p === "last30" ? new Date(now.getTime() - 30 * 86_400_000).toISOString() : undefined;
       return callUsage().figures({ from });
     })),
-  usageReviews: adminFor("pbx", "voice").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
-  usageResolve: adminFor("pbx", "voice")
+  usageReviews: adminFor("pbx").input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => callUsage().reviews(input?.limit ?? 50))),
+  usageResolve: adminFor("pbx")
     .input(z.object({ callKey: z.string().min(1).max(80), choose: z.enum(["accepted", "candidate"]), reason: z.string().min(1).max(600), expectedRevision: z.number().int().min(0) }))
     .mutation(({ ctx, input }) => handle(() => callUsage().resolve({ ...input, by: { id: ctx.user.id, name: ctx.user.name ?? null } }))),
   // Puesto de trabajo de Elephant Phone (resumen, historial comercial, pendientes). Lectura y seguimiento: personal de la empresa.
@@ -401,7 +401,7 @@ export const zadarmaRouter = router({
   deskUpdateFollowup: staffFor("pbx").input(z.object({
     callKey: z.string().min(1).max(80), state: z.enum(["pending", "resolved"]).optional(), assignedTo: z.number().int().nullable().optional(), attempt: z.boolean().optional(), reason: z.enum(["missed", "callback", "ai", "manual"]).optional(),
   })).mutation(({ ctx, input }) => handle(() => desk().updateFollowup(input.callKey, ctx.user.id, input))),
-  recording: staffFor("pbx", "voice").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
+  recording: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).mutation(({ input }) => handle(() => calls().recording(input.callKey))),
   placeCall: staffFor("pbx").input(z.object({ from: z.string().max(30), to: z.string().max(30) })).mutation(({ input }) => handle(() => calls().place(input.from, input.to))),
 
   // ── SMS ──────────────────────────────────────────────────────────────────────────
