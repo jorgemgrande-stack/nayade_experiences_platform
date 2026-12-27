@@ -97,6 +97,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "unidad": "Einheit",
   "Restablecer este tamaño": "Diese Größe zurücksetzen",
   "Aplicar a todos los tamaños": "Auf alle Größen anwenden",
+  "Ancho del lienzo en píxeles": "Breite der Arbeitsfläche in Pixel",
+  "Ancho del lienzo en píxeles: escribe uno o elige una referencia (320, 390, 768, 1024, 1366, 1440, 1920…)": "Breite der Arbeitsfläche in Pixel: eine eingeben oder eine Referenz wählen (320, 390, 768, 1024, 1366, 1440, 1920 …)",
   "Como en producción": "Wie in der Produktion",
   "Ver como en producción: oculta del lienzo los bloques que están ocultos en este tamaño": "Wie in der Produktion anzeigen: blendet auf der Arbeitsfläche die Blöcke aus, die in dieser Größe ausgeblendet sind",
   Publicar: "Veröffentlichen",
