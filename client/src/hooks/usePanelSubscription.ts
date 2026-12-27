@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { pollInterval } from "@/lib/authAvailability";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { capabilityStateFrom, installModeFrom, navMode, setupPendingFrom } from "@shared/adminNav";
 
@@ -24,7 +25,7 @@ export function usePanelSubscription() {
     retryOnMount: false,
     // Una suspensión o una contratación se ve en el menú sin navegar (las licencias del servidor caducan a los 30 s)
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: pollInterval(60_000),
     refetchIntervalInBackground: false,
   });
   // Mismos ajustes públicos (y misma caché) que el menú: traen el modo de instalación
@@ -44,7 +45,7 @@ export function usePanelSubscription() {
     retry: 1,
     retryOnMount: false,
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: pollInterval(60_000),
     refetchIntervalInBackground: false,
   });
   const extensions = mode === "tasks" ? navigation.data?.entries ?? [] : [];

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
+import { pollInterval } from "@/lib/authAvailability";
 import { Link } from "wouter";
 import { MessageCircle, X } from "lucide-react";
 
@@ -34,7 +35,7 @@ export function WhatsAppNotification() {
   const utils = trpc.useUtils();
 
   const { data: stats } = trpc.ghlInbox.getStats.useQuery(undefined, {
-    refetchInterval: 15000,
+    refetchInterval: pollInterval(15000),
   });
 
   // SSE: invalidar stats en tiempo real cuando llega un nuevo mensaje
