@@ -33,7 +33,7 @@ vi.mock("./_core/tenant", () => ({ isMultiTenant: () => false }));
 vi.mock("./_core/credentials/health", () => ({ recordSync: async () => undefined }));
 vi.mock("./_core/externalMetering", () => ({ meterVoiceCall: () => undefined }));
 vi.mock("./receptionAi/vapiTools", () => ({ installReceptionTools: () => undefined, recordReceptionCallReport: async () => undefined }));
-vi.mock("./voiceCallLinkDb", () => ({ recordLinkForCall: async () => undefined }));
+vi.mock("./voiceCallLinkDb", () => ({ recordLinkForCall: async () => undefined, syncAiFollowup: async () => false }));
 vi.mock("./routers/vapiCalls", () => ({ extractFromTranscript: () => ({ name: null, email: null }) }));
 vi.mock("./vapiCredentialsSource", () => ({ configuredVapiWebhookSecret: () => "" }));
 vi.mock("./tenantBrand", () => ({ companyName: () => "Empresa" }));
