@@ -1141,4 +1141,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "El campo {n} del formulario no tiene etiqueta: las personas que usan lector de pantalla no sabrán qué se les pide.": "Feld {n} des Formulars hat keine Beschriftung: Menschen mit Screenreader wissen nicht, was verlangt wird.",
+  "Este {kind} no tiene título: los lectores de pantalla lo anunciarán sin decir qué es.": "Diese(r) {kind} hat keinen Titel: Screenreader kündigen ihn an, ohne zu sagen, was es ist.",
+  "vídeo": "Video",
+  "mapa": "Karte",
 };

@@ -155,6 +155,8 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       for (const r of ["email", "name", "phone"] as const) if (roles(r) > 1) add("Hay {n} campos con el uso «{role}»: el CRM solo usará el primero.", { n: roles(r), role: r === "email" ? "Correo" : r === "name" ? "Nombre" : "Teléfono" });
       fields.forEach((f, i) => {
         const label = str(f.label) || `#${i + 1}`;
+        // ES-034: un campo sin etiqueta no se puede entender con un lector de pantalla
+        if (f.kind !== "hidden" && !str(f.label)) add("El campo {n} del formulario no tiene etiqueta: las personas que usan lector de pantalla no sabrán qué se les pide.", { n: i + 1 });
         if (["select", "radio", "multi"].includes(String(f.kind)) && !str(f.options).split(/\r?\n/).some((o) => o.trim())) {
           if (f.required === "on") blocker("El campo obligatorio «{label}» no tiene opciones: nadie podría enviar el formulario.", { label });
           else add("El campo «{label}» no tiene opciones que elegir.", { label });
@@ -181,6 +183,8 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       const empty = list(d.images).filter((i) => i.kind !== "video" && !str(i.url)).length;
       if (empty) add("{n} imágenes sin archivo no se verán en la web.", { n: empty });
     }
+    // ES-034: un vídeo o un mapa sin título accesible se anuncia como «marco» sin más
+    if ((block.type === "video" || block.type === "map") && !str(d.title) && !str(d.caption)) add("Este {kind} no tiene título: los lectores de pantalla lo anunciarán sin decir qué es.", { kind: block.type === "video" ? "vídeo" : "mapa" });
     if (block.type === "before_after" && !(str(d.beforeImageUrl) && str(d.afterImageUrl))) add("Faltan las dos fotos de antes y después: no se verá.");
     if (block.type === "html" && list(d.removed).length) add("El bloque de código HTML retiró contenido no admitido: {items}.", { items: (d.removed as unknown as string[]).join(", ") });
     // Un plan enlazado al catálogo con la referencia ilegible se verá «No disponible» y no se podrá contratar (nunca el precio escrito a mano).
