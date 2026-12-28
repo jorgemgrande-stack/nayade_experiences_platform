@@ -5,7 +5,8 @@ Documento operativo. Escrito el 25/12/2026 tras el error 412 de Elephant Voice e
 ## Qué pasa de verdad (no suponer)
 
 1. **`desplegar-core` NO aplica migraciones.** Sube solo el código. Las migraciones de empresa se aplican con acciones aparte:
-   `migraciones-simulacion` → `migraciones-aplicar` (opcional `only=<empresa>`) → `verificar-migraciones`.
+   `migraciones-simulacion` → `migraciones-aplicar` (`only=<empresa>`, obligatorio y una sola) → `verificar-migraciones`.
+   Ver `docs/runbooks/COPIA_Y_RESTAURACION_POR_EMPRESA.md`.
    (La acción ordinaria `publicar` sí aplica migraciones **aditivas**, pero una migración con `DROP CHECK`/reescritura de restricciones
    no cuenta como aditiva y exige la vía extraordinaria.)
 2. **`migraciones-aplicar` aplica TODO lo pendiente en orden** y no permite elegir una sola migración; además el verificador de huecos

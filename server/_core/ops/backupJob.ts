@@ -188,7 +188,7 @@ async function replicateToSecondary(
 }
 
 /** Copia una base: volcado, cifrado, subida verificada, manifiesto firmado e inventario. */
-export async function backupTarget(t: DbTarget, c: Ctx): Promise<TargetResult> {
+export async function backupTarget(t: DbTarget, c: Ctx, fixedKeys?: { object: string; manifest: string }): Promise<TargetResult> {
   const started = c.now();
   const invId = await c.inventory.start({
     runId: c.runId,
@@ -200,7 +200,7 @@ export async function backupTarget(t: DbTarget, c: Ctx): Promise<TargetResult> {
     schemaVersion: t.schemaVersion ?? null,
     storageKind: c.storage.kind,
   });
-  const keys = objectKeysFor(t.kind, t.id, started, c.runId);
+  const keys = fixedKeys ?? objectKeysFor(t.kind, t.id, started, c.runId);
   const work = fs.mkdtempSync(path.join(c.tmpDir, "es-bk-"));
   let uploaded = false;
   try {
