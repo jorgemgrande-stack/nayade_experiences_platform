@@ -36,7 +36,7 @@ export function SpacingLayer({ blockId, scale }: { blockId: string | null; scale
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden>
       {spacingZones(box, scale).map((z, i) => (
-        <span key={i} className={z.kind === "margin" ? "absolute bg-orange-400/40" : "absolute bg-emerald-500/40"} style={{ left: z.left, top: z.top, width: z.width, height: z.height }} />
+        <span key={i} className={z.kind === "margin" ? "absolute bg-warning/40" : "absolute bg-success/40"} style={{ left: z.left, top: z.top, width: z.width, height: z.height }} />
       ))}
     </div>
   );
