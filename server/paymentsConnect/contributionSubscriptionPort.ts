@@ -28,6 +28,7 @@ import { buildNoticeHtml } from "../emailTemplates";
 import { companyName } from "../tenantBrand";
 import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
+import { PaymentsSchemaMissing } from "./store";
 import type { ContributionSubscriptionPort } from "./service";
 
 export type SubscriptionMailKind = "started" | "renewal" | "failed" | "canceled";
@@ -193,7 +194,11 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
       return "applied";
     },
     async findPayment(p) {
-      const row = await findPayment(p);
+      // Sin la migración 0108 no puede existir ningún cobro mensual: un reembolso ajeno se ignora en vez de fallar y reintentarse
+      const row = await findPayment(p).catch((e: unknown) => {
+        if (e instanceof PaymentsSchemaMissing) return null;
+        throw e;
+      });
       return row ? { reference: row.reference, chargedCents: row.amountCents } : null;
     },
     async applyIncident(reference, incident, p) {
