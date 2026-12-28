@@ -43,7 +43,9 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
-import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
+import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
+import { overflowIssues } from "@shared/studio/overflow";
+import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
@@ -835,7 +837,24 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
+  const publishIssues = useMemo((): PublishIssue[] => {
+    if (!confirmPublish) return [];
+    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen);
+    // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
+    const m = measureCanvasOverflow();
+    if (!m) return base;
+    const dev = device === "mobile" ? tx("móvil") : device === "tablet" ? tx("tableta") : tx("escritorio");
+    const extra: PublishIssue[] = overflowIssues(m.samples, m.viewport, m.pageScrollWidth).map((o) => {
+      const b = o.blockId ? findBlock(blocks, o.blockId)?.block : undefined;
+      const message = o.kind === "page" ? "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px."
+        : o.kind === "outside" ? "Sobresale {n} px por el lado derecho en la vista {device}."
+        : o.kind === "block" ? "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado."
+        : "Una imagen se ve deformada en la vista {device}: revisa su encuadre.";
+      return { blockId: o.blockId, block: b ? blockLabel(b.type) : "Página", message, params: { n: o.by, device: dev } };
+    });
+    return [...base, ...extra];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device]);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
     if (!slug || !doc.loaded) return;

@@ -1141,4 +1141,13 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px.": "Die Seite scrollt in der Ansicht {device} seitwärts: Etwas ragt {n} px heraus.",
+  "Sobresale {n} px por el lado derecho en la vista {device}.": "Ragt in der Ansicht {device} {n} px über den rechten Rand hinaus.",
+  "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado.": "Es gibt Inhalt, der breiter ist als sein Feld ({n} px) in der Ansicht {device}: Er kann abgeschnitten wirken.",
+  "Una imagen se ve deformada en la vista {device}: revisa su encuadre.": "Ein Bild wirkt in der Ansicht {device} verzerrt: Prüfe den Ausschnitt.",
+  "Revisión de desbordes de la vista actual": "Überlaufprüfung der aktuellen Ansicht",
+  "móvil": "Handy",
+  "tableta": "Tablet",
+  "escritorio": "Desktop",
+  "Página": "Seite",
 };
