@@ -47,7 +47,6 @@ import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/s
 import { overflowIssues } from "@shared/studio/overflow";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
-import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
