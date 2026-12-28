@@ -141,10 +141,11 @@ export function orderHandlers(): Record<string, EffectHandler> {
       const blocked = serviceBlock(rows);
       if (blocked) return { skip: blocked };
       const data = mailData(rows.find((x) => x.status === "paid")!);
-      let outcome: void | { skip: string };
-      for (const [i, to] of (await reservationCopyRecipients()).entries()) {
+      let outcome: { skip: string } | undefined;
+      const recipients = await reservationCopyRecipients();
+      for (let i = 0; i < recipients.length; i++) {
         const key = mailKey(e, i);
-        outcome = (await confirmMail(key, await sendReservationPaidCopy(data, to, key))) ?? outcome;
+        outcome = (await confirmMail(key, await sendReservationPaidCopy(data, recipients[i], key))) || outcome;
       }
       return outcome;
     }),

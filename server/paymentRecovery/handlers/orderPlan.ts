@@ -56,7 +56,8 @@ export async function enqueuePaidOrder(tx: Runner, merchantOrder: string, amount
   if (paid.length > 1) {
     const total = paid.reduce((s, r) => s + (r.amountTotal ?? 0), 0);
     let left = amountCents;
-    for (const [i, r] of paid.entries()) {
+    for (let i = 0; i < paid.length; i++) {
+      const r = paid[i];
       const share = i === paid.length - 1 ? left : total > 0 ? Math.round((amountCents * (r.amountTotal ?? 0)) / total) : (r.amountTotal ?? 0);
       left -= share;
       await tx.update(reservations).set({ amountPaid: share } as any).where(eq(reservations.id, r.id));

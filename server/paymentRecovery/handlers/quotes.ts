@@ -135,7 +135,7 @@ export function quoteHandlers(): Record<string, EffectHandler> {
     const contactEmail = await getBusinessEmail("reservations");
     const i = l.invoice;
     const clientName = l.lead.name ?? resv.customerName;
-    const html = redsysQuoteConfirmationHtml({ reservation: resv, quote: l.quote, clientName, invoiceNumber: i.invoiceNumber, items: linesOf(i), subtotal: i.subtotal, taxAmount: i.taxAmount, total: i.total, contactEmail });
+    const html = redsysQuoteConfirmationHtml({ reservation: resv, quote: l.quote, clientName, invoiceNumber: i.invoiceNumber, items: linesOf(i), subtotal: i.subtotal, taxAmount: i.taxAmount ?? "0", total: i.total, contactEmail });
     return { contactEmail, clientName, html, clientEmail: l.lead.email ?? resv.customerEmail };
   };
 
