@@ -29,6 +29,7 @@ export const JOB_MULTI_POLICIES: Readonly<Record<string, JobMultiPolicy>> = {
   "card-terminal-relink": { mode: "per-tenant", reason: "Revinculación con datos de la propia empresa" },
   "email-automation": { mode: "per-tenant", reason: "Cola de correos programados de la propia empresa" },
   "tax-reminder": { mode: "per-tenant", reason: "Obligaciones fiscales de la propia empresa" },
+  "payment-recovery": { mode: "per-tenant", reason: "Avisos de cobro y efectos pendientes de la propia empresa (apagado salvo PAYMENT_RECOVERY_TENANTS; sin la migración 0119 no hace nada)" },
   "data-export": { mode: "per-tenant", reason: "Exportación de los datos de la propia empresa (también suspendida o en solo lectura)" },
   "learning-sweep": { mode: "per-tenant", reason: "Derechos de acceso del LMS de la propia empresa: presupuestos y pedidos pagados con regla activa (sin LMS o sin reglas activas no hace nada)" },
   "hotel-guest-retention": { mode: "per-tenant", reason: "Conservación de las fichas de huésped de la propia empresa (sin plazo configurado no toca nada)" },

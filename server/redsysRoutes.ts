@@ -30,6 +30,7 @@ import { ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNum
 /** El presupuesto ya tiene factura (la emitió otro camino a la vez): no se emite otra. */
 class QuoteAlreadyInvoiced extends Error {}
 import { resolveSessionUser } from "./_core/expressAuth";
+import { receiveRedsysNotice } from "./paymentRecovery/inbox";
 import { secureEqual } from "./_core/signedLinks";
 import { checkAndConfirmInstallmentPlan } from "./routers/crm";
 import { recordFiscalIncident, incidentErrorText } from "./fiscalIncidents";
@@ -119,6 +120,10 @@ redsysRouter.post("/api/redsys/notification", express.urlencoded({ extended: tru
       return res.status(400).send("KO");
     }
 
+    // Recuperación de pagos (apagada por defecto: `passthrough`, sin consultas): el aviso se guarda ANTES del OK
+    const notice = await receiveRedsysNotice({ Ds_SignatureVersion, Ds_MerchantParameters, Ds_Signature }, result);
+    if (notice.action === "unavailable") return res.status(503).send("KO");
+
     // RESPONDER OK INMEDIATAMENTE tras validar la firma HMAC (sin esperar BD).
     // Redsys modo Síncrono: timeout ~10s. Si MySQL está bajo presión (OOM kills),
     // las queries pueden tardar y Redsys descartaría la notificación definitivamente.
@@ -129,7 +134,9 @@ redsysRouter.post("/api/redsys/notification", express.urlencoded({ extended: tru
 
     // El tratamiento del resultado del pago (reservas, factura, stock, correos…) vive en applyPaymentResult, que comparte el
     // aviso de Stripe del pago directo en la tienda. Para Redsys se comporta exactamente igual que antes.
-    await applyPaymentResult({ ...result, provider: "redsys" });
+    if (notice.action === "skip") console.log(`[Redsys IPN] Aviso guardado sin procesar (${result.merchantOrder}): ${notice.reason}`);
+    else if (notice.action === "process") await notice.process({ apply: applyPaymentResult, effectsPending: paymentEffectsPending });
+    else await applyPaymentResult({ ...result, provider: "redsys" });
     // res.send("OK") ya fue enviado antes del downstream
   } catch (error) {
     console.error("[Redsys IPN] Error procesando notificación:", error);

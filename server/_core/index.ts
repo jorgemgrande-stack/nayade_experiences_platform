@@ -1655,7 +1655,12 @@ function startAbandonedCheckoutCleanup() {
         byOrder.get(key)!.push(r);
       }
 
+      // Con un cobro autorizado guardado y sin cerrar no hay abandono: lo completa el barrido de recuperación
+      const { ordersProtectedFromCleanup } = await import("../paymentRecovery/inbox");
+      const charged = await ordersProtectedFromCleanup(Array.from(byOrder.keys()));
+
       for (const [order, group] of byOrder) {
+        if (charged.has(order)) continue;
         await createVentaPerdidaLead(group as any);
         await db
           .update(reservations)
@@ -1674,8 +1679,10 @@ function startAbandonedCheckoutCleanup() {
           lte(reservations.createdAt as any, staleQuoteThreshold)
         ));
 
+      const chargedQuotes = await ordersProtectedFromCleanup(staleQuoteReservations.map((r) => r.merchantOrder));
+
       for (const resv of staleQuoteReservations) {
-        if (!resv.quoteId) continue;
+        if (!resv.quoteId || chargedQuotes.has(resv.merchantOrder)) continue;
         try {
           const [currentQuote] = await db
             .select({ id: quotes.id, status: quotes.status, viewedAt: quotes.viewedAt })
@@ -1897,6 +1904,8 @@ const SCHEDULED_JOBS: Array<{ name: string; flag: string; start: () => void; lab
   // Automatizaciones avanzadas: solo empresas con automations-advanced, la migración 0062 y alguna regla encendida
   { name: "connect-automations", flag: "connect_automations_enabled", start: () => void import("../automations/job").then((m) => m.startAutomationsJob(), (e) => console.error("[Jobs] 'Automatizaciones' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "Connect Automations", def: true },
   { name: "care-net-reminders", flag: "care_net_reminders_enabled", start: () => void import("../careNetReminders").then((m) => m.startCareRemindersJob(), (e) => console.error("[Jobs] Care Net Reminders:", e?.message ?? e)), label: "Care Net Reminders", def: true },
+  // Recuperación de pagos: solo se registra con PAYMENT_RECOVERY_TENANTS; sin él no hace nada
+  { name: "payment-recovery", flag: "payment_recovery_sweep_enabled", start: () => void import("../paymentRecovery/sweepJob").then((m) => m.startPaymentRecoveryJob(), (e) => console.error("[Jobs] 'Recuperación de pagos' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "Payment Recovery", def: true },
   {
     name: "onboarding-reminder",
     flag: "onboarding_reminder_job_enabled",
