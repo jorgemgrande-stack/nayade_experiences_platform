@@ -11,6 +11,7 @@ import { validateRedsysNotification, getMerchantCode, getMerchantTerminal, type 
 import { getAllReservationsByMerchantOrder } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { opsLog } from "../_core/ops/log";
+import { chargeAlreadyApplied, INCIDENT_REASONS, recordedIncident, recordPaymentIncident, type BankNotice } from "../paymentRevival";
 import { paymentRecoveryEnabled, rowsOf, defaultDb, errorText, isMissingTable, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, type DbProvider } from "./common";
 import { notificationStore, type NewNotification, type NotificationRow, type NotificationStore } from "./notificationStore";
 import type { PaymentResult } from "../redsysRoutes";
@@ -94,15 +95,26 @@ async function alertPerson(row: Pick<NotificationRow, "id" | "merchantOrder" | "
   ).catch(() => undefined);
 }
 
-/** ¿Quedó el cobro reflejado en el pedido? Solo para avisos autorizados. */
-async function outcomeOf(row: NotificationRow, processor: PaymentProcessor, db: DbProvider): Promise<{ review?: string; retry?: string }> {
+const bankNotice = (r: RedsysNotificationData): BankNotice => ({ merchantOrder: r.merchantOrder, provider: "redsys", amount: r.amount, responseCode: r.responseCode, rawData: r.rawData });
+
+/**
+ * ¿Quedó el cobro reflejado en el pedido? Solo para avisos autorizados. `alerted`: la guarda de pedidos anulados
+ * (paymentRevival) ya dejó la incidencia y avisó, así que aquí no se avisa otra vez.
+ */
+async function outcomeOf(row: NotificationRow, bank: BankNotice, processor: PaymentProcessor, db: DbProvider): Promise<{ review?: string; alerted?: boolean; retry?: string }> {
   const rows = await getAllReservationsByMerchantOrder(row.merchantOrder);
   if (!rows.length) return { review: "cobro sin reserva asociada" };
+  const incident = recordedIncident(rows, bank);
+  const asIncident = incident ? { review: INCIDENT_REASONS[incident] ?? incident, alerted: true } : null;
+  const paid = rows.filter((r) => r.status === "paid");
+  // Lo que falte de las líneas cobradas se completa antes de apartar el aviso (p. ej. carrito con una línea anulada)
+  if (paid.length && (await processor.effectsPending(rows))) return { retry: "el pedido pagado no llegó a cerrarse (falta la factura)" };
+  if (asIncident) return asIncident;
   const total = rows.reduce((s, r) => s + (r.amountTotal ?? 0), 0);
   if (row.amountCents > total) return { review: "el importe cobrado supera el del pedido" };
-  const paid = rows.filter((r) => r.status === "paid");
+  // Cobrado con este mismo cargo y anulado después por el circuito de anulaciones: no queda nada que cerrar
+  if (!paid.length && chargeAlreadyApplied(rows, bank)) return {};
   if (!paid.length) return { review: `cobrado sin confirmar el pedido (estado: ${rows[0].status})` };
-  if (await processor.effectsPending(rows)) return { retry: "el pedido pagado no llegó a cerrarse (falta la factura)" };
   // Con presupuesto la función de siempre no rehace lo que falte: que no quede en silencio
   const quoteRows = paid.filter((r) => r.quoteId && !r.invoiceId);
   if (quoteRows.length) {
@@ -125,12 +137,12 @@ export async function processNotification(id: number, token: string, processor: 
   try {
     row = await ctx.store.get(id);
     if (!row) return "lost";
-    const review = async (reason: string) => {
+    const review = async (reason: string, alerted = false) => {
       if (!(await ctx.store.finish(id, token, "review", ctx.now(), reason))) return "lost" as const;
-      await alertPerson(row!, "review", reason);
+      if (alerted) opsLog("error", "PaymentRecovery", "needs_attention", { notificationId: id, order: row!.merchantOrder, status: "review", reason });
+      else await alertPerson(row!, "review", reason);
       return "review" as const;
     };
-    if (row.authorized && (await ctx.store.hasEarlierAuthorized(row))) return await review("segundo cobro del mismo pedido");
     let result = opts.validated;
     if (!result) {
       if (!row.payload) return await review("sin el contenido del aviso");
@@ -140,14 +152,20 @@ export async function processNotification(id: number, token: string, processor: 
       if (problem) return await review(problem);
     }
     const validated = result;
+    const bank = bankNotice(validated);
+    if (row.authorized && (await ctx.store.hasEarlierAuthorized(row))) {
+      // La incidencia queda en la reserva y avisa una sola vez, como la de cualquier segundo cargo
+      await recordPaymentIncident(bank, "cobro_duplicado");
+      return await review("segundo cobro del mismo pedido", !!recordedIncident(await getAllReservationsByMerchantOrder(row.merchantOrder), bank));
+    }
     await withHeartbeat(
       () => ctx.store.renew(id, token, ctx.now(), ctx.leaseMs),
       ctx.leaseMs,
       () => processor.apply({ ...validated, provider: "redsys", retry: opts.retry }),
     );
     if (row.authorized) {
-      const out = await outcomeOf(row, processor, ctx.db);
-      if (out.review) return await review(out.review);
+      const out = await outcomeOf(row, bank, processor, ctx.db);
+      if (out.review) return await review(out.review, out.alerted);
       if (out.retry) throw new Error(out.retry);
     }
     return (await ctx.store.finish(id, token, "done", ctx.now())) ? "done" : "lost";

@@ -81,6 +81,22 @@ export function bankOperationId(raw: unknown): string | null {
   return code ? `redsys:${code}` : null;
 }
 
+/** Clave de la incidencia de un aviso: una por operación bancaria. */
+export const incidentKey = (n: BankNotice) => bankOperationId(n.rawData) ?? `${n.provider}:${n.amount}:${n.responseCode}`;
+
+/** Motivo de la incidencia que este aviso ya dejó en el pedido (y por la que ya se avisó), si la hay. */
+export function recordedIncident(rows: Array<{ changesLog?: unknown }>, notice: BankNotice): IncidentReason | null {
+  const key = incidentKey(notice);
+  const entry = rows.flatMap(logOf).find((e) => e?.action === PAYMENT_INCIDENT && e.opKey === key);
+  return (entry?.reason as IncidentReason | undefined) ?? null;
+}
+
+/** ¿Es este el cargo con el que el pedido ya se cobró (aunque después se anulara)? */
+export function chargeAlreadyApplied(rows: Array<{ paidAt?: unknown; redsysResponse?: string | null }>, notice: BankNotice): boolean {
+  const op = bankOperationId(notice.rawData);
+  return !!op && rows.some((r) => r.paidAt && bankOperationId(r.redsysResponse) === op);
+}
+
 /** Importe que se pidió cobrar por estas líneas: el del código de descuento si lo hubo; si no, la suma. */
 function expectedCents(rows: Row[]): number {
   const d = rows.map((r) => discountFromLog(r.changesLog)).find(Boolean);
@@ -200,7 +216,7 @@ export async function recordPaymentIncident(notice: BankNotice, reason: Incident
   const d = await getDb();
   if (!d) throw new Error("Database not available");
   const op = bankOperationId(notice.rawData);
-  const opKey = op ?? `${notice.provider}:${notice.amount}:${notice.responseCode}`;
+  const opKey = incidentKey(notice);
   const rows = await d.transaction(async (tx) => {
     const locked = await tx.select().from(reservations).where(eq(reservations.merchantOrder, notice.merchantOrder)).orderBy(asc(reservations.id)).for("update");
     // Reenvío del aviso con el que ya se cobró (p. ej. cobrada y después anulada): no es un cargo nuevo
