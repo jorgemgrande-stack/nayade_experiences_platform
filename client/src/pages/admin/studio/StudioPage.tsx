@@ -1388,6 +1388,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               device={device}
               onSelect={(id) => select(id)}
               onMove={(id, index) => moveTo(id, { parent: null, col: 0, index })}
+              onMoveTo={moveTo}
               onDuplicate={duplicate}
               onDelete={remove}
               pages={localized}
