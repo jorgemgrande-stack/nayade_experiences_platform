@@ -79,9 +79,11 @@ describe("ES-023 revisión: slug actual, reservas y SVG", () => {
     expect(pageSlugFromPathname("/de/servicios/consultoria/")).toBe("servicios/consultoria");
     expect(pageSlugFromPathname("/de/ueber-uns?x=1#y")).toBe("ueber-uns");
     expect(pageSlugFromPathname("/ai")).toBe("ai");
+    expect(pageSlugFromPathname("/fil/servicios/x")).toBe("servicios/x");
   });
   it("un primer nivel con forma de idioma y los segundos niveles blog/tienda no valen", () => {
     expect(pathProblem("de/x")).toMatch(/código de idioma/);
+    expect(pathProblem("fil/x")).toMatch(/código de idioma/);
     for (const seg of LOCALE_ROUTE_SEGMENTS) expect(pathProblem(`servicios/${seg}`)).toMatch(/blog|tienda/);
     expect(pathProblem("servicios/blog/x")).toMatch(/blog|tienda/);
     expect(pathProblem("servicios/precios")).toBeNull();

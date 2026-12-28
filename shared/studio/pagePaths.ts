@@ -122,7 +122,7 @@ export function publicPathOf(slug: string, opts: { home?: string; locale?: strin
 export const PAGE_INPUT_RE = /^[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64}){0,2}$/;
 
 /** Código de idioma al principio de una URL pública (`/de/…`, `/pt-br/…`). Ninguna página con niveles puede empezar así (ver pathProblem). */
-export const LOCALE_SEGMENT_RE = /^[a-z]{2}(-[a-z0-9]{2,8})?$/;
+export const LOCALE_SEGMENT_RE = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/;
 /** Segundo tramo que las rutas con idioma (`/:idioma/tienda`, `/:idioma/blog`) ya ocupan: una página con niveles no puede usarlo. */
 export const LOCALE_ROUTE_SEGMENTS: readonly string[] = ["blog", "tienda"];
 
