@@ -128,6 +128,14 @@ export async function aiResultForCommercialCall(pbxCallId: string): Promise<AiRe
   return r ? toAiResult(r) : null;
 }
 
+/** De estas llamadas comerciales, las que tienen una conversación de IA con vínculo FIRME. Solo lectura; el historial telefónico no se toca. */
+export async function linkedPbxCallIds(pbxCallIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(pbxCallIds)).slice(0, 500);
+  if (!ids.length) return new Set();
+  const rows = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(inArray(vapiCalls.pbxCallId, ids), eq(vapiCalls.linkState, "linked")));
+  return new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
+}
+
 /** Conversaciones telefónicas de Elea sin vínculo firme, para conciliar a mano. */
 export async function listUnreconciled(limit = 50) {
   const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.callOrigin, "phone"), inArray(vapiCalls.linkState, ["pending", "ambiguous"]))).orderBy(desc(vapiCalls.createdAt)).limit(limit);

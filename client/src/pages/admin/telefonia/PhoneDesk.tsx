@@ -39,8 +39,24 @@ type DeskCall = {
   key: string; direction: "in" | "out" | "internal"; state: string; from: string | null; to: string | null; did: string | null; extensions: string[];
   startedAt: string | null; durationSeconds: number | null; answeredBy: string | null; attempts: Array<{ extension: string; outcome: string }>;
   contactRef: string | null; hasRecording: boolean; missed: boolean; result: string; noteCount: number;
+  attendance: { kind: string; extension: string | null; extensionName: string | null; ringedExtensions: string[]; confirmation: "provider" | "vapi_linked" | "extension_only" | "insufficient"; detail: string | null };
   followup: { state: "pending" | "resolved"; attempts: number; reason: string; autoResolved: boolean; resolvedAt: string | null } | null;
 };
+
+/** Quién atendió la llamada y con qué evidencia (persona, IA, nadie). Nunca afirma IA sin que conste. */
+function attendanceText(t: ReturnType<typeof useI18n>["t"], a: DeskCall["attendance"]): string {
+  const ext = a.extension ?? "—";
+  switch (a.kind) {
+    case "human": return a.extensionName ? t("telefoniaPhone.history.att.humanNamed", { name: a.extensionName, ext }) : t("telefoniaPhone.history.att.human", { ext });
+    case "ai": return a.confirmation === "vapi_linked" ? t("telefoniaPhone.history.att.aiLinked") : t("telefoniaPhone.history.att.ai", { ext });
+    case "forward_failed": return t("telefoniaPhone.history.att.forwardFailed", { ext });
+    case "outbound": return t("telefoniaPhone.history.att.outbound", { ext });
+    case "missed": case "cancelled": case "rejected": case "technical": case "unidentified": case "ringing": case "internal":
+      return t(`telefoniaPhone.history.att.${a.kind}`);
+    case "in_progress": return t("telefoniaPhone.history.att.inProgress");
+    default: return t("telefoniaPhone.history.att.unidentified");
+  }
+}
 
 function ResultBadge({ c }: { c: DeskCall }) {
   const { t } = useI18n();
@@ -255,6 +271,7 @@ function CallDetail({ c }: { c: DeskCall }) {
   const when = useWhen();
   return (
     <div className="space-y-2 rounded-lg bg-muted/30 p-3 text-sm">
+      <p className="text-muted-foreground">{attendanceText(t, c.attendance)} <span className="text-xs">· {t("telefoniaPhone.history.att.evidence")}: {t(c.attendance.confirmation === "vapi_linked" ? "telefoniaPhone.history.att.byVapi" : c.attendance.confirmation === "extension_only" ? "telefoniaPhone.history.att.byExtension" : c.attendance.confirmation === "provider" ? "telefoniaPhone.history.att.byProvider" : "telefoniaPhone.history.att.insufficient")}</span></p>
       {c.extensions.length > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.ringedExtensions", { list: c.extensions.join(", ") })}</p>}
       <AiComplement c={c} />
       <ContactActions c={c} />
@@ -316,7 +333,7 @@ export function DeskHistory() {
                     <td><span className="inline-flex items-center gap-1.5"><DirIcon d={c.direction} />{otherParty(c)}</span>{c.contactRef ? <span className="ml-1 text-xs text-muted-foreground">· {t("telefoniaPhone.history.contact")}</span> : null}</td>
                     <td><ResultBadge c={c} /></td>
                     <td>{c.durationSeconds ? `${c.durationSeconds} s` : "—"}</td>
-                    <td>{c.answeredBy ? (c.result === "ai" ? t("telefoniaPhone.history.elea") : `${t("telefoniaPhone.history.team")} (${c.answeredBy})`) : "—"}</td>
+                    <td className="text-xs">{attendanceText(t, c.attendance)}</td>
                     <td>{c.followup ? <StatusBadge tone={c.followup.state === "pending" ? "warning" : "success"}>{c.followup.state === "pending" ? t("telefoniaPhone.home.pending") : t("telefoniaPhone.pending.resolvedBy")}</StatusBadge> : "—"}</td>
                     <td className="whitespace-nowrap text-right">
                       {c.hasRecording && <Button size="sm" variant="outline" className="mr-1" disabled={rec.isPending} onClick={() => rec.mutate({ callKey: c.key })}>{t("telefoniaPhone.history.recording")}</Button>}
