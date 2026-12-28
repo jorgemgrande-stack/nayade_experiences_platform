@@ -1149,5 +1149,4 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "móvil": "Handy",
   "tableta": "Tablet",
   "escritorio": "Desktop",
-  "Página": "Seite",
 };
