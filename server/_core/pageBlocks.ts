@@ -22,7 +22,7 @@ import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, cleanBlockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
-  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, CUSTOM_RATIO, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
+  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, CUSTOM_RATIO, SPANS_RE, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
 import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
 import { videoEmbedUrl } from "../../shared/videoEmbed";
@@ -549,6 +549,10 @@ function normalizeSection(d: Record<string, unknown>, ctx: NormalizeCtx, depth: 
   const frClean = typeof d.fr === "string" && CUSTOM_RATIO.test(d.fr) && sectionColumnCount(d.fr) === n ? d.fr : undefined;
   if (frClean === undefined) delete (base as { fr?: string }).fr;
   else (base as { fr?: string }).fr = frClean;
+  // ES-004: rejilla de 12 solo si es válida y coincide con el número de columnas
+  const spansClean = typeof d.spans === "string" && SPANS_RE.test(d.spans) && sectionColumnCount(d.spans) === n ? d.spans : undefined;
+  if (spansClean === undefined) delete (base as { spans?: string }).spans;
+  else (base as { spans?: string }).spans = spansClean;
   const columns = Array.from({ length: n }, (_, i) => ({ blocks: normalizeList(i < n - 1 ? (lists[i] ?? []) : lists.slice(n - 1).flat(), ctx, depth + 1) }));
   const styles = Array.from({ length: n }, (_, i) => columnStyle(Array.isArray(d.columnStyles) ? d.columnStyles[i] : null));
   const devices = normalizeSectionDevices(d.devices, n);

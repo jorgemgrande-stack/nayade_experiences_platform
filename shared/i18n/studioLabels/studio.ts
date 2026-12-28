@@ -1254,4 +1254,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Páginas con su propio color de acento: {list}.": "Seiten mit eigener Akzentfarbe: {list}.",
   "Revisa primero: {list}.": "Prüfe zuerst: {list}.",
   "Tu web usa los colores de serie: no hay paleta propia que revisar.": "Deine Website nutzt die Standardfarben: Es gibt keine eigene Palette zu prüfen.",
+  "Cinco iguales": "Fünf gleiche",
+  "Seis iguales": "Sechs gleiche",
+  "Rejilla de 12 con filas (opcional)": "12er-Raster mit Zeilen (optional)",
+  "Cuántos doceavos ocupa cada columna, de 1 a 12, separados por guiones: «8-4» (dos columnas), «6-6-12» (dos arriba y una fila entera debajo). Si la suma pasa de 12, las siguientes bajan a otra fila. Vacío = el reparto de arriba. Solo escritorio.": "Wie viele Zwölftel jede Spalte belegt (1 bis 12), durch Bindestriche getrennt: „8-4“ (zwei Spalten), „6-6-12“ (zwei oben, darunter eine ganze Zeile). Übersteigt die Summe 12, rutschen die nächsten in eine neue Zeile. Leer = die obige Aufteilung. Nur Desktop.",
 };

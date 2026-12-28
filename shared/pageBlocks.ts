@@ -318,6 +318,8 @@ export interface BlockDataMap {
     layout: SectionLayout;
     /** Proporciones propias en escritorio (ES-004); vacío = las del reparto */
     fr?: string;
+    /** ES-004: rejilla de 12 con ocupación por columna («8-4», «6-6-12»); filas automáticas. Solo escritorio */
+    spans?: string;
     gap: "none" | "s" | "m" | "l";
     /** Solape sobre el bloque anterior, y qué pasa en el móvil */
     overlap?: "none" | "s" | "m" | "l" | "xl";
@@ -382,7 +384,7 @@ export interface BlockDataMap {
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
-export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
+export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
 export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
@@ -390,7 +392,14 @@ export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceCo
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 
 /** Proporciones propias de las columnas (ES-004): de 1 a 4 pesos de 1 a 9 separados por guiones, p. ej. «3-2-1». */
-export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,3}$/;
+export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,5}$/;
+/** ES-004: ocupación de cada columna en una rejilla de 12 (de 1 a 12); si la suma pasa de 12, las columnas siguientes bajan a otra fila. */
+export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,5}$/;
+/** Ocupaciones válidas (una por columna) o null: sin ellas, la sección se reparte como siempre. */
+export function effectiveSpans(layout: string, spans: unknown): number[] | null {
+  if (typeof spans !== "string" || !SPANS_RE.test(spans) || sectionColumnCount(spans) !== sectionColumnCount(layout)) return null;
+  return spans.split("-").map(Number);
+}
 /** Las proporciones propias solo valen si hay tantos pesos como columnas; si no, se ignoran y manda el reparto elegido. */
 export const effectiveRatio = (layout: string, fr: unknown): string => (typeof fr === "string" && CUSTOM_RATIO.test(fr) && sectionColumnCount(fr) === sectionColumnCount(layout) ? fr : layout);
 export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
