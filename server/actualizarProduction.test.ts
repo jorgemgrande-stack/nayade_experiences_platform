@@ -18,7 +18,7 @@ describe("actualización de production", () => {
     expect(isAllowedDrill("node dist-cp/backup-job.js restore-tenant --any --apply")).toBe(true);
     expect(isAllowedDrill("node dist-cp/backup-job.js restore-tenant --any --apply --switch")).toBe(false);
     expect(isAllowedDrill("node dist-cp/backup-job.js restore-platform crm --apply")).toBe(false);
-    expect(DRILL_ALLOWED.length).toBe(35); // cada alta se justifica en deployElephantSource.test.ts
+    expect(DRILL_ALLOWED.length).toBe(36); // cada alta se justifica en deployElephantSource.test.ts
   });
 
   it("el Core de production usa la referencia al bucket de ficheros", () => {
