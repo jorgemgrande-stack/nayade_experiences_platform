@@ -27,6 +27,7 @@ import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
 import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
 import { videoEmbedUrl } from "../../shared/videoEmbed";
 import { safeMapEmbed, safeMapLink } from "../../shared/mapEmbed";
+import { sanitizeSvg } from "../../shared/studio/svgSafe";
 import { FEATURE_ICON_KEYS, moduleDef, type FieldDef } from "../../shared/studio/modules";
 import { modalSlugFrom, uniqueModalSlug } from "../../shared/studio/modal";
 import { siteRelativeFileUrl } from "../../shared/imageUpload";
@@ -258,8 +259,15 @@ function columnStyle(raw: unknown): ColumnStyle {
 
 function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
   switch (f.kind) {
-    case "text":
+    case "text": {
+      // ES-013: código SVG propio → se reconstruye por lista blanca; si no es seguro o está roto, se descarta (queda el icono de serie)
+      if (f.svg) {
+        if (typeof v !== "string" || !v.trim()) return "";
+        const r = sanitizeSvg(v);
+        return r.ok ? r.svg : "";
+      }
       return str(v, f.max);
+    }
     case "rich":
       return richHtml(v);
     case "image":

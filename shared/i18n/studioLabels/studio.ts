@@ -1213,4 +1213,6 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.": "Gewichte von 1 bis 9, durch Bindestriche getrennt, eines pro Spalte: „3-2-1“. Leer = die oben gewählte Aufteilung. Nur Desktop.",
   "Cuelga de «/{p}»: sus migas de pan la muestran bajo esa página.": "Hängt unter „/{p}“: Die Brotkrumen-Navigation zeigt sie unter dieser Seite.",
   "También cambian las direcciones de sus {n} subpáginas; las antiguas redirigen a las nuevas (301).": "Auch die Adressen der {n} Unterseiten ändern sich; die alten leiten per 301 auf die neuen um.",
+  "Icono propio (código SVG)": "Eigenes Icon (SVG-Code)",
+  "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.": "Füge den Code <svg …>…</svg> deines Icons ein (viewBox erforderlich). Er wird beim Speichern bereinigt: keine Skripte, Stile, Bilder oder Links. Mit „currentColor“ übernimmt er die Themenfarbe.",
 };

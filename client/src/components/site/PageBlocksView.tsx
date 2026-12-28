@@ -45,6 +45,7 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
+import { svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
@@ -1886,7 +1887,7 @@ const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
-  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check;
+  const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
   const body = (
     <>
@@ -2089,7 +2090,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
       )}
       <div className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
         {d.items.map((it, i) => {
-          const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
+          const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           return (
             <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
               {it.imageUrl ? (
