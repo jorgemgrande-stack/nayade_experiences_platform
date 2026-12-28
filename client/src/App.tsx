@@ -712,10 +712,10 @@ function Router() {
       {/* Multidioma: catálogo de un idioma adicional (/es/tienda), con sus fichas en ese idioma */}
       <Route path="/:locale/tienda">{(p) => <LocaleProductGate locale={p.locale} Product={Shop} />}</Route>
       {/* Multidioma: ficha de producto de un idioma adicional (/de/tienda/kurs); con el idioma no validado, «no encontrada» */}
-      <Route path="/:locale/tienda/:slug">{(p) => <LocaleProductGate locale={p.locale} Product={ProductDetail} />}</Route>
+      <Route path="/:locale/tienda/:slug">{(p) => <LocaleProductGate locale={p.locale} Product={ProductDetail} tail={p.slug} />}</Route>
       {/* Multidioma: blog de un idioma adicional (/de/blog y /de/blog/mi-entrada) */}
       <Route path="/:locale/blog">{(p) => <LocaleBlogGate locale={p.locale} Page={Blog} />}</Route>
-      <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} />}</Route>
+      <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} tail={p.slug} />}</Route>
       {/* Multidioma (E-1): /de/ueber-uns. Va tras todas las rutas conocidas: solo lo que antes era «no encontrada» */}
       <Route path="/:locale/:slug">{(p) => <CollectionEntryGate prefix={p.locale} slug={p.slug} />}</Route>
       {/* ES-023: tres niveles — /idioma/pagina/subpagina o /pagina/subpagina/sub-subpagina */}

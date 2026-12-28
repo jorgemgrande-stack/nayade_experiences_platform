@@ -49,7 +49,7 @@ const EDIT = [
   // Páginas (nacen en borrador, sin publicar)
   "sitePages", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
   // Lectura de lo que Studio necesita para editar (medios, menús, banner, idiomas)
-  "getMediaFiles", "getMenuItems", "menuPreview", "getSlideshowItems",
+  "getMediaFiles", "getMenuItems", "menuPreview", "getSlideshowItems", "orphanPages", "styleImpact",
   "i18nConfig", "i18nPlan", "pagesOverview", "pageTranslations", "pageTranslationEditor", "translationStudio", "contentTranslations",
   "productTranslationEditor", "productPreview", "catalogTranslationOverview", "simpleTranslationEditor", "footerTranslationEditor", "categoryTranslationEditor",
   // Traducciones en borrador

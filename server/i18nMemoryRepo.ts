@@ -19,6 +19,7 @@ export function memoryI18nRepo(seed: { pages?: PrincipalPage[]; home?: string; s
     async readSettings() { return { defaultPrefix: settings.i18n_default_prefix, fallback: settings.i18n_fallback, negotiate: settings.i18n_negotiate }; },
     async writeSetting(k, v) { settings[k] = v; },
     async principalPageBySlug(slug) { return pages.find((p) => p.slug === slug) ?? null; },
+    async principalSlugsUnder(prefix, limit = 6) { return pages.map((p) => p.slug).filter((s) => s.startsWith(`${prefix}/`)).sort().slice(0, limit); },
     async principalPageById(id) { return pages.find((p) => p.id === id) ?? null; },
     async principalHomeSlug() { return seed.home ?? "inicio"; },
     async pageTranslation(pageId, locale) { return pt.find((t) => t.pageId === pageId && t.locale === locale) ?? null; },

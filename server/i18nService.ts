@@ -119,6 +119,8 @@ export interface I18nRepo {
   writeSetting(setting: "i18n_default_prefix" | "i18n_fallback" | "i18n_negotiate", value: string): Promise<void>;
 
   principalPageBySlug(slug: string): Promise<PrincipalPage | null>;
+  /** ES-023: direcciones de páginas con niveles que cuelgan de «prefijo/» (para no tapar una jerarquía al activar un idioma). */
+  principalSlugsUnder?(prefix: string, limit?: number): Promise<string[]>;
   /** Sustituye en unos bloques las direcciones renombradas por el destino de su redirección. */
   followRenamedLinks?(blocks: PageBlock[]): Promise<PageBlock[]>;
   principalPageById(id: number): Promise<PrincipalPage | null>;
@@ -169,7 +171,7 @@ export async function addLocale(repo: I18nRepo, raw: unknown, by: string | null,
   // Límite del plan: cuenta el principal (con la tabla vacía, el principal implícito)
   if (plan.maxLocales && Math.max(rows.length, 1) + 1 > plan.maxLocales) throw new I18nError(planLimitMessage(plan.maxLocales));
   // Una página propia con ese slug (p. ej. «en») quedaría tapada por el prefijo de idioma
-  if (await repo.principalPageBySlug(locale)) throw new I18nError(`Ya existe una página con la dirección «${locale}». Cámbiale la dirección antes de activar ese idioma.`);
+  await assertLocaleFreeOfPages(repo, locale);
   if (!rows.length) await repo.insertLocale({ locale: DEFAULT_LOCALE, isDefault: true, status: "validated", sortOrder: 0, validatedBy: by });
   await repo.insertLocale({ locale, isDefault: false, status: "draft", sortOrder: rows.length + 1 });
   return { success: true, locale };
@@ -184,9 +186,23 @@ async function requireExtraLocale(repo: I18nRepo, raw: unknown) {
   return { locale, cfg };
 }
 
+/**
+ * Un idioma nuevo ocuparía «/xx/…»: si ya hay una página «xx» o páginas con niveles que cuelgan de «xx/», quedarían tapadas.
+ * Se detecta ANTES de activarlo y no se toca ninguna página (la persona decide cuál cambiar). La longitud del código no importa.
+ */
+async function assertLocaleFreeOfPages(repo: I18nRepo, locale: string) {
+  if (await repo.principalPageBySlug(locale)) throw new I18nError(`Ya existe una página con la dirección «${locale}». Cámbiale la dirección antes de activar ese idioma.`);
+  const under = (await repo.principalSlugsUnder?.(locale, 6)) ?? [];
+  if (under.length) {
+    const list = under.slice(0, 5).map((s) => `«${s}»`).join(", ") + (under.length > 5 ? "…" : "");
+    throw new I18nError(`No se puede activar «${locale}»: ya hay páginas con esa dirección como primer nivel (${list}) y el idioma las taparía. Cámbiales la dirección o elige otro código.`);
+  }
+}
+
 /** Validación humana de un idioma: a partir de aquí es público (solo sus páginas ya validadas). */
 export async function validateLocale(repo: I18nRepo, raw: unknown, by: string | null, plan: { maxLocales?: number | null } = {}) {
   const { locale, cfg } = await requireExtraLocale(repo, raw);
+  await assertLocaleFreeOfPages(repo, locale);
   // Un idioma ya publicado se puede volver a validar; publicar uno más respeta el límite del plan
   const published = cfg.locales.filter((l) => l.isDefault || l.status === "validated").map((l) => l.locale);
   if (plan.maxLocales && !published.includes(locale) && published.length + 1 > plan.maxLocales) throw new I18nError(planLimitMessage(plan.maxLocales));
@@ -1162,6 +1178,22 @@ export async function principalSlugForLocalized(repo: I18nRepo, slug: string): P
   const cfg = await getI18nConfig(repo);
   if (!isMultilingual(cfg)) return null;
   const pub = new Set(publicLocales(cfg));
+  // ES-023: ruta completa con prefijo de idioma (/de/servicios/consultoria o /de/ueber-uns). Solo es idioma si está
+  // configurado en esta empresa; `/faq/envios` (faq no es idioma) ya se resolvió arriba como página principal.
+  const cut = slug.indexOf("/");
+  if (cut > 0) {
+    const lang = slug.slice(0, cut);
+    const rest = slug.slice(cut + 1);
+    if (pub.has(lang) || lang === cfg.defaultLocale) {
+      if (await repo.principalPageBySlug(rest)) return rest;
+      if (lang !== cfg.defaultLocale) {
+        for (const t of await repo.listPageTranslations({ locale: lang, onlyValidated: true })) {
+          if (t.publishedSlug === rest) return (await repo.principalPageById(t.pageId))?.slug ?? null;
+        }
+      }
+    }
+    return null;
+  }
   if (pub.has(slug) && slug !== cfg.defaultLocale) return repo.principalHomeSlug();
   for (const t of await repo.listPageTranslations({ onlyValidated: true })) {
     if (t.publishedSlug === slug && pub.has(t.locale)) return (await repo.principalPageById(t.pageId))?.slug ?? null;

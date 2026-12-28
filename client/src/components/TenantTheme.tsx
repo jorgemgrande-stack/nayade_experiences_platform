@@ -14,6 +14,7 @@ import { useContentDocumentLang } from "@/lib/documentLang";
 import { useStorefront } from "@/components/StorefrontRoute";
 import type { ComponentType, ReactNode } from "react";
 import { Link, Redirect, useLocation } from "wouter";
+import { isPagePath } from "@shared/studio/pagePaths";
 import { trpc } from "@/lib/trpc";
 import { HOME_PAGE_SLUG, resolveHome } from "@/lib/homeRoute";
 import PublicLayout from "@/components/PublicLayout";
@@ -680,22 +681,29 @@ export function DeepPageGate({ a, b, c, d }: { a: string; b: string; c: string; 
  * "/:locale/tienda/:slug": ficha de producto en un idioma adicional (una sola identidad de producto; el slug puede ser el
  * traducido). Solo en la tienda de una pyme y con ese idioma validado; si no, «no encontrada» como siempre.
  */
-export function LocaleBlogGate({ locale, Page }: { locale: string; Page: ComponentType }) {
-  const { isLoading } = useTenantTheme();
+export function LocaleBlogGate({ locale, Page, tail }: { locale: string; Page: ComponentType; tail?: string }) {
+  const { theme, isLoading } = useTenantTheme();
   const site = useSiteLocale();
   if (isLoading || site.isLoading) return <Spinner />;
   // «/:locale/blog[/:slug]»: web multidioma e idioma adicional público; el servidor decide si el blog está contratado
   if (site.multilingual && locale !== site.defaultLocale && site.locales.includes(locale)) return <Page />;
+  // ES-023: si el primer tramo no es un idioma, `x/blog` es una página con niveles (colisión solo con idiomas reales)
+  return <NestedPageOrNotFound neutral={!!theme?.neutralSite} path={`${locale}/blog${tail ? `/${tail}` : ""}`} />;
+}
+
+/** Una dirección con niveles que las rutas con idioma no reclaman: la página de la empresa o «no encontrada». */
+function NestedPageOrNotFound({ neutral, path }: { neutral: boolean; path: string }) {
+  if (neutral && isPagePath(path)) return <TenantPage slug={path} />;
   return <NotFound />;
 }
 
-export function LocaleProductGate({ locale, Product }: { locale: string; Product: ComponentType }) {
+export function LocaleProductGate({ locale, Product, tail }: { locale: string; Product: ComponentType; tail?: string }) {
   const { theme, isLoading } = useTenantTheme();
   const site = useSiteLocale();
   const { storefront, isLoading: shopLoading } = useStorefront();
   if (isLoading || site.isLoading || shopLoading) return <Spinner />;
   if (theme?.neutralSite && storefront?.kind === "generic" && site.multilingual && locale !== site.defaultLocale && site.locales.includes(locale)) return <Product />;
-  return <NotFound />;
+  return <NestedPageOrNotFound neutral={!!theme?.neutralSite} path={`${locale}/tienda${tail ? `/${tail}` : ""}`} />;
 }
 
 /**

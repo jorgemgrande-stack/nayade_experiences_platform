@@ -139,6 +139,12 @@ export function sqlI18nRepo(): I18nRepo {
       const r = await rows(sql`SELECT id, slug, title, isPublished FROM static_pages WHERE slug = ${slug} LIMIT 1`);
       return r[0] ? principal(r[0]) : null;
     },
+    async principalSlugsUnder(prefix, limit = 6) {
+      // el código de idioma ya viene normalizado ([a-z0-9-]); se escapan igualmente los comodines de LIKE
+      const like = `${prefix.replace(/[\\%_]/g, "\\$&")}/%`;
+      const r = await rows(sql`SELECT slug FROM static_pages WHERE slug LIKE ${like} ORDER BY slug LIMIT ${sql.raw(String(Math.max(1, Math.floor(limit))))}`);
+      return r.map((x) => String(x.slug));
+    },
     async principalPageById(id) {
       const r = await rows(sql`SELECT id, slug, title, isPublished FROM static_pages WHERE id = ${id} LIMIT 1`);
       return r[0] ? principal(r[0]) : null;
