@@ -1174,6 +1174,7 @@ function structuredCloneSafe<T>(v: T): T {
 
 // ─── Dirección de la página ────────────────────────────────────────────────────
 
+import { pathProblem } from "./studio/pagePaths";
 export const PAGE_SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** Dirección a partir del título: minúsculas, sin tildes y con guiones. */
@@ -1209,6 +1210,8 @@ export const RESERVED_PAGE_SLUGS: readonly string[] = [
 /** Por qué no vale una dirección (texto para la persona), o null si vale. No comprueba duplicados. */
 export function pageSlugProblem(slug: string): string | null {
   if (!slug) return "Indica la dirección de la página";
+  // ES-023: direcciones con niveles (`servicios/consultoria`); el primer nivel no puede ser una dirección reservada
+  if (slug.includes("/")) return pathProblem(slug, { reserved: RESERVED_PAGE_SLUGS });
   if (!PAGE_SLUG_RE.test(slug)) return "Usa solo minúsculas sin tildes, números y guiones (por ejemplo, quienes-somos)";
   if (RESERVED_PAGE_SLUGS.includes(slug)) return "Esa dirección ya la usa otra parte de tu web. Elige otra";
   return null;

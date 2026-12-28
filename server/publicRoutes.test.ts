@@ -27,7 +27,7 @@ describe("rutas del cliente", () => {
     const app = fs.readFileSync(path.join(__dirname, "..", "client", "src", "App.tsx"), "utf8");
     const paths = Array.from(app.matchAll(/<Route path="([^"]+)"/g), (m) => m[1]);
     const isPrivate = (p: string) => PRIVATE_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`));
-    const publicPaths = paths.filter((p) => !isPrivate(p) && p !== "/:slug" && p !== "/:locale/:slug" && p !== "/:locale/tienda" && p !== "/:locale/tienda/:slug" && p !== "/:locale/blog" && p !== "/:locale/blog/:slug" && p !== "/404");
+    const publicPaths = paths.filter((p) => !isPrivate(p) && p !== "/:slug" && p !== "/:locale/:slug" && p !== "/:a/:b/:c" && p !== "/:locale/tienda" && p !== "/:locale/tienda/:slug" && p !== "/:locale/blog" && p !== "/:locale/blog/:slug" && p !== "/404");
     expect([...publicPaths].sort()).toEqual([...CLIENT_ROUTES].sort());
   });
 });
@@ -37,7 +37,9 @@ describe("clasificación", () => {
     for (const p of ["/", "/contacto", "/contacto/", "/experiencias/x", "/restaurantes/a/reservar", "/login", "/admin/lo-que-sea/1", "/empleado"]) {
       expect(classifyPublicPath(p, false).kind, p).toBe("app");
     }
-    expect(classifyPublicPath("/no/existe/nada", true).kind).toBe("notFound");
+    // ES-023: tres niveles en multiempresa se consultan como página con niveles (si no existe, 404 al resolver)
+    expect(classifyPublicPath("/no/existe/nada", true).kind).toBe("tenantPage");
+    expect(classifyPublicPath("/no/existe/nada", false).kind).toBe("notFound");
     expect(classifyPublicPath("/assets/falta.js", true).kind).toBe("notFound");
     expect(classifyPublicPath("/404", false).kind).toBe("notFound");
   });
@@ -140,5 +142,31 @@ describe("servidor estático (una sola empresa)", () => {
     expect(nf.text).toContain('<div id="root">');
     expect((await get("/admin/ayuda")).status).toBe(200);
     expect((await get("/app.js")).text).toBe("console.log(1)");
+  });
+});
+
+describe("ES-023 páginas con niveles", () => {
+  const deps = (pages: string[], collections: string[] = []) => ({
+    multi: true,
+    siteFeatures: undefined,
+    moduleAvailable: async () => true,
+    tenantPage: async (s: string) => (pages.includes(s) ? { slug: s, title: s, metaTitle: null, metaDescription: null } : null),
+    dynamicPageExists: async () => false,
+    blogLicensed: async () => false,
+    blogPostPublished: async () => false,
+    collectionEntry: async (p: string, s: string) => collections.includes(`${p}/${s}`),
+  });
+  it("dos niveles: una ficha de colección tiene prioridad; si no, la página con niveles", async () => {
+    expect((await resolvePublicRoute("/servicios/consultoria", deps(["servicios/consultoria"]))).status).toBe(200);
+    expect((await resolvePublicRoute("/servicios/otra", deps(["servicios/consultoria"]))).status).toBe(404);
+    expect((await resolvePublicRoute("/casos/uno", deps([], ["casos/uno"]))).status).toBe(200);
+  });
+  it("tres niveles", async () => {
+    expect((await resolvePublicRoute("/a/b/c", deps(["a/b/c"]))).status).toBe(200);
+    expect((await resolvePublicRoute("/a/b/c", deps(["a/b"]))).status).toBe(404);
+    expect((await resolvePublicRoute("/a/b/c/d", deps(["a/b/c"]))).status).toBe(404);
+  });
+  it("en una sola empresa no existen", async () => {
+    expect((await resolvePublicRoute("/a/b/c", { ...deps(["a/b/c"]), multi: false } as never)).status).toBe(404);
   });
 });

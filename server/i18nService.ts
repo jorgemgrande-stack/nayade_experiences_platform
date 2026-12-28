@@ -1029,7 +1029,7 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
   const home = await repo.principalHomeSlug();
   const asPage = async (rest: string) => {
     if (rest === "/") return repo.principalPageBySlug(home);
-    const m = /^\/([^/]+)$/.exec(rest);
+    const m = /^\/([^/]+(?:\/[^/]+){0,2})$/.exec(rest); // ES-023: hasta tres niveles
     return m ? repo.principalPageBySlug(decodeURIComponentSafe(m[1])) : null;
   };
   // Ficha de producto en un idioma (null: no es una ficha o el repositorio no conoce productos)
@@ -1126,7 +1126,7 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
     page = await repo.principalPageBySlug(home);
     row = page ? await repo.pageTranslation(page.id, locale) : null;
   } else {
-    const m = /^\/([^/]+)$/.exec(parsed.rest);
+    const m = /^\/([^/]+(?:\/[^/]+){0,2})$/.exec(parsed.rest); // ES-023: hasta tres niveles
     if (!m) return { kind: "notFound" };
     const slug = decodeURIComponentSafe(m[1]);
     row = await repo.publishedTranslationBySlug(locale, slug);

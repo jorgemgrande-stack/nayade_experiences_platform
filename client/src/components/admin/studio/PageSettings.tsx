@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { SEO_LIMITS, pageSlugProblem, slugFromTitle } from "@shared/pageBlocks";
+import { descendantsOf, parentPath } from "@shared/studio/pagePaths";
 import { isLegalPageSlug } from "@shared/tenantNav";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PageSeoSettings, SiteSeoSettings } from "@/components/admin/studio/PageSeoSettings";
@@ -57,6 +58,9 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
   const locked = page.slug === "inicio" || isLegalPageSlug(page.slug);
   const taken = slug !== page.slug && pages.some((p) => p.slug === slug);
   const slugError = slug === page.slug ? null : taken ? tx("Ya tienes una página con esa dirección.") : pageSlugProblem(slug);
+  // ES-023: las subpáginas se mueven con ella y sus direcciones antiguas siguen funcionando (301)
+  const kids = descendantsOf(page.slug, pages.map((p) => p.slug));
+  const parentOf = parentPath(slug);
   const origin = typeof window !== "undefined" ? window.location.host : "";
   const changed = title.trim() !== page.title || slug !== page.slug || metaTitle.trim() !== (page.metaTitle ?? "") || metaDescription.trim() !== (page.metaDescription ?? "");
 
@@ -113,6 +117,8 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
             <span className="shrink-0 text-xs text-muted-foreground">/</span>
             <Input id="ps-slug" value={slug} disabled={locked} aria-invalid={!!slugError} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"))} />
           </div>
+          {parentOf ? <p className="text-xs text-muted-foreground">{tx("Cuelga de «/{p}»: sus migas de pan la muestran bajo esa página.", { p: parentOf })}</p> : null}
+          {slug !== page.slug && kids.length > 0 && !slugError ? <p className="text-xs text-muted-foreground">{tx("También cambian las direcciones de sus {n} subpáginas; las antiguas redirigen a las nuevas (301).", { n: kids.length })}</p> : null}
           {locked ? (
             <p className="text-xs text-muted-foreground">{tx("La dirección de esta página no se puede cambiar.")}</p>
           ) : slugError ? (

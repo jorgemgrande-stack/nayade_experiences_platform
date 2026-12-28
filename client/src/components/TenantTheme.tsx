@@ -660,7 +660,19 @@ export function LocaleSlugGate({ locale, slug }: { locale: string; slug: string 
   const site = useSiteLocale();
   if (isLoading || site.isLoading) return <Spinner />;
   if (theme?.neutralSite && site.multilingual && locale !== site.defaultLocale && site.locales.includes(locale)) return <TenantPage slug={slug} locale={locale} />;
+  // ES-023: no es un idioma ni una ficha: puede ser una página con niveles (/servicios/consultoria)
+  if (theme?.neutralSite && /^[a-z0-9-]{1,64}$/.test(locale) && /^[a-z0-9-]{1,64}$/.test(slug)) return <TenantPage slug={`${locale}/${slug}`} />;
   return <NotFound />;
+}
+
+/** "/:a/:b/:c": /idioma/pagina/subpagina (página con niveles en un idioma adicional) o /pagina/subpagina/sub-subpagina. */
+export function DeepPageGate({ a, b, c }: { a: string; b: string; c: string }) {
+  const { theme, isLoading } = useTenantTheme();
+  const site = useSiteLocale();
+  if (isLoading || site.isLoading) return <Spinner />;
+  if (!theme?.neutralSite) return <NotFound />;
+  if (site.multilingual && a !== site.defaultLocale && site.locales.includes(a)) return <TenantPage slug={`${b}/${c}`} locale={a} />;
+  return <TenantPage slug={`${a}/${b}/${c}`} />;
 }
 
 /**

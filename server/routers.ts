@@ -305,6 +305,7 @@ import { assertCheckoutLinePriced } from "./checkoutLinePricing";
 import { activeRules as activePricingRules, webRulesForProduct } from "./pricingRulesDb";
 import { madridToday, priceLine, type PricingRule } from "../shared/pricingRules";
 import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
+import { PAGE_INPUT_RE } from "../shared/studio/pagePaths";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
@@ -612,7 +613,7 @@ export const appRouter = router({
 
     // Página estática del tenant, con HTML saneado (lista blanca)
     getTenantPage: publicProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         // Portada y textos legales iniciales de la empresa (se crean una vez si faltan; solo multiempresa)
         const { ensureStarterPages, readSiteTokenData } = await import("./starterSiteDb");
@@ -673,7 +674,7 @@ export const appRouter = router({
 
     /** Migas de la página que se ve (Elephant Studio › Ajustes de la página); sin migas activas, `crumbs: null`. */
     getPageCrumbs: publicProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => (await import("./studioPageSeo")).crumbsForPublicPage(input)),
 
     /** E-7: clave pública de Turnstile de ESTA empresa (null si no la ha configurado: el formulario funciona sin ella). */
@@ -823,7 +824,7 @@ export const appRouter = router({
           startDate: z.string().max(10).optional(),
         }).optional(),
         studioForm: z.object({
-          slug: z.string().regex(/^[a-z0-9-]{1,64}$/),
+          slug: z.string().regex(PAGE_INPUT_RE),
           blockId: z.string().regex(/^[a-z0-9-]{1,40}$/i),
           values: z.record(z.string().regex(/^f\d{1,2}$/), z.union([z.string().max(4000), z.array(z.string().max(200)).max(50), z.boolean()])).refine((v) => Object.keys(v).length <= 25),
           consent: z.boolean().optional(),
@@ -1433,7 +1434,7 @@ export const appRouter = router({
       }),
 
     /** Estado de una página en cada idioma adicional (conmutador de idioma del editor). */
-    pageTranslations: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) })).query(async ({ input }) => {
+    pageTranslations: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) })).query(async ({ input }) => {
       const { pageTranslationStatuses } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1443,7 +1444,7 @@ export const appRouter = router({
     }),
 
     /** Lo que abre el editor de una traducción: su borrador, el principal de referencia y los campos sin traducir. */
-    pageTranslationEditor: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).query(async ({ input }) => {
+    pageTranslationEditor: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).query(async ({ input }) => {
       const { untranslatedForPage } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1460,7 +1461,7 @@ export const appRouter = router({
 
     savePageTranslation: adminProcedure
       .input(z.object({
-        slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35),
+        slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35),
         translatedSlug: z.string().max(64).nullable().optional(), title: z.string().max(256),
         metaTitle: z.string().max(256).nullable().optional(), metaDescription: z.string().max(1000).nullable().optional(), ogImageUrl: z.string().max(1000).nullable().optional(),
         blocks: z.array(z.unknown()).max(200).optional(),
@@ -1475,7 +1476,7 @@ export const appRouter = router({
       }),
 
     /** Copia los bloques del principal como borrador del idioma (sin traducir ni validar nada). */
-    copyPageFromPrincipal: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).mutation(async ({ input }) => {
+    copyPageFromPrincipal: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).mutation(async ({ input }) => {
       const { copyFromPrincipal } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1485,7 +1486,7 @@ export const appRouter = router({
     }),
 
     /** Validar = publicar esa traducción. Acción humana, con autor y fecha. */
-    validatePageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), validated: z.boolean() })).mutation(async ({ input, ctx }) => {
+    validatePageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), validated: z.boolean() })).mutation(async ({ input, ctx }) => {
       const { validatePageTranslation, unpublishPageTranslation } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1505,12 +1506,12 @@ export const appRouter = router({
       return pagesOverview();
     }),
 
-    translationStudio: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).query(async ({ input }) => {
+    translationStudio: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).query(async ({ input }) => {
       const { translationStudio } = await import("./pageVersionsDb");
       return i18nCall(() => translationStudio(input.slug, input.locale));
     }),
 
-    createPageVersion: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), mode: z.enum(["copy", "blank"]).default("copy") })).mutation(async ({ input }) => {
+    createPageVersion: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), mode: z.enum(["copy", "blank"]).default("copy") })).mutation(async ({ input }) => {
       const { createPageVersion } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1519,7 +1520,7 @@ export const appRouter = router({
       });
     }),
 
-    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200) })).mutation(async ({ input }) => {
+    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200) })).mutation(async ({ input }) => {
       const { saveTranslationBlocks } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1528,17 +1529,17 @@ export const appRouter = router({
       });
     }),
 
-    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200).optional() })).mutation(async ({ input, ctx }) => {
+    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200).optional() })).mutation(async ({ input, ctx }) => {
       const { publishTranslation } = await import("./pageVersionsDb");
       return i18nCall(() => publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null }, input.blocks));
     }),
 
-    discardPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).mutation(async ({ input }) => {
+    discardPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).mutation(async ({ input }) => {
       const { discardTranslation } = await import("./pageVersionsDb");
       return i18nCall(() => discardTranslation(input.slug, input.locale));
     }),
 
-    markTranslationReviewed: adminProcedure.input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35) })).mutation(async ({ input }) => {
+    markTranslationReviewed: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).mutation(async ({ input }) => {
       const { markTranslationReviewed } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1567,14 +1568,14 @@ export const appRouter = router({
       }),
 
     pageEditor: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .query(async ({ input }) => {
         const { getPageEditor } = await import("./pageBuilderDb");
         return getPageEditor(input.slug);
       }),
 
     pagePreview: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         const { getPagePreview } = await import("./pageBuilderDb");
         const { readSiteTokenData } = await import("./starterSiteDb");
@@ -1594,7 +1595,7 @@ export const appRouter = router({
 
     /** Solo el título y la descripción para buscadores de una página (no toca contenido, bloques ni publicación). */
     setPageMeta: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), metaTitle: z.string().max(200).nullable().optional(), metaDescription: z.string().max(300).nullable().optional() }).strict())
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), metaTitle: z.string().max(200).nullable().optional(), metaDescription: z.string().max(300).nullable().optional() }).strict())
       .mutation(async ({ input }) => {
         const { setPageMeta } = await import("./pageBuilderDb");
         return pageBuilderCall(() => setPageMeta(input.slug, { metaTitle: input.metaTitle, metaDescription: input.metaDescription }));
@@ -1610,7 +1611,7 @@ export const appRouter = router({
 
     /** Intercambio de páginas (ST-28 v1): exportar a un JSON versionado. Solo lee; sin credenciales ni datos de la empresa. */
     pageExport: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .query(async ({ input }) => {
         const { getPageEditor } = await import("./pageBuilderDb");
         const { buildExport } = await import("../shared/studio/pageExchange");
@@ -1687,7 +1688,7 @@ export const appRouter = router({
       }),
 
     savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
         return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
@@ -1695,14 +1696,14 @@ export const appRouter = router({
 
     // ── Puntos de restauración: propios de cada persona y de cada página (ST-03)
     pagePoints: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .query(async ({ input, ctx }) => {
         const { listRestorePoints } = await import("./pageBuilderDb");
         const owner = ownerOf(ctx.user);
         return owner ? pageBuilderCall(() => listRestorePoints(input.slug, owner)) : [];
       }),
     pagePoint: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), id: z.number().int().positive() }))
       .query(async ({ input, ctx }) => {
         const { getRestorePoint } = await import("./pageBuilderDb");
         const owner = ownerOf(ctx.user);
@@ -1711,7 +1712,7 @@ export const appRouter = router({
       }),
     // Recuperar un punto: guarda SIEMPRE antes el borrador vigente como punto propio y devuelve el elegido (ST-03)
     recoverPoint: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), id: z.number().int().positive() }))
       .mutation(async ({ input, ctx }) => {
         const { recoverRestorePoint } = await import("./pageBuilderDb");
         const owner = ownerOf(ctx.user);
@@ -1720,7 +1721,7 @@ export const appRouter = router({
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
@@ -1728,14 +1729,14 @@ export const appRouter = router({
 
     // ── Elephant Studio: historial de versiones publicadas y datos de la empresa para el lienzo
     pageVersions: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         const { versionList } = await import("./pageVersionsDb");
         return pageBuilderCall(() => i18nCall(() => versionList(input.slug, input.locale)));
       }),
 
     pageVersionPreview: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), id: z.number().int().positive(), locale: z.string().max(35).optional() }))
       .query(async ({ input }) => {
         const { getPageVersionPreview } = await import("./pageBuilderDb");
         const { readSiteTokenData } = await import("./starterSiteDb");
@@ -1748,7 +1749,7 @@ export const appRouter = router({
       }),
 
     restorePageVersion: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), id: z.number().int().positive(), locale: z.string().max(35).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
@@ -1792,14 +1793,14 @@ export const appRouter = router({
       }),
 
     discardPageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .mutation(async ({ input }) => {
         const { discardPageDraft } = await import("./pageBuilderDb");
         return discardPageDraft(input.slug);
       }),
 
     setPagePublished: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), isPublished: z.boolean() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), isPublished: z.boolean() }))
       .mutation(async ({ input }) => {
         const { setPagePublished } = await import("./pageBuilderDb");
         return pageBuilderCall(() => setPagePublished(input.slug, input.isPublished));
@@ -1820,7 +1821,7 @@ export const appRouter = router({
 
     updatePageSettings: adminProcedure
       .input(z.object({
-        slug: z.string().regex(/^[a-z0-9-]{1,64}$/),
+        slug: z.string().regex(PAGE_INPUT_RE),
         newSlug: z.string().trim().max(64).optional(),
         title: z.string().trim().min(1, "Indica el título").max(200),
         metaTitle: z.string().trim().max(200).optional(),
@@ -1834,7 +1835,7 @@ export const appRouter = router({
 
     /** SEO de una página (no indexar, imagen social, migas, datos estructurados) y del sitio (nombre de «Inicio», robots.txt). */
     getPageSeo: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .query(async ({ input }) => {
         const m = await import("./studioPageSeo");
         const [map, site] = await Promise.all([m.readPageSeoMap(), m.readSiteSeo()]);
@@ -1842,7 +1843,7 @@ export const appRouter = router({
       }),
 
     setPageSeo: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), entry: z.record(z.string(), z.unknown()) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), entry: z.record(z.string(), z.unknown()) }))
       .mutation(async ({ input, ctx }) => {
         const u = (ctx.user ?? {}) as { id?: number; name?: string | null; email?: string | null };
         const { savePageSeo } = await import("./studioPageSeo");
@@ -1858,28 +1859,28 @@ export const appRouter = router({
       }),
 
     duplicateSitePage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .mutation(async ({ input }) => {
         const { duplicateSitePage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => duplicateSitePage(input.slug));
       }),
 
     deleteSitePage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), confirmLegal: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), confirmLegal: z.boolean().optional() }))
       .mutation(async ({ input }) => {
         const { deleteSitePage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => deleteSitePage(input.slug, { confirmLegal: input.confirmLegal }));
       }),
 
     setHomePage: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE) }))
       .mutation(async ({ input }) => {
         const { setHomePage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => setHomePage(input.slug));
       }),
 
     setPageInMenu: adminProcedure
-      .input(z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/), zone: z.enum(["header", "footer"]), inMenu: z.boolean() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), zone: z.enum(["header", "footer"]), inMenu: z.boolean() }))
       .mutation(async ({ input }) => {
         const { setPageInMenu } = await import("./pageBuilderDb");
         return pageBuilderCall(() => setPageInMenu(input.slug, input.zone, input.inMenu));

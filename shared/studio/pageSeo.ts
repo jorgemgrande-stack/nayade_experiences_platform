@@ -38,6 +38,8 @@ export interface PageSeoEntry {
 
 export type PageSeoMap = Record<string, PageSeoEntry>;
 
+import { ancestorPaths, isPagePath } from "./pagePaths";
+
 export interface SiteSeo {
   /** Nombre de «Inicio» en las migas, por idioma. Vacío = el de siempre (Inicio / Startseite / Home). */
   homeLabels?: Record<string, string>;
@@ -53,7 +55,7 @@ export interface SiteSeo {
 
 export const PAGE_SEO_LIMITS = { label: 60, path: 200, paths: 30, url: 1000, pages: 500 } as const;
 
-const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
+const SLUG_RE = { test: (s: string) => isPagePath(s) };
 const LOCALE_RE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -289,6 +291,12 @@ export function buildCrumbs(input: {
     const p = input.page(parent);
     // Un superior que ya no existe o no está publicado simplemente no sale
     if (p) crumbs.push({ name: nameOf(parent, p.title), path: `${prefix}/${p.urlSlug}` });
+  } else if (!parent && input.slug.includes("/")) {
+    // ES-023: sin superior elegido, una página con niveles muestra las páginas de las que cuelga (las que existan y estén publicadas)
+    for (const a of ancestorPaths(input.slug)) {
+      const p = input.page(a);
+      if (p) crumbs.push({ name: nameOf(a, p.title), path: `${prefix}/${p.urlSlug}` });
+    }
   }
   const own = input.page(input.slug);
   crumbs.push({ name: nameOf(input.slug, own?.title ?? input.slug), path: `${prefix}/${own?.urlSlug ?? input.slug}` });

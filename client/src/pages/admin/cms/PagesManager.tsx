@@ -608,7 +608,7 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
               />
             </div>
             <p id="np-slug-hint" className={cn("text-xs", slugError ? "text-destructive" : "text-muted-foreground")}>
-              {slugError ?? tx("Se crea sola a partir del título. Puedes cambiarla.")}
+              {slugError ?? tx("Se crea sola a partir del título. Puedes cambiarla; para colgarla de otra página escribe «madre/hija».")}
             </p>
           </div>
           <fieldset className="space-y-2">

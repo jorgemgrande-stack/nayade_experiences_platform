@@ -23,6 +23,7 @@ import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBl
 import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
+import { planPageMove, parentPath, lastSegment, pathProblem } from "../shared/studio/pagePaths";
 import { isCollectionTemplateSlug } from "../shared/studio/collections";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
 
@@ -624,6 +625,13 @@ async function assertFreeSlug(slug: string) {
   const { sqlI18nRepo } = await import("./i18nSqlRepo");
   const locales = await sqlI18nRepo().listLocales().catch(() => []);
   if (locales.some((l) => l.locale === slug)) throw new PageBlocksError(`«${slug}» es el código de uno de los idiomas de tu web y se usa como prefijo de dirección (/${slug}/…). Elige otra dirección.`);
+  // ES-023: con niveles, el primer tramo tampoco puede ser un idioma ni el prefijo de una colección (quedarían tapadas)
+  if (slug.includes("/")) {
+    const { collectionsService } = await import("./studioCollectionsRuntime");
+    const prefixes = (await collectionsService().list().catch(() => [])).map((c: { prefix: string }) => c.prefix);
+    const problem = pathProblem(slug, { locales: locales.map((l) => l.locale), collectionPrefixes: prefixes });
+    if (problem) throw new PageBlocksError(problem);
+  }
 }
 
 async function nextMenuOrder(zone: "header" | "footer") {
@@ -658,26 +666,40 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
   if (!title) throw new PageBlocksError("Indica el título de la página.");
   const d = await db();
   const target = input.newSlug && input.newSlug !== input.slug ? input.newSlug : input.slug;
+  let moves: { from: string; to: string }[] = [];
   if (target !== input.slug) {
     if (input.slug === HOME_SLUG || isLegalPageSlug(input.slug)) throw new PageBlocksError("La dirección de esta página no se puede cambiar.");
     assertNotCollectionTemplate(input.slug, "su dirección se cambia");
     await assertFreeSlug(target);
+    // ES-023: las subpáginas se mueven con ella (cada una conserva su parte propia de la dirección)
+    const all = (await d.select({ slug: staticPages.slug }).from(staticPages)).map((r) => r.slug);
+    try {
+      moves = planPageMove(input.slug, target, all) ?? [];
+    } catch (e) {
+      throw new PageBlocksError((e as Error).message);
+    }
+    for (const m of moves.slice(1)) {
+      if (isLegalPageSlug(m.from) || m.from === HOME_SLUG) throw new PageBlocksError("Una subpágina es un texto legal o la portada y su dirección no se puede cambiar.");
+      await assertFreeSlug(m.to);
+    }
   }
   await d.update(staticPages).set({ slug: target, title, metaTitle: input.metaTitle?.trim() || null, metaDescription: input.metaDescription?.trim() || null, updatedAt: new Date() }).where(eq(staticPages.id, page.id));
-  if (target !== input.slug) {
-    await d.update(pageBlocks).set({ pageSlug: target }).where(eq(pageBlocks.pageSlug, input.slug));
-    await d.update(pageBlocks).set({ pageSlug: draftKey(target) }).where(eq(pageBlocks.pageSlug, draftKey(input.slug)));
-    await d.update(pageBlocks).set({ pageSlug: versionKey(target) }).where(eq(pageBlocks.pageSlug, versionKey(input.slug)));
-    await d.update(pageBlocks).set({ pageSlug: pointKey(target) }).where(eq(pageBlocks.pageSlug, pointKey(input.slug)));
-    await d.update(menuItems).set({ url: `/${target}`, updatedAt: new Date() }).where(eq(menuItems.url, `/${input.slug}`));
-    if ((await getHomeSlug()) === input.slug) {
-      await d.update(systemSettings).set({ value: target }).where(eq(systemSettings.key, HOME_PAGE_SETTING_KEY));
+  for (const m of moves) {
+    if (m.from !== input.slug) await d.update(staticPages).set({ slug: m.to, updatedAt: new Date() }).where(eq(staticPages.slug, m.from));
+    await d.update(pageBlocks).set({ pageSlug: m.to }).where(eq(pageBlocks.pageSlug, m.from));
+    await d.update(pageBlocks).set({ pageSlug: draftKey(m.to) }).where(eq(pageBlocks.pageSlug, draftKey(m.from)));
+    await d.update(pageBlocks).set({ pageSlug: versionKey(m.to) }).where(eq(pageBlocks.pageSlug, versionKey(m.from)));
+    await d.update(pageBlocks).set({ pageSlug: pointKey(m.to) }).where(eq(pageBlocks.pageSlug, pointKey(m.from)));
+    await d.update(menuItems).set({ url: `/${m.to}`, updatedAt: new Date() }).where(eq(menuItems.url, `/${m.from}`));
+    if ((await getHomeSlug()) === m.from) {
+      await d.update(systemSettings).set({ value: m.to }).where(eq(systemSettings.key, HOME_PAGE_SETTING_KEY));
     }
-    // El enlace antiguo sigue funcionando (301); nunca interrumpe el cambio
+    // El enlace antiguo sigue funcionando (301); nunca interrumpe el cambio. Cada subpágina conserva también su URL antigua
     const { redirectOnRename } = await import("./redirectsDb");
-    await redirectOnRename(`/${input.slug}`, `/${target}`, actor, { published: !!page.isPublished });
+    const published = m.from === input.slug ? !!page.isPublished : !!(await getPage(m.to))?.isPublished;
+    await redirectOnRename(`/${m.from}`, `/${m.to}`, actor, { published });
     // Sus ajustes de SEO (no indexar, imagen social, migas) la siguen a la nueva dirección
-    await (await import("./studioPageSeo")).followPageSeo({ rename: { from: input.slug, to: target } }, actor);
+    await (await import("./studioPageSeo")).followPageSeo({ rename: { from: m.from, to: m.to } }, actor);
   }
   return { success: true, slug: target };
 }
@@ -686,7 +708,8 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
 export async function duplicateSitePage(slug: string) {
   const editor = await getPageEditor(slug);
   if (!editor) throw new PageBlocksError("La página no existe.");
-  const base = `${slug}-copia`.slice(0, 58).replace(/-+$/, "");
+  const parent = parentPath(slug);
+  const base = `${parent ? `${parent}/` : ""}${lastSegment(slug)}-copia`.slice(0, parent ? 190 : 58).replace(/-+$/, "");
   let candidate = base;
   for (let i = 2; (await getPage(candidate)) || pageSlugProblem(candidate); i++) candidate = `${base}-${i}`;
   const d = await db();
@@ -703,6 +726,9 @@ export async function duplicateSitePage(slug: string) {
 export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolean } = {}) {
   const pageToDelete = await requirePage(slug);
   assertNotCollectionTemplate(slug, "se elimina");
+  // ES-023: no se deja huérfana una subpágina (su dirección y su menú dependen de la madre): primero se mueven o se eliminan
+  const [child] = await (await db()).select({ slug: staticPages.slug }).from(staticPages).where(like(staticPages.slug, `${slug}/%`)).limit(1);
+  if (child) throw new PageBlocksError(`Esta página tiene subpáginas (por ejemplo, «${child.slug}»). Muévelas o elimínalas antes.`);
   const home = await getHomeSlug();
   if (slug === home) throw new PageBlocksError("Es la portada de tu web. Elige otra portada antes de eliminarla.");
   if (isLegalPageSlug(slug) && !opts.confirmLegal) throw new PageBlocksError("Es un texto legal que tu web enlaza en el pie. Confirma que quieres eliminarlo.");
