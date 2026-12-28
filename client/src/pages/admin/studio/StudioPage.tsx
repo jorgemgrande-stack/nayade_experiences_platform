@@ -1404,7 +1404,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <span />
               )}
               {selected && selFormStatus && (
-                <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-emerald-500/40 bg-emerald-50 text-emerald-900" : "border-amber-500/50 bg-amber-50 text-amber-900")}>{tx(selFormStatus.message)}</span>
+                <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-success/40 bg-success/10 text-foreground" : "border-warning/50 bg-warning/10 text-foreground")}>{tx(selFormStatus.message)}</span>
               )}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>
