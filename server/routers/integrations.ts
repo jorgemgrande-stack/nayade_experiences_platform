@@ -29,7 +29,7 @@ import { cleanThemeValues, THEME_EDITABLE_KEYS, ThemeValueError } from "../_core
 /** Ajustes de identidad editables por el administrador del tenant (web y pantalla de acceso). */
 const THEME_KEYS = THEME_EDITABLE_KEYS;
 const THEME_LABEL: Record<string, string> = {
-  brand_name: "Nombre comercial", brand_logo_url: "Logotipo", brand_favicon_url: "Favicon",
+  brand_name: "Nombre comercial", brand_logo_url: "Logotipo", panel_logo_url: "Logotipo del panel", brand_favicon_url: "Favicon",
   theme_primary_color: "Color principal", theme_accent_color: "Color de acento", theme_text_color: "Color del texto", theme_font_family: "Tipografía",
   theme_radius: "Radio de bordes", seo_description: "Descripción (SEO)", seo_og_image_url: "Imagen para compartir (SEO)", brand_phone: "Teléfono",
   brand_location: "Dirección", email_reservations: "Correo de contacto", brand_hero_image_url: "Imagen principal de la web",
@@ -121,6 +121,8 @@ export const integrationsRouter = router({
       for (const [k, v] of Object.entries(clean)) {
         await db.execute(sql`INSERT INTO system_settings (${sql.raw("`key`")}, value, category, label) VALUES (${k}, ${v}, 'theme', ${THEME_LABEL[k] ?? k})
           ON DUPLICATE KEY UPDATE value = VALUES(value)`);
+        // ES-001: el logotipo del panel solo expone una dirección de imagen; se marca público para que el panel y el acceso lo lean
+        if (k === "panel_logo_url") await db.execute(sql`UPDATE system_settings SET is_public = 1 WHERE ${sql.raw("`key`")} = ${k}`);
       }
       invalidateConfigCache();
       console.warn(JSON.stringify({ ctx: "Theme", event: "saved", fields: Object.keys(clean), user: ctx.user.id }));

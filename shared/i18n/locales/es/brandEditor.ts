@@ -23,6 +23,7 @@ export default {
     accent: "Color de acento",
     lowContrast: "El color principal es muy claro para usarlo en botones sobre blanco: en el acceso los botones y enlaces se mostrarán en grafito para que se lean bien.",
     favicon: "Favicon (icono de la pestaña)",
+    panelLogo: "Logotipo del panel y del acceso (opcional; si lo dejas vacío se usa el público)",
   },
   login: {
     title: "Pantalla de acceso",

@@ -305,7 +305,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   // Una empresa nueva sin logo propio no hereda el de la instalación original: se muestra su inicial.
   // El logo de siempre solo en la instalación de una sola empresa (nunca por un fallo ni en multiempresa).
   const isSingleInstall = (subscription.install ?? subscription.data?.mode) === "single";
-  const brandLogo = publicSettings?.brand_logo_url || (subscription.mode === "legacy" && isSingleInstall ? LOGO_FALLBACK : null);
+  const brandLogo = publicSettings?.panel_logo_url || publicSettings?.brand_logo_url || (subscription.mode === "legacy" && isSingleInstall ? LOGO_FALLBACK : null);
 
   // ── Feed unificado de notificaciones (polling cada 60s) ─────────────────
   // El endpoint `notifications.feed` agrega 6 fuentes (leads, quotes,

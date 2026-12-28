@@ -216,6 +216,7 @@ export const CORE_DEFAULT_SETTINGS: ReadonlyArray<{ key: string; category: strin
   { key: "invoice_due_days", category: "plazos", label: "Vencimiento de facturas (días)", type: "number" },
   { key: "cancellation_stale_days", category: "plazos", label: "Días para cancelar pagos pendientes", type: "number" },
   { key: "brand_logo_url", category: "marca", label: "Logotipo (URL)", isPublic: true },
+  { key: "panel_logo_url", category: "marca", label: "Logotipo del panel y del acceso (URL, opcional)", isPublic: true },
   { key: "brand_hero_image_url", category: "marca", label: "Imagen principal (URL)", isPublic: true },
   { key: "brand_primary_color", category: "marca", label: "Color principal", isPublic: true },
   { key: "brand_accent_color", category: "marca", label: "Color de acento", isPublic: true },

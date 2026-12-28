@@ -20,7 +20,9 @@ export function useLoginLook(): { look: LoginLook | null; isLoading: boolean } {
   if (q.isLoading || site.isLoading) return { look: null, isLoading: true };
   const texts = siteUiText(site.locale);
   // Sin tema (error de red): marca neutra, sin datos de nadie
-  return { look: loginLook((q.data ?? { neutralSite: true, brandName: null, logoUrl: null }) as LoginThemeInput, texts), isLoading: false };
+  // ES-001: el acceso usa el logotipo propio del panel si existe; si no, el público (como siempre)
+  const input = (q.data ? { ...q.data, logoUrl: (q.data as { panelLogoUrl?: string | null }).panelLogoUrl || q.data.logoUrl } : { neutralSite: true, brandName: null, logoUrl: null }) as LoginThemeInput;
+  return { look: loginLook(input, texts), isLoading: false };
 }
 
 /** Variables CSS del formulario (foco y enlaces) a partir del aspecto. */
