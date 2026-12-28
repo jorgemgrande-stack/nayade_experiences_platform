@@ -1141,4 +1141,12 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Selecciona un bloque para copiar su estilo.": "Wähle einen Block, um seinen Stil zu kopieren.",
+  "Estilo de «{type}» copiado. Pégalo con Ctrl+Mayús+V en otro bloque.": "Stil von „{type}“ kopiert. Füge ihn mit Strg+Umschalt+V in einen anderen Block ein.",
+  "No se ha podido copiar el estilo en este navegador.": "Der Stil konnte in diesem Browser nicht kopiert werden.",
+  "Selecciona el bloque al que quieres aplicar el estilo.": "Wähle den Block, auf den der Stil angewendet werden soll.",
+  "No hay ningún estilo copiado. Selecciona un bloque y pulsa Ctrl+Mayús+C.": "Es ist kein Stil kopiert. Wähle einen Block und drücke Strg+Umschalt+C.",
+  "Estilo aplicado.": "Stil angewendet.",
+  "Copiar estilo": "Stil kopieren",
+  "Pegar estilo": "Stil einfügen",
 };

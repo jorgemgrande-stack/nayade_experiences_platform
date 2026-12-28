@@ -1,0 +1,49 @@
+/** Elephant Studio: copiar y pegar el ASPECTO de un bloque (ES-026), sin su contenido ni su visibilidad. Parte pura. */
+import type { PageBlock } from "../pageBlocks";
+
+/** Capas de aspecto que viajan: fondo/caja, tamaños por dispositivo, espacios, fondos extra, separador, efectos y partes. */
+export const LOOK_KEYS = ["style", "responsive", "space", "layers", "divider", "effects", "parts"] as const;
+export type LookKey = (typeof LOOK_KEYS)[number];
+export type Look = Partial<Record<LookKey, unknown>> & { from?: string };
+
+/** La visibilidad (por dispositivo y vigencia) no es aspecto: no se copia ni se pisa. */
+const clean = (style: unknown): unknown => {
+  if (!style || typeof style !== "object") return style;
+  const { hideOn: _h, showFrom: _f, showUntil: _u, ...rest } = style as Record<string, unknown>;
+  return rest;
+};
+
+export function copyLook(block: PageBlock): Look {
+  const out: Look = { from: block.type };
+  for (const k of LOOK_KEYS) {
+    const v = (block as unknown as Record<string, unknown>)[k];
+    if (v !== undefined) out[k] = k === "style" ? clean(v) : JSON.parse(JSON.stringify(v));
+  }
+  return out;
+}
+
+/** Lo leído del portapapeles, si tiene forma de aspecto (solo claves conocidas). */
+export function readLook(raw: unknown): Look | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const out: Look = {};
+  if (typeof src.from === "string") out.from = src.from;
+  let any = false;
+  for (const k of LOOK_KEYS) if (src[k] !== undefined && src[k] !== null) { out[k] = src[k]; any = true; }
+  return any ? out : null;
+}
+
+/** Aplica el aspecto: las claves ausentes en lo copiado se quitan (queda igual que el original) y la visibilidad propia se conserva. */
+export function pasteLook(block: PageBlock, look: Look): PageBlock {
+  const next: Record<string, unknown> = { ...(block as unknown as Record<string, unknown>) };
+  const mine = (block.style ?? {}) as unknown as Record<string, unknown>;
+  for (const k of LOOK_KEYS) {
+    if (look[k] === undefined) { delete next[k]; continue; }
+    next[k] = JSON.parse(JSON.stringify(look[k]));
+  }
+  if (look.style !== undefined || mine.hideOn || mine.showFrom || mine.showUntil) {
+    const base = (next.style && typeof next.style === "object" ? next.style : {}) as Record<string, unknown>;
+    next.style = { ...base, ...(mine.hideOn !== undefined ? { hideOn: mine.hideOn } : {}), ...(mine.showFrom !== undefined ? { showFrom: mine.showFrom } : {}), ...(mine.showUntil !== undefined ? { showUntil: mine.showUntil } : {}) };
+  }
+  return next as unknown as PageBlock;
+}
