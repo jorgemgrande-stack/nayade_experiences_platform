@@ -252,6 +252,7 @@ export function BrandIdentityEditor({ variant = "full", onSaved }: { variant?: "
             </div>
             <div className={cn("grid grid-cols-1 gap-4", full && "sm:grid-cols-2")}>
               <ImageUploader label={t("brandEditor.identity.logo")} value={v.brand_logo_url ?? ""} onChange={(u) => set("brand_logo_url", u)} />
+              {full && <ImageUploader label={t("brandEditor.identity.panelLogo")} value={v.panel_logo_url ?? ""} onChange={(u) => set("panel_logo_url", u)} />}
               {full && <ImageUploader label={t("brandEditor.identity.favicon")} value={v.brand_favicon_url ?? ""} onChange={(u) => set("brand_favicon_url", u)} />}
             </div>
           </Section>
