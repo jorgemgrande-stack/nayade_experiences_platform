@@ -43,6 +43,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -569,6 +570,26 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (tooMany(countBlocks([copy]))) return;
     doc.change(insertBlocks(blocks, { parent: f.parent, col: f.col, index: f.index + 1 }, [copy]));
     select(copy.id);
+  };
+
+  /** ES-028: ocultar/mostrar (en el dispositivo que se edita), duplicar o eliminar varios bloques de una vez; un solo paso de «Deshacer» */
+  const batch = (action: BatchAction, picked: string[]) => {
+    if (!doc.loaded || viewing) return;
+    const ids = effectiveIds(blocks, new Set(picked));
+    if (!ids.length) return;
+    if (action === "hide" || action === "show") {
+      doc.change(setHiddenOn(blocks, ids, device, action === "hide"));
+      return void toast.success(action === "hide" ? tx("{n} bloques ocultos en este dispositivo.", { n: ids.length }) : tx("{n} bloques visibles en este dispositivo.", { n: ids.length }));
+    }
+    if (action === "duplicate") {
+      if (tooMany(duplicateCost(blocks, ids))) return;
+      const r = duplicateMany(blocks, ids);
+      doc.change(r.blocks);
+      return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    }
+    doc.change(removeMany(blocks, ids));
+    if (selectedId && ids.includes(selectedId)) setSelectedId(null);
+    toast(tx("{n} bloques eliminados.", { n: ids.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   const remove = (id: string) => {
@@ -1274,6 +1295,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onInsert={(p) => insert(p)}
               destination={tx("Se añadirá {where}.", { where: clickDestination })}
               groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
+              onBatch={batch}
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
