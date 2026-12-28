@@ -73,7 +73,8 @@ export interface ShopPort {
 
 /** Aportaciones voluntarias: no son reservas ni pedidos; solo se registran, se confirman y se avisan. Sin documentos fiscales. */
 export interface ContributionPort {
-  applyPaid(reference: string, p: { amountCents: number; sessionId: string; paymentIntent: string | null }): Promise<void>;
+  /** «second_charge»: la aportación ya constaba cobrada con OTRA sesión (se conservan ambos cobros y queda la incidencia). */
+  applyPaid(reference: string, p: { amountCents: number; sessionId: string; paymentIntent: string | null }): Promise<void | "second_charge">;
   applyFailed(reference: string, p: { sessionId: string }): Promise<void>;
   applyExpired(reference: string, p: { sessionId: string }): Promise<void>;
   /** Reembolso o disputa: deja constancia y avisa a la administración. No emite abonos. */
@@ -86,15 +87,15 @@ export interface ContributionPort {
  */
 export interface ContributionSubscriptionPort {
   /** Alta confirmada por el evento firmado de la sesión: activa la suscripción, registra el primer cobro y avisa UNA vez. */
-  applyStarted(reference: string, p: { amountCents: number; sessionId: string; subscriptionId: string | null; customerId: string | null; invoiceId: string | null; paymentIntent: string | null }): Promise<void>;
+  applyStarted(reference: string, p: { amountCents: number; sessionId: string; subscriptionId: string | null; customerId: string | null; invoiceId: string | null; paymentIntent: string | null }): Promise<void | "second_charge">;
   /** La sesión caducó o falló antes de cobrar. */
   applyIntentClosed(reference: string, status: "expired" | "failed"): Promise<void>;
   /** Cobro de una factura (invoice.paid). «unknown»: la suscripción no está en esta empresa (aún). */
-  applyRenewal(subscriptionId: string, p: { invoiceId: string; amountCents: number; currency: string; paymentIntent: string | null; chargeId: string | null; paidAt: number; first: boolean }): Promise<"recorded" | "duplicate" | "unknown">;
+  applyRenewal(subscriptionId: string, p: { invoiceId: string; amountCents: number; currency: string; paymentIntent: string | null; chargeId: string | null; paidAt: number; first: boolean; reference?: string | null }): Promise<"recorded" | "duplicate" | "unknown" | "second_charge">;
   /** Cobro fallido de una factura: marca el impago y avisa una sola vez por factura. */
-  applyPaymentFailed(subscriptionId: string, p: { invoiceId: string; amountCents: number }): Promise<"applied" | "duplicate" | "unknown">;
+  applyPaymentFailed(subscriptionId: string, p: { invoiceId: string; amountCents: number; reference?: string | null }): Promise<"applied" | "duplicate" | "unknown" | "ignored">;
   /** Estado que comunica Stripe (actualizada o eliminada): cancelada, cancelación programada, impago o activa. */
-  applyState(subscriptionId: string, p: { status: "active" | "past_due" | "canceled"; cancelAtPeriodEnd: boolean; currentPeriodEnd: number | null }): Promise<"applied" | "unknown">;
+  applyState(subscriptionId: string, p: { status: "active" | "past_due" | "canceled"; cancelAtPeriodEnd: boolean; currentPeriodEnd: number | null; reference?: string | null }): Promise<"applied" | "unknown" | "ignored">;
   /** Cobro de una suscripción por su payment_intent o cobro (los reembolsos y disputas llegan por ahí). */
   findPayment(p: { paymentIntent: string | null; chargeId: string | null }): Promise<{ reference: string; chargedCents: number } | null>;
   /** Reembolso o disputa de un cobro de suscripción: lo deja constancia en el cobro y avisa a la administración. */
@@ -371,7 +372,7 @@ export interface ConnectEvent {
   data: { object: Record<string, any> };
 }
 
-/** «duplicate_payment»: se cobró una sesión de un presupuesto que YA estaba pagado. No se factura de nuevo: queda para reembolso manual. */
+/** «duplicate_payment»: se cobró una sesión de un presupuesto o de una aportación que YA estaban pagados. No se factura de nuevo: queda para reembolso manual. */
 export type EventOutcome = "applied" | "duplicate" | "ignored" | "isolated" | "mode_mismatch" | "failed" | "amount_mismatch" | "duplicate_payment" | "refunded" | "partial_refund" | "dispute_open" | "dispute_won" | "dispute_lost";
 
 /** Empresa a la que el emisor dice que pertenece el evento (metadato que pusimos nosotros). Se contrasta luego con su base. */
@@ -527,6 +528,7 @@ async function applySubscriptionEvent(d: PaymentsDeps, ev: ConnectEvent, now: nu
   if (!ours) return "ignored";
   if (typeof meta?.tenant_id === "string" && meta.tenant_id !== d.tenantId) return "isolated";
   const port = requireSubscriptions(d);
+  const reference = typeof meta?.merchant_order === "string" ? meta.merchant_order : null;
   const unknown = (): never => {
     throw new PaymentsError("quote_unavailable", "Suscripción de aportación aún no registrada: Stripe reintentará el evento");
   };
@@ -541,23 +543,26 @@ async function applySubscriptionEvent(d: PaymentsDeps, ev: ConnectEvent, now: nu
       chargeId: str(o.charge),
       paidAt: typeof o.status_transitions?.paid_at === "number" ? o.status_transitions.paid_at * 1000 : typeof ev.created === "number" ? ev.created * 1000 : now,
       first: o.billing_reason === "subscription_create",
+      reference,
     });
     if (r === "unknown") return unknown();
+    // La primera factura de una segunda suscripción es el mismo dinero que su sesión, que ya se marcó al confirmarse
+    if (r === "second_charge") return o.billing_reason === "subscription_create" ? "applied" : "duplicate_payment";
     return r === "duplicate" ? "duplicate" : "applied";
   }
   if (ev.type === "invoice.payment_failed") {
     if (typeof o.id !== "string") return "ignored";
-    const r = await port.applyPaymentFailed(subscriptionId, { invoiceId: o.id, amountCents: Math.round(Number(o.amount_due) || 0) });
+    const r = await port.applyPaymentFailed(subscriptionId, { invoiceId: o.id, amountCents: Math.round(Number(o.amount_due) || 0), reference });
     if (r === "unknown") return unknown();
-    return r === "duplicate" ? "duplicate" : "applied";
+    return r;
   }
   // customer.subscription.updated / deleted
   const status = ev.type === "customer.subscription.deleted" ? "canceled" : mapSubscriptionStatus(o.status);
   if (!status) return "ignored";
   const end = o.current_period_end ?? o.items?.data?.[0]?.current_period_end;
-  const r = await port.applyState(subscriptionId, { status, cancelAtPeriodEnd: !!o.cancel_at_period_end, currentPeriodEnd: typeof end === "number" ? end * 1000 : null });
+  const r = await port.applyState(subscriptionId, { status, cancelAtPeriodEnd: !!o.cancel_at_period_end, currentPeriodEnd: typeof end === "number" ? end * 1000 : null, reference });
   if (r === "unknown") return unknown();
-  return "applied";
+  return r;
 }
 
 function requireContributions(d: PaymentsDeps): ContributionPort {
@@ -580,7 +585,10 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number, reclai
   if (ev.type === "charge.refunded" || ev.type === "charge.dispute.created" || ev.type === "charge.dispute.closed") return applyPostPayment(d, ev);
   if ((SUBSCRIPTION_EVENT_TYPES as readonly string[]).includes(ev.type)) return applySubscriptionEvent(d, ev, now);
   const sessionId = typeof o.id === "string" ? o.id : "";
-  const checkout = sessionId ? await d.store.getCheckout(sessionId) : null;
+  const stored = sessionId ? await d.store.getCheckout(sessionId) : null;
+  // `payment_checkouts.kind` es VARCHAR(12) (0081) y el alta usa INSERT IGNORE: «contribution_subscription» se guarda recortado
+  // como «contribution». Manda el metadato que pusimos en la sesión; sin esto una mensual nunca se activaba.
+  const checkout = stored?.kind === "contribution" && (o.metadata as Record<string, unknown> | undefined)?.kind === "contribution_subscription" ? { ...stored, kind: "contribution_subscription" as const } : stored;
   // Sesión que no creó esta empresa (o de otra cuenta): sin efecto
   if (!checkout || checkout.accountId !== ev.account) return "isolated";
   if (ev.type === "checkout.session.expired") {
@@ -616,11 +624,13 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number, reclai
     } else if (checkout.kind === "contribution_subscription") {
       // Aportación mensual: la sesión en modo suscripción no trae payment_intent; el primer cobro llega con su factura
       if (!checkout.merchantOrder) throw new PaymentsError("quote_unavailable", "Sesión de aportación sin referencia");
-      await requireSubscriptions(d).applyStarted(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, subscriptionId: str(o.subscription), customerId: str(o.customer), invoiceId: str(o.invoice), paymentIntent: pi });
+      const r = await requireSubscriptions(d).applyStarted(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, subscriptionId: str(o.subscription), customerId: str(o.customer), invoiceId: str(o.invoice), paymentIntent: pi });
+      if (r === "second_charge") return "duplicate_payment";
     } else if (checkout.kind === "contribution") {
       // Una aportación NUNCA se trata como presupuesto (no tiene quoteId): solo se registra, se confirma y se avisa
       if (!checkout.merchantOrder) throw new PaymentsError("quote_unavailable", "Sesión de aportación sin referencia");
-      await requireContributions(d).applyPaid(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, paymentIntent: pi });
+      const r = await requireContributions(d).applyPaid(checkout.merchantOrder, { amountCents: checkout.amountCents, sessionId, paymentIntent: pi });
+      if (r === "second_charge") return "duplicate_payment";
     } else {
       const r = await d.quotes.markPaid(checkout.quoteId!, `stripe:${pi ?? sessionId}`);
       // Se cobró una sesión de un presupuesto que ya estaba pagado: no se factura de nuevo (la factura ya existe) y el

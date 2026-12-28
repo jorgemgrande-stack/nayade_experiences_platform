@@ -11,6 +11,7 @@ import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
 import { getDb } from "../db";
 import { ledgerOn, runSubject } from "../paymentRecovery/ledger";
+import { flagSecondContributionCharge } from "./contributionDoubleCharge";
 import type { ContributionPort } from "./service";
 
 /** Firma del correo: ajuste `contribution_signature` (y `contribution_signature_de` para alemán); sin ajuste, el nombre de la empresa. */
@@ -117,6 +118,12 @@ export function realContributionPort(): ContributionPort {
       else await markContributionPaid(reference, ids);
       // Lo que ya esté reclamado (por el libro o por un aviso anterior) no se repite
       await noticesFor(reference);
+      // La que consta cobrada manda: si es OTRA sesión, esta es un segundo cobro real (una sesión cobra una sola vez)
+      const c = await getContribution(reference);
+      if (c?.status === "paid" && c.sessionId && c.sessionId !== p.sessionId) {
+        await flagSecondContributionCharge({ reference, second: p.sessionId });
+        return "second_charge";
+      }
     },
     async applyFailed(reference) {
       await markContributionClosed(reference, "failed");

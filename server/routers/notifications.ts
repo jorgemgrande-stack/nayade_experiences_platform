@@ -545,7 +545,7 @@ async function paymentIncidents(role: string): Promise<FeedItem[]> {
     try {
       for (const i of await listLedgerIncidents(100)) {
         if (i.type === "retrying") continue;
-        byOrder.set(i.id, { kind: "payment_incident", entityId: -((i.source === "effect" ? 1_000_000_000 : 1_500_000_000) + i.sourceId), title: LEDGER_TITLES[i.type], subtitle: `${i.order} · ${new Date(i.date).toISOString().slice(0, 10)}`, amount: i.amountCents == null ? null : i.amountCents / 100, severity: "critical", ctaPath: INCIDENTS_PATH, createdAtMs: i.date });
+        byOrder.set(i.id, { kind: "payment_incident", entityId: -((i.source === "effect" ? 1_000_000_000 : i.source === "notice" ? 1_500_000_000 : 2_000_000_000) + i.sourceId), title: LEDGER_TITLES[i.type], subtitle: `${i.order} · ${new Date(i.date).toISOString().slice(0, 10)}`, amount: i.amountCents == null ? null : i.amountCents / 100, severity: "critical", ctaPath: INCIDENTS_PATH, createdAtMs: i.date });
       }
     } catch (e) {
       console.error("[Avisos] No se pudieron leer las incidencias de cobro:", (e as Error).message);
