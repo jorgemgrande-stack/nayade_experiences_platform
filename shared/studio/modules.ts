@@ -1246,7 +1246,7 @@ export interface LibraryElementGroup {
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
   { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html", "page_accent"] },
-  { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal"] },
+  { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal", "floating"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
   { key: "contenido", label: "Contenido", types: ["features", "cards", "filter_list", "collection_list", "timeline", "faq", "blog_posts", "legal_doc"] },

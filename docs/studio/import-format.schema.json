@@ -166,6 +166,7 @@
                     "spacer",
                     "button_group",
                     "accordion",
+                    "floating",
                     "map",
                     "quote",
                     "configurator",

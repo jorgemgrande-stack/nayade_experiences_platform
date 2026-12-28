@@ -2061,7 +2061,7 @@ function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boole
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [ed, threshold]);
-  const color = BLOCK_COLOR_RE.test(d.color) ? d.color : "";
+  const color = BLOCK_COLOR_RE.test(d.color ?? "") ? (d.color ?? "") : "";
   const look: CSSProperties | undefined = color ? { backgroundColor: color, color: bestTextColor(color) } : undefined;
   if (ed) {
     return (

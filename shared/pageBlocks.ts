@@ -151,7 +151,7 @@ export interface BlockDataMap {
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
-  floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color: string; dismissible: "off" | "on" };
+  floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color?: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -977,7 +977,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       captcha: "off",
     },
     page_accent: { color: "" },
-    floating: { label: "Contacto", url: "/contacto", icon: "message", side: "right", offset: "low", showAfter: "300", hideOnMobile: "no", shape: "pill", color: "", dismissible: "off" },
+    floating: { label: "Contacto", url: "/contacto", icon: "message", side: "right", offset: "low", showAfter: "300", hideOnMobile: "no", shape: "pill", dismissible: "off" },
     pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",
