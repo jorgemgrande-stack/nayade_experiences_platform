@@ -3,6 +3,7 @@ import type es from "../es/home";
 
 export default {
   feed: {
+    payment_incident: "Zahlungen mit Problemen",
     lead: "Unbearbeitete Anfragen",
     quote: "Versendete Angebote ohne Antwort",
     cancellation: "Stornierungsanfragen",
@@ -115,6 +116,7 @@ export default {
       tasksDetail: "Dir zugewiesen",
       feed_cancellation: "{n, plural, one {# Stornierungsanfrage} other {# Stornierungsanfragen}}",
       feed_pending_payment: "{n, plural, one {# überfällige Zahlung} other {# überfällige Zahlungen}}",
+      feed_payment_incident: "{n, plural, one {# Zahlung mit Problem} other {# Zahlungen mit Problemen}}",
       feed_tpv_alert: "{n, plural, one {# Kassenhinweis} other {# Kassenhinweise}}",
       feed_community: "{n, plural, one {# Community zu prüfen} other {# Communities zu prüfen}}",
       enrollments: "{n, plural, one {# Anmeldung zu prüfen} other {# Anmeldungen zu prüfen}}",

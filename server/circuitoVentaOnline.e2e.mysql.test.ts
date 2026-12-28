@@ -227,7 +227,7 @@ describe.skipIf(!URL_)("Circuito de venta online de Quantum: edición, cupón, S
     expect(Number(live[0].n)).toBe(1);
   });
 
-  it("D. sesión caducada libera plazas; el pago tardío re-ocupa si hay sitio y, si no, queda en conflicto sin sobrevender", async () => {
+  it("D. sesión caducada libera plazas; el pago tardío re-ocupa si hay sitio y, si no, sigue anulado con incidencia y sin sobrevender", async () => {
     const ed = await mkEdition({ capacity: 2 });
     const r = await checkout([line({ people: 2, editionId: ed })]);
     const mo = data(r).merchantOrder as string;
@@ -242,8 +242,9 @@ describe.skipIf(!URL_)("Circuito de venta online de Quantum: edición, cupón, S
     const other = await checkout([line({ people: 2, editionId: ed })]);
     expect(other.status, JSON.stringify(other.json)).toBe(200);
     expect((await post(completed(session, mo, data(r).totalAmountCents))).json).toMatchObject({ outcome: "applied" });
-    await waitFor(() => rows(mo), (x) => x.every((y) => y.status === "paid"));
-    expect((await rows(mo))[0]).toMatchObject({ status: "paid", h: "conflicto" });
+    // Sin plazas no se confirma nada: queda anulado, con el cobro anotado como incidencia para la administración
+    await waitFor(() => rows(mo), (x) => x.every((y) => log(y).some((e: any) => e.action === "cobro_no_aplicado" && e.reason === "sin_disponibilidad")));
+    expect((await rows(mo))[0]).toMatchObject({ status: "cancelled", h: "liberada" });
     expect(Number((await edRow(ed)).reserved)).toBe(2); // sin sobreventa
   });
 

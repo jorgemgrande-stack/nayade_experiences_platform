@@ -53,7 +53,8 @@ export function realShopPort(): ShopPort {
       } catch (e) {
         console.error("[Stripe] No se pudo registrar la venta perdida:", (e as Error).message);
       }
-      await db.update(reservations).set({ status: "cancelled", updatedAt: Date.now() } as any)
+      const { appendLog, cancelEntry, CANCEL_AUTO_STRIPE_EXPIRED } = await import("../paymentRevival");
+      await db.update(reservations).set({ status: "cancelled", updatedAt: Date.now(), changesLog: appendLog(cancelEntry(CANCEL_AUTO_STRIPE_EXPIRED, STRIPE_ACTOR)) } as any)
         .where(and(eq(reservations.merchantOrder, merchantOrder), eq(reservations.status, "pending_payment"), isNull(reservations.quoteId)));
       // Plazas de spa/hotel liberadas ya (idempotente). El stock de artículos solo se descuenta al pagar: no hay nada que devolver.
       await applyPaymentToInventoryHolds(merchantOrder, false);
@@ -61,8 +62,10 @@ export function realShopPort(): ShopPort {
     async applyIncident(merchantOrder, i) {
       const db = await getDb();
       if (!db) throw new Error("Base de datos no disponible");
-      const rows = await db.select({ id: reservations.id, changesLog: reservations.changesLog }).from(reservations).where(eq(reservations.merchantOrder, merchantOrder));
+      const rows = await db.select({ id: reservations.id, changesLog: reservations.changesLog, status: reservations.status, paidAt: reservations.paidAt }).from(reservations).where(eq(reservations.merchantOrder, merchantOrder));
       if (!rows.length) return;
+      // El reembolso o la disputa han llegado antes de que el cobro conste en el pedido: se falla para que Stripe lo reenvíe
+      if (rows.some((r) => r.status === "pending_payment") && !rows.some((r) => r.paidAt)) throw new Error("Cobro aún sin registrar en el pedido: Stripe reintentará el aviso");
       // Primero la protección del acceso (idempotente; si falla, el evento se reintenta y no queda abierto en silencio)
       const access = ACCESS[i.kind];
       const learning = access ? await academyEvents.orderIncident(merchantOrder, access.action, access.reason) : { changed: 0 };
