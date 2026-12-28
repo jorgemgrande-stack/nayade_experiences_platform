@@ -23,6 +23,7 @@ import { moduleIcon } from "./icons";
 import { libraryElements, wasClick } from "@shared/studio/insertion";
 import { groupRun } from "@shared/studio/groups";
 import { foldedIds, visibleIds } from "@shared/studio/treeSearch";
+import type { BatchAction } from "@shared/studio/batch";
 import { BlockThumb } from "./BlockThumb";
 import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
@@ -68,6 +69,8 @@ export function LeftPanel(props: {
   onMove: (id: string, index: number) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  /** ES-028: operaciones sobre varios bloques marcados en Estructura */
+  onBatch?: (action: BatchAction, ids: string[]) => void;
   pages: SitePage[];
   currentSlug: string;
   onOpenPage: (slug: string) => void;
@@ -509,7 +512,7 @@ function Library({
   );
 }
 
-function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete, onUngroup }: { onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete, onUngroup, onBatch }: { onBatch?: (action: BatchAction, ids: string[]) => void; onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
@@ -519,6 +522,11 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
   const vis = useMemo(() => visibleIds(blocks, query, textOf), [blocks, query]); // eslint-disable-line react-hooks/exhaustive-deps
   const folded = foldedIds(foldedSet, vis !== null);
   const toggleFold = (id: string) => setFolded((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const pick = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Lo marcado que ya no existe (se borró o se movió) se descarta solo
+  const alive = useMemo(() => { const ids = new Set<string>(); const walkIds = (bs: PageBlock[]) => bs.forEach((b) => { ids.add(b.id); if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => walkIds(c.blocks)); }); walkIds(blocks); return Array.from(picked).filter((id) => ids.has(id)); }, [blocks, picked]);
+  const runBatch = (a: BatchAction) => { onBatch?.(a, alive); if (a === "delete" || a === "duplicate") setPicked(new Set()); };
   // El bloque arrastrado también en una referencia: los eventos del arrastre llegan antes de que React repinte
   const dragRef = useRef<string | null>(null);
   const setDragId = (id: string | null) => {
@@ -537,6 +545,16 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
       <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar en la estructura")} aria-label={tx("Buscar en la estructura")} className="h-8 pl-7 text-xs" />
     </div>
     {vis && vis.size === 0 && <p className="px-4 pt-3 text-xs text-muted-foreground">{tx("Ningún bloque coincide con la búsqueda.")}</p>}
+    {onBatch && alive.length > 0 && (
+      <div role="toolbar" aria-label={tx("Acciones sobre los bloques marcados")} className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-border bg-background px-2 py-1.5 text-xs">
+        <span className="mr-1 font-medium">{tx("{n} marcados", { n: alive.length })}</span>
+        <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("hide")}>{tx("Ocultar aquí")}</button>
+        <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("show")}>{tx("Mostrar aquí")}</button>
+        <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("duplicate")}>{tx("Duplicar")}</button>
+        <button type="button" className="rounded border border-border px-1.5 py-0.5 text-destructive hover:bg-muted" onClick={() => runBatch("delete")}>{tx("Eliminar")}</button>
+        <button type="button" className="ml-auto rounded px-1.5 py-0.5 text-muted-foreground underline underline-offset-2" onClick={() => setPicked(new Set())}>{tx("Quitar la marca")}</button>
+      </div>
+    )}
     <ol className="space-y-0.5 p-2" aria-label={tx("Bloques de la página")}>
       {blocks.map((b, i) => {
         if (vis && !vis.has(b.id)) return null;
@@ -579,6 +597,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
             {over?.index === i + 1 && i === blocks.length - 1 && <span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-primary" aria-hidden />}
             <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", b.group && "border-l-2 border-primary/50", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
               {(b.type === "section" || b.type === "modal") ? <FoldButton open={!folded.has(b.id)} onToggle={() => toggleFold(b.id)} /> : null}
+              {onBatch && <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={picked.has(b.id)} onChange={() => pick(b.id)} aria-label={tx("Marcar «{name}»", { name: b.label || tx(blockLabel(b.type)) })} />}
               <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/60" aria-hidden />
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
@@ -599,6 +618,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
             </div>
             {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
             {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} />}
+            {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} picked={onBatch ? picked : undefined} onPick={pick} />}
           </li>
         );
       })}
@@ -618,6 +638,7 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
 
 /** Contenido de una sección en la estructura: cada columna con sus módulos (se mueven arrastrándolos en el lienzo). */
 function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold }: { vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, picked, onPick }: { picked?: ReadonlySet<string>; onPick?: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   return (
     <div className="ml-4 border-l border-border pl-2">
@@ -634,6 +655,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                 <li key={b.id} className="group">
                   <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
                     {(b.type === "section" || b.type === "modal") ? <FoldButton open={!folded.has(b.id)} onToggle={() => onFold(b.id)} /> : null}
+                    {picked && onPick && <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={picked.has(b.id)} onChange={() => onPick(b.id)} aria-label={tx("Marcar «{name}»", { name: b.label || tx(blockLabel(b.type)) })} />}
                     <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                       <Icon className={cn("h-3.5 w-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                       <span className="min-w-0">
@@ -653,6 +675,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                   </div>
                   {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
                   {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} />}
+                  {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} picked={picked} onPick={onPick} />}
                 </li>
               );
             })}
