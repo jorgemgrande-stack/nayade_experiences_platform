@@ -16,7 +16,7 @@ const SOURCES = [...files(DIR), path.resolve(__dirname, "onlinePaymentEffects.ts
 
 /** Módulos que se pueden importar desde la recuperación. Ninguno es una pasarela. */
 const ALLOWED_MODULES = [
-  "drizzle-orm", "node:crypto",
+  "drizzle-orm", "node:async_hooks", "node:crypto",
   "drizzle/schema", "shared/consent",
   "server/_core/notification", "server/_core/ops/log", "server/_core/productIdentity", "server/_core/tenant", "server/_core/tenantRegistry/scheduler", "server/_core/capi",
   "server/adapters/notification", "server/config", "server/contributionSubscriptionsDb", "server/contributionsDb", "server/db", "server/emailTemplates",
