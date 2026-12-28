@@ -44,6 +44,7 @@ import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
+import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -326,6 +327,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [canvasStuck, setCanvasStuck] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [showSpacing, setShowSpacing] = useState(false);
+  const [reference, setReference] = useState<RefState>(EMPTY_REF);
 
   const publish = trpc.cms.publishPage.useMutation();
   const publishTr = trpc.cms.publishPageTranslation.useMutation();
@@ -1152,6 +1154,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           >
             <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
           </button>
+          <ReferenceButton value={reference} onChange={setReference} />
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
               <ZoomOut className="h-4 w-4" />
@@ -1384,6 +1387,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
                 {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
+                <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background">
                     {doc.editor.error ? (
