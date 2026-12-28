@@ -6,7 +6,7 @@
  * cualquier entorno donde corra el Core.
  *
  * Una copia solo se considera válida tras `verifyBackup()`: restaura en una BD de pruebas y
- * comprueba filas y checksum de cada tabla contra el origen.
+ * comprueba filas y checksum de cada tabla contra el origen, y la huella completa (restoreChecks.ts).
  *
  * Columnas generadas: no se vuelcan (MySQL las recalcula al insertar). Triggers: se vuelcan al final
  * (tras los datos), sin DEFINER y sin calificar con el nombre de la BD de origen, para que se creen
@@ -21,8 +21,11 @@ import { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import mysqlCore from "mysql2";
 import mysql from "mysql2/promise";
+import { checkAutoIncrement, checkIndexes, compareFingerprints, readFingerprint, summarize, type Fingerprint } from "./restoreChecks";
 
 const SEP = "\n-- @@\n";
+/** Lectura sin conversiones con pérdida; la MISMA en origen y restaurada para que sus huellas sean comparables. */
+const READ_OPTIONS = { dateStrings: true, supportBigNumbers: true, bigNumberStrings: true } as const;
 
 export interface BackupManifest {
   version: 1;
@@ -35,6 +38,9 @@ export interface BackupManifest {
   tables: Record<string, { rows: number; checksum: string }>;
   /** Triggers incluidos en el volcado (ausente en copias anteriores a esta versión). */
   triggers?: string[];
+  /** Huella del origen para la verificación profunda (ausente en copias anteriores). `null`: no se pudo leer. */
+  fingerprint?: Fingerprint | null;
+  timings?: { dumpMs: number; fingerprintMs: number };
 }
 
 function sqlValue(v: unknown): string {
@@ -60,12 +66,22 @@ async function tableChecksum(conn: mysql.Connection, db: string, table: string):
 }
 
 /** Columnas que se vuelcan: todas salvo las generadas (MySQL rechaza valores explícitos en ellas). */
-async function dumpColumns(conn: mysql.Connection, db: string, table: string): Promise<string[]> {
+async function dumpColumns(conn: mysql.Connection, db: string, table: string): Promise<Array<{ name: string; type: string }>> {
   const [rows] = await conn.query<mysql.RowDataPacket[]>(
-    "SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND (GENERATION_EXPRESSION IS NULL OR GENERATION_EXPRESSION = '') ORDER BY ORDINAL_POSITION",
+    "SELECT COLUMN_NAME AS c, DATA_TYPE AS d FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND (GENERATION_EXPRESSION IS NULL OR GENERATION_EXPRESSION = '') ORDER BY ORDINAL_POSITION",
     [db, table],
   );
-  return rows.map((r) => String(r.c));
+  return rows.map((r) => ({ name: String(r.c), type: String(r.d).toLowerCase() }));
+}
+
+/**
+ * Expresión con la que se lee cada columna para volcarla sin pérdida: JSON como texto (interpretado perdería
+ * enteros grandes, el literal `null` y las cadenas sueltas) y FLOAT como DOUBLE (como texto se redondea a 6 cifras).
+ */
+function dumpExpression(c: { name: string; type: string }): string {
+  if (c.type === "json") return `CAST(${q(c.name)} AS CHAR) AS ${q(c.name)}`;
+  if (c.type === "float") return `CAST(${q(c.name)} AS DOUBLE) AS ${q(c.name)}`;
+  return q(c.name);
 }
 
 /** Sentencia de creación de un trigger, sin DEFINER y sin el nombre de la BD de origen. */
@@ -82,6 +98,7 @@ async function* dumpStatements(
   tables: BackupManifest["tables"],
   triggers: string[],
   batchRows: number,
+  ddl: Map<string, string>,
 ): AsyncGenerator<string> {
   yield "SET FOREIGN_KEY_CHECKS=0";
   yield "SET UNIQUE_CHECKS=0";
@@ -89,11 +106,13 @@ async function* dumpStatements(
   for (const t of names) {
     const [cr] = await conn.query<mysql.RowDataPacket[]>(`SHOW CREATE TABLE ${q(t)}`);
     yield `DROP TABLE IF EXISTS ${q(t)}`;
-    yield String(cr[0]["Create Table"]);
-    const cols = await dumpColumns(conn, db, t);
+    ddl.set(t, String(cr[0]["Create Table"]));
+    yield ddl.get(t)!;
+    const columns = await dumpColumns(conn, db, t);
+    const cols = columns.map((c) => c.name);
     let rows = 0;
     let batch: string[] = [];
-    const stream = raw.query(`SELECT ${cols.map(q).join(",")} FROM ${q(t)}`).stream({ highWaterMark: 200 });
+    const stream = raw.query(`SELECT ${columns.map(dumpExpression).join(",")} FROM ${q(t)}`).stream({ highWaterMark: 200 });
     for await (const row of stream as AsyncIterable<Record<string, unknown>>) {
       batch.push("(" + cols.map((c) => sqlValue(row[c])).join(",") + ")");
       rows++;
@@ -114,6 +133,11 @@ async function* dumpStatements(
     const name = String(r.n);
     const [ct] = await conn.query<mysql.RowDataPacket[]>(`SHOW CREATE TRIGGER ${q(name)}`);
     yield `DROP TRIGGER IF EXISTS ${q(name)}`;
+    // El trigger se crea con el sql_mode y la collation con los que se creó: cambian lo que hace
+    yield `SET SESSION sql_mode = '${String(ct[0].sql_mode).replace(/[^A-Za-z0-9_,]/g, "")}'`;
+    const charset = String(ct[0].character_set_client);
+    const collation = String(ct[0].collation_connection);
+    if (/^utf8(mb3|mb4)?$/.test(charset) && /^utf8\w*$/.test(collation)) yield `SET NAMES ${charset} COLLATE ${collation}`;
     yield portableTriggerSql(String(ct[0]["SQL Original Statement"]), db);
     triggers.push(name);
   }
@@ -125,7 +149,7 @@ export async function backupDatabase(
   dsn: string,
   opts: { tenantId: string; outDir: string; batchRows?: number; /** Nombre base del fichero (por defecto `<tenant>-<fecha>`). */ fileBase?: string },
 ): Promise<BackupManifest> {
-  const conn = await mysql.createConnection({ uri: dsn, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true });
+  const conn = await mysql.createConnection({ uri: dsn, ...READ_OPTIONS });
   const raw = (conn as unknown as { connection: mysqlCore.Connection }).connection;
   const dbName = new URL(dsn).pathname.slice(1);
   fs.mkdirSync(opts.outDir, { recursive: true });
@@ -133,6 +157,8 @@ export async function backupDatabase(
   const file = path.join(opts.outDir, `${opts.fileBase ?? `${opts.tenantId}-${stamp}`}.sql.gz`);
   const tables: BackupManifest["tables"] = {};
   const triggers: string[] = [];
+  const ddl = new Map<string, string>();
+  const t0 = Date.now();
 
   try {
     // Lectura consistente entre tablas
@@ -140,7 +166,7 @@ export async function backupDatabase(
     await conn.query("START TRANSACTION WITH CONSISTENT SNAPSHOT");
     const names = await listTables(conn, dbName);
 
-    const statements = () => dumpStatements(conn, raw, dbName, names, tables, triggers, opts.batchRows ?? 500);
+    const statements = () => dumpStatements(conn, raw, dbName, names, tables, triggers, opts.batchRows ?? 500, ddl);
 
     const hash = crypto.createHash("sha256");
     let bytes = 0;
@@ -158,6 +184,9 @@ export async function backupDatabase(
 
     // Checksums de origen dentro de la misma transacción de lectura
     for (const t of Object.keys(tables)) tables[t].checksum = await tableChecksum(conn, dbName, t);
+    const t1 = Date.now();
+    // Un fallo al leer la huella no impide tener copia; la restauración se dará por NO verificada
+    const fingerprint = await readFingerprint(conn, dbName, ddl).catch(() => null);
     await conn.query("COMMIT");
 
     const manifest: BackupManifest = {
@@ -170,6 +199,8 @@ export async function backupDatabase(
       sha256: hash.digest("hex"),
       tables,
       triggers,
+      fingerprint,
+      timings: { dumpMs: t1 - t0, fingerprintMs: Date.now() - t1 },
     };
     fs.writeFileSync(file.replace(/\.sql\.gz$/, ".manifest.json"), JSON.stringify(manifest, null, 2));
     return manifest;
@@ -228,6 +259,8 @@ export interface VerificationReport {
   problems: string[];
   tables: number;
   rows: number;
+  /** Verificación profunda (solo recuentos); `null` si la copia es anterior y no lleva huella. */
+  checks?: ReturnType<typeof summarize> | null;
 }
 
 /**
@@ -237,6 +270,16 @@ export interface VerificationReport {
 export async function verifyBackup(scratchDsn: string, manifestPath: string): Promise<VerificationReport> {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as BackupManifest;
   const file = path.join(path.dirname(manifestPath), manifest.file);
+  // La base de pruebas toma el charset y la collation por defecto del origen, como la de una restauración real
+  const source = manifest.fingerprint?.database;
+  if (source && /^\w+$/.test(source.charset) && /^\w+$/.test(source.collation)) {
+    const conn = await mysql.createConnection({ uri: scratchDsn });
+    try {
+      await conn.query(`ALTER DATABASE ${q(new URL(scratchDsn).pathname.slice(1))} CHARACTER SET ${source.charset} COLLATE ${source.collation}`);
+    } finally {
+      await conn.end().catch(() => undefined);
+    }
+  }
   const r = await restoreBackup(scratchDsn, file);
   const problems: string[] = [];
   if (r.sha256 !== manifest.sha256) problems.push("El SHA-256 del volcado no coincide con el manifiesto");
@@ -247,10 +290,10 @@ export async function verifyBackup(scratchDsn: string, manifestPath: string): Pr
 /** Compara una BD (restaurada) con las tablas, filas, checksums y triggers del manifiesto. */
 export async function compareWithManifest(
   dsn: string,
-  manifest: Pick<BackupManifest, "tables" | "triggers">,
+  manifest: Pick<BackupManifest, "tables" | "triggers" | "fingerprint">,
 ): Promise<VerificationReport> {
   const problems: string[] = [];
-  const conn = await mysql.createConnection({ uri: dsn });
+  const conn = await mysql.createConnection({ uri: dsn, ...READ_OPTIONS });
   const db = new URL(dsn).pathname.slice(1);
   try {
     const present = new Set(await listTables(conn, db));
@@ -272,7 +315,16 @@ export async function compareWithManifest(
       const got = new Set(g.map((r) => String(r.n)));
       for (const t of manifest.triggers) if (!got.has(t)) problems.push(`Falta el trigger ${t}`);
     }
-    return { ok: problems.length === 0, problems, tables: Object.keys(manifest.tables).length, rows };
+    let checks: VerificationReport["checks"] = null;
+    if (manifest.fingerprint === null) problems.push("La copia no pudo leer la huella del origen: restauración no verificable");
+    else if (manifest.fingerprint) {
+      const restored = await readFingerprint(conn, db);
+      problems.push(...compareFingerprints(manifest.fingerprint, restored));
+      const idx = await checkIndexes(conn, db, restored);
+      problems.push(...idx.problems, ...(await checkAutoIncrement(conn, db, restored)));
+      checks = summarize(restored, idx.checked);
+    }
+    return { ok: problems.length === 0, problems: Array.from(new Set(problems)), tables: Object.keys(manifest.tables).length, rows, checks };
   } finally {
     await conn.end().catch(() => undefined);
   }
