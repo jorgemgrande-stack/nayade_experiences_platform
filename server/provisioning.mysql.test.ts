@@ -112,7 +112,7 @@ describe.skipIf(!URL_)("aprovisionamiento con MySQL real", () => {
 
     const t = await store.getTenant(ID);
     // Última migración del carril de la app (no fija: el carril crece)
-    const appMigrations = loadMigrations(path.resolve(__dirname, "../db/migrations")).migrations;
+    const appMigrations = loadMigrations(path.resolve(__dirname, "../db/migrations")).migrations.filter((m) => !m.held);
     expect(t).toMatchObject({ status: "trial", baselineVersion: null, schemaVersion: appMigrations[appMigrations.length - 1].id });
 
     // El DSN registrado conecta con el usuario propio y solo ve su BD
