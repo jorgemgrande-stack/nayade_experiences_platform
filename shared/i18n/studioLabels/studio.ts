@@ -1141,4 +1141,5 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde": "Abstände des gewählten Blocks anzeigen: Außenabstand orange, Innenabstand grün",
 };
