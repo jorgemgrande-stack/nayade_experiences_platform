@@ -146,3 +146,35 @@ export function footerLayout(items: FooterMenuItem[]): { columns: FooterColumn[]
   }
   return { columns, bottom: top.filter((t) => !!t.url) };
 }
+
+// ─── Métodos de pago del pie (ES-025) ───────────────────────────────────────────────────────────────────────────────
+
+/** Lista cerrada: solo se indica qué medios acepta la empresa; no hay enlaces ni imágenes externas. */
+export const PAYMENT_METHODS = ["visa", "mastercard", "amex", "paypal", "bizum", "apple_pay", "google_pay", "transfer"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", paypal: "PayPal", bizum: "Bizum", apple_pay: "Apple Pay", google_pay: "Google Pay", transfer: "Transferencia" };
+
+const isPayment = (v: unknown): v is PaymentMethod => typeof v === "string" && (PAYMENT_METHODS as readonly string[]).includes(v);
+
+/** Lo guardado (JSON de claves) en una lista sin repetidos y en el orden de la lista cerrada; lo raro se ignora. */
+export function parseFooterPayments(raw: string | null | undefined): PaymentMethod[] {
+  if (!raw || !raw.trim()) return [];
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(data)) return [];
+  const set = new Set(data.filter(isPayment));
+  return PAYMENT_METHODS.filter((m) => set.has(m));
+}
+
+/** Valida lo que envía el panel y devuelve el JSON que se guarda (errores en español). */
+export function validateFooterPayments(input: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  let data: unknown = input;
+  if (typeof input === "string") {
+    if (!input.trim()) return { ok: true, value: "[]" };
+    try { data = JSON.parse(input); } catch { return { ok: false, error: "Métodos de pago: formato no válido." }; }
+  }
+  if (!Array.isArray(data)) return { ok: false, error: "Métodos de pago: formato no válido." };
+  if (data.length > PAYMENT_METHODS.length) return { ok: false, error: "Hay demasiados métodos de pago." };
+  if (!data.every(isPayment)) return { ok: false, error: "Método de pago no admitido." };
+  return { ok: true, value: JSON.stringify(PAYMENT_METHODS.filter((m) => (data as unknown[]).includes(m))) };
+}

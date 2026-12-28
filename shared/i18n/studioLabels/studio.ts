@@ -1193,6 +1193,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Estilo aplicado.": "Stil angewendet.",
   "Copiar estilo": "Stil kopieren",
   "Pegar estilo": "Stil einfügen",
+  "Métodos de pago que aceptas": "Akzeptierte Zahlungsmethoden",
+  "Se muestran como etiquetas en el pie. No cambian cómo cobras.": "Sie erscheinen als Etiketten im Fußbereich. Sie ändern nicht, wie du kassierst.",
   "Referencia": "Referenz",
   "Comparar con una captura de referencia": "Mit einem Referenz-Screenshot vergleichen",
   "La captura solo se ve en tu editor: no se sube ni se guarda.": "Der Screenshot ist nur in deinem Editor sichtbar: Er wird weder hochgeladen noch gespeichert.",
