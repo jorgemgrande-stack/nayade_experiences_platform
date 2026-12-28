@@ -65,7 +65,7 @@ export function startPaymentRecoveryJob(): void {
     if (!paymentRecoveryEnabled()) return;
     const routes = await import("../redsysRoutes");
     try {
-      const r = await runRecoverySweep({ processor: { apply: routes.applyPaymentResult, effectsPending: routes.paymentEffectsPending }, signal });
+      const r = await runRecoverySweep({ processor: { apply: routes.applyPaymentResult, effectsPending: routes.paymentEffectsPending, applyRestaurant: routes.applyRestaurantResult }, signal });
       const n = r.notices;
       if (n.done + n.review + n.retry + n.failed > 0) console.log(`[PaymentRecovery] avisos: ${n.done} completados, ${n.review} a revisar, ${n.retry} reintentados, ${n.failed} agotados`);
     } catch (e) {

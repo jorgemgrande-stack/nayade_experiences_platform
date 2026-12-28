@@ -8,6 +8,7 @@ import {
   activateSubscription,
   applySubscriptionState,
   claimPaymentMail,
+  claimPaymentMailByInvoice,
   claimSubscriptionNotice,
   closeSubscriptionIntent,
   findPayment,
@@ -29,7 +30,11 @@ import { companyName } from "../tenantBrand";
 import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
 import { PaymentsSchemaMissing } from "./store";
+import { getDb } from "../db";
+import { ledgerOn, runSubject } from "../paymentRecovery/ledger";
+import type { Runner } from "../paymentRecovery/common";
 import type { ContributionSubscriptionPort } from "./service";
+import type { ContributionStep } from "../paymentRecovery/handlers/contributions";
 
 export type SubscriptionMailKind = "started" | "renewal" | "failed" | "canceled";
 type MailSub = Pick<ContributionSubscriptionRow, "name" | "amountCents" | "locale">;
@@ -107,7 +112,27 @@ export function contributionSubscriptionEmail(kind: SubscriptionMailKind, c: Mai
   }
 }
 
-async function contactEmail(): Promise<string | null> {
+export function subscriptionOwnerNotice(kind: "started" | "failed" | "canceled", s: ContributionSubscriptionRow, invoiceId = ""): { title: string; content: string } {
+  const month = `${formatEuro(s.amountCents, "es")}/mes`;
+  const who = [`De: ${s.name} <${s.email}>`];
+  const [title, lines] =
+    kind === "started"
+      ? [`Aportación mensual nueva · ${month}`, [...who, `Importe: ${formatEuro(s.amountCents, "es")} al mes`, `Idioma: ${s.locale === "de" ? "alemán" : "español"}`, s.message ? `Mensaje: ${s.message}` : "Mensaje: (sin mensaje)", `Referencia: ${s.reference}`, `Recuerda: no es una reserva ni genera factura automática; el tratamiento fiscal lo decide la empresa.`]]
+      : kind === "failed"
+        ? [`Aportación mensual: cobro fallido · ${month}`, [...who, `Referencia: ${s.reference}`, `Factura de Stripe: ${invoiceId}`, `Stripe reintenta el cobro; la suscripción queda marcada «Con impago».`]]
+        : [`Aportación mensual cancelada · ${month}`, [...who, `Referencia: ${s.reference}`, s.status === "canceled" ? "Cancelada." : "Cancelación programada: sigue vigente hasta el fin del periodo pagado."]];
+  return { title, content: [...lines, ``, `Consulta el detalle en el panel: Tienda > Aportaciones voluntarias.`].join("\n") };
+}
+
+/** Registra el hecho y anota sus efectos en la misma transacción. */
+async function inTx<T>(fn: (tx: Runner & NonNullable<Parameters<typeof insertPayment>[1]>, enqueue: (reference: string, steps: ContributionStep[], invoiceId?: string) => Promise<void>) => Promise<T>): Promise<T> {
+  const { enqueueContributionEffects } = await import("../paymentRecovery/handlers/contributions");
+  const db = await getDb();
+  if (!db) throw new Error("Base de datos no disponible");
+  return db.transaction(async (tx) => fn(tx, (reference, steps, invoiceId) => enqueueContributionEffects(tx, reference, steps, invoiceId)));
+}
+
+export async function contributionContactEmail(): Promise<string | null> {
   try {
     return (await getBusinessEmail("reservations")) || null;
   } catch {
@@ -117,7 +142,7 @@ async function contactEmail(): Promise<string | null> {
 
 async function mailCustomer(kind: SubscriptionMailKind, sub: ContributionSubscriptionRow, idempotencyKey: string, o: SubscriptionMailOptions = {}): Promise<void> {
   try {
-    const mail = contributionSubscriptionEmail(kind, sub, companyName(), { contact: await contactEmail(), ...o });
+    const mail = contributionSubscriptionEmail(kind, sub, companyName(), { contact: await contributionContactEmail(), ...o });
     const ok = await sendEmail({
       to: sub.email,
       subject: mail.subject,
@@ -131,9 +156,9 @@ async function mailCustomer(kind: SubscriptionMailKind, sub: ContributionSubscri
   }
 }
 
-async function ownerNotice(title: string, lines: string[]): Promise<void> {
+async function ownerNotice(notice: { title: string; content: string }): Promise<void> {
   try {
-    await notifyOwner({ title, content: [...lines, ``, `Consulta el detalle en el panel: Tienda > Aportaciones voluntarias.`].join("\n") });
+    await notifyOwner(notice);
   } catch (e) {
     console.error("[Aportaciones mensuales] Aviso al propietario:", (e as Error).message);
   }
@@ -144,21 +169,25 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     async applyStarted(reference, p) {
       const sub = await getSubscription(reference);
       if (!sub) throw new Error("Aportación mensual no encontrada");
-      const won = await activateSubscription(reference, { sessionId: p.sessionId, subscriptionId: p.subscriptionId, customerId: p.customerId });
+      const ids = { sessionId: p.sessionId, subscriptionId: p.subscriptionId, customerId: p.customerId };
+      const ledger = await ledgerOn();
+      const won = ledger
+        ? await inTx(async (tx, enqueue) => {
+            if (!(await activateSubscription(reference, ids, tx))) return false;
+            await claimSubscriptionNotice(reference, "customer", Date.now(), tx);
+            await claimSubscriptionNotice(reference, "owner", Date.now(), tx);
+            await enqueue(reference, ["csub_started", "csub_owner_started"]);
+            return true;
+          })
+        : await activateSubscription(reference, ids);
       const fresh = (await getSubscription(reference)) ?? sub;
       // El primer cobro se registra con su factura (la misma que luego trae invoice.paid: una sola fila)
       if (p.invoiceId) await insertPayment({ subscriptionId: fresh.id, reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: "eur", paymentIntent: p.paymentIntent, chargeId: null, paidAt: Date.now() });
+      if (ledger) await runSubject("contribution", reference);
       if (!won && fresh.status !== "active" && fresh.status !== "past_due") return;
       if (await claimSubscriptionNotice(reference, "customer")) await mailCustomer("started", fresh, `contribution-sub:${reference}:started`);
       if (await claimSubscriptionNotice(reference, "owner")) {
-        await ownerNotice(`Aportación mensual nueva · ${formatEuro(fresh.amountCents, "es")}/mes`, [
-          `De: ${fresh.name} <${fresh.email}>`,
-          `Importe: ${formatEuro(fresh.amountCents, "es")} al mes`,
-          `Idioma: ${fresh.locale === "de" ? "alemán" : "español"}`,
-          fresh.message ? `Mensaje: ${fresh.message}` : "Mensaje: (sin mensaje)",
-          `Referencia: ${reference}`,
-          `Recuerda: no es una reserva ni genera factura automática; el tratamiento fiscal lo decide la empresa.`,
-        ]);
+        await ownerNotice(subscriptionOwnerNotice("started", fresh));
       }
     },
     async applyIntentClosed(reference, status) {
@@ -167,19 +196,37 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     async applyRenewal(subscriptionId, p) {
       const sub = await getSubscriptionByStripeId(subscriptionId);
       if (!sub) return "unknown";
-      const created = await insertPayment({ subscriptionId: sub.id, reference: sub.reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: p.currency, paymentIntent: p.paymentIntent, chargeId: p.chargeId, paidAt: p.paidAt });
+      const payment = { subscriptionId: sub.id, reference: sub.reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: p.currency, paymentIntent: p.paymentIntent, chargeId: p.chargeId, paidAt: p.paidAt };
+      const ledger = await ledgerOn();
+      const created = ledger
+        ? await inTx(async (tx, enqueue) => {
+            const isNew = await insertPayment(payment, tx);
+            if (isNew && !p.first && (await claimPaymentMailByInvoice(p.invoiceId, tx))) await enqueue(sub.reference, ["csub_renewal"], p.invoiceId);
+            return isNew;
+          })
+        : await insertPayment(payment);
       if (sub.status === "past_due") await applySubscriptionState(subscriptionId, { status: "active", cancelAtPeriodEnd: sub.cancelAtPeriodEnd, currentPeriodEnd: null });
       const row = await getPaymentByInvoice(p.invoiceId);
       // El primer cobro lo avisa el correo de alta; solo las renovaciones llevan el suyo (una vez por factura)
       if (row && !p.first && (await claimPaymentMail(row.id))) await mailCustomer("renewal", sub, `contribution-sub:${sub.reference}:invoice:${p.invoiceId}`);
+      if (ledger) await runSubject("contribution", sub.reference);
       return created ? "recorded" : "duplicate";
     },
     async applyPaymentFailed(subscriptionId, p) {
       const sub = await getSubscriptionByStripeId(subscriptionId);
       if (!sub) return "unknown";
+      if (await ledgerOn()) {
+        const first = await inTx(async (tx, enqueue) => {
+          if (!(await markPastDue(subscriptionId, p.invoiceId, tx))) return false;
+          await enqueue(sub.reference, ["csub_failed", "csub_owner_failed"], p.invoiceId);
+          return true;
+        });
+        await runSubject("contribution", sub.reference);
+        return first ? "applied" : "duplicate";
+      }
       if (!(await markPastDue(subscriptionId, p.invoiceId))) return "duplicate";
       await mailCustomer("failed", sub, `contribution-sub:${sub.reference}:failed:${p.invoiceId}`);
-      await ownerNotice(`Aportación mensual: cobro fallido · ${formatEuro(sub.amountCents, "es")}/mes`, [`De: ${sub.name} <${sub.email}>`, `Referencia: ${sub.reference}`, `Factura de Stripe: ${p.invoiceId}`, `Stripe reintenta el cobro; la suscripción queda marcada «Con impago».`]);
+      await ownerNotice(subscriptionOwnerNotice("failed", sub, p.invoiceId));
       return "applied";
     },
     async applyState(subscriptionId, p) {
@@ -187,9 +234,15 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
       if (!row) return "unknown";
       if (p.status === "active" || p.status === "past_due") await setPeriodEnd(row.id, p.currentPeriodEnd);
       // Cancelada (o programada): un solo correo de cancelación, venga de Stripe o de la acción del panel
+      if ((p.status === "canceled" || p.cancelAtPeriodEnd) && (await ledgerOn())) {
+        await inTx(async (tx, enqueue) => {
+          if (await claimSubscriptionNotice(row.reference, "cancel", Date.now(), tx)) await enqueue(row.reference, ["csub_canceled", "csub_owner_canceled"]);
+        });
+        await runSubject("contribution", row.reference);
+      }
       if ((p.status === "canceled" || p.cancelAtPeriodEnd) && (await claimSubscriptionNotice(row.reference, "cancel"))) {
         await mailCustomer("canceled", row, `contribution-sub:${row.reference}:canceled`, { periodEnd: row.currentPeriodEnd ?? p.currentPeriodEnd, atPeriodEnd: p.status !== "canceled" });
-        await ownerNotice(`Aportación mensual cancelada · ${formatEuro(row.amountCents, "es")}/mes`, [`De: ${row.name} <${row.email}>`, `Referencia: ${row.reference}`, p.status === "canceled" ? "Cancelada." : "Cancelación programada: sigue vigente hasta el fin del periodo pagado."]);
+        await ownerNotice(subscriptionOwnerNotice("canceled", row));
       }
       return "applied";
     },
@@ -216,6 +269,12 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     async applyCancelRequested(reference, p) {
       await markCancelRequested(reference, { atPeriodEnd: p.atPeriodEnd, currentPeriodEnd: p.currentPeriodEnd });
       const row = await getSubscription(reference);
+      if (row && (await ledgerOn())) {
+        await inTx(async (tx, enqueue) => {
+          if (await claimSubscriptionNotice(reference, "cancel", Date.now(), tx)) await enqueue(reference, ["csub_canceled"]);
+        });
+        await runSubject("contribution", reference);
+      }
       if (row && (await claimSubscriptionNotice(reference, "cancel"))) {
         await mailCustomer("canceled", row, `contribution-sub:${reference}:canceled`, { periodEnd: row.currentPeriodEnd ?? p.currentPeriodEnd, atPeriodEnd: p.atPeriodEnd });
       }

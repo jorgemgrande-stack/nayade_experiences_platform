@@ -71,8 +71,8 @@ async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
     throw e;
   }
 }
-async function run(q: ReturnType<typeof sql>): Promise<number> {
-  const d = await getDb();
+async function run(q: ReturnType<typeof sql>, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<number> {
+  const d = runner ?? (await getDb());
   if (!d) throw new Error("Base de datos no disponible");
   try {
     const [r] = (await d.execute(q)) as unknown as [{ affectedRows: number }];
@@ -154,10 +154,10 @@ export async function getSubscriptionByStripeId(stripeSubscriptionId: string): P
 }
 
 /** pending|expired|failed → active, una sola vez (true solo para quien la gana). Un alta tardía tras caducar también cuenta: ya está cobrada. */
-export async function activateSubscription(reference: string, p: { sessionId: string; subscriptionId: string | null; customerId: string | null; now?: number }): Promise<boolean> {
+export async function activateSubscription(reference: string, p: { sessionId: string; subscriptionId: string | null; customerId: string | null; now?: number }, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   return (
     (await run(sql`UPDATE contribution_subscriptions SET status='active', activated_at=${p.now ?? Date.now()}, session_id=${p.sessionId}, stripe_subscription_id=${p.subscriptionId}, stripe_customer_id=${p.customerId}
-                   WHERE reference=${reference} AND status IN ('pending','expired','failed')`)) > 0
+                   WHERE reference=${reference} AND status IN ('pending','expired','failed')`, runner)) > 0
   );
 }
 
@@ -167,11 +167,11 @@ export async function closeSubscriptionIntent(reference: string, status: "expire
 }
 
 /** Registra un cobro por su factura. `true` solo la primera vez; si ya existía, completa el payment_intent/cobro que faltaban. */
-export async function insertPayment(p: { subscriptionId: number; reference: string; invoiceId: string; amountCents: number; currency: string; paymentIntent: string | null; chargeId: string | null; paidAt: number; now?: number }): Promise<boolean> {
+export async function insertPayment(p: { subscriptionId: number; reference: string; invoiceId: string; amountCents: number; currency: string; paymentIntent: string | null; chargeId: string | null; paidAt: number; now?: number }, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   const created = await run(sql`INSERT IGNORE INTO contribution_payments (subscription_id, reference, invoice_id, amount_cents, currency, payment_intent_id, charge_id, status, paid_at, created_at)
-                                VALUES (${p.subscriptionId}, ${p.reference}, ${p.invoiceId}, ${p.amountCents}, ${p.currency}, ${p.paymentIntent}, ${p.chargeId}, 'paid', ${p.paidAt}, ${p.now ?? Date.now()})`);
+                                VALUES (${p.subscriptionId}, ${p.reference}, ${p.invoiceId}, ${p.amountCents}, ${p.currency}, ${p.paymentIntent}, ${p.chargeId}, 'paid', ${p.paidAt}, ${p.now ?? Date.now()})`, runner);
   if (created > 0) return true;
-  await run(sql`UPDATE contribution_payments SET payment_intent_id=COALESCE(payment_intent_id, ${p.paymentIntent}), charge_id=COALESCE(charge_id, ${p.chargeId}) WHERE invoice_id=${p.invoiceId}`);
+  await run(sql`UPDATE contribution_payments SET payment_intent_id=COALESCE(payment_intent_id, ${p.paymentIntent}), charge_id=COALESCE(charge_id, ${p.chargeId}) WHERE invoice_id=${p.invoiceId}`, runner);
   return false;
 }
 
@@ -195,20 +195,24 @@ export async function setPaymentIncident(paymentId: number, status: Subscription
 }
 
 /** Aviso enviado: true solo la primera vez. */
-export async function claimSubscriptionNotice(reference: string, which: "customer" | "owner" | "cancel", now = Date.now()): Promise<boolean> {
+export async function claimSubscriptionNotice(reference: string, which: "customer" | "owner" | "cancel", now = Date.now(), runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   const col = which === "customer" ? sql`customer_mailed_at` : which === "owner" ? sql`owner_notified_at` : sql`cancel_mailed_at`;
-  return (await run(sql`UPDATE contribution_subscriptions SET ${col}=${now} WHERE reference=${reference} AND ${col} IS NULL`)) > 0;
+  return (await run(sql`UPDATE contribution_subscriptions SET ${col}=${now} WHERE reference=${reference} AND ${col} IS NULL`, runner)) > 0;
 }
 
 export async function claimPaymentMail(paymentId: number, now = Date.now()): Promise<boolean> {
   return (await run(sql`UPDATE contribution_payments SET mailed_at=${now} WHERE id=${paymentId} AND mailed_at IS NULL`)) > 0;
 }
 
+export async function claimPaymentMailByInvoice(invoiceId: string, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">, now = Date.now()): Promise<boolean> {
+  return (await run(sql`UPDATE contribution_payments SET mailed_at=${now} WHERE invoice_id=${invoiceId} AND mailed_at IS NULL`, runner)) > 0;
+}
+
 /** Impago de una factura: true solo si es la primera vez que se registra ESTA factura fallida (para avisar una sola vez). */
-export async function markPastDue(stripeSubscriptionId: string, invoiceId: string): Promise<boolean> {
+export async function markPastDue(stripeSubscriptionId: string, invoiceId: string, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   return (
     (await run(sql`UPDATE contribution_subscriptions SET status='past_due', last_failed_invoice_id=${invoiceId}
-                   WHERE stripe_subscription_id=${stripeSubscriptionId} AND status IN ('active','past_due') AND (last_failed_invoice_id IS NULL OR last_failed_invoice_id<>${invoiceId})`)) > 0
+                   WHERE stripe_subscription_id=${stripeSubscriptionId} AND status IN ('active','past_due') AND (last_failed_invoice_id IS NULL OR last_failed_invoice_id<>${invoiceId})`, runner)) > 0
   );
 }
 

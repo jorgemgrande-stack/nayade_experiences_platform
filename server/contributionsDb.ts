@@ -51,8 +51,8 @@ async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
     throw e;
   }
 }
-async function run(q: ReturnType<typeof sql>): Promise<number> {
-  const d = await getDb();
+async function run(q: ReturnType<typeof sql>, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<number> {
+  const d = runner ?? (await getDb());
   if (!d) throw new Error("Base de datos no disponible");
   try {
     const [r] = (await d.execute(q)) as unknown as [{ affectedRows: number }];
@@ -109,10 +109,10 @@ export async function getContribution(reference: string): Promise<ContributionRo
 }
 
 /** pending → paid, una sola vez (true solo para quien la gana). Un pago tardío tras caducar también cuenta: el dinero ya está cobrado. */
-export async function markContributionPaid(reference: string, p: { sessionId: string; paymentIntent: string | null; now?: number }): Promise<boolean> {
+export async function markContributionPaid(reference: string, p: { sessionId: string; paymentIntent: string | null; now?: number }, runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   return (
     (await run(sql`UPDATE voluntary_contributions SET status='paid', paid_at=${p.now ?? Date.now()}, session_id=${p.sessionId}, payment_intent_id=${p.paymentIntent}
-                   WHERE reference=${reference} AND status<>'paid'`)) > 0
+                   WHERE reference=${reference} AND status<>'paid'`, runner)) > 0
   );
 }
 
@@ -122,9 +122,9 @@ export async function markContributionClosed(reference: string, status: "expired
 }
 
 /** Marca de aviso enviado: true solo la primera vez (evita repetir correos ante reintentos del webhook). */
-export async function claimNotice(reference: string, which: "customer" | "owner", now = Date.now()): Promise<boolean> {
+export async function claimNotice(reference: string, which: "customer" | "owner", now = Date.now(), runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "execute">): Promise<boolean> {
   const col = which === "customer" ? sql`customer_mailed_at` : sql`owner_notified_at`;
-  return (await run(sql`UPDATE voluntary_contributions SET ${col}=${now} WHERE reference=${reference} AND ${col} IS NULL`)) > 0;
+  return (await run(sql`UPDATE voluntary_contributions SET ${col}=${now} WHERE reference=${reference} AND ${col} IS NULL`, runner)) > 0;
 }
 
 export async function listContributions(p: { status?: ContributionStatus | "all"; search?: string; limit: number; offset: number }): Promise<{ items: ContributionRow[]; total: number }> {

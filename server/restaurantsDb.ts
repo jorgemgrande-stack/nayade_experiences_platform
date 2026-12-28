@@ -311,9 +311,10 @@ export async function updateBooking(id: number, data: Partial<InsertRestaurantBo
  */
 export async function updateBookingPaymentAtomic(
   id: number,
-  data: Partial<InsertRestaurantBooking>
+  data: Partial<InsertRestaurantBooking>,
+  runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "update">
 ): Promise<{ affectedRows: number }> {
-  const db = await getDb();
+  const db = runner ?? (await getDb());
   const result = await db
     .update(restaurantBookings)
     .set(data)
