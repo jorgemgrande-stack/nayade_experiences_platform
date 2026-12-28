@@ -23,6 +23,8 @@ export interface EditorialColumnsFooterProps {
   email: string | null;
   whatsappUrl: string | null;
   social: SocialLink[];
+  /** Métodos de pago ya pintados */
+  payments?: ReactNode;
   text: { whatsapp: string; newTab: string; socialLabel: string; legalLabel: string };
   renderLink: (link: FooterColumn["links"][number], className: string) => ReactNode;
   /** Enlaces legales ya pintados */
@@ -78,6 +80,7 @@ export function EditorialColumnsFooter(p: EditorialColumnsFooterProps) {
                   )}
                 </ul>
               </nav>
+              {last && p.payments}
               {last && p.social.length > 0 && (
                 <ul aria-label={p.text.socialLabel} className="mt-4 flex flex-wrap gap-3" data-testid="pie-redes">
                   {p.social.map((s) => (

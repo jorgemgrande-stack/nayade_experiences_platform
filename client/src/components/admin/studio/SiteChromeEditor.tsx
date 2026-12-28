@@ -24,10 +24,10 @@ import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
-import { parseFooterSocial } from "@shared/footer";
+import { PAYMENT_LABELS, PAYMENT_METHODS, parseFooterPayments, parseFooterSocial } from "@shared/footer";
 import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
-const CHROME_KEYS = ["site_back_to_top", "site_back_to_top_side", "studio_site_ui", "site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
+const CHROME_KEYS = ["site_back_to_top", "site_back_to_top_side", "studio_site_ui", "site_header_cta", "site_header_cta_label", "site_header_cta_url", "site_header_style", "site_header_tone", "site_header_cta_text", "site_header_logo_light", "site_footer_style", "site_footer_text", "site_footer_contact", "site_footer_phone", "site_footer_social", "site_footer_payments", "site_finish", "site_header_cart", "site_header_brand", "site_header_phone", "site_header_contact", "site_header_overlay", "site_header_social", "site_header_bg_color", "site_header_text_color", "site_footer_bg_color", "site_footer_text_color"] as const;
 type ChromeValues = Record<(typeof CHROME_KEYS)[number], string>;
 const CTA_LABEL_MAX = 40;
 const FOOTER_TEXT_MAX = 240;
@@ -64,6 +64,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       site_footer_contact: d.site_footer_contact || "true",
       site_footer_phone: d.site_footer_phone || "true",
       site_footer_social: d.site_footer_social ?? "",
+      site_footer_payments: d.site_footer_payments ?? "",
       site_header_cart: d.site_header_cart || "true",
       site_header_brand: d.site_header_brand || "logo_name",
       site_header_phone: d.site_header_phone || "false",
@@ -346,6 +347,21 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
         </div>
         <p className="text-xs text-muted-foreground">{tx("Los datos de contacto y el logotipo se cambian en «Estilo global». Los textos legales se enlazan siempre.")}</p>
         <FooterSocialEditor value={v.site_footer_social} onChange={(json) => set({ site_footer_social: json })} />
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tx("Métodos de pago que aceptas")}</legend>
+          <div className="grid grid-cols-2 gap-1.5">
+            {PAYMENT_METHODS.map((m) => {
+              const on = parseFooterPayments(v.site_footer_payments).includes(m);
+              return (
+                <label key={m} className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={on} onChange={(e) => { const cur = new Set(parseFooterPayments(v.site_footer_payments)); if (e.target.checked) cur.add(m); else cur.delete(m); set({ site_footer_payments: JSON.stringify(PAYMENT_METHODS.filter((x) => cur.has(x))) }); }} />
+                  {PAYMENT_LABELS[m]}
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{tx("Se muestran como etiquetas en el pie. No cambian cómo cobras.")}</p>
+        </fieldset>
         <MenuEditor zone="footer" title={tx("Enlaces del pie")} targets={targets} onChanged={onChanged} focusItem={focusMenuItem ?? null} />
         <p className="text-xs text-muted-foreground">{tx("Para organizar el pie en columnas, crea en «Menús» del CMS (zona Pie) un elemento sin enlace como título de columna y cuelga de él sus enlaces: hasta 4 columnas. Los elementos con enlace de primer nivel forman la franja legal inferior.")}</p>
         <FooterTranslationsButton />

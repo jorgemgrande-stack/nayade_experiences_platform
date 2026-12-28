@@ -1141,4 +1141,6 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Métodos de pago que aceptas": "Akzeptierte Zahlungsmethoden",
+  "Se muestran como etiquetas en el pie. No cambian cómo cobras.": "Sie erscheinen als Etiketten im Fußbereich. Sie ändern nicht, wie du kassierst.",
 };

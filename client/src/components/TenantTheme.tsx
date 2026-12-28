@@ -26,6 +26,7 @@ import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
 import { chromeCss, CHROME_STYLE_ID } from "@shared/studio/chrome";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
+import { PaymentBadges } from "@/components/site/PaymentBadges";
 import { siteUiText } from "@shared/siteUiText";
 import { SocialIcon } from "@/components/site/SocialIcon";
 import { EditorialColumnsFooter } from "@/components/site/EditorialColumnsFooter";
@@ -251,6 +252,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
   // Solo con el menú ya cargado: mientras carga se veían los de serie (que en una web en otro idioma no existen)
   const legalLinks = menu.isFetched ? LEGAL_FOOTER_LINKS.filter((l) => !own.has(pageSlugOfUrl(l.url)) && !ownLegal.has(legalKindOfUrl(l.url))) : [];
   const social = f.social ?? [];
+  const payments = f.payments ?? [];
   const structured = columns.length > 0 || social.length > 0;
   const poweredLabel = theme.poweredBy ? ui.poweredBy : undefined;
   // Pie editorial (acabado «Editorial» y pie oscuro): navegación prioritaria = las tres primeras del menú y el contacto
@@ -287,6 +289,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         email={showContact ? c.email ?? null : null}
         whatsappUrl={whatsappTarget(theme, locale)?.url ?? null}
         social={social}
+        payments={<PaymentBadges methods={payments} label={ui.footerPaymentsLabel} className="mt-4 text-white" />}
         text={{ whatsapp: ui.footerWhatsapp, newTab: ui.footerNewTab, socialLabel: ui.footerSocialLabel, legalLabel: ui.footerLegalLabel }}
         renderLink={(l, className) =>
           /^(https?:|mailto:|tel:)/i.test(l.url ?? "") ? (
@@ -347,6 +350,11 @@ export function TenantFooter({ theme }: { theme: Theme }) {
                 ))}
               </ul>
             </div>
+          </div>
+        )}
+        {payments.length > 0 && (
+          <div className="border-t border-white/10">
+            <div className="container py-4"><PaymentBadges methods={payments} label={ui.footerPaymentsLabel} className="text-white" /></div>
           </div>
         )}
         {/* Segundo nivel compacto: contacto y legales. El margen inferior deja libre el botón flotante en el móvil */}
@@ -467,6 +475,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
             ))}
           </ul>
         )}
+        <PaymentBadges methods={payments} label={ui.footerPaymentsLabel} className="mt-6" />
       </div>
       <div className={`border-t ${st.border}`}>
         <div className="container py-4 flex flex-col md:flex-row items-center justify-between gap-3">
