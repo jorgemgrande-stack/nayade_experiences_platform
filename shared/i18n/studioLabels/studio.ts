@@ -1141,4 +1141,12 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Medidas": "Maße",
+  "Medidas de este bloque en el lienzo": "Maße dieses Blocks auf der Leinwand",
+  "Este bloque no está a la vista en el lienzo.": "Dieser Block ist auf der Leinwand nicht sichtbar.",
+  "Tamaño visible": "Sichtbare Größe",
+  "Relleno interior": "Innenabstand",
+  "Letra": "Schrift",
+  "No crece más porque tiene un ancho máximo ({v}).": "Er wächst nicht weiter, weil er eine maximale Breite hat ({v}).",
+  "Ocupa menos que la caja que lo contiene ({v} px): se ajusta a su contenido o a su reparto de columnas.": "Er nimmt weniger Platz ein als sein Container ({v} px): Er passt sich seinem Inhalt oder der Spaltenaufteilung an.",
 };

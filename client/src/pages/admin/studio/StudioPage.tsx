@@ -43,6 +43,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -1397,6 +1398,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               ) : (
                 <span />
               )}
+              {selected && <span className="pointer-events-auto ml-auto"><MeasuresButton blockId={selected.id} /></span>}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>
                   <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" style={{ color: ACCENT }} />{" "}{tx("Opciones de «{label}»", { label: tx(blockLabel(selected.type)) })}
