@@ -53,6 +53,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   Facturas: "Rechnungen",
   "Anulaciones y abonos": "Stornierungen und Gutschriften",
   "Cobros pendientes": "Offene Zahlungen",
+  "Cobros con incidencia": "Zahlungen mit Problemen",
   Caja: "Kasse",
   "Terminal de venta": "Verkaufsterminal",
   "Historial de cajas": "Kassenverlauf",
