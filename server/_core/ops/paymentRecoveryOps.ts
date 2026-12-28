@@ -1,8 +1,9 @@
 /**
  * Migración retenida 0119 (recuperación de pagos) para UNA empresa, tal como la lanza `backup-job payment-recovery`.
  *
- *  - Entorno obligatorio y contrastado con el real (`RAILWAY_ENVIRONMENT_NAME`). En esta versión APLICAR solo existe en
- *    «live»: en production se rechaza antes de abrir nada (simulación y estado, de solo lectura, sí se admiten).
+ *  - Entorno obligatorio y contrastado con el real (`RAILWAY_ENVIRONMENT_NAME`). APLICAR existe en «live» y, en
+ *    production, SOLO para la empresa del piloto (`big-elephant`); para cualquier otra se rechaza antes de abrir nada
+ *    (simulación y estado, de solo lectura, sí se admiten).
  *  - La base a la que se conecta tiene que ser la registrada para esa empresa (servidor, nombre y sin compartir).
  *  - Dependencias: todo el carril normal (0106-0118 incluidas) aplicado y verificado; 0119 no arrastra nada más.
  *  - Ensayo de copia (`rehearseCopy`): copia la empresa y la restaura en una base NUEVA con la verificación profunda,
@@ -24,8 +25,8 @@ import type { TenantRegistryReader } from "../tenantRegistry/store";
 
 export const PAYMENT_RECOVERY_MIGRATION = "0119_payment_recovery";
 export const PAYMENT_RECOVERY_TABLES = ["payment_notifications", "post_payment_effects"] as const;
-/** Entornos en los que ESTA versión puede escribir (aplicar o activar). Production queda fuera hasta otra orden. */
-export const PAYMENT_RECOVERY_WRITE_ENVIRONMENTS: readonly string[] = ["live"];
+/** Única empresa en la que se puede escribir (copiar, aplicar, activar) en production: piloto autorizado el 28/12. */
+export const PAYMENT_RECOVERY_PRODUCTION_PILOT = "big-elephant";
 const TENANT_ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const LOCK = "es_payment_recovery_migration";
 
@@ -37,11 +38,11 @@ export class PaymentRecoveryRefused extends Error {
 }
 
 /** Entorno declarado = entorno real. Sin declararlo o sin poder comprobarlo, no se hace nada. */
-export function requireEnvironment(declared: string | undefined, actual: string | undefined, opts: { writes: boolean }): string {
+export function requireEnvironment(declared: string | undefined, actual: string | undefined, opts: { writes: boolean; tenantId?: string }): string {
   if (declared !== "live" && declared !== "production") throw new PaymentRecoveryRefused("Falta --entorno live|production");
   if (actual !== declared) throw new PaymentRecoveryRefused(`El entorno declarado (${declared}) no es el de este servicio (${actual ?? "desconocido"})`);
-  if (opts.writes && !PAYMENT_RECOVERY_WRITE_ENVIRONMENTS.includes(declared))
-    throw new PaymentRecoveryRefused(`En esta versión la recuperación de pagos no se aplica ni se activa en ${declared}: solo simulación y estado`);
+  if (opts.writes && declared === "production" && opts.tenantId !== PAYMENT_RECOVERY_PRODUCTION_PILOT)
+    throw new PaymentRecoveryRefused(`En production la recuperación de pagos solo se aplica y se activa en ${PAYMENT_RECOVERY_PRODUCTION_PILOT}; para las demás, solo simulación y estado`);
   return declared;
 }
 
@@ -228,7 +229,7 @@ export async function rehearseCopy(
   },
   input: { tenantId: string; environment: string | undefined; actualEnvironment: string | undefined; actor: Actor },
 ): Promise<CopyRehearsal> {
-  const environment = requireEnvironment(input.environment, input.actualEnvironment, { writes: true });
+  const environment = requireEnvironment(input.environment, input.actualEnvironment, { writes: true, tenantId: input.tenantId });
   const tenantId = requireTenantId(input.tenantId);
   return withLock(d.lockConnection, async () => {
     const audit = (action: string, details: Record<string, unknown>) =>
@@ -268,7 +269,7 @@ export async function applyPaymentRecovery(
   input: { tenantId: string; environment: string | undefined; actualEnvironment: string | undefined; actor: Actor },
 ): Promise<ApplyResult> {
   // La guarda de entorno va antes que cualquier conexión
-  const environment = requireEnvironment(input.environment, input.actualEnvironment, { writes: true });
+  const environment = requireEnvironment(input.environment, input.actualEnvironment, { writes: true, tenantId: input.tenantId });
   const tenantId = requireTenantId(input.tenantId);
   const lock = await d.lockConnection();
   try {

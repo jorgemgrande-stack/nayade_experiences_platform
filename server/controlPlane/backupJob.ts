@@ -90,7 +90,6 @@ import { restoreImpact, type RestoreImpact } from "../_core/ops/restoreImpact";
 import { verifyTenantSchema } from "../_core/ops/schemaVerify";
 import {
   PAYMENT_RECOVERY_MIGRATION,
-  PAYMENT_RECOVERY_WRITE_ENVIRONMENTS,
   PaymentRecoveryRefused,
   applyPaymentRecovery,
   paymentRecoveryStatus,
@@ -387,7 +386,7 @@ async function main() {
           const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
           if (bad) die(bad);
           if (!opt("--only")) die("--include-held exige --only <empresa>");
-          if (flag("--apply") && includeHeld?.includes(PAYMENT_RECOVERY_MIGRATION) && !PAYMENT_RECOVERY_WRITE_ENVIRONMENTS.includes(process.env.RAILWAY_ENVIRONMENT_NAME ?? ""))
+          if (flag("--apply") && includeHeld?.includes(PAYMENT_RECOVERY_MIGRATION) && process.env.RAILWAY_ENVIRONMENT_NAME !== "live")
             die("En esta versión la 0119 solo se aplica en «live»");
         }
         const schema = new MysqlSchemaApplier({
@@ -458,7 +457,7 @@ async function main() {
           const actual = process.env.RAILWAY_ENVIRONMENT_NAME;
           // Aplicar, habilitar y anotar una activación escriben (o abren la puerta a hacerlo): solo donde está autorizado
           const writes = action === "copia" || action === "aplicar" || action === "comprobar" || (action === "anotar" && mark === "activada");
-          const environment = requireEnvironment(opt("--entorno"), actual, { writes });
+          const environment = requireEnvironment(opt("--entorno"), actual, { writes, tenantId: rawTenant });
           const tenantId = requireTenantId(rawTenant);
           const migrationsDir = path.resolve(process.cwd(), "db/migrations");
           const applier = (includeHeld?: string[]) => new MysqlSchemaApplier({ baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"), migrationsDir, includeHeld });
