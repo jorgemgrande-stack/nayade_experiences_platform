@@ -11,6 +11,7 @@ import { BLOCK_HASH } from "./groups";
 import { findBlock, walk } from "./tree";
 import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
 import { contrastRatio, MIN_TEXT_CONTRAST } from "./contrast";
+import { linkProblem, type SiteLinkPage } from "./linkAudit";
 import { readPriceRef, type PriceRef, type ProjectionStatus } from "../priceRef";
 
 export interface PublishIssue {
@@ -89,7 +90,7 @@ export function imagesWithoutAlt(type: string, d: Record<string, unknown>): numb
 
 /** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
 /** `trialOpen`: si la empresa tiene abierto el alta automática de la prueba gratuita (undefined = no se sabe todavía: no se avisa). */
-export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean): PublishIssue[] {
+export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean, site?: readonly SiteLinkPage[]): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
   // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
@@ -221,6 +222,12 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
         else if (label && VAGUE_LINK.test(label)) add("El enlace «{label}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo «Ver los precios»).", { label });
         if (/^#[a-z0-9_-]{1,64}$/i.test(url) && !url.startsWith("#modal-") && !url.startsWith(BLOCK_HASH) && !anchors.has(url.slice(1))) add("El botón «{label}» lleva a «{url}», pero ninguna sección de esta página tiene esa ancla (si la ancla está en un bloque global, ignora este aviso).", { label: label || "…", url });
         else if (url.startsWith("#modal-") && !modals.has(url)) add("El botón «{label}» abre una ventana que ya no está en la página.", { label: label || "…" });
+        // ES-024: destinos que llevan a una página sin publicar, inexistente, sin cifrar o de pruebas
+        const lp = site && url ? linkProblem(url, site) : null;
+        if (lp === "draft") add("El botón «{label}» lleva a «{url}», una página que aún no está publicada: quien lo pulse verá un error.", { label: label || "…", url });
+        else if (lp === "unknown") add("El botón «{label}» lleva a «{url}», que no coincide con ninguna página de tu web: revisa la dirección.", { label: label || "…", url });
+        else if (lp === "insecure") add("El botón «{label}» usa una dirección sin cifrar (http): los navegadores avisarán a quien lo pulse.", { label: label || "…" });
+        else if (lp === "testing") add("El botón «{label}» lleva a una dirección de pruebas («{url}»): cámbiala por la definitiva.", { label: label || "…", url });
       }
       for (const [k, v] of Object.entries(o)) {
         if (k === "columns") continue;

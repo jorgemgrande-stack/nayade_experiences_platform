@@ -1141,4 +1141,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "El botón «{label}» lleva a «{url}», una página que aún no está publicada: quien lo pulse verá un error.": "Die Schaltfläche „{label}“ führt zu „{url}“, einer noch nicht veröffentlichten Seite: Wer sie anklickt, sieht einen Fehler.",
+  "El botón «{label}» lleva a «{url}», que no coincide con ninguna página de tu web: revisa la dirección.": "Die Schaltfläche „{label}“ führt zu „{url}“, was zu keiner Seite deiner Website passt: Prüfe die Adresse.",
+  "El botón «{label}» usa una dirección sin cifrar (http): los navegadores avisarán a quien lo pulse.": "Die Schaltfläche „{label}“ nutzt eine unverschlüsselte Adresse (http): Browser warnen Besucher beim Anklicken.",
+  "El botón «{label}» lleva a una dirección de pruebas («{url}»): cámbiala por la definitiva.": "Die Schaltfläche „{label}“ führt zu einer Testadresse („{url}“): Ersetze sie durch die endgültige.",
 };

@@ -835,7 +835,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen, pages]);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
     if (!slug || !doc.loaded) return;
