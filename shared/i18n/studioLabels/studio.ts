@@ -1065,6 +1065,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Proporción": "Seitenverhältnis",
   "Enfoque X (%)": "Fokus X (%)",
   "Enfoque Y (%)": "Fokus Y (%)",
+  "Nombre en el árbol": "Name im Seitenbaum",
+  "Solo lo ves tú en el editor (árbol de la página); no se muestra en la web. Vacío = el nombre del tipo de bloque.": "Nur du siehst das im Editor (Seitenbaum); es wird auf der Website nicht angezeigt. Leer = der Name des Blocktyps.",
   "Correo": "E-Mail",
   "Mundo": "Welt",
   "Casa": "Haus",

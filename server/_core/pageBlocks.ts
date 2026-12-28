@@ -21,7 +21,7 @@ import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
 import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
-  blockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
+  blockLabel, cleanBlockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
   BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
 import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
@@ -507,13 +507,14 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const effects = normalizeEffects(b.effects);
   const parts = normalizeParts(b.parts);
   const space = normalizeSpace(b.space);
+  const label = cleanBlockLabel(b.label);
   const layers = normalizeLayers(b.layers, isPartColor, safeImage);
   const divider = normalizeDivider(b.divider, isPartColor);
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}) } as PageBlock;
 }
 
 /** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */

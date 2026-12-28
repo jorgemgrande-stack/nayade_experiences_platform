@@ -69,6 +69,36 @@ jobs:
       - name: Suites unitarias obligatorias
         run: bash scripts/ci/unitarias-obligatorias.sh
 
+  # TODAS las pruebas sin base de datos, no solo las obligatorias: con la validación rápida no se ejecutan enteras en
+  # ningún otro control. Bloquea igual que el resto. Repartida en dos partes para no alargar más que MySQL.
+  sin-bbdd:
+    name: Todas las pruebas sin base de datos (parte ${{ matrix.parte }}/2)
+    needs: [preparar]
+    if: needs.preparar.outputs.correr == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    env:
+      NODE_ENV: test
+      LOCAL_AUTH: "true"
+      JWT_SECRET: ci-only-placeholder-not-a-secret-000000000000
+      EMAIL_ENCRYPTION_KEY: ci-only-placeholder-not-a-secret-000000000000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Suite entera sin base de datos
+        run: pnpm exec vitest run --exclude "**/*.mysql.test.ts" --exclude "node_modules/**" --testTimeout=20000 --shard=${{ matrix.parte }}/2
+
   mysql:
     name: MySQL real (parte ${{ matrix.parte }}/3)
     needs: [preparar]
@@ -105,7 +135,7 @@ jobs:
 
   resultado:
     name: Anotar el resultado en el commit
-    needs: [preparar, unitarias, mysql]
+    needs: [preparar, unitarias, sin-bbdd, mysql]
     if: always() && needs.preparar.outputs.correr == 'si'
     runs-on: ubuntu-24.04
     permissions:
@@ -115,7 +145,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.preparar.outputs.sha }}
-      OK: ${{ needs.unitarias.result == 'success' && needs.mysql.result == 'success' }}
+      OK: ${{ needs.unitarias.result == 'success' && needs.sin-bbdd.result == 'success' && needs.mysql.result == 'success' }}
       URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Estado y aviso
