@@ -46,6 +46,7 @@ import { CONTRACT_MAIL_CATEGORY, LIVE_MAIL_SERVICES, MAIL_TEST_SERVICES, SANDBOX
 import { DRILL_END_TIMEOUT_MS, DRILL_IDLE, DRILL_WAITS_FOR_END, EXCLUDED_FROM_EXPORT, GATEWAY_COPIED_VARS, GATEWAY_TEMPLATE_SERVICE, STORAGE_BUCKETS, STORAGE_VARS, describeStorageVar, guard, checkVerifyFilesOutput, isAllowedDrill, scrub, logLineText, waitForFinOrden, meteringReferences, storageReferences, testTenantDomains, type DeployConfig, type TokenScope } from "./esRailwayLib";
 import { PLAN_PRICE_CORE_SERVICE, PLAN_PRICE_PASSWORD_VAR, PLAN_PRICE_ROUTE_FLAGS, PLAN_PRICE_URL_VAR, composeCatalogUrl, generatePassword, isRailwayPrivateHost, maskCommand, parseDbUrl, railwayRef } from "./planPriceLectura";
 import { ERM_DB_SERVICE, ERM_PASSWORD_VAR, LIVE_PLATFORM_DOMAIN_DEFAULT, livePlatformDomainProblems, meteringPlan, platformDomainsValue } from "./esRailwayLib";
+import { PAYMENT_RECOVERY_VAR, paymentRecoveryPlan } from "./esRailwayLib";
 import { ACCESS_CHECKS, ACCESS_PROBE_USER, CATALOG_STAMP_FILE, WEB_CATALOG_SITE, accessProblems } from "./esRailwayLib";
 import { externalExtraordinaryChanges, extraordinaryChanges } from "./esRailwayLib";
 import { ownDeployState, type OwnDeployTarget } from "./esRailwayLib";
@@ -396,7 +397,7 @@ async function main() {
   const env = arg("env");
   const sc = await scope();
   const service = cmd === "deploy" || cmd === "revert" ? arg("service") : cmd === "drill" ? "restore-drill" : undefined;
-  if (!["verify", "status", "deploy", "drill", "active-sha", "publish", "revert", "active-crm", "publish-crm", "rollback-recorded", "storage", "storage-fix", "test-gateways", "mail-live", "backup-check", "platform-domain", "metering", "plan-price", "mail-access", "lead-notices-mail", "contract-mail", "mail-production", "connect-channel", "custom-domains", "release-plan", "release-verify"].includes(cmd)) throw new Error(`orden desconocida: ${cmd}`);
+  if (!["verify", "status", "deploy", "drill", "active-sha", "publish", "revert", "active-crm", "publish-crm", "rollback-recorded", "storage", "storage-fix", "test-gateways", "mail-live", "backup-check", "platform-domain", "metering", "plan-price", "mail-access", "lead-notices-mail", "contract-mail", "mail-production", "connect-channel", "payment-recovery", "custom-domains", "release-plan", "release-verify"].includes(cmd)) throw new Error(`orden desconocida: ${cmd}`);
   const problems = guard(cfg, sc, { env, service });
   if (problems.length) {
     console.error(`Detenido antes de tocar nada:\n - ${problems.join("\n - ")}`);
@@ -960,6 +961,37 @@ async function main() {
     const d = await redeploySameImage(coreId, sc.environmentId, before.id);
     console.log(`core: redesplegado con su misma imagen → ${d.status}`);
     if (d.status !== "SUCCESS") process.exit(1);
+    return;
+  }
+  if (cmd === "payment-recovery") {
+    // Interruptor de la recuperación de pagos por empresa (solo la variable del core). El esquema lo comprueba antes
+    // `backup-job payment-recovery comprobar` en restore-drill; aquí nunca se toca ninguna base.
+    const accion = arg("accion");
+    if (!["estado", "activar", "desactivar"].includes(accion)) throw new Error("--accion estado|activar|desactivar");
+    const tenant = arg("tenant");
+    const p = (await api<{ projectToken: { projectId: string } }>("query { projectToken { projectId } }")).projectToken.projectId;
+    const coreId = await serviceId("core");
+    const read = async () =>
+      (await api<{ variables: Record<string, string> }>("query($p:String!,$e:String!,$s:String!){ variables(projectId:$p, environmentId:$e, serviceId:$s, unrendered:false) }", { p, e: sc.environmentId, s: coreId })).variables[PAYMENT_RECOVERY_VAR] ?? "";
+    const write = (value: string) => api("mutation($i:VariableUpsertInput!){ variableUpsert(input:$i) }", { i: { projectId: p, environmentId: sc.environmentId, serviceId: coreId, name: PAYMENT_RECOVERY_VAR, value, skipDeploys: true } });
+    const current = await read();
+    console.log(`core (${env}): ${PAYMENT_RECOVERY_VAR} = «${current}» · ${tenant}: ${current.split(",").map((s) => s.trim()).includes(tenant) ? "ACTIVADA" : "desactivada"}`);
+    if (accion === "estado") return;
+    const plan = paymentRecoveryPlan(env, current, { action: accion as "activar" | "desactivar", tenant });
+    if (plan.problems.length) throw new Error(`No se cambia nada:\n - ${plan.problems.join("\n - ")}`);
+    if (!plan.change) return void console.log("Sin cambios: ya estaba así");
+    const before = await latest(coreId, sc.environmentId);
+    if (!before) throw new Error("core no tiene despliegue que redesplegar");
+    await write(plan.value);
+    console.log(`core: ${PAYMENT_RECOVERY_VAR} «${current}» → «${plan.value}»`);
+    // El core lee la variable al arrancar (y solo entonces registra el barrido): se redespliega la MISMA imagen
+    const d = await redeploySameImage(coreId, sc.environmentId, before.id);
+    console.log(`core: redesplegado con su misma imagen → ${d.status}`);
+    if (d.status !== "SUCCESS") {
+      await write(current);
+      console.error(`El redespliegue no terminó bien: ${PAYMENT_RECOVERY_VAR} vuelve a «${current}» (comprueba qué sirve core)`);
+      process.exit(1);
+    }
     return;
   }
   if (cmd === "lead-notices-mail") {

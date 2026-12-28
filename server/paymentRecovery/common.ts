@@ -56,6 +56,13 @@ function errnoOf(e: unknown): number | undefined {
 }
 
 export const isMissingTable = (e: unknown) => errnoOf(e) === 1146;
+
+/** Esquema COMPLETO de la 0119: con una sola de las dos tablas lanza «tabla inexistente» y la empresa no se procesa. */
+export async function requireRecoveryTables(db: DbProvider): Promise<void> {
+  const runner = await db();
+  await rowsOf(runner, sql`SELECT 1 FROM payment_notifications LIMIT 0`);
+  await rowsOf(runner, sql`SELECT 1 FROM post_payment_effects LIMIT 0`);
+}
 export const isDuplicateKey = (e: unknown) => errnoOf(e) === 1062;
 
 export const newClaimToken = () => randomBytes(16).toString("hex");

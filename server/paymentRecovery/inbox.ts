@@ -13,6 +13,7 @@ import { notifyOwner } from "../_core/notification";
 import { opsLog } from "../_core/ops/log";
 import { chargeAlreadyApplied, INCIDENT_REASONS, recordedIncident, recordPaymentIncident, type BankNotice } from "../paymentRevival";
 import { paymentRecoveryEnabled, rowsOf, defaultDb, errorText, isMissingTable, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, type DbProvider } from "./common";
+import { requireRecoveryTables } from "./common";
 import { notificationStore, type NewNotification, type NotificationRoute, type NotificationRow, type NotificationStore } from "./notificationStore";
 import type { PaymentResult } from "../redsysRoutes";
 
@@ -209,6 +210,7 @@ export async function receiveRedsysNotice(body: RedsysNotification, result: Reds
   let timer: NodeJS.Timeout | undefined;
   try {
     const save = async () => {
+      await requireRecoveryTables(db);
       const notice = noticeFrom(body.Ds_MerchantParameters, body.Ds_Signature, body.Ds_SignatureVersion, result, o.route);
       const token = newClaimToken();
       const saved = await ctx.store.insertClaimed(notice, token, ctx.now(), ctx.leaseMs);

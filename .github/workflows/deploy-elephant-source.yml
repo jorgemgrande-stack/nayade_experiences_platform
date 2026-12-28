@@ -53,6 +53,11 @@ on:
           - migraciones-aplicar
           - migraciones-copias
           - migraciones-restaurar
+          - recuperacion-migracion-simulacion
+          - recuperacion-migracion-aplicar
+          - recuperacion-estado
+          - recuperacion-activar
+          - recuperacion-desactivar
           - verificar-migraciones
           - desplegar-controlplane
           - desplegar-core
@@ -262,7 +267,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: CLI de Railway (versión fijada)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || startsWith(inputs.action, 'recuperacion-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: npm install -g @railway/cli@5.68.0
 
       - name: Verificar que el token es de Elephant Source y del entorno elegido
@@ -329,7 +334,7 @@ jobs:
         run: pnpm exec tsx scripts/deploy/esRailway.ts mail-live --env "${ES_ENV}" --allow "${ES_MAIL_ALLOW}"
 
       - name: Commit a desplegar (debe pertenecer a integration/elephant-source)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || startsWith(inputs.action, 'recuperacion-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: |
           SHA="${ES_COMMIT:-${GITHUB_SHA}}"
           git merge-base --is-ancestor "${SHA}" "${GITHUB_SHA}" || { echo "El commit ${SHA} no es de integration/elephant-source"; exit 1; }
@@ -432,7 +437,7 @@ jobs:
           esac
 
       - name: Export del commit (sin railway.toml ni datos de semilla)
-        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
+        if: startsWith(inputs.action, 'desplegar-') || inputs.action == 'publicar' || inputs.action == 'preparar-pruebas-live' || inputs.action == 'correo-pruebas-live' || inputs.action == 'preparar-production' || inputs.action == 'aplicar-production' || inputs.action == 'simular-purga-empresas-prueba' || inputs.action == 'purgar-empresas-prueba' || inputs.action == 'medicion-preparar' || inputs.action == 'medicion-comprobar' || startsWith(inputs.action, 'migraciones-') || startsWith(inputs.action, 'recuperacion-') || inputs.action == 'verificar-migraciones' || startsWith(inputs.action, 'catalogo-revision') || startsWith(inputs.action, 'derechos-adquiridos-tpv') || startsWith(inputs.action, 'catalogo-fichas') || inputs.action == 'integridad-facturas' || inputs.action == 'conciliacion-pagos' || inputs.action == 'diagnostico-economico' || startsWith(inputs.action, 'studio-import-') || startsWith(inputs.action, 'precios-lectura') || startsWith(inputs.action, 'concesiones-big-elephant') || inputs.action == 'diagnostico-conexiones'
         run: pnpm exec tsx scripts/deploy/esRailway.ts export --sha "${ES_DEPLOY_SHA}" --out "${RUNNER_TEMP}/export"
 
       # Migraciones sueltas: viajan en la imagen de restore-drill, así que primero se despliega la de ESTE commit y cada
@@ -475,6 +480,30 @@ jobs:
           [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Indica UNA empresa en «only»"; exit 1; }
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js pre-migration-copies ${ES_ONLY}"
+
+      # Recuperación de pagos (migración retenida 0119 y su interruptor), UNA empresa en «only» (docs/runbooks/RECUPERACION_PAGOS.md).
+      # Simulación y estado: solo lectura, en los dos entornos. Aplicar y activar: en esta versión SOLO live (también lo
+      # rechazan la lista de órdenes del drill y el propio programa).
+      - name: Recuperación de pagos de UNA empresa
+        if: startsWith(inputs.action, 'recuperacion-')
+        run: |
+          [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Elige la empresa: UNA sola en «only»"; exit 1; }
+          case "${ES_ACTION}" in
+            recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]; then echo "En esta versión no se aplica ni se activa en ${ES_ENV}"; exit 1; fi ;;
+          esac
+          ACTOR="--actor gh:${GITHUB_RUN_ID}:${GITHUB_ACTOR//[^A-Za-z0-9-]/}"
+          drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js payment-recovery $1"; }
+          image() { pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"; }
+          flag() { pnpm exec tsx scripts/deploy/esRailway.ts payment-recovery --env "${ES_ENV}" --tenant "${ES_ONLY}" --accion "$1"; }
+          case "${ES_ACTION}" in
+            recuperacion-migracion-simulacion) image; drill "simular ${ES_ONLY} --entorno ${ES_ENV}" ;;
+            recuperacion-migracion-aplicar) image; drill "aplicar ${ES_ONLY} --entorno ${ES_ENV} ${ACTOR}" ;;
+            recuperacion-estado) flag estado; image; drill "estado ${ES_ONLY} --entorno ${ES_ENV}" ;;
+            recuperacion-activar) image; drill "comprobar ${ES_ONLY} --entorno ${ES_ENV}"; flag activar; drill "anotar ${ES_ONLY} activada --entorno ${ES_ENV} ${ACTOR}" ;;
+            # Desactivar primero (no depende de la imagen de operaciones); la anotación, después
+            recuperacion-desactivar) flag desactivar; image; drill "anotar ${ES_ONLY} desactivada --entorno ${ES_ENV} ${ACTOR}" ;;
+            *) echo "Acción no reconocida: ${ES_ACTION}"; exit 1 ;;
+          esac
 
       # Restaura en una base NUEVA y dice qué se perdería al cambiar a ella. NO conmuta: la empresa sigue en su base.
       - name: Restaurar la copia previa de una empresa en una base nueva (sin conmutar)
