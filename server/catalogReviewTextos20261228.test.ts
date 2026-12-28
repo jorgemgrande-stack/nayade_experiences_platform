@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { seedElephantSource } from "./catalog/seed";
 import { applyListingReview, type ListingChange } from "./catalog/review20261108fichas";
-import { TEXTOS_PACK_2026_12_28, TEXTOS_RECEPTION_2026_12_28, TEXTOS_VOICE_2026_12_28 } from "./catalog/review20261228textos";
+import { TEXTOS_PACK_2026_12_28, TEXTOS_RECEPTION_2026_12_28, TEXTOS_VOICE_2026_12_28, TEXTOS_VOICE_BENEFICIOS_2026_12_28 } from "./catalog/review20261228textos";
 import { COMMS_CONTENT, PACK_CONTENT, PACK_KEY, RECEPTION_KEY, VOICE_KEY } from "../shared/connectComms";
 import { productDraft } from "./web/schemas";
 import { WebAdminService } from "./web/service";
@@ -17,6 +17,7 @@ const CASES: Array<[string, readonly ListingChange[]]> = [
   [PACK_KEY, TEXTOS_PACK_2026_12_28],
   [VOICE_KEY, TEXTOS_VOICE_2026_12_28],
   [RECEPTION_KEY, TEXTOS_RECEPTION_2026_12_28],
+  [VOICE_KEY, TEXTOS_VOICE_BENEFICIOS_2026_12_28],
 ];
 
 /** Como production: la ficha con los textos de partida de la revisión y el resto como en la semilla. */
