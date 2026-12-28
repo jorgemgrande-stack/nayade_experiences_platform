@@ -202,7 +202,9 @@ describe.skipIf(!URL_)("Tienda web: pago directo con la cuenta Stripe de la empr
     expect((await post("a", event("evt_paid_3", { type: "checkout.session.async_payment_succeeded" }))).json).toMatchObject({ outcome: "duplicate" });
     // Entregas simultáneas del mismo evento nuevo: una sola se aplica
     const burst = await Promise.all(Array.from({ length: 5 }, () => post("a", event("evt_paid_4"))));
-    expect(burst.map((b) => b.json.outcome).sort()).toEqual(["duplicate", "duplicate", "duplicate", "duplicate", "duplicate"]);
+    // La que lo reserva contesta «duplicate» (pedido ya pagado); una que llegue mientras tanto se rechaza para que Stripe reintente
+    for (const b of burst) expect(b.status === 409 ? "in_progress" : b.json.outcome).toMatch(/^(duplicate|in_progress)$/);
+    expect(burst.some((b) => b.json.outcome === "duplicate")).toBe(true);
     await new Promise((r) => setTimeout(r, 800));
     expect(await invoices()).toHaveLength(1);
     expect(orderMails()).toHaveLength(1);

@@ -142,36 +142,49 @@ export async function finalizePaidShopOrder(merchantOrder: string, paymentMethod
   const paidCents = rows.reduce((s, r) => s + (Number(r.amountPaid) || 0), 0);
   const charged = paidCents > 0 ? paidCents / 100 : items.reduce((s, i) => s + i.total, 0);
   const a = chargedInvoiceAmounts(items, charged);
-  const { generateDocumentNumber } = await import("./documentNumbers");
-  const invoiceNumber = await generateDocumentNumber("factura", "tienda:pedido", "system");
+  const { ensureDocumentCounter, generateDocumentNumberInTx } = await import("./documentNumbers");
   const now = new Date();
   const first = rows[0];
-  const [res] = await db.insert(invoices).values({
-    issuerSnapshot: await issuerSnapshotForNewInvoice(),
-    invoiceNumber,
-    reservationId: first.id,
-    clientName: billing?.name || first.customerName || "Cliente",
-    clientEmail: first.customerEmail ?? "",
-    clientPhone: first.customerPhone ?? null,
-    clientNif: billing?.nif ?? null,
-    clientAddress: billing?.address ?? null,
-    itemsJson: items,
-    subtotal: a.subtotal.toFixed(2),
-    discount: a.discount.toFixed(2),
-    discountReason: a.discount > 0 ? "Código de descuento" : null,
-    taxRate: a.taxRate.toFixed(2),
-    taxAmount: a.taxAmount.toFixed(2),
-    taxBreakdown: a.taxBreakdown.length ? a.taxBreakdown : undefined,
-    total: a.total.toFixed(2),
-    status: "cobrada",
-    paymentMethod,
-    issuedAt: now,
-    createdAt: now,
-    updatedAt: now,
+  const ids = rows.map((r) => r.id);
+  const issuerSnapshot = await issuerSnapshotForNewInvoice();
+  await ensureDocumentCounter("factura");
+  // Número, factura y vínculo en UNA transacción con las líneas bloqueadas: avisos simultáneos emiten una sola, y un corte
+  // a medias no deja factura sin enlazar
+  return db.transaction(async (tx): Promise<FinalizeResult> => {
+    const locked = await tx.select({ invoiceId: reservations.invoiceId, invoiceNumber: reservations.invoiceNumber }).from(reservations).where(inArray(reservations.id, ids)).for("update");
+    const issued = locked.find((r) => r.invoiceId);
+    if (issued) return { clientId, invoiceId: issued.invoiceId, invoiceNumber: issued.invoiceNumber, created: false };
+    const invoiceNumber = await generateDocumentNumberInTx(tx, "factura", "tienda:pedido", "system", async (candidate) => {
+      const [hit] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.invoiceNumber, candidate)).limit(1);
+      return !!hit;
+    });
+    const [res] = await tx.insert(invoices).values({
+      issuerSnapshot,
+      invoiceNumber,
+      reservationId: first.id,
+      clientName: billing?.name || first.customerName || "Cliente",
+      clientEmail: first.customerEmail ?? "",
+      clientPhone: first.customerPhone ?? null,
+      clientNif: billing?.nif ?? null,
+      clientAddress: billing?.address ?? null,
+      itemsJson: items,
+      subtotal: a.subtotal.toFixed(2),
+      discount: a.discount.toFixed(2),
+      discountReason: a.discount > 0 ? "Código de descuento" : null,
+      taxRate: a.taxRate.toFixed(2),
+      taxAmount: a.taxAmount.toFixed(2),
+      taxBreakdown: a.taxBreakdown.length ? a.taxBreakdown : undefined,
+      total: a.total.toFixed(2),
+      status: "cobrada",
+      paymentMethod,
+      issuedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const invoiceId = (res as unknown as { insertId: number }).insertId;
+    await tx.update(reservations).set({ invoiceId, invoiceNumber, updatedAt: Date.now() }).where(inArray(reservations.id, ids));
+    return { clientId, invoiceId, invoiceNumber, created: true };
   });
-  const invoiceId = (res as unknown as { insertId: number }).insertId;
-  await db.update(reservations).set({ invoiceId, invoiceNumber, updatedAt: Date.now() }).where(inArray(reservations.id, rows.map((r) => r.id)));
-  return { clientId, invoiceId, invoiceNumber, created: true };
 }
 
 // ─── Correos al comprador ────────────────────────────────────────────────────

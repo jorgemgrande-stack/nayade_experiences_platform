@@ -486,6 +486,19 @@ export async function createBooking(data: {
   return { id: Number(result[0].insertId), bookingNumber, success: true };
 }
 
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+/**
+ * Altas «comprobar y crear» ligadas a una reserva (booking operativo, transacción contable): de una en una con la reserva
+ * bloqueada. `fn` usa SOLO `tx`: una única conexión, sin pedir otra al pool ni esperar por sí misma. No llamar desde una
+ * transacción que ya tenga bloqueada esa reserva.
+ */
+async function withReservationLocked<T>(db: Db, reservationId: number, fn: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: reservations.id }).from(reservations).where(eq(reservations.id, reservationId)).for("update");
+    return fn(tx);
+  });
+}
+
 /**
  * Crea automáticamente un booking operativo a partir de una reserva pagada.
  * Se llama desde el callback de Redsys, confirmTransfer y confirmManualPayment.
@@ -508,30 +521,32 @@ export async function createBookingFromReservation(data: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   // Idempotency: skip if booking already exists for this reservation
-  const existing = await db.select({ id: bookings.id })
-    .from(bookings)
-    .where(eq(bookings.reservationId, data.reservationId))
-    .limit(1);
-  if (existing.length > 0) return { id: existing[0].id, bookingNumber: null, alreadyExisted: true };
-  const bookingNumber = `BK-${Date.now()}-${nanoid(4).toUpperCase()}`;
-  const totalAmount = (data.amountCents / 100).toFixed(2);
-  const scheduledDate = new Date(data.bookingDate + "T10:00:00Z");
-  const result = await db.insert(bookings).values({
-    bookingNumber,
-    experienceId: data.productId,
-    quoteId: data.quoteId ?? null,
-    clientName: data.customerName,
-    clientEmail: data.customerEmail,
-    clientPhone: data.customerPhone ?? null,
-    scheduledDate,
-    numberOfPersons: data.people,
-    totalAmount,
-    status: "confirmado",
-    notes: data.notes ?? `Reserva automática desde ${data.sourceChannel} — ${data.productName}`,
-    reservationId: data.reservationId,
-    sourceChannel: data.sourceChannel,
+  return withReservationLocked(db, data.reservationId, async (tx) => {
+    const existing = await tx.select({ id: bookings.id })
+      .from(bookings)
+      .where(eq(bookings.reservationId, data.reservationId))
+      .limit(1);
+    if (existing.length > 0) return { id: existing[0].id, bookingNumber: null, alreadyExisted: true };
+    const bookingNumber = `BK-${Date.now()}-${nanoid(4).toUpperCase()}`;
+    const totalAmount = (data.amountCents / 100).toFixed(2);
+    const scheduledDate = new Date(data.bookingDate + "T10:00:00Z");
+    const result = await tx.insert(bookings).values({
+      bookingNumber,
+      experienceId: data.productId,
+      quoteId: data.quoteId ?? null,
+      clientName: data.customerName,
+      clientEmail: data.customerEmail,
+      clientPhone: data.customerPhone ?? null,
+      scheduledDate,
+      numberOfPersons: data.people,
+      totalAmount,
+      status: "confirmado",
+      notes: data.notes ?? `Reserva automática desde ${data.sourceChannel} — ${data.productName}`,
+      reservationId: data.reservationId,
+      sourceChannel: data.sourceChannel,
+    });
+    return { id: Number(result[0].insertId), bookingNumber, alreadyExisted: false };
   });
-  return { id: Number(result[0].insertId), bookingNumber, alreadyExisted: false };
 }
 
 export async function getAllBookings(params: { status?: string; from?: string; to?: string; limit?: number; offset?: number }) {
@@ -2491,52 +2506,53 @@ export async function postConfirmOperation(params: {
   let transactionId: number | null = null;
   try {
     // Verificar si ya existe una transacción para esta reserva
-    const existingTx = await db.select({ id: transactions.id })
-      .from(transactions)
-      .where(eq((transactions as any).reservationId, params.reservationId))
-      .limit(1);
-    if (existingTx.length === 0) {
-      const txNumber = `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-      const methodMap: Record<string, string> = {
-        redsys:          "tarjeta_redsys",
-        tarjeta_redsys:  "tarjeta_redsys",
-        tarjeta_fisica:  "tarjeta_fisica",
-        tarjeta:         "tarjeta_redsys",
-        transferencia:   "transferencia",
-        efectivo:        "efectivo",
-        link_pago:       "link_pago",
-        otro:            "otro",
-      };
-      const [txResult] = await db.insert(transactions).values({
-        transactionNumber: txNumber,
-        type: "ingreso",
-        amount: String(params.totalAmount.toFixed(2)),
-        currency: "EUR",
-        paymentMethod: (methodMap[params.paymentMethod] ?? "otro") as any,
-        status: "completado",
-        description: params.description ?? `Operación confirmada — ${params.productName}`,
-        processedAt: new Date(),
-        clientName: params.customerName,
-        clientEmail: params.customerEmail,
-        clientPhone: params.customerPhone ?? null,
-        productName: params.productName,
-        saleChannel: params.saleChannel as any,
-        sellerUserId: params.sellerUserId ?? null,
-        sellerName: params.sellerName ?? null,
-        taxBase: String((params.taxBase ?? 0).toFixed(2)),
-        taxAmount: String((params.taxAmount ?? 0).toFixed(2)),
-        reavMargin: String((params.reavMargin ?? 0).toFixed(2)),
-        fiscalRegime: (params.fiscalRegime ?? "general") as any,
-        tpvSaleId: params.tpvSaleId ?? null,
-        reservationId: params.reservationId,
-        invoiceNumber: params.invoiceNumber ?? null,
-        reservationRef: params.reservationRef ?? null,
-        operationStatus: "confirmada",
-      } as any);
-      transactionId = (txResult as { insertId: number }).insertId;
-    } else {
-      transactionId = existingTx[0].id;
-    }
+    transactionId = await withReservationLocked(db, params.reservationId, async (tx) => {
+      const existingTx = await tx.select({ id: transactions.id })
+        .from(transactions)
+        .where(eq((transactions as any).reservationId, params.reservationId))
+        .limit(1);
+      if (existingTx.length === 0) {
+        const txNumber = `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const methodMap: Record<string, string> = {
+          redsys:          "tarjeta_redsys",
+          tarjeta_redsys:  "tarjeta_redsys",
+          tarjeta_fisica:  "tarjeta_fisica",
+          tarjeta:         "tarjeta_redsys",
+          transferencia:   "transferencia",
+          efectivo:        "efectivo",
+          link_pago:       "link_pago",
+          otro:            "otro",
+        };
+        const [txResult] = await tx.insert(transactions).values({
+          transactionNumber: txNumber,
+          type: "ingreso",
+          amount: String(params.totalAmount.toFixed(2)),
+          currency: "EUR",
+          paymentMethod: (methodMap[params.paymentMethod] ?? "otro") as any,
+          status: "completado",
+          description: params.description ?? `Operación confirmada — ${params.productName}`,
+          processedAt: new Date(),
+          clientName: params.customerName,
+          clientEmail: params.customerEmail,
+          clientPhone: params.customerPhone ?? null,
+          productName: params.productName,
+          saleChannel: params.saleChannel as any,
+          sellerUserId: params.sellerUserId ?? null,
+          sellerName: params.sellerName ?? null,
+          taxBase: String((params.taxBase ?? 0).toFixed(2)),
+          taxAmount: String((params.taxAmount ?? 0).toFixed(2)),
+          reavMargin: String((params.reavMargin ?? 0).toFixed(2)),
+          fiscalRegime: (params.fiscalRegime ?? "general") as any,
+          tpvSaleId: params.tpvSaleId ?? null,
+          reservationId: params.reservationId,
+          invoiceNumber: params.invoiceNumber ?? null,
+          reservationRef: params.reservationRef ?? null,
+          operationStatus: "confirmada",
+        } as any);
+        return (txResult as { insertId: number }).insertId;
+      }
+      return existingTx[0].id;
+    });
   } catch (e) {
     console.error("[postConfirmOperation] Error creando transacción contable:", e);
   }
