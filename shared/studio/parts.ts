@@ -10,7 +10,7 @@
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
 import { buttonCss, normalizeButton, setButtonProp, type PartButton } from "./buttonStyle";
-import { fxCss, normalizeFx, setFxProp, type PartFx } from "./visualFx";
+import { fxCss, imageFxCss, normalizeFx, setFxProp, type PartFx } from "./visualFx";
 import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, typeCss, type LogoBox, type PartType, type TypeValue } from "./typography";
 
 export const PART_ALIGN = ["left", "center", "right"] as const;
@@ -222,6 +222,11 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       {
         const f = fxCss({ ...(p.fx ?? {}), ...(own.fx ?? {}) }, kind === "text", partColorCss);
         if (f.own) byDevice[d] += `${sel}{${f.own}}`;
+        if (kind === "image") {
+          const im = imageFxCss({ ...(p.fx?.image ?? {}), ...(own.fx?.image ?? {}) });
+          if (im.box) byDevice[d] += `${sel}{${im.box}}`;
+          if (im.fit) byDevice[d] += `${sel},${sel} img{${im.fit}}`;
+        }
         if (f.links) byDevice[d] += `${sel},${sel} a{${f.links}}`;
         if (f.linksHover) byDevice[d] += `${sel}:is(:hover,:focus-visible),${sel} a:is(:hover,:focus-visible){${f.linksHover}}`;
       }
