@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { FileUp, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
+import { FileUp, ChevronDown, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -22,6 +22,7 @@ import { GLOBAL_CATEGORY_LABELS, type GlobalCategory } from "@shared/studio/glob
 import { moduleIcon } from "./icons";
 import { libraryElements, wasClick } from "@shared/studio/insertion";
 import { groupRun } from "@shared/studio/groups";
+import { foldedIds, visibleIds } from "@shared/studio/treeSearch";
 import { BlockThumb } from "./BlockThumb";
 import { RealPreview } from "./RealPreview";
 import { DRAG_MIME } from "./protocol";
@@ -512,6 +513,12 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
+  const [query, setQuery] = useState("");
+  const [foldedSet, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const textOf = (b: PageBlock) => `${b.label || tx(blockLabel(b.type))} ${blockSummary(b, tx) || ""}`;
+  const vis = useMemo(() => visibleIds(blocks, query, textOf), [blocks, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const folded = foldedIds(foldedSet, vis !== null);
+  const toggleFold = (id: string) => setFolded((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // El bloque arrastrado también en una referencia: los eventos del arrastre llegan antes de que React repinte
   const dragRef = useRef<string | null>(null);
   const setDragId = (id: string | null) => {
@@ -524,8 +531,15 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
   };
   if (!blocks.length) return <p className="p-4 text-sm text-muted-foreground">{tx("La página aún no tiene bloques. Añádelos desde «Añadir».")}</p>;
   return (
+    <>
+    <div className="relative px-2 pt-2">
+      <Search className="pointer-events-none absolute left-4 top-1/2 mt-1 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar en la estructura")} aria-label={tx("Buscar en la estructura")} className="h-8 pl-7 text-xs" />
+    </div>
+    {vis && vis.size === 0 && <p className="px-4 pt-3 text-xs text-muted-foreground">{tx("Ningún bloque coincide con la búsqueda.")}</p>}
     <ol className="space-y-0.5 p-2" aria-label={tx("Bloques de la página")}>
       {blocks.map((b, i) => {
+        if (vis && !vis.has(b.id)) return null;
         const Icon = moduleIcon(moduleDef(b.type)?.icon);
         const selected = b.id === selectedId;
         const hidden = !!b.style?.hideOn.includes(device);
@@ -564,6 +578,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
             {over?.index === i && <span className="absolute inset-x-1 -top-px h-0.5 rounded bg-primary" aria-hidden />}
             {over?.index === i + 1 && i === blocks.length - 1 && <span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-primary" aria-hidden />}
             <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors", b.group && "border-l-2 border-primary/50", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
+              {(b.type === "section" || b.type === "modal") ? <FoldButton open={!folded.has(b.id)} onToggle={() => toggleFold(b.id)} /> : null}
               <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/60" aria-hidden />
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
@@ -583,16 +598,26 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
               </span>
             </div>
             {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-            {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} />}
+            {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} />}
           </li>
         );
       })}
     </ol>
+    </>
+  );
+}
+
+function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const tx = useStudioText();
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? tx("Plegar") : tx("Desplegar")} title={open ? tx("Plegar") : tx("Desplegar")} className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground">
+      {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+    </button>
   );
 }
 
 /** Contenido de una sección en la estructura: cada columna con sus módulos (se mueven arrastrándolos en el lienzo). */
-function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete }: { section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold }: { vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   return (
     <div className="ml-4 border-l border-border pl-2">
@@ -602,11 +627,13 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
           {!col.blocks.length && <span className="block px-1.5 py-1 text-xs italic text-muted-foreground">{tx("Vacía")}</span>}
           <ol aria-label={tx("Columna {v}", { v: ci + 1 })}>
             {col.blocks.map((b) => {
+              if (vis && !vis.has(b.id)) return null;
               const Icon = moduleIcon(moduleDef(b.type)?.icon);
               const selected = b.id === selectedId;
               return (
                 <li key={b.id} className="group">
                   <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
+                    {(b.type === "section" || b.type === "modal") ? <FoldButton open={!folded.has(b.id)} onToggle={() => onFold(b.id)} /> : null}
                     <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                       <Icon className={cn("h-3.5 w-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                       <span className="min-w-0">
@@ -625,7 +652,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                     </span>
                   </div>
                   {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-                  {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} />}
+                  {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} />}
                 </li>
               );
             })}

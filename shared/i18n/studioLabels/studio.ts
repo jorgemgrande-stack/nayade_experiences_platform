@@ -1141,4 +1141,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Buscar en la estructura": "In der Struktur suchen",
+  "Ningún bloque coincide con la búsqueda.": "Kein Block entspricht der Suche.",
+  "Plegar": "Einklappen",
+  "Desplegar": "Ausklappen",
 };
