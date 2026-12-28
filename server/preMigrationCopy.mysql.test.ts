@@ -196,7 +196,18 @@ describe.skipIf(!URL_)("copia previa, migración de una empresa y vuelta atrás 
     expect(r.code, r.out).toBe(0);
     const rep = r.json.find((j) => j.database)!;
     restored.push(rep.database);
-    expect(rep).toMatchObject({ switched: false, verification: { ok: true } });
+    expect(rep).toMatchObject({ switched: false, verification: { ok: true, problems: [] }, isolation: { ok: true, events: 0, routines: 0, otherGrants: 0, tenantsChecked: 2 } });
+    // Verificación profunda sobre el esquema real del programa, con las consultas que hace
+    const checks = rep.verification.checks;
+    expect(checks.tables).toBeGreaterThan(100);
+    expect(checks.queries).toBeGreaterThan(100);
+    expect(checks.foreignKeys).toBeGreaterThan(0);
+    expect(checks.triggers).toBeGreaterThan(0);
+    expect(checks.checks).toBeGreaterThan(0);
+    console.log("CHECKS", JSON.stringify(checks), JSON.stringify(rep.metrics));
+    expect(rep.metrics.copyDumpMs).toBeGreaterThan(0);
+    expect(rep.metrics.restoreMs).toBeGreaterThan(0);
+    expect(rep.metrics.restoredDatabaseBytes).toBeGreaterThan(0);
     const side = withDb(URL_!, rep.database);
     expect(await checkouts(side)).toEqual(["cs_antes_de_la_copia"]);
     expect(String((await query(side, "SELECT MAX(id) m FROM __elephant_migrations"))[0].m)).toMatch(/^0105_/);

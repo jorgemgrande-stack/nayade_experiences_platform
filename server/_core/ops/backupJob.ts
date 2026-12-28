@@ -52,6 +52,8 @@ export interface SignedBackupManifest {
   dump: { bytes: number; sha256: string };
   tables: BackupManifest["tables"];
   triggers: string[];
+  fingerprint?: BackupManifest["fingerprint"];
+  timings?: BackupManifest["timings"];
   mac: string;
 }
 
@@ -228,6 +230,8 @@ export async function backupTarget(t: DbTarget, c: Ctx, fixedKeys?: { object: st
         dump: { bytes: dump.bytes, sha256: dump.sha256 },
         tables: dump.tables,
         triggers: dump.triggers ?? [],
+        fingerprint: dump.fingerprint,
+        timings: dump.timings,
       },
       c.ring,
     );
