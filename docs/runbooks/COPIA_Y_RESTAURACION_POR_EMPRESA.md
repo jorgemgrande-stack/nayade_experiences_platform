@@ -92,7 +92,7 @@ Workflow «Despliegue Elephant Source», siempre UNA empresa en `only` y `confir
 | 4 | `recuperacion-activar` | Exige esquema completo, añade la empresa a `PAYMENT_RECOVERY_TENANTS` (core) y redespliega la misma imagen |
 | 5 | `recuperacion-desactivar` | La quita de la lista y redespliega. No borra nada: avisos y efectos pendientes esperan a la reactivación |
 
-- **Production:** el ensayo de copia, aplicar y activar se rechazan en el flujo, en la lista de órdenes y en el programa. Solo simulación y estado.
+- **Production:** el ensayo de copia, aplicar y activar solo se admiten para `big-elephant` (piloto autorizado el 28/12). Para cualquier otra empresa se rechazan en el flujo, en la lista de órdenes y en el programa: solo simulación y estado.
 - **Parada:** historial y tablas que no cuadran, huella distinta, dependencia sin aplicar, base que no es la de la empresa u otra ejecución en curso. No se corrige solo. Una aplicación cortada (tablas idénticas y vacías, sin historial) sí se completa al repetir.
 - **Historial:** `tenant_events` del registro (`payment_recovery.*`).
 - **Desactivada:** los avisos nuevos siguen el camino de siempre; las filas pendientes se conservan. Los efectos con fecha límite pueden quedar «fuera de plazo» al reactivar.
