@@ -21,6 +21,7 @@
  *   node dist-cp/backup-job.js check-data-exports [--only a,b]          verificación (solo lectura) de 0011/0012/0013
  *   node dist-cp/backup-job.js invoice-integrity [--only a,b]           integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales)
  *   node dist-cp/backup-job.js conciliacion-pagos [--only a,b]          conciliación de pagos, pedidos y facturas por empresa (SOLO LECTURA, sin datos personales)
+ *   node dist-cp/backup-job.js diagnostico-economico [--only a,b]      TPV, reserva 0, facturas huérfanas o duplicadas y cobros sin apunte (SOLO LECTURA)
  *   node dist-cp/backup-job.js erm-setup [--apply]                       base de medición es_erm (idempotente; ES_ERM_PASSWORD)
  *   node dist-cp/backup-job.js plan-price-reader [--apply]               usuario MySQL de SOLO LECTURA y vistas del catálogo publicado (ES_PLAN_PRICE_RO_PASSWORD)
  *   node dist-cp/backup-job.js plan-price-reader-revert [--apply]        borra ese usuario y las vistas (simulación salvo --apply)
@@ -81,6 +82,7 @@ import { migrateAllTenants } from "../_core/ops/tenantMigrations";
 import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
+import { diagnosticoEconomico } from "./diagnosticoEconomico";
 import { BUILTIN_MODULES } from "../_core/modules/builtin";
 import { MysqlWebStore } from "../web/store";
 import { WebAdminService } from "../web/service";
@@ -243,7 +245,7 @@ async function main() {
   if (cmd === "rebuild") return rebuild(source);
 
   if (!regUrl) die("Falta REGISTRY_ADMIN_DATABASE_URL");
-  const pool = mysql.createPool({ uri: regUrl, connectionLimit: cmd === "conciliacion-pagos" ? 1 : 3 });
+  const pool = mysql.createPool({ uri: regUrl, connectionLimit: cmd === "conciliacion-pagos" || cmd === "diagnostico-economico" ? 1 : 3 });
   const servers = (() => {
     const cfg = parseDatabaseServers(process.env);
     return cfg ? new DatabaseServers(cfg) : null;
@@ -428,11 +430,12 @@ async function main() {
         }
         break;
       }
+      case "diagnostico-economico":
       case "conciliacion-pagos": {
         // SOLO LECTURA: conciliación de pagos, pedidos y facturas, una empresa y una conexión cada vez (conciliacionPagos.ts).
         // La salida va al registro de Actions: ni siquiera un error general muestra su mensaje.
         try {
-          const res = await conciliacionPagos(
+          const res = await (cmd === "conciliacion-pagos" ? conciliacionPagos : diagnosticoEconomico)(
             {
               empresas: () => store.listTenants(),
               dsn: (id) => registry.getActiveDsn(id),
@@ -447,7 +450,7 @@ async function main() {
           );
           if (!res.ok) process.exitCode = 1;
         } catch (e) {
-          die(`conciliacion-pagos: ${codigoError(e)}`);
+          die(`${cmd}: ${codigoError(e)}`);
         }
         break;
       }
@@ -1122,6 +1125,6 @@ async function rebuild(source: BackupDestination) {
 
 main().catch((e) => {
   // La conciliación nunca muestra mensajes de error (ni los de la conexión al registro), solo su código
-  console.error(`Orden fallida: ${cmd === "conciliacion-pagos" ? `conciliacion-pagos ${codigoError(e)}` : safeError(e)}`);
+  console.error(`Orden fallida: ${cmd === "conciliacion-pagos" || cmd === "diagnostico-economico" ? `${cmd} ${codigoError(e)}` : safeError(e)}`);
   process.exit(1);
 });
