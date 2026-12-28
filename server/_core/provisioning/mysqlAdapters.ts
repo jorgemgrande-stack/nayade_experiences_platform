@@ -76,7 +76,12 @@ export class MysqlDatabaseProvisioner implements DatabaseProvisioner {
 }
 
 export class MysqlSchemaApplier implements SchemaApplier {
-  constructor(private opts: { baselinePath: string; migrationsDir: string }) {}
+  /** `includeHeld`: ids de migraciones retenidas (`-- held:`) que esta ejecución SÍ puede aplicar (por defecto, ninguna). */
+  constructor(private opts: { baselinePath: string; migrationsDir: string; includeHeld?: readonly string[] }) {}
+
+  private applicable<T extends { id: string; held: boolean }>(list: T[]): T[] {
+    return list.filter((m) => !m.held || !!this.opts.includeHeld?.includes(m.id));
+  }
 
   /** Migraciones pendientes (sin aplicar nada). Incluye el baseline si la BD está vacía. */
   async plan(dsn: string): Promise<string[]> {
@@ -92,7 +97,7 @@ export class MysqlSchemaApplier implements SchemaApplier {
       }
       const pending: string[] = [];
       if (!applied.has(BASELINE_ID)) pending.push(BASELINE_ID);
-      for (const m of migrations) if (!applied.has(m.id)) pending.push(m.id);
+      for (const m of this.applicable(migrations)) if (!applied.has(m.id)) pending.push(m.id);
       return pending;
     } finally {
       await conn.end().catch(() => undefined);
@@ -136,7 +141,7 @@ export class MysqlSchemaApplier implements SchemaApplier {
           ]);
         }
         let last = BASELINE_ID;
-        for (const m of migrations) {
+        for (const m of this.applicable(migrations)) {
           if (!applied.has(m.id)) {
             const t0 = Date.now();
             for (const stmt of splitStatements(m.up)) await conn.query(stmt);

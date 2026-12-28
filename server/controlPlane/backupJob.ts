@@ -83,6 +83,7 @@ import { rebuildPlatform } from "../_core/ops/disasterRecovery";
 import { DatabaseServers, MultiServerDatabaseProvisioner, parseDatabaseServers } from "../_core/provisioning/servers";
 import { MysqlSchemaApplier, databaseNameFor } from "../_core/provisioning/mysqlAdapters";
 import { applyPurge, planPurge, purgeDatabaseDroppers, purgeMediaDeleter, verifyPurge } from "../_core/ops/purgeTestCompanies";
+import { loadMigrations } from "../../scripts/db/migrationLib";
 import { migrateTenantsSafely } from "../_core/ops/safeTenantMigrations";
 import { COPY_ID_RE, listPreMigrationCopies, preMigrationKeys, takePreMigrationCopy } from "../_core/ops/preMigrationCopy";
 import { restoreImpact, type RestoreImpact } from "../_core/ops/restoreImpact";
@@ -151,6 +152,12 @@ for (let i = args[0] === cmd ? 1 : 0; i < args.length; i++) {
 }
 const flag = (n: string) => args.includes(n);
 const opt = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
+/** Un id mal escrito no puede pasar en silencio como «al día». */
+function assertHeldIds(dir: string, ids?: string[]) {
+  const held = new Set(loadMigrations(dir).migrations.filter((m) => m.held).map((m) => m.id));
+  const bad = (ids ?? []).filter((id) => !held.has(id));
+  if (bad.length) die(`No es una migración retenida: ${bad.join(", ")}`);
+}
 const actor: Actor = { type: "operator", id: opt("--actor") ?? process.env.USERNAME ?? process.env.USER ?? "backup-job" };
 const actorLabel = `${actor.type}:${actor.id}`;
 
@@ -368,11 +375,16 @@ async function main() {
       case "migrate-tenants": {
         // Carril de la app (db/migrations) en la base ACTIVA de cada empresa, con el mismo aplicador que el
         // aprovisionamiento (conoce la baseline). Se ejecuta dentro de la red privada; simulación salvo --apply.
+        // Las retenidas solo se aplican nombrándolas y a empresas nombradas (piloto): nunca a todas de golpe
+        const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
+        if (includeHeld?.length && !opt("--only")) die("--include-held exige --only <empresa>");
+        const migrationsDir = path.resolve(process.cwd(), "db/migrations");
+        assertHeldIds(migrationsDir, includeHeld);
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
-          migrationsDir: path.resolve(process.cwd(), "db/migrations"),
+          migrationsDir,
+          includeHeld,
         });
-        const migrationsDir = path.resolve(process.cwd(), "db/migrations");
         const res = await migrateTenantsSafely(
           {
             reader: store,
@@ -393,13 +405,14 @@ async function main() {
               log("pre_migration_copy", { tenant: tenantId, copy: copy.copyId, tables: copy.tables, rows: copy.rows, bytes: copy.bytes, verified: true });
               return copy;
             },
-            afterApply: async (_tenantId, dsn) => (await verifyTenantSchema(dsn, migrationsDir)).problems,
+            afterApply: async (_tenantId, dsn) => (await verifyTenantSchema(dsn, migrationsDir, { includeHeld })).problems,
           },
           {
             apply: flag("--apply"),
             only: opt("--only")?.split(",").filter(Boolean),
             testEnvironmentBulk: flag("--entorno-de-pruebas"),
             environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
+            includeHeld,
           },
         );
         // Una línea por empresa: el registro de Railway mezcla las salidas largas
@@ -409,12 +422,14 @@ async function main() {
       }
       case "verify-tenant-schema": {
         const only = opt("--only")?.split(",").filter(Boolean);
+        const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
+        assertHeldIds(path.resolve(process.cwd(), "db/migrations"), includeHeld);
         for (const t of await store.listTenants()) {
           if (only && !only.includes(t.id)) continue;
           if (["provisioning", "archived", "deleting", "deleted"].includes(t.status)) continue;
           const dsn = await registry.getActiveDsn(t.id).catch(() => null);
           const rep = dsn
-            ? await verifyTenantSchema(dsn, path.resolve(process.cwd(), "db/migrations")).catch((e) => ({ ok: false, problems: [codigoError(e)] }))
+            ? await verifyTenantSchema(dsn, path.resolve(process.cwd(), "db/migrations"), { includeHeld }).catch((e) => ({ ok: false, problems: [codigoError(e)] }))
             : { ok: false, problems: ["sin base de datos activa"] };
           console.log(JSON.stringify({ orden: cmd, tenant: t.id, ...rep }));
           if (!rep.ok) process.exitCode = 1;

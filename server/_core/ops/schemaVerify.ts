@@ -4,6 +4,8 @@
  * las reglas CHECK. Lo esperado se deduce de los propios ficheros SQL, así que una migración nueva (p. ej. la de
  * pagos) queda cubierta sin tocar este módulo. Una sentencia que no sepa interpretar es un problema: nunca se da
  * por verificado lo que no se ha comprobado.
+ * Las retenidas (`-- held:`) no se exigen salvo que se nombren en `includeHeld`; si la empresa ya la tiene anotada en
+ * su historial, se comprueba como cualquier otra.
  */
 import mysql from "mysql2/promise";
 import { loadMigrations, splitStatements, type Migration } from "../../../scripts/db/migrationLib";
@@ -132,14 +134,15 @@ export interface SchemaVerification {
   problems: string[];
 }
 
-export async function verifyTenantSchema(dsn: string, migrationsDir: string, from = VERIFY_FROM): Promise<SchemaVerification> {
-  const list = loadMigrations(migrationsDir).migrations.filter((m) => m.number >= from);
-  const expected = expectedSchema(list);
-  const problems = expected.unrecognized.map((s) => `sin comprobar (sentencia no reconocida) ${s}`);
+export async function verifyTenantSchema(dsn: string, migrationsDir: string, opts: { from?: number; includeHeld?: readonly string[] } = {}): Promise<SchemaVerification> {
+  const from = opts.from ?? VERIFY_FROM;
   const conn = await mysql.createConnection({ uri: dsn });
   try {
     const rows = async (sql: string, params: unknown[] = []) => (await conn.query(sql, params))[0] as Array<Record<string, unknown>>;
     const applied = new Map((await rows("SELECT id, checksum FROM __elephant_migrations").catch(() => [])).map((r) => [String(r.id), String(r.checksum)]));
+    const list = loadMigrations(migrationsDir).migrations.filter((m) => m.number >= from && (!m.held || applied.has(m.id) || !!opts.includeHeld?.includes(m.id)));
+    const expected = expectedSchema(list);
+    const problems = expected.unrecognized.map((s) => `sin comprobar (sentencia no reconocida) ${s}`);
     for (const m of list) {
       if (!applied.has(m.id)) problems.push(`migración sin aplicar: ${m.id}`);
       else if (applied.get(m.id) !== m.checksum) problems.push(`huella distinta en el historial: ${m.id}`);

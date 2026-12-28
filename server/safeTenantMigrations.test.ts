@@ -77,6 +77,12 @@ describe("migración de empresas: empresa piloto obligatoria y copia previa", ()
     await migrateTenantsSafely(w.deps, { apply: true, testEnvironmentBulk: true, environmentName: "live" });
     expect(w.calls.filter((c) => c.startsWith("copy:")).sort()).toEqual(["copy:otra", "copy:piloto"]);
   });
+  it("una retenida solo se pide para UNA empresa, también en pruebas", async () => {
+    const w = world();
+    for (const o of [{}, { only: ["piloto", "otra"] }, { testEnvironmentBulk: true, environmentName: "live" }])
+      await expect(migrateTenantsSafely(w.deps, { apply: true, includeHeld: ["0119_x"], ...o })).rejects.toThrow(/retenida/);
+    expect(w.calls).toEqual([]);
+  });
   it("la orden de operación aplica solo por esta vía", () => {
     const src = fs.readFileSync("server/controlPlane/backupJob.ts", "utf8");
     expect(src).toContain("migrateTenantsSafely(");

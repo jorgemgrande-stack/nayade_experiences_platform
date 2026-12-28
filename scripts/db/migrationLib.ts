@@ -20,6 +20,8 @@ export type Migration = {
   down: string | null;
   irreversible: boolean;
   allowDestructive: boolean;
+  /** Marca `-- held: motivo`: ningún despliegue la aplica; solo pidiéndola expresamente. */
+  held: boolean;
   checksum: string;
 };
 
@@ -74,6 +76,7 @@ export function loadMigrations(dir: string): { migrations: Migration[]; errors: 
         down,
         irreversible: /^\s*--\s*irreversible\s*:/im.test(u.up),
         allowDestructive: /^\s*--\s*allow-destructive\b/im.test(u.up),
+        held: /^\s*--\s*held\s*:/im.test(u.up),
         checksum: checksum(u.up),
       };
     })

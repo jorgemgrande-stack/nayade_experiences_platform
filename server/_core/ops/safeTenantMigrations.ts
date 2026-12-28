@@ -6,6 +6,7 @@
  *  - Antes de tocar una empresa con pendientes: copia individual restaurada y comprobada (preMigrationCopy).
  *    Si la copia falla, no se migra.
  *  - Después: verificación del esquema (schemaVerify) desde 0106, incluida cualquier migración posterior.
+ *  - Una migración retenida (`-- held:`) solo entra nombrándola (`includeHeld`) y con UNA empresa, también en pruebas.
  *  - La aplicación en bloque (canario genérico) solo existe en el entorno de pruebas «live», y también copia.
  */
 import { migrateAllTenants, MIGRATABLE, type MigrationDeps, type TenantMigrationResult } from "./tenantMigrations";
@@ -20,8 +21,9 @@ export class MigrationSelectionError extends Error {
 
 export async function migrateTenantsSafely(
   d: MigrationDeps & Required<Pick<MigrationDeps, "beforeApply" | "afterApply">>,
-  opts: { apply?: boolean; only?: string[]; testEnvironmentBulk?: boolean; environmentName?: string },
+  opts: { apply?: boolean; only?: string[]; testEnvironmentBulk?: boolean; environmentName?: string; includeHeld?: string[] },
 ): Promise<TenantMigrationResult[]> {
+  if (opts.includeHeld?.length && opts.only?.length !== 1) throw new MigrationSelectionError("Una migración retenida solo se pide para UNA empresa (--only)");
   if (!opts.apply) return migrateAllTenants(d, { only: opts.only });
 
   if (opts.testEnvironmentBulk) {
