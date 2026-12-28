@@ -1315,6 +1315,8 @@ export const appRouter = router({
 
     /** ES-024: páginas publicadas a las que no lleva ningún enlace (menú ni otras páginas). */
     orphanPages: adminProcedure.query(async () => (await import("./studioOrphansDb")).listOrphanPages()),
+    /** ES-027: contraste de la paleta guardada y uso del estilo global en las páginas publicadas (solo lectura). */
+    styleImpact: adminProcedure.query(async () => (await import("./studioStyleImpactDb")).readStyleImpact()),
 
     sitePages: adminProcedure.query(async () => {
       const { ensureStarterPages } = await import("./starterSiteDb");

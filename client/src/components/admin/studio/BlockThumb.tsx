@@ -237,6 +237,8 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
       );
     case "spacer":
       return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }} />;
+    case "floating":
+      return <span className="flex items-center justify-end rounded-[2px] border border-dashed px-1" style={{ height: 18, borderColor: C.border }}><span className="rounded-full" style={{ width: 12, height: 8, background: C.accent }} /></span>;
     case "page_accent":
       return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }}><span className="rounded-full" style={{ width: 10, height: 10, background: b.data.color || C.accent }} /></span>;
     case "pricebox":

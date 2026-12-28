@@ -448,6 +448,18 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "secondaryLabel", label: "Segundo botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "secondaryUrl", label: "A dónde lleva el segundo botón", kind: "link" },
   ]),
+  mod("floating", "estructura", "spacer", "flotante fijo boton esquina contacto llamar reservar whatsapp siempre visible desplazamiento", [
+    { key: "label", label: "Texto del botón", kind: "text", max: 40, inline: true },
+    { key: "url", label: "A dónde lleva", kind: "link" },
+    { key: "icon", label: "Icono", kind: "icon" },
+    { key: "shape", label: "Forma", kind: "select", options: [{ value: "pill", label: "Con texto (píldora)" }, { value: "circle", label: "Solo icono (círculo)" }] },
+    { key: "side", label: "Esquina", kind: "select", options: [{ value: "right", label: "Abajo a la derecha" }, { value: "left", label: "Abajo a la izquierda" }] },
+    { key: "offset", label: "Altura", kind: "select", options: [{ value: "low", label: "Abajo del todo" }, { value: "high", label: "Más arriba (para no tapar otros botones flotantes)" }] },
+    { key: "showAfter", label: "Cuándo aparece", kind: "select", options: [{ value: "0", label: "Siempre" }, { value: "300", label: "Tras desplazarse un poco" }, { value: "800", label: "Tras desplazarse bastante" }] },
+    { key: "hideOnMobile", label: "En el móvil", kind: "select", options: [{ value: "no", label: "Se ve" }, { value: "yes", label: "Se oculta" }] },
+    { key: "color", label: "Color (opcional)", kind: "color", optional: true, hint: "Vacío: el color de acento de la web." },
+    { key: "dismissible", label: "Se puede cerrar", kind: "select", options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (recuerda que se cerró en esa visita)" }] },
+  ], { note: "No ocupa sitio en la página: se queda fijo en una esquina. En el editor se ve como un recuadro; la web lo muestra flotando." }),
   mod("page_accent", "estructura", "spacer", "color acento pagina tema marca familia botones enlaces", [
     { key: "color", label: "Color de acento de la página", kind: "color", hint: "Se aplica a los botones, enlaces y detalles de TODAS las secciones de la página. Una sección puede tener su propio acento (pestaña Diseño). Vacío: el de la marca. Coloca este módulo una sola vez, donde quieras." },
   ], { note: "No se ve en la web: solo cambia el color de acento de la página. Si lo pones dos veces, vale el primero." }),
