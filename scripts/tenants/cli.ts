@@ -260,6 +260,9 @@ async function main() {
           migrationsDir: path.resolve(process.cwd(), "db/migrations"),
         });
         const only = opt("--only")?.split(",").filter(Boolean);
+        // Sin copia previa: aplicar desde aquí solo en un registro local. En un entorno real, migraciones-aplicar (flujo)
+        if (APPLY && !["127.0.0.1", "localhost", "[::1]"].includes(new URL(process.env.REGISTRY_ADMIN_DATABASE_URL!).hostname))
+          die("migrate-all --apply solo en local: en un entorno real usa la acción migraciones-aplicar (copia comprobada por empresa)");
         const res = await migrateAllTenants({ reader: store, registry: svc, schema, actor }, { apply: APPLY, only });
         console.table(res.map((r) => ({ tenant: r.tenantId, resultado: r.outcome, pendientes: (r.pending ?? []).length, esquema: r.schemaVersion ?? "", error: r.error ?? "" })));
         if (!APPLY) console.log("[dry-run] usa --apply para migrar");

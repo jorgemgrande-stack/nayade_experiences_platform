@@ -20,7 +20,14 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} run${ONLY}$`),
   new RegExp(`^${BJ} list$`),
   new RegExp(`^${BJ} migrate-tenants${ONLY}$`),
-  new RegExp(`^${BJ} migrate-tenants${ONLY} --apply$`),
+  // Aplicar: UNA empresa (su copia previa comprobada va dentro de la orden) o sin empresa, que solo pasa sin pendientes
+  new RegExp(`^${BJ} migrate-tenants( --only [a-z0-9][a-z0-9-]{1,62})? --apply$`),
+  // En bloque, únicamente en el entorno de pruebas (la propia orden comprueba que se ejecuta en «live»)
+  new RegExp(`^${BJ} migrate-tenants --apply --entorno-de-pruebas$`),
+  new RegExp(`^${BJ} verify-tenant-schema${ONLY}$`),
+  new RegExp(`^${BJ} pre-migration-copies [a-z0-9][a-z0-9-]{1,62}$`),
+  // Restaurar la copia previa de UNA empresa en una base NUEVA (sin --switch) e informar de lo que se perdería
+  new RegExp(`^${BJ} restore-tenant [a-z0-9][a-z0-9-]{1,62} --pre-migration \\d{8}T\\d{6}Z-[0-9a-f]{8} --apply$`),
   new RegExp(`^${BJ} check-data-exports${ONLY}$`),
   // Migraciones de plataforma con el paquete auditado de la imagen (sin --database: nunca otra base)
   /^node \.mig\/run\.cjs registry (plan|apply)$/,
@@ -1208,7 +1215,7 @@ export function ownDeployState(nodes: ReadonlyArray<{ id: string; status: string
 // verificación de 16 GB se mató a los 54 s al devolver el reposo. Las órdenes largas imprimen «FIN-ORDEN codigo=N» al final.
 
 /** Órdenes del drill que pueden tardar minutos y por tanto se esperan hasta su marca de fin. */
-export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos|diagnostico-economico)\b/;
+export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos|migrate-tenants|verify-tenant-schema|restore-tenant|pre-migration-copies|diagnostico-economico)\b/;
 export const DRILL_END_TIMEOUT_MS = 45 * 60_000;
 
 /** Código de salida de la ÚLTIMA marca «FIN-ORDEN codigo=N» (solo al principio de línea); null si aún no hay. */

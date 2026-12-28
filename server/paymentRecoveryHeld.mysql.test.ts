@@ -19,6 +19,7 @@ import { MysqlProvisioningStore, MysqlSchemaApplier, MysqlTenantSeeder, database
 import { DatabaseServers, MultiServerDatabaseProvisioner, registryServerUsage } from "./_core/provisioning/servers";
 import { EntitlementAdmin } from "./_core/modules/mysqlEntitlements";
 import { QuotaAdmin } from "./_core/erm/mysqlQuotas";
+import { verifyTenantSchema } from "./_core/ops/schemaVerify";
 import { tenantMigrations } from "./controlPlane/schemaVersions";
 import { DRILL_ALLOWED } from "../scripts/deploy/esRailwayLib";
 import { ledgerProblems, loadMigrations, requiredMigrations, type LedgerState } from "../scripts/db/migrationLib";
@@ -163,7 +164,7 @@ describe.skipIf(!URL_)("retenidas: órdenes reales contra MySQL", () => {
   });
 
   it("migrate-tenants como lo lanzan production y live (con y sin --apply) no la aplica ni la anuncia", async () => {
-    for (const args of [["migrate-tenants"], ["migrate-tenants", "--apply"], ["migrate-tenants", "--only", A, "--apply"]]) {
+    for (const args of [["migrate-tenants"], ["migrate-tenants", "--apply"], ["migrate-tenants", "--only", A, "--apply"], ["migrate-tenants", "--apply", "--entorno-de-pruebas"], ["verify-tenant-schema", "--only", A]]) {
       const r = job(args);
       expect(r.code, r.out).toBe(0);
       expect(r.out).not.toContain(ID);
@@ -195,11 +196,19 @@ describe.skipIf(!URL_)("retenidas: órdenes reales contra MySQL", () => {
     }
   }, 600_000);
 
+  it("la verificación de esquema desde 0106 no la exige donde no está aplicada", async () => {
+    expect(await verifyTenantSchema(dsn, DIR)).toMatchObject({ ok: true, problems: [] });
+  }, 120_000);
+
   it("solo nombrándola se aplica, y después los caminos normales siguen funcionando", async () => {
     const r = cli(["up", "--include-held", ID, "--apply", "--confirm-database", dbName()]);
     expect(r.code, r.out).toBe(0);
     expect(await present()).toEqual(TABLES);
     for (const x of [cli(["status"]), cli(["up", "--apply", "--confirm-database", dbName()]), job(["migrate-tenants", "--apply"])]) expect(x.code, x.out).toBe(0);
     expect(await registryVersion()).toBe(tenantMigrations(DIR).at(-1));
+    // Donde sí está aplicada, se verifica como las demás
+    expect(await verifyTenantSchema(dsn, DIR)).toMatchObject({ ok: true, problems: [] });
+    await query("DROP TABLE post_payment_effects");
+    expect((await verifyTenantSchema(dsn, DIR)).problems).toContain("falta la tabla post_payment_effects");
   }, 600_000);
 });

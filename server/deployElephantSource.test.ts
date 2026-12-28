@@ -63,7 +63,15 @@ describe("órdenes de operación permitidas", () => {
     // concesiones del catálogo publicado a big-elephant y diagnóstico de conexiones MySQL
     // +1: conciliacion-pagos (solo lectura, 27/12/2026)
     // +1: diagnostico-economico (solo lectura, 28/12/2026)
-    expect(DRILL_ALLOWED.length).toBe(32);
+    // +4 (28/12/2026, copia por empresa): aplicar en bloque solo en el entorno de pruebas, verify-tenant-schema (lectura),
+    // pre-migration-copies (lectura) y la restauración de una copia previa en base NUEVA (nunca --switch)
+    expect(DRILL_ALLOWED.length).toBe(36);
+    const bj = "node dist-cp/backup-job.js";
+    for (const ok of [`${bj} migrate-tenants --apply --entorno-de-pruebas`, `${bj} restore-tenant acme --pre-migration 20261228T101500Z-1a2b3c4d --apply`, `${bj} pre-migration-copies acme`, `${bj} verify-tenant-schema --only acme`])
+      expect(isAllowedDrill(ok), ok).toBe(true);
+    for (const no of [`${bj} migrate-tenants --only acme,otra --apply`, `${bj} migrate-tenants --only acme --apply --entorno-de-pruebas`, `${bj} restore-tenant acme --pre-migration 20261228T101500Z-1a2b3c4d --apply --switch --accept-loss 0`, `${bj} restore-tenant acme --pre-migration latest --apply`])
+      expect(isAllowedDrill(no), no).toBe(false);
+    expect(isAllowedDrill(`${bj} diagnostico-economico --only acme`)).toBe(true);
     for (const base of ["plan-price-reader", "plan-price-reader-revert", "catalog-grants-big-elephant", "catalog-grants-big-elephant-revert"]) {
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base}`), base).toBe(true);
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base} --apply`), base).toBe(true);
