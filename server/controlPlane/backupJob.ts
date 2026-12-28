@@ -78,6 +78,7 @@ import { DatabaseServers, MultiServerDatabaseProvisioner, parseDatabaseServers }
 import { MysqlSchemaApplier, databaseNameFor } from "../_core/provisioning/mysqlAdapters";
 import { applyPurge, planPurge, purgeDatabaseDroppers, purgeMediaDeleter, verifyPurge } from "../_core/ops/purgeTestCompanies";
 import { migrateAllTenants } from "../_core/ops/tenantMigrations";
+import { includeHeldProblem, loadMigrations } from "../../scripts/db/migrationLib";
 import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
@@ -359,7 +360,11 @@ async function main() {
         // aprovisionamiento (conoce la baseline). Se ejecuta dentro de la red privada; simulación salvo --apply.
         // Las retenidas solo se aplican nombrándolas y a empresas nombradas (piloto): nunca a todas de golpe
         const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
-        if (includeHeld?.length && !opt("--only")) die("--include-held exige --only <empresa>");
+        if (flag("--include-held")) {
+          const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
+          if (bad) die(bad);
+          if (!opt("--only")) die("--include-held exige --only <empresa>");
+        }
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
           migrationsDir: path.resolve(process.cwd(), "db/migrations"),

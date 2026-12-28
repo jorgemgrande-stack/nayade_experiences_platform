@@ -85,6 +85,25 @@ export function loadMigrations(dir: string): { migrations: Migration[]; errors: 
   return { migrations, errors };
 }
 
+// ── Migraciones retenidas (`-- held:`): una sola regla para todos los ejecutores y verificadores ──
+
+/** Las que un ejecutor puede aplicar: las normales y las retenidas nombradas expresamente. */
+export function applicableMigrations(list: Migration[], includeHeld: readonly string[] = []): Migration[] {
+  return list.filter((m) => !m.held || includeHeld.includes(m.id));
+}
+
+/** Las que un verificador de esquema puede exigir: las normales y las retenidas que esa base YA tiene aplicadas. */
+export function requiredMigrations(list: Migration[], appliedIds: Iterable<string>): Migration[] {
+  return applicableMigrations(list, Array.from(appliedIds));
+}
+
+/** Ids pedidos con `--include-held` que no son una migración retenida (errata o id equivocado). */
+export function includeHeldProblem(list: Migration[], ids: readonly string[]): string | null {
+  const held = new Set(list.filter((m) => m.held).map((m) => m.id));
+  const bad = ids.filter((id) => !held.has(id));
+  return ids.length && !bad.length ? null : `--include-held exige ids de migraciones retenidas (${Array.from(held).join(", ") || "no hay ninguna"}); no lo son: ${bad.join(", ") || "(ninguno indicado)"}`;
+}
+
 /** Patrones que no deben aparecer en migraciones (sintaxis no válida en MySQL o peligrosa). */
 const FORBIDDEN: Array<{ re: RegExp; why: string }> = [
   { re: /\bADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\b/i, why: "ADD COLUMN IF NOT EXISTS es sintaxis de MariaDB: MySQL no la admite" },
@@ -203,7 +222,8 @@ export function ledgerProblems(migrations: Migration[], s: LedgerState, lane: La
     if (!m) out.push(`${id} figura como aplicada pero no existe en este carril: --dir equivocado o fichero borrado.`);
     else if (m.checksum !== sum) out.push(`${id} ya estaba aplicada y su contenido cambió (checksum distinto): crea una migración nueva.`);
   }
-  const firstPending = migrations.findIndex((m) => !s.applied.has(m.id));
+  // Una retenida sin aplicar no es un hueco: las posteriores se aplican sin ella
+  const firstPending = migrations.findIndex((m) => !m.held && !s.applied.has(m.id));
   if (firstPending >= 0) {
     const later = migrations.slice(firstPending + 1).filter((m) => s.applied.has(m.id));
     if (later.length) out.push(`Hueco: ${migrations[firstPending].id} no está aplicada pero sí ${later.map((m) => m.id).join(", ")}.`);
