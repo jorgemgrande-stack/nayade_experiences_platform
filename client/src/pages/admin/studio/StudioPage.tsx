@@ -96,7 +96,7 @@ import { localeAutonym } from "@/hooks/useSiteLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { TranslationSettings, type PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { useI18n } from "@/i18n/I18nProvider";
-import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth } from "@shared/studio/previewWidth";
+import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth, widthFromDrag } from "@shared/studio/previewWidth";
 
 const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: typeof Monitor }> = [
   { key: "desktop", label: "Ordenador", width: 1280, icon: Monitor },
@@ -1018,6 +1018,23 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     setDevice(deviceForWidth(w));
     setZoom(null);
   };
+  /** ES-020: arrastrar el borde derecho del lienzo cambia su ancho; el zoom se fija mientras dura para que no salte */
+  const dragWidth = (e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = dev.width, startScale = scale, centered = !overflowX;
+    setZoom(startScale);
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const w = widthFromDrag(startW, ev.clientX - startX, startScale, centered);
+      setCustomWidth(w);
+      setDevice(deviceForWidth(w));
+    };
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
   const pad = area.w < 500 ? 12 : device === "desktop" ? 20 : 28;
   const fitScale = Math.min(1, Math.max(0.3, (area.w - pad * 2) / dev.width));
   const scale = zoom ?? fitScale;
@@ -1414,6 +1431,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
                 {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
+                <span role="separator" aria-orientation="vertical" aria-label={tx("Arrastra para cambiar el ancho del lienzo")} title={tx("Arrastra para cambiar el ancho del lienzo")} onPointerDown={dragWidth} className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize bg-primary/0 transition-colors hover:bg-primary/40 active:bg-primary/60" style={{ touchAction: "none" }} />
                 <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background">

@@ -1162,6 +1162,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "El alta de la prueba gratuita no está disponible en esta empresa: la web publicada mostrará el aviso de registro cerrado, no el formulario.": "Die Anmeldung zum kostenlosen Test ist in diesem Unternehmen nicht verfügbar: Die veröffentlichte Website zeigt den Hinweis „Registrierung geschlossen“, nicht das Formular.",
   "El antirrobots está listo: el formulario podrá enviarse en la web publicada.": "Der Spamschutz ist bereit: Das Formular kann auf der veröffentlichten Website gesendet werden.",
   "El antirrobots está activado pero faltan sus claves en Integraciones: el servidor rechazaría los envíos.": "Der Spamschutz ist aktiviert, aber die Schlüssel fehlen unter Integrationen: Der Server würde die Sendungen ablehnen.",
+  "Arrastra para cambiar el ancho del lienzo": "Ziehen, um die Breite der Leinwand zu ändern",
   "Referencia": "Referenz",
   "Comparar con una captura de referencia": "Mit einem Referenz-Screenshot vergleichen",
   "La captura solo se ve en tu editor: no se sube ni se guarda.": "Der Screenshot ist nur in deinem Editor sichtbar: Er wird weder hochgeladen noch gespeichert.",
