@@ -260,7 +260,7 @@ describe("textos de la interfaz en el idioma de la página", () => {
     for (const t of [">Nombre *<", "|| \"Enviar solicitud\"", "documentElement.lang"]) expect(form, t).not.toContain(t);
     expect(form).toContain("lang: site.locale");
     for (const t of ["\"Solicitar plaza\"", ">Próximas fechas<", "PUBLIC_EDITION_STATE_LABELS"]) expect(editions, t).not.toContain(t);
-    expect(read("client/src/App.tsx")).toContain('<Route path="/:locale/tienda/:slug">{(p) => <LocaleProductGate locale={p.locale} Product={ProductDetail} />}</Route>');
+    expect(read("client/src/App.tsx")).toContain('<Route path="/:locale/tienda/:slug">{(p) => <LocaleProductGate locale={p.locale} Product={ProductDetail} tail={p.slug} />}</Route>');
   });
   it("selector de idioma: conserva ?opcion= en una ficha, y la opción se sigue leyendo en la ruta localizada", () => {
     expect(switcherQuery("/de/tienda/yoga-kurs", "?opcion=8&utm=x")).toBe("?opcion=8");
