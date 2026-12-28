@@ -1207,4 +1207,6 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Guías verticales (px, separadas por comas)": "Vertikale Hilfslinien (px, durch Kommas getrennt)",
   "Guías horizontales (px, separadas por comas)": "Horizontale Hilfslinien (px, durch Kommas getrennt)",
   "Quitar la referencia": "Referenz entfernen",
+  "La página tiene {n} bloques: en móviles lentos puede tardar en cargar. Considera dividirla en dos páginas.": "Die Seite hat {n} Blöcke: Auf langsamen Handys kann das Laden dauern. Teile sie ggf. in zwei Seiten.",
+  "La página carga unas {n} imágenes: comprime las fotos o reparte el contenido para que se abra más rápido.": "Die Seite lädt etwa {n} Bilder: Komprimiere die Fotos oder verteile den Inhalt, damit sie schneller öffnet.",
 };
