@@ -106,7 +106,7 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   pool.delete("t-clientes");
   const quotes = pool.get("t-presupuestos");
   pool.delete("t-presupuestos");
-  const billingItems = take(pool, ["t-facturas", "t-abonos", "t-cobros", "t-caja", "t-informes", "t-series", "b-gastos", "b-resultados"]);
+  const billingItems = take(pool, ["t-facturas", "t-abonos", "t-cobros", "t-incidencias-cobro", "t-caja", "t-informes", "t-series", "b-gastos", "b-resultados"]);
   const webItems = take(pool, ["t-studio", "t-paginas", "t-colecciones", "t-studio-catalogo", "t-bloques-globales", "t-blog", "t-contenido", "t-marca", "t-dominios"]);
   const salesOps = take(pool, ["t-oportunidades", "t-embudo", "t-pedidos", "b-agenda", "t-tareas", "t-etiquetas", "t-newsletter"]);
   const catalog = take(pool, ["t-productos", "t-categorias", "t-variantes", "t-lugares", "t-descuentos", "t-reglas-precios", "t-sesiones-recurrentes", "t-inventario", "t-formacion"]);
