@@ -8,7 +8,7 @@ import { safeMapEmbed } from "../mapEmbed";
 import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
-import { findBlock, walk } from "./tree";
+import { countBlocks, findBlock, walk } from "./tree";
 import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
 import { contrastRatio, MIN_TEXT_CONTRAST } from "./contrast";
 import { linkProblem, type SiteLinkPage } from "./linkAudit";
@@ -38,6 +38,9 @@ const LINKS: ReadonlyArray<[string, string]> = [["buttonLabel", "buttonUrl"], ["
 
 /** Textos de enlace que no dicen a dónde llevan (accesibilidad: un lector de pantalla los lee fuera de contexto). */
 export const VAGUE_LINK = /^(aquí|click aquí|clic aquí|haz clic aquí|pulsa aquí|más|ver más|leer más|saber más|mas info|más info|click here|here|read more|more|hier|hier klicken|mehr|mehr lesen)$/i;
+/** ES-033: umbrales a partir de los cuales se orienta sobre el peso de la página. */
+export const HEAVY_BLOCKS = 40;
+export const HEAVY_IMAGES = 30;
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const AUDIO_OK = /^(https:\/\/|\/(?![/\\]))/i;
@@ -244,5 +247,15 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     };
     visit(d);
   });
+  // ES-033: páginas pesadas (se avisa una sola vez, en el primer bloque; solo orienta)
+  const total = countBlocks(blocks);
+  if (total > HEAVY_BLOCKS && blocks[0]) issues.push({ blockId: blocks[0].id, block: "Página", message: "La página tiene {n} bloques: en móviles lentos puede tardar en cargar. Considera dividirla en dos páginas.", params: { n: total } });
+  let imgs = 0;
+  walk(blocks, ({ block }) => {
+    const d = block.data as unknown as Record<string, unknown>;
+    for (const k of ["images", "slides", "items"]) imgs += list(d[k]).filter((i) => str(i.url) || str(i.imageUrl)).length;
+    if (str(d.imageUrl)) imgs += 1;
+  });
+  if (imgs > HEAVY_IMAGES && blocks[0]) issues.push({ blockId: blocks[0].id, block: "Página", message: "La página carga unas {n} imágenes: comprime las fotos o reparte el contenido para que se abra más rápido.", params: { n: imgs } });
   return issues;
 }
