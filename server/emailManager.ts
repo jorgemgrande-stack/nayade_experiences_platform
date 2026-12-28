@@ -194,6 +194,13 @@ export async function sendManagedEmail(opts: ManagedEmailOptions): Promise<Manag
         .orderBy(emailAutomationRules.sortOrder);
 
       for (const rule of rules) {
+        // Reintento del mismo correo (clave de idempotencia): la automatización ya programada no se duplica
+        if (opts.idempotencyKey) {
+          const [already] = await db.select({ id: emailScheduledJobs.id }).from(emailScheduledJobs)
+            .where(and(eq(emailScheduledJobs.relatedEntityType, relatedEntityType), eq(emailScheduledJobs.relatedEntityId, relatedEntityId),
+              eq(emailScheduledJobs.ruleId, rule.id), eq(emailScheduledJobs.recipientEmail, recipientEmail))).limit(1);
+          if (already) continue;
+        }
         const scheduledFor = new Date(Date.now() + rule.delayHours * 3600 * 1000);
         await db.insert(emailScheduledJobs).values({
           relatedEntityType,

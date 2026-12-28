@@ -96,6 +96,8 @@ export function realQuotePort(): QuotePort {
       }
       if (current?.paidAt && !appliedByThisReference) {
         await logActivity("quote", quoteId, "duplicate_payment_detected", 0, STRIPE_SYSTEM_ACTOR, { reference, message: "Cobro de Stripe sobre un presupuesto ya pagado: sin nueva factura; revisar el reembolso" }).catch(() => undefined);
+        const { recordIncident } = await import("../paymentRecovery/ledger");
+        await recordIncident({ key: `dbl:quote:${quoteId}:${reference}`, kind: "double_charge", subjectType: "quote", subjectId: quoteId, reason: `segundo cobro: Stripe (${reference}) sobre un presupuesto ya pagado. No se ha devuelto nada` });
         return { alreadyPaid: true as const };
       }
       if (!appliedByThisReference) {

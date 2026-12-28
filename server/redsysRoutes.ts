@@ -17,20 +17,21 @@ import { sendReservationPaidNotifications, sendReservationFailedNotifications } 
 import { getBookingByMerchantOrder, updateBooking, updateBookingPaymentAtomic, addBookingLog } from "./restaurantsDb";
 import { notifyOwner } from "./_core/notification";
 import { logActivity } from "./db";
-import { buildConfirmationHtml } from "./emailTemplates";
-import { sendEmail } from "./mailer";
-import { sendManagedEmail, logDirectEmail } from "./emailManager";
-import { chargedInvoiceAmounts, QUOTE_DISCOUNT_REASON } from "./invoiceCalc";
-import { invoiceClientForQuote } from "./invoiceClient";
-import { reservationProductFromQuoteItems } from "./reservationUtils";
 import { getBusinessEmail } from "./config";
-import { brandName, brandSetting } from "./tenantBrand";
 import { ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNumbers";
 
 /** El presupuesto ya tiene factura (la emitió otro camino a la vez): no se emite otra. */
 class QuoteAlreadyInvoiced extends Error {}
 import { resolveSessionUser } from "./_core/expressAuth";
+import { buildConfirmationHtml } from "./emailTemplates";
+import { sendManagedEmail } from "./emailManager";
+import { chargedInvoiceAmounts, QUOTE_DISCOUNT_REASON } from "./invoiceCalc";
+import { invoiceClientForQuote } from "./invoiceClient";
+import { brandName, brandSetting } from "./tenantBrand";
 import { receiveRedsysNotice } from "./paymentRecovery/inbox";
+import { hasEffects, ledgerOn, runSubject } from "./paymentRecovery/ledger";
+import { enqueuePaidOrder, markPaidWithEffects } from "./paymentRecovery/handlers/orderPlan";
+import { ensureDirectReavExpedient, issueDirectReservationInvoice, postConfirmForReservation, sendPurchaseCapi, syncOnlinePurchaseToGhl, issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCustomerMail, sendRedsysQuoteCompanyCopy } from "./onlinePaymentEffects";
 import { secureEqual } from "./_core/signedLinks";
 import { checkAndConfirmInstallmentPlan } from "./routers/crm";
 import { recordFiscalIncident, incidentErrorText } from "./fiscalIncidents";
@@ -201,13 +202,36 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
 
     // Recuperación: el pago ya consta pero un aviso anterior se cortó antes de cerrar el pedido (ver paymentEffectsPending)
     let recovering = false;
-    let { affectedRows } = await updateReservationPayment(
-      result.merchantOrder,
-      newStatus,
-      redsysResponseJson,
-      result.responseCode,
-      result.isAuthorized ? result.amount : 0
-    );
+    // Recuperación de pagos encendida y con la 0119: el pago y sus efectos se anotan en la misma transacción y los ejecuta el
+    // libro (ver paymentRecovery/handlers). Apagada: lo de siempre.
+    const ledger = result.isAuthorized && (await ledgerOn());
+    let { affectedRows } = ledger
+      ? { affectedRows: await markPaidWithEffects(result.merchantOrder, redsysResponseJson, result.responseCode, result.amount) }
+      : await updateReservationPayment(
+          result.merchantOrder,
+          newStatus,
+          redsysResponseJson,
+          result.responseCode,
+          result.isAuthorized ? result.amount : 0
+        );
+    // Cobrado con el libro (ahora o en un aviso anterior): sus efectos solo los ejecuta él
+    const settleByLedger = async () => {
+      await runSubject("order", result.merchantOrder);
+      // Los efectos del presupuesto (factura ya emitida) cuelgan de él, no del pedido
+      const quoteId = allCartReservations.find((r) => r.quoteId)?.quoteId;
+      if (quoteId) await runSubject("quote", quoteId);
+    };
+    if (result.isAuthorized && (await hasEffects("order", result.merchantOrder))) {
+      const current = await getAllReservationsByMerchantOrder(result.merchantOrder);
+      // Sin ninguna línea pagada (anulado después) decide la guarda de pedidos anulados, más abajo
+      if (current.some((r) => r.status === "paid")) {
+        if (affectedRows === 0) await flagSecondCharge(current, notice);
+        else if (current.some((r) => r.status !== "paid")) await recordPaymentIncident(notice, "linea_anulada");
+        await settleByLedger();
+        if (affectedRows > 0) await logPaymentActivity(result);
+        return;
+      }
+    }
 
     if (affectedRows === 0) {
       if (!result.isAuthorized) {
@@ -230,11 +254,17 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         }
       } else if (current.some((r) => r.status === "cancelled")) {
         // Solo se reactiva lo anulado por abandono y si sigue siendo posible; si no, se mantiene anulado y queda incidencia
-        const revival = await reviveAbandonedOrder(result.merchantOrder, notice);
+        const shop = ledger && (await isGenericShopOrder(current).catch(() => false));
+        const revival = await reviveAbandonedOrder(result.merchantOrder, notice, undefined, ledger ? (tx) => enqueuePaidOrder(tx, result.merchantOrder, result.amount, shop) : undefined);
         if (revival.status === "blocked") await recordPaymentIncident(notice, revival.reason);
         if (revival.status !== "revived") return;
         affectedRows = revival.lines;
         console.log(`[Redsys IPN] Pedido ${result.merchantOrder} anulado por abandono y cobrado: reactivado`);
+        if (ledger) {
+          await settleByLedger();
+          await logPaymentActivity(result);
+          return;
+        }
       } else {
         await recordPaymentIncident(notice, current.some((r) => r.statusReservation === "ANULADA") ? "anulada_por_persona" : "reserva_no_pendiente");
         return;
@@ -335,42 +365,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     // -- Meta CAPI — Purchase server-side (deduplicado con el cliente por event_id) --
     if (result.isAuthorized && !recovering && updatedReservation?.id && hadAdConsent(updatedReservation as { fbp?: string | null; fbc?: string | null })) {
       try {
-        const valueEur = (updatedReservation.amountTotal ?? 0) / 100;
-        const resv = updatedReservation as any;
-        // Separar nombre en firstName/lastName para mejor EMQ
-        const nameParts = (updatedReservation.customerName ?? "").trim().split(/\s+/);
-        const firstName = nameParts[0] ?? undefined;
-        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : undefined;
-        await sendCapiEvent({
-          event_name: 'Purchase',
-          event_id: `purchase_${result.merchantOrder}`,
-          event_source_url: publicBaseUrl(),
-          custom_data: {
-            content_ids: [String(updatedReservation.productId ?? updatedReservation.id)],
-            content_name: resv.productName ?? undefined,
-            content_type: 'product',
-            value: valueEur,
-            currency: 'EUR',
-            order_id: result.merchantOrder,
-            num_items: resv.people ?? 1,
-          },
-          // IP y UA del usuario original (capturados al crear la reserva, no los de Redsys)
-          client_ip: resv.clientIpAddress ?? undefined,
-          client_user_agent: resv.clientUserAgent ?? undefined,
-          user_data: {
-            email: updatedReservation.customerEmail ?? undefined,
-            phone: updatedReservation.customerPhone ?? undefined,
-            firstName,
-            lastName,
-            country: 'ES',
-            // fbp/fbc persistidos al crear la reserva (con consent del usuario)
-            fbp: resv.fbp ?? undefined,
-            fbc: resv.fbc ?? undefined,
-            // external_id = merchantOrder hasheado ? permite matching y conversiones offline
-            external_id: result.merchantOrder,
-          },
-        });
-        console.log(`[Meta CAPI] Purchase enviado para ${result.merchantOrder} — fbp=${!!resv.fbp} fbc=${!!resv.fbc} ip=${!!resv.clientIpAddress}`);
+        await sendPurchaseCapi(updatedReservation, result.merchantOrder);
       } catch (capiErr: any) {
         console.error('[Meta CAPI] Failed to send Purchase from IPN:', capiErr.message);
       }
@@ -459,80 +454,9 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         try {
           const [quote] = await _db.select().from(quotes).where(eq(quotes.id, updatedReservation.quoteId));
           if (quote && !quote.paidAt) {
-            const [lead] = await _db.select().from(leads).where(eq(leads.id, quote.leadId)).limit(1);
-            const now = new Date();
-            const items = (quote.items as { description: string; quantity: number; unitPrice: number; total: number; fiscalRegime?: string; taxRate?: number }[]) ?? [];
-            // La factura es lo cobrado: el descuento del presupuesto reduce base e IVA de cada tipo
-            const chargedRedsys = (updatedReservation.amountPaid ?? 0) > 0 ? Number(updatedReservation.amountPaid) / 100 : Number(quote.total);
-            const amountsRedsys = chargedInvoiceAmounts(items, chargedRedsys);
-            const { total, subtotal, taxAmount } = amountsRedsys;
-            const bdRedsys = amountsRedsys.taxBreakdown;
-            const taxRateRedsys = amountsRedsys.taxRate;
-
-            // Producto principal + actividades extra del presupuesto. Garantiza
-            // que una reserva multi-línea conserve TODAS sus actividades en
-            // Operaciones (calendario y actividades del día).
-            const resProdRedsys = reservationProductFromQuoteItems(
-              items, (items as { productId?: number }[]).find(i => i.productId)?.productId ?? updatedReservation.productId ?? 0);
-
-            // Datos fiscales del cliente vinculado al presupuesto (NIF, nombre fiscal y dirección)
-            const billToRedsys = await invoiceClientForQuote(_db, quote, { name: lead?.name ?? updatedReservation.customerName, email: lead?.email ?? updatedReservation.customerEmail, phone: lead?.phone ?? updatedReservation.customerPhone });
-            // Número, factura, vínculo con la reserva y estado del presupuesto en UNA transacción con el presupuesto bloqueado:
-            // si otro camino (cobro manual, Stripe, recuperación) ya lo cobró o lo facturó, aquí NO se emite una segunda factura.
-            const issuerSnapRedsys = await issuerSnapshotForNewInvoice();
-            await ensureDocumentCounter("factura");
-            const issuedRedsys = await _db.transaction(async (tx) => {
-              const [lockedQ] = await tx.select().from(quotes).where(eq(quotes.id, quote.id)).for("update");
-              if (!lockedQ || lockedQ.paidAt) return null;
-              const [already] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.quoteId, quote.id)).limit(1);
-              if (already) return null;
-              const invoiceNumber = await generateDocumentNumberInTx(tx, "factura", "redsys:ipn", "system", async (candidate) => {
-                const [hit] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.invoiceNumber, candidate)).limit(1);
-                return !!hit;
-              });
-              const [invResRedsys] = await tx.insert(invoices).values({
-                issuerSnapshot: issuerSnapRedsys,
-                invoiceNumber,
-                quoteId: quote.id,
-                reservationId: updatedReservation.id,
-                ...billToRedsys,
-                itemsJson: items as any,
-                subtotal: String(subtotal),
-                discount: String(amountsRedsys.discount),
-                discountReason: amountsRedsys.discount > 0 ? QUOTE_DISCOUNT_REASON : null,
-                taxRate: String(taxRateRedsys),
-                taxAmount: String(taxAmount),
-                taxBreakdown: bdRedsys.length > 0 ? bdRedsys : undefined,
-                total: String(total),
-                status: "cobrada",
-                paymentMethod: payMethod,
-                issuedAt: now,
-                createdAt: now,
-                updatedAt: now,
-              });
-              const invoiceIdRedsys = (invResRedsys as { insertId: number }).insertId;
-              await tx.update(reservations).set({
-                productId: resProdRedsys.productId,
-                extrasJson: resProdRedsys.extrasJson,
-                invoiceId: invoiceIdRedsys,
-                invoiceNumber,
-                updatedAt: Date.now(),
-              } as any).where(eq(reservations.id, updatedReservation.id));
-              await tx.update(quotes).set({
-                status: "aceptado",
-                paidAt: now,
-                redsysOrderId: result.merchantOrder,
-                invoiceNumber,
-                // El enlace se conserva: al volver a abrirlo se ve «pagado» (paidAt impide cobrarlo dos veces)
-                updatedAt: now,
-              }).where(eq(quotes.id, quote.id));
-              if (lead) {
-                await tx.update(leads).set({ opportunityStatus: "ganada", status: "convertido", updatedAt: now }).where(eq(leads.id, lead.id));
-              }
-              return { invoiceNumber, invoiceIdRedsys };
-            });
+            const issuedRedsys = await issueRedsysQuoteInvoice(updatedReservation, quote, result.merchantOrder, payMethod);
             if (!issuedRedsys) throw new QuoteAlreadyInvoiced();
-            const { invoiceNumber } = issuedRedsys;
+            const { invoiceNumber, lead, items, subtotal, taxAmount, total } = issuedRedsys;
 
             console.log(`[Redsys IPN] Presupuesto ${quote.quoteNumber} marcado como PAGADO. Factura: ${invoiceNumber}`);
 
@@ -541,39 +465,9 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
             const COPY_EMAIL  = await getBusinessEmail('reservations');
             if (clientEmail) {
               try {
-                const base = publicBaseUrl();
-                // Preferir el token de la reserva (todos los canales), fallback al token del presupuesto.
-                const tokenForUrl = (updatedReservation as any).publicToken ?? quote.paymentLinkToken;
-                const reservationUrl = tokenForUrl ? `${base}/presupuesto/${tokenForUrl}` : undefined;
-                const html = buildConfirmationHtml({
-                  clientName,
-                  reservationRef: invoiceNumber,
-                  quoteNumber: quote.quoteNumber,
-                  quoteTitle: quote.title ?? `Presupuesto ${quote.quoteNumber}`,
-                  items,
-                  subtotal: String(subtotal),
-                  taxAmount: String(taxAmount),
-                  total: String(total),
-                  bookingDate: updatedReservation.bookingDate ?? undefined,
-                  selectedTime: (updatedReservation as any).selectedTime ?? undefined,
-                  contactEmail: COPY_EMAIL,
-                  contactPhone: brandSetting("brand_support_phone", ""),
-                  reservationUrl,
-                });
-                await sendManagedEmail({
-                  templateKey: "confirmation",
-                  triggerEvent: "redsys_payment_confirmed",
-                  recipientEmail: clientEmail,
-                  subject: `? Reserva confirmada — ${quote.quoteNumber} — ${brandName()}`,
-                  html,
-                  relatedEntityType: "quote",
-                  relatedEntityId: quote.id,
-                  quoteId: quote.id,
-                  extraCc: COPY_EMAIL,
-                });
-                const copySubject = `[COPIA] Reserva confirmada — ${quote.quoteNumber} — ${clientName}`;
-                await sendEmail({ to: COPY_EMAIL, subject: copySubject, html, category: "operational" });
-                logDirectEmail({ templateKey: "confirmation", triggerEvent: "redsys_payment_confirmed_admin_copy", recipientEmail: COPY_EMAIL, subject: copySubject, sent: true, isAutomatic: true }).catch(() => {});
+                const html = redsysQuoteConfirmationHtml({ reservation: updatedReservation, quote, clientName, invoiceNumber, items, subtotal, taxAmount, total, contactEmail: COPY_EMAIL });
+                await sendRedsysQuoteCustomerMail({ quote, clientEmail, html, contactEmail: COPY_EMAIL });
+                await sendRedsysQuoteCompanyCopy({ quote, clientName, html, to: COPY_EMAIL });
                 console.log(`[Redsys IPN] Email de confirmación enviado a ${clientEmail}`);
               } catch (emailErr) {
                 console.error("[Redsys IPN] Error al enviar email de confirmación:", emailErr);
@@ -615,25 +509,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         const ownKind = onlineReservationKind({ inventoryKind: inventoryKinds.get(resv.id), extrasJson: resv.extrasJson });
         // Booking operativo + transacción contable
         try {
-          const amountEuros = (resv.amountPaid ?? resv.amountTotal) / 100;
-          await postConfirmOperation({
-            reservationId: resv.id,
-            productId: resv.productId,
-            productName: resv.productName,
-            serviceDate: (/^\d{4}-\d{2}-\d{2}$/.test(resv.bookingDate ?? "") ? resv.bookingDate : new Date().toISOString().split("T")[0]),
-            people: resv.people,
-            amountCents: resv.amountPaid ?? resv.amountTotal,
-            customerName: resv.customerName,
-            customerEmail: resv.customerEmail ?? "",
-            customerPhone: resv.customerPhone,
-            totalAmount: amountEuros,
-            paymentMethod: payMethod,
-            saleChannel: "online",
-            reservationRef: resv.merchantOrder,
-            description: `Pago con tarjeta — ${resv.merchantOrder} — ${resv.productName}`,
-            quoteId: resv.quoteId ?? null,
-            sourceChannel: isStripe ? "otro" : "redsys",
-          });
+          await postConfirmForReservation(resv, result.provider ?? "redsys");
           console.log(`[Redsys IPN] Booking operativo + transacción creados para reserva ${resv.id} (${resv.productName})`);
         } catch (bookingErr) {
           console.error(`[Redsys IPN] Error en postConfirmOperation para reserva ${resv.id}:`, bookingErr);
@@ -642,56 +518,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         // REAV — solo para reservas directas (no de presupuesto) con régimen REAV
         if (!resv.quoteId && !ownKind && !resv.reavExpedientId) {
           try {
-            // Un expediente ya creado y sin enlazar (aviso cortado a medias) se reutiliza
-            const [orphanReav] = await _db.select({ id: reavExpedients.id }).from(reavExpedients).where(eq(reavExpedients.reservationId, resv.id)).limit(1);
-            if (orphanReav) await _db.update(reservations).set({ reavExpedientId: orphanReav.id } as any).where(eq(reservations.id, resv.id));
-            const product = orphanReav ? null : await getExpById(resv.productId);
-            if (product && (product as any).fiscalRegime === "reav") {
-              const amountEuros = (resv.amountPaid ?? resv.amountTotal) / 100;
-
-              // P3+P4: validar config antes de crear expediente — nunca usar 60/40 silencioso
-              const configErrors = validarConfiguracionREAV(product as any);
-              if (configErrors.length > 0) {
-                console.error(`[Redsys IPN] Producto ${resv.productId} (${resv.productName}) tiene config REAV inválida — expediente NO creado: ${configErrors.join("; ")}`);
-              } else {
-                const reavProviderPct = parseFloat(String((product as any).providerPercent));
-                const reavMargenPct = parseFloat(String((product as any).agencyMarginPercent));
-                const reavCalcOnline = calcularREAVSimple(amountEuros, reavProviderPct, reavMargenPct);
-                const reavResult = await createReavExpedient({
-                  reservationId: resv.id,
-                  serviceDescription: resv.productName,
-                  serviceDate: (/^\d{4}-\d{2}-\d{2}$/.test(resv.bookingDate ?? "") ? resv.bookingDate : new Date().toISOString().split("T")[0]),
-                  numberOfPax: resv.people,
-                  saleAmountTotal: String(amountEuros.toFixed(2)),
-                  providerCostEstimated: String(reavCalcOnline.costeProveedor),
-                  agencyMarginEstimated: String(reavCalcOnline.margenAgencia),
-                  clientName: resv.customerName ?? undefined,
-                  clientEmail: resv.customerEmail ?? undefined,
-                  clientPhone: resv.customerPhone ?? undefined,
-                  channel: "online",
-                  sourceRef: resv.merchantOrder,
-                  internalNotes: [
-                    `Expediente creado automáticamente tras pago online Redsys.`,
-                    `Reserva: ${resv.merchantOrder}`,
-                    resv.customerName ? `Cliente: ${resv.customerName}` : null,
-                    resv.customerEmail ? `Email: ${resv.customerEmail}` : null,
-                    resv.customerPhone ? `Teléfono: ${resv.customerPhone}` : null,
-                    `Importe: ${amountEuros.toFixed(2)}€`,
-                  ].filter(Boolean).join(" · "),
-                });
-                await _db.update(reservations).set({ reavExpedientId: reavResult.id } as any).where(eq(reservations.id, resv.id));
-                await attachReavDocument({
-                  expedientId: reavResult.id,
-                  side: "client",
-                  docType: "otro",
-                  title: `Confirmación de reserva ${resv.merchantOrder}`,
-                  fileUrl: `/reserva/ok?order=${resv.merchantOrder}`,
-                  mimeType: "text/html",
-                  notes: `Confirmación de pago online generada automáticamente. Producto: ${resv.productName}.`,
-                });
-                console.log(`[Redsys IPN] Expediente REAV ${reavResult.expedientNumber} creado para reserva ${resv.id} (${resv.productName})`);
-              } // end else (config válida)
-            }
+            await ensureDirectReavExpedient(resv);
           } catch (reavErr) {
             console.error(`[Redsys IPN] Error al crear expediente REAV para reserva ${resv.id}:`, reavErr);
           }
@@ -701,62 +528,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         // (en la tienda de una pyme, la factura es del pedido entero: se emite abajo)
         if (!resv.quoteId && !shopOrder && !resv.invoiceId) {
           try {
-            const productForInv = ownKind ? null : await getExpById(resv.productId);
-            const totalEur = (resv.amountPaid ?? resv.amountTotal) / 100;
-            const productTaxRate = ownKind
-              ? await onlineReservationTaxRate(ownKind, resv.id)
-              : productForInv ? parseFloat(String((productForInv as any).taxRate ?? "21")) : 21;
-            const isReavProduct = !ownKind && !!productForInv && (productForInv as any).fiscalRegime === "reav";
-            const effectiveTaxRate = isReavProduct ? 0 : productTaxRate;
-            const subtotal = effectiveTaxRate > 0 ? totalEur / (1 + effectiveTaxRate / 100) : totalEur;
-            const taxAmount = totalEur - subtotal;
-
-            const peopleLabel = (resv.people ?? 0) > 1 ? ` (${resv.people} personas)` : "";
-            const now = new Date();
-            const issuerSnap = await issuerSnapshotForNewInvoice();
-            await ensureDocumentCounter("factura");
-            // Número, factura y vínculo en UNA transacción con la reserva bloqueada: avisos simultáneos emiten una sola, y un
-            // corte a medias no deja factura sin enlazar
-            const invoiceNumber = await _db.transaction(async (tx) => {
-              const [locked] = await tx.select({ invoiceId: reservations.invoiceId }).from(reservations).where(eq(reservations.id, resv.id)).for("update");
-              if (!locked || locked.invoiceId) return null;
-              const invoiceNumber = await generateDocumentNumberInTx(tx, "factura", "redsys:online", "system", async (candidate) => {
-                const [hit] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.invoiceNumber, candidate)).limit(1);
-                return !!hit;
-              });
-              const [invResult] = await tx.insert(invoices).values({
-                issuerSnapshot: issuerSnap,
-                invoiceNumber,
-                reservationId: resv.id,
-                clientName: resv.customerName ?? "Cliente",
-                clientEmail: resv.customerEmail ?? "",
-                clientPhone: resv.customerPhone ?? null,
-                itemsJson: [{
-                  description: `${resv.productName}${peopleLabel}`,
-                  quantity: 1,
-                  unitPrice: parseFloat(totalEur.toFixed(2)),
-                  total: parseFloat(totalEur.toFixed(2)),
-                  fiscalRegime: isReavProduct ? "reav" : "general",
-                  taxRate: effectiveTaxRate,
-                }] as any,
-                subtotal: subtotal.toFixed(2),
-                taxRate: effectiveTaxRate.toFixed(2),
-                taxAmount: taxAmount.toFixed(2),
-                total: totalEur.toFixed(2),
-                status: "cobrada",
-                paymentMethod: payMethod,
-                issuedAt: now,
-                createdAt: now,
-                updatedAt: now,
-              });
-              const invoiceId = (invResult as { insertId: number }).insertId;
-
-              await tx.update(reservations)
-                .set({ invoiceId, invoiceNumber, updatedAt: Date.now() } as any)
-                .where(eq(reservations.id, resv.id));
-              return invoiceNumber;
-            });
-
+            const invoiceNumber = await issueDirectReservationInvoice(resv, payMethod, ownKind);
             if (invoiceNumber) console.log(`[Redsys IPN] Factura ${invoiceNumber} creada para reserva directa ${resv.id} (${resv.productName})`);
           } catch (invoiceErr) {
             console.error(`[Redsys IPN] Error al crear factura para reserva directa ${resv.id}:`, invoiceErr);
@@ -778,54 +550,7 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     // Creamos/actualizamos el contacto y disparamos el workflow configurado en GHL_RESERVATION_WEBHOOK_URL.
     if (result.isAuthorized && !recovering) {
       try {
-        const ghlCreds = await getGHLCredentials();
-        if (ghlCreds) {
-          const allOnlineReservations = await getAllReservationsByMerchantOrder(result.merchantOrder);
-          for (const resv of allOnlineReservations) {
-            if ((resv as any).channel !== "ONLINE_DIRECTO" || resv.quoteId) continue;
-            const ghlContactId = await createGHLContact({
-              name: resv.customerName ?? "Cliente",
-              email: resv.customerEmail ?? undefined,
-              phone: resv.customerPhone ?? undefined,
-              tags: ["reserva_confirmada", "compra_online"],
-            }, ghlCreds);
-            if (ghlContactId) {
-              console.log(`[Redsys IPN] GHL contacto upserted para ${resv.customerEmail}: ${ghlContactId}`);
-              // Sincronizar presupuesto_url (público) en el contacto para que el
-              // workflow WhatsApp pueda usar {{contact.presupuesto_url}}.
-              const publicToken = (resv as any).publicToken;
-              if (publicToken) {
-                const base = publicBaseUrl();
-                syncLeadUrlsToGHL({
-                  ghlContactId,
-                  quoteUrl: `${base}/presupuesto/${publicToken}`,
-                  email: resv.customerEmail ?? undefined,
-                  phone: resv.customerPhone ?? undefined,
-                  credentials: ghlCreds,
-                });
-              }
-              const webhookUrl = integrationEnv("GHL_RESERVATION_WEBHOOK_URL");
-              if (webhookUrl) {
-                await triggerGHLWorkflow(webhookUrl, {
-                  contactId: ghlContactId,
-                  reservationId: resv.id,
-                  reservationNumber: (resv as any).reservationNumber,
-                  merchantOrder: resv.merchantOrder,
-                  productName: resv.productName,
-                  bookingDate: resv.bookingDate,
-                  people: resv.people,
-                  amountPaid: resv.amountPaid ?? resv.amountTotal,
-                  customerName: resv.customerName,
-                  customerEmail: resv.customerEmail,
-                  customerPhone: resv.customerPhone,
-                });
-                console.log(`[Redsys IPN] GHL workflow disparado para ${resv.merchantOrder}`);
-              }
-            }
-          }
-        } else {
-          console.log("[Redsys IPN] GHL no configurado — saltando integración GHL para compra online");
-        }
+        await syncOnlinePurchaseToGhl(result.merchantOrder);
       } catch (ghlErr: any) {
         console.error("[Redsys IPN] Error en integración GHL online:", ghlErr.message);
       }
@@ -885,22 +610,29 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     }
 
     // Registrar en el log de actividad del dashboard
-    if (updatedReservation && !recovering) {
-      await logActivity(
-        "reservation",
-        updatedReservation.id,
-        result.isAuthorized ? (isStripe ? "stripe_payment_confirmed" : "redsys_payment_confirmed") : (isStripe ? "stripe_payment_failed" : "redsys_payment_failed"),
-        null,
-        isStripe ? "Sistema (Stripe)" : "Sistema (Redsys)",
-        {
-          merchantOrder: result.merchantOrder,
-          amount: (updatedReservation.amountPaid ?? updatedReservation.amountTotal) / 100,
-          productName: updatedReservation.productName,
-          customerName: updatedReservation.customerName,
-          responseCode: result.responseCode,
-        }
-      ).catch(() => {});
+    if (updatedReservation && !recovering) await logPaymentActivity(result, updatedReservation, newStatus);
+
+}
+
+async function logPaymentActivity(result: PaymentResult, known?: Awaited<ReturnType<typeof getReservationByMerchantOrder>>, status = "paid"): Promise<void> {
+  const reservation = known ?? (await getReservationByMerchantOrder(result.merchantOrder));
+  if (!reservation) return;
+  const isStripe = result.provider === "stripe";
+  const ok = status === "paid";
+  await logActivity(
+    "reservation",
+    reservation.id,
+    ok ? (isStripe ? "stripe_payment_confirmed" : "redsys_payment_confirmed") : (isStripe ? "stripe_payment_failed" : "redsys_payment_failed"),
+    null,
+    isStripe ? "Sistema (Stripe)" : "Sistema (Redsys)",
+    {
+      merchantOrder: result.merchantOrder,
+      amount: (reservation.amountPaid ?? reservation.amountTotal) / 100,
+      productName: reservation.productName,
+      customerName: reservation.customerName,
+      responseCode: result.responseCode,
     }
+  ).catch(() => {});
 }
 
 /**

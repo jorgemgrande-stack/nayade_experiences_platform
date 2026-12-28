@@ -118,7 +118,7 @@ async function outcomeOf(row: NotificationRow, bank: BankNotice, processor: Paym
   // Con presupuesto la función de siempre no rehace lo que falte: que no quede en silencio
   const quoteRows = paid.filter((r) => r.quoteId && !r.invoiceId);
   if (quoteRows.length) {
-    const installments = await rowsOf(await db(), sql`SELECT id FROM payment_installments WHERE reservationId = ${quoteRows[0].id} LIMIT 1`);
+    const installments = await rowsOf(await db(), sql`SELECT id FROM payment_installments WHERE reservation_id = ${quoteRows[0].id} LIMIT 1`);
     if (!installments.length) return { review: "presupuesto cobrado sin factura" };
   }
   return {};

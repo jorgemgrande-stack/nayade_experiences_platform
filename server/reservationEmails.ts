@@ -73,74 +73,94 @@ function parseExtras(extrasJson?: string | null): string {
   }
 }
 
+/** Aviso interno de «reserva pagada» (al propietario). Devuelve si se envió. */
+export async function notifyReservationPaidOwner(reservation: ReservationEmailData): Promise<boolean> {
+  return notifyOwner({
+    title: `Reserva pagada - ${reservation.productName}`,
+    content: [
+      `Reserva confirmada`,
+      `Referencia: ${reservation.merchantOrder}`,
+      `Producto: ${reservation.productName}`,
+      `Fecha: ${formatDate(reservation.bookingDate)}`,
+      `Personas: ${reservation.people}`,
+      `Extras: ${parseExtras(reservation.extrasJson)}`,
+      `Total: ${formatAmount(reservation.amountTotal)}`,
+      `Cliente: ${reservation.customerName}`,
+      `Email: ${reservation.customerEmail}`,
+      `Telefono: ${reservation.customerPhone ?? "No proporcionado"}`,
+      ``,
+      `Accede al panel: Admin > Operaciones > Reservas Redsys`,
+    ].join("\n"),
+  });
+}
+
+function reservationPaidMail(reservation: ReservationEmailData) {
+  return {
+    subject: `✅ Reserva confirmada — ${reservation.productName} — ${brandName()}`,
+    html: buildReservationConfirmHtml({
+      merchantOrder: reservation.merchantOrder,
+      productName: reservation.productName,
+      customerName: reservation.customerName,
+      date: formatDate(reservation.bookingDate),
+      people: reservation.people,
+      amount: formatAmount(reservation.amountTotal),
+      extras: parseExtras(reservation.extrasJson),
+      reservationUrl: reservationPublicUrl(reservation.publicToken),
+      paymentPending: reservation.paymentPending,
+    }),
+  };
+}
+
+/** Confirmación al cliente. */
+export async function sendReservationPaidCustomer(reservation: ReservationEmailData, idempotencyKey?: string) {
+  const { subject, html } = reservationPaidMail(reservation);
+  return sendManagedEmail({
+    templateKey: "reservation_confirm",
+    triggerEvent: "reservation_paid",
+    recipientEmail: reservation.customerEmail,
+    subject,
+    html,
+    relatedEntityType: "reservation",
+    relatedEntityId: reservation.id,
+    reservationId: reservation.id,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+  });
+}
+
+/** Buzones del equipo que reciben copia de la confirmación. */
+export async function reservationCopyRecipients(): Promise<string[]> {
+  const copyEmail = await getBusinessEmail('reservations');
+  const adminEmail = installationAdminCopy();
+  return [copyEmail, ...(adminEmail ? [adminEmail] : [])].filter(Boolean);
+}
+
+export async function sendReservationPaidCopy(reservation: ReservationEmailData, to: string, idempotencyKey?: string): Promise<boolean> {
+  const { html } = reservationPaidMail(reservation);
+  const subject = `[COPIA] Reserva confirmada — ${reservation.merchantOrder} — ${reservation.customerName}`;
+  const sent = await sendEmail({ to, subject, html, category: "operational", ...(idempotencyKey ? { idempotencyKey } : {}) }).catch(() => false);
+  logDirectEmail({ templateKey: "reservation_confirm", triggerEvent: "reservation_paid_admin_copy", recipientEmail: to, subject, sent: !!sent, isAutomatic: true }).catch(() => {});
+  return !!sent;
+}
+
 /**
  * Envía notificaciones cuando una reserva es confirmada como PAGADA.
  */
 export async function sendReservationPaidNotifications(
   reservation: ReservationEmailData
 ): Promise<void> {
-  const extras = parseExtras(reservation.extrasJson);
-  const date = formatDate(reservation.bookingDate);
-  const amount = formatAmount(reservation.amountTotal);
-
-  // ── 1. Notificación interna al equipo Náyade ──────────────────────────────
+  // ── 1. Notificación interna al equipo ─────────────────────────────────────
   try {
-    await notifyOwner({
-      title: `Reserva pagada - ${reservation.productName}`,
-      content: [
-        `Reserva confirmada`,
-        `Referencia: ${reservation.merchantOrder}`,
-        `Producto: ${reservation.productName}`,
-        `Fecha: ${date}`,
-        `Personas: ${reservation.people}`,
-        `Extras: ${extras}`,
-        `Total: ${amount}`,
-        `Cliente: ${reservation.customerName}`,
-        `Email: ${reservation.customerEmail}`,
-        `Telefono: ${reservation.customerPhone ?? "No proporcionado"}`,
-        ``,
-        `Accede al panel: Admin > Operaciones > Reservas Redsys`,
-      ].join("\n"),
-    });
+    await notifyReservationPaidOwner(reservation);
   } catch (error) {
     console.error("[ReservationEmails] Error enviando notificacion interna:", error);
   }
 
   // ── 2. Email de confirmación al cliente ───────────────────────────────────
-  const copyEmail = await getBusinessEmail('reservations');
-  const adminEmail = installationAdminCopy();
-  const bccList = [copyEmail, ...(adminEmail ? [adminEmail] : [])];
-
-  const confirmSubject = `✅ Reserva confirmada — ${reservation.productName} — ${brandName()}`;
-  const confirmHtml = buildReservationConfirmHtml({
-    merchantOrder: reservation.merchantOrder,
-    productName: reservation.productName,
-    customerName: reservation.customerName,
-    date,
-    people: reservation.people,
-    amount,
-    extras,
-    reservationUrl: reservationPublicUrl(reservation.publicToken),
-    paymentPending: reservation.paymentPending,
-  });
-
+  const recipients = await reservationCopyRecipients();
   try {
-    await sendManagedEmail({
-      templateKey: "reservation_confirm",
-      triggerEvent: "reservation_paid",
-      recipientEmail: reservation.customerEmail,
-      subject: confirmSubject,
-      html: confirmHtml,
-      relatedEntityType: "reservation",
-      relatedEntityId: reservation.id,
-      reservationId: reservation.id,
-    });
+    await sendReservationPaidCustomer(reservation);
     // BCC manual al equipo (copias separadas para el equipo interno)
-    for (const bcc of bccList) {
-      const bccSubject = `[COPIA] Reserva confirmada — ${reservation.merchantOrder} — ${reservation.customerName}`;
-      const bccSent = await sendEmail({ to: bcc, subject: bccSubject, html: confirmHtml, category: "operational" }).catch(() => false);
-      logDirectEmail({ templateKey: "reservation_confirm", triggerEvent: "reservation_paid_admin_copy", recipientEmail: bcc, subject: bccSubject, sent: !!bccSent, isAutomatic: true }).catch(() => {});
-    }
+    for (const bcc of recipients) await sendReservationPaidCopy(reservation, bcc);
     console.log(`[ReservationEmails] Email de confirmacion enviado a ${reservation.customerEmail}`);
   } catch (error) {
     console.error(`[ReservationEmails] Error enviando email al cliente:`, error);

@@ -7,6 +7,7 @@ import { defaultDb, errorText, isMissingTable, newClaimToken, paymentRecoveryCon
 import { notificationStore } from "./notificationStore";
 import { processNotification, type PaymentProcessor } from "./inbox";
 import { runDueEffects, type EffectHandler } from "./effects";
+import { alertEffect } from "./ledger";
 
 export const PAYMENT_RECOVERY_JOB = "payment-recovery";
 export const SWEEP_INTERVAL_MS = 2 * 60_000;
@@ -39,13 +40,15 @@ export async function runRecoverySweep(d: SweepDeps): Promise<SweepSummary> {
   const leaseMs = d.leaseMs ?? LEASE_MS;
   const store = notificationStore(db);
   try {
+    // Antes que los avisos: un aviso reintentado encuentra ya hecho lo que sus efectos pendientes puedan completar
+    await import("./handlers");
+    await runDueEffects({ handlers: effectHandlers, db, now, limit: d.batch ?? SWEEP_BATCH, leaseMs, onPersistentFailure: alertEffect });
     for (const id of await store.dueIds(now(), d.batch ?? SWEEP_BATCH)) {
       if (d.signal?.aborted) return summary;
       const token = newClaimToken();
       if (!(await store.claim(id, token, now(), leaseMs))) continue;
       summary.notices[await processNotification(id, token, d.processor, { store, db, now, leaseMs }, { retry: true })]++;
     }
-    await runDueEffects({ handlers: effectHandlers, db, now, limit: d.batch ?? SWEEP_BATCH, leaseMs });
     summary.purged = await store.purgePayloads(now());
   } catch (e) {
     if (isMissingTable(e)) return { ...summary, skipped: "sin_tablas" };
