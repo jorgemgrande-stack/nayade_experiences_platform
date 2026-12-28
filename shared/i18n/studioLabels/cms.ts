@@ -411,4 +411,5 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "Sin enlace en la web": "Nicht auf der Website verlinkt",
   "Ninguna página coincide": "Keine passende Seite",
   "Prueba con otra búsqueda o cambia el filtro de estado.": "Versuche eine andere Suche oder ändere den Statusfilter.",
+  "Huérfana: nadie la enlaza": "Verwaist: niemand verlinkt sie",
 };

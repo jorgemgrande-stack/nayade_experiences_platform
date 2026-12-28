@@ -1313,6 +1313,9 @@ export const appRouter = router({
       return { restricted: true as const, ...studioPermissionsFor(ctx.corporate.caps) };
     }),
 
+    /** ES-024: páginas publicadas a las que no lleva ningún enlace (menú ni otras páginas). */
+    orphanPages: adminProcedure.query(async () => (await import("./studioOrphansDb")).listOrphanPages()),
+
     sitePages: adminProcedure.query(async () => {
       const { ensureStarterPages } = await import("./starterSiteDb");
       await ensureStarterPages();

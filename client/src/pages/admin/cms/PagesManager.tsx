@@ -49,6 +49,9 @@ export default function PagesManager() {
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const list = trpc.cms.sitePages.useQuery();
+  // ES-024: páginas publicadas a las que no lleva ningún enlace (se calcula aparte: lee el contenido publicado)
+  const orphanQ = trpc.cms.orphanPages.useQuery(undefined, { staleTime: 60_000, retry: false });
+  const orphanSet = useMemo(() => new Set(orphanQ.data?.orphans ?? []), [orphanQ.data]);
   const pages = (list.data ?? []) as SitePage[];
   const [creating, setCreating] = useState(() => readParam("nueva") === "1");
   const [importing, setImporting] = useState(false);
@@ -200,6 +203,7 @@ export default function PagesManager() {
           <>
           <StudioPermissionNotice level="publish" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" />
           <PagesTable
+            orphanSet={orphanSet}
             rows={rows}
             tx={tx}
             multilingual={content.multilingual}
@@ -281,7 +285,8 @@ interface PageRow {
 }
 
 /** Tabla de páginas con el formato común del panel: Página · Estado · Idiomas · Ubicación · Acciones. */
-function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle, onHistory }: {
+function PagesTable({ orphanSet, rows, tx, multilingual, locale, translation, onLocale, edit, createPending, onCreateVersion, onSettings, onReviewed, onDuplicate, onExport, onHome, onDelete, onToggle, onHistory }: {
+  orphanSet: ReadonlySet<string>;
   rows: PageRow[];
   tx: ReturnType<typeof useStudioText>;
   multilingual: boolean;
@@ -376,7 +381,10 @@ function PagesTable({ rows, tx, multilingual, locale, translation, onLocale, edi
       className: "whitespace-nowrap align-middle",
       cell: (r) => {
         const where = [r.p.isHome && tx("Portada"), r.p.inHeader && tx("En el menú"), r.p.inFooter && tx("En el pie")].filter(Boolean) as string[];
-        return where.length ? <span className="text-sm">{where.join(" · ")}</span> : <span className="text-muted-foreground">{tx("Sin enlace en la web")}</span>;
+        if (where.length) return <span className="text-sm">{where.join(" · ")}</span>;
+        // ES-024: publicada y sin ningún enlace entrante (ni menú ni otra página)
+        if (r.p.isPublished && orphanSet.has(r.p.slug)) return <span className="text-sm text-warning">{tx("Huérfana: nadie la enlaza")}</span>;
+        return <span className="text-muted-foreground">{tx("Sin enlace en la web")}</span>;
       },
     },
     {
