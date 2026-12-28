@@ -12,7 +12,8 @@ import { getAllReservationsByMerchantOrder } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { opsLog } from "../_core/ops/log";
 import { chargeAlreadyApplied, INCIDENT_REASONS, recordedIncident, recordPaymentIncident, type BankNotice } from "../paymentRevival";
-import { paymentRecoveryEnabled, rowsOf, defaultDb, errorText, isMissingTable, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, type DbProvider } from "./common";
+import { paymentRecoveryEnabled, rowsOf, defaultDb, errorText, isMissingTable, mailCutoff, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, type DbProvider } from "./common";
+import { MAIL_DEADLINE_MS } from "./ledger";
 import { notificationStore, type NewNotification, type NotificationRoute, type NotificationRow, type NotificationStore } from "./notificationStore";
 import type { PaymentResult } from "../redsysRoutes";
 
@@ -178,7 +179,7 @@ export async function processNotification(id: number, token: string, processor: 
     await withHeartbeat(
       () => ctx.store.renew(id, token, ctx.now(), ctx.leaseMs),
       ctx.leaseMs,
-      async () => void (await apply({ ...validated, provider: "redsys", retry: opts.retry })),
+      () => mailCutoff.run(row!.receivedAt + MAIL_DEADLINE_MS, async () => void (await apply({ ...validated, provider: "redsys", retry: opts.retry }))),
     );
     if (row.authorized) {
       const out: Awaited<ReturnType<typeof outcomeOf>> = restaurant ? await restaurantOutcome(row) : await outcomeOf(row, bank, processor, ctx.db);
@@ -244,11 +245,12 @@ export async function receiveRedsysNotice(body: RedsysNotification, result: Reds
 }
 
 /**
- * Pedidos que la limpieza de abandonados no debe tocar: tienen un cobro autorizado sin cerrar. Apagado o sin tablas,
+ * Pedidos que la limpieza de abandonados no debe tocar: tienen un cobro autorizado sin cerrar. Vale también con la
+ * recuperación apagada (desactivarla no puede dar por abandonado un cobro ya confirmado y guardado); sin tablas,
  * ninguno. Si la base falla, lanza: es preferible no cancelar nada en esa pasada.
  */
 export async function ordersProtectedFromCleanup(orders: readonly string[], db: DbProvider = defaultDb): Promise<Set<string>> {
-  if (!orders.length || !paymentRecoveryEnabled()) return new Set();
+  if (!orders.length) return new Set();
   try {
     return await notificationStore(db).ordersWithUnsettledAuthorized(orders);
   } catch (e) {
