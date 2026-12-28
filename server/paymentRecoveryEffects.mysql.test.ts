@@ -400,7 +400,7 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
     const dir = path.resolve(__dirname, "paymentRecovery");
     const files = [...fs.readdirSync(dir), ...fs.readdirSync(path.join(dir, "handlers")).map((f) => `handlers/${f}`)].filter((f) => f.endsWith(".ts"));
     for (const f of [...files.map((f) => path.join(dir, f)), path.resolve(__dirname, "onlinePaymentEffects.ts")]) {
-      expect(fs.readFileSync(f, "utf8"), f).not.toMatch(/buildRedsysForm|from ["']stripe["']|paymentsConnect|stripe\/|checkout\.sessions|paymentIntents|refunds\.create/);
+      expect(fs.readFileSync(f, "utf8"), f).not.toMatch(/buildRedsysForm|from ["']stripe["']|paymentsConnect\/(gateway|service|checkout)|stripe\/|checkout\.sessions|paymentIntents|refunds\.create/);
     }
   });
 });

@@ -13,7 +13,7 @@ import { notifyOwner } from "../_core/notification";
 import { opsLog } from "../_core/ops/log";
 import { chargeAlreadyApplied, INCIDENT_REASONS, recordedIncident, recordPaymentIncident, type BankNotice } from "../paymentRevival";
 import { paymentRecoveryEnabled, rowsOf, defaultDb, errorText, isMissingTable, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, type DbProvider } from "./common";
-import { notificationStore, type NewNotification, type NotificationRow, type NotificationStore } from "./notificationStore";
+import { notificationStore, type NewNotification, type NotificationRoute, type NotificationRow, type NotificationStore } from "./notificationStore";
 import type { PaymentResult } from "../redsysRoutes";
 
 /** Redsys en modo síncrono espera unos 10 s: si no se ha podido guardar antes, se contesta error. */
@@ -23,6 +23,8 @@ export const RECEIVE_TIMEOUT_MS = 4_000;
 export interface PaymentProcessor {
   apply(result: PaymentResult): Promise<void>;
   effectsPending(rows: Awaited<ReturnType<typeof getAllReservationsByMerchantOrder>>): Promise<boolean>;
+  /** Depósito de restaurante. */
+  applyRestaurant?(result: PaymentResult): Promise<unknown>;
 }
 
 export interface InboxOptions {
@@ -30,6 +32,7 @@ export interface InboxOptions {
   now?: () => number;
   timeoutMs?: number;
   leaseMs?: number;
+  route?: NotificationRoute;
 }
 
 export type ReceivedNotice =
@@ -43,7 +46,7 @@ export type ReceivedNotice =
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const field = (raw: Record<string, string>, name: string) => String(raw[name] ?? raw[name.toUpperCase()] ?? "").trim();
 
-export function noticeFrom(merchantParameters: string, signature: string, version: string, result: RedsysNotificationData): NewNotification {
+export function noticeFrom(merchantParameters: string, signature: string, version: string, result: RedsysNotificationData, route: NotificationRoute = "shop"): NewNotification {
   const raw = result.rawData;
   const currency = field(raw, "Ds_Currency");
   const authCode = result.authCode.trim();
@@ -54,7 +57,7 @@ export function noticeFrom(merchantParameters: string, signature: string, versio
     result.isAuthorized ? `ok|${authCode && authCode !== "++++++" ? authCode : when}` : `ko|${result.responseCode}|${when}`];
   return {
     provider: "redsys",
-    route: "shop",
+    route,
     merchantOrder: result.merchantOrder,
     // La firma admite base64 y base64url: el aviso es el mismo, así que solo cuentan los parámetros firmados
     fingerprint: sha(merchantParameters),
@@ -124,6 +127,16 @@ async function outcomeOf(row: NotificationRow, bank: BankNotice, processor: Paym
   return {};
 }
 
+/** Depósito de restaurante: ¿consta cobrado y la reserva sigue en pie? */
+async function restaurantOutcome(row: NotificationRow): Promise<{ review?: string; alerted?: boolean }> {
+  const { getBookingByMerchantOrder } = await import("../restaurantsDb");
+  const booking = await getBookingByMerchantOrder(row.merchantOrder);
+  if (!booking) return { review: "cobro sin reserva de restaurante asociada" };
+  if (booking.status === "cancelled") return { review: "cobro sobre una reserva de restaurante anulada", alerted: true };
+  if (booking.paymentStatus !== "paid") return { review: `cobrado sin confirmar la reserva de restaurante (pago: ${booking.paymentStatus})` };
+  return {};
+}
+
 export interface ProcessContext {
   store: NotificationStore;
   db: DbProvider;
@@ -153,18 +166,22 @@ export async function processNotification(id: number, token: string, processor: 
     }
     const validated = result;
     const bank = bankNotice(validated);
+    const restaurant = row.route === "restaurant";
     if (row.authorized && (await ctx.store.hasEarlierAuthorized(row))) {
+      if (restaurant) return await review("segundo cobro de la misma reserva de restaurante");
       // La incidencia queda en la reserva y avisa una sola vez, como la de cualquier segundo cargo
       await recordPaymentIncident(bank, "cobro_duplicado");
       return await review("segundo cobro del mismo pedido", !!recordedIncident(await getAllReservationsByMerchantOrder(row.merchantOrder), bank));
     }
+    const apply = restaurant ? processor.applyRestaurant : processor.apply;
+    if (!apply) return await review("sin quien aplique este aviso");
     await withHeartbeat(
       () => ctx.store.renew(id, token, ctx.now(), ctx.leaseMs),
       ctx.leaseMs,
-      () => processor.apply({ ...validated, provider: "redsys", retry: opts.retry }),
+      async () => void (await apply({ ...validated, provider: "redsys", retry: opts.retry })),
     );
     if (row.authorized) {
-      const out = await outcomeOf(row, bank, processor, ctx.db);
+      const out: Awaited<ReturnType<typeof outcomeOf>> = restaurant ? await restaurantOutcome(row) : await outcomeOf(row, bank, processor, ctx.db);
       if (out.review) return await review(out.review, out.alerted);
       if (out.retry) throw new Error(out.retry);
     }
@@ -192,7 +209,7 @@ export async function receiveRedsysNotice(body: RedsysNotification, result: Reds
   let timer: NodeJS.Timeout | undefined;
   try {
     const save = async () => {
-      const notice = noticeFrom(body.Ds_MerchantParameters, body.Ds_Signature, body.Ds_SignatureVersion, result);
+      const notice = noticeFrom(body.Ds_MerchantParameters, body.Ds_Signature, body.Ds_SignatureVersion, result, o.route);
       const token = newClaimToken();
       const saved = await ctx.store.insertClaimed(notice, token, ctx.now(), ctx.leaseMs);
       return { saved, token, notice };

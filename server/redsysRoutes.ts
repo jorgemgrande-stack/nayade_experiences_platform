@@ -31,6 +31,7 @@ import { brandName, brandSetting } from "./tenantBrand";
 import { receiveRedsysNotice } from "./paymentRecovery/inbox";
 import { hasEffects, ledgerOn, runSubject } from "./paymentRecovery/ledger";
 import { enqueuePaidOrder, markPaidWithEffects } from "./paymentRecovery/handlers/orderPlan";
+import { markRestaurantPaidWithEffects } from "./paymentRecovery/handlers/restaurant";
 import { ensureDirectReavExpedient, issueDirectReservationInvoice, postConfirmForReservation, sendPurchaseCapi, syncOnlinePurchaseToGhl, issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCustomerMail, sendRedsysQuoteCompanyCopy } from "./onlinePaymentEffects";
 import { secureEqual } from "./_core/signedLinks";
 import { checkAndConfirmInstallmentPlan } from "./routers/crm";
@@ -672,30 +673,56 @@ redsysRouter.post("/api/redsys/restaurant-notification", express.urlencoded({ ex
       return res.status(400).send("KO");
     }
 
+    // Recuperación de pagos (apagada: `passthrough`): el aviso se guarda antes del OK
+    const notice = await receiveRedsysNotice({ Ds_SignatureVersion, Ds_MerchantParameters, Ds_Signature }, result, { route: "restaurant" });
+    if (notice.action === "unavailable") return res.status(503).send("KO");
+    if (notice.action !== "passthrough") {
+      res.send("OK");
+      if (notice.action === "process") await notice.process({ apply: applyPaymentResult, effectsPending: paymentEffectsPending, applyRestaurant: applyRestaurantResult });
+      return;
+    }
+    if (!(await applyRestaurantResult(result))) return res.status(404).send("KO");
+    return res.send("OK");
+  } catch (error) {
+    console.error("[Redsys Restaurant IPN] Error:", error);
+    return res.status(500).send("KO");
+  }
+});
+
+/** Aplica el resultado de un depósito de restaurante. `false`: no hay reserva con ese pedido. */
+export async function applyRestaurantResult(result: Pick<PaymentResult, "merchantOrder" | "isAuthorized" | "amount" | "responseCode">): Promise<boolean> {
     const booking = await getBookingByMerchantOrder(result.merchantOrder);
     if (!booking) {
       console.error("[Redsys Restaurant IPN] Reserva no encontrada:", result.merchantOrder);
-      return res.status(404).send("KO");
+      return false;
     }
 
     if (booking.status === "cancelled") {
       // La anuló una persona: ni un cobro ni una denegación la cambian. El cobro queda anotado como incidencia.
       if (result.isAuthorized) await recordRestaurantCancelledCharge(booking, result.amount);
-      return res.send("OK");
+      return true;
     }
 
     if (result.isAuthorized) {
       // Actualización atómica: solo procede si paymentStatus sigue en "pending".
       // affectedRows === 0 ? IPN duplicada o ya procesada.
-      const { affectedRows } = await updateBookingPaymentAtomic(booking.id, {
-        paymentStatus: "paid",
-        status: "confirmed",
-        paymentTransactionId: result.merchantOrder,
-        paidAt: new Date(),
-      });
+      // Recuperación encendida: la marca de pago y sus efectos en la misma transacción; los ejecuta el libro
+      const ledger = await ledgerOn();
+      const { affectedRows } = ledger
+        ? { affectedRows: await markRestaurantPaidWithEffects(booking.id, result.merchantOrder, result.amount) }
+        : await updateBookingPaymentAtomic(booking.id, {
+            paymentStatus: "paid",
+            status: "confirmed",
+            paymentTransactionId: result.merchantOrder,
+            paidAt: new Date(),
+          });
+      if (ledger && (await hasEffects("restaurant", result.merchantOrder))) {
+        await runSubject("restaurant", result.merchantOrder);
+        return true;
+      }
       if (affectedRows === 0) {
         console.log(`[Redsys Restaurant IPN] IPN duplicada o ya procesada para ${result.merchantOrder} — respondiendo OK sin downstream`);
-        return res.send("OK");
+        return true;
       }
       await addBookingLog(
         booking.id,
@@ -769,12 +796,8 @@ redsysRouter.post("/api/redsys/restaurant-notification", express.urlencoded({ ex
       console.log(`[Redsys Restaurant IPN] Reserva ${booking.locator} marcada como pago fallido`);
     }
 
-    return res.send("OK");
-  } catch (error) {
-    console.error("[Redsys Restaurant IPN] Error:", error);
-    return res.status(500).send("KO");
-  }
-});
+    return true;
+}
 
 /** Cobro de un depósito sobre una reserva de restaurante anulada: se conserva la anulación, consta el cobro y se avisa. */
 async function recordRestaurantCancelledCharge(booking: { id: number; locator: string; paymentStatus: string | null }, amountCents: number): Promise<void> {

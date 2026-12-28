@@ -9,6 +9,8 @@ import { buildNoticeHtml } from "../emailTemplates";
 import { companyName, brandSetting } from "../tenantBrand";
 import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
+import { getDb } from "../db";
+import { ledgerOn, runSubject } from "../paymentRecovery/ledger";
 import type { ContributionPort } from "./service";
 
 /** Firma del correo: ajuste `contribution_signature` (y `contribution_signature_de` para alemán); sin ajuste, el nombre de la empresa. */
@@ -46,6 +48,39 @@ export function contributionEmail(c: Pick<ContributionRow, "name" | "amountCents
   };
 }
 
+export function contributionOwnerNotice(c: ContributionRow): { title: string; content: string } {
+  return {
+    title: `Aportación voluntaria recibida · ${formatEuro(c.amountCents, "es")}`,
+    content: [
+      `De: ${c.name} <${c.email}>`,
+      `Importe: ${formatEuro(c.amountCents, "es")}`,
+      `Idioma: ${c.locale === "de" ? "alemán" : "español"}`,
+      c.message ? `Mensaje: ${c.message}` : "Mensaje: (sin mensaje)",
+      `Referencia: ${c.reference}`,
+      ``,
+      `Consulta el detalle en el panel: Tienda > Aportaciones voluntarias.`,
+      `Recuerda: no es una reserva ni genera factura automática; el tratamiento fiscal lo decide la empresa.`,
+    ].join("\n"),
+  };
+}
+
+/**
+ * Con la recuperación encendida: el cobro, la reserva de los avisos y los efectos en la misma transacción. Solo en el paso
+ * a «pagada» (un cobro anterior a la activación no anota nada).
+ */
+async function payWithEffects(reference: string, ids: { sessionId: string; paymentIntent: string | null }): Promise<void> {
+  const { enqueueContributionEffects } = await import("../paymentRecovery/handlers/contributions");
+  const db = await getDb();
+  if (!db) throw new Error("Base de datos no disponible");
+  await db.transaction(async (tx) => {
+    if (!(await markContributionPaid(reference, ids, tx))) return;
+    await claimNotice(reference, "customer", Date.now(), tx);
+    await claimNotice(reference, "owner", Date.now(), tx);
+    await enqueueContributionEffects(tx, reference, ["thanks", "owner"]);
+  });
+  await runSubject("contribution", reference);
+}
+
 async function noticesFor(reference: string): Promise<void> {
   const c = await getContribution(reference);
   if (!c || c.status !== "paid") return;
@@ -67,19 +102,7 @@ async function noticesFor(reference: string): Promise<void> {
   }
   if (await claimNotice(reference, "owner")) {
     try {
-      await notifyOwner({
-        title: `Aportación voluntaria recibida · ${formatEuro(c.amountCents, "es")}`,
-        content: [
-          `De: ${c.name} <${c.email}>`,
-          `Importe: ${formatEuro(c.amountCents, "es")}`,
-          `Idioma: ${c.locale === "de" ? "alemán" : "español"}`,
-          c.message ? `Mensaje: ${c.message}` : "Mensaje: (sin mensaje)",
-          `Referencia: ${reference}`,
-          ``,
-          `Consulta el detalle en el panel: Tienda > Aportaciones voluntarias.`,
-          `Recuerda: no es una reserva ni genera factura automática; el tratamiento fiscal lo decide la empresa.`,
-        ].join("\n"),
-      });
+      await notifyOwner(contributionOwnerNotice(c));
     } catch (e) {
       console.error("[Aportaciones] Aviso al propietario:", (e as Error).message);
     }
@@ -89,7 +112,10 @@ async function noticesFor(reference: string): Promise<void> {
 export function realContributionPort(): ContributionPort {
   return {
     async applyPaid(reference, p) {
-      await markContributionPaid(reference, { sessionId: p.sessionId, paymentIntent: p.paymentIntent });
+      const ids = { sessionId: p.sessionId, paymentIntent: p.paymentIntent };
+      if (await ledgerOn()) await payWithEffects(reference, ids);
+      else await markContributionPaid(reference, ids);
+      // Lo que ya esté reclamado (por el libro o por un aviso anterior) no se repite
       await noticesFor(reference);
     },
     async applyFailed(reference) {
