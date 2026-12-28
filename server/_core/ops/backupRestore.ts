@@ -5,7 +5,8 @@
  *  - Siempre en una base NUEVA (CREATE DATABASE sin IF NOT EXISTS: si el nombre existe, falla). Nunca
  *    se toca la base original ni las de otras empresas.
  *  - Antes de restaurar: firma del manifiesto (HMAC) y SHA-256 del objeto almacenado. Después: SHA-256
- *    del volcado, filas, CHECKSUM TABLE y triggers contra el manifiesto.
+ *    del volcado, filas, CHECKSUM TABLE, triggers y la huella del origen (restoreChecks.ts).
+ *  - La base restaurada de una empresa se comprueba aislada (restoreIsolation.ts).
  *  - Solo con confirmación explícita (`switch`) se apunta el registro de ESA empresa a la base
  *    restaurada: se registra el DSN nuevo (cifrado) y se activa, lo que retira la anterior (sin
  *    borrarla) e incrementa la versión del registro (invalida las cachés del Core).
@@ -28,6 +29,7 @@ import type { TenantRegistryService, Actor } from "../tenantRegistry/service";
 import type { TenantRegistryReader } from "../tenantRegistry/store";
 import { databaseNameFor } from "../provisioning/mysqlAdapters";
 import type { DatabaseServers } from "../provisioning/servers";
+import { checkRestoredIsolation, type IsolationRegistry, type IsolationReport } from "./restoreIsolation";
 
 export class RestoreError extends Error {
   constructor(message: string) {
@@ -82,6 +84,25 @@ export interface RestoreReport {
   switched: boolean;
   registryVersion?: number;
   databaseRef?: number;
+  /** Tiempos y espacio de la copia y de esta restauración. */
+  metrics?: RestoreMetrics;
+  /** La base restaurada no puede actuar hacia fuera (solo empresas). */
+  isolation?: IsolationReport;
+}
+
+export interface RestoreMetrics {
+  /** Volcado y lectura de la huella en el origen (null en copias anteriores). */
+  copyDumpMs: number | null;
+  copyFingerprintMs: number | null;
+  downloadMs: number;
+  restoreMs: number;
+  verifyMs: number;
+  /** Objeto cifrado almacenado y volcado SQL sin comprimir. */
+  copyBytes: number;
+  dumpBytes: number;
+  /** Datos + índices según information_schema. */
+  sourceDatabaseBytes: number | null;
+  restoredDatabaseBytes: number | null;
 }
 
 /**
@@ -91,27 +112,45 @@ export interface RestoreReport {
 export async function restoreIntoNewDatabase(
   d: { storage: BackupStorage; ring: Keyring },
   input: { manifestKey: string; adminUrl: string; database: string; definer?: { user: string; host: string }; expectTarget?: { kind: BackupTargetKind; id: string }; tmpDir?: string },
-): Promise<{ manifest: SignedBackupManifest; verification: VerificationReport }> {
+): Promise<{ manifest: SignedBackupManifest; verification: VerificationReport; metrics: RestoreMetrics }> {
   if (!DB_RE.test(input.database)) throw new RestoreError("Nombre de base de datos no válido");
   const work = fs.mkdtempSync(path.join(input.tmpDir ?? os.tmpdir(), "es-rs-"));
   const admin = await mysql.createConnection({ uri: input.adminUrl });
   try {
+    const t0 = Date.now();
     const { manifest, sqlGz } = await fetchVerifiedBackup(d, input.manifestKey, work);
+    const t1 = Date.now();
     if (input.expectTarget && (manifest.target.kind !== input.expectTarget.kind || manifest.target.id !== input.expectTarget.id)) {
       throw new RestoreError(`La copia es de ${manifest.target.kind}:${manifest.target.id}, no de ${input.expectTarget.kind}:${input.expectTarget.id}`);
     }
     // Base NUEVA: si existe, error (nunca se sobrescribe)
     try {
-      await admin.query(`CREATE DATABASE \`${input.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+      // Con el charset y la collation por defecto del origen
+      const source = manifest.fingerprint?.database;
+      const charset = /^\w+$/.test(source?.charset ?? "") ? source!.charset : "utf8mb4";
+      const collation = /^\w+$/.test(source?.collation ?? "") ? source!.collation : "utf8mb4_unicode_ci";
+      await admin.query(`CREATE DATABASE \`${input.database}\` CHARACTER SET ${charset} COLLATE ${collation}`);
     } catch (e: unknown) {
       if ((e as { code?: string })?.code === "ER_DB_CREATE_EXISTS") throw new RestoreError(`La base ${input.database} ya existe: la restauración solo se hace en una base nueva`);
       throw e;
     }
     const target = dsnWithDatabase(input.adminUrl, input.database);
     const r = await restoreBackup(target, sqlGz, { definer: input.definer });
+    const t2 = Date.now();
     const cmp = await compareWithManifest(target, manifest);
     const problems = r.sha256 !== manifest.dump.sha256 ? ["El SHA-256 del volcado no coincide con el manifiesto", ...cmp.problems] : cmp.problems;
-    return { manifest, verification: { ...cmp, ok: problems.length === 0, problems } };
+    const metrics: RestoreMetrics = {
+      copyDumpMs: manifest.timings?.dumpMs ?? null,
+      copyFingerprintMs: manifest.timings?.fingerprintMs ?? null,
+      downloadMs: t1 - t0,
+      restoreMs: t2 - t1,
+      verifyMs: Date.now() - t2,
+      copyBytes: manifest.object.bytes,
+      dumpBytes: manifest.dump.bytes,
+      sourceDatabaseBytes: manifest.fingerprint?.totals.databaseBytes ?? null,
+      restoredDatabaseBytes: cmp.checks?.databaseBytes ?? null,
+    };
+    return { manifest, verification: { ...cmp, ok: problems.length === 0, problems }, metrics };
   } finally {
     await admin.end().catch(() => undefined);
     fs.rmSync(work, { recursive: true, force: true });
@@ -199,8 +238,8 @@ export interface TenantRestoreDeps {
   /** Registro por destino y de restauraciones (0011). */
   copies?: BackupCopyLedger | null;
   servers: DatabaseServers;
-  registry: Pick<TenantRegistryService, "registerDatabase" | "activateDatabase">;
-  reader: Pick<TenantRegistryReader, "getTenant" | "getActiveDatabase">;
+  registry: Pick<TenantRegistryService, "registerDatabase" | "activateDatabase" | "getActiveDsn">;
+  reader: Pick<TenantRegistryReader, "getTenant" | "getActiveDatabase" | "listTenants">;
   now?: () => number;
   tmpDir?: string;
 }
@@ -251,10 +290,16 @@ export async function restoreTenant(
       await admin.query("ALTER USER ?@? IDENTIFIED BY ?", [user, host, password]);
       // Permiso solo sobre la base restaurada (MySQL admite conceder sobre una base aún inexistente)
       await admin.query(`GRANT ALL PRIVILEGES ON \`${database}\`.* TO ?@?`, [user, host]);
-      const { manifest, verification } = await restoreIntoNewDatabase(
+      const restored = await restoreIntoNewDatabase(
         { storage: d.storage, ring: d.ring },
         { manifestKey: picked.manifestKey, adminUrl, database, definer: { user, host }, expectTarget: { kind: "tenant", id: input.tenantId }, tmpDir: d.tmpDir },
       );
+      const { manifest, metrics } = restored;
+      const registry: IsolationRegistry = { listTenants: () => d.reader.listTenants(), getActiveDsn: (id) => d.registry.getActiveDsn(id) };
+      // Con conmutación la base va a activarse (recuperación): no se le exige estar aislada
+      const isolation = input.switch ? undefined : await checkRestoredIsolation({ adminUrl, database, restoredUser: user, registry });
+      const problems = [...restored.verification.problems, ...(isolation?.problems ?? [])];
+      const verification = { ...restored.verification, ok: problems.length === 0, problems };
 
       const report: RestoreReport = {
         target: { kind: "tenant", id: input.tenantId },
@@ -264,6 +309,8 @@ export async function restoreTenant(
         database,
         verification,
         switched: false,
+        metrics,
+        isolation,
       };
       if (!input.switch) return report;
       if (!verification.ok) throw new RestoreError(`Verificación fallida: no se conmuta (${verification.problems.slice(0, 3).join("; ")})`);
@@ -300,7 +347,7 @@ export async function restorePlatformDatabase(
     { startedAt: now(), actor: input.actor ?? "operador", source, targetKind: input.kind, targetId: input.kind, backupId: picked.inventoryId, manifestKey: picked.manifestKey, databaseName: input.database },
     now,
     async () => {
-      const { manifest, verification } = await restoreIntoNewDatabase(
+      const { manifest, verification, metrics } = await restoreIntoNewDatabase(
         { storage: d.storage, ring: d.ring },
         { manifestKey: picked.manifestKey, adminUrl: input.adminUrl, database: input.database, expectTarget: { kind: input.kind, id: input.kind }, tmpDir: input.tmpDir },
       );
@@ -311,6 +358,7 @@ export async function restorePlatformDatabase(
         serverAlias: null,
         database: input.database,
         verification,
+        metrics,
         switched: false,
       };
     },

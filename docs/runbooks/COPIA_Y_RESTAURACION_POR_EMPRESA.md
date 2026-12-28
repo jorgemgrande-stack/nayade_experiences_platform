@@ -19,6 +19,34 @@ En production, `migraciones-aplicar`, `migraciones-copias` y `migraciones-restau
 - Las copias previas viven en `pre-migration/<empresa>/` del almacenamiento de copias. La retención no las toca (no figuran
   en el inventario) y nada las borra: se retiran a mano cuando Dirección lo decida.
 
+## Qué se comprueba de una copia restaurada
+
+Al copiar se toma la «huella» del origen dentro de la misma lectura que el volcado; al restaurar se vuelve a leer y se
+compara (`restoreChecks.ts`). Cualquier diferencia deja la verificación en `ok:false` con el objeto y el motivo.
+
+| Comprobación | Cómo |
+|---|---|
+| Volcado íntegro | Firma del manifiesto y SHA-256 del objeto y del volcado |
+| Tablas, filas | Nombres (faltan o sobran) y recuento |
+| Contenido (acentos, eñes, €, binarios) | `CHECKSUM TABLE` y SHA-256 de los bytes de cada fila, sin depender del orden |
+| Columnas, tipos, defaults, charset y collation | `information_schema.COLUMNS` y `SHOW CREATE TABLE` normalizado |
+| Base y tablas | Charset y collation por defecto, motor, opciones y comentario |
+| Índices | Definición; además cada índice se recorre y cubre todas las filas |
+| PK, FK, UNIQUE, CHECK | `information_schema` (reglas, texto del CHECK y si se aplica) |
+| Integridad referencial | Filas huérfanas por clave foránea, igual que en el origen |
+| Autoincrementales | Mismo siguiente valor y por encima del máximo guardado |
+| Disparadores | Cuerpo, momento, orden, `sql_mode`, charset y collation |
+| Vistas, rutinas, eventos | La copia no los incluye: si el origen los tiene, la verificación falla |
+| Compatibilidad con el programa | Lectura de las columnas que declara cada tabla y totales por estado, mismo resultado que en el origen |
+
+La base restaurada de una empresa (`restore-tenant`) se comprueba además aislada (`isolation` en el informe): ninguna
+empresa del registro la tiene como activa, sin eventos, rutinas ni vistas, sin claves ni disparadores que salgan de ella,
+sin conexiones ni permisos de otros usuarios. La contraseña de su usuario no se guarda.
+
+El informe del flujo da `metrics` (volcado, huella, descarga, restauración y verificación en ms; bytes de la copia, del
+volcado y de las bases) y `verification.checks` (solo recuentos). La copia previa deja la misma línea
+(`pre_migration_copy_verified`). Las copias anteriores a esta versión no tienen huella: `checks: null`.
+
 ## Si algo falla
 
 1. Parar. No seguir con otra empresa y no repetir a ciegas: un fichero con varias sentencias puede haber quedado a medias.
@@ -43,7 +71,9 @@ La base anterior no se borra: lo posterior a la copia se puede extraer de ella.
 
 - La copia es de la base de la empresa. No incluye registro, CRM ni ficheros (van en el trabajo programado).
 - Se guarda solo en el almacenamiento primario (no se replica al secundario).
-- La verificación del esquema comprueba tablas, columnas, índices, restricciones y reglas; del tipo, solo la longitud de texto.
+- No se ejecutan escrituras en la base restaurada: el comportamiento de los disparadores se acredita por su definición.
+- La huella vuelve a leer todas las tablas al copiar: la copia tarda aproximadamente el doble que solo el volcado.
+- La verificación del esquema (`verify-tenant-schema`) comprueba tablas, columnas, índices, restricciones y reglas; del tipo, solo la longitud de texto.
 
 ## Migraciones retenidas (`-- held:`)
 

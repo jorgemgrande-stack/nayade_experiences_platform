@@ -99,6 +99,12 @@ describe("regla de configuración (setupAccess)", () => {
     for (const p of ["brevoMarketing.testConnection", "brevoMarketing.chooseList", "brevoMarketing.disconnect"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(true);
     for (const p of ["brevoMarketing.setAutoSync", "brevoMarketing.sync", "brevoMarketing.grantConsent", "brevoMarketing.retry", "brevoMarketing.campaigns.create", "brevoMarketing.campaigns.sendTest", "brevoMarketing.campaigns.launch"]) expect(setupAllowed(CAMPAIGNS, p, "mutation"), p).toBe(false);
   });
+  it("Reception AI: se completa asistente, conocimiento y canales; no se atiende, ni se prueba la IA, ni se ven conversaciones", () => {
+    for (const p of ["receptionAi.overview", "receptionAi.voiceStatus"]) expect(setupAllowed("reception-ai", p, "query"), p).toBe(true);
+    for (const p of ["receptionAi.saveSettings", "receptionAi.addKnowledge", "receptionAi.updateKnowledge", "receptionAi.archiveKnowledge", "receptionAi.syncVoice"]) expect(setupAllowed("reception-ai", p, "mutation"), p).toBe(true);
+    expect(setupAllowed("reception-ai", "receptionAi.tryChat", "mutation")).toBe(false);
+    for (const p of ["receptionAi.conversations", "receptionAi.stats", "receptionAi.previewPrompt"]) expect(setupAllowed("reception-ai", p, "query"), p).toBe(false);
+  });
   it("una mutación solo entra si está declarada, y una capacidad que no es Connect asistido nunca entra", () => {
     expect(setupAllowed(WA, "whatsappCloud.algoNuevo", "mutation")).toBe(false);
     expect(setupAllowed("hotel-net", "hotel.status", "query")).toBe(false);

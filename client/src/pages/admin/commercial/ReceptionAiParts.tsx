@@ -18,6 +18,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { ResponsiveList } from "./ResponsiveList";
 import { MetricCard } from "@/components/admin/PanelVisual";
 import { toastError } from "@/lib/errorMessage";
+import { integrationsHref } from "@shared/connectModuleState";
 import { FormField as EcoField, FormSection } from "../accounting/shared/EconomyUi";
 import {
   KNOWLEDGE_KINDS,
@@ -231,7 +232,7 @@ function ConversationDialog({ id, onClose }: { id: number; onClose: () => void }
 // ─── Configuración ────────────────────────────────────────────────────────────
 
 type Form = Omit<ReceptionSettings, "chatKeyVersion" | "vapiAssistantId" | "vapiSyncedAt" | "vapiSyncedHash" | "updatedAt">;
-const toForm = (s: ReceptionSettings): Form => {
+export const toForm = (s: ReceptionSettings): Form => {
   const { chatKeyVersion: _a, vapiAssistantId: _b, vapiSyncedAt: _c, vapiSyncedHash: _d, updatedAt: _e, ...f } = s;
   return f;
 };
@@ -240,7 +241,7 @@ function useOverview() {
   return trpc.receptionAi.overview.useQuery(undefined, { retry: false });
 }
 
-function useSave() {
+export function useSave() {
   const { t } = useI18n();
   const utils = trpc.useUtils();
   return trpc.receptionAi.saveSettings.useMutation({
@@ -369,7 +370,7 @@ export function SettingsTab() {
 
 // ─── Conocimiento ─────────────────────────────────────────────────────────────
 
-export function KnowledgeTab() {
+export function KnowledgeTab({ canTry = true }: { canTry?: boolean }) {
   const { t } = useI18n();
   const q = useOverview();
   const utils = trpc.useUtils();
@@ -431,7 +432,7 @@ export function KnowledgeTab() {
           ))}
         </ul>
       )}
-      <TryChat />
+      {canTry && <TryChat />}
     </div>
   );
 }
@@ -453,7 +454,7 @@ function TryChat() {
 
 // ─── Voz (Vapi) ───────────────────────────────────────────────────────────────
 
-export function VoiceTab() {
+export function VoiceTab({ canPreview = true }: { canPreview?: boolean }) {
   const { t } = useI18n();
   const fmtDate = useDate();
   const copy = useCopy();
@@ -489,14 +490,14 @@ export function VoiceTab() {
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <div>
               {s.problems.map((p) => <p key={p}>{p}</p>)}
-              {(!s.hasApiKey || !s.hasWebhookSecret) && <p className="mt-1"><a className="underline" href="/admin/configuracion/integraciones">{t("receptionAi.voice.goIntegrations")}</a></p>}
+              {(!s.hasApiKey || !s.hasWebhookSecret) && <p className="mt-1"><a className="underline" href={integrationsHref("vapi", "recepcion", "canal")}>{t("receptionAi.voice.goIntegrations")}</a></p>}
             </div>
           </div>
         )}
         {s.inSync === false && <p className="text-sm text-warning">{t("receptionAi.voice.outOfSync")}</p>}
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => sync.mutate()} disabled={!s.ready || sync.isPending}><RefreshCw className="mr-2 h-4 w-4" />{sync.isPending ? t("receptionAi.voice.syncing") : s.assistantId ? t("receptionAi.voice.syncExisting") : t("receptionAi.voice.syncCreate")}</Button>
-          <Button variant="outline" onClick={() => setShow((x) => !x)}>{show ? t("receptionAi.voice.hidePrompt") : t("receptionAi.voice.showPrompt")}</Button>
+          {canPreview && <Button variant="outline" onClick={() => setShow((x) => !x)}>{show ? t("receptionAi.voice.hidePrompt") : t("receptionAi.voice.showPrompt")}</Button>}
         </div>
         {show && (prompt.isLoading ? <PanelLoading /> : prompt.data && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-xs">{prompt.data.prompt}</pre>)}
       </FormSection>

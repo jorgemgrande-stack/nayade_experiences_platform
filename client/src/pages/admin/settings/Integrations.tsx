@@ -105,7 +105,7 @@ function ModuleReturn({ ready }: { ready: boolean }) {
     if (ready && service && /^[a-z_]{2,32}$/.test(service)) document.getElementById(`${service}-title`)?.scrollIntoView({ block: "start" });
   }, [ready, service]);
   if (!back) return null;
-  const label = back.key === "whatsapp" ? "backWhatsapp" : back.key === "campanas" ? "backCampanas" : "backBrevo";
+  const label = back.key === "whatsapp" ? "backWhatsapp" : back.key === "campanas" ? "backCampanas" : back.key === "recepcion" ? "backRecepcion" : "backBrevo";
   return (
     <Button asChild variant="outline" className="sticky top-20 z-10 bg-card">
       <Link href={back.href}>

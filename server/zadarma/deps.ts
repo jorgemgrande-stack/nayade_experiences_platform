@@ -62,6 +62,8 @@ export interface ZadarmaDeps {
   now: () => Date;
   /** Zona IANA de la cuenta de Zadarma, en la que llegan las horas sin zona de los avisos (por defecto Europe/Madrid). */
   accountTimeZone?: () => string;
+  /** De esas llamadas de empresa, las que tienen una conversación de Reception AI con vínculo FIRME (identificador o confirmación manual). Ausente = sin Reception AI. */
+  aiLinkedCalls?: (callKeys: string[]) => Promise<Set<string>>;
 }
 
 /**

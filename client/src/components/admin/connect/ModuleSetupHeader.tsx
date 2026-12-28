@@ -3,7 +3,7 @@
  * real (icono y texto) y progreso de las comprobaciones. El estado va dentro de la página, no en un aviso flotante.
  */
 import type { ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, CircleDot, Eye, Mail, MessageSquare, Rocket } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, CircleDot, Eye, Mail, MessageSquare, Rocket } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
@@ -14,6 +14,7 @@ import { progressOf, type ModulePhase, type ModuleStep } from "@shared/connectMo
 const IDENTITY = {
   "whatsapp-ai": { icon: MessageSquare, color: "var(--module-whatsapp)", name: "WhatsApp IA" },
   "email-campaigns": { icon: Mail, color: "var(--module-campaigns)", name: "Campañas" },
+  "reception-ai": { icon: Bot, color: "var(--module-reception)", name: "Reception AI" },
 } as const;
 export type ModuleId = keyof typeof IDENTITY;
 

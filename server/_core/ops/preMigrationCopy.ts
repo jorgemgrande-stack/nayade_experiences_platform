@@ -5,7 +5,7 @@
  *    carpetas del trabajo programado: la retención (que solo borra filas del inventario) no puede podarla,
  *    tampoco la de una imagen de `backup-job` anterior a este código. Nunca se borra sola.
  *  - No vale sin restauración comprobada: se restaura en una base desechable del mismo servidor, se comparan
- *    filas, CHECKSUM TABLE, triggers y SHA-256 con el manifiesto y la base desechable se borra.
+ *    filas, CHECKSUM TABLE, triggers, SHA-256 y la huella del origen (restoreChecks.ts) y la base desechable se borra.
  *  - Si algo falla, lanza: quien migra no debe tocar la empresa.
  */
 import crypto from "node:crypto";
@@ -14,7 +14,7 @@ import mysql from "mysql2/promise";
 import { backupTarget } from "./backupJob";
 import type { Keyring } from "./backupCrypto";
 import { MemoryBackupInventory } from "./backupInventory";
-import { restoreIntoNewDatabase } from "./backupRestore";
+import { restoreIntoNewDatabase, type RestoreMetrics } from "./backupRestore";
 import type { BackupStorage } from "./backupStorage";
 
 export const PRE_MIGRATION_DIR = "pre-migration";
@@ -35,6 +35,7 @@ export interface PreMigrationCopy {
   tables: number;
   rows: number;
   bytes: number;
+  metrics?: RestoreMetrics;
 }
 
 export async function takePreMigrationCopy(
@@ -60,8 +61,10 @@ export async function takePreMigrationCopy(
   let rows = 0;
   let createdAt = new Date(at).toISOString();
   let alreadyExisted = false;
+  let metrics: RestoreMetrics | undefined;
+  let checks: unknown = null;
   try {
-    const { manifest, verification } = await restoreIntoNewDatabase(
+    const { manifest, verification, metrics: m } = await restoreIntoNewDatabase(
       { storage: d.storage, ring: d.ring },
       { manifestKey: keys.manifest, adminUrl: input.adminUrl, database: scratch, expectTarget: { kind: "tenant", id: input.tenantId }, tmpDir: d.tmpDir },
     );
@@ -69,6 +72,8 @@ export async function takePreMigrationCopy(
     tables = verification.tables;
     rows = verification.rows;
     createdAt = manifest.createdAt;
+    metrics = m;
+    checks = verification.checks ?? null;
   } catch (e) {
     alreadyExisted = /ya existe/.test((e as Error).message);
     problems = [(e as Error).message.slice(0, 160)];
@@ -80,8 +85,10 @@ export async function takePreMigrationCopy(
     await d.storage.delete(keys.object).catch(() => undefined);
     throw new Error(`Copia previa NO verificada: ${problems.slice(0, 3).join("; ")}`);
   }
-  await d.storage.putBuffer(keys.verified, Buffer.from(JSON.stringify({ copyId, verifiedAt: new Date(now()).toISOString(), tables, rows }), "utf8"));
-  return { copyId, manifestKey: keys.manifest, createdAt, tables, rows, bytes: r.bytes ?? 0 };
+  await d.storage.putBuffer(keys.verified, Buffer.from(JSON.stringify({ copyId, verifiedAt: new Date(now()).toISOString(), tables, rows, metrics, checks }), "utf8"));
+  // Evidencia en el registro de la orden: recuentos, tiempos y tamaños (sin datos de filas)
+  console.log(JSON.stringify({ ctx: "Backups", event: "pre_migration_copy_verified", tenant: input.tenantId, copyId, tables, rows, metrics, checks }));
+  return { copyId, manifestKey: keys.manifest, createdAt, tables, rows, bytes: r.bytes ?? 0, metrics };
 }
 
 async function dropScratch(adminUrl: string, database: string): Promise<void> {
