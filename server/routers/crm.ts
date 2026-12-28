@@ -118,6 +118,8 @@ import { CLIENT_KINDS, NOTE_MAX } from "../../shared/clientProfile";
 import { clientMailDelivery } from "../mail/deliveryDb";
 import { isValidSpanishTaxId } from "../../shared/formValidation";
 import { issuerSnapshotForNewInvoice } from "../issuerSnapshot";
+import { ledgerOn, runSubject } from "../paymentRecovery/ledger";
+import { enqueueQuoteEffects } from "../paymentRecovery/handlers/quotePlan";
 import { applyQuotePricingRules } from "../pricingRulesDb";
 
 // generateInvoiceNumber y generateQuoteNumber reemplazadas por el helper centralizado
@@ -138,7 +140,7 @@ async function generateReservationNum(context?: string, userId?: string): Promis
 }
 
 // --- INVOICE PDF GENERATION --------------------------------------------------
-async function generateInvoicePdf(invoice: {
+export async function generateInvoicePdf(invoice: {
   invoiceNumber: string;
   clientName: string;
   clientEmail: string;
@@ -239,7 +241,8 @@ async function quoteMailOutcome(emailSent: boolean): Promise<{ emailSent: boolea
   return { emailSent, trialMailBlocked: restricted };
 }
 
-async function sendConfirmationEmail(data: {
+export async function sendConfirmationEmail(data: {
+  idempotencyKey?: string;
   clientName: string;
   clientEmail: string;
   reservationRef: string;
@@ -274,19 +277,22 @@ async function sendConfirmationEmail(data: {
   });
 
   const confSubject = `? Reserva confirmada — ${data.reservationRef} — ${companyName()}`;
-  await sendManagedEmail({
+  const result = await sendManagedEmail({
     templateKey: "confirmation",
     triggerEvent: "reservation_confirmed",
     recipientEmail: data.clientEmail,
     subject: confSubject,
     html,
+    ...(data.idempotencyKey ? { idempotencyKey: data.idempotencyKey } : {}),
   });
   const _cc = getSystemSettingSync("email_copy_recipient", "");
-  if (_cc) sharedSendEmail({ to: _cc, subject: `[COPIA] ${confSubject}`, html, category: "operational" }).catch(() => {});
+  if (_cc) sharedSendEmail({ to: _cc, subject: `[COPIA] ${confSubject}`, html, category: "operational", ...(data.idempotencyKey ? { idempotencyKey: `${data.idempotencyKey}:copy` } : {}) }).catch(() => {});
+  return result;
 }
 
 
-async function sendInternalNotification(data: {
+export async function sendInternalNotification(data: {
+  idempotencyKey?: string;
   clientName: string;
   clientEmail: string;
   clientPhone?: string | null;
@@ -324,8 +330,9 @@ async function sendInternalNotification(data: {
 
   const internalRecipient = await getBusinessEmail('reservations');
   const internalSubject = `?? Compra efectuada "${data.clientName}" — ${data.reservationRef}`;
-  await sharedSendEmail({ to: internalRecipient, subject: internalSubject, html, category: "operational" });
+  const sent = await sharedSendEmail({ to: internalRecipient, subject: internalSubject, html, category: "operational", ...(data.idempotencyKey ? { idempotencyKey: data.idempotencyKey } : {}) });
   logDirectEmail({ templateKey: "confirmation", triggerEvent: "reservation_confirmed_admin", recipientEmail: internalRecipient, subject: internalSubject, sent: true }).catch(() => {});
+  return sent;
 }
 
 // --- Email: Confirmación de pago por transferencia bancaria (al cliente) ----
@@ -667,7 +674,175 @@ export async function issuePendingPaymentInvoice(
   }
 }
 
+type QuoteRow = typeof quotes.$inferSelect;
+type LeadRow = typeof leads.$inferSelect;
+type QuoteLine = { description: string; quantity: number; unitPrice: number; total: number; fiscalRegime?: "reav" | "general" };
+type Actor = { id: number; name?: string | null; email?: string | null };
+
+/** Expediente REAV (y sus documentos) de un presupuesto cobrado. Los fallos se lanzan. */
+export async function createQuoteReavExpedient(p: { quote: QuoteRow; lead: LeadRow; items: QuoteLine[]; invoiceId: number; reservationId: number; serviceDate: string; invoiceNumber: string; pdfUrl: string | null; actor: Actor }) {
+  const { quote, lead, items, invoiceId, reservationId, serviceDate, invoiceNumber, pdfUrl, actor } = p;
+  const reavLines = items.filter(i => i.fiscalRegime === "reav");
+          const reavSaleAmount = reavLines.reduce((s, i) => s + i.total, 0);
+
+          // -- P5+P3+P4: calcular por línea con los porcentajes de cada producto --
+          // Cada línea REAV puede tener un producto con porcentajes distintos.
+          // Si la config es inválida no se usa fallback 60/40 — se registra la advertencia.
+          let totalEstimatedCost = 0;
+          let totalEstimatedMargin = 0;
+          const configWarnings: string[] = [];
+
+          for (const line of reavLines as any[]) {
+            const productId = line.productId ?? (lead as any).experienceId;
+            let lineCostePct: number | null = null;
+            let lineMargenPct: number | null = null;
+
+            if (productId) {
+              const [prod] = await db.select({
+                providerPercent: experiences.providerPercent,
+                agencyMarginPercent: experiences.agencyMarginPercent,
+                fiscalRegime: experiences.fiscalRegime,
+              }).from(experiences).where(eq(experiences.id, productId)).limit(1);
+
+              if (prod?.fiscalRegime === "reav") {
+                const errores = validarConfiguracionREAV(prod);
+                if (errores.length === 0) {
+                  lineCostePct = parseFloat(String(prod.providerPercent));
+                  lineMargenPct = parseFloat(String(prod.agencyMarginPercent));
+                } else {
+                  configWarnings.push(`Producto ${productId} (${line.description}): ${errores.join("; ")}`);
+                  console.warn(`[confirmPayment] REAV config inválida en producto ${productId}:`, errores);
+                }
+              } else if (prod) {
+                configWarnings.push(`Producto ${productId} (${line.description}): fiscalRegime no es "reav" (es "${prod.fiscalRegime}").`);
+              }
+            } else {
+              configWarnings.push(`Línea "${line.description}": sin productId, no se pueden obtener porcentajes REAV.`);
+            }
+
+            if (lineCostePct !== null && lineMargenPct !== null) {
+              const lineCalc = calcularREAVSimple(line.total, lineCostePct, lineMargenPct);
+              totalEstimatedCost += lineCalc.costeProveedor;
+              totalEstimatedMargin += lineCalc.margenAgencia;
+            } else {
+              // Sin config válida: coste y margen estimados quedan en 0 (visible en expediente)
+              configWarnings.push(`Línea "${line.description}" (${line.total.toFixed(2)}€): coste/margen estimados no calculados — revisar configuración del producto.`);
+            }
+          }
+
+          const reavCalc = { costeProveedor: totalEstimatedCost, margenAgencia: totalEstimatedMargin };
+          // Obtener datos del cliente del lead
+          const clientName = lead.name ?? undefined;
+          const clientEmail = lead.email ?? undefined;
+          const clientPhone = lead.phone ?? undefined;
+          const clientDni = (lead as any).dni ?? undefined;
+          const clientAddress = (lead as any).address ?? undefined;
+          const reavResult = await createReavExpedient({
+            invoiceId,
+            reservationId,
+            quoteId: quote.id,
+            serviceDescription: reavLines.map(i => i.description).join(" | "),
+            serviceDate: serviceDate,
+            numberOfPax: lead.numberOfPersons ?? lead.numberOfAdults ?? 1,
+            saleAmountTotal: String(reavSaleAmount),
+            providerCostEstimated: String(reavCalc.costeProveedor),
+            agencyMarginEstimated: String(reavCalc.margenAgencia),
+            // Datos del cliente
+            clientName,
+            clientEmail,
+            clientPhone,
+            clientDni,
+            clientAddress,
+            // Canal y referencia
+            channel: "crm",
+            sourceRef: invoiceNumber,
+            internalNotes: [
+              `Expediente creado automáticamente al confirmar pago del presupuesto ${quote.quoteNumber ?? quote.id}.`,
+              clientName ? `Cliente: ${clientName}` : null,
+              clientEmail ? `Email: ${clientEmail}` : null,
+              clientPhone ? `Teléfono: ${clientPhone}` : null,
+              clientDni ? `DNI/NIF: ${clientDni}` : null,
+              `Factura: ${invoiceNumber}`,
+              `Importe REAV: ${reavSaleAmount.toFixed(2)}€`,
+              `Agente: ${actor.name ?? actor.email}`,
+              configWarnings.length > 0 ? `? REVISAR CONFIGURACIÓN REAV: ${configWarnings.join(" | ")}` : null,
+            ].filter(Boolean).join(" — "),
+          });
+          const reavExpedientId: number = reavResult.id;
+          const reavExpedientNumber: string = reavResult.expedientNumber;
+          // Adjuntar la factura PDF al expediente (documento del cliente)
+          if (pdfUrl && reavExpedientId) {
+            await attachReavDocument({
+              expedientId: reavExpedientId,
+              side: "client",
+              docType: "factura_emitida",
+              title: `Factura ${invoiceNumber}`,
+              fileUrl: pdfUrl,
+              mimeType: "application/pdf",
+              notes: `Factura generada automáticamente al confirmar pago. Presupuesto: ${quote.quoteNumber ?? quote.id}.`,
+              uploadedBy: actor.id,
+            });
+          }
+          // Adjuntar el presupuesto PDF al expediente (documento del cliente)
+          if ((quote as any).pdfUrl && reavExpedientId) {
+            await attachReavDocument({
+              expedientId: reavExpedientId,
+              side: "client",
+              docType: "otro",
+              title: `Presupuesto ${quote.quoteNumber ?? quote.id}`,
+              fileUrl: (quote as any).pdfUrl,
+              mimeType: "application/pdf",
+              notes: `Presupuesto original aceptado por el cliente.`,
+              uploadedBy: actor.id,
+            });
+          }
+          await logActivity("invoice", invoiceId, "reav_expedient_created", actor.id, actor.name, { expedientId: reavExpedientId, expedientNumber: reavExpedientNumber });
+  return { id: reavExpedientId, expedientNumber: reavExpedientNumber };
+}
+
+/** Reserva operativa y apunte contable de un presupuesto cobrado. */
+export async function confirmQuoteOperation(p: { quote: QuoteRow; lead: LeadRow; items: QuoteLine[]; total: number; reservationId: number; productId: number; serviceDate: string; invoiceNumber: string; reservationRef: string; paidAmount?: number; paymentMethod?: "redsys" | "transferencia" | "efectivo" | "otro" | "tarjeta_fisica" | "tarjeta_redsys"; actor: Actor }) {
+  const { quote, lead, items, total, reservationId, serviceDate, invoiceNumber, reservationRef, actor } = p;
+        const bdForTx = groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav"));
+        const taxAmountForTx = totalTaxAmount(bdForTx);
+        // Base imponible (sin IVA) de la transacción: la del desglose, no el bruto de las líneas (fila 40)
+        const taxBaseForTx = totalTaxBase(bdForTx);
+        const generalSubtotalForTx = items.filter(i => i.fiscalRegime !== "reav").reduce((s, i) => s + i.total, 0);
+        const reavSubtotalForTx = items.filter(i => i.fiscalRegime === "reav").reduce((s, i) => s + i.total, 0);
+        const fiscalRegimeForTx = reavSubtotalForTx > 0 && generalSubtotalForTx > 0 ? "mixed"
+          : reavSubtotalForTx > 0 ? "reav" : "general";
+        await postConfirmOperation({
+          reservationId,
+          productId: p.productId, // el producto principal del presupuesto
+          productName: quote.title,
+          serviceDate,
+          people: lead.numberOfPersons ?? lead.numberOfAdults ?? 1,
+          amountCents: Math.round((p.paidAmount ?? total) * 100),
+          customerName: lead.name,
+          customerEmail: lead.email,
+          customerPhone: lead.phone,
+          totalAmount: total,
+          paymentMethod: p.paymentMethod ?? "otro",
+          saleChannel: "crm",
+          invoiceNumber,
+          reservationRef,
+          sellerUserId: actor.id,
+          sellerName: actor.name ?? undefined,
+          taxBase: taxBaseForTx,
+          taxAmount: taxAmountForTx,
+          reavMargin: reavSubtotalForTx,
+          fiscalRegime: fiscalRegimeForTx,
+          description: `Pago CRM — ${quote.quoteNumber} — ${lead.name}`,
+          quoteId: quote.id,
+          sourceChannel: "otro",
+          ghlContactId: (lead as any).ghlContactId ?? null,
+        });
+        await logActivity("reservation", reservationId, "booking_and_transaction_created", actor.id, actor.name, { invoiceNumber, serviceDate });
+}
+
 export async function checkAndConfirmInstallmentPlan(quoteId: number, userId: number, userName: string) {
+  // Cobro de pasarela (sin usuario) con recuperación de pagos: PDF y correos van al libro de efectos
+  const deferred = userId === 0 && (await ledgerOn());
   const installments = await db.select().from(paymentInstallments)
     .where(eq(paymentInstallments.quoteId, quoteId));
   const required = installments.filter(i => i.isRequiredForConfirmation);
@@ -804,12 +979,13 @@ export async function checkAndConfirmInstallmentPlan(quoteId: number, userId: nu
       details: { message: "Cuotas obligatorias pagadas — reserva confirmada, plan activo" },
       createdAt: now,
     });
+      if (deferred && !allInstallmentsPaid) await enqueueQuoteEffects(tx, quoteId, ["phase1_mail"]);
 
       return true;
     });
 
     // Email de confirmación solo si quedan cuotas pendientes (si todas pagadas, Fase 2 envía el email con factura)
-    if (confirmedNow && !allInstallmentsPaid && lead?.email) {
+    if (!deferred && confirmedNow && !allInstallmentsPaid && lead?.email) {
       try {
         await sendConfirmationEmail({
           clientName: lead.name,
@@ -887,10 +1063,15 @@ export async function checkAndConfirmInstallmentPlan(quoteId: number, userId: nu
           .where(eq(reservations.id, reservation.id));
       }
       await tx.update(quotes).set({ paidAt: now, invoiceNumber, updatedAt: now }).where(eq(quotes.id, quoteId));
+      if (deferred) await enqueueQuoteEffects(tx, quoteId, ["pdf", "final_mail"]);
       return { invoiceNumber, invoiceId };
     });
     if (!issuedInst) return;
     const { invoiceNumber, invoiceId } = issuedInst;
+    if (deferred) {
+      await db.insert(crmActivityLog).values({ entityType: "quote", entityId: quoteId, action: "invoice_generated", actorId: userId, actorName: userName, details: { invoiceNumber, message: "Plan de pagos completado — factura generada" }, createdAt: now });
+      return;
+    }
     // PDF DESPUÉS de confirmar: un fallo del almacenamiento no deshace una factura ya emitida
     let pdfUrl: string | null = null;
     try {
@@ -2515,6 +2696,8 @@ export const crmRouter = router({
         // Si el presupuesto ya tiene reserva (convertido antes a reserva), se reutiliza: no se gasta número de reserva
         const reservationNumber = isReusableManualConversion(await findReservationForQuote(db, quote.id)) ? null : await generateReservationNum("crm:confirmPayment", String(ctx.user.id));
         const resProd = reservationProductFromQuoteItems(quote.items, mainProductId);
+        // Cobro de pasarela (Stripe, sin usuario) con recuperación de pagos: lo posterior al cobro va al libro de efectos
+        const deferred = ctx.user.id === 0 && (await ledgerOn());
         const critical = await db.transaction(async (tx) => {
           const [lockedQuote] = await tx.select().from(quotes).where(eq(quotes.id, quote.id)).for("update");
           if (!lockedQuote) throw new TRPCError({ code: "NOT_FOUND" });
@@ -2590,6 +2773,7 @@ export const crmRouter = router({
             updatedAt: now,
           }).where(eq(quotes.id, input.quoteId));
           await tx.update(leads).set({ opportunityStatus: "ganada", status: "convertido", updatedAt: now }).where(eq(leads.id, quote.leadId));
+          if (deferred) await enqueueQuoteEffects(tx, quote.id, ["pdf", "client", "booking", "reav", "confirm_mail", "internal_mail", "ghl"]);
           return { already: false as const, invoiceNumber, invoiceId, reservationId };
         });
         if (critical.already) {
@@ -2604,6 +2788,13 @@ export const crmRouter = router({
           };
         }
         const { invoiceNumber, invoiceId, reservationId } = critical;
+        if (deferred) {
+          await logActivity("quote", quote.id, "payment_confirmed", ctx.user.id, ctx.user.name, { invoiceId, reservationId });
+          await logActivity("lead", quote.leadId, "opportunity_won", ctx.user.id, ctx.user.name, { quoteId: quote.id });
+          await runSubject("quote", quote.id);
+          const [inv] = await db.select({ pdfUrl: invoices.pdfUrl }).from(invoices).where(eq(invoices.id, invoiceId));
+          return { success: true, invoiceId, invoiceNumber, reservationId, pdfUrl: inv?.pdfUrl ?? null, reavExpedientId: null, reavExpedientNumber: null };
+        }
         // PDF DESPUÉS de confirmar: un fallo del almacenamiento no deshace un cobro ya registrado (la factura queda
         // sin PDF, como antes, y se regenera desde la ficha).
         let pdfUrl: string | null = null;
@@ -2681,125 +2872,13 @@ export const crmRouter = router({
         }
 
         // -- Crear expediente REAV automáticamente si hay líneas REAV -------------
-        const reavLines = items.filter(i => i.fiscalRegime === "reav");
         let reavExpedientId: number | undefined;
         let reavExpedientNumber: string | undefined;
-        if (reavLines.length > 0) {
+        if (items.some(i => i.fiscalRegime === "reav")) {
           try {
-            const reavSaleAmount = reavLines.reduce((s, i) => s + i.total, 0);
-
-            // -- P5+P3+P4: calcular por línea con los porcentajes de cada producto --
-            // Cada línea REAV puede tener un producto con porcentajes distintos.
-            // Si la config es inválida no se usa fallback 60/40 — se registra la advertencia.
-            let totalEstimatedCost = 0;
-            let totalEstimatedMargin = 0;
-            const configWarnings: string[] = [];
-
-            for (const line of reavLines as any[]) {
-              const productId = line.productId ?? (lead as any).experienceId;
-              let lineCostePct: number | null = null;
-              let lineMargenPct: number | null = null;
-
-              if (productId) {
-                const [prod] = await db.select({
-                  providerPercent: experiences.providerPercent,
-                  agencyMarginPercent: experiences.agencyMarginPercent,
-                  fiscalRegime: experiences.fiscalRegime,
-                }).from(experiences).where(eq(experiences.id, productId)).limit(1);
-
-                if (prod?.fiscalRegime === "reav") {
-                  const errores = validarConfiguracionREAV(prod);
-                  if (errores.length === 0) {
-                    lineCostePct = parseFloat(String(prod.providerPercent));
-                    lineMargenPct = parseFloat(String(prod.agencyMarginPercent));
-                  } else {
-                    configWarnings.push(`Producto ${productId} (${line.description}): ${errores.join("; ")}`);
-                    console.warn(`[confirmPayment] REAV config inválida en producto ${productId}:`, errores);
-                  }
-                } else if (prod) {
-                  configWarnings.push(`Producto ${productId} (${line.description}): fiscalRegime no es "reav" (es "${prod.fiscalRegime}").`);
-                }
-              } else {
-                configWarnings.push(`Línea "${line.description}": sin productId, no se pueden obtener porcentajes REAV.`);
-              }
-
-              if (lineCostePct !== null && lineMargenPct !== null) {
-                const lineCalc = calcularREAVSimple(line.total, lineCostePct, lineMargenPct);
-                totalEstimatedCost += lineCalc.costeProveedor;
-                totalEstimatedMargin += lineCalc.margenAgencia;
-              } else {
-                // Sin config válida: coste y margen estimados quedan en 0 (visible en expediente)
-                configWarnings.push(`Línea "${line.description}" (${line.total.toFixed(2)}€): coste/margen estimados no calculados — revisar configuración del producto.`);
-              }
-            }
-
-            const reavCalc = { costeProveedor: totalEstimatedCost, margenAgencia: totalEstimatedMargin };
-            // Obtener datos del cliente del lead
-            const clientName = lead.name ?? undefined;
-            const clientEmail = lead.email ?? undefined;
-            const clientPhone = lead.phone ?? undefined;
-            const clientDni = (lead as any).dni ?? undefined;
-            const clientAddress = (lead as any).address ?? undefined;
-            const reavResult = await createReavExpedient({
-              invoiceId,
-              reservationId,
-              quoteId: quote.id,
-              serviceDescription: reavLines.map(i => i.description).join(" | "),
-              serviceDate: serviceDate,
-              numberOfPax: lead.numberOfPersons ?? lead.numberOfAdults ?? 1,
-              saleAmountTotal: String(reavSaleAmount),
-              providerCostEstimated: String(reavCalc.costeProveedor),
-              agencyMarginEstimated: String(reavCalc.margenAgencia),
-              // Datos del cliente
-              clientName,
-              clientEmail,
-              clientPhone,
-              clientDni,
-              clientAddress,
-              // Canal y referencia
-              channel: "crm",
-              sourceRef: invoiceNumber,
-              internalNotes: [
-                `Expediente creado automáticamente al confirmar pago del presupuesto ${quote.quoteNumber ?? quote.id}.`,
-                clientName ? `Cliente: ${clientName}` : null,
-                clientEmail ? `Email: ${clientEmail}` : null,
-                clientPhone ? `Teléfono: ${clientPhone}` : null,
-                clientDni ? `DNI/NIF: ${clientDni}` : null,
-                `Factura: ${invoiceNumber}`,
-                `Importe REAV: ${reavSaleAmount.toFixed(2)}€`,
-                `Agente: ${ctx.user.name ?? ctx.user.email}`,
-                configWarnings.length > 0 ? `? REVISAR CONFIGURACIÓN REAV: ${configWarnings.join(" | ")}` : null,
-              ].filter(Boolean).join(" — "),
-            });
-            reavExpedientId = reavResult.id;
-            reavExpedientNumber = reavResult.expedientNumber;
-            // Adjuntar la factura PDF al expediente (documento del cliente)
-            if (pdfUrl && reavExpedientId) {
-              await attachReavDocument({
-                expedientId: reavExpedientId,
-                side: "client",
-                docType: "factura_emitida",
-                title: `Factura ${invoiceNumber}`,
-                fileUrl: pdfUrl,
-                mimeType: "application/pdf",
-                notes: `Factura generada automáticamente al confirmar pago. Presupuesto: ${quote.quoteNumber ?? quote.id}.`,
-                uploadedBy: ctx.user.id,
-              });
-            }
-            // Adjuntar el presupuesto PDF al expediente (documento del cliente)
-            if ((quote as any).pdfUrl && reavExpedientId) {
-              await attachReavDocument({
-                expedientId: reavExpedientId,
-                side: "client",
-                docType: "otro",
-                title: `Presupuesto ${quote.quoteNumber ?? quote.id}`,
-                fileUrl: (quote as any).pdfUrl,
-                mimeType: "application/pdf",
-                notes: `Presupuesto original aceptado por el cliente.`,
-                uploadedBy: ctx.user.id,
-              });
-            }
-            await logActivity("invoice", invoiceId, "reav_expedient_created", ctx.user.id, ctx.user.name, { expedientId: reavExpedientId, expedientNumber: reavExpedientNumber });
+            const reav = await createQuoteReavExpedient({ quote, lead, items, invoiceId, reservationId, serviceDate, invoiceNumber, pdfUrl, actor: ctx.user });
+            reavExpedientId = reav.id;
+            reavExpedientNumber = reav.expedientNumber;
           } catch (e) {
             console.error("[confirmPayment] Error al crear expediente REAV:", e);
           }
@@ -2807,41 +2886,7 @@ export const crmRouter = router({
 
         // -- BUG #2 + #3 FIX: Crear booking operativo + transacción contable ---------
         try {
-          const bdForTx = groupTaxBreakdown(items.filter(i => i.fiscalRegime !== "reav"));
-          const taxAmountForTx = totalTaxAmount(bdForTx);
-          // Base imponible (sin IVA) de la transacción: la del desglose, no el bruto de las líneas (fila 40)
-          const taxBaseForTx = totalTaxBase(bdForTx);
-          const generalSubtotalForTx = items.filter(i => i.fiscalRegime !== "reav").reduce((s, i) => s + i.total, 0);
-          const reavSubtotalForTx = items.filter(i => i.fiscalRegime === "reav").reduce((s, i) => s + i.total, 0);
-          const fiscalRegimeForTx = reavSubtotalForTx > 0 && generalSubtotalForTx > 0 ? "mixed"
-            : reavSubtotalForTx > 0 ? "reav" : "general";
-          await postConfirmOperation({
-            reservationId,
-            productId: mainProductId, // FIX: usar el productId principal del presupuesto
-            productName: quote.title,
-            serviceDate,
-            people: lead.numberOfPersons ?? lead.numberOfAdults ?? 1,
-            amountCents: Math.round((input.paidAmount ?? total) * 100),
-            customerName: lead.name,
-            customerEmail: lead.email,
-            customerPhone: lead.phone,
-            totalAmount: total,
-            paymentMethod: input.paymentMethod ?? "otro",
-            saleChannel: "crm",
-            invoiceNumber,
-            reservationRef,
-            sellerUserId: ctx.user.id,
-            sellerName: ctx.user.name ?? undefined,
-            taxBase: taxBaseForTx,
-            taxAmount: taxAmountForTx,
-            reavMargin: reavSubtotalForTx,
-            fiscalRegime: fiscalRegimeForTx,
-            description: `Pago CRM — ${quote.quoteNumber} — ${lead.name}`,
-            quoteId: quote.id,
-            sourceChannel: "otro",
-            ghlContactId: (lead as any).ghlContactId ?? null,
-          });
-          await logActivity("reservation", reservationId, "booking_and_transaction_created", ctx.user.id, ctx.user.name, { invoiceNumber, serviceDate });
+          await confirmQuoteOperation({ quote, lead, items, total, reservationId, productId: mainProductId, serviceDate, invoiceNumber, reservationRef, paidAmount: input.paidAmount, paymentMethod: input.paymentMethod, actor: ctx.user });
         } catch (e) {
           console.error("[confirmPayment] Error en postConfirmOperation:", e);
         }

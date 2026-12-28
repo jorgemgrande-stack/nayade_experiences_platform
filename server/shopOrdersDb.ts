@@ -265,41 +265,60 @@ async function voucherEmail(rows: Row[], locale: string, kind: "confirmation" | 
 export async function sendShopOrderConfirmation(merchantOrder: string): Promise<{ sent: boolean }> {
   const db = await getDb();
   if (!db) return { sent: false };
-  const rows = (await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop()))).filter((r) => r.status === "paid");
+  const rows = await paidOrderRows(merchantOrder);
   const first = rows[0];
   if (!first || first.confirmationEmailSentAt || !first.customerEmail) return { sent: false };
-  const { sendManagedEmail, logDirectEmail } = await import("./emailManager");
   // Se reserva el envío ANTES de generar el bono (tarda segundos): un reintento del pago que llegue entretanto no manda
   // otro correo. Si falla, se libera para que pueda reintentarse.
   const ids = rows.map((x) => x.id);
   const claim = await db.update(reservations).set({ confirmationEmailSentAt: new Date() }).where(and(inArray(reservations.id, ids), isNull(reservations.confirmationEmailSentAt)));
   if ((claim as unknown as Array<{ affectedRows?: number }> | undefined)?.[0]?.affectedRows === 0) return { sent: false };
-  let subject: string;
-  let html: string;
-  let r: Awaited<ReturnType<typeof sendManagedEmail>>;
+  let mail: Awaited<ReturnType<typeof sendShopOrderBuyerMail>>;
   try {
-    const { locale } = await ensureOrderLocale(merchantOrder);
-    const mail = await voucherEmail(rows, locale, "confirmation");
-    ({ subject, html } = mail);
-    r = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail, subject, html, attachments: mail.attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
+    mail = await sendShopOrderBuyerMail(rows);
   } catch (e) {
     await db.update(reservations).set({ confirmationEmailSentAt: null }).where(inArray(reservations.id, ids));
     throw e;
   }
   // Copia a la empresa (buzón de pedidos): así se entera de la venta aunque el comprador no reciba el correo
   try {
-    const { getBusinessEmail } = await import("./config");
-    const copy = await getBusinessEmail("reservations");
-    if (copy) {
-      const { sendEmail } = await import("./mailer");
-      const copySubject = `[Copia] Pedido ${first.merchantOrder} · ${first.customerName}`;
-      const ok = await sendEmail({ to: copy, subject: copySubject, html, category: "operational" }).catch(() => false);
-      logDirectEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid_copy", recipientEmail: copy, subject: copySubject, sent: !!ok, isAutomatic: true }).catch(() => {});
-    }
+    await sendShopOrderCompanyCopy(rows, mail.html);
   } catch {
     /* sin buzón de la empresa: solo el del comprador */
   }
-  return { sent: !!r.sent };
+  return { sent: !!mail.result.sent };
+}
+
+/** Líneas cobradas de un pedido de la tienda. */
+export async function paidOrderRows(merchantOrder: string): Promise<Row[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Base de datos no disponible");
+  return (await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop()))).filter((r) => r.status === "paid");
+}
+
+/** El correo del comprador con su bono (se genera al enviar; no se guarda). */
+export async function sendShopOrderBuyerMail(rows: Row[], idempotencyKey?: string) {
+  const first = rows[0];
+  const { sendManagedEmail } = await import("./emailManager");
+  const { locale } = await ensureOrderLocale(first.merchantOrder);
+  const { subject, html, attachments } = await voucherEmail(rows, locale, "confirmation");
+  const result = await sendManagedEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid", recipientEmail: first.customerEmail!, subject, html, attachments, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true, ...(idempotencyKey ? { idempotencyKey } : {}) });
+  return { result, html };
+}
+
+/** Copia del pedido a la empresa. `false` = no salió; `null` = no tiene buzón de pedidos. */
+export async function sendShopOrderCompanyCopy(rows: Row[], html?: string, idempotencyKey?: string): Promise<boolean | null> {
+  const first = rows[0];
+  const { getBusinessEmail } = await import("./config");
+  const copy = await getBusinessEmail("reservations");
+  if (!copy) return null;
+  const body = html ?? (await voucherEmail(rows, (await ensureOrderLocale(first.merchantOrder)).locale, "confirmation")).html;
+  const { sendEmail } = await import("./mailer");
+  const { logDirectEmail } = await import("./emailManager");
+  const subject = `[Copia] Pedido ${first.merchantOrder} · ${first.customerName}`;
+  const ok = await sendEmail({ to: copy, subject, html: body, category: "operational", ...(idempotencyKey ? { idempotencyKey } : {}) }).catch(() => false);
+  logDirectEmail({ templateKey: "reservation_confirm", triggerEvent: "shop_order_paid_copy", recipientEmail: copy, subject, sent: !!ok, isAutomatic: true }).catch(() => {});
+  return !!ok;
 }
 
 export interface ResendResult { sent: boolean; to: string; locale: string; orderLocale: string; attached: boolean }

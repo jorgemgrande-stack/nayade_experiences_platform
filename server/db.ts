@@ -1276,9 +1276,11 @@ export async function updateReservationPayment(
   status: "paid" | "failed",
   redsysResponse: string,
   redsysDsResponse: string,
-  amountPaid?: number
+  amountPaid?: number,
+  /** Transacción del llamador (para anotar los efectos del cobro junto a él). */
+  runner?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "update">
 ): Promise<{ affectedRows: number }> {
-  const db = await getDb();
+  const db = runner ?? (await getDb());
   if (!db) throw new Error("Database not available");
   const now = Date.now();
   // Condición atómica: solo actualiza si sigue en pending_payment.
