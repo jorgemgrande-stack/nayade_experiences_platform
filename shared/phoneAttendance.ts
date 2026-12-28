@@ -80,7 +80,11 @@ export function classifyAttendance(c: AttendanceCall, ctx: AttendanceContext): A
   if (disp === "cancel") return base("cancelled", null, "provider", disp);
   // La llamada llegó a la extensión de la asistente y no se completó: el desvío falló (no es una simple perdida).
   const reachedAi = c.extensions.includes(ctx.aiExtension) || c.attempts.some((a) => a.extension === ctx.aiExtension);
-  if (reachedAi) return base("forward_failed", ctx.aiExtension, "provider", disp);
+  if (reachedAi) {
+    // El motivo es el resultado de la propia extensión de la asistente (el de la llamada es el primero conocido, p. ej. el de la 100).
+    const own = norm(c.attempts.find((a) => a.extension === ctx.aiExtension)?.outcome);
+    return base("forward_failed", ctx.aiExtension, "provider", own && own !== "ringing" ? own : disp);
+  }
   if (disp === "busy") return base("rejected", null, "provider", disp);
   return base("missed", null, "provider", disp);
 }

@@ -63,6 +63,27 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
   return res;
 }
 
+/**
+ * Seguimiento comercial de una llamada atendida por la asistente: si la conversación está vinculada de forma FIRME a la llamada comercial
+ * y el análisis dice que el cliente pidió que le devuelvan la llamada, esa llamada debe tener un pendiente de devolución (motivo «ai»).
+ * Sin vínculo firme o sin esa petición expresa no se crea nada. Devuelve el identificador de la llamada comercial, o null.
+ */
+export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId">): string | null {
+  if (r.linkState !== "linked" || !r.pbxCallId) return null;
+  const sd: any = (r.structuredData && typeof r.structuredData === "object") ? r.structuredData : {};
+  const cb = sd.callbackRequested ?? sd.devolverLlamada ?? sd.callback;
+  return cb === true ? r.pbxCallId : null;
+}
+
+/** Abre (una sola vez) el pendiente de devolución de la llamada comercial vinculada a esta conversación, si procede. Idempotente. */
+export async function syncAiFollowup(vapiCallId: string, store: Pick<TenantDbZadarmaStore, "call" | "ensureFollowup"> = new TenantDbZadarmaStore()): Promise<boolean> {
+  const [r] = await db().select().from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  const key = r ? aiFollowupTarget(r) : null;
+  if (!key || !(await store.call(key))) return false;
+  await store.ensureFollowup(key, "ai");
+  return true;
+}
+
 /** Reintenta las pendientes con identificador (el aviso de la centralita puede llegar después que el de Vapi). */
 export async function reconcilePending(limit = 50, lookup: CommercialCallLookup = zadarmaCommercialLookup()): Promise<{ checked: number; linked: number }> {
   const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.linkState, "pending"), eq(vapiCalls.callOrigin, "phone"))).orderBy(desc(vapiCalls.createdAt)).limit(limit);
@@ -73,6 +94,7 @@ export async function reconcilePending(limit = 50, lookup: CommercialCallLookup 
     if (res.state === "linked") {
       await db().update(vapiCalls).set({ linkState: "linked", linkMethod: "pbx_call_id", linkEvidence: null, linkedAt: new Date() }).where(and(eq(vapiCalls.id, r.id), ne(vapiCalls.linkState, "linked")));
       linked++;
+      await syncAiFollowup(r.vapiCallId).catch(() => undefined);
     }
   }
   return { checked: rows.length, linked };
@@ -84,6 +106,7 @@ export async function confirmLink(vapiCallId: string, pbxCallId: string, lookup:
   const exists = await lookup.exists(pbxCallId).catch(() => false);
   assertManualLink({ call: call ?? null, pbxCallId, exists, takenByOther: await takenByOther(pbxCallId, vapiCallId) });
   await db().update(vapiCalls).set({ pbxCallId, linkState: "linked", linkMethod: "manual", linkEvidence: null, linkedAt: new Date() }).where(eq(vapiCalls.vapiCallId, vapiCallId));
+  await syncAiFollowup(vapiCallId).catch(() => undefined);
 }
 
 export interface AiResult {

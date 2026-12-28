@@ -31,7 +31,7 @@ import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
 import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
-import { recordLinkForCall } from "./voiceCallLinkDb";
+import { recordLinkForCall, syncAiFollowup } from "./voiceCallLinkDb";
 import { claimWebhookEvent, completeWebhookClaim, payloadFingerprint, readWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "./webhookClaim";
 
 const _pool = legacyPool();
@@ -245,6 +245,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     });
     // Vínculo con la llamada comercial de Phone: solo por identificador inequívoco; un fallo aquí nunca rompe el aviso
     await recordLinkForCall(payload, earlyCallData.vapiCallId, earlyCallData.phoneNumber ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
+    // Seguimiento comercial: si la conversación está vinculada de forma firme y el cliente pidió que le devuelvan la llamada, queda pendiente en Phone
+    await syncAiFollowup(earlyCallData.vapiCallId).catch((e: any) => console.warn("[VAPI Webhook] Seguimiento de la llamada no calculado:", e?.message));
   }
 
   if (!email && !phone) {
