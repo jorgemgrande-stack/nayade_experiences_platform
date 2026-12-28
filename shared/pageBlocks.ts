@@ -773,7 +773,15 @@ export interface BlockGroup {
   id: string;
   name: string;
 }
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; layers?: BgLayer[]; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
+/** Nombre propio de un bloque: texto plano, sin etiquetas, hasta 60 caracteres. Vacío = el del tipo de bloque. */
+export const BLOCK_LABEL_MAX = 60;
+export function cleanBlockLabel(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, BLOCK_LABEL_MAX);
+  return t || undefined;
+}
+
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; /** Nombre propio en el árbol de la página (ES-029); solo para el editor */ label?: string; layers?: BgLayer[]; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */

@@ -281,4 +281,20 @@ describe.skipIf(!URL_)("Tienda web: recuperación de un pedido pagado que no lle
     expect(await pointsMoves()).toBe(pointsBefore + 1);
     expect((await stock())[`${ids.camiseta}:0`]).toBe(stockBefore - 1);
   });
+
+  it("S5. pedido de la tienda: un fallo al enlazar la factura única no deja factura huérfana y el reintento la emite una sola vez", async () => {
+    const o = await stripeOrder([{ productId: ids.camiseta, bookingDate: "", people: 1 }], 2420);
+    const total = async () => Number((await ess.sql("a", "SELECT COUNT(*) AS n FROM invoices"))[0].n);
+    const before = await total();
+    await asRoot("CREATE TRIGGER fallo_provocado BEFORE UPDATE ON reservations FOR EACH ROW BEGIN IF OLD.invoiceId IS NULL AND NEW.invoiceId IS NOT NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo provocado por la prueba'; END IF; END");
+    try {
+      expect((await post("a", evFor(o, "evt_recup_5"))).status).toBe(500);
+      expect(await total()).toBe(before);
+    } finally {
+      await heal();
+    }
+    expect((await post("a", evFor(o, "evt_recup_5"))).json).toMatchObject({ outcome: "applied" });
+    expect(await invoicesOf(o.mo)).toBe(1);
+    expect(await total()).toBe(before + 1);
+  });
 });

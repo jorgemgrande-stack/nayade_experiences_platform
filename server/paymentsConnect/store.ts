@@ -73,9 +73,16 @@ export interface PaymentStore {
   noteEvent(mode: PaymentMode, e: { id: string; type: string; at: number }): Promise<void>;
   /** Registra el evento por su id. `true` = es nuevo; `false` = ya se había recibido (repetido). */
   claimEvent(e: { eventId: string; accountId: string | null; mode: PaymentMode; type: string; outcome: string; at: number }): Promise<boolean>;
-  setEventOutcome(eventId: string, outcome: string): Promise<void>;
-  /** Un evento que falló al aplicarse (outcome «failed») se puede reintentar: lo reserva de nuevo. `true` si lo reserva esta llamada. */
-  reclaimFailedEvent(eventId: string): Promise<boolean>;
+  /**
+   * Cierra el evento SOLO si quien llama sigue teniendo su reserva: `claimedAt` es la hora que dio a `claimEvent` o
+   * `reclaimEvent`. Una entrega lenta a la que otra ha relevado no escribe nada (`false`).
+   */
+  setEventOutcome(eventId: string, outcome: string, claimedAt: number): Promise<boolean>;
+  /**
+   * Evento ya recibido: lo reserva de nuevo («claimed») si falló al aplicarse (outcome «failed») o si lleva «processing» más
+   * de `leaseMs` (el proceso que lo aplicaba murió). «busy» = sigue reservado por otra entrega; «done» = ya resuelto.
+   */
+  reclaimEvent(eventId: string, now: number, leaseMs: number): Promise<"claimed" | "busy" | "done">;
   insertCheckout(c: Omit<CheckoutRow, "status" | "paidAt" | "paymentIntentId">): Promise<void>;
   getCheckout(sessionId: string): Promise<CheckoutRow | null>;
   /** Sesión cobrada con ese payment_intent (reembolsos y disputas llegan por el cobro, no por la sesión). */
@@ -87,7 +94,8 @@ export interface PaymentStore {
   /** pending → paid de forma atómica. `true` solo para la llamada que hace el cambio. */
   markCheckoutPaid(sessionId: string, paymentIntentId: string | null, now: number): Promise<boolean>;
   /** Vuelve a «pending» una sesión marcada «paid» cuyo efecto no llegó a aplicarse (para que el reintento de Stripe actúe). */
-  revertCheckoutPaid(sessionId: string): Promise<void>;
+  /** Solo mientras quien llama conserve la reserva del evento (misma regla que `setEventOutcome`), en una sola sentencia. */
+  revertCheckoutPaid(sessionId: string, claim: { eventId: string; claimedAt: number }): Promise<void>;
   setCheckoutStatus(sessionId: string, status: "expired" | "failed"): Promise<void>;
   /**
    * Ejecuta `fn` con un cerrojo COMPARTIDO entre procesos para esa clave (relectura en Stripe + escritura del estado de la
@@ -237,11 +245,16 @@ export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<t
         throw err;
       }
     },
-    async setEventOutcome(eventId, outcome) {
-      await run(sql`UPDATE payment_events SET outcome=${outcome} WHERE event_id=${eventId}`);
+    async setEventOutcome(eventId, outcome, claimedAt) {
+      return (await run(sql`UPDATE payment_events SET outcome=${outcome} WHERE event_id=${eventId} AND outcome='processing' AND received_at=${claimedAt}`)) > 0;
     },
-    async reclaimFailedEvent(eventId) {
-      return (await run(sql`UPDATE payment_events SET outcome='processing' WHERE event_id=${eventId} AND outcome='failed'`)) > 0;
+    async reclaimEvent(eventId, now, leaseMs) {
+      // `received_at` es el inicio de la reserva en curso. Una sola sentencia: de dos llamadas a la vez, solo una la toma.
+      const n = await run(sql`UPDATE payment_events SET outcome='processing', received_at=${now}
+                              WHERE event_id=${eventId} AND (outcome='failed' OR (outcome='processing' AND received_at <= ${now - leaseMs}))`);
+      if (n > 0) return "claimed";
+      const r = await rows(sql`SELECT outcome FROM payment_events WHERE event_id=${eventId}`);
+      return r[0]?.outcome === "processing" || r[0]?.outcome === "failed" ? "busy" : "done";
     },
     async insertCheckout(c) {
       await run(sql`INSERT IGNORE INTO payment_checkouts (session_id, provider, mode, account_id, kind, quote_id, merchant_order, amount_cents, currency, status, created_at)
@@ -288,8 +301,9 @@ export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<t
                               WHERE session_id=${sessionId} AND status IN ('pending','expired','failed')`);
       return n > 0;
     },
-    async revertCheckoutPaid(sessionId) {
-      await run(sql`UPDATE payment_checkouts SET status='pending', paid_at=NULL WHERE session_id=${sessionId} AND status='paid'`);
+    async revertCheckoutPaid(sessionId, claim) {
+      await run(sql`UPDATE payment_checkouts c JOIN payment_events e ON e.event_id=${claim.eventId} SET c.status='pending', c.paid_at=NULL
+                    WHERE c.session_id=${sessionId} AND c.status='paid' AND e.outcome='processing' AND e.received_at=${claim.claimedAt}`);
     },
     async setCheckoutStatus(sessionId, status) {
       await run(sql`UPDATE payment_checkouts SET status=${status} WHERE session_id=${sessionId} AND status='pending'`);

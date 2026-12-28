@@ -35,7 +35,7 @@ import { TokenInput as Input, TokenTextarea as Textarea } from "@/components/adm
 import { RichTextEditor } from "@/components/admin/pageBuilder/RichTextEditor";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
-import { COLUMN_PADS, type ColumnStyle, ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, blockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type CarouselMedia, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
+import { COLUMN_PADS, type ColumnStyle, ANCHOR_RE, CONDITION_KINDS, DEFAULT_BLOCK_STYLE, BLOCK_LABEL_MAX, blockLabel, cleanBlockLabel, conditionAnswers, isDefaultStyle, type BlockStyle, type CarouselMedia, type Device, type FormFieldKind, type PageBlock } from "@shared/pageBlocks";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { FEATURE_ICONS, fieldTab, moduleDef, type FieldDef, type InspectorTab, type ModuleDef } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
@@ -178,6 +178,12 @@ export function BlockInspector({
         </div>
       ) : current === "behavior" ? (
         <div className="space-y-5">
+          <StyleGroup title={tx("Nombre en el árbol")}>
+            <input type="text" maxLength={BLOCK_LABEL_MAX} value={block.label ?? ""} placeholder={tx(blockLabel(block.type))} aria-label={tx("Nombre en el árbol")}
+              onChange={(e) => update((b) => { const { label: _l, ...rest } = b as PageBlock & { label?: string }; const v = cleanBlockLabel(e.target.value.replace(/^\s+/, "")); return (v ? { ...rest, label: v } : rest) as PageBlock; }, `${block.id}:label`)}
+              className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm" />
+            <p className="text-xs text-muted-foreground">{tx("Solo lo ves tú en el editor (árbol de la página); no se muestra en la web. Vacío = el nombre del tipo de bloque.")}</p>
+          </StyleGroup>
           {behaviorFields.length > 0 && (
             <StyleGroup title={tx(blockLabel(block.type))}>
               {behaviorFields.map(control)}

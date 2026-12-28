@@ -9,7 +9,7 @@
  *  - Aislamiento: el bloqueo y el límite en memoria son de cada empresa; una no espera por la otra.
  * Solo empresas sintéticas nuevas; ningún cobro real.
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import mysql from "mysql2/promise";
 import { startEssentialApp, data, errCode, type EssentialApp, type Co } from "./essentialApp.testkit";
 
@@ -83,6 +83,16 @@ describe.skipIf(!URL_)("TPV — ventas simultáneas sin interbloqueo, idempotent
     // Una venta suelta, como referencia
     const one = await timed(() => sale("a", "suelta-0001"));
     console.log(`[tpv-concurrencia] una venta sola: ${Math.round(one.ms)} ms`);
+  }, 120_000);
+
+  it("el número del asiento no depende de la suerte: con Math.random repetido, dos ventas se cobran", async () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      expect((await sale("a", "azar-repetido-0001")).status).toBe(200);
+      expect((await sale("a", "azar-repetido-0002")).status).toBe(200);
+    } finally {
+      random.mockRestore();
+    }
   }, 120_000);
 
   it("misma clave a la vez (doble clic múltiple): una sola venta y todos reciben esa venta", async () => {
