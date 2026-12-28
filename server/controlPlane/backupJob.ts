@@ -357,9 +357,13 @@ async function main() {
       case "migrate-tenants": {
         // Carril de la app (db/migrations) en la base ACTIVA de cada empresa, con el mismo aplicador que el
         // aprovisionamiento (conoce la baseline). Se ejecuta dentro de la red privada; simulación salvo --apply.
+        // Las retenidas solo se aplican nombrándolas y a empresas nombradas (piloto): nunca a todas de golpe
+        const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
+        if (includeHeld?.length && !opt("--only")) die("--include-held exige --only <empresa>");
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
           migrationsDir: path.resolve(process.cwd(), "db/migrations"),
+          includeHeld,
         });
         const res = await migrateAllTenants({ reader: store, registry, schema, actor }, { apply: flag("--apply"), only: opt("--only")?.split(",").filter(Boolean) });
         print(res.map((r) => ({ tenant: r.tenantId, resultado: r.outcome, pendientes: r.pending ?? [], esquema: r.schemaVersion ?? null, error: r.error ?? null })));

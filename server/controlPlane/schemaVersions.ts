@@ -15,6 +15,8 @@ export function tenantMigrations(dir = path.resolve(process.cwd(), "db/migration
       .readdirSync(dir)
       .map((f) => MIGRATION_RE.exec(f)?.[1])
       .filter((x): x is string => !!x)
+      // Las retenidas (`-- held:`) no forman parte del esquema esperado: nadie las aplica sin pedirlo
+      .filter((id) => !/^\s*--\s*held\s*:/im.test(fs.readFileSync(path.join(dir, `${id}.sql`), "utf8")))
       .sort();
   } catch {
     return [];
