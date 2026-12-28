@@ -43,6 +43,7 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -835,6 +836,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
+  // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
+  const selForm = formNeeds(selected);
+  const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
+  const selCaptcha = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: selForm.captcha, staleTime: 60_000, retry: false });
+  const selFormStatus = formStatus(selected, selForm.trial && selTrial.data ? !!selTrial.data.endpoint : undefined, selForm.captcha && selCaptcha.data ? !!selCaptcha.data.siteKey : undefined);
   const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
@@ -1396,6 +1402,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 </div>
               ) : (
                 <span />
+              )}
+              {selected && selFormStatus && (
+                <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-emerald-500/40 bg-emerald-50 text-emerald-900" : "border-amber-500/50 bg-amber-50 text-amber-900")}>{tx(selFormStatus.message)}</span>
               )}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>

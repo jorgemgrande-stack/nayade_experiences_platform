@@ -1141,4 +1141,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "El alta de la prueba gratuita está abierta: la web publicada mostrará el formulario.": "Die Anmeldung zum kostenlosen Test ist geöffnet: Die veröffentlichte Website zeigt das Formular.",
+  "El alta de la prueba gratuita no está disponible en esta empresa: la web publicada mostrará el aviso de registro cerrado, no el formulario.": "Die Anmeldung zum kostenlosen Test ist in diesem Unternehmen nicht verfügbar: Die veröffentlichte Website zeigt den Hinweis „Registrierung geschlossen“, nicht das Formular.",
+  "El antirrobots está listo: el formulario podrá enviarse en la web publicada.": "Der Spamschutz ist bereit: Das Formular kann auf der veröffentlichten Website gesendet werden.",
+  "El antirrobots está activado pero faltan sus claves en Integraciones: el servidor rechazaría los envíos.": "Der Spamschutz ist aktiviert, aber die Schlüssel fehlen unter Integrationen: Der Server würde die Sendungen ablehnen.",
 };
