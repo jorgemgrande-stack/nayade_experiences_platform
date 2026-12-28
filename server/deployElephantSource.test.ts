@@ -65,7 +65,16 @@ describe("órdenes de operación permitidas", () => {
     // +1: diagnostico-economico (solo lectura, 28/12/2026)
     // +4 (28/12/2026, copia por empresa): aplicar en bloque solo en el entorno de pruebas, verify-tenant-schema (lectura),
     // pre-migration-copies (lectura) y la restauración de una copia previa en base NUEVA (nunca --switch)
-    expect(DRILL_ALLOWED.length).toBe(40);
+    // +3 (28/12/2026, piloto de recuperación de pagos autorizado por Dirección): comprobar, copia|aplicar y anotar activada
+    // en production, SOLO para big-elephant
+    expect(DRILL_ALLOWED.length).toBe(43);
+    const rec = "node dist-cp/backup-job.js payment-recovery";
+    for (const [orden, resto] of [["comprobar", ""], ["copia", " --actor gh:1:a"], ["aplicar", " --actor gh:1:a"]]) {
+      expect(isAllowedDrill(`${rec} ${orden} big-elephant --entorno production${resto}`), orden).toBe(true);
+      expect(isAllowedDrill(`${rec} ${orden} acme --entorno production${resto}`), orden).toBe(false);
+    }
+    expect(isAllowedDrill(`${rec} anotar big-elephant activada --entorno production --actor gh:1:a`)).toBe(true);
+    expect(isAllowedDrill(`${rec} anotar acme activada --entorno production --actor gh:1:a`)).toBe(false);
     const bj = "node dist-cp/backup-job.js";
     for (const ok of [`${bj} migrate-tenants --apply --entorno-de-pruebas`, `${bj} restore-tenant acme --pre-migration 20261228T101500Z-1a2b3c4d --apply`, `${bj} pre-migration-copies acme`, `${bj} verify-tenant-schema --only acme`])
       expect(isAllowedDrill(ok), ok).toBe(true);
