@@ -83,6 +83,7 @@ import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
 import { diagnosticoEconomico } from "./diagnosticoEconomico";
+import { inventarioPlataforma } from "./diagnosticoInventario";
 import { BUILTIN_MODULES } from "../_core/modules/builtin";
 import { MysqlWebStore } from "../web/store";
 import { WebAdminService } from "../web/service";
@@ -445,6 +446,13 @@ async function main() {
                 return conn;
               },
               out: (o) => console.log(JSON.stringify(o)),
+              // Solo lo usa el diagnóstico económico: CRM y registro de la plataforma, en sesiones de solo lectura
+              plataforma: (id: string) =>
+                inventarioPlataforma(id, {
+                  crm: process.env.CRM_DATABASE_URL ? () => mysql.createConnection({ uri: process.env.CRM_DATABASE_URL! }) : null,
+                  registro: () => mysql.createConnection({ uri: regUrl }),
+                  facturacionAntigua: process.env.BILLING_DATABASE_URL ? () => mysql.createConnection({ uri: process.env.BILLING_DATABASE_URL! }) : null,
+                }),
             },
             opt("--only")?.split(",").filter(Boolean),
           );

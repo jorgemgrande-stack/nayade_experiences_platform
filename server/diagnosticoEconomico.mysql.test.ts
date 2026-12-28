@@ -7,6 +7,7 @@ import mysql from "mysql2/promise";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MysqlSchemaApplier } from "./_core/provisioning/mysqlAdapters";
 import { COMPROBACIONES, MAX_IDS, diagnosticarEmpresa, diagnosticoEconomico, type Resultado } from "./controlPlane/diagnosticoEconomico";
+import { inventarioPlataforma } from "./controlPlane/diagnosticoInventario";
 import { DRILL_WAITS_FOR_END, isAllowedDrill } from "../scripts/deploy/esRailwayLib";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -75,7 +76,7 @@ describe.skipIf(!URL_)("diagnostico-economico contra MySQL real (esquema de la a
   const apunte = (id: number, o: Record<string, unknown>) =>
     admin.query("INSERT INTO transactions SET ?", [{ id, transactionNumber: `T${id}`, amount: "50.00", status: "completado", clientName: "Nombre Secreto", createdAt: DENTRO, ...o }]);
   const factura = (id: number, o: Record<string, unknown>) =>
-    admin.query("INSERT INTO invoices SET ?", [{ id, invoiceNumber: `FAC-2026-${1000 + id}`, clientName: "Nombre Secreto", clientEmail: "secreto@ejemplo.invalid", subtotal: "50.00", total: "50.00", status: "cobrada", issuedAt: DENTRO, ...o }]);
+    admin.query("INSERT INTO invoices SET ?", [{ id, invoiceNumber: `FAC-2026-${1000 + id}`, clientName: "Nombre Secreto", clientEmail: "secreto@ejemplo.invalid", subtotal: "50.00", total: "50.00", status: "cobrada", issuedAt: DENTRO, pdfUrl: "https://ejemplo.invalid/f.pdf", ...o }]);
   const presupuesto = (id: number, o: Record<string, unknown> = {}) =>
     admin.query("INSERT INTO quotes SET ?", [{ id, quoteNumber: `PRE-${id}`, leadId: 1, agentId: 1, title: "Título Secreto", subtotal: "100.00", total: "100.00", status: "aceptado", ...o }]);
 
@@ -126,7 +127,9 @@ describe.skipIf(!URL_)("diagnostico-economico contra MySQL real (esquema de la a
     await apunte(4, { quoteId: 2 });
     await reserva(5, { channel: "MANUAL", origin_source: "coupon_redemption" });
     const r = await revisar();
-    expect(Array.from(r.values()).filter((c) => c.noEjecutada || c.total !== 0)).toEqual([]);
+    expect(Array.from(r.values()).filter((c) => c.noEjecutada || (c.total !== 0 && c.clasificacion !== "legitima"))).toEqual([]);
+    expect(r.get("cobros_reserva_anulada_con_resolucion")!.ids).toEqual([2]);
+    expect(r.get("varios_cobros_por_parciales_o_plan")!.total).toBe(0);
   });
 
   it("detecta cada anomalía con importe y periodo, sin modificar nada ni escribir datos personales", async () => {
@@ -237,6 +240,146 @@ describe.skipIf(!URL_)("diagnostico-economico contra MySQL real (esquema de la a
     expect(enviadas.filter((q) => !/^(SELECT |ROLLBACK$|SET SESSION |START TRANSACTION READ ONLY$)/.test(q))).toEqual([]);
   });
 
+  it("anulaciones, reactivaciones, Redsys, duplicados, reembolsos, REAV, PDF y correos: cada uno con su clasificación", async () => {
+    for (const t of ["tpv_sales", "tpv_sale_payments", "reservations", "invoices", "quotes", "transactions", "bookings", "reservation_operational"]) await admin.query(`DELETE FROM ${t}`);
+    const web = { channel: "ONLINE_DIRECTO", invoice_exempt: 1, customer_email: "comprador@ejemplo.invalid" };
+    const h = DENTRO.getTime();
+    // Anulada cobrada sin resolución; reactivada tras anulación aceptada; pagada y marcada anulada; con rastro
+    await reserva(1, { ...web, status: "cancelled" });
+    await reserva(2, { ...web, product_id: 2 });
+    await admin.query("INSERT INTO cancellation_requests SET ?", [{ id: 1, full_name: "Nombre Secreto", activity_date: "2027-01-10", reason: "otra", linked_reservation_id: 2, resolution_status: "aceptada_total", financial_status: "devuelta_economicamente", resolved_amount: "50.00", created_at: DENTRO }]);
+    await admin.query("INSERT INTO cancellation_requests SET ?", [{ id: 2, full_name: "Nombre Secreto", activity_date: "2027-01-10", reason: "otra", financial_status: "pendiente_devolucion", refundable_amount: "20.00", created_at: DENTRO }]);
+    await reserva(3, { ...web, product_id: 3, status_reservation: "ANULADA" });
+    await reserva(4, { ...web, product_id: 4 });
+    await admin.query("INSERT INTO crm_activity_log SET ?", [{ entityType: "reservation", entityId: 4, action: "reservation_cancelled", createdAt: DENTRO }]);
+    // Redsys autorizado sin aplicar (fallida) y en anulada sin fecha de cobro
+    await reserva(5, { ...web, product_id: 5, status: "failed", amount_paid: 0, paid_at: null, redsys_ds_response: "0000" });
+    await reserva(6, { ...web, product_id: 6, status: "cancelled", amount_paid: 0, paid_at: null, redsys_response: '{"Ds_Response":"0000"}' });
+    // Compra repetida con otro pedido a los pocos minutos
+    await reserva(7, { ...web, product_id: 7 });
+    await reserva(8, { ...web, product_id: 7, created_at: h + 60_000 });
+    // Apunte repetido (mismo importe) frente a parcial legítimo (importes distintos)
+    await apunte(1, { reservationId_tx: 7 });
+    await apunte(2, { reservationId_tx: 7 });
+    await apunte(3, { reservationId_tx: 8, amount: "20.00" });
+    await apunte(4, { reservationId_tx: 8, amount: "30.00" });
+    await apunte(5, { reservationId_tx: 999 });
+    await apunte(6, {});
+    // Reembolso marcado en pedido pagado
+    await reserva(9, { ...web, product_id: 9, changes_log: JSON.stringify([{ ts: h, action: "stripe_refund_full" }]) });
+    // Avisos Stripe y cobros en línea
+    await admin.query("INSERT INTO payment_events (event_id, account_id, mode, type, outcome, received_at) VALUES ?", [[
+      ["evt_SECRETO_a", "acct_SECRETA", "live", "charge.refunded", "failed", h],
+      ["evt_SECRETO_b", "acct_SECRETA", "live", "charge.dispute.created", "ignored", h],
+      ["evt_SECRETO_c", "acct_SECRETA", "live", "checkout.session.completed", "duplicate_payment", h],
+    ]]);
+    const checkout = (session: string, order: string) =>
+      admin.query("INSERT INTO payment_checkouts SET ?", [{ session_id: session, mode: "live", account_id: "acct_SECRETA", amount_cents: 5000, currency: "eur", status: "paid", kind: "shop_order", merchant_order: order, created_at: h, paid_at: h }]);
+    await checkout("cs_a", "PED-1");
+    await checkout("cs_b", "PED-1");
+    await checkout("cs_c", "SIN-PEDIDO");
+    // REAV sin expediente (TPV) y expediente sin documentación
+    await reserva(10, { product_id: 10 });
+    await venta(10, { reservationId: 10 });
+    await admin.query("INSERT INTO tpv_sale_items SET ?", [{ saleId: 10, productType_tsi: "experience", productId: 1, productName: "x", unitPrice: "50.00", subtotal_tsi: "50.00", fiscalRegime_tsi: "reav" }]);
+    await admin.query("INSERT INTO reav_expedients SET ?", [{ id: 1, expedientNumber: "EXP-1", serviceDate: "2026-05-01", saleAmountTotal: "50.00", createdAt: DENTRO }]);
+    // Facturas sin PDF: una normal y una del TPV
+    await factura(1, { pdfUrl: null });
+    await factura(2, { pdfUrl: null });
+    await venta(11, { reservationId: 10, invoiceId: 2 });
+    // Correos: marcado solo con fallo, marcado sin nada, marcado con registro y marcado con bandeja
+    const marcado = { ...web, confirmation_email_sent_at: DENTRO };
+    const log = (reservationId: number, status: string) => admin.query("INSERT INTO email_comm_log SET ?", [{ reservationId, status, recipientEmail: "secreto@ejemplo.invalid", createdAt: new Date("2026-05-01T00:00:00Z") }]);
+    await reserva(20, { ...marcado, product_id: 20 });
+    await log(20, "failed");
+    await reserva(21, { ...marcado, product_id: 21 });
+    await reserva(22, { ...marcado, product_id: 22 });
+    await log(22, "sent");
+    await reserva(23, { ...marcado, product_id: 23, customer_email: "Otro@ejemplo.invalid" });
+    await admin.query("INSERT INTO mail_outbox (tenant_id, idempotency_key, category, status, recipient_hash, recipient_masked, sender_name, sender_email, subject, created_at, updated_at) VALUES ('acme','k','operational','accepted', SHA2('otro@ejemplo.invalid', 256), 'o***', 'x', 'x@ejemplo.invalid', 'x', ?, ?)", [h + 3_600_000, h]);
+
+    const antes = await huella();
+    const r = await revisar();
+    expect(await huella()).toBe(antes);
+    const ids = (n: string) => [...r.get(n)!.ids].sort((a, b) => a - b);
+    expect(Array.from(r.values()).filter((c) => c.noEjecutada)).toEqual([]);
+    expect(ids("cobros_reserva_anulada_sin_resolucion")).toEqual([1]);
+    expect(ids("reactivadas_tras_anulacion_aceptada")).toEqual([2]);
+    expect(ids("pagadas_marcadas_anuladas")).toEqual([3]);
+    expect(ids("reactivadas_con_rastro_de_anulacion")).toEqual([4]);
+    expect(ids("redsys_autorizado_en_pendiente_o_fallida")).toEqual([5]);
+    expect(ids("redsys_autorizado_en_anulada_sin_cobro")).toEqual([6]);
+    expect(ids("compras_web_repetidas")).toEqual([8]);
+    expect(ids("apuntes_repetidos_por_reserva")).toEqual([2]);
+    expect(r.get("varios_cobros_por_parciales_o_plan")).toMatchObject({ clasificacion: "legitima", ids: [8], importe_cent: 5000 });
+    expect(ids("apuntes_reserva_inexistente")).toEqual([5]);
+    expect(ids("apuntes_sin_operacion")).toEqual([6]);
+    expect(ids("reembolso_o_disputa_marcada_en_pedido_pagado")).toEqual([9]);
+    expect(r.get("reembolsos_disputas_sin_aplicar")).toMatchObject({ total: 1, ids: [] });
+    expect(r.get("reembolsos_disputas_ignorados")!.total).toBe(1);
+    expect(r.get("stripe_eventos_cobro_duplicado")!.total).toBe(1);
+    expect(r.get("stripe_sesiones_pagadas_repetidas")).toMatchObject({ total: 1, importe_cent: 5000, circuitos: { stripe_live_shop_order: { total: 1, importe_eur: 50, periodo: 1 } } });
+    expect(r.get("cobros_en_linea_sin_destino")!.total).toBe(1);
+    expect(ids("anulaciones_con_devolucion_pendiente")).toEqual([2]);
+    expect(ids("devoluciones_sin_apunte")).toEqual([1]);
+    expect(ids("tpv_reav_sin_expediente")).toEqual([10]);
+    expect(ids("reav_sin_documentacion")).toEqual([1]);
+    expect(ids("facturas_sin_pdf")).toEqual([1]);
+    expect(r.get("facturas_tpv_sin_pdf")).toMatchObject({ clasificacion: "legitima", ids: [2] });
+    expect(ids("correo_marcado_enviado_solo_fallido")).toEqual([20]);
+    expect(ids("correo_marcado_enviado_sin_evidencia")).toEqual([21]);
+  }, 120_000);
+
+  it("el inventario dice qué pasarelas están configuradas sin escribir ningún valor", async () => {
+    await admin.query("INSERT INTO integration_credentials (provider, field, is_secret, value) VALUES ('redsys','merchantCode',0,'999008881'), ('redsys','merchantKey',1,'CLAVE-SECRETA'), ('redsys','environment',0,'production')");
+    await admin.query("INSERT INTO system_settings (`key`, value, label) VALUES ('redsys_merchant_code','999008882','x'), ('redsys_environment','valor raro','x')");
+    await admin.query("INSERT INTO payment_accounts (mode, account_id, status, online_enabled, connected_at, updated_at) VALUES ('live','acct_SECRETA','verificada',1,0,0)");
+    const lines: Array<Record<string, any>> = [];
+    const res = await diagnosticoEconomico({
+      empresas: async () => [{ id: "acme", status: "active" }],
+      dsn: async () => dsn,
+      conectar,
+      out: (l) => lines.push(l),
+      plataforma: (id) => inventarioPlataforma(id, { crm: null, registro: async () => { throw Object.assign(new Error("mysql://u:clave@h"), { code: "ECONNREFUSED" }); }, facturacionAntigua: null }),
+    });
+    const inv = (n: string) => lines.find((l) => l.tenant === "acme" && l.inventario === n)!;
+    expect(inv("redsys_credenciales").datos).toEqual([expect.objectContaining({ codigo_presente: 1, clave_presente: 1, modo: "production" })]);
+    expect(inv("redsys_ajustes").datos).toEqual([{ codigo_presente: 1, clave_presente: 0, modo: null }]);
+    expect(inv("stripe_connect_cuenta").datos).toMatchObject([{ modo: "live", estado: "verificada", cobro_en_linea: 1 }]);
+    expect(inv("circuito_tpv").datos![0]).toMatchObject({ registros: 2, primera: "2026-06-15" });
+    expect(inv("stripe_plataforma_clientes").nota).toContain("CRM_DATABASE_URL");
+    expect(inv("stripe_connect_indice").noEjecutada).toBe("ECONNREFUSED");
+    expect(inv("facturacion_antigua_facturas").nota).toContain("BILLING_DATABASE_URL");
+    expect(res).toEqual({ ok: false });
+    expect(JSON.stringify(lines.filter((l) => !l.catalogo))).not.toMatch(/999008|CLAVE|clave@|acct_|valor raro|Secret|secreto|@|mysql:/);
+  }, 120_000);
+
+  it("el inventario de plataforma lee las bases del CRM y del registro por empresa", async () => {
+    const nombre = `${db}_plat`;
+    await admin.query(`CREATE DATABASE \`${nombre}\``);
+    const u = new URL(dsn);
+    u.pathname = `/${nombre}`;
+    const abrir = () => mysql.createConnection({ uri: u.toString() });
+    const c = await abrir();
+    try {
+      await c.query("CREATE TABLE crm_companies (id INT PRIMARY KEY, tenant_id VARCHAR(63))");
+      await c.query("CREATE TABLE stripe_customers (company_id INT, tenant_id VARCHAR(63), livemode TINYINT, created_at BIGINT)");
+      await c.query("CREATE TABLE stripe_subscriptions (company_id INT, tenant_id VARCHAR(63), livemode TINYINT, status VARCHAR(20), synced_at BIGINT)");
+      await c.query("CREATE TABLE tenant_payment_accounts (tenant_id VARCHAR(63), mode VARCHAR(8), claimed_at BIGINT)");
+      await c.query("INSERT INTO crm_companies VALUES (1,'acme'), (2,'otra')");
+      await c.query("INSERT INTO stripe_customers VALUES (1,NULL,1,0), (2,'otra',1,0)");
+      await c.query("INSERT INTO stripe_subscriptions VALUES (1,NULL,1,'active',0), (2,'otra',1,'active',0)");
+      await c.query("INSERT INTO tenant_payment_accounts VALUES ('acme','live',0)");
+      const r = new Map((await inventarioPlataforma("acme", { crm: abrir, registro: abrir, facturacionAntigua: null })).map((l) => [l.inventario, l] as const));
+      expect(r.get("stripe_plataforma_clientes")!.datos).toMatchObject([{ real_: 1, clientes: 1 }]);
+      expect(r.get("stripe_plataforma_suscripciones")!.datos).toMatchObject([{ estado: "active", suscripciones: 1 }]);
+      expect(r.get("stripe_connect_indice")!.datos).toEqual([{ modo: "live", vinculada: "1970-01-01" }]);
+    } finally {
+      await c.end();
+      await admin.query(`DROP DATABASE \`${nombre}\``);
+    }
+  });
+
   it("una empresa sin las tablas del TPV no falla: esas comprobaciones quedan «sin tabla»", async () => {
     await admin.query("DROP TABLE tpv_sales, tpv_sale_payments");
     const lines: Array<Record<string, any>> = [];
@@ -244,6 +387,6 @@ describe.skipIf(!URL_)("diagnostico-economico contra MySQL real (esquema de la a
     expect(res).toEqual({ ok: true });
     const resumen = lines.find((l) => l.tenant === "acme" && l.noEjecutadas)!;
     expect(resumen.noEjecutadas.tpv_venta_no_registrada).toBe("sin tabla");
-    expect(lines.find((l) => l.comprobacion === "facturas_duplicadas_por_reserva")!.total).toBe(1);
+    expect(lines.find((l) => l.comprobacion === "compras_web_repetidas")!.total).toBe(1);
   });
 });
