@@ -376,12 +376,12 @@ async function main() {
           if (bad) die(bad);
           if (!opt("--only")) die("--include-held exige --only <empresa>");
         }
-        const migrationsDir = path.resolve(process.cwd(), "db/migrations");
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
-          migrationsDir,
+          migrationsDir: path.resolve(process.cwd(), "db/migrations"),
           includeHeld,
         });
+        const migrationsDir = path.resolve(process.cwd(), "db/migrations");
         const res = await migrateTenantsSafely(
           {
             reader: store,
