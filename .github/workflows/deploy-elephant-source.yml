@@ -51,6 +51,8 @@ on:
           - migraciones-plataforma-aplicar
           - migraciones-simulacion
           - migraciones-aplicar
+          - migraciones-copias
+          - migraciones-restaurar
           - verificar-migraciones
           - desplegar-controlplane
           - desplegar-core
@@ -157,6 +159,10 @@ on:
         description: "Solo studio-import-preparar: commit (7-40 hex) del repositorio PRIVADO que contiene los documentos. Nunca contenido"
         required: false
         type: string
+      copia:
+        description: "migraciones-restaurar: identificador de la copia previa (lo lista migraciones-copias)"
+        required: false
+        type: string
       confirm:
         description: "Escribe el nombre del entorno para confirmar"
         required: true
@@ -210,6 +216,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ES_ENV: ${{ inputs.environment }}
       ES_ONLY: ${{ inputs.only }}
+      ES_COPIA: ${{ inputs.copia }}
       ES_ACTION: ${{ inputs.action }}
       ES_CONFIRM: ${{ inputs.confirm }}
       ES_COMMIT: ${{ inputs.commit }}
@@ -455,17 +462,37 @@ jobs:
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants${ES_ONLY:+ --only ${ES_ONLY}}"
 
-      - name: Migraciones de las empresas (aplicar; canario primero)
+      - name: Migraciones de UNA empresa (copia comprobada, aplicar y verificar)
         if: inputs.action == 'migraciones-aplicar'
         run: |
+          [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Elige la empresa: UNA sola en «only»"; exit 1; }
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants${ES_ONLY:+ --only ${ES_ONLY}} --apply"
+
+      - name: Copias previas a migración de una empresa (solo lectura)
+        if: inputs.action == 'migraciones-copias'
+        run: |
+          [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Indica UNA empresa en «only»"; exit 1; }
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js pre-migration-copies ${ES_ONLY}"
+
+      # Restaura en una base NUEVA y dice qué se perdería al cambiar a ella. NO conmuta: la empresa sigue en su base.
+      - name: Restaurar la copia previa de una empresa en una base nueva (sin conmutar)
+        if: inputs.action == 'migraciones-restaurar'
+        run: |
+          [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Indica UNA empresa en «only»"; exit 1; }
+          [[ "${ES_COPIA}" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$ ]] || { echo "Indica en «copia» el identificador que lista migraciones-copias"; exit 1; }
+          pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
+          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js restore-tenant ${ES_ONLY} --pre-migration ${ES_COPIA} --apply"
 
       - name: Verificar migraciones y exportaciones de datos (solo lectura)
         if: inputs.action == 'verificar-migraciones'
         run: |
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js check-data-exports${ES_ONLY:+ --only ${ES_ONLY}}"
+          if [ -n "${ES_ONLY}" ]; then
+            pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js verify-tenant-schema --only ${ES_ONLY}"
+          fi
 
       # Revisión de estados comerciales del catálogo (docs/runbooks/CATALOGO_ESTADOS_COMERCIALES.md): restore-drill con ESTE
       # commit y la orden catalog-review (simulación, o aplicación con autor e historial; solo cambia lo que sigue en su
@@ -725,11 +752,11 @@ jobs:
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js run"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs registry apply"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs crm apply"
-          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants --apply"
+          pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants --apply --entorno-de-pruebas"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js check-data-exports"
 
       # Production: migraciones ADITIVAS (las destructivas son extraordinarias y no llegan aquí), con copia y verificación de
-      # la copia antes; registro y CRM; empresas con canario genérico (la primera; si falla, ninguna más). Cualquier fallo
+      # la copia antes; registro y CRM; empresas: solo se comprueba que no quede ninguna pendiente (nunca en bloque). Cualquier fallo
       # detiene la publicación antes de desplegar el código nuevo (el servicio sigue con la versión anterior).
       - name: Publicar — production, copia verificada y migraciones aditivas
         if: inputs.action == 'publicar' && inputs.environment == 'production' && env.ES_PROD_MIGRATE == '1' && env.ES_PROD_SKIP != '1'
@@ -739,7 +766,8 @@ jobs:
           pnpm exec tsx scripts/deploy/esRailway.ts backup-check --env "${ES_ENV}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs registry apply"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs crm apply"
-          # Empresas: migrate-tenants aplica primero a UNA (canario genérico) y, si falla, no toca ninguna más
+          # Empresas: sin elegir una NO se aplica nada. Con alguna pendiente este paso falla antes de desplegar código: se migran una
+          # a una con migraciones-aplicar (copia comprobada y verificación) y después se repite
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants --apply"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js check-data-exports"
 
@@ -1058,10 +1086,11 @@ jobs:
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs crm apply"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node .mig/run.cjs crm status"
 
-      - name: "Aplicar production 3/5 — migraciones de las empresas (canario genérico y después el resto)"
+      - name: "Aplicar production 3/5 — ninguna empresa pendiente (se migran una a una)"
         if: inputs.action == 'aplicar-production'
         run: |
-          # Empresas: migrate-tenants aplica primero a UNA (canario genérico) y, si falla, no toca ninguna más
+          # Empresas: sin elegir una NO se aplica nada. Con alguna pendiente este paso falla antes de desplegar código: se migran una
+          # a una con migraciones-aplicar (copia comprobada y verificación) y después se repite
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js migrate-tenants --apply"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js check-data-exports"
 

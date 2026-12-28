@@ -213,7 +213,17 @@ export interface TenantRestoreDeps {
  */
 export async function restoreTenant(
   d: TenantRestoreDeps,
-  input: { tenantId: string; backupId?: number; manifestKey?: string; source?: RestoreSource; serverAlias?: string; switch?: boolean; actor: Actor },
+  input: {
+    tenantId: string;
+    backupId?: number;
+    manifestKey?: string;
+    source?: RestoreSource;
+    serverAlias?: string;
+    switch?: boolean;
+    actor: Actor;
+    /** Con la base restaurada ya verificada y ANTES de conmutar: si lanza, no se conmuta (se conserva la restaurada). */
+    beforeSwitch?: (restored: { database: string; serverAlias: string }) => Promise<void>;
+  },
 ): Promise<RestoreReport> {
   const now = d.now ?? Date.now;
   const source = input.source ?? "primary";
@@ -266,6 +276,7 @@ export async function restoreTenant(
       } finally {
         await probe.end().catch(() => undefined);
       }
+      await input.beforeSwitch?.({ database, serverAlias: alias });
       const ref = await d.registry.registerDatabase(input.tenantId, dsn, input.actor, { serverAlias: alias });
       const active = await d.registry.activateDatabase(input.tenantId, ref.id, input.actor);
       const after = await d.reader.getTenant(input.tenantId);

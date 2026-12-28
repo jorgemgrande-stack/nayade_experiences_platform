@@ -17,7 +17,12 @@
  *   node dist-cp/backup-job.js restores [--limit 50]                              registro de restauraciones
  *   node dist-cp/backup-job.js rebuild --admin-url-env VAR --server <alias> [--source secondary] [--registry-db es_registry]
  *        [--crm-db es_crm] [--to-media] [--only a,b] [--apply]                     reconstrucción total (RECUPERACION_TOTAL.md)
- *   node dist-cp/backup-job.js migrate-tenants [--only a,b] [--apply]   carril de la app en cada empresa (red privada)
+ *   node dist-cp/backup-job.js migrate-tenants [--only a] [--apply]     carril de la app (red privada). Aplicar exige UNA empresa;
+ *                                                                        antes copia y comprueba su base (preMigrationCopy) y después
+ *                                                                        verifica el esquema. --entorno-de-pruebas: en bloque, solo en «live»
+ *   node dist-cp/backup-job.js verify-tenant-schema [--only a,b]        esquema de 0106 en adelante (solo lectura)
+ *   node dist-cp/backup-job.js pre-migration-copies <empresa>            copias previas a migración (no las poda la retención)
+ *   node dist-cp/backup-job.js restore-tenant <empresa> --pre-migration <copia> [--apply] [--switch --accept-loss <filas>]
  *   node dist-cp/backup-job.js check-data-exports [--only a,b]          verificación (solo lectura) de 0011/0012/0013
  *   node dist-cp/backup-job.js invoice-integrity [--only a,b]           integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales)
  *   node dist-cp/backup-job.js conciliacion-pagos [--only a,b]          conciliación de pagos, pedidos y facturas por empresa (SOLO LECTURA, sin datos personales)
@@ -78,7 +83,11 @@ import { rebuildPlatform } from "../_core/ops/disasterRecovery";
 import { DatabaseServers, MultiServerDatabaseProvisioner, parseDatabaseServers } from "../_core/provisioning/servers";
 import { MysqlSchemaApplier, databaseNameFor } from "../_core/provisioning/mysqlAdapters";
 import { applyPurge, planPurge, purgeDatabaseDroppers, purgeMediaDeleter, verifyPurge } from "../_core/ops/purgeTestCompanies";
-import { migrateAllTenants } from "../_core/ops/tenantMigrations";
+import { includeHeldProblem, loadMigrations } from "../../scripts/db/migrationLib";
+import { migrateTenantsSafely } from "../_core/ops/safeTenantMigrations";
+import { COPY_ID_RE, listPreMigrationCopies, preMigrationKeys, takePreMigrationCopy } from "../_core/ops/preMigrationCopy";
+import { restoreImpact, type RestoreImpact } from "../_core/ops/restoreImpact";
+import { verifyTenantSchema } from "../_core/ops/schemaVerify";
 import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
@@ -134,7 +143,7 @@ const TEXTOS_FICHAS = [
 
 const args = process.argv.slice(2);
 const cmd = args[0] && !args[0].startsWith("--") ? args[0] : "run";
-const BOOLEAN_FLAGS = new Set(["--apply", "--switch", "--no-platform", "--to-media", "--any"]);
+const BOOLEAN_FLAGS = new Set(["--apply", "--switch", "--no-platform", "--to-media", "--any", "--entorno-de-pruebas"]);
 const pos: string[] = [];
 for (let i = args[0] === cmd ? 1 : 0; i < args.length; i++) {
   if (args[i].startsWith("--")) {
@@ -360,13 +369,76 @@ async function main() {
       case "migrate-tenants": {
         // Carril de la app (db/migrations) en la base ACTIVA de cada empresa, con el mismo aplicador que el
         // aprovisionamiento (conoce la baseline). Se ejecuta dentro de la red privada; simulación salvo --apply.
+        // Las retenidas solo se aplican nombrándolas y a empresas nombradas (piloto): nunca a todas de golpe
+        const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
+        if (flag("--include-held")) {
+          const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
+          if (bad) die(bad);
+          if (!opt("--only")) die("--include-held exige --only <empresa>");
+        }
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
           migrationsDir: path.resolve(process.cwd(), "db/migrations"),
+          includeHeld,
         });
-        const res = await migrateAllTenants({ reader: store, registry, schema, actor }, { apply: flag("--apply"), only: opt("--only")?.split(",").filter(Boolean) });
-        print(res.map((r) => ({ tenant: r.tenantId, resultado: r.outcome, pendientes: r.pending ?? [], esquema: r.schemaVersion ?? null, error: r.error ?? null })));
+        const migrationsDir = path.resolve(process.cwd(), "db/migrations");
+        const res = await migrateTenantsSafely(
+          {
+            reader: store,
+            registry,
+            schema,
+            actor,
+            beforeApply: async (tenantId, dsn) => {
+              if (!servers) throw new Error("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL (sin él no se puede comprobar la copia)");
+              const active = await store.getActiveDatabase(tenantId);
+              if (!active?.serverAlias) throw new Error("No se sabe en qué servidor está la base de la empresa");
+              // Sin almacenamiento, esta empresa queda como fallida (no se corta el proceso sin informar)
+              const { storage } = backupStorageFromEnv(process.env);
+              if (!storage) throw new Error("Almacenamiento de copias no disponible: sin copia no se migra");
+              const copy = await takePreMigrationCopy(
+                { storage, ring: backupKeyringFromEnv(process.env) },
+                { tenantId, dsn, adminUrl: servers.adminUrl(active.serverAlias), serverAlias: active.serverAlias, schemaVersion: (await store.getTenant(tenantId))?.schemaVersion },
+              );
+              log("pre_migration_copy", { tenant: tenantId, copy: copy.copyId, tables: copy.tables, rows: copy.rows, bytes: copy.bytes, verified: true });
+              return copy;
+            },
+            afterApply: async (_tenantId, dsn) => (await verifyTenantSchema(dsn, migrationsDir, { includeHeld })).problems,
+          },
+          {
+            apply: flag("--apply"),
+            only: opt("--only")?.split(",").filter(Boolean),
+            testEnvironmentBulk: flag("--entorno-de-pruebas"),
+            environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
+            includeHeld,
+          },
+        );
+        // Una línea por empresa: el registro de Railway mezcla las salidas largas
+        for (const r of res) console.log(JSON.stringify({ tenant: r.tenantId, resultado: r.outcome, pendientes: r.pending ?? [], esquema: r.schemaVersion ?? null, copiaPrevia: r.copy?.copyId ?? null, error: r.error ?? null }));
         if (res.some((r) => r.outcome === "failed")) process.exitCode = 1;
+        break;
+      }
+      case "verify-tenant-schema": {
+        const only = opt("--only")?.split(",").filter(Boolean);
+        const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
+        if (flag("--include-held")) {
+          const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
+          if (bad) die(bad);
+        }
+        for (const t of await store.listTenants()) {
+          if (only && !only.includes(t.id)) continue;
+          if (["provisioning", "archived", "deleting", "deleted"].includes(t.status)) continue;
+          const dsn = await registry.getActiveDsn(t.id).catch(() => null);
+          const rep = dsn
+            ? await verifyTenantSchema(dsn, path.resolve(process.cwd(), "db/migrations"), { includeHeld }).catch((e) => ({ ok: false, problems: [codigoError(e)] }))
+            : { ok: false, problems: ["sin base de datos activa"] };
+          console.log(JSON.stringify({ orden: cmd, tenant: t.id, ...rep }));
+          if (!rep.ok) process.exitCode = 1;
+        }
+        break;
+      }
+      case "pre-migration-copies": {
+        const id = pos[0] ?? die("Falta <empresa>");
+        console.log(JSON.stringify({ orden: cmd, tenant: id, copias: await listPreMigrationCopies(storageOrDie(), id) }));
         break;
       }
       case "check-data-exports": {
@@ -1029,9 +1101,16 @@ async function main() {
         const id = picked ?? die("Falta <empresa> (o --any)");
         if (!servers) die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL (servidor donde restaurar)");
         const backupId = opt("--backup") ? Number(opt("--backup")) : undefined;
+        const preCopy = opt("--pre-migration");
+        if (preCopy !== undefined) {
+          if (!COPY_ID_RE.test(preCopy) || backupId !== undefined || source !== "primary") die("--pre-migration <copia>: identificador de pre-migration-copies, sin --backup ni --source secondary");
+          if (!(await listPreMigrationCopies(storageOrDie(), id)).some((c) => c.copyId === preCopy)) die("Esa copia previa no existe para la empresa");
+        }
+        const manifestKey = preCopy ? preMigrationKeys(id, preCopy).manifest : undefined;
         if (!flag("--apply")) {
           let copia: Record<string, unknown> | null = null;
-          if (source === "secondary") {
+          if (preCopy) copia = { id: preCopy, origen: "pre-migration" };
+          else if (source === "secondary") {
             if (!copies) die("Falta la migración 0011 del registro (backup_copies)");
             const rows = await copies.list({ destination: "secondary", targetKind: "tenant", targetId: id, status: "ok", limit: backupId ? 5000 : 1 });
             const c = backupId ? rows.find((r) => r.backupId === backupId) : rows[0];
@@ -1045,11 +1124,37 @@ async function main() {
           console.log("[dry-run] usa --apply para restaurar en una base nueva (y --switch para apuntar el registro a ella)");
           break;
         }
+        // Qué se perdería al conmutar (mismo servidor que la base actual); null si no se puede comparar
+        const impact = async (database: string, alias: string): Promise<RestoreImpact | null> => {
+          const [dsn, active] = await Promise.all([registry.getActiveDsn(id).catch(() => null), store.getActiveDatabase(id)]);
+          const live = dsn ? dbNameOf(dsn) : null;
+          if (!live || active?.serverAlias !== alias) return null;
+          return restoreImpact(servers!.adminUrl(alias), live, database).catch(() => null);
+        };
+        const report = (x: RestoreImpact | null) => console.log(JSON.stringify({ orden: cmd, tenant: id, seperderiaAlConmutar: x ?? "no se puede calcular" }));
         const rep = await restoreTenant(
           { storage: sourceStorageOrDie(source), ring: backupKeyringFromEnv(process.env), inventory, copies, servers, registry, reader: store },
-          { tenantId: id, backupId, source, serverAlias: opt("--server"), switch: flag("--switch"), actor },
+          {
+            tenantId: id,
+            backupId,
+            manifestKey,
+            source,
+            serverAlias: opt("--server"),
+            switch: flag("--switch"),
+            actor,
+            beforeSwitch: async (restored) => {
+              const x = await impact(restored.database, restored.serverAlias);
+              report(x);
+              const accepted = opt("--accept-loss");
+              const needed = x ? String(x.total) : "desconocida";
+              if ((x === null || x.total > 0) && accepted !== needed) {
+                throw new Error(`No se conmuta: se perderían datos posteriores a la copia. Con la empresa detenida, repite con --accept-loss ${needed}. Base restaurada conservada: ${restored.database}`);
+              }
+            },
+          },
         );
-        print(rep);
+        console.log(JSON.stringify({ orden: cmd, ...rep }));
+        if (!rep.switched && rep.serverAlias) report(await impact(rep.database, rep.serverAlias));
         if (!rep.verification.ok) process.exitCode = 1;
         break;
       }

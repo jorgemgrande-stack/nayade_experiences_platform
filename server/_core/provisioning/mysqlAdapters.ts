@@ -12,7 +12,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { loadMigrations, splitStatements, validateMigrations } from "../../../scripts/db/migrationLib";
+import { applicableMigrations, loadMigrations, splitStatements, validateMigrations } from "../../../scripts/db/migrationLib";
 import type { DatabaseProvisioner, ProvisioningListFilter, ProvisioningStore, SchemaApplier, TenantSeeder } from "./ports";
 import type { ProvisioningRecord } from "./types";
 import { TENANT_TRIGGERS, createTriggerSql } from "./tenantTriggers";
@@ -76,7 +76,8 @@ export class MysqlDatabaseProvisioner implements DatabaseProvisioner {
 }
 
 export class MysqlSchemaApplier implements SchemaApplier {
-  constructor(private opts: { baselinePath: string; migrationsDir: string }) {}
+  /** `includeHeld`: ids de migraciones retenidas (`-- held:`) que esta ejecución SÍ puede aplicar (por defecto, ninguna). */
+  constructor(private opts: { baselinePath: string; migrationsDir: string; includeHeld?: readonly string[] }) {}
 
   /** Migraciones pendientes (sin aplicar nada). Incluye el baseline si la BD está vacía. */
   async plan(dsn: string): Promise<string[]> {
@@ -92,7 +93,7 @@ export class MysqlSchemaApplier implements SchemaApplier {
       }
       const pending: string[] = [];
       if (!applied.has(BASELINE_ID)) pending.push(BASELINE_ID);
-      for (const m of migrations) if (!applied.has(m.id)) pending.push(m.id);
+      for (const m of applicableMigrations(migrations, this.opts.includeHeld)) if (!applied.has(m.id)) pending.push(m.id);
       return pending;
     } finally {
       await conn.end().catch(() => undefined);
@@ -136,13 +137,15 @@ export class MysqlSchemaApplier implements SchemaApplier {
           ]);
         }
         let last = BASELINE_ID;
-        for (const m of migrations) {
+        for (const m of applicableMigrations(migrations, this.opts.includeHeld)) {
           if (!applied.has(m.id)) {
             const t0 = Date.now();
             for (const stmt of splitStatements(m.up)) await conn.query(stmt);
             await conn.query(`INSERT INTO \`${TABLE}\` (id, checksum, duration_ms) VALUES (?,?,?)`, [m.id, m.checksum, Date.now() - t0]);
           }
-          last = m.id;
+          // La versión de esquema que se anota en el registro es la última NORMAL: una retenida de un piloto no forma parte
+          // del esquema esperado (schemaVersions) y dejaría a la empresa como «adelantada»
+          if (!m.held) last = m.id;
         }
         return { baselineVersion: BASELINE_ID, schemaVersion: last };
       } finally {
