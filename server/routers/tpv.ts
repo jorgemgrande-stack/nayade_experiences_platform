@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { companyName } from "../tenantBrand";
 import { publicBaseUrl } from "../_core/productIdentity";
@@ -127,11 +128,13 @@ async function loadSaleResult(saleId: number) {
   return { sale, items, payments, invoice: invoice ? { ...invoice, pdfUrl: invoice.pdfUrl || invoicePreviewPath(invoice.invoiceNumber) } : null };
 }
 
+/**
+ * El número es único en `transactions` y un choque deshace la venta entera. Con 5 cifras al azar chocaba
+ * (con 100 ventas en un día, cerca de un 5 % de probabilidad): 48 bits al azar lo hacen despreciable.
+ */
 function generateTransactionNumber(): string {
-  const now = new Date();
-  const date = now.toISOString().slice(0, 10).replace(/-/g, "");
-  const rand = Math.floor(Math.random() * 90000) + 10000;
-  return `TXN-${date}-${rand}`;
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  return `TXN-${date}-${randomBytes(6).toString("hex").toUpperCase()}`;
 }
 
 import { normalizeRegime, calcGeneralTax } from "../taxUtils";
