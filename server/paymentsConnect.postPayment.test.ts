@@ -169,3 +169,27 @@ describe("texto del aviso", () => {
     expect(t.content).toMatch(/no ha emitido ningún documento/);
   });
 });
+
+describe("reembolso o disputa que llegan antes de que conste el cobro", () => {
+  const meta = { metadata: { tenant_id: "quantum", merchant_order: ORDER } };
+  const pending = async () => {
+    const s = await setup();
+    const { sessionId } = await startShopCheckout(s.d, { merchantOrder: ORDER, amountCents: 25000, description: "Curso", successUrl: "https://x/ok", cancelUrl: "https://x/ko" });
+    const paid: ConnectEvent = { id: "evt_paid", type: "checkout.session.completed", livemode: false, account: ACCT, data: { object: { id: sessionId, payment_status: "paid", amount_total: 25000, currency: "eur", payment_intent: PI } } };
+    return { ...s, paid };
+  };
+  it("de una sesión nuestra: el evento falla (Stripe reintenta) y se aplica cuando el cobro ya consta", async () => {
+    const s = await pending();
+    await expect(handleConnectEvent(s.d, refund("evt_early", 25000, meta))).rejects.toThrow(/reintentará/);
+    expect(s.store.events.get("evt_early")?.outcome).toBe("failed");
+    expect(await handleConnectEvent(s.d, s.paid)).toBe("applied");
+    expect(await handleConnectEvent(s.d, refund("evt_early", 25000, meta))).toBe("refunded");
+    expect(await handleConnectEvent(s.d, refund("evt_early", 25000, meta))).toBe("duplicate");
+    expect(s.shop.incidents).toHaveLength(1);
+  });
+  it("de otra empresa o sin nuestros metadatos: se sigue ignorando", async () => {
+    const s = await pending();
+    expect(await handleConnectEvent(s.d, refund("evt_o1", 25000, { metadata: { tenant_id: "otra", merchant_order: ORDER } }))).toBe("ignored");
+    expect(await handleConnectEvent(s.d, refund("evt_o2", 25000))).toBe("ignored");
+  });
+});

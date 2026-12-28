@@ -55,6 +55,10 @@ async function affected(exec: Pick<Db, "execute">, q: SQL): Promise<number> {
 }
 
 /** Transacción READ COMMITTED (cada lectura ve lo confirmado tras obtener el bloqueo) con reintento ante interbloqueo. */
+export async function inventoryTx<T>(fn: (tx: Exec) => Promise<T>): Promise<T> {
+  return inTx(fn);
+}
+
 async function inTx<T>(fn: (tx: Exec) => Promise<T>, exec?: Exec): Promise<T> {
   if (exec) return fn(exec);
   const d = await db();
@@ -445,10 +449,62 @@ export async function confirmInventoryHold(reservationId: number, now = Date.now
   });
 }
 
+const isUnknownColumn = (e: unknown) => (((e as { cause?: unknown }).cause ?? e) as { errno?: number }).errno === 1054;
+
+/** Antes de reactivar un pedido: bloquea sus tipos de habitación (mismo orden que la retención de hotel: tipo → reserva). */
+export async function lockRevivalRooms(tx: Exec, merchantOrder: string): Promise<void> {
+  try {
+    const list = await rows<{ inventory_ref_id: number }>(tx, sql`
+      SELECT DISTINCT inventory_ref_id FROM reservations WHERE merchant_order = ${merchantOrder} AND inventory_kind = 'hotel_room' ORDER BY inventory_ref_id`);
+    for (const r of list) await tx.execute(sql`SELECT id FROM room_types WHERE id = ${r.inventory_ref_id} FOR UPDATE`);
+  } catch (e) {
+    if (!isUnknownColumn(e)) throw e;
+  }
+}
+
+/**
+ * Vuelve a ocupar la plaza de una reserva anulada por abandono que se reactiva, DENTRO de la transacción que la reactiva.
+ * Devuelve false (quien llama deshace todo) si ya no hay sitio o la fecha ya no se ofrece. Sin inventario, true.
+ */
+export async function reclaimHoldForRevival(tx: Exec, reservationId: number, now = Date.now()): Promise<boolean> {
+  let r: HoldRow | undefined;
+  try {
+    [r] = await rows<HoldRow>(tx, sql`SELECT ${HOLD_COLUMNS} FROM reservations WHERE id = ${reservationId} FOR UPDATE`);
+  } catch (e) {
+    if (isUnknownColumn(e)) return true;
+    throw e;
+  }
+  if (!r || !r.inventory_kind) return true;
+  const units = Number(r.inventory_units ?? 0);
+  // Aún retenida: en spa y convocatorias sus plazas siguen sumadas en el contador
+  const counted = r.hold_status === "retenida" || r.hold_status === "confirmada";
+  if (r.inventory_kind === "spa_slot") {
+    const [s] = await rows<{ status: string }>(tx, sql`SELECT status FROM spa_slots WHERE id = ${r.inventory_ref_id} FOR UPDATE`);
+    if (!s || s.status === "bloqueado") return false;
+    if (!counted && (await affected(tx, sql`
+      UPDATE spa_slots SET bookedCount = bookedCount + ${units} WHERE id = ${r.inventory_ref_id} AND bookedCount + ${units} <= capacity`)) !== 1) return false;
+  } else if (r.inventory_kind === "edition_seat") {
+    const [e] = await rows<{ status: string; starts_at: number | string }>(tx, sql`SELECT status, starts_at FROM product_editions WHERE id = ${r.inventory_ref_id} FOR UPDATE`);
+    if (!e || e.status !== "open" || Number(e.starts_at) <= now) return false;
+    if (!counted && (await affected(tx, sql`
+      UPDATE product_editions SET reserved = reserved + ${units}, updated_at = ${now}
+      WHERE id = ${r.inventory_ref_id} AND (capacity IS NULL OR reserved + ${units} <= capacity)`)) !== 1) return false;
+  } else if (r.inventory_kind === "hotel_room") {
+    // En hotel la ocupación se calcula de las reservas: una anulada no contaba para los demás, así que se mira siempre
+    const [room] = await rows<{ isActive: number }>(tx, sql`SELECT isActive FROM room_types WHERE id = ${r.inventory_ref_id}`);
+    if (!room || !Number(room.isActive)) return false;
+    const free = await lockedHotelAvailability(tx, { roomTypeId: Number(r.inventory_ref_id), checkIn: r.stay_check_in!, checkOut: r.stay_check_out! }, now, r.id);
+    if (free < units) return false;
+  }
+  await markHold(tx, r.id, "confirmada", now);
+  return true;
+}
+
 /** Aplica el resultado de un pago a todas las reservas del pedido (carrito). Idempotente. */
 export async function applyPaymentToInventoryHolds(merchantOrder: string, authorized: boolean, now = Date.now()) {
   const list = await rows<{ id: number }>(await db(), sql`
-    SELECT id FROM reservations WHERE merchant_order = ${merchantOrder} AND inventory_kind IS NOT NULL`);
+    SELECT id FROM reservations WHERE merchant_order = ${merchantOrder} AND inventory_kind IS NOT NULL
+      ${authorized ? sql`AND status <> 'cancelled'` : sql``}`);
   const result = { confirmed: 0, conflicts: 0, released: 0 };
   for (const { id } of list) {
     if (authorized) {

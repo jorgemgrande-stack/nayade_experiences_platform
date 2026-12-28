@@ -1,6 +1,6 @@
 /** Dobles de prueba de los cobros por empresa: almacén en memoria con la misma semántica que el SQL, y pasarela falsa. */
 import type { StripeAccountFacts } from "../../shared/paymentAccounts";
-import type { CheckoutParams, ConnectGateway } from "./gateway";
+import { ConnectGatewayError, type CheckoutParams, type ConnectGateway } from "./gateway";
 import type { AccountUpdate, CheckoutRow, PaymentAccountRow, PaymentStore } from "./store";
 import type { PaymentIncident, QuoteInfo, QuotePort, ShopPort } from "./service";
 import type { AccountIndexReader, AccountIndexWriter, ClaimResult } from "./accountIndex";
@@ -73,6 +73,10 @@ export class MemoryPaymentStore implements PaymentStore {
   async getCheckoutByPaymentIntent(pi: string) {
     return Array.from(this.checkouts.values()).find((c) => c.paymentIntentId === pi && c.status === "paid") ?? null;
   }
+  async findUnpaidCheckout(p: { accountId: string; paymentIntent: string | null; merchantOrder: string | null; quoteId: number | null }) {
+    return Array.from(this.checkouts.values()).find((c) => c.accountId === p.accountId && c.status === "pending"
+      && ((!!p.paymentIntent && c.paymentIntentId === p.paymentIntent) || (!!p.merchantOrder && c.merchantOrder === p.merchantOrder) || (p.quoteId != null && c.quoteId === p.quoteId))) ?? null;
+  }
   async listQuoteCheckouts(quoteId: number) {
     return Array.from(this.checkouts.values()).filter((c) => c.kind === "quote" && c.quoteId === quoteId).sort((a, b) => a.createdAt - b.createdAt);
   }
@@ -112,8 +116,11 @@ export class FakeConnectGateway implements ConnectGateway {
     this.calls.push(`createAccountLink:${p.accountId}`);
     return { url: `https://connect.stripe.test/setup/${p.accountId}`, expiresAt: Date.now() + 300_000 };
   }
+  /** La empresa retiró el acceso de la plataforma: como Stripe, la cuenta ya no se puede leer. */
+  accessRevoked = false;
   async retrieveAccount() {
     this.calls.push("retrieveAccount");
+    if (this.accessRevoked) throw new ConnectGatewayError("Stripe rechazó la operación", "account_invalid");
     return this.accountFacts;
   }
   oauthResult: { accountId: string; livemode: boolean } = { accountId: "acct_1LiveAsociacion01", livemode: true };

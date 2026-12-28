@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cancelEntry, CANCEL_BY_PERSON } from "../paymentRevival";
 import { router, protectedProcedure, adminProcedure, permissionProcedure } from "../_core/trpc";
 
 const operationsViewProc = permissionProcedure("operations.view", ["admin", "agente", "monitor"]);
@@ -604,10 +605,11 @@ const activitiesRouter = router({
   // Cancel an activity (sets reservation status = 'cancelled')
   cancelActivity: adminProcedure
     .input(z.object({ reservationId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      // El origen queda anotado: un aviso bancario nunca reactiva lo que anula una persona
       await pool.execute(
-        `UPDATE reservations SET status = 'cancelled' WHERE id = ?`,
-        [input.reservationId]
+        `UPDATE reservations SET status = 'cancelled', changes_log = JSON_ARRAY_APPEND(COALESCE(changes_log, JSON_ARRAY()), '$', CAST(? AS JSON)) WHERE id = ?`,
+        [JSON.stringify(cancelEntry(CANCEL_BY_PERSON, ctx.user.name ?? String(ctx.user.id), "operaciones")), input.reservationId]
       );
       return { ok: true };
     }),
