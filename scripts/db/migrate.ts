@@ -7,6 +7,8 @@
  *   pnpm exec tsx scripts/db/migrate.ts down    --dir <carril> [--steps 1] [--apply --confirm-database <bd>] [--allow-remote]
  *   pnpm exec tsx scripts/db/migrate.ts resolve --dir <carril> --id <NNNN_nombre> --as applied|not-applied --apply --confirm-database <bd>
  *
+ * Las migraciones retenidas (`-- held:`) NO se aplican salvo `up --include-held <id>[,<id>]`.
+ *
  * Carriles: `db/migrations` (app) y `db/crm/migrations` (CRM), o un directorio con `lane.json`.
  * Conexión: MIGRATE_DATABASE_URL (nunca se imprime).
  *
@@ -27,6 +29,8 @@
 import path from "node:path";
 import mysql from "mysql2/promise";
 import {
+  applicableMigrations,
+  includeHeldProblem,
   ledgerProblems,
   loadMigrations,
   resolveLane,
@@ -112,6 +116,11 @@ async function main() {
     return;
   }
   if (!["status", "up", "down", "resolve"].includes(command)) fail(`Comando desconocido: ${command}`);
+  const includeHeld = flag("--include-held") ? (value("--include-held") ?? "").split(",").filter(Boolean) : [];
+  if (flag("--include-held")) {
+    const bad = includeHeldProblem(migrations, includeHeld);
+    if (bad) fail(bad);
+  }
 
   if (errors.length) {
     console.error("Las migraciones no superan la verificación; corrige antes de continuar:");
@@ -142,11 +151,14 @@ async function main() {
       const state = await readState(conn);
       const resolving = command === "resolve";
       const problems = ledgerProblems(migrations, resolving ? { ...state, inProgress: null } : state, lane!);
-      const pending = migrations.filter((m) => !state.applied.has(m.id));
+      const unapplied = migrations.filter((m) => !state.applied.has(m.id));
+      const pending = applicableMigrations(unapplied, includeHeld);
+      const retained = unapplied.filter((m) => !pending.includes(m));
 
       if (command === "status") {
         console.log(`Aplicadas: ${state.applied.size} · pendientes: ${pending.length}${state.lane ? "" : " · BD aún sin ligar a un carril"}`);
         for (const m of pending) console.log(`  · pendiente ${m.id}${m.irreversible ? " (irreversible)" : ""}`);
+        for (const m of retained) console.log(`  · retenida ${m.id} (solo con --include-held)`);
         if (problems.length) {
           console.error(`✗ ${problems.length} problema(s) de integridad:`);
           for (const p of problems) console.error(`  - ${p}`);
