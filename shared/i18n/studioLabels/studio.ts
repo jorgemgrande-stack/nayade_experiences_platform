@@ -1211,4 +1211,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "La página carga unas {n} imágenes: comprime las fotos o reparte el contenido para que se abra más rápido.": "Die Seite lädt etwa {n} Bilder: Komprimiere die Fotos oder verteile den Inhalt, damit sie schneller öffnet.",
   "Proporciones propias (opcional)": "Eigene Proportionen (optional)",
   "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.": "Gewichte von 1 bis 9, durch Bindestriche getrennt, eines pro Spalte: „3-2-1“. Leer = die oben gewählte Aufteilung. Nur Desktop.",
+  "Cinco iguales": "Fünf gleiche",
+  "Seis iguales": "Sechs gleiche",
+  "Rejilla de 12 con filas (opcional)": "12er-Raster mit Zeilen (optional)",
+  "Cuántos doceavos ocupa cada columna, de 1 a 12, separados por guiones: «8-4» (dos columnas), «6-6-12» (dos arriba y una fila entera debajo). Si la suma pasa de 12, las siguientes bajan a otra fila. Vacío = el reparto de arriba. Solo escritorio.": "Wie viele Zwölftel jede Spalte belegt (1 bis 12), durch Bindestriche getrennt: „8-4“ (zwei Spalten), „6-6-12“ (zwei oben, darunter eine ganze Zeile). Übersteigt die Summe 12, rutschen die nächsten in eine neue Zeile. Leer = die obige Aufteilung. Nur Desktop.",
 };

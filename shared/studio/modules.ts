@@ -234,9 +234,11 @@ export const MODULES: readonly ModuleDef[] = [
       options: [
         { value: "1", label: "Una" }, { value: "1-1", label: "Dos iguales" }, { value: "1-2", label: "Estrecha y ancha" }, { value: "2-1", label: "Ancha y estrecha" }, { value: "2-3", label: "Dos y tres quintos" },
         { value: "1-1-1", label: "Tres iguales" }, { value: "1-2-1", label: "Tres, la central ancha" }, { value: "1-1-1-1", label: "Cuatro iguales" },
+        { value: "1-1-1-1-1", label: "Cinco iguales" }, { value: "1-1-1-1-1-1", label: "Seis iguales" },
       ],
     },
-    { key: "fr", label: "Proporciones propias (opcional)", kind: "text", optional: true, sparse: true, max: 7, hint: "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.", placeholder: "3-2" },
+    { key: "fr", label: "Proporciones propias (opcional)", kind: "text", optional: true, sparse: true, max: 11, hint: "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.", placeholder: "3-2" },
+    { key: "spans", label: "Rejilla de 12 con filas (opcional)", kind: "text", optional: true, sparse: true, max: 23, hint: "Cuántos doceavos ocupa cada columna, de 1 a 12, separados por guiones: «8-4» (dos columnas), «6-6-12» (dos arriba y una fila entera debajo). Si la suma pasa de 12, las siguientes bajan a otra fila. Vacío = el reparto de arriba. Solo escritorio.", placeholder: "6-6-12" },
     { key: "gap", label: "Separación entre columnas", kind: "select", options: [{ value: "none", label: "Sin separación" }, { value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }] },
     { key: "valign", label: "Alinear el contenido", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }, { value: "stretch", label: "Misma altura, botón al pie (tarjetas)" }], advanced: true },
     { key: "mobile", label: "En el móvil", kind: "select", options: [{ value: "stack", label: "Una debajo de otra" }, { value: "reverse", label: "Una debajo de otra, al revés" }], advanced: true },

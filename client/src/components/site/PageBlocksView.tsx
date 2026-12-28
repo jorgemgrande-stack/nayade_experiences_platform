@@ -59,7 +59,7 @@ import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
 import { TrialSignupForm, TrialVerify } from "@/components/site/TrialSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { ContributionForm } from "./ContributionForm";
-import { BLOCK_COLOR_RE, effectiveRatio, blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { BLOCK_COLOR_RE, effectiveRatio, effectiveSpans, blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -3756,6 +3756,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
     );
   }
   const overlap = overlapOf(b.data);
+  // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
+  const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
       <div
@@ -3764,13 +3766,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
           SECTION_VALIGN[b.data.valign],
         )}
-        style={{ "--studio-cols": fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
+        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
       >
         {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
-            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className)}
-            style={columnLook(b.data.columnStyles?.[i]).style}
+            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
+            style={spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, "--cs": spans[i] } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
             data-fx="column"
             role={ed?.a11y ? "group" : undefined}
