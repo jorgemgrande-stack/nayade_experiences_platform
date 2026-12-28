@@ -29,6 +29,7 @@ import { buildNoticeHtml } from "../emailTemplates";
 import { companyName } from "../tenantBrand";
 import { notifyOwner } from "../_core/notification";
 import { alertAdmin } from "./incidents";
+import { flagSecondContributionCharge } from "./contributionDoubleCharge";
 import { PaymentsSchemaMissing } from "./store";
 import { getDb } from "../db";
 import { ledgerOn, runSubject } from "../paymentRecovery/ledger";
@@ -124,6 +125,16 @@ export function subscriptionOwnerNotice(kind: "started" | "failed" | "canceled",
   return { title, content: [...lines, ``, `Consulta el detalle en el panel: Tienda > Aportaciones voluntarias.`].join("\n") };
 }
 
+/**
+ * ¿`subscriptionId` es una SEGUNDA suscripción de una referencia que ya tiene otra? Devuelve la aportación; si no, `null`
+ * (p. ej. el cobro llega antes que la confirmación de la sesión: Stripe reintentará).
+ */
+async function otherSubscriptionOf(reference: string | null | undefined, subscriptionId: string): Promise<ContributionSubscriptionRow | null> {
+  if (!reference) return null;
+  const sub = await getSubscription(reference);
+  return sub?.stripeSubscriptionId && sub.stripeSubscriptionId !== subscriptionId ? sub : null;
+}
+
 /** Registra el hecho y anota sus efectos en la misma transacción. */
 async function inTx<T>(fn: (tx: Runner & NonNullable<Parameters<typeof insertPayment>[1]>, enqueue: (reference: string, steps: ContributionStep[], invoiceId?: string) => Promise<void>) => Promise<T>): Promise<T> {
   const { enqueueContributionEffects } = await import("../paymentRecovery/handlers/contributions");
@@ -184,6 +195,11 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
       // El primer cobro se registra con su factura (la misma que luego trae invoice.paid: una sola fila)
       if (p.invoiceId) await insertPayment({ subscriptionId: fresh.id, reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: "eur", paymentIntent: p.paymentIntent, chargeId: null, paidAt: Date.now() });
       if (ledger) await runSubject("contribution", reference);
+      // Otra sesión ya activó esta aportación: es una segunda suscripción (y un segundo cobro); no se tocan sus avisos
+      if (!won && fresh.sessionId && fresh.sessionId !== p.sessionId) {
+        await flagSecondContributionCharge({ reference, second: p.subscriptionId ?? p.sessionId, monthly: true });
+        return "second_charge";
+      }
       if (!won && fresh.status !== "active" && fresh.status !== "past_due") return;
       if (await claimSubscriptionNotice(reference, "customer")) await mailCustomer("started", fresh, `contribution-sub:${reference}:started`);
       if (await claimSubscriptionNotice(reference, "owner")) {
@@ -195,7 +211,14 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     },
     async applyRenewal(subscriptionId, p) {
       const sub = await getSubscriptionByStripeId(subscriptionId);
-      if (!sub) return "unknown";
+      if (!sub) {
+        const other = await otherSubscriptionOf(p.reference, subscriptionId);
+        if (!other) return "unknown";
+        // El dinero de la segunda suscripción se conserva como un cobro más, sin correos ni cambios en la primera
+        const isNew = await insertPayment({ subscriptionId: other.id, reference: other.reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: p.currency, paymentIntent: p.paymentIntent, chargeId: p.chargeId, paidAt: p.paidAt });
+        await flagSecondContributionCharge({ reference: other.reference, second: subscriptionId, monthly: true });
+        return isNew || p.first ? "second_charge" : "duplicate";
+      }
       const payment = { subscriptionId: sub.id, reference: sub.reference, invoiceId: p.invoiceId, amountCents: p.amountCents, currency: p.currency, paymentIntent: p.paymentIntent, chargeId: p.chargeId, paidAt: p.paidAt };
       const ledger = await ledgerOn();
       const created = ledger
@@ -214,7 +237,7 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     },
     async applyPaymentFailed(subscriptionId, p) {
       const sub = await getSubscriptionByStripeId(subscriptionId);
-      if (!sub) return "unknown";
+      if (!sub) return (await otherSubscriptionOf(p.reference, subscriptionId)) ? "ignored" : "unknown";
       if (await ledgerOn()) {
         const first = await inTx(async (tx, enqueue) => {
           if (!(await markPastDue(subscriptionId, p.invoiceId, tx))) return false;
@@ -231,7 +254,7 @@ export function realContributionSubscriptionPort(): ContributionSubscriptionPort
     },
     async applyState(subscriptionId, p) {
       const row = await applySubscriptionState(subscriptionId, p);
-      if (!row) return "unknown";
+      if (!row) return (await otherSubscriptionOf(p.reference, subscriptionId)) ? "ignored" : "unknown";
       if (p.status === "active" || p.status === "past_due") await setPeriodEnd(row.id, p.currentPeriodEnd);
       // Cancelada (o programada): un solo correo de cancelación, venga de Stripe o de la acción del panel
       if ((p.status === "canceled" || p.cancelAtPeriodEnd) && (await ledgerOn())) {
