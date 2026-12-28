@@ -28,7 +28,7 @@ import archiver from "archiver";
  * saliente, registros técnicos de webhooks, control de migraciones y el propio registro de exportaciones. Lista
  * EXPLÍCITA: un patrón amplio («session», «lock»…) dejaría fuera datos de negocio (p. ej. `cash_sessions`).
  */
-const EXCLUDED_TABLES = new Set(["password_reset_tokens", "integration_credentials", "legacy_credential_audit", "mail_outbox", "mail_events", "mail_suppressions", "ghl_webhook_events", "ghl_webhook_logs", "data_exports", "sessions", "user_sessions"]);
+const EXCLUDED_TABLES = new Set(["password_reset_tokens", "integration_credentials", "legacy_credential_audit", "mail_outbox", "mail_events", "mail_suppressions", "ghl_webhook_events", "ghl_webhook_logs", "data_exports", "sessions", "user_sessions", "payment_notifications"]);
 export const isExcludedTable = (t: string) => EXCLUDED_TABLES.has(t.toLowerCase()) || /^__|(^|_)migrations$/i.test(t);
 /** Columnas que nunca se exportan, en ninguna tabla. */
 export const SECRET_COLUMN = /(password|passwd|secret|token|api_?key|private_?key|credential|totp|(^|_)mfa|(^|_)otp|(^|_)salt|hash$)/i;
