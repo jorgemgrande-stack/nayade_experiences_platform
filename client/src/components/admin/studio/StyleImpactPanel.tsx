@@ -10,7 +10,8 @@ export function StyleImpactPanel() {
   const q = trpc.cms.styleImpact.useQuery(undefined, { staleTime: 30_000, retry: false });
   if (q.isLoading) return <p className="text-xs text-muted-foreground">{tx("Calculando el impacto del estilo…")}</p>;
   if (!q.data) return null;
-  const { palette, usage, hasPalette, truncated } = q.data;
+  const { palette = [], usage, hasPalette = false, truncated = false } = q.data as Partial<typeof q.data> & { usage?: NonNullable<typeof q.data>["usage"] };
+  if (!usage) return null;
   const PAIR: Record<string, string> = {
     text: tx("Texto sobre el fondo"), muted: tx("Texto secundario sobre el fondo"), accent: tx("Color de acento sobre el fondo"), accentButton: tx("Texto de los botones de acento"), header: tx("Texto de la cabecera"), footer: tx("Texto del pie"),
   };
