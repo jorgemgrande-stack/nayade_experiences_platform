@@ -87,6 +87,11 @@ export interface PaymentStore {
   getCheckout(sessionId: string): Promise<CheckoutRow | null>;
   /** Sesión cobrada con ese payment_intent (reembolsos y disputas llegan por el cobro, no por la sesión). */
   getCheckoutByPaymentIntent(paymentIntentId: string): Promise<CheckoutRow | null>;
+  /**
+   * Sesión NUESTRA de esa cuenta cuyo cobro aún no consta (pendiente): por su payment_intent o por la referencia que
+   * pusimos en los metadatos del cargo. La usan los reembolsos y disputas que llegan antes que el cobro.
+   */
+  findUnpaidCheckout(p: { accountId: string; paymentIntent: string | null; merchantOrder: string | null; quoteId: number | null }): Promise<CheckoutRow | null>;
   /** Todas las sesiones de pago creadas para un presupuesto (cualquier estado), de la más antigua a la más reciente. */
   listQuoteCheckouts(quoteId: number): Promise<CheckoutRow[]>;
   /** Todas las sesiones de pago creadas para un pedido de la tienda (cualquier estado), de la más antigua a la más reciente. */
@@ -272,6 +277,16 @@ export function mysqlPaymentStore(dbProvider: () => Promise<Awaited<ReturnType<t
     async getCheckoutByPaymentIntent(paymentIntentId) {
       try {
         const r = await rows(sql`SELECT * FROM payment_checkouts WHERE payment_intent_id=${paymentIntentId} AND status='paid' LIMIT 1`);
+        return r[0] ? toCheckout(r[0]) : null;
+      } catch (e) {
+        if (e instanceof PaymentsSchemaMissing) return null;
+        throw e;
+      }
+    },
+    async findUnpaidCheckout(p) {
+      try {
+        const r = await rows(sql`SELECT * FROM payment_checkouts WHERE account_id=${p.accountId} AND status='pending'
+          AND (payment_intent_id=${p.paymentIntent} OR merchant_order=${p.merchantOrder} OR quote_id=${p.quoteId}) LIMIT 1`);
         return r[0] ? toCheckout(r[0]) : null;
       } catch (e) {
         if (e instanceof PaymentsSchemaMissing) return null;

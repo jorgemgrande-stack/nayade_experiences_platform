@@ -340,7 +340,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
     const key = "shell.notifications.kind." + kind;
     return locale !== "es" && t(key) !== key ? t(key) : fallback;
   };
-  type FeedKind = "lead" | "quote" | "cancellation" | "pending_payment" | "tpv_alert" | "upcoming_reservation" | "task" | "community" | "automation";
+  type FeedKind = "lead" | "quote" | "cancellation" | "pending_payment" | "tpv_alert" | "upcoming_reservation" | "task" | "community" | "automation" | "payment_incident";
   const severityColor: Record<string, string> = {
     info:     "text-sky-400",
     warning:  "text-amber-400",

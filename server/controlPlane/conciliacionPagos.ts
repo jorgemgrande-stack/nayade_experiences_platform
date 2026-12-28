@@ -36,7 +36,7 @@ export function codigoError(e: unknown): string {
   return typeof code === "string" && /^[A-Z0-9_]{1,60}$/.test(code) ? code : "ERROR";
 }
 
-const motivo = (e: unknown) => {
+export const motivo = (e: unknown) => {
   const c = codigoError(e);
   return c === "ER_NO_SUCH_TABLE" ? "sin tabla" : c === "ER_BAD_FIELD_ERROR" ? "columna ausente" : c;
 };
@@ -144,7 +144,7 @@ export function consultas(now: number): Consulta[] {
 }
 
 /** Envía una consulta solo si es un SELECT único (segunda barrera además de la sesión de solo lectura). */
-async function select(conn: Conexion, sql: string, params?: unknown[]): Promise<Array<Record<string, unknown>>> {
+export async function select(conn: Conexion, sql: string, params?: unknown[]): Promise<Array<Record<string, unknown>>> {
   if (!/^\s*SELECT\b/i.test(sql) || /;|\bFOR\s+UPDATE\b|\bINTO\s+(OUTFILE|DUMPFILE)\b/i.test(sql)) throw Object.assign(new Error("solo SELECT"), { code: "SOLO_SELECT" });
   const [rows] = (await conn.query(sql, params)) as [Array<Record<string, unknown>>];
   return rows;

@@ -73,6 +73,10 @@ export class MemoryPaymentStore implements PaymentStore {
   async getCheckoutByPaymentIntent(pi: string) {
     return Array.from(this.checkouts.values()).find((c) => c.paymentIntentId === pi && c.status === "paid") ?? null;
   }
+  async findUnpaidCheckout(p: { accountId: string; paymentIntent: string | null; merchantOrder: string | null; quoteId: number | null }) {
+    return Array.from(this.checkouts.values()).find((c) => c.accountId === p.accountId && c.status === "pending"
+      && ((!!p.paymentIntent && c.paymentIntentId === p.paymentIntent) || (!!p.merchantOrder && c.merchantOrder === p.merchantOrder) || (p.quoteId != null && c.quoteId === p.quoteId))) ?? null;
+  }
   async listQuoteCheckouts(quoteId: number) {
     return Array.from(this.checkouts.values()).filter((c) => c.kind === "quote" && c.quoteId === quoteId).sort((a, b) => a.createdAt - b.createdAt);
   }

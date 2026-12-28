@@ -62,7 +62,8 @@ describe("órdenes de operación permitidas", () => {
     // +8: studio-import (importación remota de Studio, 21/12/2026); +3 (27/12/2026): lector de precios de solo lectura,
     // concesiones del catálogo publicado a big-elephant y diagnóstico de conexiones MySQL
     // +1: conciliacion-pagos (solo lectura, 27/12/2026)
-    expect(DRILL_ALLOWED.length).toBe(31);
+    // +1: diagnostico-economico (solo lectura, 28/12/2026)
+    expect(DRILL_ALLOWED.length).toBe(32);
     for (const base of ["plan-price-reader", "plan-price-reader-revert", "catalog-grants-big-elephant", "catalog-grants-big-elephant-revert"]) {
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base}`), base).toBe(true);
       expect(isAllowedDrill(`node dist-cp/backup-job.js ${base} --apply`), base).toBe(true);

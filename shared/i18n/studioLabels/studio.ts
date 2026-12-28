@@ -1053,6 +1053,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Oscilación": "Pendeln",
   "Desfile continuo de logotipos": "Laufband mit Logos",
   "Teléfono": "Telefon",
+  "Botón flotante «Volver arriba»": "Schwebender Button „Nach oben“",
+  "Lado del botón «Volver arriba»": "Seite des Buttons „Nach oben“",
   "Recorte, proporción y filtros": "Zuschnitt, Seitenverhältnis und Filter",
   "Recorte": "Zuschnitt",
   "Elipse": "Ellipse",

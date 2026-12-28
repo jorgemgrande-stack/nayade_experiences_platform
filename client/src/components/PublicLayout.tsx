@@ -7,6 +7,7 @@ import SkipToContent, { MAIN_CONTENT_ID } from "./site/SkipToContent";
 import { rememberCampaign } from "@/lib/campaign";
 import PublicFooter from "./PublicFooter";
 import WhatsAppFloatingButton from "./WhatsAppFloatingButton";
+import BackToTopButton from "./BackToTopButton";
 import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 import { useTenantTheme } from "./TenantTheme";
@@ -164,6 +165,7 @@ export default function PublicLayout({
         </main>
         <PublicFooter />
         <WhatsAppFloatingButton />
+        {neutral && theme?.backToTop?.enabled && <BackToTopButton side={theme.backToTop.side} />}
       </div>
     </div>
   );

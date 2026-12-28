@@ -50,6 +50,7 @@ export default {
     kind: {
       lead: "Oportunidades nuevas",
       quote: "Presupuestos sin respuesta",
+      payment_incident: "Cobros con incidencia",
       cancellation: "Anulaciones pendientes",
       pending_payment: "Cobros pendientes vencidos",
       tpv_alert: "Alertas del TPV",

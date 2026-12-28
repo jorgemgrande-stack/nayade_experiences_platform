@@ -42,6 +42,7 @@ import { getCapabilityAccess } from "../_core/capabilities/access";
 import { dueTasksFor } from "../crmTasksDb";
 import { localYmd } from "../../shared/crmTagsTasks";
 import { panelVocabulary } from "../panelVocabulary";
+import { INCIDENT_REASONS, PAYMENT_INCIDENT, type IncidentReason } from "../paymentRevival";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -59,7 +60,8 @@ type FeedKind =
   | "upcoming_reservation"
   | "task"
   | "community"
-  | "automation";
+  | "automation"
+  | "payment_incident";
 
 interface FeedItem {
   kind: FeedKind;
@@ -497,6 +499,55 @@ async function sourceAutomations(userId: number): Promise<FeedSection> {
   }
 }
 
+/**
+ * Cobros que no han podido aplicarse (sobre pedidos anulados, sin disponibilidad, segundo cargo…; paymentRevival.ts).
+ * Prioritarios. El id lleva el número de incidencias del pedido: una nueva vuelve a avisar aunque se silenciara.
+ */
+async function paymentIncidents(): Promise<FeedItem[]> {
+  const rows = await db
+    .select({ id: reservations.id, merchantOrder: reservations.merchantOrder, customerName: reservations.customerName, changesLog: reservations.changesLog })
+    .from(reservations)
+    .where(and(
+      gte(reservations.updatedAt, msAgoMs(180)),
+      sql`JSON_SEARCH(${reservations.changesLog}, 'one', ${PAYMENT_INCIDENT}, NULL, '$[*].action') IS NOT NULL`,
+    ))
+    .orderBy(reservations.id);
+  const byOrder = new Map<string, FeedItem>();
+  for (const r of rows) {
+    if (byOrder.has(r.merchantOrder)) continue;
+    const found = ((r.changesLog ?? []) as Array<{ ts: number; action: string; reason?: string; amountCents?: number; provider?: string }>).filter((e) => e?.action === PAYMENT_INCIDENT);
+    const last = found[found.length - 1];
+    if (!last) continue;
+    byOrder.set(r.merchantOrder, {
+      kind: "payment_incident",
+      entityId: r.id * 100 + Math.min(99, found.length),
+      title: INCIDENT_REASONS[last.reason as IncidentReason] ?? "Incidencia de cobro",
+      subtitle: `${r.customerName ?? ""} · ${r.merchantOrder} · ${last.provider === "stripe" ? "Stripe" : "Redsys"} · ${new Date(last.ts).toISOString().slice(0, 10)}`,
+      amount: last.amountCents != null ? last.amountCents / 100 : null,
+      severity: "critical",
+      ctaPath: "/admin/crm?tab=reservations",
+      createdAtMs: last.ts,
+    });
+  }
+  // Depósitos de restaurante (entityId negativo); sin el módulo o sin sus tablas, nada
+  try {
+    const [logs] = (await db.execute(sql`SELECT b.id, b.locator, b.guestName, b.depositAmount FROM restaurant_booking_logs l
+      JOIN restaurant_bookings b ON b.id = l.bookingId WHERE l.action = ${PAYMENT_INCIDENT}`)) as unknown as [Array<Record<string, any>>];
+    for (const b of logs) {
+      byOrder.set(`r${b.id}`, { kind: "payment_incident", entityId: -Number(b.id), title: INCIDENT_REASONS.anulada_por_persona, subtitle: `${b.guestName} · ${b.locator} · Redsys`, amount: Number(b.depositAmount) || null, severity: "critical", ctaPath: "/admin/restaurantes", createdAtMs: 0 });
+    }
+  } catch (e) {
+    console.error("[Avisos] No se pudieron leer las incidencias de restaurante:", (e as Error).message);
+  }
+  return Array.from(byOrder.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+
+async function sourcePaymentIncidents(userId: number): Promise<FeedSection> {
+  const dismissed = await getDismissedIds(userId, "payment_incident");
+  const pending = (await paymentIncidents()).filter((i) => !dismissed.has(i.entityId));
+  return { kind: "payment_incident", label: "Cobros con incidencia", icon: "🚨", severity: pending.length ? "critical" : "info", total: pending.length, items: pending.slice(0, 5), ctaAllPath: "/admin/crm?tab=reservations" };
+}
+
 // ─── Router ─────────────────────────────────────────────────────────────────
 
 export const notificationsRouter = router({
@@ -507,7 +558,7 @@ export const notificationsRouter = router({
   feed: staffProcedure.query(async ({ ctx }) => {
     const userId = ctx.user.id;
     const [
-      sLeads, sQuotes, sCancellations, sPending, sTpv, sUpcoming, sTasks, sCommunities, sAutomations,
+      sLeads, sQuotes, sCancellations, sPending, sTpv, sUpcoming, sTasks, sCommunities, sAutomations, sIncidents,
     ] = await Promise.all([
       sourceLeads(userId),
       sourceQuotes(userId),
@@ -518,6 +569,7 @@ export const notificationsRouter = router({
       sourceTasks(userId),
       sourceCommunities(userId, String(ctx.user.role)),
       sourceAutomations(userId),
+      sourcePaymentIncidents(userId),
     ]);
 
     // Textos de las secciones según el modo de la empresa (pyme: oportunidades y pedidos)
@@ -527,6 +579,7 @@ export const notificationsRouter = router({
     if (voc.licensed) sPending.label = "Cobros pendientes vencidos";
 
     const sections: FeedSection[] = [
+      sIncidents,      // dinero cobrado sin aplicar: lo primero
       sCancellations,  // critical primero
       sPending,
       sTpv,
@@ -551,7 +604,7 @@ export const notificationsRouter = router({
   dismiss: staffProcedure
     .input(z.object({
       kind: z.enum([
-        "lead", "quote", "cancellation", "pending_payment", "tpv_alert", "upcoming_reservation", "task", "community", "automation",
+        "lead", "quote", "cancellation", "pending_payment", "tpv_alert", "upcoming_reservation", "task", "community", "automation", "payment_incident",
       ]),
       entityId: z.number().int(),
     }))
@@ -569,7 +622,7 @@ export const notificationsRouter = router({
   dismissAll: staffProcedure
     .input(z.object({
       kind: z.enum([
-        "lead", "quote", "cancellation", "pending_payment", "tpv_alert", "upcoming_reservation", "task", "community", "automation",
+        "lead", "quote", "cancellation", "pending_payment", "tpv_alert", "upcoming_reservation", "task", "community", "automation", "payment_incident",
       ]),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -609,6 +662,8 @@ export const notificationsRouter = router({
         entityIds = (await dueTasksFor(userId).catch(() => [])).map(t => t.id);
       } else if (input.kind === "community") {
         entityIds = (await sourceCommunities(userId, String(ctx.user.role))).items.map(i => i.entityId);
+      } else if (input.kind === "payment_incident") {
+        entityIds = (await paymentIncidents()).map(i => i.entityId);
       } else if (input.kind === "automation") {
         const { automationService } = await import("../automations/runtime");
         entityIds = (await automationService().notices(7, 100).catch(() => [])).map(n => n.id);

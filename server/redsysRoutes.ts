@@ -44,6 +44,7 @@ import { isMultiTenant } from "./_core/tenant";
 import { consumeOrderDiscount, finalizePaidShopOrder, isGenericShopOrder, sendShopOrderConfirmation, sendShopOrderFailed } from "./shopOrdersDb";
 import { issuerSnapshotForNewInvoice } from "./issuerSnapshot";
 import { inventoryKindsOf, onlineReservationKind, onlineReservationTaxRate } from "./onlineReservationFiscal";
+import { appendLog, flagSecondCharge, incidentNotice, INCIDENT_REASONS, PAYMENT_INCIDENT, recordPaymentIncident, reviveAbandonedOrder, type BankNotice } from "./paymentRevival";
 
 // Pool de BD compartido para todo el módulo — evita crear/destruir conexiones por cada IPN
 const _sharedPool = legacyPool();
@@ -179,12 +180,15 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     }
     const reservation = allCartReservations[0];
 
+    const notice: BankNotice = { merchantOrder: result.merchantOrder, provider: isStripe ? "stripe" : "redsys", amount: result.amount, responseCode: result.responseCode, rawData: result.rawData };
+
     // Validar importe: el total Redsys no puede SUPERAR la suma de todas las reservas del carrito.
     // Permite que sea MENOR (descuentos con código promo). La firma HMAC ya garantiza autenticidad.
     // BUG FIX: antes se comparaba solo con la primera reserva ? KO en multi-artículo y descuentos.
     const totalExpectedCents = allCartReservations.reduce((sum, r) => sum + (r.amountTotal ?? 0), 0);
     if (result.isAuthorized && result.amount > totalExpectedCents) {
       console.error(`[Redsys IPN] Importe excede total de reservas — máx esperado: ${totalExpectedCents}, recibido: ${result.amount} — merchantOrder: ${result.merchantOrder}`);
+      await recordPaymentIncident(notice, "importe_no_coincide");
       return; // Anomalía registrada — ya respondimos OK, firma era válida
     }
     console.log(`[Redsys IPN] Importe validado — redsys: ${result.amount}, total reservas: ${totalExpectedCents}, artículos: ${allCartReservations.length}`);
@@ -206,42 +210,38 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     );
 
     if (affectedRows === 0) {
-      if (result.isAuthorized) {
-        // Comprobar si es race condition: el abandoned-checkout job canceló la reserva
-        // mientras el cliente estaba en Redsys pagando (más de 10 min en el formulario).
-        const cancelledReservation = await getReservationByMerchantOrder(result.merchantOrder);
-        if (cancelledReservation?.status === "cancelled") {
-          const now = Date.now();
-          // Condicional sobre «cancelled»: de varios avisos simultáneos, solo uno restaura y sigue con los efectos
-          const [restored] = await _db.update(reservations).set({
-            status: "paid",
-            amountPaid: result.amount,
-            paidAt: now,
-            statusReservation: "CONFIRMADA",
-            statusPayment: "PAGADO",
-            redsysResponse: redsysResponseJson,
-            redsysDsResponse: result.responseCode,
-            updatedAt: now,
-          } as any).where(and(eq(reservations.merchantOrder, result.merchantOrder), eq(reservations.status, "cancelled")));
-          affectedRows = restored.affectedRows;
-          if (affectedRows === 0) {
-            console.log(`[Redsys IPN] Reserva ${result.merchantOrder} ya restaurada por otro aviso — sin downstream`);
-            return;
-          }
-          console.log(`[Redsys IPN] Race condition resuelta: reserva ${result.merchantOrder} fue cancelada por cleanup job pero Redsys confirmó el pago — restaurada a paid`);
-        } else if (cancelledReservation?.status === "paid" && (result.retry || paidLongEnough(cancelledReservation.paidAt)) && (await paymentEffectsPending(allCartReservations))) {
+      if (!result.isAuthorized) {
+        console.log(`[Redsys IPN] Pago fallido IPN duplicada para ${result.merchantOrder} — sin downstream`);
+        return; // Ya respondimos OK
+      }
+      const current = await getAllReservationsByMerchantOrder(result.merchantOrder);
+      const paid = current.find((r) => r.status === "paid");
+      if (paid) {
+        // Reenvío del mismo cobro o un SEGUNDO cargo (este último queda como incidencia)
+        await flagSecondCharge(current, notice);
+        if ((result.retry || paidLongEnough(paid.paidAt)) && (await paymentEffectsPending(current))) {
           // El pago ya estaba registrado, pero el pedido no llegó a cerrarse (fallo a medias): se completan los efectos
           // pendientes. Todos son idempotentes o llevan su guarda (factura, REAV, correo), así que lo ya aplicado no se repite.
           recovering = true;
           console.log(`[Redsys IPN] Reenvío sobre pedido pagado con efectos pendientes (${result.merchantOrder}): se completan sin repetir lo aplicado`);
         } else {
-          console.log(`[Redsys IPN] IPN duplicada o ya procesada para ${result.merchantOrder} (estado: ${cancelledReservation?.status ?? "no encontrada"}) — sin downstream`);
+          console.log(`[Redsys IPN] IPN duplicada o ya procesada para ${result.merchantOrder} — sin downstream`);
           return; // Ya respondimos OK — nada más que hacer
         }
+      } else if (current.some((r) => r.status === "cancelled")) {
+        // Solo se reactiva lo anulado por abandono y si sigue siendo posible; si no, se mantiene anulado y queda incidencia
+        const revival = await reviveAbandonedOrder(result.merchantOrder, notice);
+        if (revival.status === "blocked") await recordPaymentIncident(notice, revival.reason);
+        if (revival.status !== "revived") return;
+        affectedRows = revival.lines;
+        console.log(`[Redsys IPN] Pedido ${result.merchantOrder} anulado por abandono y cobrado: reactivado`);
       } else {
-        console.log(`[Redsys IPN] Pago fallido IPN duplicada para ${result.merchantOrder} — sin downstream`);
-        return; // Ya respondimos OK
+        await recordPaymentIncident(notice, current.some((r) => r.statusReservation === "ANULADA") ? "anulada_por_persona" : "reserva_no_pendiente");
+        return;
       }
+    } else if (result.isAuthorized) {
+      // Carrito con alguna línea anulada antes del cobro: las demás se confirman y la anulada queda como incidencia
+      if ((await getAllReservationsByMerchantOrder(result.merchantOrder)).some((r) => r.status !== "paid")) await recordPaymentIncident(notice, "linea_anulada");
     }
 
     console.log(`[Redsys IPN] Reserva ${result.merchantOrder} actualizada a: ${newStatus}`);
@@ -278,7 +278,8 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     // updateReservationPayment graba el importe total en todas las reservas ? incorrecto.
     // (en una recuperación se rehace: los importes se fijan en absoluto, así que repetirlo no cambia lo ya bien repartido)
     if (result.isAuthorized && (affectedRows > 0 || recovering) && allCartReservations.length > 1) {
-      for (const resv of allCartReservations) {
+      const voided = new Set((await getAllReservationsByMerchantOrder(result.merchantOrder)).filter((r) => r.status === "cancelled").map((r) => r.id));
+      for (const resv of allCartReservations.filter((r) => !voided.has(r.id))) {
         const proportionalPaid = totalExpectedCents > 0
           ? Math.round(result.amount * (resv.amountTotal ?? 0) / totalExpectedCents)
           : (resv.amountTotal ?? 0);
@@ -290,7 +291,8 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     }
 
     // Procesar downstream en background (res ya enviado al inicio del handler)
-    const updatedReservation = await getReservationByMerchantOrder(result.merchantOrder);
+    const afterPayment = await getAllReservationsByMerchantOrder(result.merchantOrder);
+    const updatedReservation = (result.isAuthorized ? afterPayment.find((r) => r.status === "paid") : undefined) ?? afterPayment[0] ?? null;
 
     // -- Pago fallido ----------------------------------------------------------
     if (!result.isAuthorized) {
@@ -603,7 +605,8 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     // Pedido de la tienda de una pyme: una sola factura para todo el pedido y correos genéricos (shopOrdersDb.ts)
     const shopOrder = await isGenericShopOrder(allCartReservations).catch(() => false);
     if (result.isAuthorized) {
-      const allReservations = await getAllReservationsByMerchantOrder(result.merchantOrder);
+      // Las líneas anuladas no generan operativa, contabilidad ni factura
+      const allReservations = (await getAllReservationsByMerchantOrder(result.merchantOrder)).filter((r) => r.status === "paid");
       const { getExperienceById: getExpById } = await import("./db");
       // Hotel y SPA guardan en productId la habitación o el tratamiento: no se buscan en el catálogo de experiencias
       const inventoryKinds = await inventoryKindsOf(allReservations.map((r) => r.id)).catch(() => new Map<number, string | null>());
@@ -943,6 +946,12 @@ redsysRouter.post("/api/redsys/restaurant-notification", express.urlencoded({ ex
       return res.status(404).send("KO");
     }
 
+    if (booking.status === "cancelled") {
+      // La anuló una persona: ni un cobro ni una denegación la cambian. El cobro queda anotado como incidencia.
+      if (result.isAuthorized) await recordRestaurantCancelledCharge(booking, result.amount);
+      return res.send("OK");
+    }
+
     if (result.isAuthorized) {
       // Actualización atómica: solo procede si paymentStatus sigue en "pending".
       // affectedRows === 0 ? IPN duplicada o ya procesada.
@@ -1007,7 +1016,7 @@ redsysRouter.post("/api/redsys/restaurant-notification", express.urlencoded({ ex
         { merchantOrder: result.merchantOrder, amount: result.amount / 100, responseCode: result.responseCode, locator: booking.locator }
       ).catch(() => {});
       console.log(`[Redsys Restaurant IPN] Reserva ${booking.locator} marcada como pagada`);
-    } else {
+    } else if (booking.paymentStatus !== "paid") {
       await updateBooking(booking.id, {
         paymentStatus: "failed",
         status: "payment_failed",
@@ -1034,6 +1043,15 @@ redsysRouter.post("/api/redsys/restaurant-notification", express.urlencoded({ ex
     return res.status(500).send("KO");
   }
 });
+
+/** Cobro de un depósito sobre una reserva de restaurante anulada: se conserva la anulación, consta el cobro y se avisa. */
+async function recordRestaurantCancelledCharge(booking: { id: number; locator: string; paymentStatus: string | null }, amountCents: number): Promise<void> {
+  // Actualización atómica: un reenvío ya no encuentra el pago pendiente
+  const { affectedRows } = await updateBookingPaymentAtomic(booking.id, { paymentStatus: "paid", paidAt: new Date() });
+  if (affectedRows === 0) return;
+  await addBookingLog(booking.id, PAYMENT_INCIDENT, `${INCIDENT_REASONS.anulada_por_persona}. Importe: ${amountCents / 100}€. Sin devolución automática.`);
+  await notifyOwner(incidentNotice(booking.locator, "anulada_por_persona", amountCents, "redsys")).catch(() => {});
+}
 
 // --- DIAGNÓSTICO Y RECUPERACIÓN ADMINISTRATIVA --------------------------------
 
@@ -1252,9 +1270,10 @@ redsysRouter.post("/api/admin/recover-order/:merchantOrder", async (req, res) =>
       return res.status(404).json({ error: `No se encontró ninguna reserva con merchantOrder=${merchantOrder}` });
     }
 
-    const primary = allReservations[0];
+    const primary = allReservations.find((r) => r.status === "paid") ?? allReservations[0];
 
     const force = req.query.force === "true";
+    let lines = allReservations;
 
     if (primary.status !== "paid") {
       if (!force) {
@@ -1263,18 +1282,29 @@ redsysRouter.post("/api/admin/recover-order/:merchantOrder", async (req, res) =>
           reservation: { id: primary.id, status: primary.status },
         });
       }
-      // force=true: el pago fue confirmado por Redsys pero el IPN llegó cuando la reserva ya
-      // estaba cancelada (race con el stale job). Corregir estado antes de recuperar downstream.
-      const now = Date.now();
-      await _db.update(reservations).set({
-        status: "paid",
-        amountPaid: primary.amountTotal,
-        paidAt: now,
-        statusReservation: "CONFIRMADA",
-        statusPayment: "PAGADO",
-        updatedAt: now,
-      } as any).where(eq(reservations.id, primary.id));
-      log.push(`?? Reserva ${primary.id} forzada a estado paid (estaba ${primary.status}). amountPaid=${primary.amountTotal}`);
+      // force=true: el pago está confirmado fuera (panel del banco). La misma guarda que los avisos: lo que anuló una
+      // persona (o no consta quién) no se reactiva, ni sin disponibilidad ni con un reembolso posterior
+      const blocked = (reason: keyof typeof INCIDENT_REASONS) =>
+        res.status(409).json({ error: `No se puede reactivar: ${INCIDENT_REASONS[reason]}. Revísalo a mano.`, reason });
+      if (allReservations.some((r) => r.statusReservation === "ANULADA")) return blocked("anulada_por_persona");
+      if (primary.status === "cancelled") {
+        const revival = await reviveAbandonedOrder(merchantOrder, null);
+        if (revival.status === "blocked") return blocked(revival.reason);
+        log.push(`Pedido reactivado (estaba anulado por abandono)`);
+      } else {
+        const now = Date.now();
+        await _db.update(reservations).set({
+          status: "paid",
+          amountPaid: primary.amountTotal,
+          paidAt: now,
+          statusReservation: "CONFIRMADA",
+          statusPayment: "PAGADO",
+          changesLog: appendLog({ ts: now, actor: "Recuperación manual", action: "status_change", from: primary.status, to: "paid" }),
+          updatedAt: now,
+        } as any).where(eq(reservations.id, primary.id));
+        log.push(`?? Reserva ${primary.id} forzada a estado paid (estaba ${primary.status}). amountPaid=${primary.amountTotal}`);
+      }
+      lines = await _db.select().from(reservations).where(eq(reservations.merchantOrder, merchantOrder));
     }
 
     // 1. Upsert cliente en CRM
@@ -1405,8 +1435,8 @@ redsysRouter.post("/api/admin/recover-order/:merchantOrder", async (req, res) =>
       }
     }
 
-    // 3. Booking operativo + transacción contable para CADA reserva (idempotente)
-    for (const resv of allReservations) {
+    // 3. Booking operativo + transacción contable para CADA reserva no anulada (idempotente)
+    for (const resv of lines.filter((r) => r.status !== "cancelled")) {
       try {
         const amountEuros = ((resv.amountPaid ?? resv.amountTotal) ?? 0) / 100;
         await postConfirmOperation({
