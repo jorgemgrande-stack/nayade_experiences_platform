@@ -2773,7 +2773,7 @@ export const crmRouter = router({
             updatedAt: now,
           }).where(eq(quotes.id, input.quoteId));
           await tx.update(leads).set({ opportunityStatus: "ganada", status: "convertido", updatedAt: now }).where(eq(leads.id, quote.leadId));
-          if (deferred) await enqueueQuoteEffects(tx, quote.id, ["pdf", "client", "booking", "reav", "confirm_mail", "internal_mail", "ghl"]);
+          if (deferred) await enqueueQuoteEffects(tx, quote.id, ["pdf", "client", "booking", "reav", "confirm_mail", "internal_mail", "ghl", "activity"]);
           return { already: false as const, invoiceNumber, invoiceId, reservationId };
         });
         if (critical.already) {
@@ -2789,8 +2789,6 @@ export const crmRouter = router({
         }
         const { invoiceNumber, invoiceId, reservationId } = critical;
         if (deferred) {
-          await logActivity("quote", quote.id, "payment_confirmed", ctx.user.id, ctx.user.name, { invoiceId, reservationId });
-          await logActivity("lead", quote.leadId, "opportunity_won", ctx.user.id, ctx.user.name, { quoteId: quote.id });
           await runSubject("quote", quote.id);
           const [inv] = await db.select({ pdfUrl: invoices.pdfUrl }).from(invoices).where(eq(invoices.id, invoiceId));
           return { success: true, invoiceId, invoiceNumber, reservationId, pdfUrl: inv?.pdfUrl ?? null, reavExpedientId: null, reavExpedientNumber: null };

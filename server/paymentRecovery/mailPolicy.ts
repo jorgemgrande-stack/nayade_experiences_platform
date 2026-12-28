@@ -5,6 +5,8 @@
  */
 import { sql } from "drizzle-orm";
 import { usesMailService } from "../mail/tenantMail";
+import { notifyOwner } from "../_core/notification";
+import { ownerNoticeEmail } from "../adapters/notification";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { defaultDb, rowsOf } from "./common";
 import { EffectNotAttempted, type EffectHandler, type EffectResult, type EffectRow } from "./effects";
@@ -36,6 +38,20 @@ export async function confirmMail(key: string, sent: boolean): Promise<EffectRes
   if (row.status === "accepted" || row.status === "delivered") return;
   if (row.status === "pending" || row.status === "sending" || row.status === "soft_bounced") throw new Error("envío pendiente en la bandeja de salida");
   return { skip: `${BLOCKED}correo no enviado (${row.status}${row.reason ? `: ${row.reason}` : ""})` };
+}
+
+/**
+ * Aviso al propietario como efecto de correo: con bandeja de salida lleva clave y se recupera sin duplicar; sin ella, como
+ * mucho una vez (`unknown` si no se sabe si salió).
+ */
+export function ownerNoticeEffect(build: (effect: EffectRow) => Promise<{ title: string; content: string } | { skip: string }>): EffectHandler {
+  return mailEffect(async (effect) => {
+    const notice = await build(effect);
+    if ("skip" in notice) return notice;
+    if (!(await ownerNoticeEmail())) return { skip: "sin buzón de avisos" };
+    const key = mailKey(effect);
+    return confirmMail(key, await notifyOwner(notice, { idempotencyKey: key }));
+  });
 }
 
 /** Para esperar a otro efecto del que depende este (no se ha llamado a nadie fuera). */

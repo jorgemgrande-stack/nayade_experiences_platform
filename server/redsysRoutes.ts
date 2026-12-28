@@ -31,7 +31,8 @@ import { brandName, brandSetting } from "./tenantBrand";
 import { receiveRedsysNotice } from "./paymentRecovery/inbox";
 import { hasEffects, ledgerOn, runSubject } from "./paymentRecovery/ledger";
 import { enqueuePaidOrder, markPaidWithEffects } from "./paymentRecovery/handlers/orderPlan";
-import { markRestaurantPaidWithEffects } from "./paymentRecovery/handlers/restaurant";
+import { markRestaurantPaidWithEffects, markRestaurantFailedWithEffects } from "./paymentRecovery/handlers/restaurant";
+import { markFailedWithEffects } from "./paymentRecovery/handlers/failed";
 import { ensureDirectReavExpedient, issueDirectReservationInvoice, postConfirmForReservation, sendPurchaseCapi, syncOnlinePurchaseToGhl, issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCustomerMail, sendRedsysQuoteCompanyCopy } from "./onlinePaymentEffects";
 import { secureEqual } from "./_core/signedLinks";
 import { checkAndConfirmInstallmentPlan } from "./routers/crm";
@@ -201,6 +202,15 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
     const newStatus = result.isAuthorized ? "paid" : "failed";
     const redsysResponseJson = JSON.stringify(result.rawData);
 
+    // Pago denegado con la recuperación encendida: la marca y sus efectos juntos; los ejecuta solo el libro
+    if (!result.isAuthorized && (await ledgerOn())) {
+      const shop = await isGenericShopOrder(allCartReservations).catch(() => false);
+      await markFailedWithEffects(result.merchantOrder, redsysResponseJson, result.responseCode, shop);
+      // También en un aviso repetido: completa lo que quedara pendiente (no repite nada ya hecho)
+      await runSubject("order", result.merchantOrder);
+      return;
+    }
+
     // Recuperación: el pago ya consta pero un aviso anterior se cortó antes de cerrar el pedido (ver paymentEffectsPending)
     let recovering = false;
     // Recuperación de pagos encendida y con la 0119: el pago y sus efectos se anotan en la misma transacción y los ejecuta el
@@ -229,7 +239,6 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         if (affectedRows === 0) await flagSecondCharge(current, notice);
         else if (current.some((r) => r.status !== "paid")) await recordPaymentIncident(notice, "linea_anulada");
         await settleByLedger();
-        if (affectedRows > 0) await logPaymentActivity(result);
         return;
       }
     }
@@ -263,7 +272,6 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         console.log(`[Redsys IPN] Pedido ${result.merchantOrder} anulado por abandono y cobrado: reactivado`);
         if (ledger) {
           await settleByLedger();
-          await logPaymentActivity(result);
           return;
         }
       } else {
@@ -775,6 +783,10 @@ export async function applyRestaurantResult(result: Pick<PaymentResult, "merchan
         { merchantOrder: result.merchantOrder, amount: result.amount / 100, responseCode: result.responseCode, locator: booking.locator }
       ).catch(() => {});
       console.log(`[Redsys Restaurant IPN] Reserva ${booking.locator} marcada como pagada`);
+    } else if (await ledgerOn()) {
+      // Con la recuperación encendida: la marca de fallo y su apunte juntos (solo sobre un depósito pendiente)
+      await markRestaurantFailedWithEffects(booking.id, result.merchantOrder, result.responseCode);
+      await runSubject("restaurant", result.merchantOrder);
     } else if (booking.paymentStatus !== "paid") {
       await updateBooking(booking.id, {
         paymentStatus: "failed",

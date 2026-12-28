@@ -9,6 +9,7 @@ const PLAN = {
   booking: { kind: "quote_booking", name: "booking_tx", expires: false },
   reav: { kind: "quote_reav", name: "reav", expires: false },
   ghl: { kind: "quote_ghl", name: "ghl", expires: true },
+  activity: { kind: "quote_activity", name: "activity", expires: false },
   confirm_mail: { kind: "mail_quote_confirm", name: "mail:customer", expires: true },
   internal_mail: { kind: "mail_quote_internal", name: "mail:internal", expires: true },
   phase1_mail: { kind: "mail_quote_phase1", name: "mail:installments", expires: true },

@@ -7,13 +7,11 @@ import { getPaymentByInvoice, getSubscription } from "../../contributionSubscrip
 import { sendEmail } from "../../mailer";
 import { buildNoticeHtml } from "../../emailTemplates";
 import { companyName } from "../../tenantBrand";
-import { notifyOwner } from "../../_core/notification";
-import { ownerNoticeEmail } from "../../adapters/notification";
 import { contributionEmail, contributionOwnerNotice, contributionSignature } from "../../paymentsConnect/contributionPort";
 import { contributionContactEmail, contributionSubscriptionEmail, subscriptionOwnerNotice, type SubscriptionMailKind } from "../../paymentsConnect/contributionSubscriptionPort";
 import { enqueueEffects, type EffectHandler, type EffectResult, type EffectRow } from "../effects";
 import { MAIL_DEADLINE_MS } from "../ledger";
-import { BLOCKED, confirmMail, mailEffect } from "../mailPolicy";
+import { BLOCKED, confirmMail, mailEffect, ownerNoticeEffect } from "../mailPolicy";
 import type { Runner } from "../common";
 
 export type ContributionStep = "thanks" | "owner" | "csub_started" | "csub_owner_started" | "csub_renewal" | "csub_failed" | "csub_owner_failed" | "csub_canceled" | "csub_owner_canceled";
@@ -33,13 +31,6 @@ export async function enqueueContributionEffects(tx: Runner, reference: string, 
 }
 
 const invoiceOf = (e: EffectRow) => e.key.split(":").slice(3).join(":");
-
-async function notice(title: string, content: string): Promise<EffectResult> {
-  if (!(await ownerNoticeEmail())) return { skip: "sin buzón de avisos" };
-  if (!(await notifyOwner({ title, content }))) throw new Error("el aviso no se confirmó");
-}
-
-const ownerEffect = (run: (e: EffectRow) => Promise<EffectResult>): EffectHandler => ({ mode: "at_most_once", run });
 
 async function subscriptionMail(kind: SubscriptionMailKind, e: EffectRow, key: string): Promise<EffectResult> {
   const sub = await getSubscription(e.subjectId);
@@ -74,11 +65,9 @@ export function contributionHandlers(): Record<string, EffectHandler> {
       });
       return confirmMail(key, sent);
     }),
-    contrib_owner: ownerEffect(async (e) => {
+    contrib_owner: ownerNoticeEffect(async (e) => {
       const c = await getContribution(e.subjectId);
-      if (!c || c.status !== "paid") return { skip: "aportación sin cobro vigente" };
-      const n = contributionOwnerNotice(c);
-      return notice(n.title, n.content);
+      return !c || c.status !== "paid" ? { skip: "aportación sin cobro vigente" } : contributionOwnerNotice(c);
     }),
     csub_started: mailEffect((e) => subscriptionMail("started", e, `contribution-sub:${e.subjectId}:started`)),
     csub_renewal: mailEffect(async (e) => {
@@ -89,16 +78,14 @@ export function contributionHandlers(): Record<string, EffectHandler> {
     }),
     csub_failed: mailEffect((e) => subscriptionMail("failed", e, `contribution-sub:${e.subjectId}:failed:${invoiceOf(e)}`)),
     csub_canceled: mailEffect((e) => subscriptionMail("canceled", e, `contribution-sub:${e.subjectId}:canceled`)),
-    csub_owner_started: ownerEffect(async (e) => subscriptionOwner(e, "started")),
-    csub_owner_failed: ownerEffect(async (e) => subscriptionOwner(e, "failed")),
-    csub_owner_canceled: ownerEffect(async (e) => subscriptionOwner(e, "canceled")),
+    csub_owner_started: ownerNoticeEffect((e) => subscriptionOwner(e, "started")),
+    csub_owner_failed: ownerNoticeEffect((e) => subscriptionOwner(e, "failed")),
+    csub_owner_canceled: ownerNoticeEffect((e) => subscriptionOwner(e, "canceled")),
   };
 }
 
-async function subscriptionOwner(e: EffectRow, kind: "started" | "failed" | "canceled"): Promise<EffectResult> {
+async function subscriptionOwner(e: EffectRow, kind: "started" | "failed" | "canceled") {
   const sub = await getSubscription(e.subjectId);
-  if (!sub) return { skip: "la aportación ya no existe" };
-  const n = subscriptionOwnerNotice(kind, sub, invoiceOf(e));
-  return notice(n.title, n.content);
+  return sub ? subscriptionOwnerNotice(kind, sub, invoiceOf(e)) : { skip: "la aportación ya no existe" };
 }
 
