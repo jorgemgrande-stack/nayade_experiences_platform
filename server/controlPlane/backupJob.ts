@@ -83,7 +83,7 @@ import { rebuildPlatform } from "../_core/ops/disasterRecovery";
 import { DatabaseServers, MultiServerDatabaseProvisioner, parseDatabaseServers } from "../_core/provisioning/servers";
 import { MysqlSchemaApplier, databaseNameFor } from "../_core/provisioning/mysqlAdapters";
 import { applyPurge, planPurge, purgeDatabaseDroppers, purgeMediaDeleter, verifyPurge } from "../_core/ops/purgeTestCompanies";
-import { loadMigrations } from "../../scripts/db/migrationLib";
+import { includeHeldProblem, loadMigrations } from "../../scripts/db/migrationLib";
 import { migrateTenantsSafely } from "../_core/ops/safeTenantMigrations";
 import { COPY_ID_RE, listPreMigrationCopies, preMigrationKeys, takePreMigrationCopy } from "../_core/ops/preMigrationCopy";
 import { restoreImpact, type RestoreImpact } from "../_core/ops/restoreImpact";
@@ -152,12 +152,6 @@ for (let i = args[0] === cmd ? 1 : 0; i < args.length; i++) {
 }
 const flag = (n: string) => args.includes(n);
 const opt = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
-/** Un id mal escrito no puede pasar en silencio como «al día». */
-function assertHeldIds(dir: string, ids?: string[]) {
-  const held = new Set(loadMigrations(dir).migrations.filter((m) => m.held).map((m) => m.id));
-  const bad = (ids ?? []).filter((id) => !held.has(id));
-  if (bad.length) die(`No es una migración retenida: ${bad.join(", ")}`);
-}
 const actor: Actor = { type: "operator", id: opt("--actor") ?? process.env.USERNAME ?? process.env.USER ?? "backup-job" };
 const actorLabel = `${actor.type}:${actor.id}`;
 
@@ -377,9 +371,12 @@ async function main() {
         // aprovisionamiento (conoce la baseline). Se ejecuta dentro de la red privada; simulación salvo --apply.
         // Las retenidas solo se aplican nombrándolas y a empresas nombradas (piloto): nunca a todas de golpe
         const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
-        if (includeHeld?.length && !opt("--only")) die("--include-held exige --only <empresa>");
+        if (flag("--include-held")) {
+          const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
+          if (bad) die(bad);
+          if (!opt("--only")) die("--include-held exige --only <empresa>");
+        }
         const migrationsDir = path.resolve(process.cwd(), "db/migrations");
-        assertHeldIds(migrationsDir, includeHeld);
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
           migrationsDir,
@@ -423,7 +420,10 @@ async function main() {
       case "verify-tenant-schema": {
         const only = opt("--only")?.split(",").filter(Boolean);
         const includeHeld = opt("--include-held")?.split(",").filter(Boolean);
-        assertHeldIds(path.resolve(process.cwd(), "db/migrations"), includeHeld);
+        if (flag("--include-held")) {
+          const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
+          if (bad) die(bad);
+        }
         for (const t of await store.listTenants()) {
           if (only && !only.includes(t.id)) continue;
           if (["provisioning", "archived", "deleting", "deleted"].includes(t.status)) continue;

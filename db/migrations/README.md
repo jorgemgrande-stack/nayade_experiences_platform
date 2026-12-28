@@ -20,7 +20,7 @@ db/migrations/
 | Marca (primera línea del `.sql`) | Efecto |
 |---|---|
 | `-- irreversible: motivo` | No exige `.down.sql`. `down` se niega a revertirla |
-| `-- held: motivo` | El aprovisionamiento y `migrate-tenants` (publicaciones incluidas) NO la aplican. Solo `migrate-tenants --include-held <id> --only <empresa> --apply`. El CLI `migrate.ts` la trata como una normal |
+| `-- held: motivo` | NINGÚN ejecutor la aplica (alta de empresa, `migrate-tenants`, publicaciones ni `migrate.ts`) salvo que se nombre: `migrate-tenants --include-held <id> --only <empresa> --apply` o `migrate.ts up --include-held <id>`. Un verificador de esquema solo puede exigirla donde ya esté aplicada (`requiredMigrations`) |
 | `-- allow-destructive` | Permite `DROP TABLE/COLUMN`, `TRUNCATE` y `DELETE` sin `WHERE`. Exige backup verificado |
 
 ## Qué rechaza `verify`

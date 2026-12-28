@@ -42,7 +42,7 @@ describe.skipIf(!URL_)("migración retenida: solo pidiéndola", () => {
     await admin?.query(`DROP DATABASE IF EXISTS \`${db}\``);
     await admin?.end();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
-  });
+  }, 180_000);
 
   it("sin nombrarla no queda pendiente, no se aplica y no se exige", async () => {
     expect(await applier().plan(dsn)).toEqual([]);

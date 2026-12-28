@@ -8,7 +8,7 @@
  * su historial, se comprueba como cualquier otra.
  */
 import mysql from "mysql2/promise";
-import { loadMigrations, splitStatements, type Migration } from "../../../scripts/db/migrationLib";
+import { applicableMigrations, loadMigrations, splitStatements, type Migration } from "../../../scripts/db/migrationLib";
 
 export const VERIFY_FROM = 106;
 
@@ -140,10 +140,12 @@ export async function verifyTenantSchema(dsn: string, migrationsDir: string, opt
   try {
     const rows = async (sql: string, params: unknown[] = []) => (await conn.query(sql, params))[0] as Array<Record<string, unknown>>;
     const applied = new Map((await rows("SELECT id, checksum FROM __elephant_migrations").catch(() => [])).map((r) => [String(r.id), String(r.checksum)]));
-    const list = loadMigrations(migrationsDir).migrations.filter((m) => m.number >= from && (!m.held || applied.has(m.id) || !!opts.includeHeld?.includes(m.id)));
-    const expected = expectedSchema(list);
+    const list = loadMigrations(migrationsDir).migrations.filter((m) => m.number >= from);
+    // Regla común de las retenidas (migrationLib): las ya aplicadas, más las nombradas expresamente
+    const required = applicableMigrations(list, [...Array.from(applied.keys()), ...(opts.includeHeld ?? [])]);
+    const expected = expectedSchema(required);
     const problems = expected.unrecognized.map((s) => `sin comprobar (sentencia no reconocida) ${s}`);
-    for (const m of list) {
+    for (const m of required) {
       if (!applied.has(m.id)) problems.push(`migración sin aplicar: ${m.id}`);
       else if (applied.get(m.id) !== m.checksum) problems.push(`huella distinta en el historial: ${m.id}`);
     }
@@ -184,7 +186,7 @@ export async function verifyTenantSchema(dsn: string, migrationsDir: string, opt
         else for (const v of values) if (!clause.includes(`${v}\\'`) && !clause.includes(`'${v}'`)) problems.push(`la regla ${c} no admite «${v}»`);
       }
     }
-    return { ok: problems.length === 0, from, migrations: list.length, tables: expected.tables.size, problems };
+    return { ok: problems.length === 0, from, migrations: required.length, tables: expected.tables.size, problems };
   } finally {
     await conn.end().catch(() => undefined);
   }

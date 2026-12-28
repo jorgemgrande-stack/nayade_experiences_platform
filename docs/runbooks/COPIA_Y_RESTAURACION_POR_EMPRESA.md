@@ -47,4 +47,4 @@ La base anterior no se borra: lo posterior a la copia se puede extraer de ella.
 
 ## Migraciones retenidas (`-- held:`)
 
-Ni el control de pendientes ni la verificación del esquema las exigen o aplican. Solo entran con `migrate-tenants --include-held <id> --only <empresa>` (una sola empresa, también en «live»), con la misma copia previa; `verify-tenant-schema --include-held <id>` las exige. Una vez anotada en el historial de una empresa, se verifica como cualquier otra. La lista de órdenes admitidas del workflow no incluye `--include-held`: aplicarla en production requiere añadirlo expresamente.
+Ningún ejecutor (tampoco `migrate.ts`), ni el control de pendientes ni la verificación del esquema las exigen o aplican. Solo entran con `migrate-tenants --include-held <id> --only <empresa>` (una sola empresa, también en «live»), con la misma copia previa; `verify-tenant-schema --include-held <id>` las exige. Una vez anotada en el historial de una empresa, se verifica como cualquier otra. La lista de órdenes admitidas del workflow no incluye `--include-held`: aplicarla en production requiere añadirlo expresamente.
