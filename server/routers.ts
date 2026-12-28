@@ -1312,6 +1312,9 @@ export const appRouter = router({
       return { restricted: true as const, ...studioPermissionsFor(ctx.corporate.caps) };
     }),
 
+    /** ES-027: contraste de la paleta guardada y uso del estilo global en las páginas publicadas (solo lectura). */
+    styleImpact: adminProcedure.query(async () => (await import("./studioStyleImpactDb")).readStyleImpact()),
+
     sitePages: adminProcedure.query(async () => {
       const { ensureStarterPages } = await import("./starterSiteDb");
       await ensureStarterPages();

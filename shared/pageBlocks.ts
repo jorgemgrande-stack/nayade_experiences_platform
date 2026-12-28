@@ -51,6 +51,8 @@ export const BLOCK_TYPES = [
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
   "icon", "spacer", "button_group", "accordion",
+  // ES-019: elemento flotante (botón fijo en una esquina de la pantalla) con enlace, visibilidad por desplazamiento y por dispositivo
+  "floating",
   // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
   "map",
   // Cotizador (CAP-09): calcula con el catálogo publicado, sin contratar nada (shared/studio/quoteEngine.ts)
@@ -148,6 +150,8 @@ export interface BlockDataMap {
     titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
+  /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
+  floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -830,6 +834,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "carousel", label: "Carrusel de imágenes", description: "Varias imágenes a la vista que se desplazan, con visor a pantalla completa" },
   { type: "cards", label: "Tarjetas", description: "Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel" },
   { type: "form", label: "Formulario a medida", description: "Elige los campos; cada respuesta llega a tu CRM" },
+  { type: "floating", label: "Elemento flotante", description: "Un botón fijo en una esquina de la pantalla (contacto, reservar, llamar…), que puede aparecer al desplazarse" },
   { type: "page_accent", label: "Color de acento de la página", description: "Un color de acento para toda la página; no se ve en la web, solo cambia los colores" },
   { type: "pricebox", label: "Caja de precio", description: "Un precio con su estado (disponible, bajo solicitud, próximamente), periodicidad y botón; escrito a mano o del catálogo" },
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
@@ -961,6 +966,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       captcha: "off",
     },
     page_accent: { color: "" },
+    floating: { label: "Contacto", url: "/contacto", icon: "message", side: "right", offset: "low", showAfter: "300", hideOnMobile: "no", shape: "pill", color: "", dismissible: "off" },
     pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",

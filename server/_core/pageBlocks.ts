@@ -658,6 +658,9 @@ export function blocksToHtml(blocks: PageBlock[]): string {
       case "spacer":
       case "page_accent":
         break;
+      case "floating":
+        parts.push(link(b.data.url, b.data.label));
+        break;
       case "button_group":
         parts.push(...b.data.items.map((it) => link(it.url, it.label)));
         break;

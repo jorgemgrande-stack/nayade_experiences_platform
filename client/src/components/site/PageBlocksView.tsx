@@ -22,6 +22,7 @@ import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
 import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
 import { primaryOf } from "@/lib/colorProbe";
+import { createPortal } from "react-dom";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -2039,6 +2040,69 @@ function PageAccentBlock({ b }: { b: BlockOf<"page_accent"> }) {
   );
 }
 
+/** ES-019: botón fijo en una esquina. En el editor se ve como un recuadro (no flota para no tapar el lienzo). */
+function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.message;
+  const threshold = Number(d.showAfter) || 0;
+  const key = `floating-closed:${b.id}`;
+  const [scrolled, setScrolled] = useState(threshold === 0);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (ed || preview) return;
+    try { setClosed(sessionStorage.getItem(key) === "1"); } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [ed, preview, key]);
+  useEffect(() => {
+    if (ed || threshold === 0) return;
+    const onScroll = () => setScrolled(window.scrollY >= threshold);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [ed, threshold]);
+  const color = BLOCK_COLOR_RE.test(d.color) ? d.color : "";
+  const look: CSSProperties | undefined = color ? { backgroundColor: color, color: bestTextColor(color) } : undefined;
+  if (ed) {
+    return (
+      <div className="mx-4 flex items-center justify-center gap-2 rounded border border-dashed border-border py-2 text-xs text-muted-foreground">
+        <span aria-hidden className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-3 w-3" aria-hidden /></span>
+        Elemento flotante · {d.label || "sin texto"} · {d.side === "left" ? "izquierda" : "derecha"}
+      </div>
+    );
+  }
+  if (closed || !scrolled || !d.url) return null;
+  const pos = cn("fixed z-40 flex items-center gap-1", d.side === "left" ? "left-4" : "right-4", d.offset === "high" ? "bottom-24" : "bottom-4", d.hideOnMobile === "yes" && "hidden md:flex");
+  // En el cuerpo del documento (portal): un ancestro con transform o efectos rompería el «fixed»
+  return createPortal(
+    <div className={pos}>
+      <SmartLink
+        href={d.url}
+        preview={preview}
+        aria-label={d.shape === "circle" ? d.label || undefined : undefined}
+        style={look}
+        className={cn("inline-flex min-h-12 items-center justify-center gap-2 bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:hover:scale-100", d.shape === "circle" ? "h-12 w-12 rounded-full" : "rounded-full px-5 text-sm font-semibold")}
+      >
+        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+        {d.shape !== "circle" && <span>{d.label}</span>}
+      </SmartLink>
+      {d.dismissible === "on" && (
+        <button
+          type="button"
+          aria-label="Cerrar"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background text-foreground shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            setClosed(true);
+            try { sessionStorage.setItem(key, "1"); } catch { /* sin almacenamiento */ }
+          }}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
 function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
@@ -3621,6 +3685,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <SpacerBlock b={b} />;
     case "page_accent":
       return <PageAccentBlock b={b} />;
+    case "floating":
+      return <FloatingBlock b={b} preview={preview} />;
     case "button_group":
       return <ButtonGroupBlock b={b} preview={preview} />;
     case "accordion":

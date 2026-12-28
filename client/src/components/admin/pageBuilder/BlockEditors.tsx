@@ -206,6 +206,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return "Espacio vertical";
     case "page_accent":
       return "Color de acento de la página";
+    case "floating":
+      return b.data.label || "Elemento flotante";
     case "pricebox":
       return b.data.title || "Caja de precio";
     case "button_group":
