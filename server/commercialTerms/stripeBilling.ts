@@ -740,7 +740,17 @@ export class NegotiatedBillingService {
     // Sin que un operador la pusiera a cobrar no hay nada que aplicar: se avisa y no se toca nada
     if (!row || row.subscriptionId !== subscriptionId) throw new StripeMismatchError("Suscripción de Stripe marcada como negociada sin registro de puesta en cobro");
     if (sub.customerId !== row.stripeCustomerId || sub.metadata.es_company_id !== String(row.companyId)) throw new StripeMismatchError("El cliente de Stripe no es el de la contratación negociada");
-    return this.withLease(subscriptionId, async () => this.applyLocked((await this.d.store.bySubscription(subscriptionId)) ?? row, sub, hint ?? undefined), () => new Error("La contratación se está procesando: se reintenta"));
+    return this.withLease(
+      subscriptionId,
+      async () => {
+        // `sub` se leyó antes del bloqueo y otro proceso puede haber aplicado algo posterior: se aplica lo de AHORA
+        const fresh = await this.d.gateway.subscription(sub.id);
+        if (!fresh) return "La suscripción no existe en Stripe";
+        const inv = hint && hint.status !== "paid" ? await this.d.gateway.invoice(hint.id) : hint;
+        return this.applyLocked((await this.d.store.bySubscription(subscriptionId)) ?? row, fresh, inv ?? undefined);
+      },
+      () => new Error("La contratación se está procesando: se reintenta"),
+    );
   }
 
   private async applyLocked(row: TermsBillingRow, sub: GwSubscription, hint?: GwInvoice): Promise<string> {
@@ -967,6 +977,10 @@ export class NegotiatedBillingService {
     if (!row) throw new StripeMismatchError("Cargo de una suscripción negociada sin registro de puesta en cobro");
     if (c.customerId !== row.stripeCustomerId || inv.customerId !== row.stripeCustomerId) throw new StripeMismatchError("El cargo no es del cliente de la contratación negociada");
     return this.withLease(row.subscriptionId, async () => {
+      // Cargo, factura y suscripción se releen con el bloqueo: una lectura anterior al reembolso levantaría la retención
+      const [freshCharge, freshInvoice, freshSub] = await Promise.all([this.d.gateway.charge(c.id), this.d.gateway.invoice(inv.id), this.d.gateway.subscription(sub.id)]);
+      if (!freshCharge || !freshInvoice || !freshSub) throw new Error("El cargo no se puede releer en Stripe: se reintenta");
+      [c, inv, sub] = [freshCharge, freshInvoice, freshSub];
       const cur = (await this.d.store.bySubscription(row.subscriptionId)) ?? row;
       const known = await this.d.store.invoice(inv.id);
       const lost = coverageLostOf(c);

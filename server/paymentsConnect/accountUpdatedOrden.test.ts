@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { StripeAccountFacts } from "../../shared/paymentAccounts";
 import type { ConnectConfig } from "./config";
+import { ConnectGatewayError } from "./gateway";
 import { connectAccount, handleConnectEvent, refreshAccount, setOnlineEnabled, type ConnectEvent, type PaymentsDeps } from "./service";
 import type { PaymentStore } from "./store";
 import { FakeConnectGateway, FakeQuotes, FakeShop, MemoryAccountIndex, MemoryPaymentStore } from "./testing";
@@ -192,8 +193,12 @@ describe("account.updated fuera de orden no pisa un estado más reciente", () =>
     expect(await handleConnectEvent(s.d, updated("evt_l1", NEW_CREATED, VERIFIED))).toBe("applied");
     expect(trace).toEqual([`lock:quantum:test:${ACCT}`, "retrieve", "write:verificada", "unlock"]);
     trace.length = 0;
+    s.gateway.retrieveAccount = async () => {
+      trace.push("retrieve");
+      throw new ConnectGatewayError("Stripe rechazó la operación", "account_invalid");
+    };
     expect(await handleConnectEvent(s.d, { ...updated("evt_l2", NEW_CREATED + 1, VERIFIED), type: "account.application.deauthorized" })).toBe("applied");
-    expect(trace).toEqual([`lock:quantum:test:${ACCT}`, "write:restringida", "unlock"]);
+    expect(trace).toEqual([`lock:quantum:test:${ACCT}`, "retrieve", "write:restringida", "unlock"]);
   });
 
   it("la cola serializa aunque la relectura anterior falle (un fallo no bloquea las siguientes)", async () => {

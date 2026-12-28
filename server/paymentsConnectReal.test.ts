@@ -124,6 +124,7 @@ describe("vincular la cuenta EXISTENTE (modo Real)", () => {
     await linkExistingAccount(s.d, { code: "ac_code_123456", by: "indira" });
     await setOnlineEnabled(s.d, "live", true, "indira");
     expect((await s.store.getAccount("live"))!.onlineEnabled).toBe(true);
+    s.gateway.accessRevoked = true;
     const ev: ConnectEvent = { id: "evt_deauth_1", type: "account.application.deauthorized", livemode: true, account: ACCT, data: { object: { id: "ca_x", name: "Plataforma" } } };
     expect(await handleConnectEvent(s.d, ev)).toBe("applied");
     const a = (await s.store.getAccount("live"))!;

@@ -454,9 +454,12 @@ export class StripeEventProcessor {
 
   /** Un pedido a la vez: dos eventos del mismo pedido no lo avanzan en paralelo. */
   private async withOrder<T>(orderId: number, fn: () => Promise<T>): Promise<T> {
-    const lease = `order:${orderId}`;
+    return this.withLease(`order:${orderId}`, fn);
+  }
+
+  private async withLease<T>(lease: string, fn: () => Promise<T>): Promise<T> {
     const until = this.now() + 2 * 60_000;
-    if (!(await this.d.store.acquireLease(lease, until, this.now()))) throw new Error("El pedido se está procesando: se reintenta");
+    if (!(await this.d.store.acquireLease(lease, until, this.now()))) throw new Error(lease.startsWith("order:") ? "El pedido se está procesando: se reintenta" : "La suscripción se está procesando: se reintenta");
     try {
       return await fn();
     } finally {
@@ -505,15 +508,19 @@ export class StripeEventProcessor {
     if (!sub) return { outcome: "ignored", detail: "La suscripción no existe en Stripe" };
     // Servicio de un cliente externo: sin pedido ni licencias; solo su estado de cobro
     if (sub.metadata.es_external_id) {
-      if (!this.d.external || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
-      return { outcome: "processed", detail: await this.d.external.handleSubscription(sub, hint) };
+      const external = this.d.external;
+      if (!external || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Servicio externo de otro entorno o sin módulo" };
+      return this.withCurrent(`sub:${id}`, id, hint, async (cur, inv) => ({ outcome: "processed", detail: await external.handleSubscription(cur, inv) }));
     }
     // Módulos de una empresa con plan concedido: sin pedido ni plan base; solo licencias de módulos
     if (isCourtesyModules(sub)) {
-      if (!this.d.courtesyModules || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Módulos de otro entorno o sin módulo" };
-      const detail = await this.d.courtesyModules.handleSubscription(sub, hint);
-      await this.recordModuleInvoice(sub, hint);
-      return { outcome: "processed", detail };
+      const modules = this.d.courtesyModules;
+      if (!modules || sub.metadata.es_env !== this.namespace) return { outcome: "ignored", detail: "Módulos de otro entorno o sin módulo" };
+      return this.withCurrent(`sub:${id}`, id, hint, async (cur, inv) => {
+        const detail = await modules.handleSubscription(cur, inv);
+        await this.recordModuleInvoice(cur, inv);
+        return { outcome: "processed", detail };
+      });
     }
     // Condiciones personalizadas: precios en línea (no del catálogo enlazado) y sin pedido. Nunca pasan por la
     // comprobación de precios del circuito ordinario (sería una discordancia) ni este toca sus partidas
@@ -523,10 +530,33 @@ export class StripeEventProcessor {
     }
     const v = await this.verified(sub);
     if ("ignored" in v) return v.ignored;
-    if (v.change) return this.withOrder(v.order.id, () => this.applyPlanChange(v.order, sub, v.change!, v.link.tenantId, hint));
-    const r = await this.withOrder(v.order.id, () => this.applySubscription(v.order, sub, v.link.tenantId, hint));
-    await this.settleChanges(sub);
+    let settle: GwSubscription | null = null;
+    const r = await this.withCurrent(`order:${v.order.id}`, id, hint, async (cur, inv) => {
+      const w = await this.verified(cur);
+      if ("ignored" in w) return w.ignored;
+      // Otro proceso cambió el pedido vigente mientras se esperaba: el bloqueo tomado ya no es el suyo
+      if (w.order.id !== v.order.id) throw new Error("El pedido de la suscripción ha cambiado: se reintenta");
+      if (w.change) return this.applyPlanChange(w.order, cur, w.change, w.link.tenantId, inv);
+      settle = cur;
+      return this.applySubscription(w.order, cur, w.link.tenantId, inv);
+    });
+    if (settle) await this.settleChanges(settle);
     return r;
+  }
+
+  /**
+   * Toma el bloqueo y SOLO ENTONCES lee lo que se va a aplicar: la lectura previa solo sirve para saber de quién es la
+   * suscripción. Sin esto, un proceso lento escribe una foto que otro ya superó (un «unpaid» sobre un «active»).
+   * Una factura del evento que no constaba pagada se relee por la misma razón. El arrendamiento no es un bloqueo de
+   * base de datos: no hay transacción abierta durante las llamadas a Stripe (con tiempo límite en la pasarela).
+   */
+  private async withCurrent(lease: string, id: string, hint: GwInvoice | undefined, fn: (sub: GwSubscription, hint: GwInvoice | undefined) => Promise<Outcome>): Promise<Outcome> {
+    return this.withLease(lease, async () => {
+      const sub = await this.d.gateway.subscription(id);
+      if (!sub) return { outcome: "ignored", detail: "La suscripción no existe en Stripe" };
+      const inv = hint && hint.status !== "paid" ? ((await this.d.gateway.invoice(hint.id)) ?? undefined) : hint;
+      return fn(sub, inv);
+    });
   }
 
   /**
