@@ -98,6 +98,15 @@ describe("flujos: control por commit y suite en segundo plano", () => {
     expect(suite).toContain("context=elephant-source/suite-completa");
     expect(suite).toContain("--shard=");
   });
+
+  it("la suite completa ejecuta TODAS las pruebas sin base de datos y solo anota verde si ningún trabajo falla ni se omite", () => {
+    const y = suite.replace(/\r\n/g, "\n");
+    expect(y).toContain('run: pnpm exec vitest run --exclude "**/*.mysql.test.ts" --exclude "node_modules/**" --testTimeout=20000 --shard=${{ matrix.parte }}/2\n');
+    expect(y).not.toContain("continue-on-error");
+    const trabajos = ["unitarias", "sin-bbdd", "mysql"];
+    expect(y).toContain(`needs: [preparar, ${trabajos.join(", ")}]`);
+    expect(y).toContain(`OK: \${{ ${trabajos.map((t) => `needs.${t}.result == 'success'`).join(" && ")} }}`);
+  });
 });
 
 describe("las suites obligatorias son las mismas en los dos modos", () => {
