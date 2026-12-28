@@ -145,6 +145,25 @@ describe("publicación", () => {
     expect(back.effects).toEqual(b.effects);
     expect("_effects" in back.data).toBe(false);
   });
+
+  it("la fila publicada conserva capas, separador, espacios exactos y nombre (ES-009/014/010/029)", async () => {
+    const { blockToRowData, rowToBlock } = await import("./pageBuilderDb");
+    const [src] = normalizeBlocks([{
+      id: "x1", type: "heading", data: { title: "T", level: "h2" }, label: "Mi título",
+      layers: [{ kind: "gradient", color: "#2563eb", color2: "#7c3aed", angle: 135, opacity: 100, blend: "normal" }],
+      divider: { bottom: { shape: "wave", color: "#ffffff", height: 90 } },
+      space: { desktop: { pt: { v: 72, u: "px" } } },
+    }]);
+    expect(src.layers?.length).toBe(1);
+    expect(src.divider?.bottom).toBeTruthy();
+    expect(src.space?.desktop).toBeTruthy();
+    const [back] = normalizeBlocks([rowToBlock({ ...blockToRowData(src), type: src.type })]);
+    expect(back.layers).toEqual(src.layers);
+    expect(back.divider).toEqual(src.divider);
+    expect(back.space).toEqual(src.space);
+    expect(back.label).toBe("Mi título");
+    expect(Object.keys(back.data).some((k) => k.startsWith("_"))).toBe(false);
+  });
 });
 
 describe("conjuntos como objetivo", () => {
