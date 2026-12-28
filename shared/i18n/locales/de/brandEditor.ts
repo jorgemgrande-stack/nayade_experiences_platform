@@ -25,6 +25,7 @@ export default {
     accent: "Akzentfarbe",
     lowContrast: "Die Hauptfarbe ist zu hell für Schaltflächen auf Weiß: Bei der Anmeldung werden Schaltflächen und Links in Graphit angezeigt, damit sie gut lesbar sind.",
     favicon: "Favicon (Symbol des Browser-Tabs)",
+    panelLogo: "Logo für Panel und Anmeldung (optional; leer = öffentliches Logo)",
   },
   login: {
     title: "Anmeldeseite",

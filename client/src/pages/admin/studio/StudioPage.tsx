@@ -43,8 +43,15 @@ import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/mod
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
+import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
+import { overflowIssues } from "@shared/studio/overflow";
+import { measureCanvasOverflow } from "@/lib/studioOverflow";
+import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
+import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
+import { formNeeds, formStatus } from "@shared/studio/formStatus";
+import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
+import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
-import { collectPriceRefs, prePublishIssues } from "@shared/studio/prePublish";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
@@ -91,7 +98,7 @@ import { localeAutonym } from "@/hooks/useSiteLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { TranslationSettings, type PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { useI18n } from "@/i18n/I18nProvider";
-import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth } from "@shared/studio/previewWidth";
+import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth, widthFromDrag } from "@shared/studio/previewWidth";
 
 const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: typeof Monitor }> = [
   { key: "desktop", label: "Ordenador", width: 1280, icon: Monitor },
@@ -100,6 +107,7 @@ const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: 
 ];
 const MODE_KEY = "elephant-studio-modo";
 const CLIPBOARD_KEY = "elephant-studio-portapapeles";
+const LOOK_KEY = "elephant-studio-aspecto";
 /** Pasos del zoom del lienzo */
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
 const ACCENT = "var(--primary)";
@@ -325,6 +333,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [canvasReady, setCanvasReady] = useState(false);
   const [canvasStuck, setCanvasStuck] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [showSpacing, setShowSpacing] = useState(false);
   const [reference, setReference] = useState<RefState>(EMPTY_REF);
 
   const publish = trpc.cms.publishPage.useMutation();
@@ -573,6 +582,26 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     select(copy.id);
   };
 
+  /** ES-028: ocultar/mostrar (en el dispositivo que se edita), duplicar o eliminar varios bloques de una vez; un solo paso de «Deshacer» */
+  const batch = (action: BatchAction, picked: string[]) => {
+    if (!doc.loaded || viewing) return;
+    const ids = effectiveIds(blocks, new Set(picked));
+    if (!ids.length) return;
+    if (action === "hide" || action === "show") {
+      doc.change(setHiddenOn(blocks, ids, device, action === "hide"));
+      return void toast.success(action === "hide" ? tx("{n} bloques ocultos en este dispositivo.", { n: ids.length }) : tx("{n} bloques visibles en este dispositivo.", { n: ids.length }));
+    }
+    if (action === "duplicate") {
+      if (tooMany(duplicateCost(blocks, ids))) return;
+      const r = duplicateMany(blocks, ids);
+      doc.change(r.blocks);
+      return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    }
+    doc.change(removeMany(blocks, ids));
+    if (selectedId && ids.includes(selectedId)) setSelectedId(null);
+    toast(tx("{n} bloques eliminados.", { n: ids.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+
   const remove = (id: string) => {
     const f = findBlock(blocks, id);
     if (!f) return;
@@ -581,6 +610,25 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     doc.change(removeBlock(blocks, id));
     if (selectedId === id) setSelectedId(siblings[f.index + 1]?.id ?? siblings[f.index - 1]?.id ?? f.parent ?? null);
     toast(tx("«{type}» eliminado", { type: tx(blockLabel(f.block.type)) }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+
+  /** ES-026: copia el aspecto (fondo, cajas, espacios, efectos, partes) del bloque seleccionado; no su contenido ni su visibilidad. */
+  const copyBlockLook = () => {
+    if (!selected) return toast.info(tx("Selecciona un bloque para copiar su estilo."));
+    try {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify(copyLook(selected)));
+      toast.success(tx("Estilo de «{type}» copiado. Pégalo con Ctrl+Mayús+V en otro bloque.", { type: tx(blockLabel(selected.type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el estilo en este navegador."));
+    }
+  };
+  const pasteBlockLook = () => {
+    if (!doc.loaded || viewing || !selectedId) return toast.info(tx("Selecciona el bloque al que quieres aplicar el estilo."));
+    let look = null;
+    try { look = readLook(JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? "null")); } catch { look = null; }
+    if (!look) return toast.info(tx("No hay ningún estilo copiado. Selecciona un bloque y pulsa Ctrl+Mayús+C."));
+    doc.updateBlock(selectedId, (b) => pasteLook(b, look!));
+    toast.success(tx("Estilo aplicado."), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   /** Pega el bloque copiado (Ctrl+C), con otro identificador, detrás del seleccionado. */
@@ -627,6 +675,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (ctrl && key === "s") return void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")));
     if (viewing) return;
     if (ctrl && key === "d" && selectedId) return duplicate(selectedId);
+    if (ctrl && shift && key === "c") return copyBlockLook();
+    if (ctrl && shift && key === "v") return pasteBlockLook();
     if (ctrl && key === "c" && selected) {
       try {
         window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(selected));
@@ -837,7 +887,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
+  const publishIssues = useMemo((): PublishIssue[] => {
+    if (!confirmPublish) return [];
+    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined);
+    // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
+    const m = measureCanvasOverflow();
+    if (!m) return base;
+    const dev = device === "mobile" ? tx("móvil") : device === "tablet" ? tx("tableta") : tx("escritorio");
+    const extra: PublishIssue[] = overflowIssues(m.samples, m.viewport, m.pageScrollWidth).map((o) => {
+      const b = o.blockId ? findBlock(blocks, o.blockId)?.block : undefined;
+      const message = o.kind === "page" ? "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px."
+        : o.kind === "outside" ? "Sobresale {n} px por el lado derecho en la vista {device}."
+        : o.kind === "block" ? "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado."
+        : "Una imagen se ve deformada en la vista {device}: revisa su encuadre.";
+      return { blockId: o.blockId, block: b ? blockLabel(b.type) : "Página", message, params: { n: o.by, device: dev } };
+    });
+    return [...base, ...extra];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages]);
+  // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
+  const selForm = formNeeds(selected);
+  const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
+  const selCaptcha = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: selForm.captcha, staleTime: 60_000, retry: false });
+  const selFormStatus = formStatus(selected, selForm.trial && selTrial.data ? !!selTrial.data.endpoint : undefined, selForm.captcha && selCaptcha.data ? !!selCaptcha.data.siteKey : undefined);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
     if (!slug || !doc.loaded) return;
@@ -988,6 +1060,23 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     setCustomWidth(w);
     setDevice(deviceForWidth(w));
     setZoom(null);
+  };
+  /** ES-020: arrastrar el borde derecho del lienzo cambia su ancho; el zoom se fija mientras dura para que no salte */
+  const dragWidth = (e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = dev.width, startScale = scale, centered = !overflowX;
+    setZoom(startScale);
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const w = widthFromDrag(startW, ev.clientX - startX, startScale, centered);
+      setCustomWidth(w);
+      setDevice(deviceForWidth(w));
+    };
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   };
   const pad = area.w < 500 ? 12 : device === "desktop" ? 20 : 28;
   const fitScale = Math.min(1, Math.max(0.3, (area.w - pad * 2) / dev.width));
@@ -1143,6 +1232,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           >
             <Eye className="h-4 w-4" aria-hidden /> <span className="hidden xl:inline">{tx("Como en producción")}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setShowSpacing((v) => !v)}
+            aria-pressed={showSpacing}
+            title={tx("Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde")}
+            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", showSpacing ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+          >
+            <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
+          </button>
           <ReferenceButton value={reference} onChange={setReference} />
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
@@ -1277,6 +1375,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               onInsert={(p) => insert(p)}
               destination={tx("Se añadirá {where}.", { where: clickDestination })}
               groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
+              onBatch={batch}
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
@@ -1375,6 +1474,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   className="absolute left-0 top-0 border-0 bg-white"
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
+                {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
+                <span role="separator" aria-orientation="vertical" aria-label={tx("Arrastra para cambiar el ancho del lienzo")} title={tx("Arrastra para cambiar el ancho del lienzo")} onPointerDown={dragWidth} className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize bg-primary/0 transition-colors hover:bg-primary/40 active:bg-primary/60" style={{ touchAction: "none" }} />
                 <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background">
@@ -1400,6 +1501,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 </div>
               ) : (
                 <span />
+              )}
+              {selected && selFormStatus && (
+                <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-success/40 bg-success/10 text-foreground" : "border-warning/50 bg-warning/10 text-foreground")}>{tx(selFormStatus.message)}</span>
+              )}
+              {selected && (
+                <span className="pointer-events-auto ml-auto flex gap-1">
+                  <MeasuresButton blockId={selected.id} />
+                  <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={copyBlockLook} title="Ctrl + Mayús + C">{tx("Copiar estilo")}</Button>
+                  <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={pasteBlockLook} title="Ctrl + Mayús + V">{tx("Pegar estilo")}</Button>
+                </span>
               )}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>

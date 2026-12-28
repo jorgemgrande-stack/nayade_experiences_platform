@@ -29,7 +29,7 @@ import { cleanThemeValues, THEME_EDITABLE_KEYS, ThemeValueError } from "../_core
 /** Ajustes de identidad editables por el administrador del tenant (web y pantalla de acceso). */
 const THEME_KEYS = THEME_EDITABLE_KEYS;
 const THEME_LABEL: Record<string, string> = {
-  brand_name: "Nombre comercial", brand_logo_url: "Logotipo", brand_favicon_url: "Favicon",
+  brand_name: "Nombre comercial", brand_logo_url: "Logotipo", panel_logo_url: "Logotipo del panel", brand_favicon_url: "Favicon",
   theme_primary_color: "Color principal", theme_accent_color: "Color de acento", theme_text_color: "Color del texto", theme_font_family: "Tipografía",
   theme_radius: "Radio de bordes", seo_description: "Descripción (SEO)", seo_og_image_url: "Imagen para compartir (SEO)", brand_phone: "Teléfono",
   brand_location: "Dirección", email_reservations: "Correo de contacto", brand_hero_image_url: "Imagen principal de la web",
@@ -38,7 +38,7 @@ const THEME_LABEL: Record<string, string> = {
   analytics_ga4_id: "Google Analytics 4", analytics_meta_pixel_id: "Pixel de Meta",
   site_header_cta: "Botón de la cabecera", site_header_cta_label: "Texto del botón de la cabecera", site_header_cta_url: "Enlace del botón de la cabecera",
   site_back_to_top: "Botón «Volver arriba»", site_back_to_top_side: "Lado del botón «Volver arriba»",
-  site_header_style: "Estilo de la cabecera", site_header_tone: "Color del texto de la cabecera", site_header_cta_text: "Color del texto del botón de la cabecera", site_header_logo_light: "Logotipo para fondo oscuro", site_finish: "Acabado de la web", site_footer_style: "Estilo del pie", site_footer_text: "Texto del pie", site_footer_contact: "Datos de contacto en el pie", site_footer_social: "Redes sociales del pie", site_header_cart: "Carrito en la cabecera",
+  site_header_style: "Estilo de la cabecera", site_header_tone: "Color del texto de la cabecera", site_header_cta_text: "Color del texto del botón de la cabecera", site_header_logo_light: "Logotipo para fondo oscuro", site_finish: "Acabado de la web", site_footer_style: "Estilo del pie", site_footer_text: "Texto del pie", site_footer_contact: "Datos de contacto en el pie", site_footer_social: "Redes sociales del pie", site_footer_payments: "Métodos de pago del pie", site_header_cart: "Carrito en la cabecera",
   site_header_brand: "Logotipo de la cabecera", site_header_phone: "Teléfono en la cabecera", site_header_contact: "Enlace «Contacto» automático", site_header_overlay: "Cabecera sobre la portada", site_header_social: "Redes sociales en la cabecera",
   site_font_heading: "Fuente de los titulares de la web", site_font_body: "Fuente del texto de la web",
   site_appearance: "Apariencia de la web", site_bg_color: "Fondo de la web", site_text_color: "Texto de la web", site_muted_color: "Texto secundario de la web", site_accent_color: "Acento de la web",
@@ -121,6 +121,8 @@ export const integrationsRouter = router({
       for (const [k, v] of Object.entries(clean)) {
         await db.execute(sql`INSERT INTO system_settings (${sql.raw("`key`")}, value, category, label) VALUES (${k}, ${v}, 'theme', ${THEME_LABEL[k] ?? k})
           ON DUPLICATE KEY UPDATE value = VALUES(value)`);
+        // ES-001: el logotipo del panel solo expone una dirección de imagen; se marca público para que el panel y el acceso lo lean
+        if (k === "panel_logo_url") await db.execute(sql`UPDATE system_settings SET is_public = 1 WHERE ${sql.raw("`key`")} = ${k}`);
       }
       invalidateConfigCache();
       console.warn(JSON.stringify({ ctx: "Theme", event: "saved", fields: Object.keys(clean), user: ctx.user.id }));
