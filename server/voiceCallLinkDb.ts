@@ -6,12 +6,13 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { vapiCalls } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TenantDbZadarmaStore } from "./zadarma/store";
+import { DEFAULT_AI_EXTENSION } from "./zadarma/phoneDesk";
 import { assertManualLink, callOrigin, CANDIDATE_WINDOW_SECONDS, extractPbxCallId, resolveLink, type Candidate, type CommercialCallLookup, type LinkResult } from "./voiceCallLink";
 
 const digits = (v: string | null | undefined) => (v ?? "").replace(/\D+/g, "");
 
 /** Llamadas comerciales de esta empresa (las guarda Phone). Solo lectura: nunca escribe en el historial telefónico. */
-export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call" | "calls"> = new TenantDbZadarmaStore()): CommercialCallLookup {
+export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call" | "calls"> = new TenantDbZadarmaStore(), aiExtension: string = DEFAULT_AI_EXTENSION): CommercialCallLookup {
   return {
     async exists(id) { return !!(await store.call(id)); },
     async candidates({ number, around, windowSeconds }) {
@@ -22,6 +23,8 @@ export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call"
       const out: Candidate[] = [];
       for (const c of rows) {
         if (c.direction !== "in" || digits(c.from) !== want || !c.startedAt) continue;
+        // Evidencia de la centralita: una llamada que contestó OTRA extensión (una persona) no puede ser una conversación de la asistente.
+        if (c.answeredBy && c.answeredBy !== aiExtension) continue;
         const dt = Math.abs(new Date(c.startedAt).getTime() - t0) / 1000;
         if (Number.isFinite(dt) && dt <= windowSeconds) out.push({ pbxCallId: c.key, startedAt: c.startedAt, from: c.from });
       }

@@ -26,6 +26,8 @@ describe("lectura del historial telefónico (solo lectura)", () => {
       { key: "b", direction: "in", from: "600111222", startedAt: "2026-12-25T10:30:00Z" },
       { key: "c", direction: "out", from: "600111222", startedAt: "2026-12-25T10:00:01Z" },
       { key: "d", direction: "in", from: "611999888", startedAt: "2026-12-25T10:00:02Z" },
+      { key: "e", direction: "in", from: "+34 600 111 222", startedAt: "2026-12-25T10:00:10Z", answeredBy: "101" },
+      { key: "f", direction: "in", from: "+34 600 111 222", startedAt: "2026-12-25T10:00:20Z", answeredBy: "103" },
     ] as any,
   };
   it("busca candidatas por número y ventana, solo entrantes", async () => {
@@ -33,6 +35,7 @@ describe("lectura del historial telefónico (solo lectura)", () => {
     expect(await l.exists("pbx-1")).toBe(true);
     expect(await l.exists("otra-empresa")).toBe(false);
     const c = await l.candidates({ number: "+34600111222", around: new Date("2026-12-25T10:00:00Z"), windowSeconds: 120 });
-    expect(c.map((x) => x.pbxCallId)).toEqual(["a"]);
+    // «e» la contestó una persona (101): no puede ser una conversación de la asistente. «f» la contestó la 103: sí es candidata.
+    expect(c.map((x) => x.pbxCallId)).toEqual(["a", "f"]);
   });
 });
