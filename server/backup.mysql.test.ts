@@ -26,7 +26,7 @@ describe.skipIf(!URL_)("copias de seguridad", () => {
   beforeAll(async () => {
     admin = mysql.createPool({ uri: URL_!, connectionLimit: 3 });
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "es-backup-"));
-    for (const d of ["bk_source", "bk_scratch", "bk_scratch2"]) {
+    for (const d of ["bk_source", "bk_scratch", "bk_scratch2", "bk_utf8", "bk_utf8_scratch"]) {
       await admin.query(`DROP DATABASE IF EXISTS ${d}`);
       await admin.query(`CREATE DATABASE ${d} CHARACTER SET utf8mb4`);
     }
@@ -54,7 +54,7 @@ describe.skipIf(!URL_)("copias de seguridad", () => {
   }, 60_000);
 
   afterAll(async () => {
-    for (const d of ["bk_source", "bk_scratch", "bk_scratch2"]) await admin?.query(`DROP DATABASE IF EXISTS ${d}`);
+    for (const d of ["bk_source", "bk_scratch", "bk_scratch2", "bk_utf8", "bk_utf8_scratch"]) await admin?.query(`DROP DATABASE IF EXISTS ${d}`);
     await admin?.end();
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -91,5 +91,25 @@ describe.skipIf(!URL_)("copias de seguridad", () => {
     const rep = await verifyBackup(dsnFor("bk_scratch2"), path.join(dir, m.file.replace(/\.sql\.gz$/, ".manifest.json")));
     expect(rep.ok).toBe(false);
     expect(rep.problems.join(" ")).toMatch(/SHA-256|checksum/);
+  }, 120_000);
+
+  it("los caracteres multibyte partidos entre dos bloques del volcado llegan intactos (datos, DDL y triggers)", async () => {
+    // 2, 3 y 4 bytes repetidos a lo largo de muchos bloques de descompresión: alguno cae a caballo seguro
+    const text = "ñ€😀".repeat(30_000);
+    const src = await mysql.createConnection({ uri: dsnFor("bk_utf8") });
+    await src.query("CREATE TABLE texts (id INT PRIMARY KEY, body MEDIUMTEXT)");
+    await src.query("INSERT INTO texts VALUES (1, ?), (2, ?), (3, ?)", [text, `a${text}`, `ab${text}`]);
+    await src.query(`CREATE TRIGGER texts_guard BEFORE DELETE ON texts FOR EACH ROW BEGIN /* ${"é€".repeat(10_000)} */ SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no se borra'; END`);
+    await src.end();
+
+    const m = await backupDatabase(dsnFor("bk_utf8"), { tenantId: "t-utf8", outDir: dir });
+    const rep = await verifyBackup(dsnFor("bk_utf8_scratch"), path.join(dir, m.file.replace(/\.sql\.gz$/, ".manifest.json")));
+    expect(rep).toMatchObject({ ok: true, problems: [], rows: 3 });
+
+    // El cuerpo del trigger no entra en la verificación: se compara aparte
+    const body = "SELECT ACTION_STATEMENT AS s FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?";
+    const [a] = await admin.query<mysql.RowDataPacket[]>(body, ["bk_utf8"]);
+    const [b] = await admin.query<mysql.RowDataPacket[]>(body, ["bk_utf8_scratch"]);
+    expect(b[0].s === a[0].s).toBe(true);
   }, 120_000);
 });

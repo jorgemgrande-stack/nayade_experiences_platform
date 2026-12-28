@@ -18,6 +18,7 @@ import path from "node:path";
 import { createGzip, createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import mysqlCore from "mysql2";
 import mysql from "mysql2/promise";
 
@@ -188,6 +189,8 @@ export async function restoreBackup(
 ): Promise<{ statements: number; sha256: string }> {
   const conn = await mysql.createConnection({ uri: dsn, multipleStatements: false });
   const hash = crypto.createHash("sha256");
+  // Un bloque del descompresor puede terminar a mitad de un carácter multibyte: se decodifica con estado
+  const decoder = new StringDecoder("utf8");
   let buf = "";
   let n = 0;
   try {
@@ -209,9 +212,10 @@ export async function restoreBackup(
     };
     for await (const chunk of gunzip as AsyncIterable<Buffer>) {
       hash.update(chunk);
-      buf += chunk.toString("utf8");
+      buf += decoder.write(chunk);
       await flush(false);
     }
+    buf += decoder.end();
     await flush(true);
     return { statements: n, sha256: hash.digest("hex") };
   } finally {
