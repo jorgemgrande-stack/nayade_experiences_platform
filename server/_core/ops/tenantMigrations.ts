@@ -10,6 +10,7 @@
 import type { Actor, TenantRegistryService } from "../tenantRegistry/service";
 import type { TenantRegistryReader } from "../tenantRegistry/store";
 import type { SchemaApplier } from "../provisioning/ports";
+import type { PreMigrationCopy } from "./preMigrationCopy";
 
 export interface TenantMigrationResult {
   tenantId: string;
@@ -17,15 +18,21 @@ export interface TenantMigrationResult {
   pending?: string[];
   schemaVersion?: string;
   error?: string;
+  /** Copia previa restaurada y comprobada (si se exigió). Se conserva también cuando la migración falla. */
+  copy?: PreMigrationCopy;
 }
 
-const MIGRATABLE = new Set(["trial", "active", "grace", "suspended"]);
+export const MIGRATABLE = new Set(["trial", "active", "grace", "suspended"]);
 
 export interface MigrationDeps {
   reader: TenantRegistryReader;
   registry: Pick<TenantRegistryService, "getActiveDsn" | "setSchemaVersion">;
   schema: SchemaApplier & { plan?: (dsn: string) => Promise<string[]> };
   actor: Actor;
+  /** Se ejecuta antes de aplicar a una empresa con pendientes; si lanza, la empresa no se toca. */
+  beforeApply?: (tenantId: string, dsn: string) => Promise<PreMigrationCopy>;
+  /** Comprobación posterior: devuelve los problemas; con alguno, la empresa queda como fallida. */
+  afterApply?: (tenantId: string, dsn: string) => Promise<string[]>;
   /** Módulos externos: instalación y licencias del tenant (opcional). */
   modules?: {
     install(dsn: string, moduleIds: string[]): Promise<{ installed: string[] }>;
@@ -43,6 +50,7 @@ export async function migrateAllTenants(
   const results: TenantMigrationResult[] = [];
 
   const one = async (tenantId: string): Promise<TenantMigrationResult> => {
+    let copy: PreMigrationCopy | undefined;
     try {
       const dsn = await d.registry.getActiveDsn(tenantId);
       if (!dsn) return { tenantId, outcome: "skipped", error: "sin base de datos activa" };
@@ -51,12 +59,15 @@ export async function migrateAllTenants(
         return { tenantId, outcome: pending.length ? "planned" : "up_to_date", pending };
       }
       const before = d.schema.plan ? await d.schema.plan(dsn) : [];
+      if (d.beforeApply && (before.length || !d.schema.plan)) copy = await d.beforeApply(tenantId, dsn);
       const v = await d.schema.apply(dsn);
       if (d.modules) await d.modules.install(dsn, await d.modules.licensedFor(tenantId));
+      const problems = d.afterApply ? await d.afterApply(tenantId, dsn) : [];
+      if (problems.length) throw new Error(`Verificación del esquema: ${problems.slice(0, 3).join("; ")}`);
       await d.registry.setSchemaVersion(tenantId, v.schemaVersion, d.actor);
-      return { tenantId, outcome: before.length || !d.schema.plan ? "migrated" : "up_to_date", pending: before, schemaVersion: v.schemaVersion };
+      return { tenantId, ...(copy ? { copy } : {}), outcome: before.length || !d.schema.plan ? "migrated" : "up_to_date", pending: before, schemaVersion: v.schemaVersion };
     } catch (e) {
-      return { tenantId, outcome: "failed", error: e instanceof Error ? e.message.slice(0, 200) : "error" };
+      return { tenantId, ...(copy ? { copy } : {}), outcome: "failed", error: e instanceof Error ? e.message.slice(0, 200) : "error" };
     }
   };
 
