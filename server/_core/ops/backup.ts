@@ -270,6 +270,16 @@ export interface VerificationReport {
 export async function verifyBackup(scratchDsn: string, manifestPath: string): Promise<VerificationReport> {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as BackupManifest;
   const file = path.join(path.dirname(manifestPath), manifest.file);
+  // La base de pruebas toma el charset y la collation por defecto del origen, como la de una restauración real
+  const source = manifest.fingerprint?.database;
+  if (source && /^\w+$/.test(source.charset) && /^\w+$/.test(source.collation)) {
+    const conn = await mysql.createConnection({ uri: scratchDsn });
+    try {
+      await conn.query(`ALTER DATABASE ${q(new URL(scratchDsn).pathname.slice(1))} CHARACTER SET ${source.charset} COLLATE ${source.collation}`);
+    } finally {
+      await conn.end().catch(() => undefined);
+    }
+  }
   const r = await restoreBackup(scratchDsn, file);
   const problems: string[] = [];
   if (r.sha256 !== manifest.sha256) problems.push("El SHA-256 del volcado no coincide con el manifiesto");
