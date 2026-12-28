@@ -277,6 +277,17 @@ describe.skipIf(!URL_)("recuperación de pagos: almacenes contra MySQL real", ()
       expect(alerts).toContain("tarde:failed:fuera de plazo");
     });
 
+    it("fuera de plazo con más vencidos que la tanda: ninguno se ejecuta, tampoco un corte a medias", async () => {
+      await enqueueEffects(dbs[0], Array.from({ length: 7 }, (_, i) => effect(`v${i}`, "k", { deadlineAt: t0 + 1000 })), t0);
+      await dbs[0].execute(sql`UPDATE post_payment_effects SET status = 'running', claim_token = 'muerto', next_attempt_at = ${t0} WHERE effect_key = 'v6'`);
+      clock = t0 + 2000;
+      let calls = 0;
+      const handlers: EffectHandlers = { k: { mode: "repeatable", run: async () => void calls++ } };
+      for (let i = 0; i < 4; i++) await run(handlers, 0, { limit: 2 });
+      expect(calls).toBe(0);
+      expect(new Set((await state()).map((s) => s.split(":")[1]))).toEqual(new Set(["failed"]));
+    });
+
     it("ejecución en línea: solo las claves pedidas, y por tandas acotadas", async () => {
       await enqueueEffects(dbs[0], Array.from({ length: 5 }, (_, i) => effect(`n${i}`)), t0);
       const handlers: EffectHandlers = { k: { mode: "repeatable", run: async () => {} } };

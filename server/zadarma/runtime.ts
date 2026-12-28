@@ -222,6 +222,11 @@ export function zadarmaDeps(): ZadarmaDeps {
     contactLookup: contactByPhone,
     now: () => new Date(),
     accountTimeZone: accountTimeZone,
+    // Solo lectura y tolerante a fallos: sin Reception AI o con error, ninguna llamada consta como vinculada a una conversación de IA.
+    aiLinkedCalls: async (keys) => {
+      if (!keys.length) return new Set<string>();
+      try { return await (await import("../voiceCallLinkDb")).linkedPbxCallIds(keys); } catch { return new Set<string>(); }
+    },
   };
 }
 

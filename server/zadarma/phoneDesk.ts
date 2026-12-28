@@ -10,6 +10,7 @@ import { ZadarmaServiceError } from "./deps";
 import { DEFAULT_ACCOUNT_TIME_ZONE, wallTimeToUtcMs } from "./calls";
 import { CAPABILITY_LIMITS, PROVIDER_CAPABILITIES } from "../../shared/phoneCapabilities";
 import { WebPhoneService, parseWebPhone } from "./webPhone";
+import { classifyAttendance, type Attendance } from "../../shared/phoneAttendance";
 import { isMissedCall, type CallNoteRow, type CallRow, type FollowupRow } from "./store";
 
 /** Extensión reservada a la asistente de voz (Elea). Es un valor de la empresa, no del código: por defecto 103. */
@@ -25,6 +26,8 @@ export interface DeskCall extends CallRow {
   followup: FollowupRow | null;
   noteCount: number;
   hasRecording: boolean;
+  /** Quién atendió la llamada y con qué evidencia (ver shared/phoneAttendance.ts). */
+  attendance: Attendance;
 }
 export interface HistoryFilter {
   since?: string; until?: string; direction?: "in" | "out" | "internal"; result?: CallResult; extension?: string; ai?: boolean; limit?: number;
@@ -58,9 +61,14 @@ export class PhoneDeskService {
     const keys = rows.map((c) => c.key);
     const [fus, notes] = await Promise.all([this.d.store.followups({ callKeys: keys, limit: 1000 }), this.d.store.callNotes(keys)]);
     const byKey = new Map(fus.map((f) => [f.callKey, f]));
+    const saved = (await this.d.store.pbxConfig().catch(() => null))?.config as { extensions?: Array<{ number: string; name: string }> } | undefined;
+    const extensionNames = Object.fromEntries((saved?.extensions ?? []).filter((e) => e?.number).map((e) => [String(e.number), String(e.name ?? "")]).filter(([, n]) => n));
+    // Solo se consulta el vínculo de IA de las llamadas que contestó la extensión de la asistente: nada más puede ser «IA confirmada».
+    const aiKeys = rows.filter((c) => c.direction === "in" && c.answeredBy === this.aiExtension).map((c) => c.key);
+    const linked = aiKeys.length && this.d.aiLinkedCalls ? await this.d.aiLinkedCalls(aiKeys).catch(() => new Set<string>()) : new Set<string>();
     const counts = new Map<string, number>();
     for (const n of notes) counts.set(n.callKey, (counts.get(n.callKey) ?? 0) + 1);
-    return rows.map((c) => ({ ...c, missed: isMissedCall(c), result: resultOf(c, this.aiExtension), followup: byKey.get(c.key) ?? null, noteCount: counts.get(c.key) ?? 0, hasRecording: !!c.recordingRef }));
+    return rows.map((c) => ({ ...c, missed: isMissedCall(c), result: resultOf(c, this.aiExtension), followup: byKey.get(c.key) ?? null, noteCount: counts.get(c.key) ?? 0, hasRecording: !!c.recordingRef, attendance: classifyAttendance(c, { aiExtension: this.aiExtension, extensionNames, aiLinked: linked.has(c.key) }) }));
   }
 
   /** Resumen de «hoy» (día natural de la cuenta) y estado de la recepción de avisos. */

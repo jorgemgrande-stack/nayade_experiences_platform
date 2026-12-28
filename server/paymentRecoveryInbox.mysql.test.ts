@@ -391,6 +391,34 @@ describe.skipIf(!URL_)("bandeja de avisos de Redsys (aplicación real, MySQL rea
     expect((await sweep(LEASE_MS, "b")).skipped).toBe("apagado");
   });
 
+  it("desactivar con un cobro guardado sin cerrar: la limpieza sigue sin darlo por abandonado", async () => {
+    const o = await newOrder();
+    await receiveAndDie(notice(o.mo, o.total));
+    process.env.PAYMENT_RECOVERY_TENANTS = "";
+    try {
+      expect(await protectedOrders([o.mo, "9999NADA"])).toEqual(new Set([o.mo]));
+    } finally {
+      process.env.PAYMENT_RECOVERY_TENANTS = ess.ids.a;
+    }
+    await sweep(LEASE_MS);
+    expect((await settled(o.mo))[0].status).toBe("done");
+  });
+
+  it("aviso retomado más de 72 h después de recibirse: se cierra el pedido sin confirmaciones atrasadas", async () => {
+    const o = await newOrder();
+    await receiveAndDie(notice(o.mo, o.total));
+    await ess.sql("a", "UPDATE payment_notifications SET received_at = received_at - ? WHERE merchant_order = ?", [73 * 60 * 60_000, o.mo]);
+    const before = ess.mails.length;
+    await sweep(LEASE_MS);
+    await sweep(2 * LEASE_MS);
+    expect((await reservation(o.mo)).status).toBe("paid");
+    expect((await effectsOnce(o.mo))).toEqual([1, 1, 1]);
+    expect(ess.mails.length).toBe(before);
+    const mails = await ess.sql("a", "SELECT status, last_error FROM post_payment_effects WHERE subject_id = ? AND kind LIKE 'mail%'", [o.mo]);
+    expect(mails.length).toBeGreaterThan(0);
+    for (const m of mails) expect(m).toEqual({ status: "failed", last_error: "fuera de plazo" });
+  });
+
   it("medida: consultas de la bandeja por aviso y coste de una pasada sin trabajo", async () => {
     const general = async () => Number((await ess.sql("a", "SHOW GLOBAL STATUS LIKE 'Questions'"))[0].Value);
     const t0 = await general();

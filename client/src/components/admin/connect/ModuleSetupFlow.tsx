@@ -26,10 +26,18 @@ export interface FlowDatum {
   label: string;
   where?: ReactNode;
   state?: ModuleStepState;
+  /** Texto propio de la insignia («Sin verificar», «Opcional»…) en lugar del estado genérico. */
+  badge?: FlowBadge;
   detail?: string;
 }
 
+export interface FlowBadge {
+  tone: Tone;
+  text: string;
+}
+
 export interface FlowStep extends ModuleStep {
+  badge?: FlowBadge;
   icon: ReactNode;
   intro: string;
   data?: FlowDatum[];
@@ -64,8 +72,10 @@ export function SetupNotice({ tone = "warning", title, children, ...rest }: { to
 }
 
 /** Estado de un paso, con la primera letra en mayúscula para la insignia. */
-function StepBadge({ state }: { state: ModuleStepState }) {
+function StepBadge({ state, badge }: { state?: ModuleStepState; badge?: FlowBadge }) {
   const { t } = useI18n();
+  if (badge) return <StatusBadge tone={badge.tone} icon={badge.tone === "success" ? <Check /> : badge.tone === "danger" ? <AlertTriangle /> : <Clock />}>{badge.text}</StatusBadge>;
+  if (!state) return null;
   const text = t(`panelStates.module.step.${state}`);
   return (
     <StatusBadge tone={STATE[state].tone} icon={STATE[state].icon}>
@@ -101,7 +111,7 @@ function Datum({ d }: { d: FlowDatum }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="shrink-0 text-muted-foreground [&>svg]:h-5 [&>svg]:w-5" aria-hidden="true">{d.icon}</span>
         <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">{d.label}</span>
-        {d.state && <StepBadge state={d.state} />}
+        <StepBadge state={d.state} badge={d.badge} />
         {d.where && (
           <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex w-full items-center gap-1 rounded pl-8 text-sm text-success sm:w-auto sm:pl-0 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {t("panelStates.module.whereIsIt")}
@@ -170,7 +180,7 @@ export function ModuleSetupFlow({ steps }: { steps: readonly FlowStep[] }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="paso-actual" className="break-words text-lg font-semibold text-foreground sm:text-xl">{current.label}</h2>
-              <StepBadge state={current.state} />
+              <StepBadge state={current.state} badge={current.badge} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{current.intro}</p>
           </div>

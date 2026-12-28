@@ -6,12 +6,13 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { vapiCalls } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TenantDbZadarmaStore } from "./zadarma/store";
+import { DEFAULT_AI_EXTENSION } from "./zadarma/phoneDesk";
 import { assertManualLink, callOrigin, CANDIDATE_WINDOW_SECONDS, extractPbxCallId, resolveLink, type Candidate, type CommercialCallLookup, type LinkResult } from "./voiceCallLink";
 
 const digits = (v: string | null | undefined) => (v ?? "").replace(/\D+/g, "");
 
 /** Llamadas comerciales de esta empresa (las guarda Phone). Solo lectura: nunca escribe en el historial telefónico. */
-export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call" | "calls"> = new TenantDbZadarmaStore()): CommercialCallLookup {
+export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call" | "calls"> = new TenantDbZadarmaStore(), aiExtension: string = DEFAULT_AI_EXTENSION): CommercialCallLookup {
   return {
     async exists(id) { return !!(await store.call(id)); },
     async candidates({ number, around, windowSeconds }) {
@@ -22,6 +23,8 @@ export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call"
       const out: Candidate[] = [];
       for (const c of rows) {
         if (c.direction !== "in" || digits(c.from) !== want || !c.startedAt) continue;
+        // Evidencia de la centralita: una llamada que contestó OTRA extensión (una persona) no puede ser una conversación de la asistente.
+        if (c.answeredBy && c.answeredBy !== aiExtension) continue;
         const dt = Math.abs(new Date(c.startedAt).getTime() - t0) / 1000;
         if (Number.isFinite(dt) && dt <= windowSeconds) out.push({ pbxCallId: c.key, startedAt: c.startedAt, from: c.from });
       }
@@ -60,6 +63,27 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
   return res;
 }
 
+/**
+ * Seguimiento comercial de una llamada atendida por la asistente: si la conversación está vinculada de forma FIRME a la llamada comercial
+ * y el análisis dice que el cliente pidió que le devuelvan la llamada, esa llamada debe tener un pendiente de devolución (motivo «ai»).
+ * Sin vínculo firme o sin esa petición expresa no se crea nada. Devuelve el identificador de la llamada comercial, o null.
+ */
+export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId">): string | null {
+  if (r.linkState !== "linked" || !r.pbxCallId) return null;
+  const sd: any = (r.structuredData && typeof r.structuredData === "object") ? r.structuredData : {};
+  const cb = sd.callbackRequested ?? sd.devolverLlamada ?? sd.callback;
+  return cb === true ? r.pbxCallId : null;
+}
+
+/** Abre (una sola vez) el pendiente de devolución de la llamada comercial vinculada a esta conversación, si procede. Idempotente. */
+export async function syncAiFollowup(vapiCallId: string, store: Pick<TenantDbZadarmaStore, "call" | "ensureFollowup"> = new TenantDbZadarmaStore()): Promise<boolean> {
+  const [r] = await db().select().from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  const key = r ? aiFollowupTarget(r) : null;
+  if (!key || !(await store.call(key))) return false;
+  await store.ensureFollowup(key, "ai");
+  return true;
+}
+
 /** Reintenta las pendientes con identificador (el aviso de la centralita puede llegar después que el de Vapi). */
 export async function reconcilePending(limit = 50, lookup: CommercialCallLookup = zadarmaCommercialLookup()): Promise<{ checked: number; linked: number }> {
   const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.linkState, "pending"), eq(vapiCalls.callOrigin, "phone"))).orderBy(desc(vapiCalls.createdAt)).limit(limit);
@@ -70,6 +94,7 @@ export async function reconcilePending(limit = 50, lookup: CommercialCallLookup 
     if (res.state === "linked") {
       await db().update(vapiCalls).set({ linkState: "linked", linkMethod: "pbx_call_id", linkEvidence: null, linkedAt: new Date() }).where(and(eq(vapiCalls.id, r.id), ne(vapiCalls.linkState, "linked")));
       linked++;
+      await syncAiFollowup(r.vapiCallId).catch(() => undefined);
     }
   }
   return { checked: rows.length, linked };
@@ -81,6 +106,7 @@ export async function confirmLink(vapiCallId: string, pbxCallId: string, lookup:
   const exists = await lookup.exists(pbxCallId).catch(() => false);
   assertManualLink({ call: call ?? null, pbxCallId, exists, takenByOther: await takenByOther(pbxCallId, vapiCallId) });
   await db().update(vapiCalls).set({ pbxCallId, linkState: "linked", linkMethod: "manual", linkEvidence: null, linkedAt: new Date() }).where(eq(vapiCalls.vapiCallId, vapiCallId));
+  await syncAiFollowup(vapiCallId).catch(() => undefined);
 }
 
 export interface AiResult {
@@ -126,6 +152,14 @@ export function toAiResult(r: typeof vapiCalls.$inferSelect): AiResult {
 export async function aiResultForCommercialCall(pbxCallId: string): Promise<AiResult | null> {
   const [r] = await db().select().from(vapiCalls).where(and(eq(vapiCalls.pbxCallId, pbxCallId), eq(vapiCalls.linkState, "linked"))).limit(1);
   return r ? toAiResult(r) : null;
+}
+
+/** De estas llamadas comerciales, las que tienen una conversación de IA con vínculo FIRME. Solo lectura; el historial telefónico no se toca. */
+export async function linkedPbxCallIds(pbxCallIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(pbxCallIds)).slice(0, 500);
+  if (!ids.length) return new Set();
+  const rows = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(inArray(vapiCalls.pbxCallId, ids), eq(vapiCalls.linkState, "linked")));
+  return new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
 }
 
 /** Conversaciones telefónicas de Elea sin vínculo firme, para conciliar a mano. */

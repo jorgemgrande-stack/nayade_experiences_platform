@@ -25,6 +25,7 @@ export default {
     menuPending: "Pendiente de configuración",
     backWhatsapp: "Volver al asistente de WhatsApp IA",
     backCampanas: "Volver a la configuración de Campañas",
+    backRecepcion: "Volver a la configuración de Recepción IA",
     backBrevo: "Volver a Email marketing con Brevo",
     activationTitle: "Pendiente de activación",
     activationBody: "Ya tienes este módulo contratado. El equipo de Elephant lo activa al iniciar la puesta en marcha; escríbenos desde Soporte.",

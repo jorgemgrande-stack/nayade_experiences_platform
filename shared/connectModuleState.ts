@@ -36,6 +36,7 @@ export const INTEGRATION_RETURNS = {
   whatsapp: "/admin/atencion-comercial/whatsapp-business?tab=conexion",
   campanas: "/admin/marketing/campanas",
   brevo: "/admin/marketing/brevo",
+  recepcion: "/admin/atencion-comercial/recepcionista",
 } as const;
 export type IntegrationReturn = keyof typeof INTEGRATION_RETURNS;
 
