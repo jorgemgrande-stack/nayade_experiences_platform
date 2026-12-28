@@ -48,7 +48,7 @@ describe.skipIf(!URL_)("Redsys: avisos simultáneos sobre un pedido directo (MyS
   const notify = async (o: { mo: string; total: number }, retry = false) => {
     const { withTenantDb } = await import("./_core/dbRegistry");
     const { applyPaymentResult } = await import("./redsysRoutes");
-    await withTenantDb(ess.ids.a, () => applyPaymentResult({ merchantOrder: o.mo, isAuthorized: true, amount: o.total, responseCode: "0000", rawData: {}, provider: "redsys", retry }));
+    await withTenantDb(ess.ids.a, () => applyPaymentResult({ merchantOrder: o.mo, isAuthorized: true, amount: o.total, responseCode: "0000", rawData: { Ds_MerchantCode: "999008881", Ds_Currency: "978" }, provider: "redsys", retry }));
   };
   const invoicesOf = async (mo: string) => Number((await ess.sql("a", "SELECT COUNT(*) AS n FROM invoices i JOIN reservations r ON r.id = i.reservationId WHERE r.merchant_order = ?", [mo]))[0].n);
   const linked = async (mo: string) => (await ess.sql("a", "SELECT status, invoiceId FROM reservations WHERE merchant_order = ?", [mo]))[0];
@@ -66,7 +66,8 @@ describe.skipIf(!URL_)("Redsys: avisos simultáneos sobre un pedido directo (MyS
     const counts: number[] = [];
     for (let i = 0; i < 4; i++) {
       const o = await newOrder();
-      await ess.sql("a", "UPDATE reservations SET status = 'cancelled' WHERE merchant_order = ?", [o.mo]);
+      // Anulado por la limpieza de abandonados (con su marca de origen, como la deja la tarea)
+      await ess.sql("a", "UPDATE reservations SET status = 'cancelled', changes_log = JSON_ARRAY_APPEND(COALESCE(changes_log, JSON_ARRAY()), '$', JSON_OBJECT('action', 'cancel_auto_abandono')) WHERE merchant_order = ?", [o.mo]);
       await Promise.all(Array.from({ length: 5 }, () => notify(o)));
       counts.push(await invoicesOf(o.mo));
       expect((await linked(o.mo)).status).toBe("paid");

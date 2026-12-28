@@ -12,7 +12,7 @@
 import { deriveAccountStatus, eurosToCents, onlinePaymentsAvailable, type PaymentMode, type StripeAccountFacts } from "../../shared/paymentAccounts";
 import type { ConnectConfig } from "./config";
 import type { AccountIndexWriter } from "./accountIndex";
-import type { ConnectGateway } from "./gateway";
+import { ConnectGatewayError, type ConnectGateway } from "./gateway";
 import type { PaymentAccountRow, PaymentStore } from "./store";
 
 export class PaymentsError extends Error {
@@ -462,6 +462,27 @@ function applyAccountUpdated(d: PaymentsDeps, accountId: string): Promise<Paymen
   return serializedAccountWrite(d, accountId, async () => applyFacts(d, await d.gateway.retrieveAccount(accountId), "Stripe"));
 }
 
+/** Códigos con los que Stripe niega la lectura de una cuenta que ya no está conectada con la plataforma. */
+const ACCESS_REVOKED = new Set(["account_invalid", "resource_missing"]);
+
+/**
+ * `account.application.deauthorized`: el aviso puede ser un reintento anterior a una RECONEXIÓN. Se comprueba el acceso
+ * AHORA: si Stripe lo niega, la retirada está vigente; si la cuenta se puede leer, se aplica su estado real. Ante
+ * cualquier otro fallo no se decide nada y Stripe reintenta.
+ */
+function applyDeauthorized(d: PaymentsDeps, accountId: string): Promise<PaymentAccountRow | null> {
+  return serializedAccountWrite(d, accountId, async () => {
+    let facts: StripeAccountFacts;
+    try {
+      facts = await d.gateway.retrieveAccount(accountId);
+    } catch (e) {
+      if (!(e instanceof ConnectGatewayError && ACCESS_REVOKED.has(e.code))) throw e;
+      facts = { chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, requirementsDue: [], disabledReason: "deauthorized" };
+    }
+    return applyFacts(d, facts, "Stripe");
+  });
+}
+
 /** Cierra, sin fallar nunca, las sesiones aún abiertas del presupuesto distintas de la pagada (best effort). */
 async function closeOtherQuoteSessions(d: PaymentsDeps, accountId: string, quoteId: number, paidSessionId: string): Promise<void> {
   try {
@@ -548,7 +569,7 @@ async function applyEvent(d: PaymentsDeps, ev: ConnectEvent, now: number, reclai
   const o = ev.data.object;
   if (ev.type === "account.application.deauthorized") {
     // La empresa (o Stripe) ha retirado el acceso de la plataforma: deja de cobrar de inmediato (el interruptor se apaga)
-    await serializedAccountWrite(d, ev.account!, () => applyFacts(d, { chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, requirementsDue: [], disabledReason: "deauthorized" }, "Stripe"));
+    await applyDeauthorized(d, ev.account!);
     return "applied";
   }
   if (ev.type === "account.updated") {
@@ -632,7 +653,20 @@ async function applyPostPayment(d: PaymentsDeps, ev: ConnectEvent): Promise<Even
   if (checkout && checkout.accountId !== ev.account) return "isolated";
   // Cobro de una suscripción mensual (cada renovación es otro payment_intent): se localiza en los cobros de la modalidad mensual
   const sub = !checkout && d.contributionSubscriptions ? await d.contributionSubscriptions.findPayment({ paymentIntent: pi, chargeId }) : null;
-  if (!checkout && !sub) return "ignored";
+  if (!checkout && !sub) {
+    // El cargo es de una sesión nuestra cuyo cobro aún no consta (el aviso de cobro no ha llegado o falló): descartarlo lo
+    // perdería para siempre. Se falla el evento para que Stripe lo reenvíe. Lo ajeno se sigue ignorando.
+    const meta = (o.metadata ?? {}) as Record<string, unknown>;
+    const ours = meta.tenant_id === d.tenantId;
+    const unpaid = await d.store.findUnpaidCheckout({
+      accountId: ev.account!,
+      paymentIntent: pi,
+      merchantOrder: ours && typeof meta.merchant_order === "string" ? meta.merchant_order : null,
+      quoteId: ours && Number(meta.quote_id) > 0 ? Number(meta.quote_id) : null,
+    });
+    if (unpaid) throw new PaymentsError("quote_unavailable", "Cobro aún sin registrar: Stripe reintentará el aviso");
+    return "ignored";
+  }
   const chargedCents = checkout ? checkout.amountCents : sub!.chargedCents;
   const currency = String(o.currency ?? checkout?.currency ?? "eur").toLowerCase();
   let kind: PaymentIncidentKind;

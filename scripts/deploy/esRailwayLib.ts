@@ -57,6 +57,8 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} invoice-integrity${ONLY}$`),
   // Conciliación de pagos, pedidos y facturas por empresa (solo lectura, sin datos personales ni referencias de Stripe)
   new RegExp(`^${BJ} conciliacion-pagos${ONLY}$`),
+  // Diagnóstico económico por empresa (solo lectura): TPV, reserva 0, facturas huérfanas o duplicadas y cobros sin apunte
+  new RegExp(`^${BJ} diagnostico-economico${ONLY}$`),
   // Importación remota de Studio (empresa y operador fijos en el código; solo borradores). Escribir exige --apply, la huella autorizada y el
   // commit; no admite nombres de fichero ni de empresa en la orden.
   new RegExp(`^${BJ} studio-import preparar${SET} --source-ref=([0-9a-f]{7,40}|bandeja) --docs-hash=[0-9a-f]{64}$`),
@@ -679,6 +681,7 @@ export const ORDINARY_PRODUCTION_ACTIONS = [
   "catalogo-fichas-integridad",
   "integridad-facturas",
   "conciliacion-pagos",
+  "diagnostico-economico",
 ] as const;
 
 /** Estado que deja live con el commit del CRM que ha superado live (production solo publica ese). */
@@ -1205,7 +1208,7 @@ export function ownDeployState(nodes: ReadonlyArray<{ id: string; status: string
 // verificación de 16 GB se mató a los 54 s al devolver el reposo. Las órdenes largas imprimen «FIN-ORDEN codigo=N» al final.
 
 /** Órdenes del drill que pueden tardar minutos y por tanto se esperan hasta su marca de fin. */
-export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos)\b/;
+export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos|diagnostico-economico)\b/;
 export const DRILL_END_TIMEOUT_MS = 45 * 60_000;
 
 /** Código de salida de la ÚLTIMA marca «FIN-ORDEN codigo=N» (solo al principio de línea); null si aún no hay. */

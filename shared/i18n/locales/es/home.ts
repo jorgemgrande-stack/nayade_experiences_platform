@@ -1,6 +1,7 @@
 /** Inicio del panel (EssentialHome y tarjeta operativa). Idioma principal: fuente de verdad de las claves. */
 export default {
   feed: {
+    payment_incident: "Cobros con incidencia",
     lead: "Oportunidades sin atender",
     quote: "Presupuestos enviados sin respuesta",
     cancellation: "Solicitudes de anulación",
@@ -113,6 +114,7 @@ export default {
       tasksDetail: "Asignadas a ti",
       feed_cancellation: "{n, plural, one {# solicitud de anulación} other {# solicitudes de anulación}}",
       feed_pending_payment: "{n, plural, one {# cobro vencido} other {# cobros vencidos}}",
+      feed_payment_incident: "{n, plural, one {# cobro con incidencia} other {# cobros con incidencia}}",
       feed_tpv_alert: "{n, plural, one {# aviso de caja y TPV} other {# avisos de caja y TPV}}",
       feed_community: "{n, plural, one {# comunidad por revisar} other {# comunidades por revisar}}",
       enrollments: "{n, plural, one {# inscripción por revisar} other {# inscripciones por revisar}}",

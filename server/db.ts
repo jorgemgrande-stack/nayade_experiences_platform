@@ -1298,7 +1298,9 @@ export async function updateReservationPayment(
     } : {}),
   }).where(and(
     eq(reservations.merchantOrder, merchantOrder),
-    eq(reservations.status, "pending_payment")
+    eq(reservations.status, "pending_payment"),
+    // Una anulada por una persona no se confirma aunque vuelva a figurar pendiente
+    ...(status === "paid" ? [sql`COALESCE(${reservations.statusReservation}, '') <> 'ANULADA'`] : [])
   ));
   return { affectedRows: (result[0] as { affectedRows: number }).affectedRows ?? 0 };
 }

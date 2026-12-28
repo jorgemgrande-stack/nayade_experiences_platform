@@ -52,6 +52,7 @@ export default {
     kind: {
       lead: "Neue Anfragen",
       quote: "Angebote ohne Antwort",
+      payment_incident: "Zahlungen mit Problemen",
       cancellation: "Offene Stornierungen",
       pending_payment: "Überfällige offene Zahlungen",
       tpv_alert: "Kassenterminal-Warnungen",

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { checksum } from "../scripts/db/migrationLib";
+import { checksum, loadMigrations } from "../scripts/db/migrationLib";
 
 const url = process.env.REGISTRY_TEST_DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -224,7 +224,8 @@ d("ejecutor de migraciones contra MySQL real", () => {
     const args = (cmd: string) => [cmd, "--dir", "db/migrations", "--apply", "--confirm-database", t.db];
     const up = await cli(t.url, args("up"));
     expect(up.status, up.stderr).toBe(0);
-    const n = fs.readdirSync(path.join(ROOT, "db/migrations")).filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f)).length;
+    // Las retenidas (`-- held:`) no se aplican sin `--include-held`
+    const n = loadMigrations(path.join(ROOT, "db/migrations")).migrations.filter((m) => !m.held).length;
     expect(up.stdout).toMatch(`Aplicando ${n} migración`);
     const down = await cli(t.url, [...args("down"), "--steps", String(n)]);
     expect(down.status, down.stderr).toBe(0);

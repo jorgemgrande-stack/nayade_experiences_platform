@@ -59,6 +59,7 @@ export interface PendingInputs {
 }
 
 const FEED: Record<string, { icon: LucideIcon; tone: PendingTone }> = {
+  payment_incident: { icon: Banknote, tone: "red" },
   cancellation: { icon: CalendarX, tone: "red" },
   pending_payment: { icon: Banknote, tone: "red" },
   tpv_alert: { icon: Receipt, tone: "red" },

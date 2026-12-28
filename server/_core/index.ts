@@ -1629,6 +1629,7 @@ function startAbandonedCheckoutCleanup() {
       const { reservations, quotes } = await import("../../drizzle/schema");
       const { eq, and, lte, isNotNull } = await import("drizzle-orm");
       const { createVentaPerdidaLead, logActivity, getDb } = await import("../db");
+      const { appendLog, cancelEntry, CANCEL_AUTO_ABANDONED } = await import("../paymentRevival");
 
       // BD del tenant en curso (la tarea corre dentro de su contexto)
       const db = (await getDb())!;
@@ -1663,7 +1664,7 @@ function startAbandonedCheckoutCleanup() {
         await createVentaPerdidaLead(group as any);
         await db
           .update(reservations)
-          .set({ status: "cancelled", updatedAt: Date.now() } as any)
+          .set({ status: "cancelled", updatedAt: Date.now(), changesLog: appendLog(cancelEntry(CANCEL_AUTO_ABANDONED, "Sistema (AbandonedCheckout)")) } as any)
           .where(and(eq(reservations.merchantOrder, order), eq(reservations.status, "pending_payment")));
         console.log(`[AbandonedCheckout] Checkout abandonado ${order} cancelado ? Lead Venta Perdida registrado`);
       }

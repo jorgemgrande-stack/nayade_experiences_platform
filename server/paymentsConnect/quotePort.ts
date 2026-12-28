@@ -68,6 +68,11 @@ export function realQuotePort(): QuotePort {
       return info;
     },
     async noteIncident(quoteId, i) {
+      // El reembolso o la disputa han llegado antes de que el cobro conste en el presupuesto: Stripe lo reenviará
+      const database = await getDb();
+      if (!database) throw new Error("Base de datos no disponible");
+      const [charged] = await database.select({ paidAt: quotes.paidAt }).from(quotes).where(eq(quotes.id, quoteId)).limit(1);
+      if (charged && !charged.paidAt) throw new Error("Cobro aún sin registrar en el presupuesto: Stripe reintentará el aviso");
       // Primero la protección del acceso (idempotente; si falla, el evento se reintenta y no queda abierto en silencio)
       const access = QUOTE_ACCESS[i.kind];
       if (access) await changeLearningAccessForQuote(quoteId, access.action, access.reason);

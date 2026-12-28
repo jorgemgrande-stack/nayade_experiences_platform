@@ -12,6 +12,11 @@ import { startEssentialApp, data, type Co, type EssentialApp } from "./essential
 import { splitStatements } from "../scripts/db/migrationLib";
 import { LEASE_MS } from "./paymentRecovery/common";
 
+const owner = vi.hoisted(() => [] as string[]);
+vi.mock("./_core/notification", async (original) => ({
+  ...(await original<typeof import("./_core/notification")>()),
+  notifyOwner: async (p: { title: string }) => (owner.push(p.title), true),
+}));
 vi.mock("./shopOrdersDb", async (original) => ({ ...(await original<typeof import("./shopOrdersDb")>()), isGenericShopOrder: async () => false }));
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -60,6 +65,12 @@ describe.skipIf(!URL_)("bandeja de avisos de Redsys (aplicación real, MySQL rea
   };
   const rowsFor = (mo: string, co: Co = "a") => ess.sql(co, "SELECT status, duplicates, attempts, last_error, authorized FROM payment_notifications WHERE merchant_order = ? ORDER BY id", [mo]);
   const reservation = async (mo: string) => (await ess.sql("a", "SELECT status, invoiceId FROM reservations WHERE merchant_order = ?", [mo]))[0];
+  const incidents = async (mo: string): Promise<string[]> => {
+    const [r] = await ess.sql("a", "SELECT changes_log AS log FROM reservations WHERE merchant_order = ? ORDER BY id", [mo]);
+    const log = typeof r.log === "string" ? JSON.parse(r.log) : (r.log ?? []);
+    return log.filter((e: { action: string }) => e.action === "cobro_no_aplicado").map((e: { reason: string }) => e.reason);
+  };
+  const alertsFor = (mo: string) => owner.filter((t) => t.includes(mo));
   const count = async (mo: string, table: string, col = "reservationId") =>
     Number((await ess.sql("a", `SELECT COUNT(*) AS n FROM ${table} x JOIN reservations r ON r.id = x.${col} WHERE r.merchant_order = ?`, [mo]))[0].n);
   const effectsOnce = async (mo: string) => [await count(mo, "invoices"), await count(mo, "bookings"), await count(mo, "transactions", "reservationId_tx")];
@@ -183,6 +194,8 @@ describe.skipIf(!URL_)("bandeja de avisos de Redsys (aplicación real, MySQL rea
     expect((await post(notice(o.mo, o.total, { auth: "222222", hour: "10%3A05" }))).text).toBe("OK");
     await vi.waitFor(async () => expect((await rowsFor(o.mo)).map((r) => r.status)).toEqual(["done", "review"]), { timeout: 10_000 });
     expect((await rowsFor(o.mo))[1].last_error).toMatch(/segundo cobro/);
+    expect(await incidents(o.mo)).toEqual(["cobro_duplicado"]);
+    expect(alertsFor(o.mo)).toHaveLength(1);
     expect(await effectsOnce(o.mo)).toEqual([1, 1, 1]);
   });
 
@@ -277,16 +290,68 @@ describe.skipIf(!URL_)("bandeja de avisos de Redsys (aplicación real, MySQL rea
     await settled(b.mo);
     await post(notice(b.mo, b.total));
     await vi.waitFor(async () => expect((await rowsFor(b.mo)).map((r) => r.status)).toEqual(["done", "review"]), { timeout: 10_000 });
-    expect((await rowsFor(b.mo))[1].last_error).toMatch(/sin confirmar/);
+    expect((await rowsFor(b.mo))[1].last_error).toMatch(/constaba como no pagado/);
+    expect(alertsFor(b.mo)).toHaveLength(1);
   });
 
   it("pago tardío tras la anulación automática por abandono: se recupera", async () => {
     const o = await newOrder();
-    await ess.sql("a", "UPDATE reservations SET status = 'cancelled' WHERE merchant_order = ?", [o.mo]);
+    await inTenant(async () => {
+      const { appendLog, cancelEntry, CANCEL_AUTO_ABANDONED } = await import("./paymentRevival");
+      const { reservations } = await import("../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      const d = (await (await import("./db")).getDb())!;
+      await d.update(reservations).set({ status: "cancelled", changesLog: appendLog(cancelEntry(CANCEL_AUTO_ABANDONED, "Sistema")) } as any).where(eq(reservations.merchantOrder, o.mo));
+    });
     await post(notice(o.mo, o.total));
     expect((await settled(o.mo))[0].status).toBe("done");
     expect((await reservation(o.mo)).status).toBe("paid");
+    expect(alertsFor(o.mo)).toEqual([]);
   });
+
+  it("anulada a mano: no revive, ni al llegar el aviso ni desde el barrido; acaba en revisión con UN solo aviso", async () => {
+    const admin = await ess.login("a", "admin");
+    const cancelByPerson = async (mo: string) => {
+      await ess.sql("a", "UPDATE reservations SET reservation_number = ? WHERE merchant_order = ?", [`RES-P-${mo}`, mo]);
+      expect((await ess.m("a", "cancellations.batchCancelDirect", { reservationNumbers: [`RES-P-${mo}`] }, admin)).status).toBe(200);
+    };
+    const check = async (mo: string) => {
+      expect((await settled(mo)).map((r) => r.status)).toEqual(["review"]);
+      expect((await rowsFor(mo))[0].last_error).toMatch(/anulada por una persona/);
+      expect((await reservation(mo)).status).toBe("cancelled");
+      expect(await effectsOnce(mo)).toEqual([0, 0, 0]);
+      expect(await incidents(mo)).toEqual(["anulada_por_persona"]);
+      expect(alertsFor(mo)).toHaveLength(1);
+    };
+    const live = await newOrder();
+    await cancelByPerson(live.mo);
+    expect((await post(notice(live.mo, live.total))).text).toBe("OK");
+    await vi.waitFor(async () => expect((await rowsFor(live.mo))[0]?.status).toBe("review"), { timeout: 10_000 });
+    expect((await post(notice(live.mo, live.total))).text).toBe("OK");
+    await sweep(LEASE_MS);
+    await check(live.mo);
+
+    // Guardado y contestado; la persona anula antes de que el barrido lo retome
+    const late = await newOrder();
+    await receiveAndDie(notice(late.mo, late.total));
+    await cancelByPerson(late.mo);
+    await sweep(LEASE_MS);
+    await check(late.mo);
+  }, 60_000);
+
+  it("cobrada, sin cerrar el aviso y anulada después: el reintento no lo trata como cobro pendiente", async () => {
+    const o = await newOrder();
+    await failing("BEFORE UPDATE ON payment_notifications FOR EACH ROW BEGIN IF NEW.status = 'done' THEN", async () => {
+      await post(notice(o.mo, o.total));
+      await vi.waitFor(async () => expect((await reservation(o.mo)).invoiceId).toBeTruthy(), { timeout: 10_000 });
+      await new Promise((r) => setTimeout(r, 500));
+    });
+    await ess.sql("a", "UPDATE reservations SET status = 'cancelled', status_reservation = 'ANULADA' WHERE merchant_order = ?", [o.mo]);
+    await sweep(LEASE_MS);
+    expect((await settled(o.mo))[0].status).toBe("done");
+    expect((await reservation(o.mo)).status).toBe("cancelled");
+    expect(alertsFor(o.mo)).toEqual([]);
+  }, 60_000);
 
   it("valida comercio, terminal, moneda, pedido, importe y firma", async () => {
     const o = await newOrder();
@@ -305,7 +370,7 @@ describe.skipIf(!URL_)("bandeja de avisos de Redsys (aplicación real, MySQL rea
 
     const big = await newOrder();
     await post(notice(big.mo, big.total + 1));
-    expect((await settled(big.mo))[0].last_error).toMatch(/supera/);
+    expect((await settled(big.mo))[0].last_error).toMatch(/no coincide/);
     expect((await reservation(big.mo)).status).toBe("pending_payment");
 
     await post(notice("9999SINRES", 500));
