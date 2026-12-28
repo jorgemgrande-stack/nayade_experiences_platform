@@ -106,8 +106,11 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   // Atención telefónica de Elea: crear el destino SIP (apagado) y encender/apagar; la centralita no se toca desde aquí
   "voiceSetup.eleaPhoneProvision",
   "voiceSetup.eleaPhoneSet", "voiceSetup.confirmLink",
-  // Elephant Reception AI: ajustes del asistente y enlaces
+  // Elephant Reception AI: ajustes del asistente, su conocimiento (texto de la empresa; no envía ni consume IA) y enlaces
   "receptionAi.saveSettings",
+  "receptionAi.addKnowledge",
+  "receptionAi.updateKnowledge",
+  "receptionAi.archiveKnowledge",
   "receptionAi.syncVoice",
   "receptionAi.regenerateChatLink",
   // Elephant Ads Manager: ajustes
