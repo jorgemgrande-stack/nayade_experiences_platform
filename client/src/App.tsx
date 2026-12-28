@@ -12,7 +12,7 @@ import { GA4Loader } from "./components/GA4Loader";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { SiteDocumentLang } from "./components/SiteDocumentLang";
-import { CollectionEntryGate, HomeGate, LocaleBlogGate, LocaleProductGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
+import { CollectionEntryGate, DeepPageGate, HomeGate, LocaleBlogGate, LocaleProductGate, PageOrDefault, SingleOnlyPage, SiteRouteGate, SlugGate, TenantThemeLoader } from "./components/TenantTheme";
 import AdminRouteGate from "./components/admin/AdminRouteGate";
 
 // ── PUBLIC PAGES (lazy: fuera del chunk de entrada; mientras carga el chunk de una página, el Suspense del Router muestra su fallback. Las consultas de arranque (tema público) no las cubre el Suspense: cada gate gestiona su propio isLoading) ──────────────
@@ -433,6 +433,9 @@ function Router() {
       <Route path="/admin/cms/colecciones">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioColecciones /></Suspense>}</Route>
       {/* Bloques globales de Studio (CAP-20): lista, edición, alcance, publicación e historial */}
       <Route path="/admin/studio-globales">{() => <Suspense fallback={<AdminLoadingFallback />}><GlobalBlocksPage /></Suspense>}</Route>
+      {/* ES-023: la dirección de una página puede tener hasta tres niveles (servicios/consultoria) */}
+      <Route path="/admin/studio/:a/:b/:c">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}/${p.c}`} /></Suspense>}</Route>
+      <Route path="/admin/studio/:a/:b">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}`} /></Suspense>}</Route>
       <Route path="/admin/studio/:slug">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={p.slug} /></Suspense>}</Route>
       <Route path="/admin/studio">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioPage /></Suspense>}</Route>
       <Route path="/admin/cms/multimedia">{() => <Suspense fallback={<AdminLoadingFallback />}><MultimediaManager /></Suspense>}</Route>
@@ -715,6 +718,10 @@ function Router() {
       <Route path="/:locale/blog/:slug">{(p) => <LocaleBlogGate locale={p.locale} Page={BlogPost} />}</Route>
       {/* Multidioma (E-1): /de/ueber-uns. Va tras todas las rutas conocidas: solo lo que antes era «no encontrada» */}
       <Route path="/:locale/:slug">{(p) => <CollectionEntryGate prefix={p.locale} slug={p.slug} />}</Route>
+      {/* ES-023: tres niveles — /idioma/pagina/subpagina o /pagina/subpagina/sub-subpagina */}
+      <Route path="/:a/:b/:c">{(p) => <DeepPageGate a={p.a} b={p.b} c={p.c} />}</Route>
+      {/* ES-023: idioma + tres niveles (/de/a/b/c) */}
+      <Route path="/:a/:b/:c/:d">{(p) => <DeepPageGate a={p.a} b={p.b} c={p.c} d={p.d} />}</Route>
       <Route component={NotFound} />
     </Switch>
     </AdminRouteGate>

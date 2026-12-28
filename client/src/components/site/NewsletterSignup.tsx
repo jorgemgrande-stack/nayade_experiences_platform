@@ -6,6 +6,7 @@
  * Antispam: campo trampa invisible y tiempo mínimo de relleno. En el editor y en la vista previa no se envía nada.
  */
 import { useId, useRef, useState } from "react";
+import { pageSlugFromPathname } from "@shared/studio/pagePaths";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { cn } from "@/lib/utils";
@@ -16,9 +17,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Dirección de la página en la que está el bloque («/» es la portada). Igual que los formularios del Studio. */
 function currentSlug(): string {
-  const parts = window.location.pathname.split("/").filter(Boolean);
-  const last = parts[parts.length - 1] ?? "";
-  return /^[a-z0-9-]{1,64}$/.test(last) ? last : "inicio";
+  return pageSlugFromPathname(window.location.pathname);
 }
 
 const TONE: Record<BlockDataMap["newsletter"]["tone"], { input: string; button: string; muted: string; link: string }> = {

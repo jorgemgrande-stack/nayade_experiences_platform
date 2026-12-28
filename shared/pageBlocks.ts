@@ -51,6 +51,8 @@ export const BLOCK_TYPES = [
   "before_after", "announcement", "countdown", "podcast", "tabs", "timeline", "comparison",
   // Elementos básicos de diseño
   "icon", "spacer", "button_group", "accordion",
+  // ES-019: elemento flotante (botón fijo en una esquina de la pantalla) con enlace, visibilidad por desplazamiento y por dispositivo
+  "floating",
   // Mapa de una sede o de las oficinas de la empresa (shared/mapEmbed.ts)
   "map",
   // Cotizador (CAP-09): calcula con el catálogo publicado, sin contratar nada (shared/studio/quoteEngine.ts)
@@ -148,6 +150,8 @@ export interface BlockDataMap {
     titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
+  /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
+  floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
   features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
@@ -172,7 +176,7 @@ export interface BlockDataMap {
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
@@ -314,6 +318,8 @@ export interface BlockDataMap {
     layout: SectionLayout;
     /** Proporciones propias en escritorio (ES-004); vacío = las del reparto */
     fr?: string;
+    /** ES-004: rejilla de 12 con ocupación por columna («8-4», «6-6-12»); filas automáticas. Solo escritorio */
+    spans?: string;
     gap: "none" | "s" | "m" | "l";
     /** Solape sobre el bloque anterior, y qué pasa en el móvil */
     overlap?: "none" | "s" | "m" | "l" | "xl";
@@ -378,7 +384,7 @@ export interface BlockDataMap {
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
-export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1"] as const;
+export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
 export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
@@ -386,7 +392,14 @@ export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceCo
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 
 /** Proporciones propias de las columnas (ES-004): de 1 a 4 pesos de 1 a 9 separados por guiones, p. ej. «3-2-1». */
-export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,3}$/;
+export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,5}$/;
+/** ES-004: ocupación de cada columna en una rejilla de 12 (de 1 a 12); si la suma pasa de 12, las columnas siguientes bajan a otra fila. */
+export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,5}$/;
+/** Ocupaciones válidas (una por columna) o null: sin ellas, la sección se reparte como siempre. */
+export function effectiveSpans(layout: string, spans: unknown): number[] | null {
+  if (typeof spans !== "string" || !SPANS_RE.test(spans) || sectionColumnCount(spans) !== sectionColumnCount(layout)) return null;
+  return spans.split("-").map(Number);
+}
 /** Las proporciones propias solo valen si hay tantos pesos como columnas; si no, se ignoran y manda el reparto elegido. */
 export const effectiveRatio = (layout: string, fr: unknown): string => (typeof fr === "string" && CUSTOM_RATIO.test(fr) && sectionColumnCount(fr) === sectionColumnCount(layout) ? fr : layout);
 export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
@@ -567,6 +580,8 @@ export interface FeatureItem {
   linkLabel: string;
   linkUrl: string;
   icon: string;
+  /** ES-013: icono propio (SVG saneado); sustituye al de serie */
+  svg?: string;
   title: string;
   text: string;
   /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
@@ -830,6 +845,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "carousel", label: "Carrusel de imágenes", description: "Varias imágenes a la vista que se desplazan, con visor a pantalla completa" },
   { type: "cards", label: "Tarjetas", description: "Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel" },
   { type: "form", label: "Formulario a medida", description: "Elige los campos; cada respuesta llega a tu CRM" },
+  { type: "floating", label: "Elemento flotante", description: "Un botón fijo en una esquina de la pantalla (contacto, reservar, llamar…), que puede aparecer al desplazarse" },
   { type: "page_accent", label: "Color de acento de la página", description: "Un color de acento para toda la página; no se ve en la web, solo cambia los colores" },
   { type: "pricebox", label: "Caja de precio", description: "Un precio con su estado (disponible, bajo solicitud, próximamente), periodicidad y botón; escrito a mano o del catálogo" },
   { type: "pricing", label: "Tabla de precios", description: "Tus planes o tarifas con sus características y un botón" },
@@ -961,6 +977,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
       captcha: "off",
     },
     page_accent: { color: "" },
+    floating: { label: "Contacto", url: "/contacto", icon: "message", side: "right", offset: "low", showAfter: "300", hideOnMobile: "no", shape: "pill", color: "", dismissible: "off" },
     pricebox: { title: "Nombre de la oferta", state: "available", price: "49 €", periodicity: "monthly", buttonLabel: "Lo quiero", buttonUrl: "/contacto", tone: "plain" },
     pricing: {
       title: "Tarifas",
@@ -1174,6 +1191,7 @@ function structuredCloneSafe<T>(v: T): T {
 
 // ─── Dirección de la página ────────────────────────────────────────────────────
 
+import { pathProblem } from "./studio/pagePaths";
 export const PAGE_SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** Dirección a partir del título: minúsculas, sin tildes y con guiones. */
@@ -1203,12 +1221,14 @@ export const RESERVED_PAGE_SLUGS: readonly string[] = [
   "verificar-bono", "solicitar-anulacion", "establecer-contrasena", "nueva-contrasena", "recuperar-contrasena", "empleado",
   "gestoria", "registrar-gasto", "partner", "supplier", "pagina", "galeria", "ubicaciones", "colegios", "grupos",
   "experiencias", "hotel", "spa", "restaurantes", "lego-packs", "privacidad", "cookies", "404", "vista-previa", "assets",
-  "uploads", "sitemap", "robots",
+  "uploads", "sitemap", "robots", "comunidad", "mi-formacion",
 ];
 
 /** Por qué no vale una dirección (texto para la persona), o null si vale. No comprueba duplicados. */
 export function pageSlugProblem(slug: string): string | null {
   if (!slug) return "Indica la dirección de la página";
+  // ES-023: direcciones con niveles (`servicios/consultoria`); el primer nivel no puede ser una dirección reservada
+  if (slug.includes("/")) return pathProblem(slug, { reserved: RESERVED_PAGE_SLUGS });
   if (!PAGE_SLUG_RE.test(slug)) return "Usa solo minúsculas sin tildes, números y guiones (por ejemplo, quienes-somos)";
   if (RESERVED_PAGE_SLUGS.includes(slug)) return "Esa dirección ya la usa otra parte de tu web. Elige otra";
   return null;

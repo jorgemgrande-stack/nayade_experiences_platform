@@ -34,6 +34,7 @@ import { EMPTY_SITEMAP, robotsTxt, searchIndexingOff } from "./searchIndexing";
 import { NOINDEX_PATHS } from "../shared/contributionPaths";
 import { xhtmlLinks } from "./sitemapI18n";
 import { isCollectionTemplateSlug } from "../shared/studio/collections";
+import { isPagePath } from "../shared/studio/pagePaths";
 
 /** Módulo sectorial contratado y activo (en una sola empresa, lo instalado). */
 async function moduleOn(id: string): Promise<boolean> {
@@ -262,7 +263,7 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
 
     // Páginas propias publicadas de la empresa (/:slug); «inicio» es la portada
     for (const r of pageRows) {
-      if (/^[a-z0-9-]{1,64}$/.test(r.slug) && r.slug !== "inicio" && !(blogRows && blogRows.length > 0 && r.slug === "blog")) add(`/${r.slug}`, formatDate(r.updatedAt));
+      if (isPagePath(r.slug) && r.slug !== "inicio" && !(blogRows && blogRows.length > 0 && r.slug === "blog")) add(`/${r.slug}`, formatDate(r.updatedAt));
     }
 
     // El blog solo se lista con entradas publicadas

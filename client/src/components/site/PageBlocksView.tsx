@@ -22,6 +22,7 @@ import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
 import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
 import { primaryOf } from "@/lib/colorProbe";
+import { createPortal } from "react-dom";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
@@ -45,6 +46,7 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
+import { svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
@@ -59,7 +61,7 @@ import { NewsletterSignupForm } from "@/components/site/NewsletterSignup";
 import { TrialSignupForm, TrialVerify } from "@/components/site/TrialSignup";
 import { SiteReviewsView } from "@/components/site/SiteReviews";
 import { ContributionForm } from "./ContributionForm";
-import { BLOCK_COLOR_RE, effectiveRatio, blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
+import { BLOCK_COLOR_RE, effectiveRatio, effectiveSpans, blockLabel, DEFAULT_BLOCK_STYLE, type PricingPlan, filterScheduledBlocks, hasOwnH1, readBlockText, type CardItem, type BlockOf, type BlockStyle, type CarouselMedia, type ColumnStyle, type Device, type GalleryImage, type PageBlock } from "@shared/pageBlocks";
 import { modalHref } from "@shared/studio/modal";
 import { videoEmbedUrl } from "@shared/videoEmbed";
 import { resolveMap } from "@shared/mapEmbed";
@@ -1886,7 +1888,7 @@ const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
-  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check;
+  const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
   const body = (
     <>
@@ -2039,6 +2041,69 @@ function PageAccentBlock({ b }: { b: BlockOf<"page_accent"> }) {
   );
 }
 
+/** ES-019: botón fijo en una esquina. En el editor se ve como un recuadro (no flota para no tapar el lienzo). */
+function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boolean }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  const Icon = FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.message;
+  const threshold = Number(d.showAfter) || 0;
+  const key = `floating-closed:${b.id}`;
+  const [scrolled, setScrolled] = useState(threshold === 0);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (ed || preview) return;
+    try { setClosed(sessionStorage.getItem(key) === "1"); } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [ed, preview, key]);
+  useEffect(() => {
+    if (ed || threshold === 0) return;
+    const onScroll = () => setScrolled(window.scrollY >= threshold);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [ed, threshold]);
+  const color = BLOCK_COLOR_RE.test(d.color) ? d.color : "";
+  const look: CSSProperties | undefined = color ? { backgroundColor: color, color: bestTextColor(color) } : undefined;
+  if (ed) {
+    return (
+      <div className="mx-4 flex items-center justify-center gap-2 rounded border border-dashed border-border py-2 text-xs text-muted-foreground">
+        <span aria-hidden className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-3 w-3" aria-hidden /></span>
+        Elemento flotante · {d.label || "sin texto"} · {d.side === "left" ? "izquierda" : "derecha"}
+      </div>
+    );
+  }
+  if (closed || !scrolled || !d.url) return null;
+  const pos = cn("fixed z-40 flex items-center gap-1", d.side === "left" ? "left-4" : "right-4", d.offset === "high" ? "bottom-24" : "bottom-4", d.hideOnMobile === "yes" && "hidden md:flex");
+  // En el cuerpo del documento (portal): un ancestro con transform o efectos rompería el «fixed»
+  return createPortal(
+    <div className={pos}>
+      <SmartLink
+        href={d.url}
+        preview={preview}
+        aria-label={d.shape === "circle" ? d.label || undefined : undefined}
+        style={look}
+        className={cn("inline-flex min-h-12 items-center justify-center gap-2 bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:hover:scale-100", d.shape === "circle" ? "h-12 w-12 rounded-full" : "rounded-full px-5 text-sm font-semibold")}
+      >
+        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+        {d.shape !== "circle" && <span>{d.label}</span>}
+      </SmartLink>
+      {d.dismissible === "on" && (
+        <button
+          type="button"
+          aria-label="Cerrar"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background text-foreground shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            setClosed(true);
+            try { sessionStorage.setItem(key, "1"); } catch { /* sin almacenamiento */ }
+          }}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
 function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
@@ -2089,7 +2154,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
       )}
       <div className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
         {d.items.map((it, i) => {
-          const Icon = FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check;
+          const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           return (
             <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
               {it.imageUrl ? (
@@ -3621,6 +3686,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <SpacerBlock b={b} />;
     case "page_accent":
       return <PageAccentBlock b={b} />;
+    case "floating":
+      return <FloatingBlock b={b} preview={preview} />;
     case "button_group":
       return <ButtonGroupBlock b={b} preview={preview} />;
     case "accordion":
@@ -3756,6 +3823,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
     );
   }
   const overlap = overlapOf(b.data);
+  // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
+  const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
       <div
@@ -3764,13 +3833,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
           SECTION_VALIGN[b.data.valign],
         )}
-        style={{ "--studio-cols": fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
+        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
       >
         {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
-            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className)}
-            style={columnLook(b.data.columnStyles?.[i]).style}
+            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
+            style={spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, "--cs": spans[i] } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
             data-fx="column"
             role={ed?.a11y ? "group" : undefined}

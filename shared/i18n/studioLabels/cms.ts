@@ -217,6 +217,7 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "SEO (opcional)": "SEO (optional)",
   "Se borrará la página con todo su contenido y su enlace en el menú. No se puede deshacer.": "Die Seite wird mit ihrem gesamten Inhalt und ihrem Link im Menü gelöscht. Das kann nicht rückgängig gemacht werden.",
   "Se crea sola a partir del título. Puedes cambiarla.": "Wird automatisch aus dem Titel erstellt. Du kannst sie ändern.",
+  "Se crea sola a partir del título. Puedes cambiarla; para colgarla de otra página escribe «madre/hija».": "Wird automatisch aus dem Titel erstellt. Du kannst sie ändern; um sie unter eine andere Seite zu hängen, schreibe „Eltern/Kind“.",
   "Se rellena con el dato de «Datos de la empresa» ({v})": "Wird mit der Angabe aus «Unternehmensdaten» gefüllt ({v})",
   "Selecciona qué productos aparecen en cada sección de la página principal. El orden de la lista determina el orden en la web.": "Wähle, welche Produkte in jedem Bereich der Startseite erscheinen. Die Reihenfolge der Liste bestimmt die Reihenfolge auf der Website.",
   "Si cambias la dirección de una página o de un producto, añade aquí la antigua y quienes tengan el enlace guardado llegarán a la nueva (y los buscadores la heredan). Solo se redirige dentro de tu web. Cada cambio queda registrado.": "Wenn du die Adresse einer Seite oder eines Produkts änderst, trage hier die alte ein: Wer den Link gespeichert hat, gelangt zur neuen (und Suchmaschinen übernehmen sie). Es wird nur innerhalb deiner Website weitergeleitet. Jede Änderung wird protokolliert.",
@@ -410,4 +411,5 @@ export const STUDIO_DE_CMS: Record<string, string> = {
   "Sin enlace en la web": "Nicht auf der Website verlinkt",
   "Ninguna página coincide": "Keine passende Seite",
   "Prueba con otra búsqueda o cambia el filtro de estado.": "Versuche eine andere Suche oder ändere den Statusfilter.",
+  "Huérfana: nadie la enlaza": "Verwaist: niemand verlinkt sie",
 };

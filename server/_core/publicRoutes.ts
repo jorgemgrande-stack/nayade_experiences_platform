@@ -52,6 +52,7 @@ export const TENANT_PAGE_ALIASES: Readonly<Record<string, string>> = {
 export const SECTOR_ROUTES: Readonly<Record<string, string>> = { "/hotel": "hotel", "/spa": "spa", "/restaurantes": "restaurants" };
 
 const PAGE_SLUG = /^[a-z0-9-]{1,64}$/;
+const PAGE_SLUG_NESTED = /^[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64}){1,2}$/;
 const COMPILED = CLIENT_ROUTES.map((r) => ({
   route: r,
   re: new RegExp("^" + r.replace(/:[a-z]+/gi, "[^/]+").replace(/\//g, "\\/") + "$"),
@@ -106,6 +107,9 @@ export function classifyPublicPath(rawPathname: string, multi: boolean): PublicP
   }
   const two = /^\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,80})$/.exec(p);
   if (two) return { kind: "collectionEntry", prefix: two[1], slug: two[2] };
+  // ES-023: páginas con niveles (`/servicios/consultoria/precios`), solo en multiempresa
+  const nested = multi ? /^\/([a-z0-9-]{1,64}(?:\/[a-z0-9-]{1,64}){1,2})$/.exec(p) : null;
+  if (nested && PAGE_SLUG_NESTED.test(nested[1])) return { kind: "tenantPage", slug: nested[1] };
   return { kind: "notFound" };
 }
 
@@ -159,8 +163,15 @@ export async function resolvePublicRoute(pathname: string, deps: PublicRouteDeps
       }
       case "dynamicPage":
         return { status: (await deps.dynamicPageExists(k.slug)) ? 200 : 404 };
-      case "collectionEntry":
-        return { status: deps.collectionEntry && (await deps.collectionEntry(k.prefix, k.slug)) ? 200 : 404 };
+      case "collectionEntry": {
+        if (deps.collectionEntry && (await deps.collectionEntry(k.prefix, k.slug))) return { status: 200 };
+        // ES-023: no es una ficha de colección; en multiempresa puede ser una página con niveles (`/servicios/consultoria`)
+        if (deps.multi) {
+          const page = await deps.tenantPage(`${k.prefix}/${k.slug}`);
+          if (page) return { status: 200, page };
+        }
+        return { status: 404 };
+      }
       case "blog":
         return { status: (await deps.blogLicensed()) ? 200 : 404 };
       case "blogPost":
