@@ -107,3 +107,32 @@ describe("escenario: fallos", () => {
     expect((await desk.history({})).rows).toHaveLength(0);
   });
 });
+
+describe("escenario: concurrencia, seguimiento y datos expuestos", () => {
+  it("los avisos de la misma llamada llegan A LA VEZ y en cualquier orden: un registro, un consumo, mismo resultado", async () => {
+    const { calls, desk, store } = await kit();
+    const seq = [...ring("q1", "100", "101", "103"), ev("NOTIFY_ANSWER", "q1", { internal: "103", destination: DID }), end("q1", "100", "no answer"), end("q1", "101", "no answer"), end("q1", "103", "answered", 33)];
+    await Promise.all([...seq, ...seq].reverse().map((e) => calls.handle(e)));
+    const { rows, one } = await only(desk);
+    expect(rows).toHaveLength(1);
+    expect(one.attendance).toMatchObject({ kind: "ai", extension: "103" });
+    expect(await store.callUsage("q1")).toMatchObject({ seconds: 33 });
+    expect(await store.followups({ state: "pending" })).toHaveLength(0);
+  });
+
+  it("el pendiente «ai» se abre una sola vez aunque se pida a la vez, y no pisa el de otra llamada", async () => {
+    const { calls, store } = await kit();
+    for (const id of ["a1", "a2"]) for (const e of [...ring(id, "103"), ev("NOTIFY_ANSWER", id, { internal: "103", destination: DID }), end(id, "103", "answered", 20)]) await calls.handle(e);
+    await Promise.all([1, 2, 3, 4].map(() => store.ensureFollowup("a1", "ai")));
+    const f = await store.followups({ state: "pending" });
+    expect(f.map((x) => [x.callKey, x.reason])).toEqual([["a1", "ai"]]);
+  });
+
+  it("el historial no expone credenciales ni el destino de Vapi: solo extensión, nombre y motivo", async () => {
+    const { calls, desk } = await kit();
+    for (const e of [...ring("z1", "100", "103"), ev("NOTIFY_ANSWER", "z1", { internal: "103", destination: DID }), end("z1", "103", "answered", 12)]) await calls.handle(e);
+    const dump = JSON.stringify((await desk.history({})).rows);
+    expect(dump).not.toMatch(/sip\.vapi\.ai|password|secret|authPassword|credentialId/i);
+    expect(Object.keys((await only(desk)).one.attendance).sort()).toEqual(["confirmation", "detail", "extension", "extensionName", "kind", "ringedExtensions"]);
+  });
+});
