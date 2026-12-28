@@ -33,18 +33,25 @@ const OP: Actor = { type: "operator", id: "test" };
 const BJ = "node dist-cp/backup-job.js payment-recovery";
 
 describe("0119 por empresa: guardas (sin base de datos)", () => {
-  it("escribir solo en live; production y entornos sin declarar o que no coinciden, rechazados", () => {
+  it("escribir en live y, en production, solo big-elephant; entornos sin declarar o que no coinciden, rechazados", () => {
+    expect(requireEnvironment("production", "production", { writes: true, tenantId: "big-elephant" })).toBe("production");
+    for (const tenantId of ["quantum", "big-elephant-2", "*", ""])
+      expect(() => requireEnvironment("production", "production", { writes: true, tenantId }), tenantId).toThrow(/solo se aplica y se activa en big-elephant/);
     expect(requireEnvironment("live", "live", { writes: true })).toBe("live");
     expect(requireEnvironment("production", "production", { writes: false })).toBe("production");
-    expect(() => requireEnvironment("production", "production", { writes: true })).toThrow(/no se aplica ni se activa en production/);
+    expect(() => requireEnvironment("production", "production", { writes: true })).toThrow(/solo se aplica y se activa en big-elephant/);
     for (const [a, b] of [[undefined, "live"], ["live", undefined], ["live", "production"], ["production", "live"], ["otro", "otro"]] as const)
       expect(() => requireEnvironment(a, b, { writes: false }), `${a}/${b}`).toThrow(PaymentRecoveryRefused);
     for (const bad of [undefined, "", "*", "a1,b1", "A1", "--apply"]) expect(() => requireTenantId(bad), String(bad)).toThrow(PaymentRecoveryRefused);
   });
 
-  it("la lista del drill admite UNA empresa y nunca aplica ni activa en production", () => {
+  it("la lista del drill admite UNA empresa y en production solo escribe en big-elephant", () => {
     const actor = "--actor gh:123:jorge";
     for (const c of [
+      `${BJ} copia big-elephant --entorno production ${actor}`,
+      `${BJ} aplicar big-elephant --entorno production ${actor}`,
+      `${BJ} comprobar big-elephant --entorno production`,
+      `${BJ} anotar big-elephant activada --entorno production ${actor}`,
       `${BJ} simular piloto --entorno live`,
       `${BJ} simular piloto --entorno production`,
       `${BJ} estado piloto --entorno production`,
@@ -58,6 +65,8 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
       expect(DRILL_WAITS_FOR_END.test(c), c).toBe(true);
     }
     for (const c of [
+      `${BJ} aplicar big-elephant-2 --entorno production ${actor}`,
+      `${BJ} aplicar big-elephant,quantum --entorno production ${actor}`,
       `${BJ} aplicar piloto --entorno production ${actor}`,
       `${BJ} comprobar piloto --entorno production`,
       `${BJ} copia piloto --entorno production ${actor}`,
@@ -72,7 +81,7 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
       expect(isAllowedDrill(c), c).toBe(false);
   });
 
-  it("interruptor: uno cada vez, conserva a los demás, nunca «*», no activa en production", () => {
+  it("interruptor: uno cada vez, conserva a los demás, nunca «*», en production solo activa big-elephant", () => {
     expect(PAYMENT_RECOVERY_VAR).toBe("PAYMENT_RECOVERY_TENANTS");
     const on = (current: string, tenant: string, env = "live") => paymentRecoveryPlan(env, current, { action: "activar", tenant });
     const off = (current: string, tenant: string, env = "live") => paymentRecoveryPlan(env, current, { action: "desactivar", tenant });
@@ -85,12 +94,13 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
     for (const t of ["*", "a1,b1", ""]) expect(on("", t).problems, t).not.toEqual([]);
     expect(on("*", "big-elephant").problems.join()).toContain("*");
     expect(off("*", "big-elephant").problems.join()).toContain("*");
-    expect(on("", "big-elephant", "production").problems.join()).toContain("production");
+    expect(on("", "big-elephant", "production")).toEqual({ problems: [], value: "big-elephant", change: true });
+    for (const t of ["quantum", "big-elephant-2"]) expect(on("big-elephant", t, "production").problems.join(), t).toContain("production");
   });
 
-  it("el flujo rechaza aplicar y activar fuera de live y comprueba el esquema antes de activar", () => {
+  it("el flujo rechaza aplicar y activar fuera de live (salvo el piloto) y comprueba el esquema antes de activar", () => {
     const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-elephant-source.yml"), "utf8");
-    expect(wf).toContain('recuperacion-copia-ensayo|recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]');
+    expect(wf).toContain('recuperacion-copia-ensayo|recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ] && ! { [ "${ES_ENV}" = "production" ] && [ "${ES_ONLY}" = "big-elephant" ]; }');
     expect(wf).toContain('recuperacion-copia-ensayo) image; drill "copia ${ES_ONLY} --entorno ${ES_ENV} ${ACTOR}"');
     expect(wf).toContain('image; drill "comprobar ${ES_ONLY} --entorno ${ES_ENV}"; flag activar');
     expect(wf).not.toContain("include-held");
