@@ -42,6 +42,36 @@ function decodeAttr(v: string): string {
 
 const attrEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * Estilo de un fragmento de texto (ES-003): solo color y tamaño, y solo en `span`. El color admite #rgb, #rrggbb y rgb(r,g,b)
+ * (se guarda siempre como #rrggbb); el tamaño, em/rem/% entre 50 % y 300 %. Cualquier otra declaración se descarta.
+ */
+export function cleanRunStyle(raw: string): string {
+  const out: string[] = [];
+  for (const decl of raw.split(";")) {
+    const i = decl.indexOf(":");
+    if (i < 0) continue;
+    const prop = decl.slice(0, i).trim().toLowerCase();
+    const val = decl.slice(i + 1).trim().toLowerCase();
+    if (prop === "color") {
+      let hex: string | null = null;
+      const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(val);
+      if (h) hex = h[1].length === 3 ? "#" + h[1].split("").map((c) => c + c).join("") : "#" + h[1];
+      const r = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(val);
+      if (r && [r[1], r[2], r[3]].every((n) => Number(n) <= 255)) hex = "#" + [r[1], r[2], r[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+      if (hex) out.push("color:" + hex);
+    } else if (prop === "font-size") {
+      const m = /^(\d{1,3}(?:\.\d{1,2})?)(em|rem|%)$/.exec(val);
+      if (m) {
+        const n = Number(m[1]);
+        const pct = m[2] === "%" ? n : n * 100;
+        if (pct >= 50 && pct <= 300) out.push("font-size:" + m[1] + m[2]);
+      }
+    }
+  }
+  return out.join(";");
+}
+
 function cleanAttrs(tag: string, raw: string): string {
   const out: string[] = [];
   const re = /([a-zA-Z][\w:-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
@@ -61,6 +91,10 @@ function cleanAttrs(tag: string, raw: string): string {
     } else if (tag === "img" && name === "alt") out.push(`alt="${attrEsc(val.slice(0, 200))}"`);
     else if (tag === "img" && (name === "width" || name === "height") && /^\d{1,4}$/.test(val)) out.push(`${name}="${val}"`);
     else if (name === "class" && /^[\w -]{1,120}$/.test(val)) out.push(`class="${val}"`);
+    else if (tag === "span" && name === "style") {
+      const st = cleanRunStyle(val);
+      if (st) out.push(`style="${attrEsc(st)}"`);
+    }
   }
   if (blank) out.push('target="_blank"', 'rel="noopener noreferrer"');
   return out.length ? " " + out.join(" ") : "";

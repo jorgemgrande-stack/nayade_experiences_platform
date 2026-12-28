@@ -407,6 +407,35 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
     }
     if (href) exec("createLink", href);
   };
+  /** ES-003: guarda la selección al abrir el selector (el selector le quita el foco al texto) y la recupera al aplicar */
+  const keepRange = () => {
+    const sel = doc().getSelection();
+    savedRange.current = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+  };
+  const restoreRange = (): Range | null => {
+    const el = ref.current;
+    const sel = doc().getSelection();
+    if (!el || !sel || !savedRange.current) return null;
+    el.focus();
+    sel.removeAllRanges();
+    sel.addRange(savedRange.current);
+    return savedRange.current;
+  };
+  const applyColor = (hex: string) => {
+    if (!restoreRange()) return;
+    doc().execCommand("styleWithCSS", false, "true");
+    exec("foreColor", hex);
+    doc().execCommand("styleWithCSS", false, "false");
+  };
+  const applySize = (size: string) => {
+    const r = restoreRange();
+    if (!r || r.collapsed || !size) return;
+    const span = doc().createElement("span");
+    span.style.fontSize = size;
+    try { r.surroundContents(span); } catch { span.appendChild(r.extractContents()); r.insertNode(span); }
+    ref.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    refresh((n) => n + 1);
+  };
   return (
     <div className="relative">
       {focused && editable && (
@@ -431,6 +460,14 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
               <FormatButton label="Subíndice" active={state("subscript")} onClick={() => exec("subscript")}>
                 <Subscript className="h-3.5 w-3.5" />
               </FormatButton>
+              <label title="Color del texto seleccionado" className="flex cursor-pointer items-center rounded-md p-1.5 text-white hover:bg-white/15" onMouseDown={keepRange}>
+                <span className="sr-only">Color del texto seleccionado</span>
+                <input type="color" defaultValue="#000000" onChange={(e) => applyColor(e.target.value)} className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0" />
+              </label>
+              <select aria-label="Tamaño del texto seleccionado" title="Tamaño del texto seleccionado" defaultValue="" onMouseDown={keepRange} onChange={(e) => { applySize(e.target.value); e.target.value = ""; }} className="h-7 rounded-md bg-white/15 px-1 text-xs text-white">
+                <option value="" className="text-black">Tamaño</option>
+                {["80%", "100%", "125%", "150%", "200%"].map((v) => <option key={v} value={v} className="text-black">{v}</option>)}
+              </select>
               <FormatButton label="Lista" active={state("insertUnorderedList")} onClick={() => exec("insertUnorderedList")}>
                 <List className="h-3.5 w-3.5" />
               </FormatButton>
