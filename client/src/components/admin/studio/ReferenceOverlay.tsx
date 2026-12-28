@@ -63,11 +63,11 @@ export function ReferenceLayer({ value, canvasWidth, scale }: { value: RefState;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden>
       {value.url && value.show && (
-        <img src={value.url} alt="" draggable={false} className="absolute left-0 select-none"
+        <img src={value.url} alt="" aria-hidden="true" draggable={false} className="absolute left-0 select-none"
           style={{ width: canvasWidth * scale, top: value.offsetY * scale, opacity: clampRefOpacity(value.opacity) }} />
       )}
-      {v.map((x) => <span key={`v${x}`} className="absolute inset-y-0 w-px bg-fuchsia-500" style={{ left: x * scale }} />)}
-      {h.map((y) => <span key={`h${y}`} className="absolute inset-x-0 h-px bg-fuchsia-500" style={{ top: y * scale }} />)}
+      {v.map((x) => <span key={`v${x}`} className="absolute inset-y-0 w-px bg-info" style={{ left: x * scale }} />)}
+      {h.map((y) => <span key={`h${y}`} className="absolute inset-x-0 h-px bg-info" style={{ top: y * scale }} />)}
     </div>
   );
 }
