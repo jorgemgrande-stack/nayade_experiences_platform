@@ -67,7 +67,7 @@ describe("ES-023 integración con el resto", () => {
   });
 });
 
-import { LOCALE_ROUTE_SEGMENTS, pageSlugFromPathname } from "../shared/studio/pagePaths";
+import { pageSlugFromPathname } from "../shared/studio/pagePaths";
 import { sanitizeSvg as sanSvg, svgDataUri as dataUri } from "../shared/studio/svgSafe";
 
 describe("ES-023 revisión: slug actual, reservas y SVG", () => {
@@ -76,16 +76,20 @@ describe("ES-023 revisión: slug actual, reservas y SVG", () => {
     expect(pageSlugFromPathname("/contacto")).toBe("contacto");
     expect(pageSlugFromPathname("/servicios/consultoria")).toBe("servicios/consultoria");
     expect(pageSlugFromPathname("/servicios/a/b")).toBe("servicios/a/b");
-    expect(pageSlugFromPathname("/de/servicios/consultoria/")).toBe("servicios/consultoria");
-    expect(pageSlugFromPathname("/de/ueber-uns?x=1#y")).toBe("ueber-uns");
+    // sin adivinar idiomas: se manda la ruta completa y el servidor la resuelve con los idiomas configurados
+    expect(pageSlugFromPathname("/de/servicios/consultoria/")).toBe("de/servicios/consultoria");
+    expect(pageSlugFromPathname("/de/ueber-uns?x=1#y")).toBe("de/ueber-uns");
     expect(pageSlugFromPathname("/ai")).toBe("ai");
-    expect(pageSlugFromPathname("/fil/servicios/x")).toBe("servicios/x");
+    expect(pageSlugFromPathname("/faq/envios")).toBe("faq/envios");
+    expect(pageSlugFromPathname("/a/b/c/d/e")).toBe("inicio");
   });
-  it("un primer nivel con forma de idioma y los segundos niveles blog/tienda no valen", () => {
-    expect(pathProblem("de/x")).toMatch(/código de idioma/);
-    expect(pathProblem("fil/x")).toMatch(/código de idioma/);
-    for (const seg of LOCALE_ROUTE_SEGMENTS) expect(pathProblem(`servicios/${seg}`)).toMatch(/blog|tienda/);
-    expect(pathProblem("servicios/blog/x")).toMatch(/blog|tienda/);
+  it("solo los idiomas configurados y las colecciones reservan el primer nivel, no la longitud de la palabra", () => {
+    for (const p of ["faq/envios", "web/diseno", "seo/posicionamiento", "ia/asistentes", "crm/clientes", "app/descargas", "spa/tratamientos", "ski/alquiler", "bar/carta", "gym/actividades", "pro/servicios", "de/x", "servicios/blog", "servicios/tienda", "servicios/blog/x"]) {
+      expect(pathProblem(p), p).toBeNull();
+    }
+    expect(pathProblem("de/x", { locales: ["es", "de"] })).toMatch(/idioma/);
+    expect(pathProblem("fil/x", { locales: ["es", "fil"] })).toMatch(/idioma/);
+    expect(pathProblem("faq/x", { locales: ["es", "de"] })).toBeNull();
     expect(pathProblem("servicios/precios")).toBeNull();
   });
   it("comunidad y mi-formacion están reservadas", () => {
