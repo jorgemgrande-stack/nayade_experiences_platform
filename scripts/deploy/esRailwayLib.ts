@@ -26,10 +26,10 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} migrate-tenants --apply --entorno-de-pruebas$`),
   new RegExp(`^${BJ} verify-tenant-schema${ONLY}$`),
   new RegExp(`^${BJ} pre-migration-copies [a-z0-9][a-z0-9-]{1,62}$`),
-  // Migración retenida 0119 (recuperación de pagos), UNA empresa nombrada. Lectura en los dos entornos; aplicar y habilitar, solo «live»
+  // Migración retenida 0119 (recuperación de pagos), UNA empresa nombrada. Lectura en los dos entornos; ensayo de copia (restaura en base NUEVA), aplicar y habilitar, solo «live»
   new RegExp(`^${BJ} payment-recovery (simular|estado) [a-z0-9][a-z0-9-]{1,62} --entorno (live|production)$`),
   new RegExp(`^${BJ} payment-recovery comprobar [a-z0-9][a-z0-9-]{1,62} --entorno live$`),
-  new RegExp(`^${BJ} payment-recovery aplicar [a-z0-9][a-z0-9-]{1,62} --entorno live --actor gh:\\d{1,20}:[A-Za-z0-9-]{1,39}$`),
+  new RegExp(`^${BJ} payment-recovery (copia|aplicar) [a-z0-9][a-z0-9-]{1,62} --entorno live --actor gh:\\d{1,20}:[A-Za-z0-9-]{1,39}$`),
   new RegExp(`^${BJ} payment-recovery anotar [a-z0-9][a-z0-9-]{1,62} (activada --entorno live|desactivada --entorno (live|production)) --actor gh:\\d{1,20}:[A-Za-z0-9-]{1,39}$`),
   // Restaurar la copia previa de UNA empresa en una base NUEVA (sin --switch) e informar de lo que se perdería
   new RegExp(`^${BJ} restore-tenant [a-z0-9][a-z0-9-]{1,62} --pre-migration \\d{8}T\\d{6}Z-[0-9a-f]{8} --apply$`),

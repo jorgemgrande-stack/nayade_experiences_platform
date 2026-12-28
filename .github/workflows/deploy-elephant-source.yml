@@ -53,6 +53,7 @@ on:
           - migraciones-aplicar
           - migraciones-copias
           - migraciones-restaurar
+          - recuperacion-copia-ensayo
           - recuperacion-migracion-simulacion
           - recuperacion-migracion-aplicar
           - recuperacion-estado
@@ -481,21 +482,22 @@ jobs:
           pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"
           pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js pre-migration-copies ${ES_ONLY}"
 
-      # Recuperación de pagos (migración retenida 0119 y su interruptor), UNA empresa en «only» (docs/runbooks/RECUPERACION_PAGOS.md).
-      # Simulación y estado: solo lectura, en los dos entornos. Aplicar y activar: en esta versión SOLO live (también lo
+      # Recuperación de pagos (migración retenida 0119 y su interruptor), UNA empresa en «only» (docs/runbooks/COPIA_Y_RESTAURACION_POR_EMPRESA.md).
+      # Simulación y estado: solo lectura, en los dos entornos. Ensayo de copia, aplicar y activar: en esta versión SOLO live (también lo
       # rechazan la lista de órdenes del drill y el propio programa).
       - name: Recuperación de pagos de UNA empresa
         if: startsWith(inputs.action, 'recuperacion-')
         run: |
           [[ "${ES_ONLY}" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "Elige la empresa: UNA sola en «only»"; exit 1; }
           case "${ES_ACTION}" in
-            recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]; then echo "En esta versión no se aplica ni se activa en ${ES_ENV}"; exit 1; fi ;;
+            recuperacion-copia-ensayo|recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]; then echo "En esta versión no se ensaya la copia, ni se aplica ni se activa en ${ES_ENV}"; exit 1; fi ;;
           esac
           ACTOR="--actor gh:${GITHUB_RUN_ID}:${GITHUB_ACTOR//[^A-Za-z0-9-]/}"
           drill() { pnpm exec tsx scripts/deploy/esRailway.ts drill --env "${ES_ENV}" --expect-sha "${ES_DEPLOY_SHA}" --command "node dist-cp/backup-job.js payment-recovery $1"; }
           image() { pnpm exec tsx scripts/deploy/esRailway.ts deploy --env "${ES_ENV}" --service restore-drill --dir "${RUNNER_TEMP}/export" --sha "${ES_DEPLOY_SHA}"; }
           flag() { pnpm exec tsx scripts/deploy/esRailway.ts payment-recovery --env "${ES_ENV}" --tenant "${ES_ONLY}" --accion "$1"; }
           case "${ES_ACTION}" in
+            recuperacion-copia-ensayo) image; drill "copia ${ES_ONLY} --entorno ${ES_ENV} ${ACTOR}" ;;
             recuperacion-migracion-simulacion) image; drill "simular ${ES_ONLY} --entorno ${ES_ENV}" ;;
             recuperacion-migracion-aplicar) image; drill "aplicar ${ES_ONLY} --entorno ${ES_ENV} ${ACTOR}" ;;
             recuperacion-estado) flag estado; image; drill "estado ${ES_ONLY} --entorno ${ES_ENV}" ;;

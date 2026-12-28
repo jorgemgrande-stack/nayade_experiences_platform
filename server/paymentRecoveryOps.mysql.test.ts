@@ -21,6 +21,7 @@ import { EntitlementAdmin } from "./_core/modules/mysqlEntitlements";
 import { QuotaAdmin } from "./_core/erm/mysqlQuotas";
 import { PaymentRecoveryRefused, requireEnvironment, requireTenantId, verifyTargetIdentity, type PaymentRecoveryDeps } from "./_core/ops/paymentRecoveryOps";
 import { runRecoverySweep } from "./paymentRecovery/sweepJob";
+import { restoredUserFor } from "./_core/ops/backupRestore";
 import { DRILL_WAITS_FOR_END, PAYMENT_RECOVERY_VAR, isAllowedDrill, paymentRecoveryPlan } from "../scripts/deploy/esRailwayLib";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -48,6 +49,7 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
       `${BJ} simular piloto --entorno production`,
       `${BJ} estado piloto --entorno production`,
       `${BJ} comprobar piloto --entorno live`,
+      `${BJ} copia piloto --entorno live ${actor}`,
       `${BJ} aplicar piloto --entorno live ${actor}`,
       `${BJ} anotar piloto activada --entorno live ${actor}`,
       `${BJ} anotar piloto desactivada --entorno production ${actor}`,
@@ -58,6 +60,8 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
     for (const c of [
       `${BJ} aplicar piloto --entorno production ${actor}`,
       `${BJ} comprobar piloto --entorno production`,
+      `${BJ} copia piloto --entorno production ${actor}`,
+      `${BJ} copia a1,b1 --entorno live ${actor}`,
       `${BJ} anotar piloto activada --entorno production ${actor}`,
       `${BJ} aplicar a1,b1 --entorno live ${actor}`,
       `${BJ} aplicar * --entorno live ${actor}`,
@@ -86,7 +90,8 @@ describe("0119 por empresa: guardas (sin base de datos)", () => {
 
   it("el flujo rechaza aplicar y activar fuera de live y comprueba el esquema antes de activar", () => {
     const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-elephant-source.yml"), "utf8");
-    expect(wf).toContain('recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]');
+    expect(wf).toContain('recuperacion-copia-ensayo|recuperacion-migracion-aplicar|recuperacion-activar) if [ "${ES_ENV}" != "live" ]');
+    expect(wf).toContain('recuperacion-copia-ensayo) image; drill "copia ${ES_ONLY} --entorno ${ES_ENV} ${ACTOR}"');
     expect(wf).toContain('image; drill "comprobar ${ES_ONLY} --entorno ${ES_ENV}"; flag activar');
     expect(wf).not.toContain("include-held");
   });
@@ -313,5 +318,30 @@ describe.skipIf(!URL_)("0119 por empresa: órdenes reales contra MySQL", () => {
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('"resultado":"aplicada"');
     expect(await present()).toEqual(TABLES);
+  }, 600_000);
+
+  it("ensayo de copia: restaura en una base NUEVA verificada y aislada, la conserva y no migra ni conmuta", async () => {
+    const refused = rec("copia", A, "production", { RAILWAY_ENVIRONMENT_NAME: "production" });
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("production");
+    const before = dsns[A];
+    const presentBefore = await present();
+    const res = rec("copia");
+    expect(res.code, res.out).toBe(0);
+    const report = res.out.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).find((j) => j.accion === "copia");
+    expect(report.resultado).toBe("copia_y_restauracion_verificadas");
+    expect(report.restauracion.switched).toBe(false);
+    expect(report.restauracion.verification.ok).toBe(true);
+    expect(report.restauracion.verification.checks).toBeTruthy();
+    expect(report.restauracion.isolation.ok).toBe(true);
+    expect(report.restauracion.metrics.copyBytes).toBeGreaterThan(0);
+    expect(report.tiemposMs.total).toBeGreaterThan(0);
+    expect(report.baseRestaurada).toMatch(new RegExp(`^${databaseNameFor(A)}_r\\d{14}$`));
+    const [kept] = await admin.query<mysql.RowDataPacket[]>("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", [report.baseRestaurada]);
+    expect(kept).toHaveLength(1);
+    expect(await svc.getActiveDsn(A)).toBe(before);
+    expect(await present()).toEqual(presentBefore);
+    expect(await events()).toEqual(expect.arrayContaining(["payment_recovery.copy_rehearsal_started", "payment_recovery.copy_rehearsal_verified"]));
+    await admin.query("DROP USER IF EXISTS ?@'%'", [restoredUserFor(report.baseRestaurada)]);
   }, 600_000);
 });

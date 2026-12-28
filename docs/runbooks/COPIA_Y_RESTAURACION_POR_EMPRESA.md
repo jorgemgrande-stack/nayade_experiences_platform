@@ -85,13 +85,14 @@ Workflow «Despliegue Elephant Source», siempre UNA empresa en `only` y `confir
 
 | Orden | Acción | Qué hace |
 |---|---|---|
+| 0 | `recuperacion-copia-ensayo` | Antes de migrar: copia la empresa, la restaura en una base NUEVA (sin conmutar) con la verificación profunda y el aislamiento, e informa de copia, comprobaciones, tiempos y espacio. **La base restaurada (`es_<empresa>_r<fecha>`) y su usuario se conservan para inspección**; se retiran a mano |
 | 1 | `recuperacion-migracion-simulacion` | Solo lectura: identidad de la base, dependencias (0106-0118), estado de la 0119 y qué aplicaría |
 | 2 | `recuperacion-migracion-aplicar` | Repite las comprobaciones, copia la empresa, la restaura en una base desechable y la compara, aplica solo la 0119 y verifica las dos tablas |
 | 3 | `recuperacion-estado` | Solo lectura: interruptor, esquema, avisos y efectos por estado e historial |
 | 4 | `recuperacion-activar` | Exige esquema completo, añade la empresa a `PAYMENT_RECOVERY_TENANTS` (core) y redespliega la misma imagen |
 | 5 | `recuperacion-desactivar` | La quita de la lista y redespliega. No borra nada: avisos y efectos pendientes esperan a la reactivación |
 
-- **Production:** aplicar y activar se rechazan en el flujo, en la lista de órdenes y en el programa. Solo simulación y estado.
+- **Production:** el ensayo de copia, aplicar y activar se rechazan en el flujo, en la lista de órdenes y en el programa. Solo simulación y estado.
 - **Parada:** historial y tablas que no cuadran, huella distinta, dependencia sin aplicar, base que no es la de la empresa u otra ejecución en curso. No se corrige solo. Una aplicación cortada (tablas idénticas y vacías, sin historial) sí se completa al repetir.
 - **Historial:** `tenant_events` del registro (`payment_recovery.*`).
 - **Desactivada:** los avisos nuevos siguen el camino de siempre; las filas pendientes se conservan. Los efectos con fecha límite pueden quedar «fuera de plazo» al reactivar.

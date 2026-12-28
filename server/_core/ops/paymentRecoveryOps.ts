@@ -5,6 +5,8 @@
  *    «live»: en production se rechaza antes de abrir nada (simulación y estado, de solo lectura, sí se admiten).
  *  - La base a la que se conecta tiene que ser la registrada para esa empresa (servidor, nombre y sin compartir).
  *  - Dependencias: todo el carril normal (0106-0118 incluidas) aplicado y verificado; 0119 no arrastra nada más.
+ *  - Ensayo de copia (`rehearseCopy`): copia la empresa y la restaura en una base NUEVA con la verificación profunda,
+ *    sin conmutar ni migrar; la base restaurada se conserva para inspección.
  *  - Antes de aplicar: copia individual restaurada en una base desechable y comparada (preMigrationCopy).
  *  - Una sola ejecución a la vez (bloqueo en el registro), idempotente, con historial en `tenant_events`.
  *  - Ante cualquier inconsistencia (historial y tablas que no cuadran, huella distinta) se detiene sin tocar nada.
@@ -14,6 +16,7 @@ import { loadMigrations } from "../../../scripts/db/migrationLib";
 import { expectedSchema, verifyTenantSchema } from "./schemaVerify";
 import { MIGRATABLE } from "./tenantMigrations";
 import type { PreMigrationCopy } from "./preMigrationCopy";
+import type { RestoreReport } from "./backupRestore";
 import { databaseNameFor } from "../provisioning/mysqlAdapters";
 import type { SchemaApplier } from "../provisioning/ports";
 import type { Actor, TenantRegistryService } from "../tenantRegistry/service";
@@ -187,6 +190,70 @@ export async function preflight(d: PaymentRecoveryDeps, tenantId: string): Promi
   if (!problems.length && pending.length && pending.join() !== PAYMENT_RECOVERY_MIGRATION)
     problems.push(`la ejecución aplicaría algo más que la 0119: ${pending.join(", ")}`);
   return { target, schema, pending, problems };
+}
+
+/** Sostiene el bloqueo de la 0119 (una ejecución a la vez) mientras dura `work`. */
+async function withLock<T>(lockConnection: () => Promise<{ query(sql: string): Promise<unknown>; release(): void }>, work: () => Promise<T>): Promise<T> {
+  const lock = await lockConnection();
+  try {
+    const [rows] = (await lock.query(`SELECT GET_LOCK('${LOCK}', 0) AS got`)) as [Array<{ got: number }>, unknown];
+    if (Number(rows[0]?.got) !== 1) throw new PaymentRecoveryRefused("Ya hay otra ejecución de la 0119 en curso: no se hace nada");
+    return await work();
+  } finally {
+    await lock.query(`SELECT RELEASE_LOCK('${LOCK}')`).catch(() => undefined);
+    lock.release();
+  }
+}
+
+export interface CopyRehearsal {
+  /** Base original (sigue siendo la activa). */
+  database: string;
+  copy: PreMigrationCopy;
+  /** Restauración de esa copia en una base nueva: verificación profunda, aislamiento, tiempos y espacio. */
+  restore: RestoreReport;
+  ok: boolean;
+  problems: string[];
+  durationMs: { copy: number; restore: number; total: number };
+}
+
+/**
+ * Acredita copia y restauración de UNA empresa antes de migrarla. No migra ni conmuta; la base restaurada se conserva.
+ */
+export async function rehearseCopy(
+  d: PaymentRecoveryDeps & {
+    lockConnection(): Promise<{ query(sql: string): Promise<unknown>; release(): void }>;
+    takeCopy(target: TargetIdentity): Promise<PreMigrationCopy>;
+    /** Restaura la copia en una base nueva SIN conmutar. */
+    restoreCopy(target: TargetIdentity, copy: PreMigrationCopy): Promise<RestoreReport>;
+  },
+  input: { tenantId: string; environment: string | undefined; actualEnvironment: string | undefined; actor: Actor },
+): Promise<CopyRehearsal> {
+  const environment = requireEnvironment(input.environment, input.actualEnvironment, { writes: true });
+  const tenantId = requireTenantId(input.tenantId);
+  return withLock(d.lockConnection, async () => {
+    const audit = (action: string, details: Record<string, unknown>) =>
+      d.registry.recordEvent(tenantId, input.actor, `payment_recovery.${action}`, { environment, ...details });
+    let copyId: string | null = null;
+    try {
+      const target = await verifyTargetIdentity(d, tenantId);
+      await audit("copy_rehearsal_started", { database: target.database });
+      const t0 = Date.now();
+      const copy = await d.takeCopy(target);
+      copyId = copy.copyId;
+      const t1 = Date.now();
+      const restore = await d.restoreCopy(target, copy);
+      const t2 = Date.now();
+      const problems = [...restore.verification.problems];
+      if (restore.switched || restore.database === target.database) problems.push("la restauración no quedó en una base nueva sin conmutar");
+      if ((await verifyTargetIdentity(d, tenantId)).database !== target.database) problems.push("la base activa de la empresa ha cambiado");
+      const ok = restore.verification.ok && !problems.length;
+      await audit(ok ? "copy_rehearsal_verified" : "copy_rehearsal_failed", { copyId, restoredDatabase: restore.database, problems: problems.slice(0, 3) });
+      return { database: target.database, copy, restore, ok, problems, durationMs: { copy: t1 - t0, restore: t2 - t1, total: t2 - t0 } };
+    } catch (e) {
+      await audit("copy_rehearsal_failed", { copyId, error: (e instanceof Error ? e.message : "error").slice(0, 200) }).catch(() => undefined);
+      throw e;
+    }
+  });
 }
 
 export type ApplyResult = { outcome: "ya_aplicada" | "aplicada"; database: string; copyId: string | null; schema: RecoverySchema };
