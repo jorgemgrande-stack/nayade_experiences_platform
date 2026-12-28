@@ -30,7 +30,7 @@ import { invoiceClientForQuote } from "./invoiceClient";
 import { brandName, brandSetting } from "./tenantBrand";
 import { receiveRedsysNotice } from "./paymentRecovery/inbox";
 import { hasEffects, ledgerOn, runSubject } from "./paymentRecovery/ledger";
-import { markPaidWithEffects } from "./paymentRecovery/handlers/orderPlan";
+import { enqueuePaidOrder, markPaidWithEffects } from "./paymentRecovery/handlers/orderPlan";
 import { ensureDirectReavExpedient, issueDirectReservationInvoice, postConfirmForReservation, sendPurchaseCapi, syncOnlinePurchaseToGhl, issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCustomerMail, sendRedsysQuoteCompanyCopy } from "./onlinePaymentEffects";
 import { secureEqual } from "./_core/signedLinks";
 import { checkAndConfirmInstallmentPlan } from "./routers/crm";
@@ -215,13 +215,22 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
           result.isAuthorized ? result.amount : 0
         );
     // Cobrado con el libro (ahora o en un aviso anterior): sus efectos solo los ejecuta él
-    if (result.isAuthorized && (await hasEffects("order", result.merchantOrder))) {
+    const settleByLedger = async () => {
       await runSubject("order", result.merchantOrder);
       // Los efectos del presupuesto (factura ya emitida) cuelgan de él, no del pedido
       const quoteId = allCartReservations.find((r) => r.quoteId)?.quoteId;
       if (quoteId) await runSubject("quote", quoteId);
-      if (affectedRows > 0) await logPaymentActivity(result);
-      return;
+    };
+    if (result.isAuthorized && (await hasEffects("order", result.merchantOrder))) {
+      const current = await getAllReservationsByMerchantOrder(result.merchantOrder);
+      // Sin ninguna línea pagada (anulado después) decide la guarda de pedidos anulados, más abajo
+      if (current.some((r) => r.status === "paid")) {
+        if (affectedRows === 0) await flagSecondCharge(current, notice);
+        else if (current.some((r) => r.status !== "paid")) await recordPaymentIncident(notice, "linea_anulada");
+        await settleByLedger();
+        if (affectedRows > 0) await logPaymentActivity(result);
+        return;
+      }
     }
 
     if (affectedRows === 0) {
@@ -245,11 +254,17 @@ export async function applyPaymentResult(result: PaymentResult): Promise<void> {
         }
       } else if (current.some((r) => r.status === "cancelled")) {
         // Solo se reactiva lo anulado por abandono y si sigue siendo posible; si no, se mantiene anulado y queda incidencia
-        const revival = await reviveAbandonedOrder(result.merchantOrder, notice);
+        const shop = ledger && (await isGenericShopOrder(current).catch(() => false));
+        const revival = await reviveAbandonedOrder(result.merchantOrder, notice, undefined, ledger ? (tx) => enqueuePaidOrder(tx, result.merchantOrder, result.amount, shop) : undefined);
         if (revival.status === "blocked") await recordPaymentIncident(notice, revival.reason);
         if (revival.status !== "revived") return;
         affectedRows = revival.lines;
         console.log(`[Redsys IPN] Pedido ${result.merchantOrder} anulado por abandono y cobrado: reactivado`);
+        if (ledger) {
+          await settleByLedger();
+          await logPaymentActivity(result);
+          return;
+        }
       } else {
         await recordPaymentIncident(notice, current.some((r) => r.statusReservation === "ANULADA") ? "anulada_por_persona" : "reserva_no_pendiente");
         return;

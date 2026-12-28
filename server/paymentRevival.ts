@@ -152,7 +152,13 @@ async function stockBlock(merchantOrder: string): Promise<IncidentReason | null>
  * vuelven a comprobar las condiciones y cada plaza se ocupa de nuevo solo si sigue libre. Si algo falla no cambia nada.
  * `notice` nulo = recuperación manual de un administrador (sin aviso bancario que contrastar).
  */
-export async function reviveAbandonedOrder(merchantOrder: string, notice: BankNotice | null, now = Date.now()): Promise<RevivalOutcome> {
+export async function reviveAbandonedOrder(
+  merchantOrder: string,
+  notice: BankNotice | null,
+  now = Date.now(),
+  /** Se ejecuta dentro de la transacción de la reactivación (anotar los efectos del cobro junto a él). */
+  onRevived?: (tx: NonNullable<Awaited<ReturnType<typeof getDb>>>) => Promise<void>
+): Promise<RevivalOutcome> {
   if (notice?.provider === "redsys") {
     const raw = (notice.rawData ?? {}) as Record<string, unknown>;
     if (String(raw.Ds_MerchantCode ?? "").trim() !== getMerchantCode().trim() || String(raw.Ds_Currency ?? "") !== "978") return { status: "blocked", reason: "comercio_o_moneda" };
@@ -189,6 +195,7 @@ export async function reviveAbandonedOrder(merchantOrder: string, notice: BankNo
         // Ya marcada como pagada, para que la siguiente línea la cuente como ocupando sitio
         if (!(await reclaimHoldForRevival(exec, r.id, now))) throw new Blocked("sin_disponibilidad");
       }
+      await onRevived?.(tx);
       return { status: "revived" as const, lines: rows.length };
     });
   } catch (e) {

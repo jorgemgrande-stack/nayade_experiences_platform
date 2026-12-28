@@ -363,6 +363,37 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
     process.stdout.write(`INTENTOS ${attempts} ${JSON.stringify((await effects(o.mo)).find((e) => e.kind === "mail_resv_customer"))} ${JSON.stringify(await q("SELECT status, reason, attempts FROM mail_outbox WHERE idempotency_key = ?", [`pe:order:${o.mo}:mail:customer`]))}\n`);
   });
 
+  it("anulado por abandono y después cobrado: se reactiva con sus efectos anotados; anulado por una persona, ninguno", async () => {
+    const { appendLog, cancelEntry, CANCEL_AUTO_ABANDONED, CANCEL_BY_PERSON } = await import("./paymentRevival");
+    const { reservations } = await import("../drizzle/schema");
+    const { eq } = await import("drizzle-orm");
+    const cancel = (mo: string, action: string) => inTenant(async () => {
+      const { getDb } = await import("./db");
+      await (await getDb())!.update(reservations).set({ status: "cancelled", changesLog: appendLog(cancelEntry(action, "Sistema")) } as any).where(eq(reservations.merchantOrder, mo));
+    });
+    const a = await newOrder();
+    await cancel(a.mo, CANCEL_AUTO_ABANDONED);
+    await post(notice(a.mo, a.total));
+    await settled(a.mo);
+    expect((await reservation(a.mo)).status).toBe("paid");
+    expect(await counts(a.mo)).toEqual({ invoices: 1, bookings: 1, transactions: 1 });
+    expect(mailsTo(a.email).length).toBe(1);
+    // Segundo cargo real sobre el mismo pedido: incidencia en la reserva, sin efectos nuevos
+    await post(notice(a.mo, a.total, "222222"));
+    await vi.waitFor(async () => expect(JSON.stringify((await q("SELECT changes_log FROM reservations WHERE merchant_order = ?", [a.mo]))[0].changes_log)).toContain("cobro_duplicado"), { timeout: 10_000 });
+    expect(await counts(a.mo)).toEqual({ invoices: 1, bookings: 1, transactions: 1 });
+    expect(mailsTo(a.email).length).toBe(1);
+
+    const b = await newOrder();
+    await cancel(b.mo, CANCEL_BY_PERSON);
+    await post(notice(b.mo, b.total));
+    await new Promise((x) => setTimeout(x, 1500));
+    await sweep(LEASE_MS);
+    expect((await reservation(b.mo)).status).toBe("cancelled");
+    expect(await effects(b.mo)).toEqual([]);
+    expect(mailsTo(b.email).length).toBe(0);
+  });
+
   it("ningún proceso automático cobra: ni una llamada de salida ni código de cobro en el libro", async () => {
     await sweep(24 * 60 * 60_000);
     expect(outbound.filter((u) => !u.startsWith("https://api.brevo.com/") && !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(u))).toEqual([]);
