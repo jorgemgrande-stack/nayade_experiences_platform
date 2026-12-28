@@ -434,7 +434,9 @@ function Router() {
       {/* Bloques globales de Studio (CAP-20): lista, edición, alcance, publicación e historial */}
       <Route path="/admin/studio-globales">{() => <Suspense fallback={<AdminLoadingFallback />}><GlobalBlocksPage /></Suspense>}</Route>
       {/* ES-023: la dirección de una página puede tener hasta tres niveles (servicios/consultoria) */}
-      <Route path="/admin/studio/:a/:b?/:c?">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={[p.a, p.b, p.c].filter(Boolean).join("/")} /></Suspense>}</Route>
+      <Route path="/admin/studio/:a/:b/:c">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}/${p.c}`} /></Suspense>}</Route>
+      <Route path="/admin/studio/:a/:b">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}`} /></Suspense>}</Route>
+      <Route path="/admin/studio/:slug">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={p.slug} /></Suspense>}</Route>
       <Route path="/admin/studio">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioPage /></Suspense>}</Route>
       <Route path="/admin/cms/multimedia">{() => <Suspense fallback={<AdminLoadingFallback />}><MultimediaManager /></Suspense>}</Route>
       <Route path="/admin/cms/modulos-home">{() => <Suspense fallback={<AdminLoadingFallback />}><HomeModulesManager /></Suspense>}</Route>
