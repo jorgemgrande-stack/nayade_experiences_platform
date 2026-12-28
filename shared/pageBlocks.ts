@@ -312,6 +312,8 @@ export interface BlockDataMap {
   /** Sección con columnas: cada columna lleva sus propios módulos (shared/studio/tree.ts) */
   section: {
     layout: SectionLayout;
+    /** Proporciones propias en escritorio (ES-004); vacío = las del reparto */
+    fr?: string;
     gap: "none" | "s" | "m" | "l";
     /** Solape sobre el bloque anterior, y qué pasa en el móvil */
     overlap?: "none" | "s" | "m" | "l" | "xl";
@@ -382,6 +384,11 @@ export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
 export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceConfig>>;
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
+
+/** Proporciones propias de las columnas (ES-004): de 1 a 4 pesos de 1 a 9 separados por guiones, p. ej. «3-2-1». */
+export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,3}$/;
+/** Las proporciones propias solo valen si hay tantos pesos como columnas; si no, se ignoran y manda el reparto elegido. */
+export const effectiveRatio = (layout: string, fr: unknown): string => (typeof fr === "string" && CUSTOM_RATIO.test(fr) && sectionColumnCount(fr) === sectionColumnCount(layout) ? fr : layout);
 export const COLUMN_PADS = ["0", "16", "32", "48", "64", "80", "112"] as const;
 export const COLUMN_VALIGNS = ["top", "center", "bottom"] as const;
 export interface ColumnStyle {
