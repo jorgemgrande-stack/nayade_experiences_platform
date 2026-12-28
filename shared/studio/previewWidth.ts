@@ -22,3 +22,13 @@ export function clampPreviewWidth(v: unknown): number | null {
 export function deviceForWidth(width: number): Device {
   return width <= 767 ? "mobile" : width <= 1023 ? "tablet" : "desktop";
 }
+
+/**
+ * Ancho del lienzo al arrastrar su borde lateral (ES-020). `dx` = píxeles que se ha movido el puntero; `scale` = zoom;
+ * `centered` = el lienzo está centrado (el borde se mueve la mitad de lo que crece), si no, crece pegado a la izquierda.
+ */
+export function widthFromDrag(startWidth: number, dx: number, scale: number, centered: boolean): number {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const grow = (centered ? 2 : 1) * (Number.isFinite(dx) ? dx : 0) / s;
+  return clampPreviewWidth(Math.round(startWidth + grow)) ?? startWidth;
+}

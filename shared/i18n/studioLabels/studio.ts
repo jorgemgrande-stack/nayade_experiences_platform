@@ -1141,4 +1141,5 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Inclinada": "Schräg",
   "Triángulo": "Dreieck",
   "Dientes": "Zacken",
+  "Arrastra para cambiar el ancho del lienzo": "Ziehen, um die Breite der Leinwand zu ändern",
 };
