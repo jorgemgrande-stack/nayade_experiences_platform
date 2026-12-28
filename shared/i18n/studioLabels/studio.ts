@@ -1157,6 +1157,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Letra": "Schrift",
   "No crece más porque tiene un ancho máximo ({v}).": "Er wächst nicht weiter, weil er eine maximale Breite hat ({v}).",
   "Ocupa menos que la caja que lo contiene ({v} px): se ajusta a su contenido o a su reparto de columnas.": "Er nimmt weniger Platz ein als sein Container ({v} px): Er passt sich seinem Inhalt oder der Spaltenaufteilung an.",
+  "Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde": "Abstände des gewählten Blocks anzeigen: Außenabstand orange, Innenabstand grün",
   "Referencia": "Referenz",
   "Comparar con una captura de referencia": "Mit einem Referenz-Screenshot vergleichen",
   "La captura solo se ve en tu editor: no se sube ni se guarda.": "Der Screenshot ist nur in deinem Editor sichtbar: Er wird weder hochgeladen noch gespeichert.",

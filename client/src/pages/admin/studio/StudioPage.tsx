@@ -47,6 +47,7 @@ import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/s
 import { overflowIssues } from "@shared/studio/overflow";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
+import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -328,6 +329,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [canvasReady, setCanvasReady] = useState(false);
   const [canvasStuck, setCanvasStuck] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [showSpacing, setShowSpacing] = useState(false);
   const [reference, setReference] = useState<RefState>(EMPTY_REF);
 
   const publish = trpc.cms.publishPage.useMutation();
@@ -1163,6 +1165,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           >
             <Eye className="h-4 w-4" aria-hidden /> <span className="hidden xl:inline">{tx("Como en producción")}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setShowSpacing((v) => !v)}
+            aria-pressed={showSpacing}
+            title={tx("Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde")}
+            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", showSpacing ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+          >
+            <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
+          </button>
           <ReferenceButton value={reference} onChange={setReference} />
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
@@ -1395,6 +1406,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   className="absolute left-0 top-0 border-0 bg-white"
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
+                {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
                 <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background">
