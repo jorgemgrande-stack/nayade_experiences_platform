@@ -48,6 +48,7 @@ import { overflowIssues } from "@shared/studio/overflow";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
+import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -860,6 +861,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device]);
+  // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
+  const selForm = formNeeds(selected);
+  const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
+  const selCaptcha = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: selForm.captcha, staleTime: 60_000, retry: false });
+  const selFormStatus = formStatus(selected, selForm.trial && selTrial.data ? !!selTrial.data.endpoint : undefined, selForm.captcha && selCaptcha.data ? !!selCaptcha.data.siteKey : undefined);
+  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
     if (!slug || !doc.loaded) return;
@@ -1434,6 +1441,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <span />
               )}
               {selected && <span className="pointer-events-auto ml-auto"><MeasuresButton blockId={selected.id} /></span>}
+              {selected && selFormStatus && (
+                <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-success/40 bg-success/10 text-foreground" : "border-warning/50 bg-warning/10 text-foreground")}>{tx(selFormStatus.message)}</span>
+              )}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>
                   <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" style={{ color: ACCENT }} />{" "}{tx("Opciones de «{label}»", { label: tx(blockLabel(selected.type)) })}
