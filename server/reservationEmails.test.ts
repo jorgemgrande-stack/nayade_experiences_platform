@@ -70,7 +70,9 @@ describe("sendReservationPaidNotifications", () => {
       expect.objectContaining({
         title: expect.stringContaining(mockReservation.productName),
         content: expect.stringContaining(mockReservation.merchantOrder),
-      })
+      }),
+      // Clave por pedido: repetir el aviso (desactivar y reanudar la recuperación) no lo duplica
+      { idempotencyKey: `pe:order:${mockReservation.merchantOrder}:owner_notice` }
     );
   });
 
