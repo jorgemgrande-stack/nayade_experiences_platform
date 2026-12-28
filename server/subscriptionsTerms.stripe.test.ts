@@ -3410,3 +3410,71 @@ describe("ciclo de fin de suscripción de un contrato personalizado: empresa sus
     expect(await row(a.subId)).toMatchObject({ status: "canceled" });
   });
 });
+
+// ── Lecturas de Stripe anteriores al bloqueo (procesos concurrentes) ─────────
+
+/** La PRIMERA llamada toma su foto y, antes de devolverla, ocurre `meanwhile` entero (otro proceso completo). */
+function staleFirstRead<A, T>(read: (a: A) => Promise<T>, meanwhile: () => Promise<unknown>): (a: A) => Promise<T> {
+  let armed = true;
+  return async (a: A) => {
+    const snapshot = await read(a);
+    if (armed) {
+      armed = false;
+      await meanwhile();
+    }
+    return snapshot;
+  };
+}
+
+describe("procesos concurrentes: una lectura anterior al bloqueo no pisa un estado más reciente", () => {
+  async function live() {
+    const w = world();
+    const a = await agreed(1);
+    await subs.linkTenant(a.subId, { tenantId: "t-acme" }, A);
+    const { stripeId } = await started(w, a.subId);
+    await grant("t-acme", "plan.essential", `subscription:${a.subId}`);
+    return { w, ...a, stripeId };
+  }
+
+  it("un «unpaid» leído antes de que otro proceso aplique «active» no suspende", async () => {
+    const s = await live();
+    gw.updateSubscription(s.stripeId, { status: "unpaid" });
+    const read = gw.subscription.bind(gw);
+    gw.subscription = staleFirstRead(read, async () => {
+      gw.updateSubscription(s.stripeId, { status: "active" });
+      await s.w.processor.handleSubscription(s.stripeId);
+    });
+    await s.w.processor.handleSubscription(s.stripeId);
+    expect(await row(s.subId)).toMatchObject({ status: "active", stripeStatus: "active" });
+    expect((await statusOf("t-acme"))["plan.essential"]).toBe("active");
+  });
+
+  it("un evento de factura sin pagar leído antes del cobro no hace retroceder la factura registrada", async () => {
+    const s = await live();
+    clock = (await subs.must(s.subId)).currentPeriodEnd + 60_000;
+    const inv = gw.chargeNegotiatedPeriod(s.stripeId, "open");
+    const read = gw.invoice.bind(gw);
+    gw.invoice = staleFirstRead(read, async () => {
+      gw.invoices.set(inv, { ...gw.invoices.get(inv)!, status: "paid", amountPaid: gw.invoices.get(inv)!.total ?? gw.invoices.get(inv)!.subtotal! });
+      gw.updateSubscription(s.stripeId, { status: "active" });
+      await s.w.processor.handleSubscription(s.stripeId);
+    });
+    await s.w.processor.process({ eventId: "viejo", type: "invoice.payment_failed", objectId: inv });
+    expect(await row(s.subId)).toMatchObject({ status: "active", lastPaidInvoiceId: inv });
+    expect((await billingStore.invoices((await row(s.subId)).id)).find((i) => i.stripeInvoiceId === inv)!.status).toBe("paid");
+  });
+
+  it("un cargo leído antes de su reembolso no levanta la retención que otro proceso acaba de poner", async () => {
+    const s = await live();
+    const first = (await row(s.subId)).lastPaidInvoiceId!;
+    const charge = gw.chargeForInvoice(first);
+    const read = gw.charge.bind(gw);
+    gw.charge = staleFirstRead(read, async () => {
+      gw.refund(charge);
+      await s.w.processor.handleCharge(charge);
+    });
+    await s.w.processor.handleCharge(charge);
+    expect(await row(s.subId)).toMatchObject({ status: "suspended", heldInvoiceId: first });
+    expect((await statusOf("t-acme"))["plan.essential"]).toBe("suspended");
+  });
+});
