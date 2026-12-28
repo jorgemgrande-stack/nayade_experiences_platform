@@ -1215,4 +1215,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "También cambian las direcciones de sus {n} subpáginas; las antiguas redirigen a las nuevas (301).": "Auch die Adressen der {n} Unterseiten ändern sich; die alten leiten per 301 auf die neuen um.",
   "Icono propio (código SVG)": "Eigenes Icon (SVG-Code)",
   "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.": "Füge den Code <svg …>…</svg> deines Icons ein (viewBox erforderlich). Er wird beim Speichern bereinigt: keine Skripte, Stile, Bilder oder Links. Mit „currentColor“ übernimmt er die Themenfarbe.",
+  "El botón lleva a otra página pero no tiene texto: los lectores de pantalla lo anunciarán sin decir qué hace.": "Die Schaltfläche führt auf eine andere Seite, hat aber keinen Text: Screenreader kündigen sie ohne Zweck an.",
+  "El icono enlaza a otra página pero no tiene texto ni descripción: los lectores de pantalla no sabrán a dónde lleva.": "Das Icon verlinkt auf eine andere Seite, hat aber weder Text noch Beschreibung: Screenreader wissen nicht, wohin es führt.",
+  "El enlace «{text}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo, «Ver las tarifas»).": "Der Link „{text}“ sagt nicht, wohin er führt: Verwende einen Text, der für sich verständlich ist (z. B. „Preise ansehen“).",
 };
