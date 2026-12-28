@@ -73,7 +73,9 @@ export function factsFromStripeAccount(a: Pick<Stripe.Account, "charges_enabled"
 
 function wrap(e: unknown): never {
   if (e instanceof ConnectGatewayError) throw e;
-  const code = typeof (e as { code?: unknown })?.code === "string" ? String((e as { code: string }).code) : "stripe_error";
+  const x = e as { code?: unknown; type?: unknown };
+  // Un rechazo de permisos sin código es una cuenta a la que la plataforma ya no accede
+  const code = typeof x?.code === "string" ? x.code : x?.type === "StripePermissionError" ? "account_invalid" : "stripe_error";
   throw new ConnectGatewayError("Stripe rechazó la operación", code);
 }
 

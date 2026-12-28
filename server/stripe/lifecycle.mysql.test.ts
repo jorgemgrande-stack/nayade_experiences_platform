@@ -721,6 +721,32 @@ describe.skipIf(!URL_)("Stripe Billing de punta a punta con MySQL real", () => {
   });
 
   // Última: revierte 0016 (no debe ir antes que las que usan el registro de facturas)
+  it("procesos concurrentes: un «unpaid» leído antes de que otro aplique «active» no suspende la empresa", async () => {
+    const o = await contracted(await company("Carrera SL"));
+    const { subId } = await paid(o.id);
+    const tenantId = (await svc.must(o.id)).tenantId!;
+    gw.updateSubscription(subId, { status: "unpaid" });
+    const read = gw.subscription.bind(gw);
+    let armed = true;
+    gw.subscription = async (id: string) => {
+      const snapshot = await read(id);
+      if (armed) {
+        armed = false;
+        gw.updateSubscription(subId, { status: "active" });
+        await processor.handleSubscription(subId);
+      }
+      return snapshot;
+    };
+    try {
+      await processor.handleSubscription(subId);
+    } finally {
+      gw.subscription = read;
+    }
+    expect((await svc.must(o.id)).state).toBe("active");
+    expect((await licences(tenantId)).every((x) => x === "active")).toBe(true);
+    expect(await stripeStore.subscription(subId)).toMatchObject({ status: "active" });
+  });
+
   it("reversión de 0016: solo desaparece el registro documental; un alta nueva se cobra y se activa igual", async () => {
     // Orden inverso: primero 0019 (sus líneas apuntan a stripe_invoices), después 0016
     for (const f of ["0019_stripe_invoice_lines.down.sql", "0016_stripe_invoices_fiscal_documents.down.sql"]) {
