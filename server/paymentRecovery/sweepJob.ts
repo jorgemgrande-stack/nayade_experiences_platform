@@ -3,7 +3,7 @@
  * contenido antiguo. Lo coordina el programador de tareas (una réplica por empresa). Nunca llama a Redsys ni cobra.
  */
 import { scheduleTenantInterval } from "../_core/tenantRegistry/scheduler";
-import { defaultDb, errorText, isMissingTable, newClaimToken, paymentRecoveryConfigured, paymentRecoveryEnabled, LEASE_MS, type DbProvider } from "./common";
+import { defaultDb, errorText, isMissingTable, newClaimToken, paymentRecoveryConfigured, paymentRecoveryEnabled, requireRecoveryTables, LEASE_MS, type DbProvider } from "./common";
 import { notificationStore } from "./notificationStore";
 import { processNotification, type PaymentProcessor } from "./inbox";
 import { runDueEffects, type EffectHandler } from "./effects";
@@ -40,6 +40,7 @@ export async function runRecoverySweep(d: SweepDeps): Promise<SweepSummary> {
   const leaseMs = d.leaseMs ?? LEASE_MS;
   const store = notificationStore(db);
   try {
+    await requireRecoveryTables(db);
     // Antes que los avisos: un aviso reintentado encuentra ya hecho lo que sus efectos pendientes puedan completar
     await import("./handlers");
     await runDueEffects({ handlers: effectHandlers, db, now, limit: d.batch ?? SWEEP_BATCH, leaseMs, onPersistentFailure: alertEffect });

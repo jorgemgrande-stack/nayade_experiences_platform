@@ -85,9 +85,21 @@ import { MysqlSchemaApplier, databaseNameFor } from "../_core/provisioning/mysql
 import { applyPurge, planPurge, purgeDatabaseDroppers, purgeMediaDeleter, verifyPurge } from "../_core/ops/purgeTestCompanies";
 import { includeHeldProblem, loadMigrations } from "../../scripts/db/migrationLib";
 import { migrateTenantsSafely } from "../_core/ops/safeTenantMigrations";
-import { COPY_ID_RE, listPreMigrationCopies, preMigrationKeys, takePreMigrationCopy } from "../_core/ops/preMigrationCopy";
+import { COPY_ID_RE, listPreMigrationCopies, preMigrationKeys, takePreMigrationCopy, type PreMigrationCopy } from "../_core/ops/preMigrationCopy";
 import { restoreImpact, type RestoreImpact } from "../_core/ops/restoreImpact";
 import { verifyTenantSchema } from "../_core/ops/schemaVerify";
+import {
+  PAYMENT_RECOVERY_MIGRATION,
+  PAYMENT_RECOVERY_WRITE_ENVIRONMENTS,
+  PaymentRecoveryRefused,
+  applyPaymentRecovery,
+  paymentRecoveryStatus,
+  preflight,
+  rehearseCopy,
+  type TargetIdentity,
+  requireEnvironment,
+  requireTenantId,
+} from "../_core/ops/paymentRecoveryOps";
 import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
@@ -375,6 +387,8 @@ async function main() {
           const bad = includeHeldProblem(loadMigrations(path.resolve(process.cwd(), "db/migrations")).migrations, includeHeld ?? []);
           if (bad) die(bad);
           if (!opt("--only")) die("--include-held exige --only <empresa>");
+          if (flag("--apply") && includeHeld?.includes(PAYMENT_RECOVERY_MIGRATION) && !PAYMENT_RECOVERY_WRITE_ENVIRONMENTS.includes(process.env.RAILWAY_ENVIRONMENT_NAME ?? ""))
+            die("En esta versión la 0119 solo se aplica en «live»");
         }
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
@@ -433,6 +447,72 @@ async function main() {
             : { ok: false, problems: ["sin base de datos activa"] };
           console.log(JSON.stringify({ orden: cmd, tenant: t.id, ...rep }));
           if (!rep.ok) process.exitCode = 1;
+        }
+        break;
+      }
+      case "payment-recovery": {
+        // 0119 de UNA empresa (server/_core/ops/paymentRecoveryOps.ts): simular | copia | aplicar | estado | comprobar | anotar
+        const [action, rawTenant, mark] = pos;
+        if (!["simular", "copia", "aplicar", "estado", "comprobar", "anotar"].includes(action ?? "")) die("payment-recovery simular|copia|aplicar|estado|comprobar|anotar <empresa> --entorno live|production");
+        try {
+          const actual = process.env.RAILWAY_ENVIRONMENT_NAME;
+          // Aplicar, habilitar y anotar una activación escriben (o abren la puerta a hacerlo): solo donde está autorizado
+          const writes = action === "copia" || action === "aplicar" || action === "comprobar" || (action === "anotar" && mark === "activada");
+          const environment = requireEnvironment(opt("--entorno"), actual, { writes });
+          const tenantId = requireTenantId(rawTenant);
+          const migrationsDir = path.resolve(process.cwd(), "db/migrations");
+          const applier = (includeHeld?: string[]) => new MysqlSchemaApplier({ baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"), migrationsDir, includeHeld });
+          const serverAdmin = (alias: string) => (servers ?? die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL")).adminUrl(alias);
+          const deps = { reader: store, registry, migrationsDir, schema: { normal: applier(), held: applier([PAYMENT_RECOVERY_MIGRATION]) }, adminUrl: serverAdmin };
+          const line = (data: Record<string, unknown>) => console.log(JSON.stringify({ orden: cmd, accion: action, tenant: tenantId, entorno: environment, ...data }));
+          if (action === "simular") {
+            const pre = await preflight(deps, tenantId);
+            line({ base: pre.target.database, estado: pre.schema.state, aplicaria: pre.pending, problemas: pre.problems });
+            if (pre.problems.length) die("La simulación encuentra inconsistencias: no se puede aplicar");
+          } else if (action === "copia" || action === "aplicar") {
+            const lockConnection = async () => {
+              const c = await pool.getConnection();
+              return { query: (sql: string) => c.query(sql), release: () => c.release() };
+            };
+            const takeCopy = async (target: TargetIdentity) => {
+              const { storage } = backupStorageFromEnv(process.env);
+              if (!storage) throw new PaymentRecoveryRefused("Almacenamiento de copias no disponible: sin copia no se migra");
+              const copy = await takePreMigrationCopy(
+                { storage, ring: backupKeyringFromEnv(process.env) },
+                { tenantId, dsn: target.dsn, adminUrl: serverAdmin(target.serverAlias), serverAlias: target.serverAlias, schemaVersion: (await store.getTenant(tenantId))?.schemaVersion },
+              );
+              log("pre_migration_copy", { tenant: tenantId, copy: copy.copyId, tables: copy.tables, rows: copy.rows, bytes: copy.bytes, verified: true });
+              return copy;
+            };
+            const run = { tenantId, environment: opt("--entorno"), actualEnvironment: actual, actor };
+            if (action === "copia") {
+              const restoreCopy = (target: TargetIdentity, copy: PreMigrationCopy) =>
+                restoreTenant(
+                  { storage: storageOrDie(), ring: backupKeyringFromEnv(process.env), inventory, copies, servers: servers!, registry, reader: store },
+                  { tenantId, manifestKey: preMigrationKeys(tenantId, copy.copyId).manifest, serverAlias: target.serverAlias, switch: false, actor },
+                );
+              const res = await rehearseCopy({ ...deps, lockConnection, takeCopy, restoreCopy }, run);
+              line({ resultado: res.ok ? "copia_y_restauracion_verificadas" : "fallida", base: res.database, baseRestaurada: res.restore.database, copia: res.copy, restauracion: res.restore, tiemposMs: res.durationMs, problemas: res.problems });
+              if (!res.ok) die(`La restauración no se ha verificado: ${res.problems.slice(0, 3).join("; ")}`);
+            } else {
+              const res = await applyPaymentRecovery({ ...deps, lockConnection, takeCopy }, run);
+              line({ resultado: res.outcome, base: res.database, copiaPrevia: res.copyId, tablas: res.schema.tables, verificado: true });
+            }
+          } else if (action === "anotar") {
+            if (mark !== "activada" && mark !== "desactivada") die("anotar <empresa> activada|desactivada");
+            await registry.recordEvent(tenantId, actor, mark === "activada" ? "payment_recovery.enabled" : "payment_recovery.disabled", { environment });
+            line({ anotado: mark });
+          } else {
+            const status = await paymentRecoveryStatus({ ...deps, events: (id) => store.listEvents(id, 500) }, tenantId);
+            line({ ...status });
+            // «comprobar» es la puerta de la activación: esquema completo y dependencias al día
+            if (action === "comprobar") {
+              const pre = await preflight(deps, tenantId);
+              if (!status.complete || pre.problems.length) die(`Esquema incompleto: no se puede activar (${pre.problems.slice(0, 3).join("; ") || status.state})`);
+            }
+          }
+        } catch (e) {
+          die(e instanceof PaymentRecoveryRefused ? e.message : codigoError(e));
         }
         break;
       }

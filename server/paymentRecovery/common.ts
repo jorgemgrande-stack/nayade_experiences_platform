@@ -57,6 +57,23 @@ function errnoOf(e: unknown): number | undefined {
 }
 
 export const isMissingTable = (e: unknown) => errnoOf(e) === 1146;
+
+/** Empresas cuyo esquema completo ya se comprobó en este proceso (las tablas no desaparecen en marcha). */
+const complete = new Set<string>();
+
+/**
+ * Esquema COMPLETO de la 0119: con una sola de las dos tablas lanza «tabla inexistente» y la empresa no se procesa.
+ * Solo se recuerda el resultado positivo, así que en reposo no añade consultas.
+ */
+export async function requireRecoveryTables(db: DbProvider): Promise<void> {
+  const tenant = peekTenantContext()?.tenantId ?? "";
+  if (complete.has(tenant)) return;
+  const runner = await db();
+  await rowsOf(runner, sql`SELECT 1 FROM payment_notifications LIMIT 0`);
+  await rowsOf(runner, sql`SELECT 1 FROM post_payment_effects LIMIT 0`);
+  complete.add(tenant);
+}
+
 export const isDuplicateKey = (e: unknown) => errnoOf(e) === 1062;
 
 export const newClaimToken = () => randomBytes(16).toString("hex");

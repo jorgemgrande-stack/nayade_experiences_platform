@@ -26,6 +26,11 @@ export const DRILL_ALLOWED: RegExp[] = [
   new RegExp(`^${BJ} migrate-tenants --apply --entorno-de-pruebas$`),
   new RegExp(`^${BJ} verify-tenant-schema${ONLY}$`),
   new RegExp(`^${BJ} pre-migration-copies [a-z0-9][a-z0-9-]{1,62}$`),
+  // Migración retenida 0119 (recuperación de pagos), UNA empresa nombrada. Lectura en los dos entornos; ensayo de copia (restaura en base NUEVA), aplicar y habilitar, solo «live»
+  new RegExp(`^${BJ} payment-recovery (simular|estado) [a-z0-9][a-z0-9-]{1,62} --entorno (live|production)$`),
+  new RegExp(`^${BJ} payment-recovery comprobar [a-z0-9][a-z0-9-]{1,62} --entorno live$`),
+  new RegExp(`^${BJ} payment-recovery (copia|aplicar) [a-z0-9][a-z0-9-]{1,62} --entorno live --actor gh:\\d{1,20}:[A-Za-z0-9-]{1,39}$`),
+  new RegExp(`^${BJ} payment-recovery anotar [a-z0-9][a-z0-9-]{1,62} (activada --entorno live|desactivada --entorno (live|production)) --actor gh:\\d{1,20}:[A-Za-z0-9-]{1,39}$`),
   // Restaurar la copia previa de UNA empresa en una base NUEVA (sin --switch) e informar de lo que se perdería
   new RegExp(`^${BJ} restore-tenant [a-z0-9][a-z0-9-]{1,62} --pre-migration \\d{8}T\\d{6}Z-[0-9a-f]{8} --apply$`),
   new RegExp(`^${BJ} check-data-exports${ONLY}$`),
@@ -1215,7 +1220,7 @@ export function ownDeployState(nodes: ReadonlyArray<{ id: string; status: string
 // verificación de 16 GB se mató a los 54 s al devolver el reposo. Las órdenes largas imprimen «FIN-ORDEN codigo=N» al final.
 
 /** Órdenes del drill que pueden tardar minutos y por tanto se esperan hasta su marca de fin. */
-export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos|migrate-tenants|verify-tenant-schema|restore-tenant|pre-migration-copies|diagnostico-economico)\b/;
+export const DRILL_WAITS_FOR_END = /^node dist-cp\/backup-job\.js (?:verify-files|purge-test-companies|studio-import|conciliacion-pagos|payment-recovery|migrate-tenants|verify-tenant-schema|restore-tenant|pre-migration-copies|diagnostico-economico)\b/;
 export const DRILL_END_TIMEOUT_MS = 45 * 60_000;
 
 /** Código de salida de la ÚLTIMA marca «FIN-ORDEN codigo=N» (solo al principio de línea); null si aún no hay. */
@@ -1288,4 +1293,20 @@ export function checkVerifyFilesOutput(out: string): VerifyFilesCheck {
     if (again !== digest) problems.push("el digest no coincide con las líneas por objeto");
   }
   return { ok: problems.length === 0, files, bytes, failures, digest, problems };
+}
+
+/**
+ * Interruptor de la recuperación de pagos (variable PAYMENT_RECOVERY_TENANTS del servicio core), empresa a empresa: el
+ * resto de la lista se conserva tal cual, nunca se escribe «*» y en production no se puede activar. Desactivar no toca
+ * ningún dato: los avisos y efectos pendientes se quedan en la base de la empresa.
+ */
+export const PAYMENT_RECOVERY_VAR = "PAYMENT_RECOVERY_TENANTS";
+export function paymentRecoveryPlan(env: string, current: string, o: { action: "activar" | "desactivar"; tenant: string }): { problems: string[]; value: string; change: boolean } {
+  const list = current.split(",").map((s) => s.trim()).filter(Boolean);
+  const problems: string[] = [];
+  if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(o.tenant)) problems.push("indica UNA empresa (identificador exacto; nunca una lista ni «*»)");
+  if (o.action === "activar" && env !== "live") problems.push(`en esta versión la recuperación no se activa en ${env}`);
+  if (list.includes("*")) problems.push(`${PAYMENT_RECOVERY_VAR} contiene «*»: no se puede gestionar por empresa; corrígelo a mano`);
+  const next = o.action === "activar" ? (list.includes(o.tenant) ? list : [...list, o.tenant]) : list.filter((t) => t !== o.tenant);
+  return { problems, value: next.join(","), change: next.join(",") !== list.join(",") };
 }

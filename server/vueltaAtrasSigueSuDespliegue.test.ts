@@ -142,7 +142,7 @@ describe("esRailway.ts no espera «al último despliegue del servicio»", () => 
   });
 
   it("los redespliegues de la misma imagen pasan por redeploySameImage (espera por identificador)", () => {
-    expect(src.match(/await redeploySameImage\(/g)?.length).toBe(6);
+    expect(src.match(/await redeploySameImage\(/g)?.length).toBe(7); // el 7.º: interruptor de la recuperación de pagos
     // Fuera de redeploySameImage solo queda el de restore-drill, que también recoge el identificador
     expect(src.match(/deploymentRedeploy\(id:\$id, usePreviousImageTag:true\)\{ id \}/g)?.length).toBe(2);
     expect(src).toContain("own ? { after: before, id: own } : { after: before, first: true }");

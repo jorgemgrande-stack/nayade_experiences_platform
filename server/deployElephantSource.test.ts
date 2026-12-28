@@ -65,7 +65,7 @@ describe("órdenes de operación permitidas", () => {
     // +1: diagnostico-economico (solo lectura, 28/12/2026)
     // +4 (28/12/2026, copia por empresa): aplicar en bloque solo en el entorno de pruebas, verify-tenant-schema (lectura),
     // pre-migration-copies (lectura) y la restauración de una copia previa en base NUEVA (nunca --switch)
-    expect(DRILL_ALLOWED.length).toBe(36);
+    expect(DRILL_ALLOWED.length).toBe(40);
     const bj = "node dist-cp/backup-job.js";
     for (const ok of [`${bj} migrate-tenants --apply --entorno-de-pruebas`, `${bj} restore-tenant acme --pre-migration 20261228T101500Z-1a2b3c4d --apply`, `${bj} pre-migration-copies acme`, `${bj} verify-tenant-schema --only acme`])
       expect(isAllowedDrill(ok), ok).toBe(true);
