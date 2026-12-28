@@ -71,6 +71,8 @@ export function pathProblem(path: string, ctx: PathProblemContext = {}): string 
   }
   if (!isNestedPath(path)) return null;
   const first = firstSegment(path);
+  if (LOCALE_SEGMENT_RE.test(first)) return "El primer nivel parece un código de idioma (/de/…, /es/…). Elige otro";
+  if (LOCALE_ROUTE_SEGMENTS.includes(path.split("/")[1] ?? "")) return "El segundo nivel «blog» y «tienda» lo usan las rutas con idioma. Elige otro";
   if (ctx.reserved?.includes(first)) return "El primer nivel de esa dirección ya lo usa otra parte de tu web. Elige otro";
   if (ctx.locales?.includes(first)) return "El primer nivel coincide con un idioma de tu web (sus páginas ya cuelgan de él). Elige otro";
   if (ctx.collectionPrefixes?.includes(first)) return "El primer nivel coincide con una colección de tu web (sus fichas ya cuelgan de él). Elige otro";
@@ -118,3 +120,17 @@ export function publicPathOf(slug: string, opts: { home?: string; locale?: strin
 
 /** Para validar entradas de la API (un tramo o hasta tres): la validación fina la hace `isPagePath`. */
 export const PAGE_INPUT_RE = /^[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64}){0,2}$/;
+
+/** Código de idioma al principio de una URL pública (`/de/…`, `/pt-br/…`). Ninguna página con niveles puede empezar así (ver pathProblem). */
+export const LOCALE_SEGMENT_RE = /^[a-z]{2}(-[a-z0-9]{2,8})?$/;
+/** Segundo tramo que las rutas con idioma (`/:idioma/tienda`, `/:idioma/blog`) ya ocupan: una página con niveles no puede usarlo. */
+export const LOCALE_ROUTE_SEGMENTS: readonly string[] = ["blog", "tienda"];
+
+/** Dirección de la página a partir de la ruta del navegador: sin el prefijo de idioma, con todos los niveles; «inicio» en la portada. */
+export function pageSlugFromPathname(pathname: string): string {
+  const parts = pathname.split("?")[0].split("#")[0].split("/").filter(Boolean);
+  // «/de/a/b» → a/b (las páginas con niveles no pueden empezar por un código de idioma); una sola parte es la página tal cual
+  if (parts.length > 1 && LOCALE_SEGMENT_RE.test(parts[0])) parts.shift();
+  const slug = parts.join("/");
+  return isPagePath(slug) ? slug : "inicio";
+}

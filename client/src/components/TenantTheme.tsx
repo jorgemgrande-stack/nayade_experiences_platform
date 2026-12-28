@@ -666,12 +666,13 @@ export function LocaleSlugGate({ locale, slug }: { locale: string; slug: string 
 }
 
 /** "/:a/:b/:c": /idioma/pagina/subpagina (página con niveles en un idioma adicional) o /pagina/subpagina/sub-subpagina. */
-export function DeepPageGate({ a, b, c }: { a: string; b: string; c: string }) {
+export function DeepPageGate({ a, b, c, d }: { a: string; b: string; c: string; d?: string }) {
   const { theme, isLoading } = useTenantTheme();
   const site = useSiteLocale();
   if (isLoading || site.isLoading) return <Spinner />;
   if (!theme?.neutralSite) return <NotFound />;
-  if (site.multilingual && a !== site.defaultLocale && site.locales.includes(a)) return <TenantPage slug={`${b}/${c}`} locale={a} />;
+  if (site.multilingual && a !== site.defaultLocale && site.locales.includes(a)) return <TenantPage slug={d ? `${b}/${c}/${d}` : `${b}/${c}`} locale={a} />;
+  if (d) return <NotFound />; // cuatro tramos solo existen como idioma + tres niveles
   return <TenantPage slug={`${a}/${b}/${c}`} />;
 }
 

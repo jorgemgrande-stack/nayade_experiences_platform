@@ -5,6 +5,7 @@
  * del navegador se usa nunca. Estados: enviada, precio o selección cambiados (409), demasiadas solicitudes (429), servicio no disponible (503).
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { pageSlugFromPathname } from "@shared/studio/pagePaths";
 import { trpc } from "@/lib/trpc";
 import { StudioFormFields, type RemoteSubmit } from "./StudioForm";
 import { buildQuoteRequestForm, quoteFingerprint } from "@shared/studio/quoteRequest";
@@ -39,9 +40,7 @@ function currentUtm(): Partial<Record<(typeof UTM_KEYS)[number], string>> {
   return out;
 }
 function currentSlug(): string {
-  const parts = window.location.pathname.split("/").filter(Boolean);
-  const last = parts[parts.length - 1] ?? "";
-  return /^[a-z0-9-]{1,64}$/.test(last) ? last : "inicio";
+  return pageSlugFromPathname(window.location.pathname);
 }
 const newId = () => {
   const c = typeof crypto !== "undefined" ? crypto : undefined;

@@ -1221,7 +1221,7 @@ export const RESERVED_PAGE_SLUGS: readonly string[] = [
   "verificar-bono", "solicitar-anulacion", "establecer-contrasena", "nueva-contrasena", "recuperar-contrasena", "empleado",
   "gestoria", "registrar-gasto", "partner", "supplier", "pagina", "galeria", "ubicaciones", "colegios", "grupos",
   "experiencias", "hotel", "spa", "restaurantes", "lego-packs", "privacidad", "cookies", "404", "vista-previa", "assets",
-  "uploads", "sitemap", "robots",
+  "uploads", "sitemap", "robots", "comunidad", "mi-formacion",
 ];
 
 /** Por qué no vale una dirección (texto para la persona), o null si vale. No comprueba duplicados. */

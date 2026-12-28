@@ -720,6 +720,8 @@ function Router() {
       <Route path="/:locale/:slug">{(p) => <CollectionEntryGate prefix={p.locale} slug={p.slug} />}</Route>
       {/* ES-023: tres niveles — /idioma/pagina/subpagina o /pagina/subpagina/sub-subpagina */}
       <Route path="/:a/:b/:c">{(p) => <DeepPageGate a={p.a} b={p.b} c={p.c} />}</Route>
+      {/* ES-023: idioma + tres niveles (/de/a/b/c) */}
+      <Route path="/:a/:b/:c/:d">{(p) => <DeepPageGate a={p.a} b={p.b} c={p.c} d={p.d} />}</Route>
       <Route component={NotFound} />
     </Switch>
     </AdminRouteGate>

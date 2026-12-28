@@ -5,6 +5,7 @@
  * invisible y tiempo mínimo de relleno. En el editor y en la vista previa no se envía nada.
  */
 import { useEffect, useId, useRef, useState } from "react";
+import { pageSlugFromPathname } from "@shared/studio/pagePaths";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -88,9 +89,7 @@ function TurnstileWidget({ siteKey, onToken, onFailed, theme }: { siteKey: strin
 
 /** Dirección de la página en la que está el formulario («/» es la portada). */
 function currentSlug(): string {
-  const parts = window.location.pathname.split("/").filter(Boolean);
-  const last = parts[parts.length - 1] ?? "";
-  return /^[a-z0-9-]{1,64}$/.test(last) ? last : "inicio";
+  return pageSlugFromPathname(window.location.pathname);
 }
 
 type Values = Record<string, string | string[] | boolean>;

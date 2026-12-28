@@ -19,6 +19,19 @@ const ATTRS = new Set([
 ]);
 const URL_ATTRS = new Set(["fill", "stroke", "clip-path", "mask"]);
 
+/** Un sustituto UTF-16 suelto rompe encodeURIComponent (URIError) y no es texto válido. */
+function hasLoneSurrogate(t: string): boolean {
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const n = t.charCodeAt(i + 1);
+      if (n >= 0xdc00 && n <= 0xdfff) i++;
+      else return true;
+    } else if (c >= 0xdc00 && c <= 0xdfff) return true;
+  }
+  return false;
+}
+
 export type SvgResult = { ok: true; svg: string; removed: string[] } | { ok: false; reason: string };
 
 const ID_RE = /^[A-Za-z][\w-]{0,63}$/;
@@ -46,6 +59,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
   if (typeof input !== "string") return { ok: false, reason: "El icono no es un texto" };
   let src = input.replace(/^\uFEFF/, "").trim();
   if (!src) return { ok: false, reason: "Pega el código del icono (empieza por <svg …>)" };
+  if (hasLoneSurrogate(src)) return { ok: false, reason: "El icono contiene caracteres no válidos" };
   if (src.length > SVG_LIMITS.chars) return { ok: false, reason: `El icono es demasiado grande (máximo ${SVG_LIMITS.chars.toLocaleString("es")} caracteres)` };
   // Cabecera XML y comentarios sin valor: se quitan. Doctype, entidades, CDATA e instrucciones de proceso: se rechazan.
   src = src.replace(/^<\?xml[^>]*\?>\s*/i, "").replace(/<!--[\s\S]*?-->/g, "");
@@ -162,5 +176,9 @@ export function sanitizeSvg(input: unknown): SvgResult {
 export function svgDataUri(svg: string, color?: string): string {
   const c = typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color) ? color : "";
   const body = c ? svg.replace(/currentColor/gi, c) : svg;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`;
+  try {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`;
+  } catch {
+    return "";
+  }
 }

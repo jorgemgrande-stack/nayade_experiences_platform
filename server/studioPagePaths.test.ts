@@ -66,3 +66,33 @@ describe("ES-023 integración con el resto", () => {
     expect(sanitizePageSeoEntry({ breadcrumb: { parentSlug: "../x" } }).breadcrumb?.parentSlug).toBeUndefined();
   });
 });
+
+import { LOCALE_ROUTE_SEGMENTS, pageSlugFromPathname } from "../shared/studio/pagePaths";
+import { sanitizeSvg as sanSvg, svgDataUri as dataUri } from "../shared/studio/svgSafe";
+
+describe("ES-023 revisión: slug actual, reservas y SVG", () => {
+  it("la página actual conserva todos los niveles y descarta el idioma", () => {
+    expect(pageSlugFromPathname("/")).toBe("inicio");
+    expect(pageSlugFromPathname("/contacto")).toBe("contacto");
+    expect(pageSlugFromPathname("/servicios/consultoria")).toBe("servicios/consultoria");
+    expect(pageSlugFromPathname("/servicios/a/b")).toBe("servicios/a/b");
+    expect(pageSlugFromPathname("/de/servicios/consultoria/")).toBe("servicios/consultoria");
+    expect(pageSlugFromPathname("/de/ueber-uns?x=1#y")).toBe("ueber-uns");
+    expect(pageSlugFromPathname("/ai")).toBe("ai");
+  });
+  it("un primer nivel con forma de idioma y los segundos niveles blog/tienda no valen", () => {
+    expect(pathProblem("de/x")).toMatch(/código de idioma/);
+    for (const seg of LOCALE_ROUTE_SEGMENTS) expect(pathProblem(`servicios/${seg}`)).toMatch(/blog|tienda/);
+    expect(pathProblem("servicios/blog/x")).toMatch(/blog|tienda/);
+    expect(pathProblem("servicios/precios")).toBeNull();
+  });
+  it("comunidad y mi-formacion están reservadas", () => {
+    expect(pageSlugProblem("comunidad")).toMatch(/otra parte/);
+    expect(pageSlugProblem("mi-formacion/x")).toMatch(/otra parte/);
+  });
+  it("SVG con sustituto UTF suelto se rechaza y el data URI nunca lanza", () => {
+    expect(sanSvg('<svg viewBox="0 0 1 1"><path d="M0 0"/><title>\uD800</title></svg>').ok).toBe(false);
+    expect(dataUri("\uD800<svg/>")).toBe("");
+    expect(dataUri('<svg viewBox="0 0 1 1"><path d="M0 0"/></svg>')).toMatch(/^data:/);
+  });
+});
