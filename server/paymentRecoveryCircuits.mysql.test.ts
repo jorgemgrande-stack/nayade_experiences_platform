@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { startEssentialApp, type EssentialApp } from "./essentialApp.testkit";
+import { startEssentialApp, data, type EssentialApp } from "./essentialApp.testkit";
 import { splitStatements } from "../scripts/db/migrationLib";
 import { LEASE_MS } from "./paymentRecovery/common";
 
@@ -202,5 +202,43 @@ describe.skipIf(!URL_)("efectos de restaurante y aportaciones (MySQL real)", () 
     expect((await open(reference)).filter((e) => !(e.kind.startsWith("csub_owner") && e.status === "unknown"))).toEqual([]);
     expect((await effects(reference)).filter((e) => !e.kind.startsWith("csub_owner")).map((e) => e.status)).toEqual(["done", "done", "done", "done"]);
     expect(mailsTo(email)).toHaveLength(4);
+  });
+});
+
+describe.skipIf(!URL_)("cobros con incidencia visibles para la administración (MySQL real)", () => {
+  let ess: EssentialApp;
+  beforeAll(async () => {
+    ess = await startEssentialApp(URL_!, "payfxv");
+    const [{ db }] = await ess.sql("a", "SELECT DATABASE() AS db");
+    const c = await mysql.createConnection({ uri: URL_!, database: db });
+    try {
+      for (const stmt of splitStatements(fs.readFileSync(path.resolve(__dirname, "../db/migrations/0119_payment_recovery.sql"), "utf8"))) await c.query(stmt);
+    } finally {
+      await c.end();
+    }
+  }, 300_000);
+  afterAll(async () => void (await ess?.close()));
+
+  it("solo su administración, solo su empresa, lo grave primero", async () => {
+    const admin = await ess.login("a", "admin");
+    const agent = await ess.login("a", "agente");
+    const adminB = await ess.login("b", "admin");
+    const now = Date.now();
+    const effect = (key: string, kind: string, status: string, error: string) =>
+      ess.sql("a", "INSERT INTO post_payment_effects (effect_key, kind, subject_type, subject_id, status, attempts, last_error, created_at, updated_at) VALUES (?, ?, 'order', 'PEDIDO1', ?, 3, ?, ?, ?)", [key, kind, status, error, now, now]);
+    await effect("k1", "mail_resv_customer", "skipped", "bloqueado: fecha del servicio pasada");
+    await effect("k2", "double_charge", "failed", "segundo cobro");
+    await effect("k3", "resv_booking", "failed", "sin reserva operativa");
+    await effect("k4", "resv_client", "done", "");
+    await ess.sql("a", "INSERT INTO payment_notifications (provider, route, merchant_order, fingerprint, operation_key, authorized, amount_cents, currency, response_code, auth_code, status, attempts, last_error, received_at) VALUES ('redsys', 'shop', 'PEDIDO2', REPEAT('a', 64), REPEAT('b', 64), 1, 1234, '978', '0000', '1', 'review', 1, 'cobro sin reserva asociada', ?)", [now]);
+    const list = data(await ess.q("a", "notifications.paymentIncidentList", undefined, admin)) as Array<Record<string, any>>;
+    expect(list.map((i) => i.type)).toEqual(["charged_without_service", "charged_without_service", "double_charge", "mail_blocked"]);
+    expect(list.find((i) => i.order === "PEDIDO2")).toMatchObject({ amountCents: 1234, gateway: "redsys", state: "review", attempts: 1, company: expect.any(String), lastError: "cobro sin reserva asociada" });
+    expect((await ess.q("a", "notifications.paymentIncidentList", undefined, agent)).status).toBe(403);
+    expect(data(await ess.q("b", "notifications.paymentIncidentList", undefined, adminB))).toEqual([]);
+    expect((await ess.q("b", "notifications.paymentIncidentList", undefined, admin)).status).not.toBe(200);
+    const section = async (cookie: string) => data(await ess.q("a", "notifications.feed", undefined, cookie)).sections.find((s: any) => s.kind === "payment_incident");
+    expect(await section(admin)).toMatchObject({ total: 4, ctaAllPath: "/admin/pagos/incidencias" });
+    expect((await section(agent)).total).toBe(0);
   });
 });
