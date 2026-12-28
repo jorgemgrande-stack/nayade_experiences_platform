@@ -48,12 +48,13 @@ import { localizeNav } from "@shared/i18n/navLabels";
 import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
 import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
-import { breadcrumbFor } from "@shared/adminNavSearch";
+import { breadcrumbFor, refSections } from "@shared/adminNavSearch";
 import { ADMIN2_ON_VALUE, ADMIN2_PILOT_MARKER_KEY, ADMIN2_SETTING_KEY } from "@shared/admin2";
 import { Admin2Invite } from "@/components/be-ui/Admin2Invite";
 import { Admin2Sidebar } from "@/components/be-ui/Admin2Sidebar";
 import { Admin2Header } from "@/components/be-ui/Admin2Header";
-import { groupNavForReference } from "@shared/adminNavGroups";
+import { groupNavForReference, productDoors } from "@shared/adminNavGroups";
+import { ProductsContext } from "@/components/be-ui/ProductsStrip";
 
 /** El plegado del menú lateral se recuerda entre pantallas (cada página monta su propio AdminLayout). */
 const SIDEBAR_KEY = "panel.sidebarOpen";
@@ -695,9 +696,11 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   );
 
   // Admin 2.0 · referencia visual: menú agrupado (solo presentación sobre el menú ya resuelto) y datos de la cabecera
-  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true }) : null;
+  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true, studioHomeLabel: t("be.nav.studioHome") }) : null;
+  // Buscador, migas y título siguen el mismo agrupado por producto que el menú
+  const viewSections = refNav ? refSections(refNav, (k) => t(`be.nav.${k}`), t("be.nav.pending")) : navSections;
   // La referencia siempre rotula la cabecera con el nombre de la pantalla: si la página no declara título, el de su entrada de menú
-  const refTitle = title ?? (admin2.active ? breadcrumbFor(navSections, location, currentSearch).at(-1)?.label : undefined);
+  const refTitle = title ?? (admin2.active ? breadcrumbFor(viewSections, location, currentSearch).at(-1)?.label : undefined);
   const refInitials = ((user?.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join("")) || "U";
   const refToggleMenu = () => {
     if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1000px)").matches) setMobileMenuOpen((o) => !o);
@@ -763,6 +766,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
             loading={subscription.mode === "loading"}
             error={subscription.mode === "error" ? { retry: subscription.retry } : null}
             signature
+            persistKey={String(user?.id ?? "")}
           />
         ) : (<>
         {/* Logo */}
@@ -993,7 +997,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
-          {admin2.active && <Breadcrumbs crumbs={breadcrumbFor(navSections, location, currentSearch)} />}
+          {admin2.active && <Breadcrumbs crumbs={breadcrumbFor(viewSections, location, currentSearch)} />}
           {title && (() => {
             // Móvil (320–390 px): ocupa el espacio libre y se parte por palabras enteras en hasta dos líneas; el texto completo queda en title.
             // Mínimo 4,5 rem por debajo de sm: a 320 px los iconos de acción (idioma, avisos, usuario) no caben con 6,5 rem y la barra desbordaba 21 px.
@@ -1125,14 +1129,14 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               </span>
             </p>
           )}
-          {children}
+          <ProductsContext.Provider value={refNav ? productDoors(refNav) : []}>{children}</ProductsContext.Provider>
         </main>
         <ConfirmHost />
         {admin2.active && (
           <CommandPalette
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
-            sections={navSections}
+            sections={viewSections}
             theme={theme}
             onToggleTheme={toggleTheme}
             onSwitchOff={() => setAdmin2Preference("0")}

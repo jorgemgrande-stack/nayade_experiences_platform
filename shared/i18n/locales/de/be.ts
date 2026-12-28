@@ -33,7 +33,10 @@ export default {
     back: "Zur bisherigen zurück",
   },
   nav: {
-    groupBusiness: "Geschäft",
+    groupBusiness: "Unternehmensführung",
+    groupProducts: "Ihre Produkte",
+    groupPeople: "Personal",
+    studioHome: "Visueller Editor",
     groupComms: "Kommunikation",
     groupAi: "Künstliche Intelligenz",
     groupModules: "Module",

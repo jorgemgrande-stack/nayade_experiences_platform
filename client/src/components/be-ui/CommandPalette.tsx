@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { ResolvedSection } from "@shared/adminNav";
-import { flattenNav } from "@shared/adminNavSearch";
+import { flattenNav, searchKeywords } from "@shared/adminNavSearch";
 
 interface Props {
   /** Menú ya filtrado por licencias, roles y módulos: la paleta solo conoce lo que esta persona ya ve. */
@@ -97,7 +97,7 @@ export function CommandPalette({ sections, theme, onToggleTheme, onSwitchOff, sh
           </CommandGroup>
           <CommandGroup heading={t("be.palette.groupScreens")}>
             {entries.map((e) => (
-              <CommandItem key={e.href} value={`${e.label} ${e.section ?? ""} ${e.parent ?? ""}`} onSelect={() => go(e.href)}>
+              <CommandItem key={e.href} value={`${e.label} ${e.section ?? ""} ${e.parent ?? ""} ${searchKeywords(e.href)}`} onSelect={() => go(e.href)}>
                 <span className="min-w-0 flex-1 truncate">{e.label}</span>
                 {(e.parent || e.section) && <span className="ml-2 truncate text-xs text-muted-foreground">{[e.section, e.parent].filter(Boolean).join(" › ")}</span>}
               </CommandItem>

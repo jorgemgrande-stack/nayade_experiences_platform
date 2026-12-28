@@ -1,5 +1,5 @@
 /**
- * Formación digital (Elephant LMS) — administración del tenant: /admin/formacion.
+ * Elephant Academy — administración del tenant: /admin/formacion (resumen y pestañas de gestión).
  * Matrículas (estado, módulos, fin, origen y pago; prorrogar, suspender, revocar, reactivar, invitar, historial),
  * cursos y materiales (cobertura, recursos pendientes con subida de fichero, publicar), reglas por modalidad y demostración.
  * Toda acción sensible pide motivo y queda en el historial de la matrícula. Sin permisos globales de plataforma.
@@ -23,6 +23,8 @@ import Materials from "./Materials";
 import Authoring from "./Authoring";
 import Rules from "./Rules";
 import StudentProgress from "./StudentProgress";
+import AcademyOverview from "./Overview";
+import { useLocation, useSearch } from "wouter";
 import { QuoteParticipantsManager, QuoteRefundReviews } from "./QuoteParticipants";
 
 function useFmt() {
@@ -31,8 +33,8 @@ function useFmt() {
 }
 const STATUS_KEYS = ["active", "scheduled", "expired", "suspended", "revoked", "pending_activation"];
 const STATUS_TONE: Record<string, Tone> = { active: "success", scheduled: "info", expired: "neutral", suspended: "warning", revoked: "danger", pending_activation: "info" };
-type Tab = "matriculas" | "progreso" | "cursos" | "crear" | "materiales" | "editor" | "reglas" | "demo" | "tecnica";
-const TABS: Tab[] = ["matriculas", "progreso", "cursos", "crear", "materiales", "editor", "reglas", "demo", "tecnica"];
+type Tab = "resumen" | "matriculas" | "progreso" | "cursos" | "crear" | "materiales" | "editor" | "reglas" | "demo" | "tecnica";
+const TABS: Tab[] = ["resumen", "matriculas", "progreso", "cursos", "crear", "materiales", "editor", "reglas", "demo", "tecnica"];
 
 const MODULE_TONE: Record<ModuleAccessState["state"], Tone> = { active: "success", scheduled: "info", expired: "neutral", pending_activation: "info", inactive: "warning" };
 
@@ -409,20 +411,25 @@ function Tecnica() {
 
 export default function LearningAdmin() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>(() => {
-    // La pestaña vive en la URL (?tab=): recargar o volver desde la vista previa no pierde el sitio
-    try { const v = new URLSearchParams(window.location.search).get("tab"); if (v && TABS.includes(v as Tab)) return v as Tab; } catch { /* sin URL */ }
-    return "matriculas";
-  });
+  // La pestaña vive en la URL (?tab=) y se lee de ella: así el menú lateral, el buscador, recargar o volver de la vista previa
+  // llevan siempre a la pantalla pedida, aunque ya se esté en /admin/formacion. Sin ?tab= (o desconocido) se abre el resumen
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const requested = new URLSearchParams(search).get("tab");
+  const tab: Tab = requested && TABS.includes(requested as Tab) ? (requested as Tab) : "resumen";
   const selectTab = (k: Tab) => {
-    setTab(k);
-    try { const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u); } catch { /* sin historial */ }
+    const q = new URLSearchParams(search);
+    q.set("tab", k);
+    navigate(`/admin/formacion?${q.toString()}`, { replace: true });
   };
+  // El menú marca la subentrada exacta: la dirección sin ?tab= se completa sin añadir historial
+  useEffect(() => { if (!requested) navigate("/admin/formacion?tab=resumen", { replace: true }); }, [requested, navigate]);
   // Uso diario a la izquierda; las herramientas técnicas (pruebas y auditoría) quedan aparte, a la derecha
   const tabs: Array<[Tab, string, LucideIcon]> = [["matriculas", t("learningAdmin.tabs.enrollments"), Users], ["progreso", t("learningAdmin.tabs.progress"), BarChart3], ["editor", t("learningAdmin.tabs.editor"), PenSquare], ["cursos", t("learningAdmin.tabs.courses"), FolderOpen], ["crear", t("learningAdmin.tabs.create"), BookPlus], ["materiales", t("learningAdmin.tabs.materials"), Film], ["reglas", t("learningAdmin.tabs.rules"), ShieldCheck], ["demo", t("learningAdmin.tabs.demo"), PlayCircle]];
   const tech: [Tab, string, LucideIcon] = ["tecnica", t("learningAdmin.tabs.tech"), Wrench];
   const allTabs = Object.fromEntries([...tabs, tech].map((x) => [x[0], x])) as Record<Tab, [Tab, string, LucideIcon]>;
   const groups: Array<{ key: string; label: string; icon: LucideIcon; tabs: Tab[] }> = [
+    { key: "overview", label: t("learningAdmin.groups.overview"), icon: GraduationCap, tabs: ["resumen"] },
     { key: "courses", label: t("learningAdmin.groups.courses"), icon: FolderOpen, tabs: ["cursos", "editor", "crear"] },
     { key: "content", label: t("learningAdmin.groups.content"), icon: Film, tabs: ["materiales"] },
     { key: "students", label: t("learningAdmin.groups.students"), icon: Users, tabs: ["matriculas"] },
@@ -463,6 +470,7 @@ export default function LearningAdmin() {
             {current.tabs.map((k) => tabButton(allTabs[k]))}
           </div>
         )}
+        {tab === "resumen" && <AcademyOverview onGo={selectTab} />}
         {tab === "matriculas" && <Enrollments />}
         {tab === "cursos" && <Courses onCreate={() => selectTab("crear")} />}
         {tab === "editor" && <CourseEditor />}

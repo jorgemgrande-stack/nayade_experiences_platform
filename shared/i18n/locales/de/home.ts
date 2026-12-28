@@ -329,8 +329,8 @@ export default {
     loading: "Kalender wird geladen …",
   },
   academy: {
-    title: "Academy",
-    open: "Academy öffnen",
+    title: "Elephant Academy",
+    open: "Elephant Academy öffnen",
     activeStudents: "{n, plural, one {Teilnehmer*in mit aktiver Einschreibung} other {Teilnehmende mit aktiver Einschreibung}}",
     newEnrollments: "{n, plural, one {Neue Einschreibung} other {Neue Einschreibungen}}",
     newEnrollmentsDemo: "({n} zur Demonstration)",

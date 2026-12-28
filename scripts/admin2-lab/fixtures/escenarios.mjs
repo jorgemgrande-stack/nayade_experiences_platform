@@ -38,6 +38,23 @@ const PERFILES = {
     etiqueta: "Casa Ejemplo · mínima (estados vacíos)", empresa: "Casa Ejemplo", razon: "Casa Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "trial",
     caps: [...CAP_ADMIN, "crm-contacts", "crm-tasks", "comms-email"], clientes: 3, negocio: false, comunicaciones: false, escala: 0.05, vacio: true,
   },
+  // Admin 3.0: una empresa por producto (identidad en el menú); detalle en ref-admin3.mjs
+  academia: { etiqueta: "Academia Ejemplo · Elephant Academy, web y tienda", empresa: "Academia Ejemplo", razon: "Academia Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "crm-contacts", "crm-leads", "crm-quotes", "shop-catalog", "shop-orders", "shop-checkout", "bill-invoices", "bill-payments", "cms-editor", "cms-pages-forms", "comms-email"], modulos: ["learning"], clientes: 12, negocio: true, comunicaciones: false, escala: 0.4 },
+  solostudio: { etiqueta: "Web Ejemplo · solo Elephant Studio", empresa: "Web Ejemplo", razon: "Web Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "cms-editor", "cms-pages-forms"], clientes: 0, negocio: false, comunicaciones: false, escala: 0.05, vacio: true },
+  solovoz: { etiqueta: "Voz Ejemplo · solo Elephant Voice", empresa: "Voz Ejemplo", razon: "Voz Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "phone"], telefonia: true, clientes: 0, negocio: false, comunicaciones: true, escala: 0.1, vacio: true },
+  solorecepcion: { etiqueta: "Recepción Ejemplo · solo Reception AI", empresa: "Recepción Ejemplo", razon: "Recepción Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "reception-ai"], clientes: 0, negocio: false, comunicaciones: true, escala: 0.1, vacio: true },
+  solowhatsapp: { etiqueta: "Chat Ejemplo · solo WhatsApp AI", empresa: "Chat Ejemplo", razon: "Chat Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "whatsapp-ai"], telefonia: true, clientes: 0, negocio: false, comunicaciones: true, escala: 0.1, vacio: true },
+  connect: { etiqueta: "Connect Ejemplo · pack Elephant Connect", empresa: "Connect Ejemplo", razon: "Connect Ejemplo SL", plan: { key: "essential", name: "Essential" }, estado: "active",
+    caps: [...CAP_ADMIN, "crm-contacts", "phone", "reception-ai", "whatsapp-ai"], telefonia: true, clientes: 6, negocio: false, comunicaciones: true, escala: 0.2 },
+  ecosistema: { etiqueta: "Ecosistema Ejemplo · todos los productos", empresa: "Ecosistema Ejemplo", razon: "Ecosistema Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
+    caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], modulos: ["learning"], telefonia: true, clientes: 48, negocio: true, comunicaciones: true, escala: 1 },
+  restringido: { etiqueta: "Academia Ejemplo · empleado con permisos limitados", empresa: "Academia Ejemplo", razon: "Academia Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active", rol: "agente",
+    caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], modulos: ["learning"], telefonia: true, clientes: 12, negocio: true, comunicaciones: true, escala: 0.4 },
 };
 export const NOMBRES_ESCENARIO = Object.keys(PERFILES);
 

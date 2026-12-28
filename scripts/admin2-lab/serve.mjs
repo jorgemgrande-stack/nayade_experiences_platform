@@ -80,6 +80,12 @@ const pluginLab = {
         res.setHeader("location", u.searchParams.get("ir") || "/__lab");
         return res.end();
       }
+      // Idioma del panel en el laboratorio (para las capturas en alemán)
+      if (url.startsWith("/__lab/idioma")) {
+        globalThis.__labLocale = new URL(url, "http://lab.local").searchParams.get("v") === "de" ? "de" : "es";
+        res.statusCode = 204;
+        return res.end();
+      }
       if (url.startsWith("/__lab/zadarma-simulado.js")) {
         res.setHeader("content-type", "application/javascript");
         return res.end(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "zadarma-simulado.js")));

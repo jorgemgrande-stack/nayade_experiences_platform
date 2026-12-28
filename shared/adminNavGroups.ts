@@ -2,8 +2,10 @@
  * Agrupación SOLO DE PRESENTACIÓN del menú del administrador para la referencia visual definitiva (Admin 2.0).
  *
  * Parte del menú ya resuelto (`resolveNav`: roles, licencias, módulos, flags, pendientes de configurar) y lo reordena en los
- * grupos de la referencia: Inicio y Pendientes · Negocio · Comunicaciones · Inteligencia artificial · Módulos, más la zona
- * inferior (Elephant Connect, Ayuda y soporte, Configuración). No cambia rutas, permisos ni capacidades: cada entrada
+ * grupos (Admin 3.0): Inicio y Pendientes · Gestión empresarial · Tus productos (Elephant Studio, Elephant Academy) ·
+ * Comunicaciones · Inteligencia artificial · Personas · Módulos, más la zona inferior (Amplía tu empresa, Ayuda y soporte,
+ * Configuración). Cada producto contratado se muestra con su nombre comercial y su icono; qué productos hay sale solo de las
+ * entradas que ya han pasado el filtro de licencias (no hay otra fuente de verdad). No cambia rutas, permisos ni capacidades: cada entrada
  * resuelta aparece exactamente una vez (lo no reconocido cae en «Módulos»), y solo se crea una entrada nueva, «Pendientes»,
  * que apunta a la pantalla nueva `/admin/pendientes`.
  *
@@ -14,7 +16,8 @@ import type { NavIcon, ResolvedItem, ResolvedLeaf, ResolvedSection } from "./adm
 /** Iconos propios de la referencia (lucide); el cliente los traduce a componentes. */
 export type RefIcon =
   | "home" | "pending" | "clients" | "quotes" | "billing" | "voice" | "whatsapp" | "reception" | "web"
-  | "knowledge" | "copilot" | "connect" | "settings" | "help" | "catalog" | "sales" | "marketing" | "management" | "module";
+  | "knowledge" | "copilot" | "connect" | "settings" | "help" | "catalog" | "sales" | "marketing" | "management" | "module"
+  | "academy" | "people";
 
 export type RefEntryIcon = RefIcon | NavIcon;
 
@@ -28,8 +31,10 @@ export interface RefEntry {
   id: string;
   /** Texto propio de la capa nueva; sin él se usa `item.label` / `label`. */
   labelKey?: RefLabelKey;
-  /** Texto literal (carpetas de extensiones: el rótulo de su sección, ya localizado). */
+  /** Texto literal: nombre comercial de un producto (no se traduce) o rótulo de la sección de una extensión, ya localizado. */
   label?: string;
+  /** Identidad de producto (Admin 3.0): la carpeta o entrada representa este producto contratado. */
+  product?: ProductId;
   icon: RefEntryIcon;
   /** Entrada real del menú (con su ruta, insignias y subentradas propias). */
   item?: ResolvedItem;
@@ -40,9 +45,9 @@ export interface RefEntry {
 }
 
 export interface RefGroup {
-  id: "inicio" | "negocio" | "comunicaciones" | "ia" | "modulos";
+  id: "inicio" | "negocio" | "productos" | "comunicaciones" | "ia" | "personas" | "modulos";
   /** Clave del rótulo (`be.nav.group*`); sin rótulo para «Inicio y Pendientes», como en la referencia. */
-  labelKey: "groupBusiness" | "groupComms" | "groupAi" | "groupModules" | null;
+  labelKey: "groupBusiness" | "groupProducts" | "groupComms" | "groupAi" | "groupPeople" | "groupModules" | null;
   entries: RefEntry[];
 }
 
@@ -54,7 +59,36 @@ export interface RefNav {
 
 export const PENDING_HREF = "/admin/pendientes";
 
-const leaf = (item: ResolvedItem, icon?: RefEntryIcon, labelKey?: RefLabelKey): RefEntry => ({ id: item.key ?? item.href, item, icon: icon ?? item.icon, labelKey });
+/** Productos con identidad propia en el menú. Las soluciones sectoriales ya llegan como sección propia de su extensión. */
+export type ProductId = "studio" | "academy" | "voice" | "reception" | "whatsapp" | "knowledge" | "copilot" | "people";
+
+export const PRODUCTS: Record<ProductId, { name: string; icon: RefIcon }> = {
+  studio: { name: "Elephant Studio", icon: "web" },
+  academy: { name: "Elephant Academy", icon: "academy" },
+  voice: { name: "Elephant Voice", icon: "voice" },
+  reception: { name: "Elephant Reception AI", icon: "reception" },
+  whatsapp: { name: "Elephant WhatsApp AI", icon: "whatsapp" },
+  knowledge: { name: "Elephant Knowledge", icon: "knowledge" },
+  copilot: { name: "Elephant Copilot", icon: "copilot" },
+  people: { name: "Elephant People", icon: "people" },
+};
+
+/** Ampliaciones que se venden con nombre propio y viven dentro de Marketing o Gestión (sin carpeta aparte). */
+export const ADDON_NAMES: Readonly<Record<string, string>> = {
+  "x-cupones": "Elephant Deals",
+  "x-campanas": "Elephant Campaigns",
+  "x-ads": "Elephant Ads Manager",
+  "x-seo": "Elephant SEO Control",
+  "x-geo": "Elephant GEO Control",
+  "x-gestoria": "Elephant Tax",
+  "x-bancos": "Elephant Finance Sync",
+  "x-proveedores": "Elephant Partners",
+};
+
+const leaf = (item: ResolvedItem, icon?: RefEntryIcon, labelKey?: RefLabelKey): RefEntry => {
+  const addon = item.key ? ADDON_NAMES[item.key] : undefined;
+  return { id: item.key ?? item.href, item, icon: icon ?? item.icon, labelKey, ...(addon ? { label: addon } : {}) };
+};
 const folder = (id: string, labelKey: RefLabelKey, icon: RefEntryIcon, entries: RefEntry[]): RefEntry | null =>
   entries.length ? { id, labelKey, icon, entries } : null;
 
@@ -71,6 +105,25 @@ function take(pool: Map<string, ResolvedItem>, keys: string[]): ResolvedItem[] {
   return out;
 }
 
+/** Entradas que se llaman como su producto: dentro de su carpeta se muestran sus pantallas, no «Elephant Voice › Elephant Voice». */
+const FLATTEN = new Set(["x-telefonia", "x-whatsapp"]);
+const flat = (item: ResolvedItem): ResolvedItem[] =>
+  item.children?.length && FLATTEN.has(item.key ?? "")
+    ? item.children.map((c) => ({ ...item, ...c, key: c.key ?? c.href, icon: item.icon, readOnly: c.readOnly, pendingSetup: undefined, children: undefined }))
+    : [item];
+
+/**
+ * Entrada de un producto contratado: con una sola entrada de menú es esa entrada con el nombre del producto; con varias, una
+ * carpeta con el nombre del producto y todas sus pantallas. Sin entradas (no contratado o sin permiso) no existe.
+ */
+function productEntry(product: ProductId, items: ResolvedItem[]): RefEntry | null {
+  if (!items.length) return null;
+  const { name, icon } = PRODUCTS[product];
+  const id = `p-${product}`;
+  if (items.length === 1) return { id, product, label: name, icon, item: items[0] };
+  return { id, product, label: name, icon, entries: items.flatMap(flat).map((i) => leaf(i)) };
+}
+
 const compact = <T,>(list: (T | null | undefined)[]): T[] => list.filter((x): x is T => !!x);
 
 /** Una hoja suelta del menú (sin hijos propios) como entrada de carpeta. */
@@ -78,7 +131,8 @@ export function asLeafEntry(child: ResolvedLeaf, parent: ResolvedItem): Resolved
   return { ...child, parentKey: parent.key ?? parent.href };
 }
 
-export function groupNavForReference(sections: readonly ResolvedSection[], opts: { pending: boolean } = { pending: true }): RefNav {
+export function groupNavForReference(sections: readonly ResolvedSection[], opts: { pending: boolean; studioHomeLabel?: string } = { pending: true }): RefNav {
+  const studioHomeLabel = opts.studioHomeLabel ?? "Editor visual";
   // Todas las entradas por clave; las que no tienen clave (menú de siempre y extensiones) se tratan aparte
   const pool = new Map<string, ResolvedItem>();
   const unkeyed: { section: ResolvedSection; item: ResolvedItem }[] = [];
@@ -109,40 +163,49 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const billingItems = take(pool, ["t-facturas", "t-abonos", "t-cobros", "t-incidencias-cobro", "t-caja", "t-informes", "t-series", "b-gastos", "b-resultados"]);
   const webItems = take(pool, ["t-studio", "t-paginas", "t-colecciones", "t-studio-catalogo", "t-bloques-globales", "t-blog", "t-contenido", "t-marca", "t-dominios"]);
   const salesOps = take(pool, ["t-oportunidades", "t-embudo", "t-pedidos", "b-agenda", "t-tareas", "t-etiquetas", "t-newsletter"]);
-  const catalog = take(pool, ["t-productos", "t-categorias", "t-variantes", "t-lugares", "t-descuentos", "t-reglas-precios", "t-sesiones-recurrentes", "t-inventario", "t-formacion"]);
+  const catalog = take(pool, ["t-productos", "t-categorias", "t-variantes", "t-lugares", "t-descuentos", "t-reglas-precios", "t-sesiones-recurrentes", "t-inventario"]);
   const marketing = take(pool, ["x-cupones", "x-marketing-resumen", "x-multicanal", "x-campanas", "x-brevo", "x-geo", "x-seo", "x-ads"]);
   const management = take(pool, ["x-tpv-avanzado", "x-automatizaciones", "x-gestoria", "x-contabilidad", "x-bancos", "x-proveedores", "x-reav", "x-contratos"]);
   const negocio: RefEntry[] = compact([
     clients ? leaf(clients, "clients") : null,
     quotes ? leaf(quotes, "quotes") : null,
     folder("g-facturacion", "billing", "billing", billingItems.map((i) => leaf(i))),
-    folder("g-web", "web", "web", webItems.map((i) => leaf(i))),
+    // Sin Elephant Studio (p. ej. solo el dominio propio) la carpeta sigue siendo «Web», dentro de la gestión
+    webItems.some((i) => i.key === "t-studio") ? null : folder("g-web", "web", "web", webItems.map((i) => leaf(i))),
     folder("g-ventas", "salesOps", "sales", salesOps.map((i) => leaf(i))),
     folder("g-catalogo", "catalog", "catalog", catalog.map((i) => leaf(i))),
     folder("g-marketing", "marketing", "marketing", marketing.map((i) => leaf(i))),
     folder("g-gestion", "management", "management", management.map((i) => leaf(i))),
   ]);
 
+  // ── Tus productos ──
+  const studioItems = webItems.some((i) => i.key === "t-studio")
+    ? webItems.map((i) => (i.key === "t-studio" ? { ...i, label: studioHomeLabel } : i))
+    : [];
+  const productos: RefEntry[] = compact([
+    productEntry("studio", studioItems),
+    productEntry("academy", take(pool, ["t-formacion"])),
+  ]);
+
   // ── Comunicaciones ──
-  const voiceItems = take(pool, ["x-telefonia", "x-mis-numeros", "x-asistente-telefonia", "x-voz"]);
-  const whatsapp = pool.get("x-whatsapp");
-  pool.delete("x-whatsapp");
-  const reception = pool.get("x-recepcion");
-  pool.delete("x-recepcion");
+  // La entrada de llamadas con IA (x-voz) pertenece a Reception AI si la empresa la tiene; si no, a Voice (derecho histórico
+  // voice-ai). «Mis números» y el asistente de telefonía van con Voice; sin Voice solo los abre WhatsApp AI (número propio).
+  const reception = take(pool, ["x-recepcion"]);
+  const aiCalls = take(pool, ["x-voz"]);
+  const phone = take(pool, ["x-telefonia"]);
+  const numbers = take(pool, ["x-mis-numeros", "x-asistente-telefonia"]);
+  const whatsapp = take(pool, ["x-whatsapp"]);
+  const voiceItems = [...phone, ...(phone.length ? numbers : []), ...(reception.length ? [] : aiCalls)];
   const comunicaciones: RefEntry[] = compact([
-    folder("g-voice", "voice", "voice", voiceItems.map((i) => leaf(i))),
-    whatsapp ? leaf(whatsapp, "whatsapp", "whatsapp") : null,
-    reception ? leaf(reception, "reception", "reception") : null,
+    productEntry("voice", voiceItems),
+    productEntry("reception", [...reception, ...(reception.length ? aiCalls : [])]),
+    productEntry("whatsapp", [...whatsapp, ...(phone.length ? [] : numbers)]),
   ]);
 
   // ── Inteligencia artificial ──
-  const knowledge = pool.get("t-conocimiento");
-  pool.delete("t-conocimiento");
-  const copilot = pool.get("x-copilot");
-  pool.delete("x-copilot");
   const ia: RefEntry[] = compact([
-    knowledge ? leaf(knowledge, "knowledge", "knowledge") : null,
-    copilot ? leaf(copilot, "copilot", "copilot") : null,
+    productEntry("knowledge", take(pool, ["t-conocimiento"])),
+    productEntry("copilot", take(pool, ["x-copilot"])),
   ]);
 
   // ── Zona inferior ──
@@ -151,7 +214,7 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const configItems = take(pool, ["t-usuarios", "t-empresa", "t-sedes", "t-ajustes", "t-suscripcion"]);
   const helpItems = take(pool, ["t-ayuda", "t-soporte"]);
   const bottom: RefEntry[] = compact([
-    connect ? leaf(connect, "connect", "connect") : null,
+    connect ? leaf(connect, "connect") : null,
     folder("g-ayuda", "helpSupport", "help", helpItems.map((i) => leaf(i))),
     folder("g-config", "settings", "settings", configItems.map((i) => leaf(i))),
   ]);
@@ -160,7 +223,13 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const modulos: RefEntry[] = [];
   for (const it of Array.from(pool.values())) modulos.push(leaf(it, "module"));
   for (const { item } of unkeyed) modulos.push(leaf(item));
+  const personas: RefEntry[] = [];
   for (const s of extensionSections) {
+    if (s.extension?.moduleId === "people") {
+      const people = productEntry("people", s.items);
+      if (people) personas.push(people);
+      continue;
+    }
     const entries = s.items.map((i) => leaf(i));
     if (entries.length) modulos.push({ id: `ext-${s.id}`, label: s.label ?? s.id, icon: "module", entries });
   }
@@ -168,11 +237,34 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const groups: RefGroup[] = [
     { id: "inicio" as const, labelKey: null, entries: inicio },
     { id: "negocio" as const, labelKey: "groupBusiness" as const, entries: negocio },
+    { id: "productos" as const, labelKey: "groupProducts" as const, entries: productos },
     { id: "comunicaciones" as const, labelKey: "groupComms" as const, entries: comunicaciones },
     { id: "ia" as const, labelKey: "groupAi" as const, entries: ia },
+    { id: "personas" as const, labelKey: "groupPeople" as const, entries: personas },
     { id: "modulos" as const, labelKey: "groupModules" as const, entries: modulos },
   ].filter((g) => g.entries.length > 0);
   return { groups, bottom };
+}
+
+export interface ProductDoor {
+  product: ProductId;
+  name: string;
+  icon: RefIcon;
+  href: string;
+}
+
+/**
+ * Los productos contratados presentes en el menú, con su primera pantalla (para «Tus productos» del Inicio). Elephant Knowledge
+ * no entra: no es algo que la empresa contrate (lo tiene toda la administración).
+ */
+export function productDoors(nav: RefNav): ProductDoor[] {
+  const firstHref = (e: RefEntry): string | undefined => e.item?.href ?? e.entries?.map(firstHref).find(Boolean);
+  return nav.groups.flatMap((g) =>
+    g.entries.flatMap((e) => {
+      const href = e.product && e.product !== "knowledge" ? firstHref(e) : undefined;
+      return e.product && href ? [{ product: e.product, ...PRODUCTS[e.product], href }] : [];
+    }),
+  );
 }
 
 /** Todas las rutas de entradas reales de la agrupación (para comprobar que no se pierde ninguna). */

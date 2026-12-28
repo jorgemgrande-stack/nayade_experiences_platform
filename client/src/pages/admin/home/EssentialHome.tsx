@@ -35,6 +35,7 @@ import { homeQueueHref } from "@shared/homeQueues";
 import { recentActivityTitleParts } from "@shared/recentActivityTitle";
 import { AgendaCard } from "./AgendaCard";
 import { AcademyCard } from "./AcademyCard";
+import { ProductsStrip } from "@/components/be-ui/ProductsStrip";
 import { PeriodSelector, usePeriod } from "./HomeBlocks";
 import { useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { ReferenceHome, type CreateAction } from "@/components/be-ui/home/ReferenceHome";
@@ -234,6 +235,7 @@ export default function EssentialHome() {
           recent={recent}
           secondary={
             <>
+              <ProductsStrip />
               <AgendaCard enabled={isSales && sub.can("shop-catalog")} canOpenEditions={canCatalog} />
               <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
               {planBlocks}
@@ -288,6 +290,8 @@ export default function EssentialHome() {
             {canLeads && canQuotes && <FunnelPanel days={days} summary={s} />}
           </div>
         )}
+
+        <ProductsStrip />
 
         {/* Módulos activos (el servidor decide si hay Academy) */}
         <AcademyCard days={days} enabled={isAdmin && hasBusiness} />
