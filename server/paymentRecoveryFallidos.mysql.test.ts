@@ -182,6 +182,19 @@ describe.skipIf(!URL_)("efectos de cobros denegados, actividad, avisos y GoHighL
     await once(o, 0);
   });
 
+  it("aviso retomado pasadas 72 h desde que se recibió: el fallo queda registrado pero no sale ningún correo", async () => {
+    const o = await newOrder();
+    const { mailCutoff } = await import("./paymentRecovery/common");
+    await mailCutoff.run(Date.now() - 1, () => denyAndDie(o.mo));
+    await sweep();
+    await settled(o.mo);
+    expect(mailsTo(o.email)).toHaveLength(0);
+    // Al propietario no le llega el aviso atrasado (sí las alertas de efectos fuera de plazo)
+    const subjects = mailsTo(owner).filter((m: any) => m.htmlContent.includes(o.mo)).map((m: any) => String(m.subject));
+    expect(subjects.filter((x) => x.includes("Pago fallido"))).toEqual([]);
+    expect(await leads(o.mo)).toBe(1);
+  });
+
   it("si el pedido termina cobrado, no se avisa de un fallo que ya no lo es", async () => {
     const o = await newOrder();
     await denyAndDie(o.mo);

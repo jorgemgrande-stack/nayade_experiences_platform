@@ -122,10 +122,11 @@ describe("la recuperación de pagos no puede crear cargos", () => {
     const { effectHandlers } = await import("./paymentRecovery/handlers");
     expect(Object.keys(effectHandlers).sort()).toEqual([
       "contrib_owner", "contrib_thanks", "csub_canceled", "csub_failed", "csub_owner_canceled", "csub_owner_failed", "csub_owner_started", "csub_renewal", "csub_started",
+      "fail_activity", "fail_holds", "fail_lead", "fail_mail", "fail_mail_shop", "fail_owner", "fail_quote",
       "mail_quote_confirm", "mail_quote_final", "mail_quote_internal", "mail_quote_phase1", "mail_quote_redsys", "mail_quote_redsys_copy", "mail_resv_company", "mail_resv_customer", "mail_shop_company", "mail_shop_customer",
-      "order_capi", "order_discount", "order_ghl", "order_holds", "order_points", "order_stock", "owner_resv",
-      "quote_booking", "quote_client", "quote_ghl", "quote_order", "quote_pdf", "quote_reav",
-      "rest_accounting", "rest_log", "rest_owner",
+      "order_activity", "order_capi", "order_discount", "order_ghl", "order_holds", "order_points", "order_stock", "owner_resv",
+      "quote_activity", "quote_booking", "quote_client", "quote_ghl", "quote_order", "quote_pdf", "quote_reav",
+      "rest_accounting", "rest_failed", "rest_log", "rest_owner",
       "resv_booking", "resv_client", "resv_invoice", "resv_reav", "shop_close", "shop_recurring",
     ]);
   }, 60_000);

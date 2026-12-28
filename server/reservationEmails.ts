@@ -75,7 +75,10 @@ function parseExtras(extrasJson?: string | null): string {
 
 /** Aviso interno de «reserva pagada» (al propietario). Devuelve si se envió. */
 export async function notifyReservationPaidOwner(reservation: ReservationEmailData): Promise<boolean> {
-  return notifyOwner(reservationPaidOwnerNotice(reservation));
+  // Misma clave que el efecto `owner_resv` del libro: si este camino y el de recuperación avisan del mismo pedido
+  // (reenvío con la recuperación apagada y luego reanudada), sale un solo aviso
+  const key = reservation.merchantOrder ? `pe:order:${reservation.merchantOrder}:owner_notice` : undefined;
+  return notifyOwner(reservationPaidOwnerNotice(reservation), { idempotencyKey: key });
 }
 
 export function reservationPaidOwnerNotice(reservation: ReservationEmailData): { title: string; content: string } {
