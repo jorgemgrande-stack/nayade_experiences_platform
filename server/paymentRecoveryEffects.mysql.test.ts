@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startEssentialApp, data, type Co, type EssentialApp } from "./essentialApp.testkit";
 import { splitStatements } from "../scripts/db/migrationLib";
 import { LEASE_MS } from "./paymentRecovery/common";
@@ -73,6 +73,15 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
     }
     throw new Error(`sin terminar: ${JSON.stringify(await effects(subject))}`);
   };
+  /**
+   * Espera a que no quede nadie trabajando. El aviso responde antes de terminar en segundo plano: adelantar el reloj
+   * entonces robaría una reserva VIVA (en real no ocurre, el latido la renueva) y el efecto quedaría a la espera.
+   */
+  const idle = (subject: string) =>
+    vi.waitFor(async () => {
+      expect((await effects(subject)).filter((r) => r.status === "running")).toEqual([]);
+      expect(await q("SELECT id FROM payment_notifications WHERE merchant_order = ? AND status = 'processing'", [subject])).toEqual([]);
+    }, { timeout: 15_000 });
   const inTenant = async <T>(fn: () => Promise<T>, co: Co = "a") => {
     const { withTenantDb } = await import("./_core/dbRegistry");
     return withTenantDb(ess.ids[co], fn);
@@ -131,6 +140,11 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
     await ess?.close();
   });
 
+  // Un fallo en el pedido de tienda no debe convertir en tienda los casos siguientes
+  afterEach(() => {
+    mode.shop = false;
+  });
+
   let oldOrder = { mo: "", total: 0, email: "" };
 
   it("apagado: nada se anota; al encender, el aviso repetido de un cobro anterior no envía nada", async () => {
@@ -165,6 +179,7 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
       expect(await counts(o.mo)).toEqual({ invoices: 0, bookings: 0, transactions: 0 });
       expect(mailsTo(o.email).length).toBe(0);
       await Promise.all([sweep(), sweep(), post(notice(o.mo, o.total))]);
+      await idle(o.mo);
       await sweep(LEASE_MS);
       await settled(o.mo);
       const done = await counts(o.mo);
@@ -180,7 +195,6 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
       expect((await reservation(o.mo)).invoiceId).toBe(invoice);
       expect(mailsTo(o.email).length).toBe(1);
       expect(await one("SELECT COUNT(*) AS n FROM clients WHERE email = ?", [o.email])).toBe(1);
-      mode.shop = false;
     });
   }
 

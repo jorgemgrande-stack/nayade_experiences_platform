@@ -27,7 +27,7 @@ export type FieldDef = FieldDefBase & {
   colCell?: number;
 };
 type FieldDefBase =
-  | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean }
+  | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean; /** ES-013: código SVG; se sanea por lista blanca al guardar (vacío si no es seguro) */ svg?: boolean }
   | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "link"; hint?: string; optional?: boolean; sparse?: boolean; advanced?: boolean }
@@ -171,6 +171,10 @@ const COLUMNS_2_4 = [
 ] as const;
 
 const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
+/** ES-013: icono propio en código SVG (sustituye al icono de serie). */
+const SVG_LABEL = "Icono propio (código SVG)";
+const SVG_HINT = "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.";
+
 const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: string, fields: FieldDef[], extra: { capability?: string; note?: string } = {}): ModuleDef => ({
   type, label: info(type).label, description: info(type).description, family, icon, keywords, fields, ...extra,
 });
@@ -234,9 +238,11 @@ export const MODULES: readonly ModuleDef[] = [
       options: [
         { value: "1", label: "Una" }, { value: "1-1", label: "Dos iguales" }, { value: "1-2", label: "Estrecha y ancha" }, { value: "2-1", label: "Ancha y estrecha" }, { value: "2-3", label: "Dos y tres quintos" },
         { value: "1-1-1", label: "Tres iguales" }, { value: "1-2-1", label: "Tres, la central ancha" }, { value: "1-1-1-1", label: "Cuatro iguales" },
+        { value: "1-1-1-1-1", label: "Cinco iguales" }, { value: "1-1-1-1-1-1", label: "Seis iguales" },
       ],
     },
-    { key: "fr", label: "Proporciones propias (opcional)", kind: "text", optional: true, sparse: true, max: 7, hint: "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.", placeholder: "3-2" },
+    { key: "fr", label: "Proporciones propias (opcional)", kind: "text", optional: true, sparse: true, max: 11, hint: "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.", placeholder: "3-2" },
+    { key: "spans", label: "Rejilla de 12 con filas (opcional)", kind: "text", optional: true, sparse: true, max: 23, hint: "Cuántos doceavos ocupa cada columna, de 1 a 12, separados por guiones: «8-4» (dos columnas), «6-6-12» (dos arriba y una fila entera debajo). Si la suma pasa de 12, las siguientes bajan a otra fila. Vacío = el reparto de arriba. Solo escritorio.", placeholder: "6-6-12" },
     { key: "gap", label: "Separación entre columnas", kind: "select", options: [{ value: "none", label: "Sin separación" }, { value: "s", label: "Poca" }, { value: "m", label: "Media" }, { value: "l", label: "Mucha" }] },
     { key: "valign", label: "Alinear el contenido", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }, { value: "stretch", label: "Misma altura, botón al pie (tarjetas)" }], advanced: true },
     { key: "mobile", label: "En el móvil", kind: "select", options: [{ value: "stack", label: "Una debajo de otra" }, { value: "reverse", label: "Una debajo de otra, al revés" }], advanced: true },
@@ -309,6 +315,7 @@ export const MODULES: readonly ModuleDef[] = [
   ]),
   mod("icon", "basicos", "icon", "icono simbolo pictograma dibujo estrella corazon telefono", [
     { key: "icon", label: "Icono", kind: "icon" },
+    { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
     { key: "label", label: "Texto bajo el icono (opcional)", kind: "text", max: 80, inline: true },
     { key: "linkUrl", label: "A dónde lleva (opcional)", kind: "link" },
     { key: "alt", label: "Descripción para lectores de pantalla", kind: "text", max: 120, hint: "Solo hace falta si el icono no lleva texto y significa algo o enlaza a algún sitio." },
@@ -443,6 +450,18 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "secondaryLabel", label: "Segundo botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "secondaryUrl", label: "A dónde lleva el segundo botón", kind: "link" },
   ]),
+  mod("floating", "estructura", "spacer", "flotante fijo boton esquina contacto llamar reservar whatsapp siempre visible desplazamiento", [
+    { key: "label", label: "Texto del botón", kind: "text", max: 40, inline: true },
+    { key: "url", label: "A dónde lleva", kind: "link" },
+    { key: "icon", label: "Icono", kind: "icon" },
+    { key: "shape", label: "Forma", kind: "select", options: [{ value: "pill", label: "Con texto (píldora)" }, { value: "circle", label: "Solo icono (círculo)" }] },
+    { key: "side", label: "Esquina", kind: "select", options: [{ value: "right", label: "Abajo a la derecha" }, { value: "left", label: "Abajo a la izquierda" }] },
+    { key: "offset", label: "Altura", kind: "select", options: [{ value: "low", label: "Abajo del todo" }, { value: "high", label: "Más arriba (para no tapar otros botones flotantes)" }] },
+    { key: "showAfter", label: "Cuándo aparece", kind: "select", options: [{ value: "0", label: "Siempre" }, { value: "300", label: "Tras desplazarse un poco" }, { value: "800", label: "Tras desplazarse bastante" }] },
+    { key: "hideOnMobile", label: "En el móvil", kind: "select", options: [{ value: "no", label: "Se ve" }, { value: "yes", label: "Se oculta" }] },
+    { key: "color", label: "Color (opcional)", kind: "color", optional: true, hint: "Vacío: el color de acento de la web." },
+    { key: "dismissible", label: "Se puede cerrar", kind: "select", options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (recuerda que se cerró en esa visita)" }] },
+  ], { note: "No ocupa sitio en la página: se queda fijo en una esquina. En el editor se ve como un recuadro; la web lo muestra flotando." }),
   mod("page_accent", "estructura", "spacer", "color acento pagina tema marca familia botones enlaces", [
     { key: "color", label: "Color de acento de la página", kind: "color", hint: "Se aplica a los botones, enlaces y detalles de TODAS las secciones de la página. Una sección puede tener su propio acento (pestaña Diseño). Vacío: el de la marca. Coloca este módulo una sola vez, donde quieras." },
   ], { note: "No se ve en la web: solo cambia el color de acento de la página. Si lo pones dos veces, vale el primero." }),
@@ -857,6 +876,7 @@ export const MODULES: readonly ModuleDef[] = [
       key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
+        { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
         { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "title", label: "Título", kind: "text", max: 120 },

@@ -84,6 +84,7 @@ import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/componen
 import { normalizeWhatsapp } from "@shared/whatsappButton";
 import { ItemFocusContext, type ItemFocus } from "@/components/admin/studio/itemFocus";
 import { BrandIdentityEditor } from "@/components/brand/BrandIdentityEditor";
+import { StyleImpactPanel } from "@/components/admin/studio/StyleImpactPanel";
 import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moduleIcon } from "@/components/admin/studio/icons";
@@ -1975,6 +1976,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <SheetDescription>{tx("Colores, tipografía, bordes y logotipo de toda tu web. Cada bloque puede tener además su propio fondo en «Diseño».")}</SheetDescription>
           </SheetHeader>
           <p role="note" className="mx-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: este estilo es común a todas las páginas. Al pulsar «Guardar» se aplica al momento en toda tu web publicada y en la pantalla de acceso de tu equipo; no espera a «Publicar».")}</p>
+          <StyleImpactPanel />
           <div className="px-4 pb-6">
             <BrandIdentityEditor
               variant="full"

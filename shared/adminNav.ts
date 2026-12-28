@@ -200,6 +200,7 @@ export const LEGACY_NAV: NavItem[] = [
       { label: "Operaciones TPV", href: "/admin/contabilidad/operaciones-tpv" },
       { label: "Remesas TPV", href: "/admin/contabilidad/remesas-tpv" },
       { label: "Conciliación TPV", href: "/admin/contabilidad/conciliacion-tpv" },
+      { label: "Cobros con incidencia", href: "/admin/pagos/incidencias" },
     ],
   },
   {
@@ -374,6 +375,8 @@ export const TASK_NAV: NavSection[] = [
       { label: "Facturas", href: "/admin/crm?tab=invoices", key: "t-facturas", icon: "receipt", roles: SALES, capabilities: ["bill-invoices"] },
       { label: "Anulaciones y abonos", href: "/admin/crm?tab=anulaciones", key: "t-abonos", icon: "receipt", roles: SALES, capabilities: ["bill-invoices"] },
       { label: "Cobros pendientes", href: "/admin/crm?tab=pagos_pendientes", key: "t-cobros", icon: "creditCard", roles: SALES, capabilities: ["bill-payments"] },
+      // Cobrado sin servicio, doble cargo, cobro sobre anulado… Cualquier empresa que cobre en línea, solo su administración
+      { label: "Cobros con incidencia", href: "/admin/pagos/incidencias", key: "t-incidencias-cobro", icon: "creditCard", roles: ADMIN, capabilities: ["bill-payments", "shop-orders", "bill-invoices", "crm-quotes", "bookings-generic"] },
       {
         label: "Caja", href: "/admin/tpv", key: "t-caja", icon: "monitor", roles: ADMIN, capabilities: ["bill-cash"], flagKey: "tpv_enabled",
         children: [

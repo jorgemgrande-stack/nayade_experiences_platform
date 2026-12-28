@@ -23,7 +23,7 @@ const PRIORITY: Record<IncidentType, number> = {
 
 export interface PaymentIncidentItem {
   id: string;
-  source: "effect" | "notice" | "reservation";
+  source: "effect" | "notice" | "reservation" | "checkout";
   sourceId: number;
   company: string;
   /** Milisegundos. */
@@ -169,10 +169,29 @@ async function fromReservations(company: string, limit: number): Promise<Payment
   return Array.from(out.values());
 }
 
-/** Avisos y efectos que necesitan una persona, sin las incidencias que ya constan en la reserva. */
+/**
+ * Aportaciones con dos o más sesiones de Stripe cobradas (segundo cobro real). Sale de los propios registros económicos, así
+ * que se ve también sin la 0119. El importe es lo cobrado de más.
+ */
+async function fromCheckouts(company: string, limit: number): Promise<PaymentIncidentItem[]> {
+  const rows = await optional(() =>
+    query(sql`SELECT MIN(created_at) AS id, merchant_order, SUM(amount_cents) - MIN(amount_cents) AS extra, MAX(paid_at) AS paid_at, COUNT(*) AS n FROM payment_checkouts
+      WHERE status = 'paid' AND kind IN ('contribution', 'contribution_subscription') AND merchant_order IS NOT NULL
+      GROUP BY mode, merchant_order HAVING COUNT(*) > 1 ORDER BY paid_at DESC LIMIT ${limit}`),
+  );
+  return rows.map((r) => ({
+    id: `checkout:${r.merchant_order}`, source: "checkout" as const, sourceId: Number(r.id) % 100_000_000, company, date: Number(r.paid_at), order: String(r.merchant_order),
+    amountCents: Number(r.extra), gateway: "stripe" as const, type: "double_charge" as const, priority: PRIORITY.double_charge, state: "open" as const,
+    attempts: null, lastError: `${r.n} sesiones de pago cobradas para la misma aportación`, detail: "contribution",
+  }));
+}
+
+/** Avisos, efectos y dobles cargos que necesitan una persona, sin las incidencias que ya constan en la reserva. */
 export async function listLedgerIncidents(limit = 200): Promise<PaymentIncidentItem[]> {
   const company = companyName();
-  return [...(await fromEffects(company, limit)), ...(await fromNotices(company, limit))];
+  const effects = await fromEffects(company, limit);
+  const flagged = new Set(effects.filter((e) => e.type === "double_charge").map((e) => e.order));
+  return [...effects, ...(await fromNotices(company, limit)), ...(await fromCheckouts(company, limit)).filter((c) => !flagged.has(c.order))];
 }
 
 export async function listPaymentIncidents(limit = 200): Promise<PaymentIncidentItem[]> {

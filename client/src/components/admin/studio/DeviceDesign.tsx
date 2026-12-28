@@ -61,7 +61,7 @@ function Actions({ custom, onReset, onAll }: { custom: boolean; onReset: () => v
 
 const SECTION_LAYOUT_LABELS: Record<string, string> = {
   "1": "Una", "1-1": "Dos iguales", "1-2": "Estrecha y ancha", "2-1": "Ancha y estrecha", "2-3": "Dos y tres quintos",
-  "1-1-1": "Tres iguales", "1-2-1": "Tres, la central ancha", "1-1-1-1": "Cuatro iguales",
+  "1-1-1": "Tres iguales", "1-2-1": "Tres, la central ancha", "1-1-1-1": "Cuatro iguales", "1-1-1-1-1": "Cinco iguales", "1-1-1-1-1-1": "Seis iguales",
 };
 const ORDER_LABEL = { natural: "En su orden", reverse: "Al revés (la última primero)" } as const;
 

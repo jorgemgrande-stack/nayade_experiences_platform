@@ -93,6 +93,9 @@ export function imagesWithoutAlt(type: string, d: Record<string, unknown>): numb
 
 /** `captchaReady`: si la empresa tiene las claves del antirrobots (undefined = no se sabe todavía: no se avisa). */
 /** `trialOpen`: si la empresa tiene abierto el alta automática de la prueba gratuita (undefined = no se sabe todavía: no se avisa). */
+/** Textos de enlace que no se entienden fuera de su frase (WCAG 2.4.4). */
+const GENERIC_LINK_TEXT = /^(aqu[ií]|pulsa aqu[ií]|haz clic aqu[ií]|clic aqu[ií]|click aqu[ií]|pincha aqu[ií]|click here|here|hier|hier klicken|klicke hier)[.!…]*$/i;
+
 export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean, site?: readonly SiteLinkPage[]): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
@@ -186,6 +189,12 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     if (block.type === "gallery" || block.type === "carousel") {
       const empty = list(d.images).filter((i) => i.kind !== "video" && !str(i.url)).length;
       if (empty) add("{n} imágenes sin archivo no se verán en la web.", { n: empty });
+    }
+    // ES-034: enlaces y botones que un lector de pantalla no puede distinguir (sin texto, o con «aquí» a secas)
+    if (block.type === "button" && str(d.url) && !str(d.label)) add("El botón lleva a otra página pero no tiene texto: los lectores de pantalla lo anunciarán sin decir qué hace.");
+    if (block.type === "icon" && str(d.linkUrl) && !str(d.label) && !str(d.alt)) add("El icono enlaza a otra página pero no tiene texto ni descripción: los lectores de pantalla no sabrán a dónde lleva.");
+    for (const text of block.type === "button" ? [str(d.label)] : block.type === "features" ? list(d.items).map((i) => str(i.linkLabel)) : []) {
+      if (GENERIC_LINK_TEXT.test(text.trim())) add("El enlace «{text}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo, «Ver las tarifas»).", { text });
     }
     // ES-034: un vídeo o un mapa sin título accesible se anuncia como «marco» sin más
     if ((block.type === "video" || block.type === "map") && !str(d.title) && !str(d.caption)) add("Este {kind} no tiene título: los lectores de pantalla lo anunciarán sin decir qué es.", { kind: block.type === "video" ? "vídeo" : "mapa" });

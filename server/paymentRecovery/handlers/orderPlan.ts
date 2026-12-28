@@ -29,7 +29,7 @@ export function planOrderEffects(merchantOrder: string, paid: Reservation[], sho
     if (!r.quoteId && !shop) out.push(of("resv_invoice", `resv:${r.id}:invoice`));
   }
   if (shop) out.push(order("shop_close", "shop_close"), order("shop_recurring", "recurring", now + MAIL_DEADLINE_MS));
-  out.push(order("order_points", "points"), order("order_capi", "capi", now + MAIL_DEADLINE_MS), order("order_ghl", "ghl", now + MAIL_DEADLINE_MS));
+  out.push(order("order_activity", "activity"), order("order_points", "points"), order("order_capi", "capi", now + MAIL_DEADLINE_MS), order("order_ghl", "ghl", now + MAIL_DEADLINE_MS));
   if (shop) out.push(mail("mail_shop_customer", `order:${merchantOrder}:mail:customer`), mail("mail_shop_company", `order:${merchantOrder}:mail:company`));
   else if (!quote) out.push(mail("owner_resv", `order:${merchantOrder}:owner_notice`), mail("mail_resv_customer", `order:${merchantOrder}:mail:customer`), mail("mail_resv_company", `order:${merchantOrder}:mail:company`));
   return out;

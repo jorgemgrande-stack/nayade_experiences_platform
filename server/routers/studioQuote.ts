@@ -10,6 +10,7 @@ import { TRPCError } from "@trpc/server";
 import { publicProcedure, router } from "../_core/trpc";
 import { QuoteRequestError, processQuoteRequest, type QuoteRequestCode } from "../studioQuoteRequest";
 import { sameSiteRequest } from "../_core/studioFormsSubmit";
+import { PAGE_INPUT_RE } from "../../shared/studio/pagePaths";
 
 const CODE: Record<QuoteRequestCode, TRPCError["code"]> = { BAD_REQUEST: "BAD_REQUEST", NOT_FOUND: "NOT_FOUND", CONFLICT: "CONFLICT", TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS", SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE" };
 const key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
@@ -17,7 +18,7 @@ const qty = z.number().int().min(1).max(1000);
 const metric = z.number().int().min(0).max(100_000_000);
 
 export const studioQuoteInput = z.object({
-  slug: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  slug: z.string().regex(PAGE_INPUT_RE),
   blockId: z.string().regex(/^[a-z0-9-]{1,40}$/i),
   requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
   selection: z.object({

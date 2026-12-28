@@ -3,7 +3,7 @@
  * nada si la línea dejó de estar cobrada y comprueba que el resultado quedó: las funciones de siempre absorben fallos.
  */
 import { eq } from "drizzle-orm";
-import { bookings, clients, reservations, transactions } from "../../../drizzle/schema";
+import { bookings, clients, crmActivityLog, reservations, transactions } from "../../../drizzle/schema";
 import { getAllReservationsByMerchantOrder, getDb, upsertClientFromReservation } from "../../db";
 import { hadAdConsent } from "../../../shared/consent";
 import { applyPaymentToInventoryHolds } from "../../inventoryHoldsDb";
@@ -12,10 +12,9 @@ import { applyOnlineOrderPoints } from "../../loyaltyDb";
 import { consumeOrderDiscount, finalizePaidShopOrder, paidOrderRows, sendShopOrderBuyerMail, sendShopOrderCompanyCopy } from "../../shopOrdersDb";
 import { ensureDirectReavExpedient, issueDirectReservationInvoice, postConfirmForReservation, sendPurchaseCapi, syncOnlinePurchaseToGhl } from "../../onlinePaymentEffects";
 import { inventoryKindsOf, onlineReservationKind } from "../../onlineReservationFiscal";
-import { notifyReservationPaidOwner, reservationCopyRecipients, sendReservationPaidCopy, sendReservationPaidCustomer } from "../../reservationEmails";
-import { ownerNoticeEmail } from "../../adapters/notification";
+import { reservationPaidOwnerNotice, reservationCopyRecipients, sendReservationPaidCopy, sendReservationPaidCustomer } from "../../reservationEmails";
 import type { EffectHandler, EffectRow } from "../effects";
-import { confirmMail, mailEffect, mailKey, serviceBlock, waitFor } from "../mailPolicy";
+import { confirmMail, mailEffect, mailKey, ownerNoticeEffect, serviceBlock, waitFor } from "../mailPolicy";
 
 type Reservation = typeof reservations.$inferSelect;
 
@@ -109,19 +108,39 @@ export function orderHandlers(): Record<string, EffectHandler> {
     order_capi: orderStep(async (paid, e) => {
       if (hadAdConsent(paid[0] as { fbp?: string | null; fbc?: string | null })) await sendPurchaseCapi(paid[0], e.subjectId);
     }),
-    // Sin clave de idempotencia: como mucho una vez
-    order_ghl: { mode: "at_most_once", run: (e) => syncOnlinePurchaseToGhl(e.subjectId) },
-
-    owner_resv: {
+    // GoHighLevel no admite clave de idempotencia: como mucho una vez; lo que no confirme queda «desconocido» a revisar
+    order_ghl: {
       mode: "at_most_once",
       run: async (e) => {
-        const rows = await rowsOfOrder(e);
-        const blocked = serviceBlock(rows);
-        if (blocked) return { skip: blocked };
-        if (!(await ownerNoticeEmail())) return { skip: "sin buzón de avisos" };
-        if (!(await notifyReservationPaidOwner(mailData(rows[0])))) throw new Error("el aviso interno no se confirmó");
+        const failed = await syncOnlinePurchaseToGhl(e.subjectId);
+        if (failed.length) throw new Error(`GoHighLevel no confirmó: ${failed.join(", ")}`);
       },
     },
+
+    // Registro de actividad del cobro: apunte en la misma transacción que la marca de hecho (exactamente una vez)
+    order_activity: {
+      mode: "transactional",
+      run: async (e, tx) => {
+        const [r] = await tx.select().from(reservations).where(eq(reservations.merchantOrder, e.subjectId)).limit(1);
+        if (!r) return { skip: "la reserva ya no existe" };
+        const stripe = payMethodOf(r) === "otro";
+        await tx.insert(crmActivityLog).values({
+          entityType: "reservation",
+          entityId: r.id,
+          action: stripe ? "stripe_payment_confirmed" : "redsys_payment_confirmed",
+          actorId: null,
+          actorName: stripe ? "Sistema (Stripe)" : "Sistema (Redsys)",
+          details: { merchantOrder: r.merchantOrder, amount: (r.amountPaid ?? r.amountTotal) / 100, productName: r.productName, customerName: r.customerName, responseCode: r.redsysDsResponse },
+          createdAt: new Date(e.createdAt),
+        });
+      },
+    },
+
+    owner_resv: ownerNoticeEffect(async (e) => {
+      const rows = await rowsOfOrder(e);
+      const blocked = serviceBlock(rows);
+      return blocked ? { skip: blocked } : reservationPaidOwnerNotice(mailData(rows[0]));
+    }),
     mail_resv_customer: mailEffect(async (e) => {
       const rows = await rowsOfOrder(e);
       const blocked = serviceBlock(rows);

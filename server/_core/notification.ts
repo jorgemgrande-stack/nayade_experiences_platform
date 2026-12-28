@@ -53,11 +53,12 @@ const validatePayload = (input: NotificationPayload): NotificationPayload => {
  * ello). Los errores de validación del contenido sí suben como TRPCError para que el llamador corrija la carga.
  */
 export async function notifyOwner(
-  payload: NotificationPayload
+  payload: NotificationPayload,
+  options?: { idempotencyKey?: string }
 ): Promise<boolean> {
   const { title, content } = validatePayload(payload);
   try {
-    return await notifyOwnerByEmail({ title, content });
+    return await notifyOwnerByEmail({ title, content }, options);
   } catch (error) {
     console.warn("[Notification] Error enviando el aviso al propietario:", error);
     return false;

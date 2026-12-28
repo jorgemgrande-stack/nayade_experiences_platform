@@ -317,8 +317,8 @@ export async function copyFromPrincipal(repo: I18nRepo, pageId: number, rawLocal
     await repo.savePageTranslation({ ...existing, draftBlocks: copy, baseHash: contentHash(principalBlocks), updatedAt: new Date() });
     return { success: true, created: false };
   }
-  let slug = normalizeLocalizedSlug(page.slug) ?? "pagina";
-  for (let i = 2; await repo.slugTaken(locale, slug, pageId); i++) slug = `${page.slug}-${i}`.slice(0, 64);
+  let slug = normalizeLocalizedSlug(page.slug.replace(/\//g, "-")) ?? "pagina";
+  for (let i = 2; await repo.slugTaken(locale, slug, pageId); i++) slug = `${page.slug.replace(/\//g, "-")}-${i}`.slice(0, 64);
   await repo.savePageTranslation({
     pageId, locale, slug, title: page.title, metaTitle: null, metaDescription: null, ogImageUrl: null,
     draftBlocks: copy, publishedSlug: null, publishedMeta: null, publishedBlocks: null, status: "draft",
@@ -334,7 +334,7 @@ export async function copyFromPrincipal(repo: I18nRepo, pageId: number, rawLocal
 export async function createPageVersion(repo: I18nRepo, pageId: number, rawLocale: unknown, mode: "copy" | "blank", principalBlocks: PageBlock[]) {
   const { locale, page } = await requirePageAndLocale(repo, pageId, rawLocale);
   if (await repo.pageTranslation(pageId, locale)) return { success: true, created: false };
-  const base = normalizeLocalizedSlug(page.slug) ?? "pagina";
+  const base = normalizeLocalizedSlug(page.slug.replace(/\//g, "-")) ?? "pagina";
   const free = async (s: string) => !isReservedSlug(s) && !(await repo.slugTaken(locale, s, pageId)) && ((await repo.principalPageBySlug(s))?.id ?? pageId) === pageId;
   let slug = base;
   for (let i = 2; !(await free(slug)); i++) slug = `${base.slice(0, 58)}-${i}`;
@@ -1029,7 +1029,7 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
   const home = await repo.principalHomeSlug();
   const asPage = async (rest: string) => {
     if (rest === "/") return repo.principalPageBySlug(home);
-    const m = /^\/([^/]+)$/.exec(rest);
+    const m = /^\/([^/]+(?:\/[^/]+){0,2})$/.exec(rest); // ES-023: hasta tres niveles
     return m ? repo.principalPageBySlug(decodeURIComponentSafe(m[1])) : null;
   };
   // Ficha de producto en un idioma (null: no es una ficha o el repositorio no conoce productos)
@@ -1126,7 +1126,7 @@ async function resolveRequestWith(cfg: I18nConfig, repo: I18nRepo, pathname: str
     page = await repo.principalPageBySlug(home);
     row = page ? await repo.pageTranslation(page.id, locale) : null;
   } else {
-    const m = /^\/([^/]+)$/.exec(parsed.rest);
+    const m = /^\/([^/]+(?:\/[^/]+){0,2})$/.exec(parsed.rest); // ES-023: hasta tres niveles
     if (!m) return { kind: "notFound" };
     const slug = decodeURIComponentSafe(m[1]);
     row = await repo.publishedTranslationBySlug(locale, slug);
