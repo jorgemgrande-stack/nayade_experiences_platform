@@ -12,7 +12,7 @@
  * Nunca emite facturas, cobra, devuelve ni llama a una pasarela: eso es de quien registre el manejador, y no debe hacerlo.
  */
 import { sql } from "drizzle-orm";
-import { affected, defaultDb, inList, rowsOf, backoffMs, errorText, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, MAX_ATTEMPTS, type DbProvider, type Runner } from "./common";
+import { affected, defaultDb, inList, rowsOf, backoffMs, errorText, mailCutoff, newClaimToken, withHeartbeat, ALERT_AT_ATTEMPT, LEASE_MS, MAX_ATTEMPTS, type DbProvider, type Runner } from "./common";
 
 export type EffectStatus = "pending" | "running" | "done" | "failed" | "skipped" | "unknown";
 
@@ -49,6 +49,9 @@ export class EffectNotAttempted extends Error {}
 
 class ClaimLost extends Error {}
 
+/** Clases que envían un correo o aviso: su plazo se cuenta desde el cobro, no desde que se anotan. */
+const MAIL_KIND = /^(mail_|owner_|csub_|contrib_)|_owner$/;
+
 const toRow = (r: Record<string, unknown>): EffectRow => ({
   id: Number(r.id),
   key: String(r.effect_key),
@@ -64,10 +67,12 @@ const toRow = (r: Record<string, unknown>): EffectRow => ({
 
 /** Anota efectos (idempotente por clave). `tx`: la transacción del cambio de estado del dinero. */
 export async function enqueueEffects(tx: Runner, effects: readonly NewEffect[], now = Date.now()): Promise<void> {
+  const cutoff = mailCutoff.getStore();
   for (const e of effects) {
     if (e.key.length > 160) throw new Error("Clave de efecto demasiado larga");
+    const deadline = e.deadlineAt != null && cutoff !== undefined && MAIL_KIND.test(e.kind) ? Math.min(e.deadlineAt, cutoff) : (e.deadlineAt ?? null);
     await tx.execute(sql`INSERT INTO post_payment_effects (effect_key, kind, subject_type, subject_id, status, next_attempt_at, deadline_at, created_at, updated_at)
-      VALUES (${e.key}, ${e.kind}, ${e.subjectType}, ${String(e.subjectId)}, 'pending', ${now}, ${e.deadlineAt ?? null}, ${now}, ${now})
+      VALUES (${e.key}, ${e.kind}, ${e.subjectType}, ${String(e.subjectId)}, 'pending', ${now}, ${deadline}, ${now}, ${now})
       ON DUPLICATE KEY UPDATE effect_key = effect_key`);
   }
 }
@@ -123,8 +128,12 @@ export async function runDueEffects(o: RunEffectsOptions): Promise<RunEffectsSum
   const once = kinds.filter((k) => o.handlers[k].mode === "at_most_once");
   if (once.length) await close(sql`status = 'running' AND next_attempt_at <= ${clock()} AND kind IN (${inList(once)})`, "unknown", "cortado a medias: comprobar a mano si salió");
 
+  // Un repetible cortado cuyo plazo venció no se retoma
+  await close(sql`status = 'running' AND next_attempt_at <= ${clock()} AND deadline_at <= ${clock()} AND kind IN (${inList(kinds)})`, "failed", "fuera de plazo");
+
+  // Lo vencido se excluye también aquí: los cierres de arriba van por tandas y puede quedar más para la siguiente pasada
   const due = await rowsOf<{ id: number; kind: string }>(db, sql`SELECT id, kind FROM post_payment_effects
-    WHERE status IN ('pending','running') AND next_attempt_at <= ${clock()} AND kind IN (${inList(kinds)}) ${scope}
+    WHERE status IN ('pending','running') AND next_attempt_at <= ${clock()} AND (deadline_at IS NULL OR deadline_at > ${clock()}) AND kind IN (${inList(kinds)}) ${scope}
     ORDER BY next_attempt_at, id LIMIT ${limit}`);
 
   for (const { id, kind } of due) {

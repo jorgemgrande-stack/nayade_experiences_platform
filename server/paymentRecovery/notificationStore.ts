@@ -78,8 +78,11 @@ export function notificationStore(provider: DbProvider = defaultDb) {
         return { isNew: true, id: Number((r as { insertId: number }).insertId), status: "processing" };
       } catch (e) {
         if (!isDuplicateKey(e)) throw e;
-        const [row] = await rowsOf<{ id: number; status: NotificationStatus }>(d, sql`SELECT id, status FROM payment_notifications
-          WHERE provider = ${n.provider} AND route = ${n.route} AND (fingerprint = ${n.fingerprint} OR operation_key = ${n.operationKey}) ORDER BY id LIMIT 1`);
+        // Dos búsquedas por clave única: con `OR ... ORDER BY id` MySQL recorre la tabla entera por la clave primaria
+        const [row] = await rowsOf<{ id: number; status: NotificationStatus }>(d, sql`
+          (SELECT id, status FROM payment_notifications WHERE provider = ${n.provider} AND route = ${n.route} AND fingerprint = ${n.fingerprint})
+          UNION (SELECT id, status FROM payment_notifications WHERE provider = ${n.provider} AND route = ${n.route} AND operation_key = ${n.operationKey})
+          ORDER BY id LIMIT 1`);
         if (!row) throw e;
         await affected(d, sql`UPDATE payment_notifications SET duplicates = duplicates + 1 WHERE id = ${row.id}`);
         return { isNew: false, id: Number(row.id), status: row.status };
