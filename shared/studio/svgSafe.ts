@@ -52,7 +52,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
   if (/<!doctype|<!entity|<!\[cdata\[|<\?/i.test(src)) return { ok: false, reason: "El icono contiene declaraciones no permitidas (DOCTYPE, entidades o CDATA)" };
   if (!/^<svg[\s>/]/.test(src) || !/<\/svg\s*>$/.test(src) && !/\/>$/.test(src)) return { ok: false, reason: "El código debe empezar por <svg y terminar con </svg>" };
 
-  const TOKEN = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=<>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/gy;
+  const TOKEN = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=<>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
   const removed = new Set<string>();
   const out: string[] = [];
   const stack: { name: string; kept: boolean }[] = [];
@@ -64,6 +64,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = TOKEN.exec(src)) !== null) {
+    if (m.index !== last) return { ok: false, reason: "El código del icono no se puede leer (marcas rotas)" };
     last = TOKEN.lastIndex;
     if (m[5] !== undefined) {
       // Texto: solo dentro de <title> y <desc> (y sin entidades raras); en el resto, solo espacios
@@ -101,7 +102,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
     if (kept) {
       const attrs: string[] = [];
       const seen = new Set<string>();
-      for (const a of m[3].matchAll(/([^\s=<>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g)) {
+      for (const a of Array.from(m[3].matchAll(/([^\s=<>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g))) {
         const name = a[1];
         const val = a[2] ?? a[3] ?? "";
         const isHref = name === "href" || name === "xlink:href";
