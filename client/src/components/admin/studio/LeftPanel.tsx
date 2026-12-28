@@ -617,8 +617,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
               </span>
             </div>
             {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-            {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} />}
-            {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} picked={onBatch ? picked : undefined} onPick={pick} />}
+            {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} picked={onBatch ? picked : undefined} onPick={pick} />}
           </li>
         );
       })}
@@ -637,8 +636,7 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
 }
 
 /** Contenido de una sección en la estructura: cada columna con sus módulos (se mueven arrastrándolos en el lienzo). */
-function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold }: { vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
-function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, picked, onPick }: { picked?: ReadonlySet<string>; onPick?: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold, picked, onPick }: { picked?: ReadonlySet<string>; onPick?: (id: string) => void; vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   return (
     <div className="ml-4 border-l border-border pl-2">
@@ -674,8 +672,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                     </span>
                   </div>
                   {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-                  {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} />}
-                  {(b.type === "section" || b.type === "modal") && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} picked={picked} onPick={onPick} />}
+                  {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} picked={picked} onPick={onPick} />}
                 </li>
               );
             })}

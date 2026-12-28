@@ -889,7 +889,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
   const publishIssues = useMemo((): PublishIssue[] => {
     if (!confirmPublish) return [];
-    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen);
+    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined);
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
@@ -904,14 +904,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     });
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device]);
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages]);
   // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
   const selForm = formNeeds(selected);
   const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
   const selCaptcha = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: selForm.captcha, staleTime: 60_000, retry: false });
   const selFormStatus = formStatus(selected, selForm.trial && selTrial.data ? !!selTrial.data.endpoint : undefined, selForm.captcha && selCaptcha.data ? !!selCaptcha.data.siteKey : undefined);
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen]);
-  const publishIssues = useMemo(() => (confirmPublish ? prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined) : []), [confirmPublish, blocks, priceReview, captchaReady, trialOpen, pages]);
   const doPublish = async () => {
     // Nunca se publica con el documento sin cargar: los bloques en pantalla podrían ser los de otra página
     if (!slug || !doc.loaded) return;
@@ -1504,11 +1502,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               ) : (
                 <span />
               )}
-              {selected && <span className="pointer-events-auto ml-auto"><MeasuresButton blockId={selected.id} /></span>}
               {selected && selFormStatus && (
                 <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-success/40 bg-success/10 text-foreground" : "border-warning/50 bg-warning/10 text-foreground")}>{tx(selFormStatus.message)}</span>
+              )}
               {selected && (
                 <span className="pointer-events-auto ml-auto flex gap-1">
+                  <MeasuresButton blockId={selected.id} />
                   <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={copyBlockLook} title="Ctrl + Mayús + C">{tx("Copiar estilo")}</Button>
                   <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={pasteBlockLook} title="Ctrl + Mayús + V">{tx("Pegar estilo")}</Button>
                 </span>
