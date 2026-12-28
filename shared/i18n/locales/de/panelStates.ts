@@ -26,6 +26,7 @@ export default {
     askHelp: "Hilfe anfordern",
     menuPending: "Einrichtung ausstehend",
     backWhatsapp: "Zurück zum WhatsApp-KI-Assistenten",
+    backRecepcion: "Zurück zur Einrichtung der Reception AI",
     backCampanas: "Zurück zur Einrichtung der Kampagnen",
     backBrevo: "Zurück zum E-Mail-Marketing mit Brevo",
     activationTitle: "Aktivierung ausstehend",

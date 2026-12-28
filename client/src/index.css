@@ -215,6 +215,7 @@
   --color-info: var(--info);
   --color-module-whatsapp: var(--module-whatsapp);
   --color-module-campaigns: var(--module-campaigns);
+  --color-module-reception: var(--module-reception);
 }
 
 :root {
@@ -268,6 +269,7 @@
   /* Identidad de los módulos Connect (cabecera de su pantalla y su marca) */
   --module-whatsapp: #047857;
   --module-campaigns: #6d28d9;
+  --module-reception: #0e7490;
 }
 
 .dark {
@@ -312,6 +314,7 @@
   --info: #7dd3fc;
   --module-whatsapp: #34d399;
   --module-campaigns: #c4b5fd;
+  --module-reception: #67e8f9;
 }
 
 @layer base {
