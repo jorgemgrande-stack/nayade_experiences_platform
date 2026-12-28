@@ -133,6 +133,7 @@ const MyClasses = lazy(() => import("./pages/employee/MyClasses"));
 // Accounting
 const AccountingDashboard = lazy(() => import("./pages/admin/accounting/AccountingDashboard"));
 const DailyControlCenter = lazy(() => import("./pages/admin/accounting/DailyControlCenter"));
+const PaymentIncidents = lazy(() => import("./pages/admin/PaymentIncidents"));
 const TransactionsList = lazy(() => import("./pages/admin/accounting/TransactionsList"));
 const AccountingReports = lazy(() => import("./pages/admin/accounting/AccountingReports"));
 const ExpensesManager = lazy(() => import("./pages/admin/accounting/ExpensesManager"));
@@ -499,6 +500,7 @@ function Router() {
       <Route path="/empleado/activar">{() => <Suspense fallback={<AdminLoadingFallback />}><ActivarEmpleado /></Suspense>}</Route>
 
       {/* Accounting */}
+      <Route path="/admin/pagos/incidencias">{() => <Suspense fallback={<AdminLoadingFallback />}><PaymentIncidents /></Suspense>}</Route>
       <Route path="/admin/contabilidad/control-diario">{() => <Suspense fallback={<AdminLoadingFallback />}><DailyControlCenter /></Suspense>}</Route>
       <Route path="/admin/contabilidad">{() => <Suspense fallback={<AdminLoadingFallback />}><AccountingDashboard /></Suspense>}</Route>
       <Route path="/admin/contabilidad/dashboard">{() => <Suspense fallback={<AdminLoadingFallback />}><AccountingDashboard /></Suspense>}</Route>

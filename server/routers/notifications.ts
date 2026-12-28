@@ -23,7 +23,8 @@
  */
 
 import { z } from "zod";
-import { router, staffProcedure } from "../_core/trpc";
+import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { listLedgerIncidents, listPaymentIncidents } from "../paymentRecovery/incidents";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, isNull, lte, or, sql, inArray, not, lt } from "drizzle-orm";
 import {
@@ -503,7 +504,7 @@ async function sourceAutomations(userId: number): Promise<FeedSection> {
  * Cobros que no han podido aplicarse (sobre pedidos anulados, sin disponibilidad, segundo cargo…; paymentRevival.ts).
  * Prioritarios. El id lleva el número de incidencias del pedido: una nueva vuelve a avisar aunque se silenciara.
  */
-async function paymentIncidents(): Promise<FeedItem[]> {
+async function paymentIncidents(role: string): Promise<FeedItem[]> {
   const rows = await db
     .select({ id: reservations.id, merchantOrder: reservations.merchantOrder, customerName: reservations.customerName, changesLog: reservations.changesLog })
     .from(reservations)
@@ -539,18 +540,43 @@ async function paymentIncidents(): Promise<FeedItem[]> {
   } catch (e) {
     console.error("[Avisos] No se pudieron leer las incidencias de restaurante:", (e as Error).message);
   }
+  // Libro de efectos y bandeja de avisos: solo para la administración (ids negativos propios)
+  if (role === "admin") {
+    try {
+      for (const i of await listLedgerIncidents(100)) {
+        if (i.type === "retrying") continue;
+        byOrder.set(i.id, { kind: "payment_incident", entityId: -((i.source === "effect" ? 1_000_000_000 : 1_500_000_000) + i.sourceId), title: LEDGER_TITLES[i.type], subtitle: `${i.order} · ${new Date(i.date).toISOString().slice(0, 10)}`, amount: i.amountCents == null ? null : i.amountCents / 100, severity: "critical", ctaPath: INCIDENTS_PATH, createdAtMs: i.date });
+      }
+    } catch (e) {
+      console.error("[Avisos] No se pudieron leer las incidencias de cobro:", (e as Error).message);
+    }
+  }
   return Array.from(byOrder.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
-async function sourcePaymentIncidents(userId: number): Promise<FeedSection> {
+const INCIDENTS_PATH = "/admin/pagos/incidencias";
+const LEDGER_TITLES = {
+  charged_without_service: "Cobrado sin servicio",
+  double_charge: "Doble cargo",
+  charge_on_cancelled: "Cobro sobre anulado",
+  step_failed: "Paso posterior al cobro sin completar",
+  unknown_result: "Resultado desconocido tras un cobro",
+  mail_blocked: "Correo de un cobro sin enviar",
+  retrying: "Paso reintentándose",
+} as const;
+
+async function sourcePaymentIncidents(userId: number, role: string): Promise<FeedSection> {
   const dismissed = await getDismissedIds(userId, "payment_incident");
-  const pending = (await paymentIncidents()).filter((i) => !dismissed.has(i.entityId));
-  return { kind: "payment_incident", label: "Cobros con incidencia", icon: "🚨", severity: pending.length ? "critical" : "info", total: pending.length, items: pending.slice(0, 5), ctaAllPath: "/admin/crm?tab=reservations" };
+  const pending = (await paymentIncidents(role)).filter((i) => !dismissed.has(i.entityId));
+  return { kind: "payment_incident", label: "Cobros con incidencia", icon: "🚨", severity: pending.length ? "critical" : "info", total: pending.length, items: pending.slice(0, 5), ctaAllPath: role === "admin" ? INCIDENTS_PATH : "/admin/crm?tab=reservations" };
 }
 
 // ─── Router ─────────────────────────────────────────────────────────────────
 
 export const notificationsRouter = router({
+  /** Cobros con incidencia de la empresa: solo su administración. */
+  paymentIncidentList: adminProcedure.query(() => listPaymentIncidents()),
+
   /**
    * Feed agregado. Devuelve las 6 secciones en orden de severidad.
    * Polling recomendado: cada 60s.
@@ -569,7 +595,7 @@ export const notificationsRouter = router({
       sourceTasks(userId),
       sourceCommunities(userId, String(ctx.user.role)),
       sourceAutomations(userId),
-      sourcePaymentIncidents(userId),
+      sourcePaymentIncidents(userId, String(ctx.user.role)),
     ]);
 
     // Textos de las secciones según el modo de la empresa (pyme: oportunidades y pedidos)
@@ -663,7 +689,7 @@ export const notificationsRouter = router({
       } else if (input.kind === "community") {
         entityIds = (await sourceCommunities(userId, String(ctx.user.role))).items.map(i => i.entityId);
       } else if (input.kind === "payment_incident") {
-        entityIds = (await paymentIncidents()).map(i => i.entityId);
+        entityIds = (await paymentIncidents(String(ctx.user.role))).map(i => i.entityId);
       } else if (input.kind === "automation") {
         const { automationService } = await import("../automations/runtime");
         entityIds = (await automationService().notices(7, 100).catch(() => [])).map(n => n.id);

@@ -48,7 +48,7 @@ export async function alertEffect(effect: Pick<EffectRow, "key" | "status" | "su
   await Promise.resolve(
     notifyOwner({
       title: `Paso posterior a un cobro sin completar (${effect.subjectType === "order" ? "pedido" : effect.subjectType} ${effect.subjectId})`,
-      content: `El paso «${effect.key}» quedó en estado «${effect.status}»: ${reason}. No se ha devuelto ni repetido ningún cargo. Revísalo en Administración > Cobros con incidencia.`,
+      content: `El paso «${effect.key}» quedó en estado «${effect.status}»: ${reason}. No se ha devuelto ni repetido ningún cargo. Revísalo en el panel, en Cobros con incidencia (/admin/pagos/incidencias).`,
     }),
   ).catch(() => undefined);
 }
