@@ -141,6 +141,7 @@ export default function EssentialHome() {
     attention.push({ key: p.key, severity: def.severity, icon: def.icon, href: def.href, count: p.count, text: p.count == null ? t(`home.attention.unread.${p.key}`) : t(`home.attention.own.${p.key}`, { n: p.count }) });
   }
   const FEED = {
+    payment_incident: { icon: Banknote, critical: true },
     cancellation: { icon: CalendarX, critical: true },
     pending_payment: { icon: Banknote, critical: true },
     tpv_alert: { icon: Receipt, critical: true },

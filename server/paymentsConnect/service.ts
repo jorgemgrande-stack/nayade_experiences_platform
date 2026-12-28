@@ -653,7 +653,20 @@ async function applyPostPayment(d: PaymentsDeps, ev: ConnectEvent): Promise<Even
   if (checkout && checkout.accountId !== ev.account) return "isolated";
   // Cobro de una suscripción mensual (cada renovación es otro payment_intent): se localiza en los cobros de la modalidad mensual
   const sub = !checkout && d.contributionSubscriptions ? await d.contributionSubscriptions.findPayment({ paymentIntent: pi, chargeId }) : null;
-  if (!checkout && !sub) return "ignored";
+  if (!checkout && !sub) {
+    // El cargo es de una sesión nuestra cuyo cobro aún no consta (el aviso de cobro no ha llegado o falló): descartarlo lo
+    // perdería para siempre. Se falla el evento para que Stripe lo reenvíe. Lo ajeno se sigue ignorando.
+    const meta = (o.metadata ?? {}) as Record<string, unknown>;
+    const ours = meta.tenant_id === d.tenantId;
+    const unpaid = await d.store.findUnpaidCheckout({
+      accountId: ev.account!,
+      paymentIntent: pi,
+      merchantOrder: ours && typeof meta.merchant_order === "string" ? meta.merchant_order : null,
+      quoteId: ours && Number(meta.quote_id) > 0 ? Number(meta.quote_id) : null,
+    });
+    if (unpaid) throw new PaymentsError("quote_unavailable", "Cobro aún sin registrar: Stripe reintentará el aviso");
+    return "ignored";
+  }
   const chargedCents = checkout ? checkout.amountCents : sub!.chargedCents;
   const currency = String(o.currency ?? checkout?.currency ?? "eur").toLowerCase();
   let kind: PaymentIncidentKind;

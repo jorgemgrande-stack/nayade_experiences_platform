@@ -2,6 +2,7 @@
  * Router: Solicitudes de Anulación
  * Módulo CRM para gestión completa del pipeline de anulaciones.
  */
+import { appendLog, cancelEntry, CANCEL_BY_PERSON } from "../paymentRevival";
 import { z } from "zod";
 import { companyName } from "../tenantBrand";
 import { router, publicProcedure, protectedProcedure, permissionProcedure } from "../_core/trpc";
@@ -2279,6 +2280,13 @@ export const cancellationsRouter = router({
         .where(inArray(reservations.reservationNumber, input.reservationNumbers));
 
       const toCancel = rows.filter(r => r.status !== "cancelled");
+      // Origen anotado en todas las pedidas (también las que ya estaban anuladas por abandono)
+      if (rows.length) {
+        await db.update(reservations)
+          .set({ changesLog: appendLog(cancelEntry(CANCEL_BY_PERSON, ctx.user.name ?? String(ctx.user.id), "batch_direct")) } as any)
+          .where(inArray(reservations.id, rows.map(r => r.id)));
+      }
+
       if (toCancel.length === 0) return { cancelled: 0, alreadyCancelled: rows.length, numbers: [] };
 
       await db.update(reservations)
