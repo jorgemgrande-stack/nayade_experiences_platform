@@ -50,7 +50,7 @@ export class EffectNotAttempted extends Error {}
 class ClaimLost extends Error {}
 
 /** Clases que envían un correo o aviso: su plazo se cuenta desde el cobro, no desde que se anotan. */
-const MAIL_KIND = /^(mail_|owner_|csub_|contrib_)|_owner$/;
+const MAIL_KIND = /^(mail_|owner_|csub_|contrib_|fail_mail)|_owner$/;
 
 const toRow = (r: Record<string, unknown>): EffectRow => ({
   id: Number(r.id),

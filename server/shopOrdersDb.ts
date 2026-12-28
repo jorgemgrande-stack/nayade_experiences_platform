@@ -506,7 +506,7 @@ export async function setOnlineOrderStage(merchantOrder: string, to: OrderStage,
 }
 
 /** Pago no completado: aviso genérico al comprador (plantilla «Pago No Completado»). */
-export async function sendShopOrderFailed(merchantOrder: string): Promise<{ sent: boolean }> {
+export async function sendShopOrderFailed(merchantOrder: string, idempotencyKey?: string): Promise<{ sent: boolean; skipped?: boolean }> {
   const db = await getDb();
   if (!db) return { sent: false };
   const rows = await db.select().from(reservations).where(and(eq(reservations.merchantOrder, merchantOrder), onlineShop()));
@@ -517,8 +517,8 @@ export async function sendShopOrderFailed(merchantOrder: string): Promise<{ sent
   const locale = await resolveBuyerLocale(first.changesLog);
   const ui = siteUiText(locale);
   const html = await orderEmail(rows, { title: ui.emFailedTitle, badge: ui.emBadgeOrder, intro: ui.emFailedIntro, withTotals: true, locale });
-  const r = await sendManagedEmail({ templateKey: "reservation_failed", triggerEvent: "shop_order_payment_failed", recipientEmail: first.customerEmail, subject: `${ui.emFailedSubject} · ${first.merchantOrder} · ${brandName()}`, html, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true });
-  return { sent: !!r.sent };
+  const r = await sendManagedEmail({ templateKey: "reservation_failed", triggerEvent: "shop_order_payment_failed", recipientEmail: first.customerEmail, subject: `${ui.emFailedSubject} · ${first.merchantOrder} · ${brandName()}`, html, relatedEntityType: "reservation", relatedEntityId: first.id, reservationId: first.id, isAutomatic: true, ...(idempotencyKey ? { idempotencyKey } : {}) });
+  return { sent: !!r.sent, skipped: !!r.skipped };
 }
 
 /** ¿El pago es de un pedido de la tienda genérica (pyme)? Solo pedidos web directos, sin presupuesto. */

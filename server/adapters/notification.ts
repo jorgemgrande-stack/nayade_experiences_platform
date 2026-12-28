@@ -40,7 +40,7 @@ export async function ownerNoticeEmail(): Promise<string> {
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export async function notifyOwner(payload: NotificationPayload): Promise<boolean> {
+export async function notifyOwner(payload: NotificationPayload, options?: { idempotencyKey?: string }): Promise<boolean> {
   const { title, content } = payload;
 
   if (!title?.trim() || !content?.trim()) {
@@ -64,6 +64,8 @@ export async function notifyOwner(payload: NotificationPayload): Promise<boolean
       text: content,
       // Aviso interno al equipo de la empresa (reservas, pagos, mesas): operativo, nunca comercial
       category: "operational",
+      // Con bandeja de salida, repetir con la misma clave no manda un segundo aviso
+      ...(options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     });
     // Constancia en CRM › Comunicaciones › Envíos (mismo registro que las copias internas de reservationEmails); un
     // fallo del registro nunca hace fallar el aviso

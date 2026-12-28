@@ -3,11 +3,11 @@
  * emisor): nunca se emite una segunda factura ni se recalcula con las condiciones comerciales de hoy.
  */
 import { and, asc, eq, or } from "drizzle-orm";
-import { bookings, clients, invoices, leads, paymentInstallments, quotes, reavExpedients, reservations, transactions } from "../../../drizzle/schema";
+import { bookings, clients, crmActivityLog, invoices, leads, paymentInstallments, quotes, reavExpedients, reservations, transactions } from "../../../drizzle/schema";
 import { getAllReservationsByMerchantOrder, getDb, getGHLCredentials, upsertClientFromReservation } from "../../db";
 import { publicBaseUrl } from "../../_core/productIdentity";
 import { getBusinessEmail } from "../../config";
-import { syncLeadUrlsToGHL } from "../../ghl";
+import { ghlBlockedInTrial, syncLeadUrlsToGHL } from "../../ghl";
 import { issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCompanyCopy, sendRedsysQuoteCustomerMail } from "../../onlinePaymentEffects";
 import type { EffectHandler, EffectRow } from "../effects";
 import { recordIncident } from "../ledger";
@@ -189,16 +189,39 @@ export function quoteHandlers(): Record<string, EffectHandler> {
       if (existing) return;
       await (await crm()).createQuoteReavExpedient({ quote: l.quote, lead: l.lead, items: lines, invoiceId: l.invoice.id, reservationId: l.reservation.id, serviceDate: serviceDateOf(l), invoiceNumber: l.invoice.invoiceNumber, pdfUrl: l.invoice.pdfUrl, actor: STRIPE_ACTOR });
     }),
-    quote_ghl: step(async (l) => {
-      await syncLeadUrlsToGHL({
-        ghlContactId: (l.lead as { ghlContactId?: string | null }).ghlContactId ?? undefined,
-        quoteUrl: l.quote.paymentLinkToken ? `${publicBaseUrl()}/presupuesto/${l.quote.paymentLinkToken}` : undefined,
-        invoiceUrl: l.invoice.pdfUrl ?? undefined,
-        invoiceNumber: l.invoice.invoiceNumber,
-        quoteNumber: l.quote.quoteNumber,
-        credentials: (await getGHLCredentials()) ?? undefined,
-      });
-    }),
+    // La nota de GoHighLevel no tiene clave (repetirla la duplica): como mucho una vez; sin confirmar, «desconocido»
+    quote_ghl: {
+      mode: "at_most_once",
+      run: invoiced(async (l) => {
+        const ghlContactId = (l.lead as { ghlContactId?: string | null }).ghlContactId;
+        const credentials = (await getGHLCredentials()) ?? undefined;
+        if (!ghlContactId || !credentials) return { skip: "sin contacto o sin GoHighLevel" };
+        if (await ghlBlockedInTrial("quote_sync")) return { skip: "GoHighLevel no disponible en la prueba" };
+        const ok = await syncLeadUrlsToGHL({
+          ghlContactId,
+          quoteUrl: l.quote.paymentLinkToken ? `${publicBaseUrl()}/presupuesto/${l.quote.paymentLinkToken}` : undefined,
+          invoiceUrl: l.invoice.pdfUrl ?? undefined,
+          invoiceNumber: l.invoice.invoiceNumber,
+          quoteNumber: l.quote.quoteNumber,
+          credentials,
+        });
+        if (!ok) throw new Error("GoHighLevel no confirmó la actualización del contacto");
+      }),
+    },
+    quote_activity: {
+      mode: "transactional",
+      run: async (e, tx) => {
+        const quoteId = Number(e.subjectId);
+        const [quote] = await tx.select().from(quotes).where(eq(quotes.id, quoteId)).limit(1);
+        const [invoice] = await tx.select().from(invoices).where(eq(invoices.quoteId, quoteId)).orderBy(asc(invoices.id)).limit(1);
+        if (!quote || !invoice) return { skip: "presupuesto sin factura" };
+        const actor = { actorId: STRIPE_ACTOR.id, actorName: STRIPE_ACTOR.name, createdAt: new Date(e.createdAt) };
+        await tx.insert(crmActivityLog).values([
+          { entityType: "quote", entityId: quoteId, action: "payment_confirmed", details: { invoiceId: invoice.id, reservationId: invoice.reservationId }, ...actor },
+          { entityType: "lead", entityId: quote.leadId, action: "opportunity_won", details: { quoteId }, ...actor },
+        ]);
+      },
+    },
 
     mail_quote_confirm: mailEffect(invoiced(async (l, e) => {
       const blocked = quoteBlock(l);

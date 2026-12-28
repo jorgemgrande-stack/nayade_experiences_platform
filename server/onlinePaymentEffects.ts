@@ -18,7 +18,7 @@ import { publicBaseUrl } from "./_core/productIdentity";
 import { integrationEnv } from "./_core/tenantConfig";
 import { legacyDb } from "./_core/legacyDb";
 import { sendCapiEvent } from "./metaCapiRoute";
-import { createGHLContact, syncLeadUrlsToGHL, triggerGHLWorkflow } from "./ghl";
+import { createGHLContact, ghlBlockedInTrial, syncLeadUrlsToGHL, triggerGHLWorkflow } from "./ghl";
 import { ensureDocumentCounter, generateDocumentNumberInTx } from "./documentNumbers";
 import { issuerSnapshotForNewInvoice } from "./issuerSnapshot";
 import { onlineReservationTaxRate, type onlineReservationKind } from "./onlineReservationFiscal";
@@ -216,12 +216,16 @@ export async function sendPurchaseCapi(reservation: Reservation, merchantOrder: 
   console.log(`[Meta CAPI] Purchase enviado para ${merchantOrder} — fbp=${!!resv.fbp} fbc=${!!resv.fbc} ip=${!!resv.clientIpAddress}`);
 }
 
-/** Contacto y flujo de GoHighLevel de una compra directa. El flujo no tiene clave: repetirlo lo dispara otra vez. */
-export async function syncOnlinePurchaseToGhl(merchantOrder: string): Promise<void> {
+/**
+ * Contacto y flujo de GoHighLevel de una compra directa. El flujo no tiene clave: repetirlo lo dispara otra vez.
+ * Devuelve lo que GHL no confirmó (vacío = todo aceptado o no había nada que enviar).
+ */
+export async function syncOnlinePurchaseToGhl(merchantOrder: string): Promise<string[]> {
+  const failed: string[] = [];
   const ghlCreds = await getGHLCredentials();
-  if (!ghlCreds) {
-    console.log("[Redsys IPN] GHL no configurado — saltando integración GHL para compra online");
-    return;
+  if (!ghlCreds || (await ghlBlockedInTrial("sync_online_purchase"))) {
+    console.log("[Redsys IPN] GHL no disponible — saltando integración GHL para compra online");
+    return failed;
   }
   const allOnlineReservations = await getAllReservationsByMerchantOrder(merchantOrder);
   for (const resv of allOnlineReservations) {
@@ -232,7 +236,10 @@ export async function syncOnlinePurchaseToGhl(merchantOrder: string): Promise<vo
       phone: resv.customerPhone ?? undefined,
       tags: ["reserva_confirmada", "compra_online"],
     }, ghlCreds);
-    if (!ghlContactId) continue;
+    if (!ghlContactId) {
+      failed.push("contacto");
+      continue;
+    }
     console.log(`[Redsys IPN] GHL contacto upserted para ${resv.customerEmail}: ${ghlContactId}`);
     // Sincronizar presupuesto_url (público) en el contacto para que el
     // workflow WhatsApp pueda usar {{contact.presupuesto_url}}.
@@ -248,7 +255,7 @@ export async function syncOnlinePurchaseToGhl(merchantOrder: string): Promise<vo
     }
     const webhookUrl = integrationEnv("GHL_RESERVATION_WEBHOOK_URL");
     if (webhookUrl) {
-      await triggerGHLWorkflow(webhookUrl, {
+      const triggered = await triggerGHLWorkflow(webhookUrl, {
         contactId: ghlContactId,
         reservationId: resv.id,
         reservationNumber: (resv as any).reservationNumber,
@@ -261,9 +268,11 @@ export async function syncOnlinePurchaseToGhl(merchantOrder: string): Promise<vo
         customerEmail: resv.customerEmail,
         customerPhone: resv.customerPhone,
       });
-      console.log(`[Redsys IPN] GHL workflow disparado para ${resv.merchantOrder}`);
+      if (!triggered) failed.push("flujo");
+      else console.log(`[Redsys IPN] GHL workflow disparado para ${resv.merchantOrder}`);
     }
   }
+  return failed;
 }
 
 type Quote = typeof quotes.$inferSelect;

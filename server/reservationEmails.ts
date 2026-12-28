@@ -75,7 +75,14 @@ function parseExtras(extrasJson?: string | null): string {
 
 /** Aviso interno de «reserva pagada» (al propietario). Devuelve si se envió. */
 export async function notifyReservationPaidOwner(reservation: ReservationEmailData): Promise<boolean> {
-  return notifyOwner({
+  // Misma clave que el efecto `owner_resv` del libro: si este camino y el de recuperación avisan del mismo pedido
+  // (reenvío con la recuperación apagada y luego reanudada), sale un solo aviso
+  const key = reservation.merchantOrder ? `pe:order:${reservation.merchantOrder}:owner_notice` : undefined;
+  return notifyOwner(reservationPaidOwnerNotice(reservation), { idempotencyKey: key });
+}
+
+export function reservationPaidOwnerNotice(reservation: ReservationEmailData): { title: string; content: string } {
+  return {
     title: `Reserva pagada - ${reservation.productName}`,
     content: [
       `Reserva confirmada`,
@@ -91,7 +98,7 @@ export async function notifyReservationPaidOwner(reservation: ReservationEmailDa
       ``,
       `Accede al panel: Admin > Operaciones > Reservas Redsys`,
     ].join("\n"),
-  });
+  };
 }
 
 function reservationPaidMail(reservation: ReservationEmailData) {
@@ -209,6 +216,42 @@ export async function confirmReservationAndNotify(reservationId: number): Promis
     .where(eq(reservations.id, reservationId));
 }
 
+export function reservationFailedOwnerNotice(reservation: ReservationEmailData, redsysResponseCode: string): { title: string; content: string } {
+  return {
+    title: `Pago fallido - ${reservation.productName}`,
+    content: [
+      `Pago rechazado por Redsys`,
+      `Referencia: ${reservation.merchantOrder}`,
+      `Producto: ${reservation.productName}`,
+      `Codigo Redsys: ${redsysResponseCode}`,
+      `Total: ${formatAmount(reservation.amountTotal)}`,
+      `Cliente: ${reservation.customerName}`,
+      `Email: ${reservation.customerEmail}`,
+      ``,
+      `El cliente puede reintentar: /reserva/error?order=${reservation.merchantOrder}`,
+    ].join("\n"),
+  };
+}
+
+export function sendReservationFailedCustomer(reservation: ReservationEmailData, redsysResponseCode: string, idempotencyKey?: string) {
+  return sendManagedEmail({
+    templateKey: "reservation_failed",
+    triggerEvent: "reservation_payment_failed",
+    recipientEmail: reservation.customerEmail,
+    subject: `❌ Pago no completado — ${reservation.productName} — ${companyName()}`,
+    html: buildReservationFailedHtml({
+      merchantOrder: reservation.merchantOrder,
+      productName: reservation.productName,
+      customerName: reservation.customerName,
+      responseCode: redsysResponseCode,
+    }),
+    relatedEntityType: "reservation",
+    relatedEntityId: reservation.id,
+    reservationId: reservation.id,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+  });
+}
+
 /**
  * Envía notificaciones cuando una reserva FALLA el pago.
  */
@@ -218,41 +261,14 @@ export async function sendReservationFailedNotifications(
 ): Promise<void> {
   // ── 1. Notificación interna ───────────────────────────────────────────────
   try {
-    await notifyOwner({
-      title: `Pago fallido - ${reservation.productName}`,
-      content: [
-        `Pago rechazado por Redsys`,
-        `Referencia: ${reservation.merchantOrder}`,
-        `Producto: ${reservation.productName}`,
-        `Codigo Redsys: ${redsysResponseCode}`,
-        `Total: ${formatAmount(reservation.amountTotal)}`,
-        `Cliente: ${reservation.customerName}`,
-        `Email: ${reservation.customerEmail}`,
-        ``,
-        `El cliente puede reintentar: /reserva/error?order=${reservation.merchantOrder}`,
-      ].join("\n"),
-    });
+    await notifyOwner(reservationFailedOwnerNotice(reservation, redsysResponseCode));
   } catch (error) {
     console.error("[ReservationEmails] Error enviando notificacion de fallo:", error);
   }
 
   // ── 2. Email informativo al cliente ──────────────────────────────────────
   try {
-    await sendManagedEmail({
-      templateKey: "reservation_failed",
-      triggerEvent: "reservation_payment_failed",
-      recipientEmail: reservation.customerEmail,
-      subject: `❌ Pago no completado — ${reservation.productName} — ${companyName()}`,
-      html: buildReservationFailedHtml({
-        merchantOrder: reservation.merchantOrder,
-        productName: reservation.productName,
-        customerName: reservation.customerName,
-        responseCode: redsysResponseCode,
-      }),
-      relatedEntityType: "reservation",
-      relatedEntityId: reservation.id,
-      reservationId: reservation.id,
-    });
+    await sendReservationFailedCustomer(reservation, redsysResponseCode);
     console.log(`[ReservationEmails] Email de fallo enviado a ${reservation.customerEmail}`);
   } catch (error) {
     console.error(`[ReservationEmails] Error enviando email de fallo al cliente:`, error);

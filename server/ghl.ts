@@ -49,7 +49,7 @@ function ghlLog(
 }
 
 /** Prueba gratuita: la integración con GHL no está disponible (server/trialRestrictions.ts). */
-async function ghlBlockedInTrial(op: string): Promise<boolean> {
+export async function ghlBlockedInTrial(op: string): Promise<boolean> {
   const { integrationAllowedNow } = await import("./trialRestrictions");
   if (await integrationAllowedNow("ghl")) return false;
   ghlLog("warn", op, "Integración GHL no disponible durante la prueba gratuita — omitida");
@@ -210,6 +210,7 @@ export async function updateGHLContact(
   if (await ghlBlockedInTrial("update_contact")) return false;
 
   try {
+    let ok = true;
     // 1. Custom fields (sin tags) — puede fallar con 422 si el campo no existe en GHL
     if (fields.customFields?.length) {
       const cfResponse = await meteredFetch("ghl", `${GHL_API_URL}/contacts/${contactId}`, {
@@ -244,6 +245,7 @@ export async function updateGHLContact(
         body: JSON.stringify({ tags: fields.tags }),
       });
       if (!tagsResponse.ok) {
+        ok = false;
         const errorText = await tagsResponse.text();
         ghlLog("warn", "update_contact_tags", "Error HTTP al actualizar tags en GHL", {
           contactId, httpStatus: tagsResponse.status, errorBody: errorText,
@@ -256,7 +258,7 @@ export async function updateGHLContact(
     if (fields.notes) await addGHLNote(contactId, fields.notes, apiKey);
 
     ghlLog("info", "update_contact", "Contacto GHL actualizado correctamente", { contactId });
-    return true;
+    return ok;
   } catch (err: any) {
     ghlLog("error", "update_contact", "Excepción al actualizar contacto GHL", {
       contactId, stack: err?.stack,
@@ -296,7 +298,7 @@ async function addGHLNote(contactId: string, body: string, apiKey: string): Prom
 
 /**
  * Actualiza el contacto GHL de un lead con la URL del presupuesto y/o factura.
- * Fire-and-forget — no lanza excepciones.
+ * Fire-and-forget — no lanza excepciones. La promesa (opcional) dice si GHL aceptó la actualización.
  */
 export function syncLeadUrlsToGHL(params: {
   ghlContactId: string | null | undefined;
@@ -307,9 +309,8 @@ export function syncLeadUrlsToGHL(params: {
   email?: string | null;
   phone?: string | null;
   credentials?: { apiKey: string; locationId: string };
-}): void {
-  if (!params.ghlContactId) return;
-  if (!params.quoteUrl && !params.invoiceUrl) return;
+}): Promise<boolean> {
+  if (!params.ghlContactId || (!params.quoteUrl && !params.invoiceUrl)) return Promise.resolve(true);
 
   // customFields: el campo debe existir en GHL para que el PUT tenga efecto.
   // Si no existe devuelve 422 (se loguea como warn) pero tags y notas siguen.
@@ -326,9 +327,9 @@ export function syncLeadUrlsToGHL(params: {
   // de si el custom field presupuesto_url existe o no en GHL.
   const tags = params.quoteUrl ? ["presupuesto_listo"] : undefined;
 
-  (async () => {
+  return (async () => {
     try {
-      await updateGHLContact(
+      return await updateGHLContact(
         params.ghlContactId!,
         { customFields, notes, tags },
         params.credentials,
@@ -337,6 +338,7 @@ export function syncLeadUrlsToGHL(params: {
       ghlLog("error", "sync_lead_urls", "Error sincronizando URLs al contacto GHL", {
         contactId: params.ghlContactId!, stack: err?.stack,
       });
+      return false;
     }
   })();
 }
