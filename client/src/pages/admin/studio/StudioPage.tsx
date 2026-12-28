@@ -50,6 +50,7 @@ import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
+import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
@@ -106,6 +107,7 @@ const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: 
 ];
 const MODE_KEY = "elephant-studio-modo";
 const CLIPBOARD_KEY = "elephant-studio-portapapeles";
+const LOOK_KEY = "elephant-studio-aspecto";
 /** Pasos del zoom del lienzo */
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
 const ACCENT = "var(--primary)";
@@ -610,6 +612,25 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     toast(tx("«{type}» eliminado", { type: tx(blockLabel(f.block.type)) }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
+  /** ES-026: copia el aspecto (fondo, cajas, espacios, efectos, partes) del bloque seleccionado; no su contenido ni su visibilidad. */
+  const copyBlockLook = () => {
+    if (!selected) return toast.info(tx("Selecciona un bloque para copiar su estilo."));
+    try {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify(copyLook(selected)));
+      toast.success(tx("Estilo de «{type}» copiado. Pégalo con Ctrl+Mayús+V en otro bloque.", { type: tx(blockLabel(selected.type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el estilo en este navegador."));
+    }
+  };
+  const pasteBlockLook = () => {
+    if (!doc.loaded || viewing || !selectedId) return toast.info(tx("Selecciona el bloque al que quieres aplicar el estilo."));
+    let look = null;
+    try { look = readLook(JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? "null")); } catch { look = null; }
+    if (!look) return toast.info(tx("No hay ningún estilo copiado. Selecciona un bloque y pulsa Ctrl+Mayús+C."));
+    doc.updateBlock(selectedId, (b) => pasteLook(b, look!));
+    toast.success(tx("Estilo aplicado."), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+
   /** Pega el bloque copiado (Ctrl+C), con otro identificador, detrás del seleccionado. */
   const pasteBlock = () => {
     if (!doc.loaded || viewing) return;
@@ -654,6 +675,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (ctrl && key === "s") return void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")));
     if (viewing) return;
     if (ctrl && key === "d" && selectedId) return duplicate(selectedId);
+    if (ctrl && shift && key === "c") return copyBlockLook();
+    if (ctrl && shift && key === "v") return pasteBlockLook();
     if (ctrl && key === "c" && selected) {
       try {
         window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(selected));
@@ -1484,6 +1507,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {selected && <span className="pointer-events-auto ml-auto"><MeasuresButton blockId={selected.id} /></span>}
               {selected && selFormStatus && (
                 <span role="status" className={cn("pointer-events-auto max-w-[min(60vw,420px)] rounded-full border px-3 py-1.5 text-xs shadow-md", selFormStatus.tone === "ok" ? "border-success/40 bg-success/10 text-foreground" : "border-warning/50 bg-warning/10 text-foreground")}>{tx(selFormStatus.message)}</span>
+              {selected && (
+                <span className="pointer-events-auto ml-auto flex gap-1">
+                  <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={copyBlockLook} title="Ctrl + Mayús + C">{tx("Copiar estilo")}</Button>
+                  <Button size="sm" variant="outline" className="h-9 rounded-full bg-background shadow-md" onClick={pasteBlockLook} title="Ctrl + Mayús + V">{tx("Pegar estilo")}</Button>
+                </span>
               )}
               {selected && !rightOpen && (
                 <Button size="sm" variant="outline" className="pointer-events-auto h-9 rounded-full bg-background shadow-md duration-200 animate-in fade-in" onClick={() => openInspector(selected.id, inspTab)}>
