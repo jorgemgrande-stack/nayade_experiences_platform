@@ -67,6 +67,8 @@ export function LeftPanel(props: {
   device: Device;
   onSelect: (id: string) => void;
   onMove: (id: string, index: number) => void;
+  /** ES-029: mover a una columna concreta de una sección (arrastrar dentro de Estructura) */
+  onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   /** ES-028: operaciones sobre varios bloques marcados en Estructura */
@@ -512,7 +514,7 @@ function Library({
   );
 }
 
-function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, onDelete, onUngroup, onBatch }: { onBatch?: (action: BatchAction, ids: string[]) => void; onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onDuplicate, onDelete, onUngroup, onBatch }: { onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void; onBatch?: (action: BatchAction, ids: string[]) => void; onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
@@ -617,7 +619,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onDuplicate, 
               </span>
             </div>
             {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-            {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} picked={onBatch ? picked : undefined} onPick={pick} />}
+            {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={toggleFold} picked={onBatch ? picked : undefined} onPick={pick} drag={{ ref: dragRef, set: setDragId }} onMoveTo={onMoveTo} />}
           </li>
         );
       })}
@@ -636,12 +638,17 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
 }
 
 /** Contenido de una sección en la estructura: cada columna con sus módulos (se mueven arrastrándolos en el lienzo). */
-function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold, picked, onPick }: { picked?: ReadonlySet<string>; onPick?: (id: string) => void; vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold, picked, onPick, drag, onMoveTo }: { drag?: { ref: React.MutableRefObject<string | null>; set: (id: string | null) => void }; onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void; picked?: ReadonlySet<string>; onPick?: (id: string) => void; vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   return (
     <div className="ml-4 border-l border-border pl-2">
       {section.data.columns.map((col, ci) => (
-        <div key={ci} className="py-0.5">
+        <div
+          key={ci}
+          className="py-0.5"
+          onDragOver={(e) => { if (drag?.ref.current && onMoveTo) { e.preventDefault(); e.stopPropagation(); } }}
+          onDrop={(e) => { if (!drag?.ref.current || !onMoveTo) return; e.preventDefault(); e.stopPropagation(); onMoveTo(drag.ref.current, { parent: section.id, col: ci, index: col.blocks.length }); drag.set(null); }}
+        >
           <span className="block px-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground/80">{section.type === "modal" ? tx("Contenido de la ventana") : tx("Columna {v}", { v: ci + 1 })}</span>
           {!col.blocks.length && <span className="block px-1.5 py-1 text-xs italic text-muted-foreground">{tx("Vacía")}</span>}
           <ol aria-label={tx("Columna {v}", { v: ci + 1 })}>
@@ -650,7 +657,15 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
               const Icon = moduleIcon(moduleDef(b.type)?.icon);
               const selected = b.id === selectedId;
               return (
-                <li key={b.id} className="group">
+                <li
+                  key={b.id}
+                  className="group"
+                  draggable={!!drag && !!onMoveTo}
+                  onDragStart={(e) => { if (!drag) return; e.stopPropagation(); drag.set(b.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", `block:${b.id}`); }}
+                  onDragEnd={() => drag?.set(null)}
+                  onDragOver={(e) => { if (drag?.ref.current && onMoveTo && drag.ref.current !== b.id) { e.preventDefault(); e.stopPropagation(); } }}
+                  onDrop={(e) => { if (!drag?.ref.current || !onMoveTo || drag.ref.current === b.id) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const at = col.blocks.findIndex((x) => x.id === b.id); onMoveTo(drag.ref.current, { parent: section.id, col: ci, index: e.clientY < r.top + r.height / 2 ? at : at + 1 }); drag.set(null); }}
+                >
                   <div className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors", selected ? "bg-primary/10 text-foreground" : "hover:bg-muted")}>
                     {(b.type === "section" || b.type === "modal") ? <FoldButton open={!folded.has(b.id)} onToggle={() => onFold(b.id)} /> : null}
                     {picked && onPick && <input type="checkbox" className="h-3.5 w-3.5 shrink-0" checked={picked.has(b.id)} onChange={() => onPick(b.id)} aria-label={tx("Marcar «{name}»", { name: b.label || tx(blockLabel(b.type)) })} />}
@@ -672,7 +687,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                     </span>
                   </div>
                   {selected && b.type !== "section" && b.type !== "modal" && <PartRows block={b} />}
-                  {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} picked={picked} onPick={onPick} />}
+                  {(b.type === "section" || b.type === "modal") && !folded.has(b.id) && <SectionRows section={b} selectedId={selectedId} device={device} onSelect={onSelect} onDuplicate={onDuplicate} onDelete={onDelete} vis={vis} folded={folded} onFold={onFold} picked={picked} onPick={onPick} drag={drag} onMoveTo={onMoveTo} />}
                 </li>
               );
             })}
