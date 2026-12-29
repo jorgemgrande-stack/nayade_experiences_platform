@@ -10,6 +10,7 @@ import { getTenantIdOrDefault } from "../_core/tenant";
 import { opsLog } from "../_core/ops/log";
 import { corporateAgentAllow } from "../internalTenants/studioPermissions";
 import type { TrpcContext } from "../_core/context";
+import { recordAgentAudit, type AuditSource } from "../mcpAgentAudit";
 import { executeTool, findTool, sharedHistory, sharedLimiter, toolCatalog, type AgentAuditEvent, type AgentToolContext } from "../studioAgentTools";
 
 /** Registro de auditoría: línea estructurada por llamada (sin contenido de páginas ni secretos; correos enmascarados por `opsLog`). */
@@ -18,7 +19,7 @@ export function auditToLog(e: AgentAuditEvent): void {
 }
 
 /** Contexto de herramientas a partir de la sesión autenticada (solo lo decide el servidor). */
-export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<TrpcContext["user"]> }): Promise<AgentToolContext> {
+export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<TrpcContext["user"]> }, source: AuditSource = { via: "cookie" }): Promise<AgentToolContext> {
   const { pageBuilderPort } = await import("../studioAgentPort");
   const corp = ctx.corporate;
   return {
@@ -28,7 +29,8 @@ export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<Trp
     // Resto: el procedimiento ya exigió el permiso de administración del panel, el mismo que usan `cms.publishPage` e `integrations.themeSave`
     allow: (level) => corporateAgentAllow(corp, level),
     port: await pageBuilderPort(),
-    audit: auditToLog,
+    // Línea de log + fila persistente en `mcp_agent_audit` (sin esperar y sin romper la llamada si falla)
+    audit: (e) => { auditToLog(e); void recordAgentAudit(e, { ...source, userId: String(ctx.user.id) }, (tool) => (findTool(tool)?.kind === "write" ? "write" : "read")); },
     now: () => Date.now(),
     limiter: sharedLimiter,
     history: sharedHistory,
