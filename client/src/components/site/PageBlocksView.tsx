@@ -6,19 +6,22 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { applyMarksToSelection } from "@/lib/richMarksDom";
+import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
-import { carouselPro, freeNumber } from "@shared/studio/carrusel";
+import { captionPartKey, carouselImageSizes, carouselPro, freeNumber } from "@shared/studio/carrusel";
 import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -136,6 +139,8 @@ export interface StudioEdit {
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
   selectedPart?: { blockId: string; key: string } | null;
   onPart?: (blockId: string, key: string) => void;
+  /** Ctrl+Z / Ctrl+Y dentro de un texto en línea cuando su pila nativa está agotada: lo atiende el historial de Studio */
+  onUndoKey?: (redo: boolean) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -281,6 +286,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         sel?.selectAllChildren(e.currentTarget);
       }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         // Esc deshace lo escrito desde que se empezó a editar; Intro (en un texto de una línea) lo confirma
         if (e.key === "Escape") cancelled.current = true;
         if (e.key === "Escape" || (e.key === "Enter" && !multiline)) {
@@ -448,10 +454,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const applySize = (size: string) => {
     const r = restoreRange();
     if (!r || r.collapsed || !size) return;
-    const span = doc().createElement("span");
-    span.style.fontSize = size;
-    try { r.surroundContents(span); } catch { span.appendChild(r.extractContents()); r.insertNode(span); }
-    ref.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    // BE-15: el tamaño va en un span pegado al texto, dentro de su enlace (ver shared/studio/richRuns.ts)
+    const root = ref.current;
+    if (!root) return;
+    const pct = parseFloat(size);
+    if (!Number.isFinite(pct)) return;
+    applyMarksToSelection(root, r, { style: `font-size:${pct}%` });
+    root.dispatchEvent(new Event("input", { bubbles: true }));
     refresh((n) => n + 1);
   };
   return (
@@ -552,6 +561,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onKeyUp={() => refresh((n) => n + 1)}
         onMouseUp={() => refresh((n) => n + 1)}
         onKeyDown={(e) => {
+          if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
           if (e.key === "Escape") {
             e.preventDefault();
             cancelled.current = true;
@@ -764,10 +774,98 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   );
 }
 
+/**
+ * BE-05: titular con formato por fragmentos. Es SIEMPRE un único encabezado (H1-H6); los fragmentos son span en línea dentro de él.
+ * El HTML llega saneado por el servidor (lista blanca). Se edita desde el panel (el texto sin formato del lienzo no lo pisa).
+ */
+function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ed = useContext(StudioEditContext);
+  const block = useContext(BlockCtx);
+  const inner = useMemo(() => ({ __html: html }), [html]);
+  const El = Tag as "h2";
+  if (!ed || !block) return <El className={className} style={style} data-part="titleRich" dangerouslySetInnerHTML={inner} />;
+  return <EditableRichTitle ed={ed} block={block} html={html} as={Tag} className={className} style={style} />;
+}
+
+/** Solo etiquetas en línea de un titular al volcar lo escrito en el lienzo (el servidor lo vuelve a sanear con su lista blanca). */
+function titleHtmlOf(el: HTMLElement): string {
+  return inlineTitleHtml(el.innerHTML.replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
+}
+
+/**
+ * Edición nativa del titular con formato en el lienzo: el propio encabezado es contenteditable y conserva los fragmentos al teclear,
+ * borrar y deshacer/rehacer (historial nativo del navegador). Pegar entra como texto plano; Intro es un salto de línea.
+ */
+function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed: StudioEdit; block: PageBlock; html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const cancelled = useRef(false);
+  const k = "titleRich";
+  const editable = ed.selectedId === block.id && !ed.readOnly;
+  const raw = rawField(ed, block, k, html);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  const startRaw = useRef(raw);
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = titleHtmlOf(el);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+  }, [html, editable, Tag]);
+  useLayoutEffect(() => {
+    if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
+  }, [editable, block.id]);
+  const El = Tag as "div";
+  return (
+    <El
+      ref={(el: HTMLElement | null) => {
+        ref.current = el;
+        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+      }}
+      style={style}
+      data-part={k}
+      className={cn(className, editable && "studio-editable")}
+      contentEditable={editable || undefined}
+      suppressContentEditableWarning
+      spellCheck={editable}
+      onFocus={() => { startRaw.current = raw; }}
+      onDoubleClick={() => { if (!editable && !ed.readOnly) requestFocus(block.id, k, ed); }}
+      onInput={() => live.schedule()}
+      onBlur={(e) => {
+        live.cancel();
+        if (cancelled.current) {
+          cancelled.current = false;
+          if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+          e.currentTarget.innerHTML = startRaw.current;
+          return;
+        }
+        const next = titleHtmlOf(e.currentTarget);
+        if (next !== rawRef.current) ed.onText(block.id, k, next);
+        else e.currentTarget.innerHTML = html;
+      }}
+      onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
+      onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
+        if (e.key === "Escape") { cancelled.current = true; e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
+        e.stopPropagation();
+      }}
+      onPaste={(e) => {
+        e.preventDefault();
+        document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+      }}
+    />
+  );
+}
+
 /** Un solo titular (H1 si es lo primero), con una segunda parte opcional de otro color y en su propia línea. */
-function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
-  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
+export function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
   const Tag = first ? "h1" : "h2";
+  if (d.titleRich) return <RichTitle html={d.titleRich} as={Tag} className={className} style={d.titleColor ? { color: d.titleColor } : undefined} />;
+  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
   return (
     <Tag className={className}>
       <Txt k="title" value={d.title} as="span" style={d.titleColor ? { color: d.titleColor } : undefined} placeholder="Tu titular" />
@@ -956,8 +1054,8 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
 }
 
 /** Imagen de galería: si se puede ampliar, es un botón que abre el visor (en el editor solo se selecciona). */
-function GalleryThumb({ g, className, onOpen }: { g: GalleryImage; className: string; onOpen?: () => void }) {
-  const img = <img {...responsiveImage(g.url, IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
+function GalleryThumb({ g, className, onOpen, sizes }: { g: GalleryImage; className: string; onOpen?: () => void; /** BE-04: espacio real de la imagen (carrusel profesional); vacío = el de la galería */ sizes?: string }) {
+  const img = <img {...responsiveImage(g.url, sizes ?? IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
   if (!onOpen) return img;
   return (
     <button type="button" onClick={onOpen} className="group block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={g.alt ? `Ampliar: ${g.alt}` : "Ampliar imagen"}>
@@ -1027,13 +1125,16 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
       ) : (
-        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} sizes={pro.on ? carouselImageSizes(pro, { container: true, index: i }) : undefined} />
       );
     // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
+    // BE-02: el pie de foto es la parte `images.N.caption` (N = posición en los datos, no en lo publicado): su color propio gana al del bloque
+    const capKey = captionPartKey(d.images.indexOf(g));
+    const capCls = "mt-2 text-sm text-muted-foreground";
     return g.caption ? (
       <div key={i}>
         {media}
-        <p className="mt-2 text-sm text-muted-foreground">{g.caption}</p>
+        {ed || b.parts?.[capKey] ? <Txt k={capKey} value={g.caption} as="p" className={capCls} /> : <p className={capCls}>{g.caption}</p>}
       </div>
     ) : media;
   };
@@ -1177,7 +1278,7 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
           <SlideFrame key={i} slide={s} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} />
         ))}
         renderSlide={(i, active) => (
-          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
+          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} sizes={carouselImageSizes(pro, { container: false })} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
         )}
         label="Presentación de diapositivas"
         pro={pro}
@@ -2065,6 +2166,18 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   const aw = ACCORDION_WORDS[site.locale.slice(0, 2).toLowerCase()] ?? ACCORDION_WORDS.es;
   const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.firstOpen === "on" ? [0] : []));
   const live = !ed && !preview;
+  // ES-038: las acciones de interacciones abren y cierran apartados; abrirlos a mano también se anuncia a las reglas
+  const ixOpen = useIxOpen(live ? b.id : undefined);
+  const openStr = Array.from(openSet).sort((p, q) => p - q).join(",");
+  useEffect(() => {
+    if (!live || ixOpen.requested === null || ixOpen.raw === openStr) return;
+    setOpenSet(new Set(ixOpen.requested));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ixOpen.raw]);
+  useEffect(() => {
+    if (live && ixOpen.raw !== openStr) ixOpen.announce(Array.from(openSet));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, openStr]);
   // CAP-21: enlace directo por apartado (ancla propia o derivada del nombre); abre el apartado al entrar con #ancla
   const anchors = effectiveAnchors(d.items.map((it) => ({ anchor: it.anchor, name: it.title })), d.deepLink === "on");
   const anchorsKey = anchors.join("|");
@@ -2202,7 +2315,7 @@ function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boole
 
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
-function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
+export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const d = b.data;
   const cls = cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level]);
   const center = d.align === "center";
@@ -2210,7 +2323,9 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
     <section className="container py-8 md:py-12">
       <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
-        {d.titleHighlight ? (
+        {d.titleRich ? (
+          <RichTitle html={d.titleRich} as={d.level} className={cls} />
+        ) : d.titleHighlight ? (
           // CAP-01: una sola etiqueta de titular con la parte resaltada dentro (un solo H1/H2 para buscadores y lectores)
           (() => { const Tag = d.level; return (
             <Tag className={cls}>

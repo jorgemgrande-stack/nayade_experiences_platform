@@ -25,6 +25,7 @@ import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
+import { inlineTitleHtml, titleHasRuns, titleRunsText } from "../../shared/studio/titleRuns";
 import { sanitizeHtmlBlock } from "../../shared/studio/htmlBlock";
 import { normalizeTabStates } from "../../shared/studio/tabStates";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
@@ -103,6 +104,24 @@ function richHtml(v: unknown): string {
   return /^(<p>\s*(<br>)?\s*<\/p>|<br>)*$/i.test(html) ? "" : html;
 }
 
+/** BE-05: titular con fragmentos: HTML en línea (span con estilo, negrita…) sin bloques; solo se guarda si lleva formato. */
+function titleRichHtml(v: unknown): string {
+  if (typeof v !== "string") return "";
+  if (v.length > 4000) throw new PageBlocksError("Uno de los titulares es demasiado largo.");
+  return inlineTitleHtml(sanitizeRichHtml(v));
+}
+
+/** BE-05: `title` es siempre el texto plano de `titleRich` (una sola verdad para buscadores, agentes y conocimiento). */
+function syncTitleRich<T extends Record<string, unknown>>(d: T): T {
+  const r = d.titleRich;
+  if (!("titleRich" in d)) return d;
+  const { titleRich: _drop, ...rest } = d;
+  if (typeof r !== "string" || !r) return rest as T;
+  const title = titleRunsText(r).slice(0, PAGE_LIMITS.title);
+  // Sin ningún formato (solo texto) no se guarda la versión con fragmentos: el texto pasa al titular normal
+  return (titleHasRuns(r) ? { ...rest, titleRich: r, title } : { ...rest, title }) as T;
+}
+
 function blockId(v: unknown): string {
   return typeof v === "string" && /^[a-z0-9-]{1,40}$/i.test(v) ? v : newBlockId();
 }
@@ -123,7 +142,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
         if (video) extra.videoUrl = video;
         else delete extra.videoUrl;
       }
-      return { title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl), ...extra };
+      return syncTitleRich({ title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl), ...extra }) as PageBlock["data"];
     }
     case "text":
       return { title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
@@ -233,6 +252,8 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       // Proveedores y formatos cerrados: lo que no sea un mapa admitido no se guarda
       return { ...m, embedUrl: safeMapEmbed(m.embedUrl)?.src ?? "", linkUrl: safeMapLink(m.linkUrl), locationSlug: /^[a-z0-9-]{1,128}$/.test(m.locationSlug) ? m.locationSlug : "" };
     }
+    case "heading":
+      return syncTitleRich(normalizeBySchema(type, d)) as PageBlock["data"];
     default:
       // Módulos de Elephant Studio: validados con el esquema de campos del registro (shared/studio/modules.ts)
       return normalizeBySchema(type, d) as PageBlock["data"];
@@ -295,7 +316,7 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
       return str(v, f.max);
     }
     case "rich":
-      return richHtml(v);
+      return f.headline ? titleRichHtml(v) : richHtml(v);
     case "image":
       return safeImage(v);
     case "link":
@@ -579,6 +600,11 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
     // Una reacción nunca se salta las reglas de contenido: su cambio pasa por el mismo saneado que el bloque
     data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
     style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
+    // Estilos y efectos, tipografía, posición y dimensiones: cada cambio pasa por el mismo saneado que la propiedad del bloque
+    ext: (k, p) => {
+      const v = EXT_NORMALIZERS[k](p, { isColor: isPartColor, safeUrl: safeImage });
+      return isObj(v) ? v : undefined;
+    },
   });
   // Resto de propiedades del registro `blockExt` (cada una con su saneado; sin valor válido no se guarda)
   const ext: Record<string, unknown> = interact ? { interact } : {};

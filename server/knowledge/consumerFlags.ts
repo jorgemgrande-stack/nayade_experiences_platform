@@ -6,6 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import { isMissingTable, KnowledgeNotInstalled } from "./store";
 import { KNOWLEDGE_CONSUMERS, KNOWLEDGE_ENV_NAME, emergencyOff, type KnowledgeConsumer } from "./flags";
 
 export const CONSUMER_ROW_PREFIX = "consumer:";
@@ -41,7 +42,7 @@ export async function readConsumerSettings(): Promise<Partial<Record<KnowledgeCo
   try {
     rows = rowsOf(await db.execute(sql`SELECT source, is_enabled FROM knowledge_sources WHERE source LIKE 'consumer:%'`));
   } catch (e) {
-    if (/ER_NO_SUCH_TABLE|doesn't exist|1146/i.test(String((e as any)?.code ?? "") + String((e as any)?.message ?? ""))) return {}; // sin tablas: todo apagado
+    if (isMissingTable(e)) return {}; // sin tablas: todo apagado
     throw e;
   }
   for (const r of rows) {
@@ -54,11 +55,12 @@ export async function readConsumerSettings(): Promise<Partial<Record<KnowledgeCo
 export async function listConsumerFlags(env: Record<string, string | undefined> = process.env): Promise<ConsumerFlagView[]> {
   const db = await getTenantDatabase();
   if (!db) throw new Error("Base de datos no disponible");
-  let rows: any[] = [];
+  let rows: any[];
   try {
     rows = rowsOf(await db.execute(sql`SELECT source, is_enabled, updated_by, updated_at, last_summary FROM knowledge_sources WHERE source LIKE 'consumer:%'`));
   } catch (e) {
-    if (!/ER_NO_SUCH_TABLE|doesn't exist|1146/i.test(String((e as any)?.code ?? "") + String((e as any)?.message ?? ""))) throw e;
+    if (isMissingTable(e)) throw new KnowledgeNotInstalled(["knowledge_sources"]); // la pantalla dice que la empresa no está preparada
+    throw e;
   }
   return KNOWLEDGE_CONSUMERS.map((c) => {
     const r = rows.find((x) => x.source === CONSUMER_ROW_PREFIX + c);
@@ -74,7 +76,13 @@ export async function setConsumerFlag(consumer: KnowledgeConsumer, enabled: bool
   const db = await getTenantDatabase();
   if (!db) throw new Error("Base de datos no disponible");
   const name = CONSUMER_ROW_PREFIX + consumer;
-  const cur = rowsOf(await db.execute(sql`SELECT is_enabled, last_summary FROM knowledge_sources WHERE source = ${name}`))[0];
+  let cur: any;
+  try {
+    cur = rowsOf(await db.execute(sql`SELECT is_enabled, last_summary FROM knowledge_sources WHERE source = ${name}`))[0];
+  } catch (e) {
+    if (isMissingTable(e)) throw new KnowledgeNotInstalled(["knowledge_sources"]);
+    throw e;
+  }
   const from = cur ? isOn(cur.is_enabled) : false;
   const audit = [...parse(cur?.last_summary), { at: now.toISOString(), by: actor, from, to: enabled }].slice(-AUDIT_KEEP);
   await db.execute(sql`INSERT INTO knowledge_sources (source, is_enabled, updated_by, last_summary) VALUES (${name}, ${enabled ? 1 : 0}, ${actor}, ${JSON.stringify({ audit })})

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { tabKey } from "@shared/studio/interactions";
 import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, type CarouselPro } from "@shared/studio/carrusel";
+import { bestTextColor } from "@shared/studio/contrast";
 import { prefersReducedMotion } from "./Carousel";
 
 const TEXT = {
@@ -242,7 +243,9 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const trackStyle: CSSProperties = pro.fade
     ? {}
     : {
-        transform: varW ? `translate3d(${-shiftPx + dragPx}px, 0, 0)` : `translate3d(calc(${-shown} * (${itemW} + ${gapPx}px) + ${dragPx}px), 0, 0)`,
+        // BE-04: translateX en 2D (sin transformación 3D) y capa promovida solo mientras se arrastra: una capa propia en reposo, con desplazamiento fraccionario, rasteriza el texto con subpíxeles y lo emborrona
+        transform: varW ? `translateX(${Math.round(-shiftPx + dragPx)}px)` : `translateX(calc(${-shown} * (${itemW} + ${gapPx}px) + ${dragPx}px))`,
+        ...(dragging ? { willChange: "transform" } : {}),
         transition: speed ? `transform ${speed}ms ${pro.easing}` : "none",
         gap: gapPx,
         ...(varW ? { position: "relative" as const } : {}),
@@ -263,6 +266,8 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const noNext = !loop && idx >= stops - 1;
   const Prev = pro.arrowIcon === "arrow" ? ArrowLeft : pro.arrowIcon === "caret" ? StepBack : ChevronLeft;
   const Next = pro.arrowIcon === "arrow" ? ArrowRight : pro.arrowIcon === "caret" ? StepForward : ChevronRight;
+  // BE-02: el botón de pausa lleva sus propios colores; sin ellos toma tinta y fondo de la misma familia (el texto de la sección), así nunca queda claro sobre claro
+  const pauseStyle: CSSProperties | undefined = pro.pauseColor || pro.pauseBg ? { ...(pro.pauseColor ? { color: pro.pauseColor } : {}), ...(pro.pauseBg ? { backgroundColor: pro.pauseBg } : {}) } : undefined;
   const arrowStyleOwn: CSSProperties = { ...(pro.arrowColor ? { color: pro.arrowColor } : {}), ...(pro.arrowBg ? { backgroundColor: pro.arrowBg } : {}) };
   const arrow = (dir: -1 | 1, cls?: string) => (
     <button type="button" onClick={() => move(dir)} disabled={dir < 0 ? noPrev : noNext} aria-label={dir < 0 ? T.prev : T.next} className={cn(arrowCls, cls)} style={arrowStyleOwn} data-pc-arrow={dir < 0 ? "prev" : "next"}>
@@ -284,7 +289,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
             aria-current={i === idx ? "true" : undefined}
             aria-label={`${T.goto} ${i + 1}`}
             onClick={() => goTo(i)}
-            style={pro.dotColor || pro.dotActiveColor ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: "#ffffff" } : {}) } : undefined}
+            style={pro.dotColor || pro.dotActiveColor ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}) } : undefined}
             className={cn(
               "relative transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               pro.dotsStyle === "numbers"
@@ -338,14 +343,14 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                   aria-hidden={i !== idx || undefined}
                   inert={i !== idx}
                   className={cn("[grid-area:1/1]", slideCls)}
-                  style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale ? { transform: `scale(${i === idx ? 1 : 0.9})` } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
+                  style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale && i !== idx ? { transform: "scale(0.9)" } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
                 >
                   {renderSlide ? renderSlide(i, i === idx) : s}
                 </div>
               ))}
             </div>
           ) : (
-            <div ref={track} className="flex flex-nowrap will-change-transform" style={trackStyle}>
+            <div ref={track} className="flex flex-nowrap" style={trackStyle}>
               {copies.flatMap((c) =>
                 slides.map((s, i) => {
                   const real = copies.length === 1 || c === 1;
@@ -381,7 +386,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           {arrowsOn && pro.arrowPos === "below" && arrow(-1)}
           {canRun && (
-            <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} data-pc-pause style={pauseStyle} className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground/30 bg-foreground/10 text-foreground hover:bg-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {stopped === true ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
             </button>
           )}

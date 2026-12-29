@@ -10,6 +10,8 @@ import {
 } from "../../shared/knowledge";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
+import { CHANNELS_BY_ASSISTANT, channelOverview, type ChannelOverview } from "./channelOverview";
+import { KNOWLEDGE_CONSUMERS } from "./flags";
 
 export class KnowledgeError extends Error {
   constructor(public readonly code: "invalid_input" | "not_found" | "forbidden", message: string) {
@@ -90,6 +92,14 @@ export interface Summary {
   lastUpdatedAt: number | null;
 }
 
+/**
+ * Las entradas antiguas de Reception no tienen canal ni nivel propios: solo siguen llegando a quien ya las usaba (Reception AI
+ * y WhatsApp AI). Un asistente posterior no las recibe (decisión de Dirección, 29/12/2026).
+ */
+const LEGACY = "reception_legacy";
+const NEW_ASSISTANTS: ReadonlySet<string> = new Set(["elea", "voice-tool", "copilot"]);
+const NEW_CONSUMERS: ReadonlySet<string> = new Set(["elea", "voice_tool", "copilot"]);
+
 export class KnowledgeService {
   constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now) {}
 
@@ -103,10 +113,23 @@ export class KnowledgeService {
 
   /** Lo que un canal puede llegar a ver: WhatsApp no recibe lo heredado que la empresa excluyó. */
   private async forChannel(consumer: KnowledgeConsumer): Promise<KnowledgeEntry[]> {
-    const { entries } = await this.all();
+    const all = (await this.all()).entries;
+    const entries = NEW_ASSISTANTS.has(consumer.assistant ?? "") ? all.filter((e) => e.source !== LEGACY) : all;
     if (consumer.channel !== "whatsapp" || !this.store.whatsappExcluded) return entries;
     const excluded = new Set(await this.store.whatsappExcluded());
     return excluded.size ? entries.filter((e) => !excluded.has(e.id)) : entries;
+  }
+
+  /** Qué puede recibir cada asistente ahora mismo (cifras y fuentes, sin contenido). */
+  async channels(): Promise<Array<ChannelOverview & { consumer: (typeof KNOWLEDGE_CONSUMERS)[number]; excluded: number; withheld: number }>> {
+    const { entries } = await this.all();
+    const excluded = new Set(this.store.whatsappExcluded ? await this.store.whatsappExcluded() : []);
+    return KNOWLEDGE_CONSUMERS.map((consumer) => {
+      const older = NEW_CONSUMERS.has(consumer);
+      const own = older ? entries.filter((e) => e.source !== LEGACY) : consumer === "whatsapp" && excluded.size ? entries.filter((e) => !excluded.has(e.id)) : entries;
+      const gone = entries.length - own.length;
+      return { consumer, excluded: older ? 0 : gone, withheld: older ? gone : 0, ...channelOverview(own, CHANNELS_BY_ASSISTANT[consumer], this.now()) };
+    });
   }
 
   async list(f: { status?: KnowledgeStatus; kind?: string; level?: KnowledgeLevel | "none"; search?: string; source?: string } = {}) {

@@ -4,6 +4,7 @@ import { isContactUrl } from "@shared/tenantNav";
 import { isRouteActive, isToggleOnly, nextMenuIndex, ownMenuUrl } from "@/lib/navMenu";
 import { Menu, X, ChevronDown, Phone, Sun, Moon } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
+import { PublicNavPending } from "@/components/PublicChromePending";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
@@ -273,7 +274,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
 
 export interface HeaderOverlayState { centered: boolean; classic?: boolean; overHero: boolean; scrolled: boolean }
 
-export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState }) {
+function PublicNavReady({ overlay }: { overlay?: HeaderOverlayState }) {
   const [isOpen, setIsOpen] = useState(false);
   const { publicTheme, togglePublicTheme } = useTheme();
   const [expandedMobile, setExpandedMobile] = useState<string | null>(null);
@@ -838,4 +839,14 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     <CartDrawer />
     </>
   );
+}
+
+/**
+ * BE-01: hasta que la identidad de la empresa está resuelta (cargando o con error) no se pinta ninguna marca:
+ * la cabecera de la instalación original (Náyade) solo se usa con el tema ya resuelto y `neutralSite` falso.
+ */
+export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState }) {
+  const { theme } = useTenantTheme();
+  if (!theme) return <PublicNavPending />;
+  return <PublicNavReady overlay={overlay} />;
 }

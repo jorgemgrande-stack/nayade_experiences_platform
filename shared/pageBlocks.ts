@@ -116,6 +116,8 @@ export interface BlockDataMap {
     title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing;
     /** Segunda parte del titular (mismo H1), con su color y salto de línea */
     titleHighlight?: string; titleBreak?: "line" | "inline"; titleColor?: string; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string;
     /** Vídeo de fondo (YouTube, Vimeo o archivo); la imagen queda de respaldo */
     videoUrl?: string;
     /** Texto dentro de la foto: nunca estrecha el fondo */
@@ -153,7 +155,9 @@ export interface BlockDataMap {
   /** Título suelto con antetítulo y subtítulo */
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
     /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
-    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string };
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
@@ -1195,7 +1199,7 @@ export function writeBlockText<T>(data: T, key: string, value: string): T {
   if (readBlockText(data, key) === undefined) return data;
   const m = TEXT_PATH_RE.exec(key)!;
   const d = data as Record<string, unknown>;
-  if (m[2] === undefined) return { ...d, [m[1]]: value } as T;
+  if (m[2] === undefined) return (m[1] === "title" || m[1] === "titleRich" ? setTitleField(d, m[1], value) : { ...d, [m[1]]: value }) as T;
   const list = (d[m[1]] as Record<string, unknown>[]).slice();
   const i = Number(m[2]);
   list[i] = { ...list[i], [m[3]]: value };
@@ -1209,6 +1213,7 @@ function structuredCloneSafe<T>(v: T): T {
 // ─── Dirección de la página ────────────────────────────────────────────────────
 
 import { pathProblem } from "./studio/pagePaths";
+import { setTitleField } from "./studio/titleRuns";
 export const PAGE_SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** Dirección a partir del título: minúsculas, sin tildes y con guiones. */
