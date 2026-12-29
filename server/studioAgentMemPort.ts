@@ -12,7 +12,7 @@ export class MemStore {
     const tok = (s: string) => { const p = this.pages.get(s)!; return `${s}:${p.rev}.${p.versions.length}`; };
     const fresh = (s: string, base: string) => { if (tok(s) !== base) throw new AgentConflict(tok(s)); };
     return {
-      listPages: async () => Array.from(this.pages.entries()).map(([slug, p]) => ({ slug, title: p.title, metaTitle: this.meta.get(slug)?.metaTitle ?? null, metaDescription: this.meta.get(slug)?.metaDescription ?? null, isPublished: !!p.published, hasDraft: !!p.draft, isHome: slug === "inicio", updatedAt: null })),
+      listPages: async () => Array.from(this.pages.entries()).map(([slug, p]) => ({ slug, title: p.title, metaTitle: this.meta.get(slug)?.metaTitle ?? null, metaDescription: this.meta.get(slug)?.metaDescription ?? null, isPublished: !!p.published, hasDraft: !!p.draft, isHome: slug === "inicio", updatedAt: null, inHeader: this.menu.has(`header:${slug}`), inFooter: this.menu.has(`footer:${slug}`) })),
       getEditor: async (s) => { const p = this.pages.get(s); if (!p) return null; return { slug: s, title: p.title, isPublished: !!p.published, blocks: p.draft ?? p.published ?? [], source: p.draft ? "draft" : p.published ? "published" : "empty", draftSavedAt: null, token: tok(s) }; },
       getPublished: async (s) => this.pages.get(s)?.published ?? null,
       saveDraft: async (s, blocks, g) => { fresh(s, g.baseToken); const p = this.pages.get(s)!; p.draft = blocks; p.rev = Math.max(p.rev + 1, ++this.seq); return { token: tok(s) }; },

@@ -132,3 +132,36 @@ describe("migración 0120", () => {
     expect((down.match(/DROP TABLE/g) ?? []).length).toBe(tables.length);
   });
 });
+
+describe("F4 (servidor): conexiones visibles y revocables por una persona (P0)", () => {
+  it("lista, revoca una y todas; sin tokens ni hashes; solo de la empresa; la revocación corta el token", async () => {
+    const { createMemoryOauthStore, sha256Hex } = await import("./mcpOauthStore");
+    const oauth = createMemoryOauthStore();
+    const mk = async (company: string, user: string, fam: string) => {
+      await oauth.insertClient({ companyId: company, clientId: "c1", clientName: "ChatGPT", redirectUris: [], registeredVia: "dcr", createdAt: 1, lastUsedAt: null, disabledAt: null }).catch(() => undefined);
+      await oauth.insertToken({ companyId: company, userId: user, clientId: "c1", familyId: fam, tokenHash: sha256Hex("a" + fam), kind: "access", scopes: ["studio:read"], resource: "r", createdAt: 1, expiresAt: 9e15 });
+      return oauth.insertToken({ companyId: company, userId: user, clientId: "c1", familyId: fam, tokenHash: sha256Hex("r" + fam), kind: "refresh", scopes: ["studio:read"], resource: "r", createdAt: 1, expiresAt: 9e15 });
+    };
+    const a1 = await mk("emp-a", "7", "f".repeat(32));
+    await mk("emp-a", "8", "e".repeat(32));
+    await mk("emp-b", "9", "h".repeat(32));
+    const svc = buildMcpConnections({ settings: memSettings(), audit: memAudit(), oauth, now: () => 5 });
+    const list = await svc.connections("emp-a");
+    expect(list.map((c) => c.userId).sort()).toEqual(["7", "8"]);
+    expect(JSON.stringify(list)).not.toMatch(/hash|token_hash|tokenHash/);
+    await expect(svc.revoke("emp-a", "0".repeat(32), "1")).rejects.toThrow();
+    // no se puede revocar la conexión de otra empresa
+    const b = (await svc.connections("emp-b"))[0];
+    await expect(svc.revoke("emp-a", b.id, "1")).rejects.toThrow();
+    expect(a1).toBeGreaterThan(0);
+    await svc.revoke("emp-a", "f".repeat(32), "1");
+    expect((await svc.connections("emp-a")).map((c) => c.userId)).toEqual(["8"]);
+    expect(oauth.tokens.filter((t) => t.familyId === "f".repeat(32)).every((t) => t.revokedReason === "revoked_by_admin")).toBe(true);
+    expect((await svc.revokeAll("emp-a", "1")).revoked).toBe(1);
+    expect(await svc.connections("emp-a")).toEqual([]);
+    expect(await svc.connections("emp-b")).toHaveLength(1);
+  });
+  it("los procedimientos nuevos también son nivel admin", () => {
+    for (const p of ["connections", "revoke", "revokeAll"]) expect(studioLevelFor(`mcpConnections.${p}`)).toBe("admin");
+  });
+});

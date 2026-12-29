@@ -13,6 +13,8 @@ export type TrpcContext = {
   authUnavailable?: AuthUnavailableError | null;
   /** Capacidades corporativas firmadas de la sesión (solo si el usuario entró desde Mi Big Elephant); `null`/ausente → sin restricción corporativa. */
   corporate?: { caps: ReadonlySet<CorporateCapability>; verified?: boolean } | null;
+  /** ES-049: conexión de agente de IA por token (bearer). Solo la fija la ruta MCP tras validar el token; limita, nunca amplía. */
+  mcpAuth?: { tokenId: number; clientId: string; userId: string; companyId: string; scopes: readonly string[]; adminToolsEnabled: boolean } | null;
 };
 
 export async function createContext(

@@ -65,6 +65,11 @@ function endpoint(env: NodeJS.ProcessEnv): { base: string; token: string } | nul
   return { base, token };
 }
 
+/** ¿Hay un plano de control utilizable (URL https/red privada + token)? Lo usa la vía de agentes para ser fail-closed sin él. */
+export function controlPlaneConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return endpoint(env) !== null;
+}
+
 async function fetchCurrent(tenant: string, email: string, ep: { base: string; token: string }, fetchImpl: CapsFetch): Promise<Caps> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), int(process.env.CORP_CAPS_TIMEOUT_MS, 2500));

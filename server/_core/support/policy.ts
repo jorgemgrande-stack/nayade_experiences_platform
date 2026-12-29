@@ -60,6 +60,8 @@ const FORBIDDEN_PROCEDURES = new Set<string>([
   "setupWizard.saveCompany", "setupWizard.saveFiscal",
   "dataExport.request", "dataExport.link",
   "system.notifyOwner",
+  // ES-049: el soporte no enciende ni apaga la conexión de agentes de IA ni revoca/lee conexiones de la empresa
+  "mcpConnections.setEnabled", "mcpConnections.setAdminTools", "mcpConnections.revoke", "mcpConnections.revokeAll", "mcpConnections.connections", "mcpConnections.settings", "mcpConnections.auditList", "mcpConnections.revokeMine", "mcpConnections.myConnections",
 ]);
 /** Prefijos vetados enteros (seguridad de la cuenta de otra persona, etc.). */
 const FORBIDDEN_PREFIXES = ["accountSecurity."];

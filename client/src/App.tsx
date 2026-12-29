@@ -78,6 +78,7 @@ const StudioPage = lazy(() => import("./pages/admin/studio/StudioPage"));
 const StudioColecciones = lazy(() => import("./pages/admin/studio/StudioColecciones"));
 const StudioCanvas = lazy(() => import("./pages/admin/studio/StudioCanvas"));
 const GlobalBlocksPage = lazy(() => import("./pages/admin/studio/GlobalBlocksPage"));
+const McpConnectionsPage = lazy(() => import("./pages/admin/studio/McpConnectionsPage"));
 const MultimediaManager = lazy(() => import("./pages/admin/cms/MultimediaManager"));
 const HomeModulesManager = lazy(() => import("./pages/admin/cms/HomeModulesManager"));
 const GalleryManager = lazy(() => import("./pages/admin/cms/GalleryManager"));
@@ -433,6 +434,8 @@ function Router() {
       <Route path="/admin/cms/colecciones">{() => <Suspense fallback={<AdminLoadingFallback />}><StudioColecciones /></Suspense>}</Route>
       {/* Bloques globales de Studio (CAP-20): lista, edición, alcance, publicación e historial */}
       <Route path="/admin/studio-globales">{() => <Suspense fallback={<AdminLoadingFallback />}><GlobalBlocksPage /></Suspense>}</Route>
+      {/* ES-049: «Conexiones de IA» (interruptores, conexiones revocables y registro de operaciones de asistentes). Sin entrada en el menú lateral: se abre desde «Más opciones» de Studio */}
+      <Route path="/admin/studio-conexiones-ia">{() => <Suspense fallback={<AdminLoadingFallback />}><McpConnectionsPage /></Suspense>}</Route>
       {/* ES-023: la dirección de una página puede tener hasta tres niveles (servicios/consultoria) */}
       <Route path="/admin/studio/:a/:b/:c">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}/${p.c}`} /></Suspense>}</Route>
       <Route path="/admin/studio/:a/:b">{(p) => <Suspense fallback={<AdminLoadingFallback />}><StudioPage slug={`${p.a}/${p.b}`} /></Suspense>}</Route>

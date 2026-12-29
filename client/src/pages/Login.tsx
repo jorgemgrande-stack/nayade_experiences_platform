@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { AuthAlert, AuthLoading, AuthShell, AuthSubmit, authInputClass, authLinkClass, useLoginLook } from "@/components/auth/AuthShell";
+import { isOauthAuthorizeReturn } from "@shared/oauthReturnTo";
 import { loginErrorMessage, validateLogin, type LoginErrors } from "@shared/authForm";
 import { siteUiText, type SiteUiText } from "@shared/siteUiText";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
@@ -142,7 +143,8 @@ export default function Login() {
   const [, spaNavigate] = useLocation();
   // Al entrar al panel se recarga la página entera: el micrófono se concede solo a /admin (Permissions-Policy por documento)
   const navigate = (to: string) => {
-    if (to === "/admin" || to.startsWith("/admin/")) window.location.assign(to);
+    // La autorización OAuth de un conector de IA la sirve el servidor (lista blanca estricta en shared/oauthReturnTo)
+    if (to === "/admin" || to.startsWith("/admin/") || isOauthAuthorizeReturn(to)) window.location.assign(to);
     else spaNavigate(to);
   };
   const utils = trpc.useUtils();

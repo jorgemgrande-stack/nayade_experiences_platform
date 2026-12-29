@@ -196,6 +196,9 @@ export function createPasswordResetRouter(): Router {
         .set({ passwordHash, inviteToken: null, inviteTokenExpiry: null, inviteAccepted: true, updatedAt: now })
         .where(eq(users.id, resetToken.userId));
 
+      // ES-049: cambiar la contraseña revoca las conexiones de IA (OAuth/MCP) de esa persona
+      void import("./mcpAgentRevoke").then((m) => m.revokeMcpConnectionsOfUser(resetToken.userId)).catch(() => undefined);
+
       // Aviso de seguridad a la propia persona (sin enlaces); un fallo del aviso no cambia la respuesta
       const [u] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, resetToken.userId)).limit(1);
       if (u?.email) {
