@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { normalizeBlocks } from "./_core/pageBlocks";
+import { blockToRowData, rowToBlock } from "./pageBuilderDb";
+import type { PageBlock } from "../shared/pageBlocks";
+import {
+  DEFAULT_CTX, addPx, alignDeltas, applyLayoutPatch, applyLayoutPatches, distributeDeltas, moveSpec, resizeRect, scaleComposition, snapMove, snapResize, subtreeIds,
+} from "../shared/studio/composition";
+
+const ctx = DEFAULT_CTX;
+const text = (id: string, extra: object = {}) => ({ id, type: "text", data: { title: "A", html: "<p>x</p>", align: "left" }, ...extra }) as unknown as PageBlock;
+
+describe("ES-035/036 composición en el lienzo", () => {
+  it("mover un bloque normal lo pasa a relativo sin salir del flujo", () => {
+    const s = moveSpec(undefined, 12.4, -5, ctx);
+    expect(s).toEqual({ mode: "relative", x: { v: 12.4, u: "px" }, y: { v: -5, u: "px" } });
+  });
+  it("absoluto anclado a la derecha/abajo invierte el signo; centrado suma", () => {
+    expect(moveSpec({ mode: "absolute", anchor: "br", x: { v: 10, u: "px" }, y: { v: 10, u: "px" } }, 4, 6, ctx)).toMatchObject({ x: { v: 6 }, y: { v: 4 } });
+    expect(moveSpec({ mode: "absolute", anchor: "c" }, 4, 6, ctx)).toMatchObject({ x: { v: 4 }, y: { v: 6 } });
+  });
+  it("conserva la unidad: 50 px sobre un contenedor de 1000 px son 5 %", () => {
+    expect(addPx({ v: 10, u: "%" }, 50, "x", ctx)).toEqual({ v: 15, u: "%" });
+    expect(addPx({ v: 1, u: "rem" }, 32, "y", ctx)).toEqual({ v: 3, u: "rem" });
+  });
+  it("el modo pegajoso no se arrastra y un bloque bloqueado no se toca", () => {
+    const b = text("a", { pos: { desktop: { mode: "sticky", y: { v: 10, u: "px" } } } });
+    expect(applyLayoutPatch(b, "desktop", { dx: 5, dy: 5, ctx })).toBe(b);
+    const l = text("a", { locked: true });
+    expect(applyLayoutPatch(l, "desktop", { dx: 5, ctx })).toBe(l);
+  });
+  it("redimensionar escribe box.w/h en px y respeta la escala", () => {
+    const b = applyLayoutPatch(text("a", { pos: { desktop: { mode: "relative", scale: 2 } } }), "desktop", { w: 200, h: 100, ctx });
+    expect(b.box?.desktop?.w).toEqual({ kind: "len", len: { v: 100, u: "px" } });
+    expect(b.box?.desktop?.h).toEqual({ kind: "len", len: { v: 50, u: "px" } });
+  });
+  it("solo cambia el dispositivo activo; sin parche no cambia nada", () => {
+    const b = applyLayoutPatch(text("a"), "mobile", { dx: 3, ctx });
+    expect(b.pos?.mobile?.x?.v).toBe(3);
+    expect(b.pos?.desktop).toBeUndefined();
+    const same = text("a");
+    expect(applyLayoutPatch(same, "desktop", { ctx })).toBe(same);
+  });
+  it("lo escrito sobrevive a la persistencia (ida y vuelta)", () => {
+    const moved = applyLayoutPatch(text("b1"), "desktop", { dx: 20, dy: 8, w: 300, h: 120, ctx });
+    const [norm] = normalizeBlocks([moved]);
+    expect(norm.pos).toEqual(moved.pos);
+    expect(norm.box).toEqual(moved.box);
+    const back = rowToBlock(blockToRowData(norm as PageBlock) as never);
+    expect((back as PageBlock).pos).toEqual(moved.pos);
+    expect((back as PageBlock).box).toEqual(moved.box);
+  });
+  it("varios parches en un solo cambio", () => {
+    const out = applyLayoutPatches([text("a"), text("b")], "desktop", { a: { dx: 1, ctx }, b: { dy: 2, ctx } });
+    expect(out[0].pos?.desktop?.x?.v).toBe(1);
+    expect(out[1].pos?.desktop?.y?.v).toBe(2);
+  });
+
+  it("ajuste: pega bordes y centros a ≤2 px y devuelve guías", () => {
+    const r = snapMove({ x: 103, y: 50, w: 100, h: 40 }, [{ x: 100, y: 200, w: 80, h: 30 }, { x: 400, y: 0, w: 10, h: 10 }], 6);
+    expect(r.dx).toBe(-3);
+    expect(r.dy).toBe(0);
+    expect(r.guides.some((g) => g.axis === "v" && g.at === 100)).toBe(true);
+    expect(snapMove({ x: 120, y: 50, w: 100, h: 40 }, [{ x: 100, y: 200, w: 80, h: 30 }], 6).dx).toBe(0);
+  });
+  it("ajuste al redimensionar mueve solo el borde que se arrastra", () => {
+    const r = snapResize({ x: 0, y: 0, w: 100, h: 50 }, "e", 47, 0, [{ x: 150, y: 0, w: 10, h: 10 }], 6);
+    expect(r.rect).toEqual({ x: 0, y: 0, w: 150, h: 50 });
+  });
+  it("redimensionar con proporción bloqueada la conserva (esquina y borde)", () => {
+    const c = resizeRect({ x: 0, y: 0, w: 200, h: 100 }, "se", 100, 0, { ratio: true });
+    expect(c.w / c.h).toBeCloseTo(2, 5);
+    expect(c.w).toBe(300);
+    const e = resizeRect({ x: 0, y: 0, w: 200, h: 100 }, "e", 50, 0, { ratio: true });
+    expect(e).toMatchObject({ w: 250, h: 125 });
+    const nw = resizeRect({ x: 100, y: 100, w: 200, h: 100 }, "nw", -50, -50, { ratio: true });
+    expect(nw.x + nw.w).toBe(300);
+    expect(nw.y + nw.h).toBe(200);
+  });
+  it("redimensionar sin proporción respeta el mínimo", () => {
+    expect(resizeRect({ x: 0, y: 0, w: 50, h: 50 }, "w", 200, 0, { min: 10 })).toMatchObject({ x: 40, w: 10 });
+  });
+
+  const R = [{ x: 10, y: 0, w: 20, h: 10 }, { x: 100, y: 30, w: 40, h: 20 }, { x: 50, y: 70, w: 10, h: 10 }];
+  it("alinear entre elementos y a su contenedor", () => {
+    expect(alignDeltas(R, "left").map((d) => d.dx)).toEqual([0, -90, -40]);
+    expect(alignDeltas(R, "bottom").map((d) => d.dy)).toEqual([70, 30, 0]);
+    expect(alignDeltas([R[0]], "hcenter", { x: 0, y: 0, w: 100, h: 100 })[0].dx).toBe(30);
+    expect(alignDeltas([R[0]], "left")[0]).toEqual({ dx: 0, dy: 0 });
+  });
+  it("distribuir deja huecos iguales y fija los extremos", () => {
+    const d = distributeDeltas(R, "h");
+    const placed = R.map((r, i) => ({ ...r, x: r.x + d[i].dx }));
+    const sorted = placed.slice().sort((a, b) => a.x - b.x);
+    expect(sorted[1].x - (sorted[0].x + sorted[0].w)).toBeCloseTo(sorted[2].x - (sorted[1].x + sorted[1].w), 6);
+    expect(d[0].dx).toBe(0);
+    expect(d[1].dx).toBe(0);
+    expect(distributeDeltas(R.slice(0, 2), "v")).toEqual([{ dx: 0, dy: 0 }, { dx: 0, dy: 0 }]);
+  });
+
+  it("escalar la composición multiplica x, y y dimensiones en px y deja lo demás", () => {
+    const a = text("a", { pos: { desktop: { mode: "absolute", x: { v: 100, u: "px" }, y: { v: 40, u: "%" } } }, box: { desktop: { w: { kind: "len", len: { v: 200, u: "px" } }, h: { kind: "len", len: { v: 50, u: "%" } } } } });
+    const [s] = scaleComposition([a], ["a"], "desktop", 1.5);
+    expect(s.pos?.desktop?.x?.v).toBe(150);
+    expect(s.pos?.desktop?.y?.v).toBe(40);
+    expect(s.box?.desktop?.w).toEqual({ kind: "len", len: { v: 300, u: "px" } });
+    expect(s.box?.desktop?.h).toEqual({ kind: "len", len: { v: 50, u: "%" } });
+    expect(scaleComposition([a], ["a"], "mobile", 2)[0]).toBe(a);
+    expect(scaleComposition([a], ["a"], "desktop", 1)[0]).toBe(a);
+  });
+  it("subtreeIds recorre secciones", () => {
+    const sec = { id: "s", type: "section", data: { columns: [{ blocks: [text("c1")] }, { blocks: [text("c2")] }] } } as unknown as PageBlock;
+    expect(subtreeIds(sec)).toEqual(["s", "c1", "c2"]);
+  });
+});
