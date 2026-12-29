@@ -17,6 +17,8 @@ export interface OverflowSample {
   scrolls: boolean;
   /** Una imagen cuya forma natural no es la que se pinta (deformada) */
   distorted?: boolean;
+  /** BE-11: texto solo para lectores de pantalla (o dentro de uno): no es contenido visible y no cuenta */
+  hidden?: boolean;
 }
 
 /** `overlap` (ES-047): dos bloques que no están uno dentro del otro se pisan (lo detecta el informe del lienzo, no el aviso de publicar). */
@@ -31,6 +33,7 @@ export const OVERFLOW_TOLERANCE = 2;
  * Devuelve como mucho un aviso por bloque y tipo, ordenados por gravedad.
  */
 export function overflowIssues(samples: OverflowSample[], viewport: number, pageScrollWidth: number): OverflowIssue[] {
+  samples = samples.filter((s) => !s.hidden);
   const out = new Map<string, OverflowIssue>();
   const put = (i: OverflowIssue) => {
     const k = `${i.blockId}|${i.kind}`;

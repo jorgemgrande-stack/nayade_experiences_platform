@@ -8,6 +8,7 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
+import { normalizeFit } from "../../shared/studio/fit";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
@@ -352,7 +353,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
           if (i.kind === "free") {
             const html = richHtml(i.html);
             const bg = typeof i.bg === "string" && BLOCK_COLOR_RE.test(i.bg) ? i.bg.toLowerCase() : "";
-            return html || base.url || bg ? { ...base, kind: "free", html, ...(bg ? { bg } : {}) } : null;
+            // Una diapositiva libre recién añadida aún sin contenido sigue siendo una diapositiva: se conserva (solo las fotos sin imagen se descartan)
+            return { ...base, kind: "free", html, ...(bg ? { bg } : {}) };
           }
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
@@ -561,6 +563,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   comp: normalizeComp,
   /** ES-045: botones de precisión de todo el bloque */
   bx: normalizeButtonPrecision,
+  /** BE-09: escalado proporcional de composiciones */
+  fit: normalizeFit,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {

@@ -1,5 +1,6 @@
 import type { RectSample, TaggedSample } from "@shared/studio/responsiveAv";
 import { classifyOverflow, overlapIssues, type WidthReport } from "@shared/studio/responsiveAv";
+import { isVisuallyHidden, type HiddenDescriptor } from "@shared/studio/visuallyHidden";
 import { deviceForWidth } from "@shared/studio/previewWidth";
 
 /** CSS que congela animaciones y transiciones del lienzo mientras se mide (ES-048: una animación a medias falsea cajas y posiciones). */
@@ -34,6 +35,8 @@ export function measureCanvasOverflow(): { samples: TaggedSample[]; rects: RectS
         if (!r.width || !r.height) continue;
         const cs = win.getComputedStyle(el);
         if (cs.position === "fixed" || cs.visibility === "hidden") continue;
+        // BE-11: texto solo para lectores de pantalla (o dentro de uno): se excluye del diagnóstico visual.
+        if (srHidden(el, win)) continue;
         const ox = cs.overflowX;
         const scrolls = ox === "auto" || ox === "scroll" || !!el.closest("[data-qs-scroll],.overflow-x-auto,.snap-x");
         const img = el.tagName === "IMG" ? (el as HTMLImageElement) : null;
@@ -58,6 +61,21 @@ export function measureCanvasOverflow(): { samples: TaggedSample[]; rects: RectS
     }
   } catch { /* sin acceso al lienzo: no se avisa */ }
   return null;
+}
+
+/** Descriptor puro de un elemento para `isVisuallyHidden`. */
+function describe(el: HTMLElement, win: Window): HiddenDescriptor {
+  const cs = win.getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  return { classes: Array.from(el.classList), position: cs.position, width: r.width, height: r.height, overflow: cs.overflow, overflowX: cs.overflowX, clip: cs.clip, clipPath: cs.clipPath, marginLeft: cs.marginLeft, marginTop: cs.marginTop };
+}
+
+/** El elemento o algún ancestro dentro del bloque es sr-only. */
+function srHidden(el: HTMLElement, win: Window): boolean {
+  for (let n: HTMLElement | null = el; n && !n.hasAttribute("data-studio-block"); n = n.parentElement) {
+    if (isVisuallyHidden(describe(n, win))) return true;
+  }
+  return false;
 }
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

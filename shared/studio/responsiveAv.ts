@@ -90,6 +90,7 @@ export interface TaggedSample extends OverflowSample { tag?: string }
  * `intentional` = identificadores de bloque marcados por el usuario.
  */
 export function classifyOverflow(samples: TaggedSample[], viewport: number, pageScrollWidth: number, intentional: string[], width: number = viewport): ClassifiedOverflow[] {
+  samples = samples.filter((s) => !s.hidden); // BE-11: sr-only no cuenta
   const device = deviceForWidth(width);
   const out: Record<string, ClassifiedOverflow> = {};
   const put = (s: TaggedSample | null, blockId: string, kind: OverflowKind, by: number, auto: boolean) => {

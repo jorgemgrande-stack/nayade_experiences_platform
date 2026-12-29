@@ -3,7 +3,7 @@ import { normalizeBlocks } from "./_core/pageBlocks";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 import type { PageBlock } from "../shared/pageBlocks";
 import {
-  DEFAULT_CTX, addPx, alignDeltas, applyLayoutPatch, applyLayoutPatches, distributeDeltas, moveSpec, resizeRect, scaleComposition, snapMove, snapResize, subtreeIds,
+  DEFAULT_CTX, addPx, alignDeltas, contentRect, isUsableContainer, applyLayoutPatch, applyLayoutPatches, distributeDeltas, moveSpec, resizeRect, scaleComposition, snapMove, snapResize, subtreeIds,
 } from "../shared/studio/composition";
 
 const ctx = DEFAULT_CTX;
@@ -134,5 +134,44 @@ describe("ES-035 distribución circular de la selección", () => {
     expect(out[0].pos?.desktop).toEqual({ z: 4 });
     expect(out[1].pos?.mobile).toMatchObject({ x: { v: 0 }, y: { v: 50 } });
     expect(out[2]).toBe(blocks[2]);
+  });
+});
+
+describe("BE-10 centrado horizontal con el ancho útil real del contenedor", () => {
+  const E0 = { top: 0, right: 0, bottom: 0, left: 0 };
+  const centerX = (w: number, c: { x: number; w: number }, x = 0) => alignDeltas([{ x, y: 0, w, h: 100 }], "hcenter", { x: c.x, y: 0, w: c.w, h: 400 })[0].dx;
+  it("tableta 820 con 810 útiles y carrusel de 640 => +85 (caso exacto)", () => {
+    const container = contentRect({ x: 0, y: 0, w: 820, h: 400 }, { ...E0, left: 5, right: 5 }, E0);
+    expect(container.w).toBe(810);
+    const dx = centerX(640, container, 5);
+    expect(dx).toBe(85 - 0);
+    const b = text("c", { type: "carousel" });
+    const out = applyLayoutPatch(b, "tablet", { dx, ctx: DEFAULT_CTX });
+    expect((out as unknown as { pos: { tablet: { x: { v: number } } } }).pos.tablet.x.v).toBe(85);
+  });
+  it("otros anchos: escritorio 1280, móvil 390, y bloque más ancho (x negativo legítimo)", () => {
+    expect(centerX(640, { x: 0, w: 1280 })).toBe(320);
+    expect(centerX(300, { x: 0, w: 390 })).toBe(45);
+    expect(centerX(500, { x: 0, w: 390 })).toBe(-55);
+  });
+  it("un contenedor sin caja (display: contents, 0 × 0) no mueve nada: antes daba -(640/2) = -320", () => {
+    expect(isUsableContainer({ x: 0, y: 0, w: 0, h: 0 })).toBe(false);
+    expect(alignDeltas([{ x: 0, y: 0, w: 640, h: 100 }], "hcenter", { x: 0, y: 0, w: 0, h: 0 })).toEqual([{ dx: 0, dy: 0 }]);
+  });
+  it("contentRect descuenta relleno y borde y nunca es negativo", () => {
+    expect(contentRect({ x: 10, y: 20, w: 100, h: 50 }, { top: 4, right: 6, bottom: 4, left: 6 }, { top: 1, right: 1, bottom: 1, left: 1 })).toEqual({ x: 17, y: 25, w: 86, h: 40 });
+    expect(contentRect({ x: 0, y: 0, w: 4, h: 4 }, { top: 9, right: 9, bottom: 9, left: 9 }, E0)).toMatchObject({ w: 0, h: 0 });
+  });
+  it("izquierda, derecha y centrado vertical dentro del contenedor útil", () => {
+    const c = { x: 5, y: 0, w: 810, h: 400 };
+    const r = { x: 300, y: 50, w: 640, h: 100 };
+    expect(alignDeltas([r], "left", c)[0].dx).toBe(-295);
+    expect(alignDeltas([r], "right", c)[0].dx).toBe(-125);
+    expect(alignDeltas([r], "vmiddle", c)[0].dy).toBe(100);
+  });
+  it("varios elementos: se centran entre sí y distribuir reparte huecos iguales", () => {
+    const R = [{ x: 0, y: 0, w: 100, h: 10 }, { x: 200, y: 0, w: 100, h: 10 }, { x: 250, y: 0, w: 50, h: 10 }];
+    expect(alignDeltas(R, "hcenter", { x: 0, y: 0, w: 0, h: 0 }).map((d) => d.dx)).toEqual([150 - 50, 150 - 250, 150 - 275]);
+    expect(distributeDeltas(R, "h").map((d) => d.dx)).toEqual([0, -75, 0]);
   });
 });

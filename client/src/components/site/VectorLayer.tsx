@@ -105,6 +105,7 @@ export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; b
   const ix = useIx();
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [k, setK] = useState({ x: 1, y: 1 });
   const [rects, setRects] = useState<Record<string, Rect>>({});
   const conns = vec.connectors ?? [];
   const key = conns.map((c) => `${c.from}>${c.to}`).join("|");
@@ -113,16 +114,20 @@ export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; b
     const el = box.current;
     if (!el) return;
     const base = el.getBoundingClientRect();
+    // BE-09: dentro de una composición escalada las medidas de pantalla se devuelven al sistema de coordenadas sin escalar
+    const kx = el.offsetWidth > 0 && base.width > 0 ? base.width / el.offsetWidth : 1;
+    const ky = el.offsetHeight > 0 && base.height > 0 ? base.height / el.offsetHeight : 1;
     const next: Record<string, Rect> = {};
     for (const c of conns) {
       for (const id of [c.from, c.to]) {
         const t = document.getElementById(`bloque-${id}`);
         if (!t || t.closest("[hidden]") || getComputedStyle(t).display === "none") continue;
         const r = t.getBoundingClientRect();
-        if (r.width || r.height) next[id] = { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+        if (r.width || r.height) next[id] = { x: (r.left - base.left) / kx, y: (r.top - base.top) / ky, w: r.width / kx, h: r.height / ky };
       }
     }
-    setSize({ w: base.width, h: base.height });
+    setSize({ w: base.width / kx, h: base.height / ky });
+    setK((p) => (Math.abs(p.x - kx) < 0.0005 && Math.abs(p.y - ky) < 0.0005 ? p : { x: kx, y: ky }));
     setRects((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -179,7 +184,7 @@ export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; b
         </svg>
       )}
     </div>
-    {editable && edit && <VectorCanvasOverlay vec={vec} rects={rects} size={size} owner={blockId} onDraft={setDraft} onCommit={(v) => { setDraft(v); edit.onChange(v); }} />}
+    {editable && edit && <VectorCanvasOverlay vec={vec} rects={rects} size={size} k={k} owner={blockId} onDraft={setDraft} onCommit={(v) => { setDraft(v); edit.onChange(v); }} />}
     </>
   );
 }
