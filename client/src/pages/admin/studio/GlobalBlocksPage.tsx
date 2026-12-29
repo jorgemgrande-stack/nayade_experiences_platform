@@ -29,6 +29,8 @@ import { availableModules, LIBRARY_HIDDEN_TYPES } from "@shared/studio/modules";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { BlockThumb } from "@/components/admin/studio/BlockThumb";
+import { ComponentDefPanel } from "@/components/admin/studio/ComponentsStudio";
+import { defOf, withDef } from "@shared/studio/components";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
@@ -177,7 +179,8 @@ function GlobalEditor({ id, canEdit, canPublish, canAdmin, denied, onGone }: { i
       return false;
     }
   };
-  const change = (next: PageBlock[]) => { setBlocks(next); setDirty(true); };
+  // ES-039: la definición del componente vive en el primer bloque; si se borra o se mueve, se conserva
+  const change = (next: PageBlock[]) => { const def = defOf(blocks); setBlocks(def && !defOf(next) ? withDef(next, def) : next); setDirty(true); };
   const edit = (fn: (b: PageBlock) => PageBlock) => selected && change(blocks.map((b) => (b.id === selected ? fn(b) : b)));
   const problem = globalContentProblem(blocks);
   const g = q.data;
@@ -278,6 +281,8 @@ function GlobalEditor({ id, canEdit, canPublish, canAdmin, denied, onGone }: { i
           )}
         </section>
       </div>
+
+      <ComponentDefPanel blocks={blocks} onChange={(next) => !readOnly && change(next)} readOnly={readOnly} />
 
       <UsageSection id={id} />
 

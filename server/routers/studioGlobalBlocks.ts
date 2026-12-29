@@ -84,6 +84,6 @@ export const studioGlobalBlocksRouter = router({
 
   /** «Desvincular»: devuelve el contenido vigente del global como copia independiente (con acento aplicado); el editor la pone en la página. */
   unlinkCopy: adminProcedure
-    .input(z.object({ key: z.string().regex(/^[a-z0-9-]{1,64}$/), accent: z.enum(GLOBAL_ACCENTS).optional() }))
+    .input(z.object({ key: z.string().regex(/^[a-z0-9-]{1,64}$/), accent: z.enum(GLOBAL_ACCENTS).optional(), comp: z.object({ values: z.record(z.string(), z.string().max(600)).optional(), variant: z.string().max(40).optional(), stateKey: z.string().max(80).optional() }).optional() }))
     .mutation(({ input }) => call(() => unlinkCopy(sqlGlobalsRepo(), input))),
 });

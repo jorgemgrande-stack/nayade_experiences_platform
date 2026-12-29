@@ -15,6 +15,7 @@
  *  - Un global sin publicar o eliminado nunca rompe una página: en la web no se pinta; en el editor se avisa y se puede desvincular.
  */
 import { normalizeBlocks, readStoredBlocks } from "./_core/pageBlocks";
+import { normalizeComp, pruneDef, type CompInstance } from "../shared/studio/components";
 import { PageBlocksError } from "./_core/pageBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
 import {
@@ -212,7 +213,8 @@ function cleanCategory(raw: string | undefined): GlobalCategory {
 }
 /** Contenido de un global: validado como el de una página (mismo saneado) y sin marcas de conjunto, que son de la página de origen. */
 function cleanContent(raw: unknown): PageBlock[] {
-  const blocks = normalizeBlocks(raw).map(({ group: _g, ...b }) => b as PageBlock);
+  // ES-039: si es un componente, se quitan de su definición los enlaces a bloques o campos que ya no existen
+  const blocks = pruneDef(normalizeBlocks(raw).map(({ group: _g, ...b }) => b as PageBlock));
   const problem = globalContentProblem(blocks);
   if (problem) throw new GlobalBlocksError("INVALID", problem);
   return blocks;
@@ -345,10 +347,12 @@ export async function deleteGlobal(repo: GlobalsRepo, actor: Actor, input: { id:
 }
 
 /** Copia independiente de un uso («Desvincular»): el contenido vigente del global con identificadores nuevos. No cambia nada en el servidor. */
-export async function unlinkCopy(repo: GlobalsRepo, input: { key: string; accent?: GlobalAccent }): Promise<PageBlock[]> {
+export async function unlinkCopy(repo: GlobalsRepo, input: { key: string; accent?: GlobalAccent; comp?: unknown }): Promise<PageBlock[]> {
   const [r] = await repo.getByKeys([input.key]);
   if (!r) throw new GlobalBlocksError("NOT_FOUND", "Ese bloque global ya no existe: no se puede conservar su contenido. Quita el bloque de la página.");
   const source = r.published ?? r.draft;
-  const ref = { id: "ref", type: "global_ref" as const, data: { globalKey: r.key, accent: input.accent ?? ("auto" as const) } };
+  // ES-039: la copia lleva los valores y la variante de la instancia (saneados otra vez aquí)
+  const inst: CompInstance | undefined = normalizeComp({ inst: input.comp })?.inst;
+  const ref = { id: "ref", type: "global_ref" as const, data: { globalKey: r.key, accent: input.accent ?? ("auto" as const) }, ...(inst ? { comp: { inst } } : {}) };
   return unlinkedCopy(ref as never, source);
 }
