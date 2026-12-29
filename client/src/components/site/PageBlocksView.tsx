@@ -10,6 +10,7 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { layoutCss } from "@shared/studio/layoutCss";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
@@ -3829,6 +3830,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
       <div
+        data-qr-cols={b.id}
         className={cn(
           "grid [grid-template-columns:var(--cols-m)] md:[grid-template-columns:var(--cols-t)] lg:[grid-template-columns:var(--studio-cols)]",
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
@@ -3839,7 +3841,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
-            className={cn(COLUMN_CLASS, b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
+            data-qr-col={b.id}
+            className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
             style={spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, "--cs": spans[i] } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
             data-fx="column"
@@ -3954,6 +3957,19 @@ function FxTarget({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Elemento más externo de un bloque con posición o dimensiones propias (ES-035/036). Es el hijo directo de la columna tanto en el
+ * editor como en la web, por eso la posición publicada coincide con la del editor.
+ */
+function LayoutFrame({ id, css, children }: { id: string; css: string; children: ReactNode }) {
+  return (
+    <div data-lay={id}>
+      <style>{css}</style>
+      {children}
+    </div>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -3981,19 +3997,23 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
           </BlockCtx.Provider>
         );
         const run = ed && parent === null ? groupRun(blocks, i) : null;
+        const lay = layoutCss(b);
+        const framed = (node: ReactNode) => (lay ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);
         return ed ? (
           <Fragment key={b.id}>
             {/* Límites de un conjunto (solo en el editor) */}
             {run?.from === i && <GroupEdge label={`Conjunto «${run.name}»`} />}
             <div className={run ? "border-x-2 border-dashed border-primary/50" : "contents"}>
-              <EditFrame ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
-                {content}
-              </EditFrame>
+              {framed(
+                <EditFrame ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
+                  {content}
+                </EditFrame>,
+              )}
             </div>
             {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
           </Fragment>
         ) : (
-          <Fragment key={b.id}>{content}</Fragment>
+          <Fragment key={b.id}>{framed(content)}</Fragment>
         );
       })}
       {ed && <EndDropZone ed={ed} index={blocks.length} empty={blocks.length === 0} parent={parent} col={col} />}
