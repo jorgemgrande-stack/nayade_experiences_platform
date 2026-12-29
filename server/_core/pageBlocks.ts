@@ -11,6 +11,12 @@ import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
 import { normalizeInteract } from "../../shared/studio/interactions";
+import { normalizeTypo } from "../../shared/studio/typo";
+import { normalizeLook } from "../../shared/studio/look";
+import { normalizePosition } from "../../shared/studio/position";
+import { normalizeBoxModel } from "../../shared/studio/boxModel";
+import { normalizeVector } from "../../shared/studio/vector";
+import { normalizeAnim } from "../../shared/studio/anim";
 import { isPartColor } from "../../shared/studio/parts";
 import { normalizeParts } from "../../shared/studio/parts";
 import { normalizeEffects } from "../../shared/studio/effects";
@@ -497,6 +503,16 @@ function normalizeList(raw: unknown[], ctx: NormalizeCtx, depth: number): PageBl
   return out;
 }
 
+/** Saneado de las propiedades del registro `blockExt` (salvo `interact`, que necesita el tipo de bloque). */
+const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) => boolean; safeUrl: (v: unknown) => string }) => unknown> = {
+  typo: normalizeTypo,
+  look: normalizeLook,
+  pos: normalizePosition,
+  box: normalizeBoxModel,
+  vec: normalizeVector,
+  anim: normalizeAnim,
+};
+
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   if (!isObj(b) || typeof b.type !== "string" || !(BLOCK_TYPES as readonly string[]).includes(b.type)) {
     throw new PageBlocksError("La página tiene un bloque que no se reconoce.");
@@ -524,11 +540,17 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
     data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
     style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
   });
+  // Resto de propiedades del registro `blockExt` (cada una con su saneado; sin valor válido no se guarda)
+  const ext: Record<string, unknown> = interact ? { interact } : {};
+  for (const [k, fn] of Object.entries(EXT_NORMALIZERS)) {
+    const v = fn(b[k], { isColor: isPartColor, safeUrl: safeImage });
+    if (v !== undefined) ext[k] = v;
+  }
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}), ...(interact ? { interact } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}), ...ext } as PageBlock;
 }
 
 /** De un cambio parcial, los campos que el saneado del bloque conserva (ya saneados) y que cambian el original. */
