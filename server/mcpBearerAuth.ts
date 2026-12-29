@@ -134,6 +134,7 @@ export async function defaultPrincipal(userId: string, tokenCreatedAt: number): 
   const [{ getDb }, { users }, { isCorporateInternal }, { effectiveSessionCaps }, { CORPORATE_CAPABILITIES }] = await Promise.all([
     import("./db"), import("../drizzle/schema"), import("./_core/licenseClass/access"), import("./_core/corporate/currentCaps"), import("./internalTenants/capabilities"),
   ]);
+  const { controlPlaneConfigured } = await import("./_core/corporate/currentCaps");
   const db = await getDb();
   const id = Number(userId);
   if (!db || !Number.isInteger(id)) return null;
@@ -143,9 +144,11 @@ export async function defaultPrincipal(userId: string, tokenCreatedAt: number): 
   let corporate: BearerPrincipal["corporate"] = null;
   if (await isCorporateInternal()) {
     if (!user.email) return null;
-    // Sin plano de control configurado no hay forma de comprobar capacidades vigentes: sin cookie, fail-closed
-    if (!(process.env.CP_COMMERCE_URL ?? "").trim() || !(process.env.CP_COMMERCE_TOKEN ?? "").trim()) return { user, corporate: { caps: new Set(), verified: false } };
-    corporate = await effectiveSessionCaps({ tenant: getTenantIdOrDefault(), email: user.email, cookieCaps: new Set(CORPORATE_CAPABILITIES), issuedAtMs: Date.now() });
+    // Sin plano de control UTILIZABLE (no configurado o URL no válida) no hay forma de comprobar capacidades vigentes: sin cookie, fail-closed
+    if (!controlPlaneConfigured()) return { user, corporate: { caps: new Set(), verified: false } };
+    // `issuedAtMs: 0`: no hay cookie reciente en la que confiar durante una caída del plano de control. Con él caído y SIN respuesta conocida
+    // (caché), el conjunto es VACÍO (nada de leer ni editar); con una respuesta conocida y no demasiado vieja se usa esa, sin publicar ni administrar.
+    corporate = await effectiveSessionCaps({ tenant: getTenantIdOrDefault(), email: user.email, cookieCaps: new Set(CORPORATE_CAPABILITIES), issuedAtMs: 0 });
   }
   return { user, corporate };
 }

@@ -10,4 +10,19 @@ export function issuerFor(req: Pick<Request, "protocol" | "get">, env: Record<st
   return `${proto}://${req.get("host")}`;
 }
 export const resourceFor = (issuer: string): string => `${issuer}${MCP_RESOURCE_PATH}`;
+export const authorizationServerMetadataUrl = (issuer: string): string => `${issuer}/.well-known/oauth-authorization-server`;
+
+/** Datos que la persona escribe en ChatGPT al añadir el conector (todo derivado del origen del Host; nada secreto). */
+export function connectorSetupInfo(issuer: string) {
+  return {
+    issuer,
+    mcpUrl: resourceFor(issuer),
+    resourceMetadataUrl: protectedResourceMetadataUrl(issuer),
+    authorizationServerMetadataUrl: authorizationServerMetadataUrl(issuer),
+    redirectUris: [CHATGPT_FIXED_REDIRECT, CHATGPT_CALLBACK_REDIRECT_TEMPLATE],
+  };
+}
+/** Redirect URI fija de ChatGPT (estable). La otra admitida lleva un `callback_id` que muestra ChatGPT al crear el conector. */
+export const CHATGPT_FIXED_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
+export const CHATGPT_CALLBACK_REDIRECT_TEMPLATE = "https://chatgpt.com/connector/oauth/{callback_id}";
 export const protectedResourceMetadataUrl = (issuer: string): string => `${issuer}/.well-known/oauth-protected-resource${MCP_RESOURCE_PATH}`;

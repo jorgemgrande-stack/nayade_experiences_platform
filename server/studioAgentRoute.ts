@@ -102,7 +102,7 @@ export function createStudioAgentRouter(deps: StudioAgentRouteDeps = {}): Router
         }
         ctx = { req, res, user: b.user, authUnavailable: null, corporate: b.corporate, mcpAuth: b.mcpAuth };
       } else {
-        ctx = await (deps.context ? deps.context(req, res) : import("./_core/context").then((m) => m.createContext({ req, res } as never)));
+        ctx = await (deps.context ? deps.context(req, res) : import("./mcpAuthContext").then((m) => m.createAgentAuthContext(req, res)));
         if (!ctx.user) {
           // Sin sesión: si la conexión por token está encendida, se anuncia dónde está la metadata (RFC 9728)
           if (!ctx.authUnavailable && (await oauthAdvertised(deps.bearer).catch(() => false))) res.setHeader("WWW-Authenticate", challengeHeader(req, deps.bearer?.env));

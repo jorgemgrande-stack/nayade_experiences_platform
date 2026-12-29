@@ -151,10 +151,6 @@ describe("flujo completo authorization_code + PKCE S256", () => {
     expect(h.store.tokens.map((x) => x.kind).sort()).toEqual(["access", "refresh"]);
     expect(h.store.tokens.every((x) => x.companyId === "emp-a" && x.userId === "7" && x.resource === `${h.base}${MCP_PATH}`)).toBe(true);
 
-    // el código es de un solo uso
-    const replay = await tokenReq(h, { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT });
-    expect(replay.status).toBe(400);
-
     // refresh rotatorio
     const r1 = (await (await tokenReq(h, { grant_type: "refresh_token", client_id: g.clientId, refresh_token: t.refresh_token })).json()) as { access_token: string; refresh_token: string };
     expect(r1.refresh_token).not.toBe(t.refresh_token);
@@ -166,6 +162,10 @@ describe("flujo completo authorization_code + PKCE S256", () => {
     await expect(p.verifyAccessToken(r1.access_token)).rejects.toThrow();
     expect((await tokenReq(h, { grant_type: "refresh_token", client_id: g.clientId, refresh_token: r1.refresh_token })).status).toBe(400);
     expect(h.store.tokens.some((x) => x.revokedReason === "reuse_detected")).toBe(true);
+
+    // el código es de un solo uso (y reutilizarlo revoca lo emitido con él: ver «código ya canjeado»)
+    const replay = await tokenReq(h, { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT });
+    expect(replay.status).toBe(400);
     await h.close();
   });
 
@@ -327,5 +327,80 @@ describe("aislamiento entre empresas", () => {
   it("un scope desconocido se rechaza (no se ignora)", () => {
     expect(() => normalizeScopes(["studio:read", "otra:cosa"])).toThrow();
     expect(normalizeScopes(undefined)).toEqual(["studio:read", "studio:edit"]);
+  });
+});
+// ─── Cierre de la revisión de seguridad (ES-049) ────────────────────────────────────────────────────────────────
+
+/** Lo que un navegador pone en `Origin` al enviar un formulario POST del propio sitio, según la Referrer-Policy de la página (Fetch §«Origin header»): con `no-referrer` es «null». */
+const browserFormOrigin = (policy: string | null, pageOrigin: string): string => (policy === "no-referrer" ? "null" : pageOrigin);
+
+describe("bloqueante 1: la decisión de consentimiento funciona con las cabeceras reales del navegador", () => {
+  async function page(h: Harness) {
+    const reg = (await (await register(h)).json()) as { client_id: string };
+    const { challenge } = pkce();
+    const res = await authorizeUrl(h, reg.client_id, challenge);
+    return { res, html: await res.text(), csrf: csrfFrom(res), clientId: reg.client_id };
+  }
+  const post = (h: Harness, p: Awaited<ReturnType<typeof page>>, origin: string | null) => fetch(`${h.base}/oauth/authorize/decision`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie: `mcp_consent_csrf=${p.csrf}`, ...(origin !== null ? { origin } : {}) }, body: form({ client_id: hidden(p.html, "client_id"), redirect_uri: hidden(p.html, "redirect_uri"), code_challenge: hidden(p.html, "code_challenge"), resource: hidden(p.html, "resource"), state: hidden(p.html, "state"), csrf: p.csrf, decision: "allow", scope: ["studio:read", "studio:edit"] }) });
+  it("la Origin que enviaría el navegador (derivada de la Referrer-Policy de la página) es la del sitio y la decisión se acepta", async () => {
+    const h = await start();
+    const p = await page(h);
+    const policy = p.res.headers.get("referrer-policy");
+    expect(policy).not.toBe("no-referrer");
+    const origin = browserFormOrigin(policy, h.base);
+    expect(origin).toBe(h.base);
+    const res = await post(h, p, origin);
+    expect([302, 303]).toContain(res.status);
+    expect(new URL(res.headers.get("location") ?? "http://x/").searchParams.get("code")).toBeTruthy();
+    await h.close();
+  });
+  it("Origin «null» NO se acepta (ni «sin Origin» con fetch de otro sitio)", async () => {
+    const h = await start();
+    const p = await page(h);
+    expect((await post(h, p, "null")).status).toBe(403);
+    await h.close();
+  });
+  it("la pantalla muestra la redirect URI a la que volverá", async () => {
+    const h = await start();
+    const p = await page(h);
+    expect(p.html).toContain(`<code>${REDIRECT}</code>`);
+    await h.close();
+  });
+});
+
+describe("bloqueante 7: el cupo de clientes no se agota con registros vacíos", () => {
+  it("al llegar al tope se purgan los clientes sin uso ni conexión viva (y se rechaza solo si sigue lleno)", async () => {
+    const h = await start();
+    for (let i = 0; i < 50; i++) expect((await register(h)).status, `registro ${i}`).toBe(201);
+    expect((await register(h)).status).toBe(400); // lleno y todos recientes: no se purga lo nuevo
+    h.setNow(1_800_000_000_000 + 8 * 24 * 3_600_000);
+    expect((await register(h)).status).toBe(201); // pasados 7 días sin uso: se retiran y hay hueco
+    expect(h.store.clients.length).toBeLessThan(50);
+    await h.close();
+  });
+  it("un cliente CON conexión viva no se purga", async () => {
+    const h = await start();
+    const g = await getCode(h);
+    const t = await tokenReq(h, { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT, resource: `${h.base}${MCP_PATH}` });
+    expect(t.status).toBe(200);
+    h.setNow(1_800_000_000_000 + 8 * 24 * 3_600_000 - 1);
+    const n = await h.store.purgeIdleClients("emp-a", 1_800_000_000_000 + 9 * 24 * 3_600_000, 1_800_000_000_000 + 8 * 24 * 3_600_000 - 1);
+    expect(n).toBe(0);
+    expect(h.store.clients.some((c) => c.clientId === g.clientId)).toBe(true);
+    await h.close();
+  });
+});
+
+describe("bajo: un código ya canjeado que se reutiliza revoca los tokens emitidos con él", () => {
+  it("segundo canje = 400 y los tokens del primero quedan revocados", async () => {
+    const h = await start();
+    const g = await getCode(h);
+    const body = { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT, resource: `${h.base}${MCP_PATH}` };
+    expect((await tokenReq(h, body)).status).toBe(200);
+    expect(h.store.tokens.every((t) => t.revokedAt == null)).toBe(true);
+    expect((await tokenReq(h, body)).status).toBe(400);
+    expect(h.store.tokens.length).toBeGreaterThan(0);
+    expect(h.store.tokens.every((t) => t.revokedAt != null && t.revokedReason === "code_reuse")).toBe(true);
+    await h.close();
   });
 });

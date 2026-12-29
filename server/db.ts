@@ -1694,6 +1694,8 @@ export async function setUserPassword(userId: number, passwordHash: string) {
     inviteAccepted: true,
     updatedAt: new Date(),
   }).where(eq(users.id, userId));
+  // ES-049: la credencial cambió: las conexiones de agentes de IA de la persona dejan de valer
+  void import("./mcpAgentRevoke").then((m) => m.revokeMcpConnectionsOfUser(userId)).catch(() => undefined);
   return { success: true };
 }
 
@@ -1714,7 +1716,9 @@ export async function redeemInviteToken(userId: number, token: string, passwordH
     updatedAt: now,
   }).where(and(eq(users.id, userId), inArray(users.inviteToken, oneTimeTokenCandidates(token)), sql`${users.inviteTokenExpiry} IS NOT NULL AND ${users.inviteTokenExpiry} > ${now}`));
   const header = Array.isArray(result) ? result[0] : result;
-  return Number((header as { affectedRows?: number } | undefined)?.affectedRows ?? 0) === 1;
+  const redeemed = Number((header as { affectedRows?: number } | undefined)?.affectedRows ?? 0) === 1;
+  if (redeemed) void import("./mcpAgentRevoke").then((m) => m.revokeMcpConnectionsOfUser(userId)).catch(() => undefined);
+  return redeemed;
 }
 
 export async function resendUserInvite(userId: number, inviteToken: string, inviteTokenExpiry: Date) {

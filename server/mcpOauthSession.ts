@@ -7,8 +7,8 @@ import { corporateAgentAllow } from "./internalTenants/studioPermissions";
 import type { ConsentSession } from "./mcpOauthProvider";
 
 export async function defaultConsentSession(req: Request, res: Response): Promise<ConsentSession> {
-  const [{ createContext }, { checkRbacOrLegacy }] = await Promise.all([import("./_core/context"), import("./_core/rbac")]);
-  const ctx = await createContext({ req, res } as never);
+  const [{ createAgentAuthContext }, { checkRbacOrLegacy }] = await Promise.all([import("./mcpAuthContext"), import("./_core/rbac")]);
+  const ctx = await createAgentAuthContext(req, res);
   if (!ctx.user) return ctx.authUnavailable ? { status: "unavailable" } : { status: "none" };
   const name = ctx.user.name ?? ctx.user.email ?? `usuario ${ctx.user.id}`;
   if (ctx.corporate) {

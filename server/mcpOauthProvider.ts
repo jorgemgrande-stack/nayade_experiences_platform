@@ -19,7 +19,8 @@ import type { OAuthRegisteredClientsStore } from "@modelcontextprotocol/sdk/serv
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidScopeError, InvalidTargetError, InvalidTokenError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
-import { newFamilyId, newSecret, sha256Hex, type McpOauthStore, type TokenRow } from "./mcpOauthStore";
+import { CHATGPT_FIXED_REDIRECT } from "./mcpOauthUrls";
+import { maybePurgeOauth, newFamilyId, newSecret, sha256Hex, type McpOauthStore, type TokenRow } from "./mcpOauthStore";
 
 import { DEFAULT_SCOPES, SCOPES, type McpScope } from "./mcpOauthScopes";
 export { DEFAULT_SCOPES, SCOPES, type McpScope };
@@ -29,8 +30,10 @@ export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;
 export const REFRESH_ABSOLUTE_MS = 90 * 24 * 60 * 60_000;
 export const MAX_CLIENTS_PER_COMPANY = 50;
+/** Un cliente registrado y sin conexión viva ni uso en este tiempo se purga antes de rechazar un registro nuevo. */
+export const IDLE_CLIENT_MS = 7 * 24 * 3_600_000;
 
-const CHATGPT_FIXED = "https://chatgpt.com/connector_platform_oauth_redirect";
+const CHATGPT_FIXED = CHATGPT_FIXED_REDIRECT;
 const CHATGPT_CALLBACK = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{4,128}$/;
 const TEST_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?\/[A-Za-z0-9._~\/-]*$/;
 
@@ -98,8 +101,13 @@ export class StudioOAuthProvider implements OAuthServerProvider {
         if (grants.some((g) => g !== "authorization_code" && g !== "refresh_token")) throw new InvalidClientMetadataError("grant_types no admitido");
         if ((info.response_types ?? ["code"]).some((r) => r !== "code")) throw new InvalidClientMetadataError("response_types no admitido");
         if (info.token_endpoint_auth_method && info.token_endpoint_auth_method !== "none") throw new InvalidClientMetadataError("Solo se admiten clientes públicos (token_endpoint_auth_method: none) con PKCE");
-        if ((await store.countClients(companyId)) >= MAX_CLIENTS_PER_COMPANY) throw new InvalidClientMetadataError("Se alcanzó el máximo de clientes registrados para esta empresa");
         const now = this.now();
+        void maybePurgeOauth(store, now);
+        if ((await store.countClients(companyId)) >= MAX_CLIENTS_PER_COMPANY) {
+          // Antes de rechazar: los registros sin uso y sin conexión viva se retiran (un tercero no puede agotar el cupo con registros vacíos)
+          await store.purgeIdleClients(companyId, now - IDLE_CLIENT_MS, now);
+          if ((await store.countClients(companyId)) >= MAX_CLIENTS_PER_COMPANY) throw new InvalidClientMetadataError("Se alcanzó el máximo de clientes registrados para esta empresa");
+        }
         const row = { companyId, clientId: randomUUID(), clientName: info.client_name ? String(info.client_name).slice(0, 120) : null, redirectUris: info.redirect_uris.map(String), registeredVia: "dcr", createdAt: now, lastUsedAt: null, disabledAt: null };
         await store.insertClient(row);
         return toClientInfo(row);
@@ -117,6 +125,8 @@ export class StudioOAuthProvider implements OAuthServerProvider {
 
   async challengeForAuthorizationCode(client: OAuthClientInformationFull, code: string): Promise<string> {
     const row = await this.d.store.peekCode(this.d.companyId, sha256Hex(code));
+    // Un código YA canjeado que se vuelve a presentar es señal de interceptación: se revocan los tokens emitidos con él (RFC 6749 §4.1.2)
+    if (row && row.clientId === client.client_id && row.consumedAt != null) await this.d.store.revokeIssuedSince(this.d.companyId, row.userId, row.clientId, row.consumedAt, "code_reuse", this.now());
     if (!row || row.clientId !== client.client_id || row.consumedAt != null || row.expiresAt <= this.now()) throw new InvalidGrantError("Código no válido, caducado o ya usado");
     return row.codeChallenge;
   }
@@ -125,7 +135,12 @@ export class StudioOAuthProvider implements OAuthServerProvider {
     const { store, companyId } = this.d;
     const now = this.now();
     const row = await store.consumeCode(companyId, sha256Hex(code), now);
-    if (!row) throw new InvalidGrantError("Código no válido, caducado o ya usado");
+    if (!row) {
+      // Un código YA canjeado que se vuelve a presentar es señal de interceptación: se revocan los tokens emitidos con él
+      const used = await store.peekCode(companyId, sha256Hex(code));
+      if (used && used.consumedAt != null) await store.revokeIssuedSince(companyId, used.userId, used.clientId, used.consumedAt, "code_reuse", now);
+      throw new InvalidGrantError("Código no válido, caducado o ya usado");
+    }
     if (row.clientId !== client.client_id) throw new InvalidGrantError("El código pertenece a otro cliente");
     if (!redirectUri || redirectUri !== row.redirectUri) throw new InvalidGrantError("redirect_uri no coincide con la de la autorización");
     if (resource && !sameResource(resource, row.resource)) throw new InvalidTargetError("resource no coincide con el de la autorización");

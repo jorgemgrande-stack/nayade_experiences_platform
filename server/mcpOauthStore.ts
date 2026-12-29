@@ -42,7 +42,21 @@ export interface McpOauthStore {
   listActive(companyId: string, now: number, userId?: string): Promise<TokenRow[]>;
   revokeUser(companyId: string, userId: string, reason: string, now: number): Promise<number>;
   purge(now: number, graceMs: number): Promise<number>;
+  /** Borra los clientes registrados sin uso: creados antes de `before`, sin uso reciente y SIN ninguna conexión viva. Libera cupo de registro. */
+  purgeIdleClients(companyId: string, before: number, now: number): Promise<number>;
+  /** Revoca los tokens de (persona, cliente) emitidos desde `since` (reutilización de un código ya canjeado: RFC 6749 §4.1.2). */
+  revokeIssuedSince(companyId: string, userId: string, clientId: string, since: number, reason: string, now: number): Promise<number>;
 }
+
+let lastPurge = 0;
+/** Purga oportunista de códigos y tokens caducados (como mucho una vez por hora y proceso). Nunca lanza. */
+export async function maybePurgeOauth(store: McpOauthStore, now: number, graceMs = 30 * 24 * 3_600_000): Promise<void> {
+  if (now - lastPurge < 3_600_000) return;
+  lastPurge = now;
+  try { await store.purge(now, graceMs); } catch { /* tabla ausente o base no disponible: no pasa nada */ }
+}
+/** Solo para pruebas. */
+export function resetOauthPurgeClock(): void { lastPurge = 0; }
 
 const parseList = (v: unknown): string[] => {
   if (Array.isArray(v)) return v.map(String);
@@ -140,6 +154,15 @@ export const sqlOauthStore: McpOauthStore = {
     const db = await exec();
     return affected(await db.update(mcpOauthTokens).set({ revokedAt: now, revokedReason: reason }).where(and(eq(mcpOauthTokens.companyId, companyId), eq(mcpOauthTokens.userId, userId), isNull(mcpOauthTokens.revokedAt))));
   },
+  async purgeIdleClients(companyId, before, now) {
+    const db = await exec();
+    const live = sql`SELECT 1 FROM ${mcpOauthTokens} t WHERE t.company_id = ${mcpOauthClients.companyId} AND t.client_id = ${mcpOauthClients.clientId} AND t.revoked_at IS NULL AND t.expires_at > ${now}`;
+    return affected(await db.delete(mcpOauthClients).where(and(eq(mcpOauthClients.companyId, companyId), lt(mcpOauthClients.createdAt, before), or(isNull(mcpOauthClients.lastUsedAt), lt(mcpOauthClients.lastUsedAt, before)), sql`NOT EXISTS (${live})`)));
+  },
+  async revokeIssuedSince(companyId, userId, clientId, since, reason, now) {
+    const db = await exec();
+    return affected(await db.update(mcpOauthTokens).set({ revokedAt: now, revokedReason: reason }).where(and(eq(mcpOauthTokens.companyId, companyId), eq(mcpOauthTokens.userId, userId), eq(mcpOauthTokens.clientId, clientId), gt(mcpOauthTokens.createdAt, since - 1), isNull(mcpOauthTokens.revokedAt))));
+  },
   async purge(now, graceMs) {
     const db = await exec();
     const cut = now - graceMs;
@@ -175,5 +198,13 @@ export function createMemoryOauthStore(): McpOauthStore & { clients: ClientRow[]
     async listActive(c, now, u) { return tokens.filter((x) => x.companyId === c && x.kind === "refresh" && x.revokedAt == null && x.expiresAt > now && (!u || x.userId === u)); },
     async revokeUser(c, u, reason, now) { let n = 0; for (const x of tokens) if (x.companyId === c && x.userId === u && x.revokedAt == null) { x.revokedAt = now; x.revokedReason = reason; n++; } return n; },
     async purge() { return 0; },
+    async purgeIdleClients(c, before, now) {
+      const keep = (x: ClientRow) => x.companyId !== c || !(x.createdAt < before && (x.lastUsedAt == null || x.lastUsedAt < before)) || tokens.some((t) => t.companyId === c && t.clientId === x.clientId && t.revokedAt == null && t.expiresAt > now);
+      const before_ = clients.length;
+      const kept = clients.filter(keep);
+      clients.length = 0; clients.push(...kept);
+      return before_ - kept.length;
+    },
+    async revokeIssuedSince(c, u, cl, since, reason, now) { let n = 0; for (const x of tokens) if (x.companyId === c && x.userId === u && x.clientId === cl && x.createdAt >= since && x.revokedAt == null) { x.revokedAt = now; x.revokedReason = reason; n++; } return n; },
   };
 }
