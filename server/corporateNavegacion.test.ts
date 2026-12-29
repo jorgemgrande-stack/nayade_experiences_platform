@@ -27,6 +27,8 @@ vi.mock("@/i18n/I18nProvider", async () => {
 
 import { CorporateBarView, type CorporateCtx } from "../client/src/components/CorporateBar";
 import { CorporateLicenseView } from "../client/src/components/admin/CorporateLicensePage";
+import { navLabel } from "../shared/i18n/navLabels";
+import { INTERNAL_MODULES } from "../shared/corporateNav";
 import { ContractedBlock } from "../client/src/pages/admin/home/ContractedBlock";
 import { contractedNextSteps, summarizeContracted, type ContractedOverview } from "../shared/inicioContratado";
 import { buildSubscriptionOverview } from "./subscriptionOverview";
@@ -207,5 +209,12 @@ describe("menú del panel", () => {
   it("las empresas comerciales no pasan por esta función: el menú original queda intacto", () => {
     expect(sections[1].items).toHaveLength(2);
     expect(sections[1].label).toBe("Suscripción");
+  });
+});
+
+describe("nombres de módulos de la licencia en alemán", () => {
+  it("ningún módulo se queda en español (salvo nombres de producto)", () => {
+    const sinTraducir = INTERNAL_MODULES.filter((m) => !/^(Elephant |WhatsApp|Copilot|Campaigns|Ads Manager|SEO Control|Blog$)/.test(m.label) && navLabel(m.label, "de") === m.label).map((m) => m.label);
+    expect(sinTraducir).toEqual([]);
   });
 });

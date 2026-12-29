@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { navLabel } from "@shared/i18n/navLabels";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { modulesWhere, type CrmTarget, type InternalModuleEntry } from "@shared/corporateNav";
 
@@ -67,7 +68,7 @@ export interface CorporateBarViewProps {
 
 /** Presentación pura de la barra (sin red ni enrutador propio): se prueba con datos fijos. */
 export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm }: CorporateBarViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const links = ctx.links ?? [];
   return (
     <div role="navigation" aria-label={t("corporateBar.navLabel")} data-corporate-bar className="relative flex items-center gap-2 border-b border-border bg-card px-3 py-1.5 text-sm text-card-foreground sm:px-4">
@@ -95,7 +96,7 @@ export function CorporateBarView({ ctx, modules, location, error, onBack, onCrm 
               return (
                 <li key={m.id}>
                   <Link href={m.href} data-module={m.id} aria-current={current ? "page" : undefined} className={`${linkCls} ${current ? "bg-foreground/15 font-medium text-foreground" : ""}`}>
-                    {m.label}
+                    {navLabel(m.label, locale)}
                   </Link>
                 </li>
               );
