@@ -583,6 +583,11 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (!cur) throw new AgentToolError("NO_ENCONTRADO", `La página «${i.slug}» no existe (o no es de tu empresa). Usa listar_paginas.`);
       // Título, dirección (301) y textos SEO de una página YA publicada o de la portada cambian la web en vivo al instante (no hay borrador de ajustes)
       if (cur.isPublished || cur.isHome) needPublishFor(ctx, "Cambiar los ajustes de una página publicada");
+      // Cambiar la dirección arrastra a las subpáginas y reescribe los enlaces de menú: si la página, o cualquier descendiente, está publicada
+      // (o es la portada) o tiene entrada de menú, el cambio llega a la web en vivo aunque la página tocada sea un borrador.
+      const renames = !!i.nuevaDireccion && i.nuevaDireccion !== i.slug;
+      const afectadas = (await ctx.port.listPages()).filter((p) => p.slug === i.slug || (renames && p.slug.startsWith(`${i.slug}/`)));
+      if (afectadas.some((p) => p.isPublished || p.isHome || p.inHeader || p.inFooter)) needPublishFor(ctx, "Cambiar los ajustes de una página que está en el menú o que tiene subpáginas publicadas");
       const r = await siteCall(() => ctx.port.updatePageSettings({ slug: i.slug, ...(i.nuevaDireccion ? { newSlug: i.nuevaDireccion } : {}), title: i.titulo ?? cur.title, metaTitle: i.metaTitulo === undefined ? cur.metaTitle ?? null : i.metaTitulo, metaDescription: i.metaDescripcion === undefined ? cur.metaDescription ?? null : i.metaDescripcion }, ctx.actor));
       const ed = await needEditor(ctx, r.slug);
       return { slug: r.slug, rev: ed.token };

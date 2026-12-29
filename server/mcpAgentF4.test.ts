@@ -65,6 +65,29 @@ describe("6. herramientas que alteran la web viva exigen publicar (token solo-ed
     const full = mk(s, { scopes: ["read", "edit", "publish"] });
     expect((await run(full, "configurar_pagina", { slug: "pub", titulo: "Cambiado" })).ok).toBe(true);
   });
+  it("N2: renombrar un borrador padre con subpáginas publicadas o con menú exige publicar; todo borrador sin menú, solo edición", async () => {
+    const s = seed();
+    s.add("padre", []); s.pages.get("padre")!.published = null as never; s.pages.get("padre")!.draft = [text("p")] as never;
+    s.add("padre/hijo", [text("h")]); // subpágina PUBLICADA de un padre en borrador
+    const editOnly = mk(s);
+    const r = await run(editOnly, "configurar_pagina", { slug: "padre", nuevaDireccion: "otro" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.codigo).toBe("PERMISO_DENEGADO");
+    expect(s.pages.has("padre")).toBe(true);
+    expect(s.pages.has("otro")).toBe(false);
+    // borrador con entrada de menú
+    s.add("solo-menu", []); s.pages.get("solo-menu")!.published = null as never; s.pages.get("solo-menu")!.draft = [text("m")] as never;
+    await s.port().setPageInMenu("solo-menu", "header", true);
+    expect((await run(editOnly, "configurar_pagina", { slug: "solo-menu", nuevaDireccion: "solo-menu-2" })).ok).toBe(false);
+    expect(s.pages.has("solo-menu")).toBe(true);
+    // todo borradores y sin menú: edición basta
+    s.add("b1", []); s.pages.get("b1")!.published = null as never; s.pages.get("b1")!.draft = [text("x")] as never;
+    s.add("b1/b2", []); s.pages.get("b1/b2")!.published = null as never; s.pages.get("b1/b2")!.draft = [text("y")] as never;
+    expect((await run(editOnly, "configurar_pagina", { slug: "b1", nuevaDireccion: "b1-nuevo" })).ok).toBe(true);
+    // con publicar: permitido en el caso peligroso
+    expect((await run(mk(s, { scopes: ["read", "edit", "publish"] }), "configurar_pagina", { slug: "padre", nuevaDireccion: "otro" })).ok).toBe(true);
+    expect(s.pages.has("otro")).toBe(true);
+  });
   it("crear_pagina con enMenuCabecera exige publicar; sin menú, edición basta", async () => {
     const s = seed();
     const editOnly = mk(s);
@@ -82,6 +105,7 @@ describe("6. herramientas que alteran la web viva exigen publicar (token solo-ed
     // el resto de escrituras de edición operan sobre borradores (el código de las dos excepciones está arriba)
     const src = read("server/studioAgentTools.ts");
     expect(src).toContain("needPublishFor(ctx, \"Cambiar los ajustes de una página publicada\")");
+    expect(src).toContain("subpáginas publicadas");
     expect(src).toContain("needPublishFor(ctx, \"Añadir la página al menú de la cabecera\")");
   });
 });
