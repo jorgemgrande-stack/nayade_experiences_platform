@@ -96,6 +96,20 @@ async function assertManageable(providerId: string): Promise<void> {
   throw new TRPCError({ code: "FORBIDDEN", message: "Tu licencia actual no incluye esta integración." });
 }
 
+/** Guarda ajustes de tema YA validados con `cleanThemeValues` (los usa `themeSave` y las herramientas de agentes de Studio, ES-049). */
+export async function persistThemeValues(clean: Record<string, string>): Promise<string[]> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
+  for (const [k, v] of Object.entries(clean)) {
+    await db.execute(sql`INSERT INTO system_settings (${sql.raw("`key`")}, value, category, label) VALUES (${k}, ${v}, 'theme', ${THEME_LABEL[k] ?? k})
+      ON DUPLICATE KEY UPDATE value = VALUES(value)`);
+    // ES-001: el logotipo del panel solo expone una dirección de imagen; se marca público para que el panel y el acceso lo lean
+    if (k === "panel_logo_url") await db.execute(sql`UPDATE system_settings SET is_public = 1 WHERE ${sql.raw("`key`")} = ${k}`);
+  }
+  invalidateConfigCache();
+  return Object.keys(clean);
+}
+
 export const integrationsRouter = router({
   /** Identidad corporativa pública (marca, logotipo, colores, tipografía). */
   themeGet: adminProcedure.query(async () => {
@@ -116,17 +130,9 @@ export const integrationsRouter = router({
         if (e instanceof ThemeValueError) throw new TRPCError({ code: "BAD_REQUEST", message: `${THEME_LABEL[e.key] ?? e.key}: ${e.message}` });
         throw e;
       }
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
-      for (const [k, v] of Object.entries(clean)) {
-        await db.execute(sql`INSERT INTO system_settings (${sql.raw("`key`")}, value, category, label) VALUES (${k}, ${v}, 'theme', ${THEME_LABEL[k] ?? k})
-          ON DUPLICATE KEY UPDATE value = VALUES(value)`);
-        // ES-001: el logotipo del panel solo expone una dirección de imagen; se marca público para que el panel y el acceso lo lean
-        if (k === "panel_logo_url") await db.execute(sql`UPDATE system_settings SET is_public = 1 WHERE ${sql.raw("`key`")} = ${k}`);
-      }
-      invalidateConfigCache();
-      console.warn(JSON.stringify({ ctx: "Theme", event: "saved", fields: Object.keys(clean), user: ctx.user.id }));
-      return { saved: Object.keys(clean) };
+      const saved = await persistThemeValues(clean);
+      console.warn(JSON.stringify({ ctx: "Theme", event: "saved", fields: saved, user: ctx.user.id }));
+      return { saved };
     }),
   available: adminProcedure.query(() => ({ available: isMultiTenant() })),
 

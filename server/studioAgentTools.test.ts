@@ -2,36 +2,16 @@ import { describe, expect, it } from "vitest";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
 import {
-  AGENT_TOOLS, AgentConflict, AgentHistory, AgentRateLimiter, executeTool, toolCatalog,
-  type AgentAuditEvent, type AgentPagePort, type AgentToolContext, type AgentVersionInfo,
+  AGENT_TOOLS, AgentHistory, AgentRateLimiter, executeTool, toolCatalog,
+  type AgentAuditEvent, type AgentToolContext,
 } from "./studioAgentTools";
 import { handleMcpMessage } from "./studioAgentMcp";
 import { studioLevelFor } from "./internalTenants/studioPermissions";
 import { findBlock } from "../shared/studio/tree";
+import { MemStore } from "./studioAgentMemPort";
 
 const text = (id: string, title = "Hola", extra: object = {}) => ({ id, type: "text", data: { title, html: "<p>x</p>", align: "left" }, ...extra });
 
-/** Repositorio en memoria con la semántica del real: revisión del borrador, publicación con versiones y conflicto optimista. */
-class MemStore {
-  pages = new Map<string, { title: string; published: PageBlock[] | null; draft: PageBlock[] | null; rev: number; versions: Array<{ id: number; blocks: PageBlock[]; author: string }> }>();
-  seq = 0;
-  add(slug: string, published: unknown[]) { this.pages.set(slug, { title: slug, published: normalizeBlocks(published), draft: null, rev: 0, versions: [] }); }
-  port(): AgentPagePort {
-    const tok = (s: string) => { const p = this.pages.get(s)!; return `${s}:${p.rev}.${p.versions.length}`; };
-    const fresh = (s: string, base: string) => { if (tok(s) !== base) throw new AgentConflict(tok(s)); };
-    return {
-      listPages: async () => Array.from(this.pages.entries()).map(([slug, p]) => ({ slug, title: p.title, isPublished: !!p.published, hasDraft: !!p.draft, isHome: slug === "inicio", updatedAt: null })),
-      getEditor: async (s) => { const p = this.pages.get(s); if (!p) return null; return { slug: s, title: p.title, isPublished: !!p.published, blocks: p.draft ?? p.published ?? [], source: p.draft ? "draft" : p.published ? "published" : "empty", draftSavedAt: null, token: tok(s) }; },
-      getPublished: async (s) => this.pages.get(s)?.published ?? null,
-      saveDraft: async (s, blocks, g) => { fresh(s, g.baseToken); const p = this.pages.get(s)!; p.draft = blocks; p.rev = Math.max(p.rev + 1, ++this.seq); return { token: tok(s) }; },
-      publish: async (s, author, g) => { fresh(s, g.baseToken); const p = this.pages.get(s)!; p.published = p.draft; p.draft = null; p.rev++; p.versions.unshift({ id: ++this.seq, blocks: p.published!, author }); return { token: tok(s) }; },
-      listVersions: async (s): Promise<AgentVersionInfo[]> => this.pages.get(s)!.versions.map((v, i) => ({ id: v.id, number: v.id, publishedAt: null, author: v.author, note: "Publicada", blockCount: v.blocks.length, isCurrent: i === 0 })),
-      restoreVersion: async (s, id, g) => { fresh(s, g.baseToken); const p = this.pages.get(s)!; const v = p.versions.find((x) => x.id === id); if (!v) throw new Error("no"); p.draft = v.blocks; p.rev++; return { token: tok(s) }; },
-      discardDraft: async (s) => { this.pages.get(s)!.draft = null; },
-      listMedia: async () => [{ id: 1, url: "/local-storage/a.jpg", name: "a.jpg", mimeType: "image/jpeg", size: 10 }],
-    };
-  }
-}
 
 function mk(store: MemStore, o: { tenant?: string; actor?: string; level?: "none" | "edit" | "publish"; audit?: AgentAuditEvent[]; limiter?: AgentRateLimiter; history?: AgentHistory } = {}): AgentToolContext {
   const level = o.level ?? "publish";

@@ -38,6 +38,7 @@ Además se aplica la licencia del editor de contenidos (CMS Editor) con las mism
 Lectura: `listar_paginas`, `listar_tipos_bloque`, `leer_pagina` (`detalle`: `esquema` o `completo`), `leer_bloque`, `leer_publicada`, `listar_versiones`, `listar_medios`, `previsualizar`, `validar_pagina`.
 Edición: `crear_bloque`, `modificar_bloque`, `mover_bloque`, `duplicar_bloque`, `eliminar_bloque`, `aplicar_lote`, `configurar_interacciones`, `configurar_animacion`, `guardar_borrador`, `deshacer`, `rehacer`.
 Publicación: `publicar`, `restaurar_version` (deja la versión como borrador; la web no cambia hasta publicar).
+Páginas y sitio (cierre ES-049): `crear_pagina`, `configurar_pagina`, `duplicar_pagina` (edición, siempre en borrador); `listar_globales`, `leer_global`, `crear_global`, `guardar_global` (borrador de componentes reutilizables y sus variantes); `leer_cabecera_pie`; y, con permiso de publicar, `publicar_global`, `retirar_global` (piden confirmar el número de páginas en vivo afectadas), `guardar_cabecera_pie`, `establecer_menu`, `establecer_portada`.
 **No disponibles todavía** (responden `NO_DISPONIBLE` con una explicación): `capturar_pagina`, `comparar_con_referencia` (capturas y diferencias visuales, requisito ES-048) y `subir_medio` (la subida de archivos se hace desde la biblioteca de medios de Studio).
 
 El catálogo completo, con el esquema de cada parámetro, se obtiene con `tools/list`.
@@ -45,6 +46,21 @@ El catálogo completo, con el esquema de cada parámetro, se obtiene con `tools/
 ### Propiedades de un componente
 
 `datos` (contenido) y `estilo` se fusionan campo a campo. `propiedades` sustituye entera cada propiedad indicada: `responsive`, `space`, `label`, `layers`, `divider`, `group`, `effects`, `parts` y las del registro de Studio `interact`, `typo`, `look`, `pos`, `box`, `vec`, `anim`. `quitar` elimina propiedades. Los valores se sanean con las reglas del editor (textos HTML, enlaces, SVG, colores): si algo se ajusta o se descarta, la respuesta lo indica en `avisos`.
+
+### Paridad con Studio (ES-035..048)
+
+Todas las propiedades se escriben con las mismas herramientas y el mismo saneado (`normalizeBlocks`) que usa la interfaz; hay una prueba que compara lo guardado por el agente con lo que guarda el editor.
+
+| Función de Studio | Cómo la usa el agente |
+|---|---|
+| Posicionamiento (ES-035), dimensiones (036), vectorial (040), estilos (041), tipografía (043), animación (042), componentes y variantes (039), interacciones (038), bloqueo de capa (037) | `modificar_bloque` / `aplicar_lote` con `propiedades: { pos, box, vec, look, typo, anim, comp, interact, locked }` (`configurar_interacciones` y `configurar_animacion` como atajos) |
+| Capas, nombre de capa, grupos, visibilidad por dispositivo, responsive | `propiedades: { layers, label, group, responsive }` y la operación `visibilidad` |
+| Botones de precisión (045), carruseles (046), comparador | campos del propio bloque en `datos` (`bx`, `pro`, `viewDesktop`, `cols`…) |
+| Cabecera, pie y navegación (044) | `leer_cabecera_pie` / `guardar_cabecera_pie` (mismas reglas que Studio) |
+| Componentes reutilizables y variantes | `listar_globales`, `crear_global`, `guardar_global`, `publicar_global` |
+| Páginas nuevas, ajustes, menú, portada | `crear_pagina`, `configurar_pagina`, `duplicar_pagina`, `establecer_menu`, `establecer_portada` |
+
+Quedan fuera por permiso (nivel «administración» de Studio, que un agente no tiene): borrar páginas, SEO crítico (robots, datos estructurados), idiomas, dominios y ajustes de marca o analítica.
 
 ### Ejemplos
 

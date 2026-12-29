@@ -15,7 +15,9 @@
  *   6. registro de auditoría de cada llamada (también las rechazadas), sin contenido de la página ni secretos.
  */
 import { z } from "zod";
-import { BLOCK_CATALOG, BLOCK_TYPES, DEFAULT_BLOCK_STYLE, DEVICES, PAGE_LIMITS, type Device, type PageBlock } from "../shared/pageBlocks";
+import { BLOCK_CATALOG, BLOCK_TYPES, DEFAULT_BLOCK_STYLE, DEVICES, PAGE_LIMITS, PAGE_TEMPLATES, type Device, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
+import { GLOBAL_CATEGORIES } from "../shared/studio/globalBlocks";
+import { parseChromeParts } from "../shared/studio/chrome";
 import { PAGE_INPUT_RE } from "../shared/studio/pagePaths";
 import { AgentOpError, applyOps, blockSummary, locate, pageOutline, type AgentOp } from "../shared/studio/agentOps";
 import { interactionProblems } from "../shared/studio/interactions";
@@ -24,6 +26,7 @@ import { DEVICE_PROPS, effectiveValue, propsFor } from "../shared/studio/respons
 import { BLOCK_EXT_KEYS } from "../shared/studio/blockExt";
 import { findBlock, walk } from "../shared/studio/tree";
 import { PageBlocksError, normalizeBlocks } from "./_core/pageBlocks";
+import { SITE_CHROME_KEYS, ThemeValueError, cleanThemeValues } from "./_core/theme";
 
 // ─── Errores y contexto ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -39,7 +42,12 @@ export class AgentToolError extends Error {
 
 export type ToolLevel = "read" | "edit" | "publish";
 
-export interface AgentPageInfo { slug: string; title: string; isPublished: boolean; hasDraft: boolean; isHome: boolean; updatedAt: string | null }
+export interface AgentPageInfo { slug: string; title: string; isPublished: boolean; hasDraft: boolean; isHome: boolean; updatedAt: string | null; metaTitle?: string | null; metaDescription?: string | null; inHeader?: boolean; inFooter?: boolean; isLegal?: boolean }
+/** Bloque global (biblioteca de la empresa: los componentes y variantes de ES-039 se apoyan en ellos). */
+export interface AgentGlobalSummary { id: number; key: string; name: string; description: string | null; category: string; status: string; version: number; publishedVersion: number; pending: boolean; livePages: number; draftPages: number }
+export interface AgentGlobalDetail extends AgentGlobalSummary { draft: PageBlock[]; published: PageBlock[] | null }
+export interface AgentNewPage { title: string; slug: string; template: PageTemplateKey; metaDescription?: string | null; addToMenu: boolean }
+export interface AgentPageSettings { slug: string; newSlug?: string; title: string; metaTitle?: string | null; metaDescription?: string | null }
 export interface AgentVersionInfo { id: number; number: number; publishedAt: string | null; author: string | null; note: string; blockCount: number; isCurrent: boolean }
 export interface AgentMediaInfo { id: number; url: string; name: string; mimeType: string | null; size: number | null }
 export interface AgentEditorState { slug: string; title: string; isPublished: boolean; blocks: PageBlock[]; source: "draft" | "published" | "converted" | "empty"; draftSavedAt: string | null; token: string }
@@ -60,6 +68,21 @@ export interface AgentPagePort {
   restoreVersion(slug: string, id: number, guard: { baseToken: string; owner: string }): Promise<{ token: string }>;
   discardDraft(slug: string): Promise<void>;
   listMedia(): Promise<AgentMediaInfo[]>;
+  // ── Paridad con el resto de Studio (las mismas funciones que usa el editor; la empresa es la del servidor) ──
+  createPage(input: AgentNewPage): Promise<{ slug: string }>;
+  updatePageSettings(input: AgentPageSettings, actor: { id: string; name: string }): Promise<{ slug: string }>;
+  duplicatePage(slug: string): Promise<{ slug: string }>;
+  setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean): Promise<void>;
+  setHomePage(slug: string): Promise<void>;
+  /** Ajustes de cabecera, pie y apariencia del sitio (solo las claves de `SITE_CHROME_KEYS`) */
+  getSiteChrome(): Promise<Record<string, string>>;
+  saveSiteChrome(clean: Record<string, string>): Promise<string[]>;
+  listGlobals(): Promise<AgentGlobalSummary[]>;
+  getGlobal(id: number): Promise<AgentGlobalDetail>;
+  createGlobal(input: { name: string; description?: string | null; category?: string; blocks: unknown[] }, actorId: string): Promise<{ id: number; key: string; version: number }>;
+  saveGlobalDraft(input: { id: number; expectedVersion: number; blocks?: unknown[]; name?: string; description?: string | null; category?: string }, actorId: string): Promise<{ version: number }>;
+  publishGlobal(input: { id: number; confirmLivePages?: number; note?: string | null }, actorId: string): Promise<{ publishedVersion: number; livePages: number; draftPages: number }>;
+  unpublishGlobal(input: { id: number; confirmLivePages?: number }, actorId: string): Promise<{ livePages: number }>;
 }
 
 export class AgentConflict extends Error {
@@ -154,6 +177,7 @@ export const sharedHistory = new AgentHistory();
 
 const slug = z.string().regex(PAGE_INPUT_RE).describe("Dirección de la página (por ejemplo «inicio» o «servicios/spa»)");
 const rev = z.string().min(1).max(64).describe("Revisión de la página que leíste (campo `rev`). Si otra persona o agente la cambió desde entonces, la operación se rechaza con CONFLICTO");
+const globalId = z.number().int().positive();
 const blockId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 const device = z.enum(DEVICES);
 const json = z.record(z.string(), z.unknown());
@@ -401,6 +425,24 @@ export const AGENT_TOOLS: AgentTool[] = [
       };
     },
   }),
+  tool({
+    name: "listar_globales", description: "Biblioteca de bloques globales de la empresa (componentes reutilizables y sus variantes: ES-039): id, nombre, estado, versión y en cuántas páginas se usan.", level: "read", kind: "read", available: true,
+    input: strict({}),
+    run: async (ctx) => ({ globales: await siteCall(() => ctx.port.listGlobals()) }),
+  }),
+  tool({
+    name: "leer_global", description: "Lee un bloque global con su borrador y su contenido publicado. Usa su `version` como `versionEsperada` al guardar.", level: "read", kind: "read", available: true,
+    input: strict({ id: globalId }),
+    run: async (ctx, i) => ({ global: await siteCall(() => ctx.port.getGlobal(i.id)) }),
+  }),
+  tool({
+    name: "leer_cabecera_pie", description: "Lee los ajustes de cabecera, pie y apariencia de TODA la web (botón, teléfono, navegación, logotipo, pie, partes con estilo propio: ES-044). Las claves son las que admite guardar_cabecera_pie.", level: "read", kind: "read", available: true,
+    input: strict({}),
+    run: async (ctx) => {
+      const valores = await ctx.port.getSiteChrome();
+      return { valores, partes: parseChromeParts(valores.site_chrome_parts) ?? null, clavesAdmitidas: Array.from(SITE_CHROME_KEYS) };
+    },
+  }),
   notAvailable("capturar_pagina", "Las capturas de referencia y de reproducción (ES-048) todavía no existen en la plataforma. Usa previsualizar para la vista estructural por dispositivo."),
   notAvailable("comparar_con_referencia", "La comparación visual de resultados (ES-048) todavía no existe en la plataforma. Compara con leer_pagina/leer_publicada (diferencias de estructura)."),
   notAvailable("subir_medio", "La subida de archivos binarios se hace desde la biblioteca de medios de Studio (con la misma sesión); no hay subida por herramienta. Usa listar_medios para elegir archivos ya subidos."),
@@ -453,6 +495,46 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: (ctx, i) => commit(ctx, "configurar_animacion", i.slug, i.rev, [{ op: "modificar", id: i.id, cambios: i.anim === null ? { quitar: ["anim"] } : { propiedades: { anim: i.anim } } }]),
   }),
   tool({
+    name: "crear_pagina", description: "Crea una página nueva en BORRADOR (sin publicar) con los bloques de una plantilla, como «Nueva página» en Studio. Después se rellena con las herramientas de bloques usando la `rev` que devuelve.", level: "edit", kind: "write", available: true,
+    input: strict({ slug, titulo: z.string().trim().min(1).max(200), plantilla: z.enum(PAGE_TEMPLATES.map((t) => t.key) as unknown as [PageTemplateKey, ...PageTemplateKey[]]).default("blank"), metaDescripcion: z.string().trim().max(300).nullish(), enMenuCabecera: z.boolean().default(false) }),
+    run: async (ctx, i) => {
+      await siteCall(() => ctx.port.createPage({ title: i.titulo, slug: i.slug, template: i.plantilla, metaDescription: i.metaDescripcion ?? null, addToMenu: i.enMenuCabecera }));
+      const ed = await needEditor(ctx, i.slug);
+      return { slug: i.slug, rev: ed.token, totalBloques: countAll(ed.blocks), publicada: false };
+    },
+  }),
+  tool({
+    name: "configurar_pagina", description: "Cambia el título, la dirección y los textos para buscadores de una página (como «Ajustes de la página»). Al cambiar la dirección se crea una redirección 301. Lo que no envíes se conserva.", level: "edit", kind: "write", available: true,
+    input: strict({ slug, titulo: z.string().trim().min(1).max(200).optional(), nuevaDireccion: z.string().regex(PAGE_INPUT_RE).optional(), metaTitulo: z.string().trim().max(200).nullish(), metaDescripcion: z.string().trim().max(300).nullish() }),
+    run: async (ctx, i) => {
+      const cur = (await ctx.port.listPages()).find((p) => p.slug === i.slug);
+      if (!cur) throw new AgentToolError("NO_ENCONTRADO", `La página «${i.slug}» no existe (o no es de tu empresa). Usa listar_paginas.`);
+      const r = await siteCall(() => ctx.port.updatePageSettings({ slug: i.slug, ...(i.nuevaDireccion ? { newSlug: i.nuevaDireccion } : {}), title: i.titulo ?? cur.title, metaTitle: i.metaTitulo === undefined ? cur.metaTitle ?? null : i.metaTitulo, metaDescription: i.metaDescripcion === undefined ? cur.metaDescription ?? null : i.metaDescripcion }, ctx.actor));
+      const ed = await needEditor(ctx, r.slug);
+      return { slug: r.slug, rev: ed.token };
+    },
+  }),
+  tool({
+    name: "duplicar_pagina", description: "Copia una página (en borrador, sin menú) con el contenido que se ve en su editor.", level: "edit", kind: "write", available: true,
+    input: strict({ slug }),
+    run: async (ctx, i) => {
+      await needEditor(ctx, i.slug);
+      const r = await siteCall(() => ctx.port.duplicatePage(i.slug));
+      const ed = await needEditor(ctx, r.slug);
+      return { slug: r.slug, rev: ed.token };
+    },
+  }),
+  tool({
+    name: "crear_global", description: "Crea un bloque global (componente reutilizable) en borrador con los bloques indicados. No cambia ninguna página ni la web hasta publicar_global.", level: "edit", kind: "write", available: true,
+    input: strict({ nombre: z.string().trim().min(1).max(300), descripcion: z.string().max(600).nullish(), categoria: z.enum(GLOBAL_CATEGORIES).optional(), bloques: z.array(z.unknown()).min(1).max(40) }),
+    run: async (ctx, i) => ({ ...(await siteCall(() => ctx.port.createGlobal({ name: i.nombre, description: i.descripcion ?? null, category: i.categoria, blocks: i.bloques }, ctx.actor.id))), publicado: false }),
+  }),
+  tool({
+    name: "guardar_global", description: "Guarda el BORRADOR de un bloque global (contenido, nombre, descripción o categoría). Nunca cambia la web. Con `versionEsperada` obsoleta devuelve CONFLICTO.", level: "edit", kind: "write", available: true,
+    input: strict({ id: globalId, versionEsperada: z.number().int().min(0), bloques: z.array(z.unknown()).max(40).optional(), nombre: z.string().max(300).optional(), descripcion: z.string().max(600).nullish(), categoria: z.enum(GLOBAL_CATEGORIES).optional() }),
+    run: async (ctx, i) => siteCall(() => ctx.port.saveGlobalDraft({ id: i.id, expectedVersion: i.versionEsperada, blocks: i.bloques, name: i.nombre, description: i.descripcion, category: i.categoria }, ctx.actor.id)),
+  }),
+  tool({
     name: "guardar_borrador", description: "Sustituye el borrador completo de la página por la lista de bloques indicada (saneada como en el editor). Para cambios puntuales usa las demás herramientas.", level: "edit", kind: "write", available: true,
     input: strict({ slug, rev, bloques: z.array(z.unknown()).max(PAGE_LIMITS.blocks) }),
     run: async (ctx, i) => {
@@ -495,6 +577,40 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   }),
   tool({
+    name: "publicar_global", description: "Publica un bloque global: se refleja en todas las páginas ya publicadas que lo usan. Exige confirmar el alcance con `confirmarPaginasEnVivo` = número de páginas publicadas afectadas (mira listar_globales).", level: "publish", kind: "write", available: true,
+    input: strict({ id: globalId, confirmarPaginasEnVivo: z.number().int().min(0).max(100_000).optional(), nota: z.string().max(300).nullish() }),
+    run: async (ctx, i) => siteCall(() => ctx.port.publishGlobal({ id: i.id, confirmLivePages: i.confirmarPaginasEnVivo, note: i.nota ?? null }, ctx.actor.id)),
+  }),
+  tool({
+    name: "retirar_global", description: "Retira un bloque global publicado (las páginas dejan de mostrarlo). Exige confirmar el alcance igual que publicar_global.", level: "publish", kind: "write", available: true,
+    input: strict({ id: globalId, confirmarPaginasEnVivo: z.number().int().min(0).max(100_000).optional() }),
+    run: async (ctx, i) => siteCall(() => ctx.port.unpublishGlobal({ id: i.id, confirmLivePages: i.confirmarPaginasEnVivo }, ctx.actor.id)),
+  }),
+  tool({
+    name: "guardar_cabecera_pie", description: "Guarda ajustes de cabecera, pie y apariencia de TODA la web (cambia la web en vivo). Solo las claves de leer_cabecera_pie; se validan con las mismas reglas que Studio (listas cerradas, colores, enlaces). Valor vacío = volver al predeterminado.", level: "publish", kind: "write", available: true,
+    input: strict({ valores: z.record(z.string().max(64), z.string().max(2000)).refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 40, "Entre 1 y 40 ajustes") }),
+    run: async (ctx, i) => {
+      const fuera = Object.keys(i.valores).filter((k) => !(SITE_CHROME_KEYS as readonly string[]).includes(k));
+      if (fuera.length) throw new AgentToolError("ENTRADA_NO_VALIDA", `Ajustes no admitidos: ${fuera.slice(0, 5).join(", ")}. Admitidos: leer_cabecera_pie → clavesAdmitidas.`);
+      let clean: Record<string, string>;
+      try { clean = cleanThemeValues(i.valores); } catch (e) {
+        if (e instanceof ThemeValueError) throw new AgentToolError("VALIDACION", `${e.key}: ${e.message}`);
+        throw e;
+      }
+      return { guardados: await ctx.port.saveSiteChrome(clean) };
+    },
+  }),
+  tool({
+    name: "establecer_menu", description: "Añade o quita una página del menú de la cabecera o del pie (cambia la navegación en vivo).", level: "publish", kind: "write", available: true,
+    input: strict({ slug, zona: z.enum(["header", "footer"]), enMenu: z.boolean() }),
+    run: async (ctx, i) => { await needEditor(ctx, i.slug); await siteCall(() => ctx.port.setPageInMenu(i.slug, i.zona, i.enMenu)); return { slug: i.slug, zona: i.zona, enMenu: i.enMenu }; },
+  }),
+  tool({
+    name: "establecer_portada", description: "Elige qué página es la portada de la web (cambia la web en vivo).", level: "publish", kind: "write", available: true,
+    input: strict({ slug }),
+    run: async (ctx, i) => { await needEditor(ctx, i.slug); await siteCall(() => ctx.port.setHomePage(i.slug)); return { portada: i.slug }; },
+  }),
+  tool({
     name: "restaurar_version", description: "Recupera una versión anterior publicada COMO BORRADOR (la web no cambia hasta publicar). El borrador actual se sustituye (queda un punto de restauración).", level: "publish", kind: "write", available: true,
     input: strict({ slug, rev, versionId: z.number().int().positive() }),
     run: async (ctx, i) => {
@@ -512,6 +628,23 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   }),
 ];
+
+/** Errores de dominio de páginas y globales → códigos estables de la herramienta. */
+async function siteCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof AgentToolError) throw e;
+    if (e instanceof AgentConflict) throw conflict(e.currentToken);
+    if (e instanceof PageBlocksError) {
+      const code = (e as { code?: string }).code;
+      if (code === "NOT_FOUND") throw new AgentToolError("NO_ENCONTRADO", e.message);
+      if (code === "CONFLICT") throw new AgentToolError("CONFLICTO", e.message);
+      throw new AgentToolError("VALIDACION", e.message);
+    }
+    throw e;
+  }
+}
 
 async function stepHistory(ctx: AgentToolContext, s: string, baseRev: string, dir: "undo" | "redo") {
   const ed = await needEditor(ctx, s);
@@ -585,5 +718,7 @@ function auditDetail(def: AgentTool, input: unknown): Record<string, unknown> {
   if (Array.isArray(i.operaciones)) d.operaciones = i.operaciones.length;
   if (typeof i.tipo === "string") d.tipo = i.tipo;
   if (typeof i.versionId === "number") d.version = i.versionId;
+  if (typeof i.id === "number") d.global = i.id;
+  if (isObj(i.valores)) d.ajustes = Object.keys(i.valores).slice(0, 40);
   return d;
 }
