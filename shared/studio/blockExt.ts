@@ -15,6 +15,7 @@ import type { BlockBoxModel } from "./boxModel";
 import type { BlockVector } from "./vector";
 import type { BlockAnim } from "./anim";
 import type { BlockComp } from "./components";
+import type { ButtonPrecision } from "./buttonPrecision";
 
 export interface BlockExt {
   interact?: BlockInteract;
@@ -27,8 +28,10 @@ export interface BlockExt {
   /** ES-037 gestor de capas: bloqueado (no se mueve ni se edita desde el lienzo ni desde Estructura). Solo `true`; ausente = libre. */
   locked?: true;
   comp?: BlockComp;
+  /** ES-045: botón de precisión aplicado a TODOS los botones del bloque, sea cual sea el componente. */
+  bx?: ButtonPrecision;
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

@@ -8,15 +8,17 @@
  */
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
-import { carouselPro } from "@shared/studio/carrusel";
+import { carouselPro, freeNumber } from "@shared/studio/carrusel";
+import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -57,9 +59,10 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
+import { bxIconCss } from "@/components/site/bxIconCss";
 import { svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
-import { Slideshow } from "@/components/site/Slideshow";
+import { Slideshow, SlideFrame } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
 import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
@@ -147,6 +150,8 @@ export interface StudioEdit {
   readDrop: (dt: DataTransfer) => string;
   /** Efectos en el lienzo: en marcha (como en la web) o a petición */
   fx?: { live: boolean; play: FxPlay | null };
+  /** ES-040: edición directa de los gráficos vectoriales de una sección sobre el lienzo (puntos, curvas, extremos de conectores) */
+  onVec?: (id: string, vec: BlockVector) => void;
 }
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
@@ -1005,14 +1010,19 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const [playing, setPlaying] = useState<number | null>(null);
   // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
   // Y una foto sin archivo tampoco
-  const items = ed ? d.images : d.images.filter((g) => (g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
+  const items = ed ? d.images : d.images.filter((g) => (g.kind === "free" ? !!(g.html || g.url || g.bg) : g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
   if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
-  const photos = items.filter((g) => g.kind !== "video");
+  const photos = items.filter((g) => g.kind !== "video" && g.kind !== "free");
   const per = Number(d.perView) || 3;
   const pro = carouselPro(d as unknown as Record<string, unknown>);
   const locale = useSiteLocale().locale;
   const slide = (g: CarouselMedia, i: number) => {
+    if (g.kind === "free") {
+      return (
+        <div key={i} data-carousel-free className="flex min-h-[260px] flex-col justify-center rounded-xl bg-cover bg-center p-6 md:p-10 [&_a]:underline [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:text-xl [&_h3]:font-semibold [&_img]:max-w-full [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-3" style={{ ...(g.url ? { backgroundImage: `url("${g.url}")` } : null), ...(g.bg ? { backgroundColor: g.bg } : null) }} role={g.url && g.alt ? "img" : undefined} aria-label={g.url && g.alt ? g.alt : undefined} dangerouslySetInnerHTML={{ __html: g.html ?? "" }} />
+      );
+    }
     const media =
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
@@ -1097,6 +1107,40 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
   if (!d.slides.length) {
     return ed ? <EmptyMedia>Añade diapositivas en el panel de la derecha</EmptyMedia> : null;
   }
+  const renderContent = (s: SlideItem, i: number) => {
+    const Title = first && i === 0 ? "h1" : "h2";
+    return (
+      <>
+        <Txt k={`slides.${i}.eyebrow`} value={s.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.18em] text-white/85" placeholder="Antetítulo (opcional)" />
+        <Txt k={`slides.${i}.title`} value={s.title} as={Title} className="break-words font-heading text-3xl font-bold leading-tight md:text-5xl lg:text-6xl" placeholder="Titular" />
+        <Txt k={`slides.${i}.text`} value={s.text} as="p" multiline className="whitespace-pre-line text-lg text-white/90 md:text-xl" placeholder="Texto (opcional)" />
+        {((s.buttonLabel && s.buttonUrl) || (s.button2Label && s.button2Url)) && (
+          <div className="mt-2 flex flex-wrap gap-3">
+            {s.buttonLabel && s.buttonUrl && (
+              <Button asChild className={BW.lg} size="lg">
+                <SmartLink href={s.buttonUrl} preview={preview}>
+                  <Txt k={`slides.${i}.buttonLabel`} value={s.buttonLabel} />
+                </SmartLink>
+              </Button>
+            )}
+            {s.button2Label && s.button2Url && (
+              <Button asChild size="lg" variant="outline" className={cn(BW.lg, "border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white")}>
+                <SmartLink href={s.button2Url} preview={preview}>
+                  <Txt k={`slides.${i}.button2Label`} value={s.button2Label} />
+                </SmartLink>
+              </Button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+  const raw = d as unknown as Record<string, unknown>;
+  if (raw.carPro === "on") {
+    // ES-046: la portada con el motor de carrusel profesional (mismas diapositivas, mismo contenido)
+    const pro = carouselPro({ ...raw, carArrows: raw.carArrows ?? d.arrows, carDots: raw.carDots ?? d.dots, carTransition: raw.carTransition ?? d.transition }, "car");
+    return <SlideshowPro b={b} pro={{ ...pro, on: true }} renderContent={renderContent} />;
+  }
   return (
     <Slideshow
       slides={d.slides}
@@ -1107,6 +1151,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       arrows={d.arrows === "on"}
       dots={d.dots === "on"}
       overlay={d.overlay}
+      overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)}
       zoom={d.zoom === "on"}
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
@@ -1114,35 +1159,37 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       parts={b.parts}
       activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
       onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
-      renderContent={(s, i) => {
-        const Title = first && i === 0 ? "h1" : "h2";
-        return (
-          <>
-            <Txt k={`slides.${i}.eyebrow`} value={s.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.18em] text-white/85" placeholder="Antetítulo (opcional)" />
-            <Txt k={`slides.${i}.title`} value={s.title} as={Title} className="break-words font-heading text-3xl font-bold leading-tight md:text-5xl lg:text-6xl" placeholder="Titular" />
-            <Txt k={`slides.${i}.text`} value={s.text} as="p" multiline className="whitespace-pre-line text-lg text-white/90 md:text-xl" placeholder="Texto (opcional)" />
-            {((s.buttonLabel && s.buttonUrl) || (s.button2Label && s.button2Url)) && (
-              <div className="mt-2 flex flex-wrap gap-3">
-                {s.buttonLabel && s.buttonUrl && (
-                  <Button asChild className={BW.lg} size="lg">
-                    <SmartLink href={s.buttonUrl} preview={preview}>
-                      <Txt k={`slides.${i}.buttonLabel`} value={s.buttonLabel} />
-                    </SmartLink>
-                  </Button>
-                )}
-                {s.button2Label && s.button2Url && (
-                  <Button asChild size="lg" variant="outline" className={cn(BW.lg, "border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white")}>
-                    <SmartLink href={s.button2Url} preview={preview}>
-                      <Txt k={`slides.${i}.button2Label`} value={s.button2Label} />
-                    </SmartLink>
-                  </Button>
-                )}
-              </div>
-            )}
-          </>
-        );
-      }}
+      renderContent={renderContent}
     />
+  );
+}
+
+/** ES-046: presentación de diapositivas con ProCarousel; cada diapositiva es la misma de siempre (imagen, velo, texto y botones). */
+function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro: ReturnType<typeof carouselPro>; renderContent: (s: SlideItem, i: number) => ReactNode }) {
+  const ed = useContext(StudioEditContext);
+  const d = b.data;
+  const locale = useSiteLocale().locale;
+  const own = isCustomized(b, "height") ? "custom" : d.height;
+  return (
+    <section data-qr-height data-composition="slideshow-pro" className="relative overflow-hidden bg-slate-900 text-white">
+      <ProCarousel
+        slides={d.slides.map((s, i) => (
+          <SlideFrame key={i} slide={s} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} />
+        ))}
+        renderSlide={(i, active) => (
+          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
+        )}
+        label="Presentación de diapositivas"
+        pro={pro}
+        autoplay={d.autoplay === "on" && !ed}
+        intervalMs={(Number(d.interval) || 6) * 1000}
+        blockId={b.id}
+        editing={!!ed}
+        activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+        locale={locale}
+        flat
+      />
+    </section>
   );
 }
 
@@ -1159,7 +1206,7 @@ const CARD_FOCUS_Y: Record<string, string> = { top: "0%", upper: "25%", center: 
 function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: number; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const color = /^#[0-9a-f]{6}$/i.test(c.overlayColor ?? "") ? (c.overlayColor as string) : "#000000";
-  const opacity = Number(c.overlayOpacity ?? "60") / 100;
+  const opacity = (freeNumber(c.overlayOpacity, 0, 100, 2) ?? 60) / 100;
   const link = itemButton(ed, b.id, c.buttonLabel, c.buttonUrl);
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
@@ -1439,9 +1486,9 @@ function linkContext(lang: string, extra: LinkParamContext = {}): LinkParamConte
 }
 
 /** ES-045: marcas del botón de precisión (sin `bx`, el botón no lleva ninguna y se ve igual que siempre). */
-function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean): Record<string, unknown> {
+function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: number): Record<string, unknown> {
   if (!bx) return {};
-  return { "data-bx-btn": "", ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
+  return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
   const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
@@ -1983,12 +2030,12 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
   if (!shown.length && !ed) return null;
   return (
     <section className="container py-6">
-      <div {...(d.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+      <div {...(d.bx || b.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
         {shown.map(({ it, i }) => {
           const link = (
-            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(d.bx, !!ed)}>
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={d.bx} />
+              <BxIcon bx={it.bx?.icon ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -3233,12 +3280,43 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
  * Estilos y efectos universales (ES-041): envoltorio del bloque con su aspecto propio (`block.look`). El CSS (incluidos hover, activo,
  * foco, deshabilitado, tableta y móvil) se genera solo para los bloques que lo usan. Sin `look` no se añade nada.
  */
+/**
+ * Estado propio del bloque para los estilos «seleccionado / abierto / cerrado»: se toma del primer control de despliegue o selección
+ * que contiene (aria-expanded, details, aria-selected, aria-pressed) y del estado de visibilidad de ES-038 (`vis:<id>`); se refleja en
+ * `data-lk-state` del envoltorio, que es lo que leen los selectores del bloque. Sin esos estilos no se observa nada.
+ */
+function useOwnLookState(ref: { current: HTMLDivElement | null }, id: string, wanted: boolean): void {
+  const ix = useIx();
+  const vis = ix?.state[`vis:${id}`];
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !wanted) return;
+    const read = () => {
+      let s = vis === "shown" ? "open" : vis === "hidden" ? "closed" : "";
+      const t = el.querySelector<HTMLElement>("[aria-expanded],details,[aria-selected],[aria-pressed]");
+      if (t && !s) {
+        if (t.tagName === "DETAILS") s = (t as HTMLDetailsElement).open ? "open" : "closed";
+        else if (t.getAttribute("aria-expanded") !== null) s = t.getAttribute("aria-expanded") === "true" ? "open" : "closed";
+        else if (t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-pressed") === "true") s = "selected";
+      }
+      if (s) el.setAttribute("data-lk-state", s); else el.removeAttribute("data-lk-state");
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-selected", "aria-pressed", "open"] });
+    el.addEventListener("toggle", read, true);
+    return () => { mo.disconnect(); el.removeEventListener("toggle", read, true); };
+  }, [ref, wanted, vis]);
+}
+
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  const ref = useRef<HTMLDivElement>(null);
+  useOwnLookState(ref, block.id, !!(look?.selected || look?.open || look?.closed));
   if (!look) return <>{children}</>;
   const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
   return (
-    <div data-lk={block.id} className={hidden || undefined}>
+    <div ref={ref} data-lk={block.id} className={hidden || undefined}>
       <style>{lookCss(look, block.id)}</style>
       {look.video && <LookVideoBg video={look.video} edit={edit} />}
       {children}
@@ -3261,7 +3339,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block);
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -3868,6 +3946,34 @@ const COLUMN_CLASS = "min-w-0 [&_.container]:mx-0 [&_.container]:max-w-none [&_.
  * Columnas una al lado de otra desde tableta (con tres o cuatro, dos por fila en tableta) y una debajo de otra en el
  * móvil, en su orden o al revés. Cada columna pinta sus módulos con el mismo componente que la página.
  */
+/** ES-046: sección en modo carrusel: cada columna es una diapositiva con contenido libre (cualquier módulo). */
+function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const ed = useContext(StudioEditContext);
+  const locale = useSiteLocale().locale;
+  const raw = b.data as unknown as Record<string, unknown>;
+  const pro = { ...carouselPro(raw, "car"), on: true };
+  const secs = Number(String(raw.carInterval ?? "").replace(",", "."));
+  return (
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
+      <ProCarousel
+        slides={b.data.columns.map((c, i) => (
+          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+            <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+          </div>
+        ))}
+        label={b.label || "Carrusel"}
+        pro={pro}
+        autoplay={raw.carAutoplay === "on" && !ed}
+        intervalMs={(Number.isFinite(secs) && secs > 0 ? secs : 5) * 1000}
+        blockId={b.id}
+        editing={!!ed}
+        activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+        locale={locale}
+      />
+    </section>
+  );
+}
+
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
   // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
@@ -3895,12 +4001,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
       </section>
     );
   }
+  if (b.data.composition === "carousel") return <SectionCarousel b={b} preview={preview} pageTitle={pageTitle} />;
   const overlap = overlapOf(b.data);
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
-      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} />}
       <div
         data-qr-cols={b.id}
         className={cn(

@@ -82,7 +82,10 @@ export interface GalleryImage {
 export interface CarouselMedia extends GalleryImage {
   /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
   seconds?: number;
-  kind?: "video";
+  kind?: "video" | "free";
+  /** ES-046: diapositiva libre: texto con formato (títulos, listas, imágenes, enlaces), fondo de color y/o imagen (`url`) */
+  html?: string;
+  bg?: string;
   videoUrl?: string;
   title?: string;
   /** ES-046: texto breve bajo la diapositiva (opcional) */
@@ -185,7 +188,7 @@ export interface BlockDataMap {
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
-  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
+  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link"; /** ES-045: precisión propia de este botón */ bx?: import("./studio/buttonPrecision").ButtonPrecision }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
   accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
@@ -340,7 +343,7 @@ export interface BlockDataMap {
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
     /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
-    composition: "default" | "split";
+    composition: "default" | "split" | "carousel";
     /**
      * Reparto y orden propios de tableta y móvil. Sin valor propio se hereda lo de siempre (`layout`, `tablet`, `mobile`),
      * así que las secciones guardadas antes de existir este ajuste se ven igual (shared/studio/sectionDevices.ts).
@@ -389,7 +392,7 @@ export interface BlockDataMap {
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
-export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1"] as const;
+export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1", "1-1-1-1-1-1-1", "1-1-1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
 export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }

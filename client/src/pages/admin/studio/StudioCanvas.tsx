@@ -370,6 +370,7 @@ export default function StudioCanvas() {
       onPart: (id, key) => post({ kind: "part", id, key }),
       fx: state.fx,
       onItemFocus: (id, index) => post({ kind: "item", id, index }),
+      onVec: (id, vec) => post({ kind: "vec", id, vec }),
       onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
       onAction: (id, action) => post({ kind: "action", id, action }),
       onAddAt: (index, parent, col) => post({ kind: "addAt", index, parent, col }),
