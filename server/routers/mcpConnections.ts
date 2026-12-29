@@ -11,9 +11,10 @@ import { getTenantIdOrDefault } from "../_core/tenant";
 import { opsLog } from "../_core/ops/log";
 import { DEFAULT_SETTINGS, isMcpGloballyDisabled, McpNotInstalled, sqlSettingsRepo, type McpSettingsRepo } from "../mcpAgentConfig";
 import { AUDIT_RETENTION_MS, clampWindow, sqlAuditRepo, type AuditRepo } from "../mcpAgentAudit";
+import { sqlOauthStore, type McpOauthStore } from "../mcpOauthStore";
 
-export interface McpConnectionsDeps { settings: McpSettingsRepo; audit: AuditRepo; now: () => number }
-const defaults: McpConnectionsDeps = { settings: sqlSettingsRepo, audit: sqlAuditRepo, now: () => Date.now() };
+export interface McpConnectionsDeps { settings: McpSettingsRepo; audit: AuditRepo; oauth?: McpOauthStore; now: () => number }
+const defaults: McpConnectionsDeps = { settings: sqlSettingsRepo, audit: sqlAuditRepo, oauth: sqlOauthStore, now: () => Date.now() };
 
 const listInput = z.object({
   from: z.number().int().optional(),
@@ -44,6 +45,33 @@ export function buildMcpConnections(deps: McpConnectionsDeps) {
         throw e;
       }
     },
+    /** Conexiones vivas de la empresa (una por autorización: familia de tokens). Nunca devuelve tokens ni hashes. */
+    async connections(companyId: string) {
+      const oauth = deps.oauth ?? sqlOauthStore;
+      const rows = await oauth.listActive(companyId, deps.now());
+      const out = [];
+      for (const r of rows) {
+        const c = await oauth.getClient(companyId, r.clientId);
+        out.push({ id: r.id, clientName: c?.clientName ?? null, userId: r.userId, scopes: r.scopes, createdAt: r.createdAt, lastRefreshedAt: r.lastUsedAt, expiresAt: r.expiresAt });
+      }
+      return out;
+    },
+    /** Revoca una conexión (toda su familia de tokens): el agente pierde el acceso en su siguiente llamada. */
+    async revoke(companyId: string, id: number, by: string) {
+      const oauth = deps.oauth ?? sqlOauthStore;
+      const row = (await oauth.listActive(companyId, deps.now())).find((r) => r.id === id);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Conexión no encontrada o ya revocada." });
+      await oauth.revokeFamily(companyId, row.familyId, "revoked_by_admin", deps.now());
+      opsLog("info", "McpConnections", "revoked", { tenant: companyId, actor: by, connectionUser: row.userId, client: row.clientId });
+      return { revoked: 1 };
+    },
+    async revokeAll(companyId: string, by: string) {
+      const oauth = deps.oauth ?? sqlOauthStore;
+      const rows = await oauth.listActive(companyId, deps.now());
+      for (const r of rows) await oauth.revokeFamily(companyId, r.familyId, "revoked_by_admin", deps.now());
+      opsLog("info", "McpConnections", "revoked_all", { tenant: companyId, actor: by, count: rows.length });
+      return { revoked: rows.length };
+    },
     async auditList(companyId: string, f: z.infer<typeof listInput>) {
       const win = clampWindow(f, deps.now());
       const rows = await deps.audit.list(companyId, { ...f, ...win });
@@ -61,6 +89,10 @@ export function createMcpConnectionsRouter(deps: McpConnectionsDeps = defaults) 
     setEnabled: adminProcedure.input(z.object({ enabled: z.boolean() }).strict()).mutation(({ input, ctx }) => svc.update(getTenantIdOrDefault(), { oauthEnabled: input.enabled }, actorOf(ctx))),
     /** Permite (o no) que los agentes usen herramientas de nivel «admin». Desactivado por defecto. */
     setAdminTools: adminProcedure.input(z.object({ enabled: z.boolean() }).strict()).mutation(({ input, ctx }) => svc.update(getTenantIdOrDefault(), { adminToolsEnabled: input.enabled }, actorOf(ctx))),
+    /** Conexiones de agentes de IA activas de la empresa (equivalencia P0: lo que ve y puede revocar una persona). */
+    connections: adminProcedure.query(() => svc.connections(getTenantIdOrDefault())),
+    revoke: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).mutation(({ input, ctx }) => svc.revoke(getTenantIdOrDefault(), input.id, actorOf(ctx))),
+    revokeAll: adminProcedure.mutation(({ ctx }) => svc.revokeAll(getTenantIdOrDefault(), actorOf(ctx))),
     /** Registro de operaciones de agentes de la empresa (ventana máxima de 13 meses). */
     auditList: adminProcedure.input(listInput.default({})).query(({ input }) => svc.auditList(getTenantIdOrDefault(), input)),
   });
