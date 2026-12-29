@@ -1,0 +1,241 @@
+/**
+ * Ejecutor de interacciones de Elephant Studio (ES-038). Vive en la web publicada y en la Vista previa; en el lienzo de edición no
+ * se ejecuta nada (el clic sigue siendo editar). Sin recargas: el estado es de la página, en memoria.
+ *
+ * Solo se envuelven los bloques que tienen reglas, reacciones o son destino de una acción: el resto de la página no paga nada.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Device, PageBlock } from "@shared/pageBlocks";
+import { walk } from "@shared/studio/tree";
+import { modalHref } from "@shared/studio/modal";
+import {
+  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
+  type IxAction, type IxEvent, type IxRule, type IxState,
+} from "@shared/studio/interactions";
+
+interface IxApi {
+  state: IxState;
+  /** ¿Este bloque tiene interacciones propias o es destino de alguna acción? */
+  active: (id: string) => boolean;
+  fire: (blockId: string, event: IxEvent) => void;
+  rulesFor: (blockId: string, event: IxEvent) => IxRule[];
+  /** Cambio de pestaña hecho por una persona: se publica para que otras reglas reaccionen */
+  setTab: (blockId: string, index: number) => void;
+}
+
+const IxCtx = createContext<IxApi | null>(null);
+export const useIx = (): IxApi | null => useContext(IxCtx);
+
+const deviceNow = (): Device => (typeof window === "undefined" ? "desktop" : window.innerWidth <= 767 ? "mobile" : window.innerWidth <= 1023 ? "tablet" : "desktop");
+
+function emitHash(): void {
+  window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "", newURL: window.location.href }));
+}
+
+/** Acciones que tocan el navegador y no el estado. */
+function runDom(a: IxAction): void {
+  if (a.kind === "scrollTo" && a.target) {
+    const el = document.querySelector<HTMLElement>(`[data-ix-block="${CSS.escape(a.target)}"],[data-fx-block="${CSS.escape(a.target)}"],#bloque-${CSS.escape(a.target)}`);
+    el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  } else if (a.kind === "openModal" && a.slug) {
+    const href = modalHref(a.slug);
+    if (window.location.hash !== href) {
+      window.history.pushState({ esModal: a.slug }, "", href);
+      emitHash();
+    }
+  } else if (a.kind === "closeModal") {
+    if (window.location.hash.startsWith("#modal-")) {
+      window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
+      emitHash();
+    }
+  }
+}
+
+const CSS_TRANSITIONS = `[data-ix-block]>*{transition:background-color .25s ease,color .25s ease,opacity .25s ease,box-shadow .25s ease,border-color .25s ease}@media (prefers-reduced-motion:reduce){[data-ix-block]>*{transition:none}}`;
+
+export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[]; enabled: boolean; children: ReactNode }) {
+  const model = useMemo(() => {
+    const byId = new Map<string, PageBlock>();
+    const rules: Array<{ blockId: string; rule: IxRule }> = [];
+    const involved = new Set<string>();
+    walk(blocks, ({ block }) => {
+      byId.set(block.id, block);
+      if (hasInteract(block)) involved.add(block.id);
+      for (const rule of block.interact?.on ?? []) {
+        rules.push({ blockId: block.id, rule });
+        for (const a of rule.do) if (a.target) involved.add(a.target);
+      }
+    });
+    return { byId, rules, involved };
+  }, [blocks]);
+
+  const [state, setState] = useState<IxState>({});
+  const stateRef = useRef<IxState>(state);
+  const prevRef = useRef<IxState>(state);
+  const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const onceDone = useRef<Set<string>>(new Set());
+  const budget = useRef({ t: 0, n: 0 });
+  const modelRef = useRef(model);
+  modelRef.current = model;
+
+  const commit = useCallback((fn: (s: IxState) => IxState) => {
+    const next = fn(stateRef.current);
+    if (next === stateRef.current) return;
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  const execute = useCallback((rule: IxRule) => {
+    // Cortafuegos: una configuración que se dispare a sí misma no puede bloquear la página
+    const now = Date.now();
+    if (now - budget.current.t > 1000) budget.current = { t: now, n: 0 };
+    if (++budget.current.n > IX_LIMITS.runsPerSecond) return;
+    if (!ruleAppliesOn(rule, deviceNow())) return;
+    if (rule.once) {
+      const k = rule.id + ":" + JSON.stringify(rule.do);
+      if (onceDone.current.has(k)) return;
+      onceDone.current.add(k);
+    }
+    for (const { action, at } of actionSchedule(rule)) {
+      const go = () => {
+        commit((s) => applyAction(s, action, modelRef.current.byId));
+        runDom(action);
+      };
+      if (at > 0) {
+        const t = setTimeout(() => {
+          timers.current.delete(t);
+          go();
+        }, at);
+        timers.current.add(t);
+      } else go();
+    }
+  }, [commit]);
+
+  const rulesFor = useCallback((blockId: string, event: IxEvent) => (modelRef.current.byId.get(blockId)?.interact?.on ?? []).filter((r) => r.on === event), []);
+  const fire = useCallback((blockId: string, event: IxEvent) => { for (const r of rulesFor(blockId, event)) execute(r); }, [rulesFor, execute]);
+  const setTab = useCallback((blockId: string, index: number) => commit((s) => applyAction(s, { kind: "selectTab", target: blockId, index })), [commit]);
+
+  // Reglas «cuando cambie el estado» (con cortafuegos de profundidad por ráfaga)
+  useEffect(() => {
+    if (!enabled) return;
+    const prev = prevRef.current;
+    prevRef.current = state;
+    if (prev === state) return;
+    for (const { rule } of modelRef.current.rules) if (stateTriggered(prev, state, rule)) execute(rule);
+  }, [state, enabled, execute]);
+
+  // Carga, tiempo, desplazamiento y ancla de la dirección
+  useEffect(() => {
+    if (!enabled || !model.rules.length) return;
+    const all = (ev: IxEvent) => modelRef.current.rules.filter((r) => r.rule.on === ev);
+    for (const { rule } of all("load")) execute(rule);
+    for (const { rule } of all("delay")) {
+      const t = setTimeout(() => { timers.current.delete(t); execute(rule); }, rule.ms ?? 0);
+      timers.current.add(t);
+    }
+    const crossed = new Set<string>();
+    const onScroll = () => {
+      for (const { blockId, rule } of all("scroll")) {
+        const k = `${blockId}:${rule.id}`;
+        const past = window.scrollY >= (rule.at ?? 0);
+        if (past && !crossed.has(k)) { crossed.add(k); execute(rule); }
+        else if (!past) crossed.delete(k);
+      }
+    };
+    const onHash = () => {
+      const h = decodeURIComponent(window.location.hash.slice(1));
+      for (const { rule } of all("hash")) if (rule.anchor === h) execute(rule);
+    };
+    if (all("scroll").length) { window.addEventListener("scroll", onScroll, { passive: true }); onScroll(); }
+    if (all("hash").length) { window.addEventListener("hashchange", onHash); onHash(); }
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("hashchange", onHash);
+    };
+  }, [enabled, model, execute]);
+
+  useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
+
+  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), fire, rulesFor, setTab }), [state, model, fire, rulesFor, setTab]);
+  if (!enabled || !model.involved.size) return <>{children}</>;
+  return (
+    <IxCtx.Provider value={api}>
+      <style>{CSS_TRANSITIONS}</style>
+      {children}
+    </IxCtx.Provider>
+  );
+}
+
+/** Envuelve un bloque con interacciones: aplica sus reacciones, su visibilidad y sus eventos. El resto de bloques pasa sin coste. */
+export function IxBlock({ block, children }: { block: PageBlock; children: (b: PageBlock) => ReactNode }) {
+  const ix = useIx();
+  if (!ix || !ix.active(block.id)) return <>{children(block)}</>;
+  return <IxBlockInner block={block} ix={ix}>{children}</IxBlockInner>;
+}
+
+function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; children: (b: PageBlock) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const eb = effectiveBlock(block, ix.state);
+  const hidden = isHidden(block, ix.state) || hiddenByReaction(block, ix.state);
+  const has = (ev: IxEvent) => !!block.interact?.on?.some((r) => r.on === ev);
+  const click = has("click");
+
+  // En pantalla / fuera de pantalla
+  const watchView = has("inView") || has("outView");
+  useEffect(() => {
+    const el = ref.current;
+    if (!watchView || !el || typeof IntersectionObserver === "undefined") return;
+    let was: boolean | null = null;
+    const io = new IntersectionObserver((entries) => {
+      const seen = entries[entries.length - 1]?.isIntersecting ?? false;
+      if (seen === was) return;
+      was = seen;
+      ix.fire(block.id, seen ? "inView" : "outView");
+    }, { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchView, block.id]);
+
+  // Accesibilidad: un bloque pulsable sin enlace ni botón dentro se comporta como un botón
+  const [bare, setBare] = useState(false);
+  useEffect(() => { if (click && ref.current) setBare(!ref.current.querySelector("a[href],button,input,select,textarea,[role=button]")); }, [click, eb]);
+  const pressedRule = block.interact?.on?.find((r) => r.on === "click" && r.do[0]?.kind === "setState");
+  const pressed = pressedRule ? ix.state[pressedRule.do[0].key as string] === (pressedRule.do[0].value ?? "") : undefined;
+
+  return (
+    <div
+      ref={ref}
+      data-ix-block={block.id}
+      hidden={hidden || undefined}
+      style={hidden ? { display: "none" } : undefined}
+      onClick={click ? () => ix.fire(block.id, "click") : undefined}
+      onPointerEnter={has("hoverIn") ? () => ix.fire(block.id, "hoverIn") : undefined}
+      onPointerLeave={has("hoverOut") ? () => ix.fire(block.id, "hoverOut") : undefined}
+      onFocus={has("focus") ? () => ix.fire(block.id, "focus") : undefined}
+      onBlur={has("blur") ? () => ix.fire(block.id, "blur") : undefined}
+      {...(click && bare ? {
+        role: "button" as const,
+        tabIndex: 0,
+        "aria-pressed": pressed,
+        className: "cursor-pointer",
+        onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ix.fire(block.id, "click"); } },
+      } : click ? { className: "cursor-pointer" } : {})}
+    >
+      {children(eb)}
+    </div>
+  );
+}
+
+/**
+ * Pestañas: sincroniza la pestaña activa con el estado de la página (`tab:<bloque>`), en los dos sentidos.
+ * Devuelve la pestaña pedida por una acción (o null) y una función para anunciar el cambio hecho por una persona.
+ */
+export function useIxTab(blockId: string | undefined, count: number): { requested: number | null; announce: (i: number) => void } {
+  const ix = useIx();
+  const raw = ix && blockId ? ix.state[tabKey(blockId)] : undefined;
+  const n = raw === undefined ? null : Number(raw);
+  const requested = n !== null && Number.isFinite(n) && count > 0 ? Math.min(count - 1, Math.max(0, n)) : null;
+  const announce = useCallback((i: number) => { if (ix && blockId) ix.setTab(blockId, i); }, [ix, blockId]);
+  return { requested, announce };
+}
