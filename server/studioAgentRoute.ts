@@ -9,6 +9,11 @@
  * `capabilityRouteGuard`, con su mapa: `studioAgent` → `cms-editor`) sobre una petición equivalente: lectura = `GET /api/trpc/studioAgent.read`,
  * escritura = `POST /api/trpc/studioAgent.write`. Sin capacidad, módulo desactivado o en solo lectura no se edita ni se publica.
  * Frecuencia: tope por IP en esta ruta (además del límite por persona de las herramientas).
+ *
+ * ES-049 F3: además de la cookie acepta `Authorization: Bearer` (token OAuth de agente, ver `mcpBearerAuth.ts`), solo si la conexión está
+ * encendida para la empresa. Con bearer, la persona y sus permisos se resuelven desde el token en CADA llamada y el token solo limita
+ * (scopes). La vía de cookie es la de siempre. Transporte: Streamable HTTP sin estado (POST con respuesta JSON); GET/DELETE → 405
+ * (la especificación lo permite si no se ofrece flujo SSE).
  */
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -16,6 +21,7 @@ import { TRPCError } from "@trpc/server";
 import { handleMcpMessage } from "./studioAgentMcp";
 import { sameSiteRequest } from "./_core/studioFormsSubmit";
 import { findTool } from "./studioAgentTools";
+import { authenticateBearer, bearerFrom, challengeHeader, oauthAdvertised, type BearerDeps } from "./mcpBearerAuth";
 
 export const MCP_PATH = "/api/studio/agent/mcp";
 const MAX_BODY_CHARS = 400_000;
@@ -62,6 +68,8 @@ export interface StudioAgentRouteDeps {
   /** Guardianes de licencia (por defecto, los de `/api/trpc`). */
   guards?: () => Promise<RequestHandler[]>;
   ipLimit?: number;
+  /** Dependencias de la autenticación por token (pruebas); por defecto, las reales. */
+  bearer?: BearerDeps;
 }
 
 async function defaultGuards(): Promise<RequestHandler[]> {
@@ -83,8 +91,24 @@ export function createStudioAgentRouter(deps: StudioAgentRouteDeps = {}): Router
     if (JSON.stringify(req.body ?? null).length > MAX_BODY_CHARS) return rpcError(res, 413, -32000, "Petición demasiado grande.");
     if (Array.isArray(req.body)) return rpcError(res, 400, -32600, "No se admiten lotes JSON-RPC: envía un mensaje por petición.");
     try {
-      const ctx = await (deps.context ? deps.context(req, res) : import("./_core/context").then((m) => m.createContext({ req, res } as never)));
-      if (!ctx.user) return rpcError(res, ctx.authUnavailable ? 503 : 401, -32001, ctx.authUnavailable ? "No se pudo comprobar la sesión. Reintenta." : "No autenticado: inicia sesión con una cuenta autorizada de Studio.");
+      let ctx: { user: unknown; authUnavailable?: unknown; [k: string]: unknown };
+      if (bearerFrom(req) !== null) {
+        // Token de agente: gana sobre cualquier cookie; la persona, su empresa y sus permisos salen del servidor y del token
+        const b = await authenticateBearer(req, deps.bearer);
+        if (!b.ok) {
+          if (b.advertise) res.setHeader("WWW-Authenticate", challengeHeader(req, deps.bearer?.env, b.error));
+          if (b.retryAfterSec) res.setHeader("Retry-After", String(b.retryAfterSec));
+          return rpcError(res, b.status, -32001, b.message);
+        }
+        ctx = { req, res, user: b.user, authUnavailable: null, corporate: b.corporate, mcpAuth: b.mcpAuth };
+      } else {
+        ctx = await (deps.context ? deps.context(req, res) : import("./_core/context").then((m) => m.createContext({ req, res } as never)));
+        if (!ctx.user) {
+          // Sin sesión: si la conexión por token está encendida, se anuncia dónde está la metadata (RFC 9728)
+          if (!ctx.authUnavailable && (await oauthAdvertised(deps.bearer).catch(() => false))) res.setHeader("WWW-Authenticate", challengeHeader(req, deps.bearer?.env));
+          return rpcError(res, ctx.authUnavailable ? 503 : 401, -32001, ctx.authUnavailable ? "No se pudo comprobar la sesión. Reintenta." : "No autenticado: inicia sesión con una cuenta autorizada de Studio.");
+        }
+      }
       const caller = await (deps.caller ? deps.caller(ctx) : import("./routers").then((m) => m.appRouter.createCaller(ctx as never) as never));
       const guards = await (deps.guards ?? defaultGuards)();
       const method = (req.body as { method?: unknown } | null)?.method;

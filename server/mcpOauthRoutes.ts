@@ -28,7 +28,7 @@ import { isMcpGloballyDisabled, isMcpOauthEnabled, sqlSettingsRepo, DEFAULT_SETT
 import { CODE_TTL_MS, SCOPES, StudioOAuthProvider, normalizeScopes, type ConsentSession } from "./mcpOauthProvider";
 import { newSecret, sha256Hex, sqlOauthStore, type McpOauthStore } from "./mcpOauthStore";
 import { defaultConsentSession } from "./mcpOauthSession";
-import { MCP_PATH } from "./studioAgentRoute";
+import { MCP_RESOURCE_PATH as MCP_PATH, issuerFor, resourceFor, protectedResourceMetadataUrl } from "./mcpOauthUrls";
 
 export interface McpOauthRouteDeps {
   store?: McpOauthStore;
@@ -48,13 +48,7 @@ const STATE_MAX = 512;
 interface ReqCtx { companyId: string; issuer: string; resource: string }
 const als = new AsyncLocalStorage<ReqCtx>();
 
-/** Origen público de ESTA empresa. En production siempre https; el host ya lo validó el registro de tenants. */
-export function issuerFor(req: Request, env: Record<string, string | undefined> = process.env): string {
-  const proto = env.NODE_ENV === "production" ? "https" : req.protocol;
-  return `${proto}://${req.get("host")}`;
-}
-export const resourceFor = (issuer: string) => `${issuer}${MCP_PATH}`;
-export const protectedResourceMetadataUrl = (issuer: string) => `${issuer}/.well-known/oauth-protected-resource${MCP_PATH}`;
+export { issuerFor, resourceFor, protectedResourceMetadataUrl };
 
 export function protectedResourceMetadata(issuer: string) {
   return { resource: resourceFor(issuer), authorization_servers: [issuer], scopes_supported: [...SCOPES], bearer_methods_supported: ["header"], resource_name: "Elephant Studio" };

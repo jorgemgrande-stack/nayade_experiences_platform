@@ -119,6 +119,8 @@ export interface AgentToolContext {
   allow: (level: "edit" | "publish" | "admin") => boolean;
   port: AgentPagePort;
   audit: (e: AgentAuditEvent) => void;
+  /** ES-049: límite por SCOPE del token (solo vía bearer), además de `allow` (permisos humanos vigentes): lo efectivo es la intersección. Ausente = sin límite (cookie). */
+  scopeAllows?: (level: ToolLevel) => boolean;
   now: () => number;
   limiter: AgentRateLimiter;
   history: AgentHistory;
@@ -737,6 +739,7 @@ export async function executeTool(ctx: AgentToolContext, name: string, rawArgs: 
       throw new AgentToolError("PERMISO_DENEGADO", def.level === "admin" ? "Tu usuario no tiene permiso de administración de Studio." : def.level === "publish" ? "Tu usuario no tiene permiso de publicación." : "Tu usuario no tiene permiso de edición de contenidos.");
     }
     if (def.level === "read" && !ctx.allow("edit")) throw new AgentToolError("PERMISO_DENEGADO", "Tu usuario no tiene acceso a Elephant Studio.");
+    if (ctx.scopeAllows && !ctx.scopeAllows(def.level)) throw new AgentToolError("PERMISO_DENEGADO", "La conexión no tiene el permiso necesario para esta herramienta (revisa los permisos concedidos al conectar).");
     const lim = ctx.limiter.take(`${ctx.tenantId}|${ctx.actor.id}`, def.kind, ctx.now());
     if (!lim.ok) throw new AgentToolError("LIMITE", `Demasiadas llamadas. Espera ${Math.ceil(lim.retryAfterMs / 1000)} s e inténtalo de nuevo.`, { reintentarEnMs: lim.retryAfterMs });
     if (JSON.stringify(rawArgs ?? {}).length > MAX_ARGS_CHARS) throw new AgentToolError("ENTRADA_NO_VALIDA", "La llamada es demasiado grande. Divídela en operaciones más pequeñas.");

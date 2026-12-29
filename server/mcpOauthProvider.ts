@@ -21,10 +21,8 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidScopeError, InvalidTargetError, InvalidTokenError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import { newFamilyId, newSecret, sha256Hex, type McpOauthStore, type TokenRow } from "./mcpOauthStore";
 
-export const SCOPES = ["studio:read", "studio:edit", "studio:publish", "studio:admin"] as const;
-export type McpScope = (typeof SCOPES)[number];
-/** Por defecto se pide y se propone solo lectura y edición. */
-export const DEFAULT_SCOPES: readonly McpScope[] = ["studio:read", "studio:edit"];
+import { DEFAULT_SCOPES, SCOPES, type McpScope } from "./mcpOauthScopes";
+export { DEFAULT_SCOPES, SCOPES, type McpScope };
 
 export const CODE_TTL_MS = 60_000;
 export const ACCESS_TTL_MS = 60 * 60_000;

@@ -19,7 +19,18 @@ export function auditToLog(e: AgentAuditEvent): void {
 }
 
 /** Contexto de herramientas a partir de la sesión autenticada (solo lo decide el servidor). */
-export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<TrpcContext["user"]> }, source: AuditSource = { via: "cookie" }): Promise<AgentToolContext> {
+/** Scope del token → nivel de herramienta. `studio:edit` no incluye publicar ni administrar; `studio:admin` además exige el ajuste de empresa. */
+export function scopeAllowsLevel(auth: NonNullable<TrpcContext["mcpAuth"]>, level: "read" | "edit" | "publish" | "admin"): boolean {
+  const has = (s: string) => auth.scopes.includes(s);
+  if (level === "read") return has("studio:read") || has("studio:edit");
+  if (level === "edit") return has("studio:edit");
+  if (level === "publish") return has("studio:publish");
+  return has("studio:admin") && auth.adminToolsEnabled;
+}
+
+export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<TrpcContext["user"]> }, sourceIn?: AuditSource): Promise<AgentToolContext> {
+  const mcp = ctx.mcpAuth ?? null;
+  const source: AuditSource = sourceIn ?? (mcp ? { via: "bearer", tokenId: mcp.tokenId, clientId: mcp.clientId } : { via: "cookie" });
   const { pageBuilderPort } = await import("../studioAgentPort");
   const corp = ctx.corporate;
   return {
@@ -30,6 +41,7 @@ export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<Trp
     allow: (level) => corporateAgentAllow(corp, level),
     port: await pageBuilderPort(),
     // Línea de log + fila persistente en `mcp_agent_audit` (sin esperar y sin romper la llamada si falla)
+    ...(mcp ? { scopeAllows: (level) => scopeAllowsLevel(mcp, level) } : {}),
     audit: (e) => { auditToLog(e); void recordAgentAudit(e, { ...source, userId: String(ctx.user.id) }, (tool) => (findTool(tool)?.kind === "write" ? "write" : "read")); },
     now: () => Date.now(),
     limiter: sharedLimiter,
@@ -41,7 +53,7 @@ const call = z.object({ name: z.string().min(1).max(60), args: z.record(z.string
 
 export const studioAgentRouter = router({
   /** Catálogo de herramientas (nombre, descripción, nivel, esquema de entrada). */
-  tools: adminProcedure.query(() => ({ herramientas: toolCatalog() })),
+  tools: adminProcedure.query(({ ctx }) => ({ herramientas: ctx.mcpAuth ? toolCatalog().filter((t) => scopeAllowsLevel(ctx.mcpAuth!, t.level)) : toolCatalog() })),
   /** Ejecuta una herramienta de LECTURA (disponible también para el rol de solo lectura). */
   read: adminProcedure.input(call).query(async ({ input, ctx }) => {
     const def = findTool(input.name);
