@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
@@ -137,6 +138,8 @@ export interface StudioEdit {
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
   selectedPart?: { blockId: string; key: string } | null;
   onPart?: (blockId: string, key: string) => void;
+  /** Ctrl+Z / Ctrl+Y dentro de un texto en línea cuando su pila nativa está agotada: lo atiende el historial de Studio */
+  onUndoKey?: (redo: boolean) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -282,6 +285,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         sel?.selectAllChildren(e.currentTarget);
       }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         // Esc deshace lo escrito desde que se empezó a editar; Intro (en un texto de una línea) lo confirma
         if (e.key === "Escape") cancelled.current = true;
         if (e.key === "Escape" || (e.key === "Enter" && !multiline)) {
@@ -553,6 +557,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onKeyUp={() => refresh((n) => n + 1)}
         onMouseUp={() => refresh((n) => n + 1)}
         onKeyDown={(e) => {
+          if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
           if (e.key === "Escape") {
             e.preventDefault();
             cancelled.current = true;
@@ -839,6 +844,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
       }}
       onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         if (e.key === "Escape") { cancelled.current = true; e.preventDefault(); e.currentTarget.blur(); }
         else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
         e.stopPropagation();
