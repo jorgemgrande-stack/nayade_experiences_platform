@@ -8,7 +8,7 @@ import http from "node:http";
 import { DEFAULT_PROFILE, type ReceptionProfile } from "../shared/receptionProfile";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SETTINGS,
   RECEPTION_LIMITS,
@@ -246,6 +246,23 @@ describe("herramienta de voz consultar_conocimiento (Elephant Knowledge)", () =>
     expect(r.results).toEqual([{ toolCallId: "tc1", result: "Abrimos de 9 a 14." }]);
     expect(answers).toEqual([{ assistantId: "asst_qa_1", args: { pregunta: "¿Cuál es el horario?", tenant: "otra-empresa" } }]); // tenant llega al adaptador, que lo descarta (zod)
     expect(w.store.convs[0] && (await w.store.messages(w.store.convs[0].id)).some((m: any) => String(m.content).startsWith("consultar_conocimiento:"))).toBe(true); // queda registrada la consulta
+  });
+
+  it("registra el uso de la consulta sin contenido ni identificadores", async () => {
+    const spy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const w = mk(true, "Abrimos de 9 a 14.");
+      await w.svc.saveSettings(input(), 1);
+      await w.svc.syncVoice();
+      await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.knowledge, { pregunta: "¿Cuál es el horario secreto?" }));
+      const lines = spy.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("VoiceKnowledge"));
+      expect(lines).toHaveLength(1);
+      const rec = JSON.parse(lines[0]);
+      expect(rec).toMatchObject({ ctx: "VoiceKnowledge", event: "consulta", outcome: "answered" });
+      expect(Object.keys(rec).sort()).toEqual(["ctx", "event", "ms", "outcome"]);
+      expect(lines[0]).not.toContain("secreto");
+      expect(lines[0]).not.toContain("asst_qa_1");
+    } finally { spy.mockRestore(); }
   });
 
   it("sin la dependencia, con error o con un asistente ajeno: respuesta segura, nunca un dato inventado", async () => {

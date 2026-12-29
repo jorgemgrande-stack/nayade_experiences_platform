@@ -419,8 +419,14 @@ export class ReceptionService {
     if (name === VAPI_TOOL_NAMES.knowledge) {
       // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
       const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
-      if (!this.d.voiceKnowledge || !assistantId) return NO_DATA;
-      return (await this.d.voiceKnowledge.answer(assistantId, a).catch(() => NO_DATA)) || NO_DATA;
+      // Registro de uso (sin contenido ni identificadores): solo el resultado y la duración, para trazabilidad en los registros del servicio.
+      const t0 = Date.now();
+      const note = (outcome: "off" | "answered" | "no_data" | "error") => console.info(JSON.stringify({ ctx: "VoiceKnowledge", event: "consulta", outcome, ms: Date.now() - t0 }));
+      if (!this.d.voiceKnowledge || !assistantId) { note("off"); return NO_DATA; }
+      let failed = false;
+      const out = (await this.d.voiceKnowledge.answer(assistantId, a).catch(() => { failed = true; return NO_DATA; })) || NO_DATA;
+      note(failed ? "error" : out === NO_DATA ? "no_data" : "answered");
+      return out;
     }
     if (name === VAPI_TOOL_NAMES.availability) {
       const service = argStr(a, "servicio", 160);

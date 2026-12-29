@@ -233,11 +233,16 @@ export async function eleaActivity(): Promise<EleaActivity> {
   return { webTested: web, phoneCalls, phoneTested: phoneEnded > 0, pendingReconciliation: pending, callbackPending: callbacks, costUsd: costSeen ? Math.round(cost * 10000) / 10000 : null };
 }
 
-export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean }
+export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean; transferred: boolean }
+
+/** La conversación terminó porque Elea la transfirió (motivo de fin «assistant-forwarded-call» de Vapi). Solo indica que se transfirió, no que una persona respondiera. */
+export function endedWithTransfer(endedReason: string | null | undefined): boolean {
+  return typeof endedReason === "string" && endedReason.trim().toLowerCase() === "assistant-forwarded-call";
+}
 
 /** Contrato con Elephant Phone: complemento de IA de una llamada comercial (callKey = pbx_call_id). Sin vínculo firme no devuelve datos. */
 export async function getAiComplement(callKey: string): Promise<AiComplement> {
   const r = await aiResultForCommercialCall(callKey).catch(() => null);
-  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false };
-  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred" };
+  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false, transferred: false };
+  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred", transferred: endedWithTransfer(r.endedReason) };
 }

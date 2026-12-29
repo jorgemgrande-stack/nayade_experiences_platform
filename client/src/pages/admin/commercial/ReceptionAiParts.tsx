@@ -8,6 +8,7 @@ import { Archive, ArchiveRestore, Bot, Copy, MessageSquare, Phone, Plus, Refresh
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
+import { panelTextNow } from "@/i18n/usePanelText";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -262,13 +263,13 @@ function HoursEditor({ value, onChange }: { value: HoursRange[]; onChange: (v: H
         const ranges = value.map((h, i) => ({ h, i })).filter((x) => x.h.day === d);
         return (
           <div key={d} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="w-24 capitalize text-foreground">{WEEKDAY_LABELS[d]}</span>
+            <span className="w-24 capitalize text-foreground">{panelTextNow(WEEKDAY_LABELS[d])}</span>
             {ranges.length === 0 && <span className="text-xs text-muted-foreground">{t("receptionAi.settings.noAttention")}</span>}
             {ranges.map(({ h, i }) => (
               <span key={i} className="flex items-center gap-1">
-                <Input type="time" className="h-8 w-28" value={h.from} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} aria-label={t("receptionAi.settings.from", { day: WEEKDAY_LABELS[d] })} />
+                <Input type="time" className="h-8 w-28" value={h.from} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} aria-label={t("receptionAi.settings.from", { day: panelTextNow(WEEKDAY_LABELS[d]) })} />
                 <span>–</span>
-                <Input type="time" className="h-8 w-28" value={h.to} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))} aria-label={t("receptionAi.settings.to", { day: WEEKDAY_LABELS[d] })} />
+                <Input type="time" className="h-8 w-28" value={h.to} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))} aria-label={t("receptionAi.settings.to", { day: panelTextNow(WEEKDAY_LABELS[d]) })} />
                 <Button type="button" variant="ghost" size="sm" onClick={() => onChange(value.filter((_, j) => j !== i))}>{t("receptionAi.settings.remove")}</Button>
               </span>
             ))}
@@ -311,12 +312,12 @@ export function SettingsTab() {
           <Field label={t("receptionAi.settings.name")}><Input value={form.assistantName} maxLength={RECEPTION_LIMITS.assistantNameMax} onChange={(e) => set("assistantName", e.target.value)} /></Field>
           <Field label={t("receptionAi.settings.language")}>
             <select className={selectClass} value={form.language} onChange={(e) => set("language", e.target.value as Form["language"])}>
-              {RECEPTION_LANGUAGES.map((l) => <option key={l} value={l}>{RECEPTION_LANGUAGE_LABELS[l]}</option>)}
+              {RECEPTION_LANGUAGES.map((l) => <option key={l} value={l}>{panelTextNow(RECEPTION_LANGUAGE_LABELS[l])}</option>)}
             </select>
           </Field>
           <Field label={t("receptionAi.settings.tone")}>
             <select className={selectClass} value={form.tone} onChange={(e) => set("tone", e.target.value as Form["tone"])}>
-              {RECEPTION_TONES.map((x) => <option key={x} value={x}>{RECEPTION_TONE_LABELS[x]}</option>)}
+              {RECEPTION_TONES.map((x) => <option key={x} value={x}>{panelTextNow(RECEPTION_TONE_LABELS[x])}</option>)}
             </select>
           </Field>
         </div>
@@ -397,7 +398,7 @@ export function KnowledgeTab({ canTry = true }: { canTry?: boolean }) {
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
           <Field label={t("receptionAi.knowledge.kind")}>
             <select className={selectClass} value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as KnowledgeKind })}>
-              {KNOWLEDGE_KINDS.map((k) => <option key={k} value={k}>{KNOWLEDGE_KIND_LABELS[k]}</option>)}
+              {KNOWLEDGE_KINDS.map((k) => <option key={k} value={k}>{panelTextNow(KNOWLEDGE_KIND_LABELS[k])}</option>)}
             </select>
           </Field>
           <Field label={draft.kind === "faq" ? t("receptionAi.knowledge.question") : t("receptionAi.knowledge.titleLabel")}><Input value={draft.question} maxLength={RECEPTION_LIMITS.questionMax} onChange={(e) => setDraft({ ...draft, question: e.target.value })} placeholder={draft.kind === "faq" ? t("receptionAi.knowledge.placeholderFaq") : t("receptionAi.knowledge.placeholderTitle")} /></Field>
@@ -417,7 +418,7 @@ export function KnowledgeTab({ canTry = true }: { canTry?: boolean }) {
             <li key={i.id} className={`rounded-xl border border-border bg-card p-3 ${i.archived ? "opacity-60" : ""}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <p className="text-xs text-muted-foreground">{KNOWLEDGE_KIND_LABELS[i.kind]}{i.archived ? t("receptionAi.knowledge.archived") : ""}</p>
+                  <p className="text-xs text-muted-foreground">{panelTextNow(KNOWLEDGE_KIND_LABELS[i.kind])}{i.archived ? t("receptionAi.knowledge.archived") : ""}</p>
                   <p className="font-medium text-foreground">{i.question}</p>
                   <p className="whitespace-pre-wrap text-sm text-muted-foreground">{i.answer}</p>
                 </div>
