@@ -100,6 +100,10 @@ describe("aislamiento", () => {
     await server({ "whatsapp-ai": "active" });
     expect(await contractedConsumers("empresa-a")).toEqual({ whatsapp: true, reception: false, elea: false, copilot: false, voice_tool: false });
   });
+  it("solo Reception AI, sin centralita ni IA de voz histórica: su herramienta de voz conserva el derecho", async () => {
+    await server({ "reception-ai": "active" });
+    expect(await contractedConsumers("empresa-a")).toEqual({ whatsapp: false, reception: true, elea: true, copilot: false, voice_tool: true });
+  });
   it("si no se pueden leer las licencias, ningún asistente lee", async () => {
     const store = new MemoryCapabilityStore();
     store.setFailing(true);

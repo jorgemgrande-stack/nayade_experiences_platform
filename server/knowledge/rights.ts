@@ -5,7 +5,7 @@
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { KNOWLEDGE_CONSUMERS, type KnowledgeConsumer, type KnowledgeFlagSet } from "./flags";
 
-/** Capacidades que sostienen cada asistente (basta una). `voice_tool` es un contrato preparado: exige IA de voz. */
+/** Capacidades que sostienen cada asistente (basta una). `voice-ai` se abre también con `reception-ai` (CAPABILITY_ALTERNATIVES): no hace falta centralita ni la licencia histórica. */
 export const CONSUMER_CAPABILITIES: Readonly<Record<KnowledgeConsumer, readonly string[]>> = {
   whatsapp: ["whatsapp-ai"],
   reception: ["reception-ai", "voice-ai"],
