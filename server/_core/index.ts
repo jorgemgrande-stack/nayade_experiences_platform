@@ -22,6 +22,7 @@ import { registerBuiltinModules } from "./modules/builtin";
 import { getModuleAccess, getModuleRegistry } from "./modules/runtime";
 import { moduleRouteGuard } from "./modules/routeGuard";
 import { createStudioAgentRouter } from "../studioAgentRoute";
+import { createMcpOauthRouter } from "../mcpOauthRoutes";
 import { capabilityRouteGuard } from "./capabilities/routeGuard";
 import { getCapabilityAccess } from "./capabilities/access";
 import { loadModules, modulesFromEnv } from "./modules/loader";
@@ -271,6 +272,8 @@ async function startServer() {
   // File upload endpoint
   app.use(uploadRouter);
   // ES-049: herramientas de Studio para agentes de IA (MCP sobre HTTP; misma sesión y permisos que el panel)
+  // ES-049: OAuth de agentes de IA por empresa (APAGADO por defecto: 404 sin interruptor de empresa o con MCP_OAUTH_DISABLED)
+  app.use(createMcpOauthRouter());
   app.use(createStudioAgentRouter());
   // Entrega de ficheros del almacenamiento persistente: públicos (/files) y privados (/api/files)
   app.use(fileRouter);
