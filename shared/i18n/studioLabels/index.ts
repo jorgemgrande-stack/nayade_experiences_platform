@@ -39,6 +39,7 @@ import { STUDIO_DE_RESPONSIVE_CIERRE } from "./responsiveCierre";
 import { STUDIO_DE_COMPARADOR_REF } from "./comparadorRef";
 import { STUDIO_DE_COMPARADOR_CIERRE } from "./comparadorCierre";
 import { STUDIO_DE_AGENTES } from "./agentes";
+import { STUDIO_DE_COMPOSICION_LIENZO } from "./composicionLienzo";
 
 export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES,
   ...STUDIO_DE_INTERACCIONES,
@@ -58,6 +59,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_COMPARADOR_REF,
   ...STUDIO_DE_COMPARADOR_CIERRE,
   ...STUDIO_DE_AGENTES,
+  ...STUDIO_DE_COMPOSICION_LIENZO,
 };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
