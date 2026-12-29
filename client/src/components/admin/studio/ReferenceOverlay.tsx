@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Layers2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { RefCompareDialog } from "@/components/admin/studio/RefCompareDialog";
 import { cn } from "@/lib/utils";
 import { clampRefOpacity, parseGuides, refFileProblem } from "@shared/studio/reference";
 
@@ -15,6 +16,7 @@ export const EMPTY_REF: RefState = { url: null, opacity: 0.5, offsetY: 0, vGuide
 export function ReferenceButton({ value, onChange }: { value: RefState; onChange: (v: RefState) => void }) {
   const tx = useStudioText();
   const [problem, setProblem] = useState<string | null>(null);
+  const [cmpOpen, setCmpOpen] = useState(false);
   useEffect(() => () => { if (value.url) URL.revokeObjectURL(value.url); }, [value.url]);
   const pick = (f: File | undefined) => {
     if (!f) return;
@@ -25,6 +27,7 @@ export function ReferenceButton({ value, onChange }: { value: RefState; onChange
     onChange({ ...value, url: URL.createObjectURL(f), show: true });
   };
   return (
+    <>
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" aria-pressed={!!value.url && value.show} title={tx("Comparar con una captura de referencia")}
@@ -49,9 +52,12 @@ export function ReferenceButton({ value, onChange }: { value: RefState; onChange
           <input type="text" value={value.vGuides} placeholder="120, 640" onChange={(e) => onChange({ ...value, vGuides: e.target.value })} className="h-7 w-full rounded border border-border bg-background px-1.5" /></label>
         <label className="block space-y-1"><span>{tx("Guías horizontales (px, separadas por comas)")}</span>
           <input type="text" value={value.hGuides} placeholder="80, 400" onChange={(e) => onChange({ ...value, hGuides: e.target.value })} className="h-7 w-full rounded border border-border bg-background px-1.5" /></label>
+        <button type="button" className="mr-2 rounded-md bg-primary px-2 py-1 text-primary-foreground" onClick={() => setCmpOpen(true)}>{tx("Comparar con referencia")}…</button>
         <button type="button" className="rounded-md border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(EMPTY_REF)}>{tx("Quitar la referencia")}</button>
       </PopoverContent>
     </Popover>
+    <RefCompareDialog open={cmpOpen} onOpenChange={setCmpOpen} currentRefUrl={value.url} />
+    </>
   );
 }
 

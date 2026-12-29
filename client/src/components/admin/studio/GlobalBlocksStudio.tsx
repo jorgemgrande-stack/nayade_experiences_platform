@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import type { BlockOf, PageBlock } from "@shared/pageBlocks";
 import { GLOBAL_ACCENTS, GLOBAL_ACCENT_LABELS, GLOBAL_CATEGORIES, GLOBAL_CATEGORY_LABELS, expandGlobalRefs, type GlobalAccent, type GlobalCategory, type GlobalLookupEntry } from "@shared/studio/globalBlocks";
 import { BlockThumb } from "./BlockThumb";
+import { ComponentInstanceInspector } from "./ComponentsStudio";
+import { defOf } from "@shared/studio/components";
 import { useStudioText } from "./useStudioText";
 
 /** Dirección del gestor de bloques globales (lista, edición, versiones y publicación con vista previa del alcance). */
@@ -90,6 +92,7 @@ export function GlobalRefInspector({ block, catalog, update, onUnlinked }: {
           </p>
         </div>
       )}
+      {item && !!defOf(item.blocks as PageBlock[]) && <ComponentInstanceInspector block={block} master={item.blocks as PageBlock[]} update={update} />}
       <div className="space-y-1.5">
         <Label htmlFor={accentId}>{tx("Variante de acento en esta página")}</Label>
         <Select value={block.data.accent} onValueChange={(v) => update((b) => ({ ...b, data: { ...(b.data as object), accent: v as GlobalAccent } }) as PageBlock, `${block.id}:accent`)}>
@@ -104,7 +107,7 @@ export function GlobalRefInspector({ block, catalog, update, onUnlinked }: {
             <Link href={globalEditPath(item.id)}><ExternalLink className="mr-2 h-4 w-4" aria-hidden />{tx("Editar el bloque global (afecta a todas sus páginas)")}</Link>
           </Button>
         )}
-        <Button type="button" variant="outline" size="sm" className="justify-start" disabled={unlink.isPending || problem === "missing"} onClick={() => unlink.mutate({ key: block.data.globalKey, accent: block.data.accent })}>
+        <Button type="button" variant="outline" size="sm" className="justify-start" disabled={unlink.isPending || problem === "missing"} onClick={() => unlink.mutate({ key: block.data.globalKey, accent: block.data.accent, ...(block.comp?.inst ? { comp: block.comp.inst } : {}) })}>
           {unlink.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Unlink className="mr-2 h-4 w-4" aria-hidden />}{tx("Desvincular: convertir en copia independiente")}
         </Button>
       </div>

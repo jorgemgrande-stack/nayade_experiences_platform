@@ -41,6 +41,10 @@ export type ToCanvas = {
   whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
   /** Prueba de efectos: en marcha como en la web, o una orden de reproducir */
   fx?: { live: boolean; play: { nonce: number; blockId: string; step?: number; effectId?: string } | null };
+  /** ES-037: capas ocultas SOLO en el editor (no se publican ni se guardan): no se pintan en el lienzo */
+  editorHidden?: string[];
+  /** ES-037: «Localizar en el lienzo»: lleva el bloque a la vista y lo resalta un momento (cada orden, un `nonce` nuevo) */
+  locate?: { nonce: number; id: string } | null;
 };
 
 /** Del lienzo al editor */
@@ -66,7 +70,11 @@ export type FromCanvas =
   | { kind: "navigate"; href: string }
   /** Abrir el selector rápido para añadir un módulo en ese sitio (el «+» entre bloques o una zona vacía) */
   | { kind: "addAt"; index: number; parent: string | null; col: number }
-  | { kind: "key"; key: string; ctrl: boolean; shift: boolean };
+  | { kind: "key"; key: string; ctrl: boolean; shift: boolean }
+  /** ES-037: Alt+clic: los bloques que hay bajo el puntero, del más interno al más externo */
+  | { kind: "stack"; ids: string[] }
+  /** ES-035: Mayús/Ctrl + clic: añade o quita el bloque de la selección múltiple */
+  | { kind: "multi"; id: string };
 
 export function isFromCanvas(v: unknown): v is FromCanvas {
   return !!v && typeof v === "object" && typeof (v as { kind?: unknown }).kind === "string" && (v as { studio?: unknown }).studio === 1;

@@ -14,8 +14,13 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
+import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
+import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
+import { ButtonPrecisionEditor } from "@/components/admin/studio/ButtonPrecisionEditor";
+import { VectorEditor } from "@/components/admin/studio/VectorEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
@@ -234,8 +239,13 @@ export function BlockInspector({
           <DeviceDesign block={block} update={update} />
           {pro && <SpacingEditor block={block} update={update} />}
           <PositionEditor block={block} update={update} />
+          <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
+          {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
+          <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
+          {pro && <TypographyEditor block={block} update={update} />}
+          {pro && <LookEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
@@ -884,6 +894,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
             <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
             {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
+            <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="shrink-0">{tx("Segundos en pantalla (opcional)")}</span>
               <PlainInput type="number" inputMode="numeric" min={2} max={60} className="h-8 w-20" aria-label={tx("Segundos en pantalla del elemento {v}", { v: i + 1 })} placeholder={tx("Los del bloque")} value={g.seconds ?? ""} onChange={(e) => update(key, { seconds: e.target.value === "" ? undefined : Math.min(60, Math.max(2, Math.round(Number(e.target.value)) || 2)) })} />
@@ -1373,7 +1384,7 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
             {(style.overlayDir === "left" || style.overlayDir === "right") && (
               <p className="text-xs text-muted-foreground">{tx("En el móvil la capa se degrada desde abajo y el contenido baja, para dejar libre la parte alta de la foto.")}</p>
             )}
-            <RangeField label={tx("Fuerza de la capa")} value={style.overlayOpacity} min={0} max={95} step={5} unit="%" zeroLabel={tx("La de serie")} onChange={(n) => setStyle({ overlayOpacity: n })} />
+            <RangeField label={tx("Fuerza de la capa")} value={style.overlayOpacity} min={0} max={100} step={1} unit="%" zeroLabel={tx("La de serie")} onChange={(n) => setStyle({ overlayOpacity: n })} />
             <div className="space-y-3 rounded-lg border border-border p-3">
               <p className="text-sm font-medium">{tx("Movimiento de la foto")}</p>
               <Segmented

@@ -39,9 +39,9 @@ export function EditorialColumnsFooter(p: EditorialColumnsFooterProps) {
 
   return (
     // En el móvil el botón flotante de WhatsApp se aparta mientras pisa el pie (que ya lleva su propio enlace)
-    <footer className="bg-gradient-to-b from-[#1a2e48] via-[#132235] to-[#0c1726] text-white" data-footer="editorial" data-whatsapp-avoid="">
+    <footer className="bg-gradient-to-b from-[#1a2e48] via-[#132235] to-[#0c1726] text-white" data-footer="editorial" data-hf="footer" data-whatsapp-avoid="">
       <div aria-hidden="true" className="h-px" style={{ background: `linear-gradient(90deg, transparent, ${accent}, transparent)` }} />
-      <div className="container grid gap-10 py-12 md:grid-cols-2 md:py-16 lg:grid-cols-[1.45fr_1fr_1.1fr_1.15fr] lg:gap-8">
+      <div data-hf="cols" className="container grid gap-10 py-12 md:grid-cols-2 md:py-16 lg:grid-cols-[1.45fr_1fr_1.1fr_1.15fr] lg:gap-8">
         <div>
           <Link href={p.homeHref} aria-label={p.brandName} className={`inline-block ${RING}`}>
             {p.logoSrc ? <img src={p.logoSrc} alt={p.brandName} className="h-20 w-auto object-contain lg:h-24" /> : <span className="font-heading text-2xl font-bold">{p.brandName}</span>}

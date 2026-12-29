@@ -1,6 +1,18 @@
 /** Textos de las pantallas de configuración de Elephant Connect (Reception AI). */
 export default {
   badge: { optional: "Opcional", unverified: "Sin verificar", verified: "Verificada", saved: "Guardadas", notSaved: "Sin guardar", failed: "Rechazada" },
+  phase: {
+    label: "Estado del servicio de voz",
+    contracted: "Contratado",
+    pending_setup: "Pendiente de configuración",
+    configured: "Configurado, sin conectar",
+    connected: "Conectado",
+    real_test_pending: "Pendiente de prueba real",
+    ready_to_activate: "Preparado para activar",
+    active: "Activo",
+    disabled: "Desactivado",
+    with_incidents: "Con incidencias",
+  },
   conn: {
     credentials: "Credenciales",
     connection: "Conexión con el proveedor",

@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -44,19 +44,24 @@ import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
-import { overflowIssues } from "@shared/studio/overflow";
+import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
+import { ComposeLayer } from "@/components/admin/studio/ComposeLayer";
+import { CompositionPanel } from "@/components/admin/studio/CompositionPanel";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
+import { aliveIds, cleanStack, duplicateGroup, isLocked, moveLockProblem, nextInStack, renameLayer, setLocked, toggleDevice } from "@shared/studio/layerOps";
+import { buildComponentClip, pasteComponents, readComponentClip, COMPONENT_CLIPBOARD_KEY } from "@shared/studio/componentClipboard";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
-import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
+import { countBlocks, createSection, findBlock, insertBlocks, mapBlock, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
@@ -72,6 +77,8 @@ import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
 import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/components/admin/studio/GlobalBlocksStudio";
+import { CreateComponentDialog } from "@/components/admin/studio/ComponentsStudio";
+import { componentIssues } from "@shared/studio/components";
 import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
@@ -108,7 +115,7 @@ const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: 
   { key: "mobile", label: "Móvil", width: 390, icon: Smartphone },
 ];
 const MODE_KEY = "elephant-studio-modo";
-const CLIPBOARD_KEY = "elephant-studio-portapapeles";
+const CLIPBOARD_KEY = COMPONENT_CLIPBOARD_KEY;
 const LOOK_KEY = "elephant-studio-aspecto";
 /** Pasos del zoom del lienzo */
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
@@ -212,6 +219,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const presets = useMemo(() => SECTION_PRESETS.filter((p) => !p.capability || (subReady && subscription.can(p.capability))), [subReady, subscription.mode, subscription.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // ES-035: selección múltiple (solo del editor, no se guarda; el primero es el bloque seleccionado), asas sobre el lienzo y proporción bloqueada
+  const [group, setGroup] = useState<string[]>([]);
+  const [composeOn, setComposeOn] = useState(true);
+  const [keepRatio, setKeepRatio] = useState(false);
   const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
   /** Parte del bloque seleccionado (titular, subtítulo, botón…) cuyos controles se ven en el inspector */
   const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
@@ -252,6 +263,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
+  const [customRefWidths, setCustomRefWidths] = useCustomWidths();
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
   const wide = typeof window !== "undefined" ? window.innerWidth >= 1100 : true;
@@ -300,10 +312,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Prueba de efectos en el lienzo
   const [fxLive, setFxLive] = useState(false);
   const [fxPlay, setFxPlay] = useState<FxPlay | null>(null);
+  // ES-037: capas ocultas solo en el editor (no se guardan), orden de localizar y pila de Alt+clic
+  const [editorHidden, setEditorHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [locate, setLocate] = useState<{ nonce: number; id: string } | null>(null);
+  const [stack, setStack] = useState<string[]>([]);
 
   // Bloques globales (CAP-20): vinculados por referencia; el lienzo los pinta con su contenido publicado, de solo lectura
   const globals = useGlobalCatalog();
   const [convertOpen, setConvertOpen] = useState(false);
+  // ES-039: crear un componente personalizado (bloque global con propiedades y variantes) desde la selección
+  const [componentOpen, setComponentOpen] = useState(false);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const savedBlocks = savedQ.data ?? [];
@@ -386,6 +404,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   useEffect(() => {
     if (selectedId && !findBlock(blocks, selectedId)) setSelectedId(null);
   }, [blocks, selectedId]);
+  useEffect(() => {
+    setGroup((g) => (g.length && (g[0] !== selectedId || g.some((id) => !findBlock(blocks, id))) ? [] : g));
+  }, [blocks, selectedId]);
 
   const targets: LinkTarget[] = useMemo(() => {
     // Los enlaces internos se guardan con la dirección principal: la web los lleva a la versión del idioma
@@ -404,6 +425,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   panelsRef.current = { leftOpen, rightOpen };
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
+    setGroup([]);
     setSelectedPart((p) => (p && p.blockId === id ? p : null));
     if (id) setChromeSel(null);
     if (id) {
@@ -558,8 +580,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const moveTo = (id: string, place: Place) => {
     const f = findBlock(blocks, id);
     if (!f) return;
-    const problem = place.parent === null ? null : placeProblem(blocks, place, [f.block]);
-    if (problem) return toast.error(problem);
+    const problem = (place.parent === null ? null : placeProblem(blocks, place, [f.block])) ?? moveLockProblem(blocks, id, place);
+    if (problem) return toast.error(tx(problem));
     const next = moveBlock(blocks, id, place);
     if (next !== blocks) doc.change(next);
   };
@@ -599,14 +621,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       doc.change(r.blocks);
       return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
     }
-    doc.change(removeMany(blocks, ids));
-    if (selectedId && ids.includes(selectedId)) setSelectedId(null);
-    toast(tx("{n} bloques eliminados.", { n: ids.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    const free = ids.filter((id) => !isLocked(blocks, id));
+    if (free.length < ids.length) toast.info(tx("{n} bloques bloqueados no se han eliminado.", { n: ids.length - free.length }));
+    if (!free.length) return;
+    doc.change(removeMany(blocks, free));
+    if (selectedId && free.includes(selectedId)) setSelectedId(null);
+    toast(tx("{n} bloques eliminados.", { n: free.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   const remove = (id: string) => {
     const f = findBlock(blocks, id);
     if (!f) return;
+    if (isLocked(blocks, id)) return void toast.error(tx("Este bloque está bloqueado: desbloquéalo en Estructura para eliminarlo."));
     const host = f.parent ? findBlock(blocks, f.parent) : null;
     const siblings = host?.block.type === "section" || host?.block.type === "modal" ? host.block.data.columns[f.col].blocks : blocks;
     doc.change(removeBlock(blocks, id));
@@ -636,26 +662,88 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   /** Pega el bloque copiado (Ctrl+C), con otro identificador, detrás del seleccionado. */
   const pasteBlock = () => {
     if (!doc.loaded || viewing) return;
-    let copied: PageBlock | null = null;
+    let clip = null;
     try {
-      copied = JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null");
+      clip = readComponentClip(JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null"));
     } catch {
-      copied = null;
+      clip = null;
     }
-    if (!copied || typeof copied !== "object" || !moduleDef(copied.type)) return toast.info(tx("No hay ningún bloque copiado. Selecciona uno y pulsa Ctrl+C."));
-    if (!modules.some((m) => m.type === copied!.type)) return toast.error(tx("Ese módulo no está disponible en tu plan."));
-    const [copy] = withUniqueModalSlugs([duplicateBlock(copied)], blocks);
-    if (tooMany(countBlocks([copy]))) return;
-    const place = placeFor([copy]);
+    if (!clip) return toast.info(tx("No hay ningún bloque copiado. Selecciona uno y pulsa Ctrl+C."));
+    const usable = clip.blocks.filter((b) => !!moduleDef(b.type) && modules.some((m) => m.type === b.type));
+    if (!usable.length) return toast.error(tx("Ese módulo no está disponible en tu plan."));
+    const skipped = clip.blocks.length - usable.length;
+    const copies = pasteComponents({ ...clip, blocks: usable }, blocks).map((c) => (c.locked ? (({ locked: _l, ...rest }) => rest as PageBlock)(c) : c));
+    if (tooMany(countBlocks(copies))) return;
+    const place = placeFor(copies);
     if (!place) return;
-    doc.change(insertBlocks(blocks, place, [copy]));
-    select(copy.id);
-    toast.success(tx("«{type}» pegado.", { type: tx(blockLabel(copy.type)) }));
+    doc.change(insertBlocks(blocks, place, copies));
+    select(copies[0].id);
+    toast.success(copies.length > 1 ? tx("{n} bloques pegados.", { n: copies.length }) : tx("«{type}» pegado.", { type: tx(blockLabel(copies[0].type)) }));
+    if (skipped) toast.info(tx("{n} bloques no se han pegado: su módulo no está en tu plan.", { n: skipped }));
+  };
+
+  /** ES-037: copia varios bloques (o un conjunto entero) al portapapeles de componentes, que sobrevive al cambio de página. */
+  const copyComponents = (ids: string[]) => {
+    const clip = buildComponentClip(blocks, ids, slug ?? undefined);
+    if (!clip) return;
+    try {
+      window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clip));
+      toast.success(clip.blocks.length > 1 ? tx("{n} bloques copiados. Pégalos con Ctrl+V, también en otra página.", { n: clip.blocks.length }) : tx("«{type}» copiado. Pégalo con Ctrl+V, también en otra página.", { type: tx(blockLabel(clip.blocks[0].type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el bloque en este navegador."));
+    }
+  };
+  const canPasteComponents = (): boolean => {
+    try { return !!readComponentClip(JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null")); } catch { return false; }
+  };
+  const lockBlocks = (ids: string[], locked: boolean) => {
+    if (!doc.loaded || viewing) return;
+    const eff = ids.filter((id) => !!findBlock(blocks, id));
+    if (!eff.length) return;
+    doc.change(setLocked(blocks, eff, locked));
+    toast.success(locked ? tx("{n} bloques bloqueados.", { n: eff.length }) : tx("{n} bloques desbloqueados.", { n: eff.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+  const toggleEditorHidden = (ids: string[]) => setEditorHidden((cur) => {
+    const n = new Set(cur);
+    const allHidden = ids.every((id) => n.has(id));
+    ids.forEach((id) => (allHidden ? n.delete(id) : n.add(id)));
+    return n;
+  });
+  const duplicateRun = (groupId: string) => {
+    if (!doc.loaded || viewing) return;
+    const members = blocks.filter((b) => b.group?.id === groupId);
+    if (tooMany(members.reduce((n, b) => n + countBlocks([b]), 0))) return;
+    const r = duplicateGroup(blocks, groupId, tx("copia"));
+    if (!r) return;
+    doc.change(r.blocks);
+    select(r.copies[0]);
+    toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+  const copyLookOf = (id: string) => {
+    const f = findBlock(blocks, id);
+    if (!f) return;
+    try {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify(copyLook(f.block)));
+      toast.success(tx("Estilo de «{type}» copiado. Pégalo con Ctrl+Mayús+V en otro bloque.", { type: tx(blockLabel(f.block.type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el estilo en este navegador."));
+    }
+  };
+  const pasteLookOn = (ids: string[]) => {
+    if (!doc.loaded || viewing) return;
+    let look = null;
+    try { look = readLook(JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? "null")); } catch { look = null; }
+    if (!look) return void toast.info(tx("No hay ningún estilo copiado. Selecciona un bloque y pulsa Ctrl+Mayús+C."));
+    let next = blocks;
+    for (const id of ids) next = mapBlock(next, id, (b) => pasteLook(b, look!));
+    if (next !== blocks) doc.change(next);
+    toast.success(tx("Estilo aplicado."), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
   const typingPending = useRef(false);
   const setText = (id: string, key: string, value: string) => {
+    if (isLocked(blocks, id)) return;
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
   };
@@ -679,18 +767,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (ctrl && key === "d" && selectedId) return duplicate(selectedId);
     if (ctrl && shift && key === "c") return copyBlockLook();
     if (ctrl && shift && key === "v") return pasteBlockLook();
-    if (ctrl && key === "c" && selected) {
-      try {
-        window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(selected));
-        toast.success(tx("«{type}» copiado. Pégalo con Ctrl+V, también en otra página.", { type: tx(blockLabel(selected.type)) }));
-      } catch {
-        toast.error(tx("No se ha podido copiar el bloque en este navegador."));
-      }
-      return;
-    }
+    if (ctrl && key === "c" && selected) return copyComponents([selected.id]);
     if (ctrl && key === "v") return pasteBlock();
     if ((key === "delete" || key === "backspace") && selectedId) return remove(selectedId);
     // Esc: de un módulo dentro de una sección, a la sección; si no, nada seleccionado
+    if (key === "escape" && group.length > 1) return setGroup([]);
     if (key === "escape") setSelectedId(selectedId ? (findBlock(blocks, selectedId)?.parent ?? null) : null);
   };
 
@@ -783,6 +864,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       case "move":
         if (!viewing) moveTo(m.id, { parent: m.parent ?? null, col: m.col ?? 0, index: m.index });
         break;
+      case "multi": {
+        if (viewing || !doc.loaded) break;
+        const base = group.length > 1 ? group : selectedId ? [selectedId] : [];
+        const next = base.includes(m.id) ? base.filter((x) => x !== m.id) : [...base, m.id];
+        setGroup(next.length > 1 ? next : []);
+        setSelectedId(next[0] ?? null);
+        break;
+      }
+      case "stack": {
+        const ids = cleanStack(blocks, m.ids);
+        setStack(ids);
+        const to = nextInStack(ids, selectedId);
+        if (to) select(to);
+        break;
+      }
       case "addAt":
         if (!viewing && doc.loaded) setAddAt({ index: m.index, parent: m.parent ?? null, col: m.col ?? 0 });
         break;
@@ -858,9 +954,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       pagePath,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
+      editorHidden: editorHidden.size ? aliveIds(blocks, editorHidden) : undefined,
+      locate,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView, editorHidden, locate]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -891,22 +989,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
   const publishIssues = useMemo((): PublishIssue[] => {
     if (!confirmPublish) return [];
-    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined);
+    const compIssues: PublishIssue[] = !globals.loaded ? [] : componentIssues(blocks, (k) => { const e = globals.lookup(k); return e ? { key: e.key, name: e.name, status: e.status, published: e.published } : undefined; }).map((i) => ({ blockId: i.blockId, block: blockLabel("global_ref"), message: i.message, params: i.params, ...(i.blocking ? { blocking: true } : {}) }));
+    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined), ...compIssues];
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
-    const dev = device === "mobile" ? tx("móvil") : device === "tablet" ? tx("tableta") : tx("escritorio");
-    const extra: PublishIssue[] = overflowIssues(m.samples, m.viewport, m.pageScrollWidth).map((o) => {
+    const vdev = deviceForWidth(m.viewport);
+    const dev = `${vdev === "mobile" ? tx("móvil") : vdev === "tablet" ? tx("tableta") : tx("escritorio")} · ${m.viewport} px`;
+    // ES-047: solo avisan los desbordes que son errores; los intencionados (desplazamiento propio o marcados) no
+    const extra: PublishIssue[] = classifyOverflow(m.samples, m.viewport, m.pageScrollWidth, intentionalIds(blocks)).filter((o) => o.intent === "error").map((o) => {
       const b = o.blockId ? findBlock(blocks, o.blockId)?.block : undefined;
-      const message = o.kind === "page" ? "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px."
-        : o.kind === "outside" ? "Sobresale {n} px por el lado derecho en la vista {device}."
-        : o.kind === "block" ? "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado."
-        : "Una imagen se ve deformada en la vista {device}: revisa su encuadre.";
+      const message = overflowMessage(o.kind, o.cause);
       return { blockId: o.blockId, block: b ? blockLabel(b.type) : "Página", message, params: { n: o.by, device: dev } };
     });
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages]);
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup]);
   // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
   const selForm = formNeeds(selected);
   const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
@@ -1223,8 +1321,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span aria-hidden>px</span>
-            <datalist id="studio-preview-widths">{PREVIEW_WIDTH_PRESETS.map((w) => <option key={w} value={w} />)}</datalist>
+            <datalist id="studio-preview-widths">{[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => <option key={w} value={w} />)}</datalist>
           </label>
+          <OverflowReport
+            blocks={blocks}
+            nameOf={(id) => { const f = findBlock(blocks, id); return f ? nameOf(f.block) : tx("Página"); }}
+            customWidths={customRefWidths}
+            onCustomWidths={setCustomRefWidths}
+            onWidth={applyWidth}
+            onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+          />
           <button
             type="button"
             onClick={toggleProductionView}
@@ -1233,6 +1339,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", productionView ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
           >
             <Eye className="h-4 w-4" aria-hidden /> <span className="hidden xl:inline">{tx("Como en producción")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setComposeOn((v) => !v)}
+            aria-pressed={composeOn}
+            title={tx("Mover y redimensionar en el lienzo: asas, guías de ajuste y selección múltiple")}
+            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", composeOn ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+          >
+            <span className="hidden 2xl:inline">{tx("Mover y redimensionar")}</span><span className="2xl:hidden" aria-hidden>✥</span>
           </button>
           <button
             type="button"
@@ -1378,6 +1493,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               destination={tx("Se añadirá {where}.", { where: clickDestination })}
               groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
               onBatch={batch}
+              layers={viewing ? undefined : {
+                editorHidden,
+                stack,
+                onClearStack: () => setStack([]),
+                onLock: lockBlocks,
+                onRename: (id, name) => doc.change(renameLayer(blocks, id, name)),
+                onToggleDevice: (id, d) => doc.change(toggleDevice(blocks, id, d)),
+                onToggleEditorHidden: toggleEditorHidden,
+                onLocate: (id) => { select(id); setLocate((l) => ({ nonce: (l?.nonce ?? 0) + 1, id })); },
+                onDuplicateGroup: duplicateRun,
+                onCopy: copyComponents,
+                onPaste: pasteBlock,
+                canPaste: canPasteComponents,
+                onCopyLook: copyLookOf,
+                onPasteLook: pasteLookOn,
+              }}
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
@@ -1478,6 +1609,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
                 {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
+                {composeOn && !viewing && doc.loaded && canvasReady && selectedId && (
+                  <ComposeLayer ids={group.length > 1 ? group : [selectedId]} scale={scale} device={device} blocks={blocks} keepRatio={keepRatio} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} />
+                )}
                 <span role="separator" aria-orientation="vertical" aria-label={tx("Arrastra para cambiar el ancho del lienzo")} title={tx("Arrastra para cambiar el ancho del lienzo")} onPointerDown={dragWidth} className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize bg-primary/0 transition-colors hover:bg-primary/40 active:bg-primary/60" style={{ touchAction: "none" }} />
                 <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
@@ -1623,6 +1757,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       <Link2 className="h-4 w-4" />
                     </button>
                   )}
+                  {selected.type !== "global_ref" && (
+                    <button
+                      type="button"
+                      onClick={() => setComponentOpen(true)}
+                      disabled={!!viewing || found?.parent !== null}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title={found?.parent !== null ? tx("Solo se pueden convertir en componente los bloques de primer nivel: selecciona la sección entera") : tx("Crear componente: un bloque global con propiedades editables y variantes")}
+                      aria-label={tx("Crear componente")}
+                    >
+                      <Puzzle className="h-4 w-4" />
+                    </button>
+                  )}
                   <span className="shrink-0 text-xs text-muted-foreground">{tx("{v} de {parentSectionN}", { v: found ? found.index + 1 : 0, parentSectionN: parentSection?.block.type === "section" || parentSection?.block.type === "modal" ? (parentSection.block.data.columns[found!.col]?.blocks.length ?? 0) : blocks.length })}</span>
                 </>
               ) : (
@@ -1701,6 +1847,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   />
                 ) : (<>
                 <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                {(inspTab === "design" || group.length > 1) && !selectedPart && (
+                  <CompositionPanel blocks={blocks} selectedId={selected.id} group={group} keepRatio={keepRatio} onKeepRatio={setKeepRatio} onGroup={setGroup} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} onDuplicate={(ids) => batch("duplicate", ids)} onLock={lockBlocks} />
+                )}
                 <BlockInspector
                   key={selected.id}
                   block={selected}
@@ -2065,6 +2214,19 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         onClose={() => setConvertOpen(false)}
         onConverted={(key) => {
           setConvertOpen(false);
+          const ref = createBlock("global_ref", { globalKey: key });
+          doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
+          select(ref.id);
+        }}
+      />
+
+      <CreateComponentDialog
+        open={componentOpen && !!selected && found?.parent === null}
+        blocks={convertChosen}
+        defaultName={selected ? tx(blockLabel(selected.type)) : ""}
+        onClose={() => setComponentOpen(false)}
+        onCreated={(key) => {
+          setComponentOpen(false);
           const ref = createBlock("global_ref", { globalKey: key });
           doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
           select(ref.id);

@@ -10,13 +10,22 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { carouselPro } from "@shared/studio/carrusel";
+import { ProCarousel } from "./ProCarousel";
+import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
+import { hasAnim } from "@shared/studio/anim";
+import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
+import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
-import type { BgLayer } from "@shared/studio/layers";
+import { typoCss } from "@shared/studio/typo";
+import { gradientCss, type BgLayer } from "@shared/studio/layers";
+import { lookCss } from "@shared/studio/lookCss";
+import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
@@ -1001,18 +1010,43 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const zoom = d.lightbox === "on" && !ed;
   const photos = items.filter((g) => g.kind !== "video");
   const per = Number(d.perView) || 3;
+  const pro = carouselPro(d as unknown as Record<string, unknown>);
+  const locale = useSiteLocale().locale;
+  const slide = (g: CarouselMedia, i: number) => {
+    const media =
+      g.kind === "video" ? (
+        <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
+      ) : (
+        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+      );
+    // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
+    return g.caption ? (
+      <div key={i}>
+        {media}
+        <p className="mt-2 text-sm text-muted-foreground">{g.caption}</p>
+      </div>
+    ) : media;
+  };
   return (
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
-      {items.length ? (
+      {items.length && pro.on ? (
+        <ProCarousel
+          slides={items.map(slide)}
+          thumbs={items.map((g) => g.url)}
+          label={d.title || "Carrusel de imágenes"}
+          pro={pro}
+          autoplay={d.autoplay === "on" && !ed && playing === null}
+          intervalMs={(Number(d.interval) || 5) * 1000}
+          itemSeconds={items.map((g) => g.seconds)}
+          blockId={b.id}
+          editing={!!ed}
+          activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+          locale={locale}
+        />
+      ) : items.length ? (
         <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null} intervalMs={(Number(d.interval) || 5) * 1000} itemSeconds={items.map((g) => g.seconds)}>
-          {items.map((g, i) =>
-            g.kind === "video" ? (
-              <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
-            ) : (
-              <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
-            ),
-          )}
+          {items.map(slide)}
         </Carousel>
       ) : (
         <EmptyMedia>Añade las imágenes en el panel de la derecha</EmptyMedia>
@@ -1404,14 +1438,26 @@ function linkContext(lang: string, extra: LinkParamContext = {}): LinkParamConte
   return { idioma: lang, pagina: page || "inicio", ...extra };
 }
 
+/** ES-045: marcas del botón de precisión (sin `bx`, el botón no lleva ninguna y se ve igual que siempre). */
+function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean): Record<string, unknown> {
+  if (!bx) return {};
+  return { "data-bx-btn": "", ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
+}
+function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
+  const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
+  return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
+}
+
 function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }) {
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
   const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
   if (!show && !ed) return null;
+  const bx = b.data.bx;
   const link = (
-    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(bx, !!ed)}>
       <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
+      <BxIcon bx={bx} />
     </SmartLink>
   );
   return (
@@ -1937,11 +1983,12 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
   if (!shown.length && !ed) return null;
   return (
     <section className="container py-6">
-      <div className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+      <div {...(d.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
         {shown.map(({ it, i }) => {
           const link = (
-            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(d.bx, !!ed)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
+              <BxIcon bx={d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -3156,10 +3203,15 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
     <>
       {layers.map((l, i) => {
         const common = { opacity: l.opacity / 100, mixBlendMode: l.blend === "normal" ? undefined : l.blend } as CSSProperties;
-        if (l.kind === "image") {
-          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.position === "center" ? undefined : l.position }} />;
+        if (l.kind === "image" && (l.size !== undefined || l.repeat)) {
+          // Tamaño propio o mosaico: va como fondo CSS (la imagen normal se ajusta con object-fit)
+          const bgStyle: CSSProperties = { ...common, backgroundImage: `url("${l.url}")`, backgroundRepeat: l.repeat ? "repeat" : "no-repeat", backgroundSize: l.size !== undefined ? `${l.size}% auto` : l.fit === "contain" ? "contain" : "cover", backgroundPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position ?? "center" };
+          return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={bgStyle} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: `linear-gradient(${l.angle ?? 180}deg, ${partColorCss(l.color ?? "background")}, ${partColorCss(l.color2 ?? "background")})` } : { backgroundColor: partColorCss(l.color ?? "background") };
+        if (l.kind === "image") {
+          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
+        }
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
@@ -3177,20 +3229,39 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
   );
 }
 
-function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const inner = <StyleFrameInner block={block} edit={edit}>{children}</StyleFrameInner>;
-  if (!block.divider) return inner;
+/**
+ * Estilos y efectos universales (ES-041): envoltorio del bloque con su aspecto propio (`block.look`). El CSS (incluidos hover, activo,
+ * foco, deshabilitado, tableta y móvil) se genera solo para los bloques que lo usan. Sin `look` no se añade nada.
+ */
+function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const look = block.look;
+  if (!look) return <>{children}</>;
+  const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
   return (
-    <div className="relative">
-      {inner}
-      {block.divider.top && <DividerShapeSvg d={block.divider.top} edge="top" />}
-      {block.divider.bottom && <DividerShapeSvg d={block.divider.bottom} edge="bottom" />}
+    <div data-lk={block.id} className={hidden || undefined}>
+      <style>{lookCss(look, block.id)}</style>
+      {look.video && <LookVideoBg video={look.video} edit={edit} />}
+      {children}
     </div>
   );
 }
 
+function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const inner = <StyleFrameInner block={block} edit={edit}>{children}</StyleFrameInner>;
+  if (!block.divider) return <LookFrame block={block} edit={edit}>{inner}</LookFrame>;
+  return (
+    <LookFrame block={block} edit={edit}>
+      <div className="relative">
+        {inner}
+        {block.divider.top && <DividerShapeSvg d={block.divider.top} edge="top" />}
+        {block.divider.bottom && <DividerShapeSvg d={block.divider.bottom} edge="bottom" />}
+      </div>
+    </LookFrame>
+  );
+}
+
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block);
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -3828,7 +3899,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
       <div
         data-qr-cols={b.id}
         className={cn(
@@ -3975,7 +4047,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
   return (
     <>
       {blocks.map((b, i) => {
-        const content = (
+        const inner = (
           <BlockCtx.Provider value={b}>
             <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
@@ -3996,6 +4068,8 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             </FxTarget>
           </BlockCtx.Provider>
         );
+        /* ES-042: animaciones del bloque (línea de tiempo, parallax y trazado SVG) */
+        const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
         const run = ed && parent === null ? groupRun(blocks, i) : null;
         const lay = layoutCss(b);
         const framed = (node: ReactNode) => (lay ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);

@@ -2,7 +2,7 @@
 import type { PageBlock } from "../pageBlocks";
 
 /** Capas de aspecto que viajan: fondo/caja, tamaños por dispositivo, espacios, fondos extra, separador, efectos y partes. */
-export const LOOK_KEYS = ["style", "responsive", "space", "layers", "divider", "effects", "parts"] as const;
+export const LOOK_KEYS = ["style", "responsive", "space", "layers", "divider", "effects", "parts", "look"] as const;
 export type LookKey = (typeof LOOK_KEYS)[number];
 export type Look = Partial<Record<LookKey, unknown>> & { from?: string };
 

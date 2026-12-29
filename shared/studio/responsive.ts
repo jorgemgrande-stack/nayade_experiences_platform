@@ -26,7 +26,8 @@ export const DEVICE_VALUES: Record<DeviceProp, readonly string[]> = {
 };
 
 export type DeviceValues = Partial<Record<DeviceProp, string>>;
-export type Responsive = Partial<Record<Device | "all", DeviceValues>>;
+/** `overflowOk`: el usuario marca que este bloque se sale del ancho A PROPÓSITO (ES-047); el aviso de desbordes no lo trata como error. */
+export type Responsive = Partial<Record<Device | "all", DeviceValues>> & { overflowOk?: true };
 export interface Point { x: number; y: number }
 export type Framing = Partial<Record<Device, Point>>;
 
@@ -65,6 +66,7 @@ export const effectiveValue = (block: AnyBlock, prop: DeviceProp, device: Device
 function prune(r: Responsive): Responsive | undefined {
   const out: Responsive = {};
   for (const k of ["all", ...DEVICES] as const) if (r[k] && Object.keys(r[k]!).length) out[k] = r[k];
+  if (r.overflowOk === true) out.overflowOk = true;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -84,7 +86,7 @@ export function setDeviceValue<B extends AnyBlock>(block: B, prop: DeviceProp, d
 
 /** «Aplicar a todos»: el valor pasa a ser la base y se quitan los ajustes propios. */
 export function applyToAll<B extends AnyBlock>(block: B, prop: DeviceProp, value: string): B {
-  const r: Responsive = {};
+  const r: Responsive = block.responsive?.overflowOk ? { overflowOk: true } : {};
   for (const k of ["all", ...DEVICES] as const) {
     const v = { ...(block.responsive?.[k] ?? {}) };
     delete v[prop];
@@ -120,8 +122,18 @@ export function normalizeResponsive(raw: unknown): Responsive | undefined {
     }
     r[k] = out;
   }
+  if ((raw as Record<string, unknown>).overflowOk === true) r.overflowOk = true;
   return prune(r);
 }
+
+/** ES-047: marca o desmarca «desborde intencionado» en un bloque (se guarda dentro de `responsive`, que ya se publica). */
+export function setOverflowOk<B extends AnyBlock>(block: B, on: boolean): B {
+  const r: Responsive = { ...(block.responsive ?? {}) };
+  if (on) r.overflowOk = true;
+  else delete r.overflowOk;
+  return withResponsive(block, r);
+}
+export const isOverflowOk = (block: AnyBlock): boolean => block.responsive?.overflowOk === true;
 
 export function normalizeFraming(raw: unknown): Framing | undefined {
   if (!raw || typeof raw !== "object") return undefined;

@@ -9,17 +9,20 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { FileUp, ChevronDown, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
+import { FileUp, Crosshair, Eye, Lock, LockOpen, MoreHorizontal, ChevronDown, ChevronRight, Columns2, Columns3, Copy, EyeOff, FileText, GripVertical, Home, Image as ImageIcon, Newspaper, Palette, MessageCircle, PanelsTopLeft, Pencil, Plus, Search, Settings2, Tags, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
-import { blockLabel, createBlock, PAGE_TEMPLATES, templateBlocks, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
+import { blockLabel, createBlock, DEVICES, PAGE_TEMPLATES, templateBlocks, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
 import { LIBRARY_SECTIONS, SECTION_PRESETS, libraryMatch, moduleDef, type ModuleDef, type SectionPreset } from "@shared/studio/modules";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { GlobalsGroup, type GlobalCatalog } from "./GlobalBlocksStudio";
 import { GLOBAL_CATEGORY_LABELS, type GlobalCategory } from "@shared/studio/globalBlocks";
 import { moduleIcon } from "./icons";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { createContext, useContext } from "react";
+import { hiddenDevices } from "@shared/studio/layerOps";
 import { libraryElements, wasClick } from "@shared/studio/insertion";
 import { groupRun } from "@shared/studio/groups";
 import { foldedIds, visibleIds } from "@shared/studio/treeSearch";
@@ -40,6 +43,143 @@ function startDrag(e: React.DragEvent, payload: string) {
 }
 
 export type GroupSide = "before" | "inside" | "after";
+
+/** ES-037: herramientas del gestor de capas que el editor ofrece a Estructura. */
+export interface LayerTools {
+  /** Capas ocultas solo en el editor (no se publican) */
+  editorHidden: ReadonlySet<string>;
+  /** Bloques bajo el puntero tras un Alt+clic en el lienzo, de dentro a fuera */
+  stack: string[];
+  onClearStack: () => void;
+  onLock: (ids: string[], locked: boolean) => void;
+  onRename: (id: string, name: string) => void;
+  onToggleDevice: (id: string, device: Device) => void;
+  onToggleEditorHidden: (ids: string[]) => void;
+  onLocate: (id: string) => void;
+  onDuplicateGroup: (groupId: string) => void;
+  onCopy: (ids: string[]) => void;
+  onPaste: () => void;
+  canPaste: () => boolean;
+  onCopyLook: (id: string) => void;
+  onPasteLook: (ids: string[]) => void;
+}
+interface LayerCtxValue { tools: LayerTools; locked: ReadonlySet<string>; renaming: string | null; setRenaming: (id: string | null) => void; device: Device }
+const LayerCtx = createContext<LayerCtxValue | null>(null);
+
+const DEVICE_NAMES: Record<Device, string> = { desktop: "Ordenador", tablet: "Tableta", mobile: "Móvil" };
+
+/** Ids bloqueados: los que lo están y todo lo que llevan dentro. */
+function lockedSet(blocks: PageBlock[]): Set<string> {
+  const out = new Set<string>();
+  const visit = (list: PageBlock[], inherited: boolean) => list.forEach((b) => {
+    const l = inherited || !!b.locked;
+    if (l) out.add(b.id);
+    if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => visit(c.blocks, l));
+  });
+  visit(blocks, false);
+  return out;
+}
+
+/** Nombre de la capa; doble clic (o «Renombrar» del menú) para editarlo. Vacío = nombre del módulo. */
+function LayerName({ block, className }: { block: PageBlock; className?: string }) {
+  const tx = useStudioText();
+  const ctx = useContext(LayerCtx);
+  const shown = block.label || tx(blockLabel(block.type));
+  if (!ctx || ctx.renaming !== block.id) {
+    return <span className={className} onDoubleClick={ctx ? (e) => { e.preventDefault(); e.stopPropagation(); ctx.setRenaming(block.id); } : undefined} title={ctx ? tx("Doble clic para renombrar") : undefined}>{shown}</span>;
+  }
+  const done = (v: string | null) => { if (v !== null && v.trim() !== (block.label ?? "")) ctx.tools.onRename(block.id, v); ctx.setRenaming(null); };
+  return (
+    <input
+      autoFocus
+      defaultValue={block.label ?? ""}
+      maxLength={60}
+      placeholder={tx(blockLabel(block.type))}
+      aria-label={tx("Nombre de la capa")}
+      className="h-6 w-full rounded border border-input bg-background px-1 text-xs"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") done(e.currentTarget.value); else if (e.key === "Escape") done(null); }}
+      onBlur={(e) => done(e.currentTarget.value)}
+    />
+  );
+}
+
+/** Marcas siempre visibles (bloqueado, oculto en el editor) y menú de capa con el resto de operaciones. */
+function LayerActions({ block, picked }: { block: PageBlock; picked: ReadonlySet<string> }) {
+  const tx = useStudioText();
+  const ctx = useContext(LayerCtx);
+  if (!ctx) return null;
+  const { tools, locked, device } = ctx;
+  const own = !!block.locked;
+  const inherited = locked.has(block.id) && !own;
+  const edHidden = tools.editorHidden.has(block.id);
+  const hiddenOn = hiddenDevices(block);
+  // Con varios marcados y este entre ellos, el menú actúa sobre todos
+  const targets = picked.has(block.id) && picked.size > 1 ? Array.from(picked) : [block.id];
+  return (
+    <>
+      {(own || inherited) && <Lock className={cn("h-3.5 w-3.5 shrink-0", inherited ? "text-muted-foreground/60" : "text-warning")} aria-label={inherited ? tx("Bloqueado por su contenedor") : tx("Bloqueado")} />}
+      {edHidden && <Eye className="h-3.5 w-3.5 shrink-0 text-info" aria-label={tx("Oculto solo en el editor")} />}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100" aria-label={tx("Más acciones de la capa «{name}»", { name: block.label || tx(blockLabel(block.type)) })} title={tx("Más acciones")}>
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem onSelect={() => ctx.setRenaming(block.id)}><Pencil className="mr-2 h-3.5 w-3.5" />{tx("Renombrar")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tools.onLocate(block.id)}><Crosshair className="mr-2 h-3.5 w-3.5" />{tx("Localizar en el lienzo")}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => tools.onLock(targets, !own)}>
+            {own ? <LockOpen className="mr-2 h-3.5 w-3.5" /> : <Lock className="mr-2 h-3.5 w-3.5" />}
+            {own ? tx("Desbloquear") : tx("Bloquear (no se mueve ni se edita en el lienzo)")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tools.onToggleEditorHidden(targets)}>
+            {edHidden ? <Eye className="mr-2 h-3.5 w-3.5" /> : <EyeOff className="mr-2 h-3.5 w-3.5" />}
+            {edHidden ? tx("Mostrar en el editor") : tx("Ocultar en el editor (se sigue publicando)")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs text-muted-foreground">{tx("Se ve al publicar en")}</DropdownMenuLabel>
+          {DEVICES.map((d) => (
+            <DropdownMenuCheckboxItem key={d} checked={!hiddenOn.includes(d)} onCheckedChange={() => tools.onToggleDevice(block.id, d)} onSelect={(e) => e.preventDefault()}>
+              {tx(DEVICE_NAMES[d])}
+            </DropdownMenuCheckboxItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => tools.onCopy(targets)}><Copy className="mr-2 h-3.5 w-3.5" />{targets.length > 1 ? tx("Copiar {n} bloques", { n: targets.length }) : tx("Copiar bloque (para otra página)")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tools.onCopyLook(block.id)}><Palette className="mr-2 h-3.5 w-3.5" />{tx("Copiar estilo")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tools.onPasteLook(targets)}><Palette className="mr-2 h-3.5 w-3.5" />{tx("Pegar estilo")}</DropdownMenuItem>
+          {block.group && <DropdownMenuItem onSelect={() => tools.onDuplicateGroup(block.group!.id)}><Copy className="mr-2 h-3.5 w-3.5" />{tx("Duplicar el conjunto")}</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+/** Los bloques bajo el puntero tras un Alt+clic: se elige cuál seleccionar. */
+function StackList({ blocks, selectedId, onSelect }: { blocks: PageBlock[]; selectedId: string | null; onSelect: (id: string) => void }) {
+  const tx = useStudioText();
+  const ctx = useContext(LayerCtx);
+  if (!ctx || ctx.tools.stack.length < 2) return null;
+  const byId = new Map<string, PageBlock>();
+  const visit = (list: PageBlock[]) => list.forEach((b) => { byId.set(b.id, b); if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => visit(c.blocks)); });
+  visit(blocks);
+  return (
+    <div className="mx-2 mt-2 rounded-md border border-border bg-muted/40 p-1.5 text-xs" role="group" aria-label={tx("Bloques bajo el puntero")}>
+      <div className="flex items-center justify-between px-1 pb-1 font-medium">
+        <span>{tx("Bajo el puntero (Alt+clic)")}</span>
+        <button type="button" className="rounded px-1 text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={ctx.tools.onClearStack}>{tx("Cerrar")}</button>
+      </div>
+      <ol className="space-y-0.5">
+        {ctx.tools.stack.map((id) => { const b = byId.get(id); if (!b) return null; return (
+          <li key={id}>
+            <button type="button" onClick={() => onSelect(id)} aria-current={id === selectedId || undefined} className={cn("w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1.5 py-1 text-left hover:bg-muted", id === selectedId && "bg-primary/10 font-medium")}>{b.label || tx(blockLabel(b.type))}</button>
+          </li>
+        ); })}
+      </ol>
+    </div>
+  );
+}
 type GroupChoice = { value: GroupSide; onChange: (v: GroupSide) => void };
 
 export function LeftPanel(props: {
@@ -73,6 +213,8 @@ export function LeftPanel(props: {
   onDelete: (id: string) => void;
   /** ES-028: operaciones sobre varios bloques marcados en Estructura */
   onBatch?: (action: BatchAction, ids: string[]) => void;
+  /** ES-037: gestor de capas (bloquear, renombrar, ocultar en el editor, copiar entre páginas…); sin él, Estructura queda como antes */
+  layers?: LayerTools;
   pages: SitePage[];
   currentSlug: string;
   onOpenPage: (slug: string) => void;
@@ -514,7 +656,7 @@ function Library({
   );
 }
 
-function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onDuplicate, onDelete, onUngroup, onBatch }: { onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void; onBatch?: (action: BatchAction, ids: string[]) => void; onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
+function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onDuplicate, onDelete, onUngroup, onBatch, layers }: { layers?: LayerTools; onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void; onBatch?: (action: BatchAction, ids: string[]) => void; onUngroup: (groupId: string) => void; blocks: PageBlock[]; selectedId: string | null; device: Device; onSelect: (id: string) => void; onMove: (id: string, index: number) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
   const [dragId, setDragIdState] = useState<string | null>(null);
   const [over, setOver] = useState<{ index: number } | null>(null);
@@ -525,6 +667,9 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
   const folded = foldedIds(foldedSet, vis !== null);
   const toggleFold = (id: string) => setFolded((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const locked = useMemo(() => lockedSet(blocks), [blocks]);
+  const layerCtx = useMemo<LayerCtxValue | null>(() => (layers ? { tools: layers, locked, renaming, setRenaming, device } : null), [layers, locked, renaming, device]);
   const pick = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Lo marcado que ya no existe (se borró o se movió) se descarta solo
   const alive = useMemo(() => { const ids = new Set<string>(); const walkIds = (bs: PageBlock[]) => bs.forEach((b) => { ids.add(b.id); if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => walkIds(c.blocks)); }); walkIds(blocks); return Array.from(picked).filter((id) => ids.has(id)); }, [blocks, picked]);
@@ -541,18 +686,27 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
   };
   if (!blocks.length) return <p className="p-4 text-sm text-muted-foreground">{tx("La página aún no tiene bloques. Añádelos desde «Añadir».")}</p>;
   return (
-    <>
+    <LayerCtx.Provider value={layerCtx}>
     <div className="relative px-2 pt-2">
       <Search className="pointer-events-none absolute left-4 top-1/2 mt-1 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("Buscar en la estructura")} aria-label={tx("Buscar en la estructura")} className="h-8 pl-7 text-xs" />
     </div>
     {vis && vis.size === 0 && <p className="px-4 pt-3 text-xs text-muted-foreground">{tx("Ningún bloque coincide con la búsqueda.")}</p>}
+    <StackList blocks={blocks} selectedId={selectedId} onSelect={onSelect} />
+    {layers && layers.canPaste() && (
+      <div className="px-2 pt-1.5">
+        <button type="button" className="w-full rounded border border-dashed border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={layers.onPaste}>{tx("Pegar bloques copiados")}</button>
+      </div>
+    )}
     {onBatch && alive.length > 0 && (
       <div role="toolbar" aria-label={tx("Acciones sobre los bloques marcados")} className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-border bg-background px-2 py-1.5 text-xs">
         <span className="mr-1 font-medium">{tx("{n} marcados", { n: alive.length })}</span>
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("hide")}>{tx("Ocultar aquí")}</button>
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("show")}>{tx("Mostrar aquí")}</button>
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("duplicate")}>{tx("Duplicar")}</button>
+        {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onCopy(alive)}>{tx("Copiar")}</button>}
+        {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onLock(alive, !alive.every((id) => locked.has(id)))}>{alive.every((id) => locked.has(id)) ? tx("Desbloquear") : tx("Bloquear")}</button>}
+        {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onPasteLook(alive)}>{tx("Pegar estilo")}</button>}
         <button type="button" className="rounded border border-border px-1.5 py-0.5 text-destructive hover:bg-muted" onClick={() => runBatch("delete")}>{tx("Eliminar")}</button>
         <button type="button" className="ml-auto rounded px-1.5 py-0.5 text-muted-foreground underline underline-offset-2" onClick={() => setPicked(new Set())}>{tx("Quitar la marca")}</button>
       </div>
@@ -566,8 +720,9 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
         return (
           <li
             key={b.id}
-            draggable
+            draggable={!locked.has(b.id)}
             onDragStart={(e) => {
+              if (locked.has(b.id)) { e.preventDefault(); return; }
               setDragId(b.id);
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("text/plain", `block:${b.id}`);
@@ -592,7 +747,10 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
             {groupRun(blocks, i)?.from === i && (
               <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                 <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{tx("Conjunto «{name}»", { name: b.group!.name })}</span>
-                <button type="button" onClick={() => onUngroup(b.group!.id)} className="shrink-0 rounded normal-case text-muted-foreground underline underline-offset-2 hover:text-foreground">{tx("Separar")}</button>
+                <span className="flex shrink-0 gap-2">
+                  {layers && <button type="button" onClick={() => layers.onDuplicateGroup(b.group!.id)} className="rounded normal-case text-muted-foreground underline underline-offset-2 hover:text-foreground">{tx("Duplicar conjunto")}</button>}
+                  <button type="button" onClick={() => onUngroup(b.group!.id)} className="rounded normal-case text-muted-foreground underline underline-offset-2 hover:text-foreground">{tx("Separar")}</button>
+                </span>
               </div>
             )}
             {over?.index === i && <span className="absolute inset-x-1 -top-px h-0.5 rounded bg-primary" aria-hidden />}
@@ -604,11 +762,12 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
               <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                 <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                 <span className="min-w-0">
-                  <span className="block text-xs font-medium">{b.label || tx(blockLabel(b.type))}</span>
+                  <LayerName block={b} className="block text-xs font-medium" />
                   <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{blockSummary(b, tx) || tx("Sin texto todavía")}</span>
                 </span>
               </button>
               {hidden && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Oculto en este dispositivo")} />}
+              <LayerActions block={b} picked={picked} />
               <span className="flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <button type="button" className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground" aria-label={tx("Duplicar bloque")} title={tx("Duplicar")} onClick={() => onDuplicate(b.id)}>
                   <Copy className="h-3.5 w-3.5" />
@@ -624,9 +783,11 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
         );
       })}
     </ol>
-    </>
+    </LayerCtx.Provider>
   );
 }
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
 
 function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const tx = useStudioText();
@@ -640,6 +801,7 @@ function FoldButton({ open, onToggle }: { open: boolean; onToggle: () => void })
 /** Contenido de una sección en la estructura: cada columna con sus módulos (se mueven arrastrándolos en el lienzo). */
 function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDelete, vis = null, folded, onFold, picked, onPick, drag, onMoveTo }: { drag?: { ref: React.MutableRefObject<string | null>; set: (id: string | null) => void }; onMoveTo?: (id: string, place: { parent: string | null; col: number; index: number }) => void; picked?: ReadonlySet<string>; onPick?: (id: string) => void; vis?: Set<string> | null; folded: ReadonlySet<string>; onFold: (id: string) => void; section: Extract<PageBlock, { type: "section" | "modal" }>; selectedId: string | null; device: Device; onSelect: (id: string) => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void }) {
   const tx = useStudioText();
+  const lockedIds = useContext(LayerCtx)?.locked;
   return (
     <div className="ml-4 border-l border-border pl-2">
       {section.data.columns.map((col, ci) => (
@@ -660,8 +822,8 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                 <li
                   key={b.id}
                   className="group"
-                  draggable={!!drag && !!onMoveTo}
-                  onDragStart={(e) => { if (!drag) return; e.stopPropagation(); drag.set(b.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", `block:${b.id}`); }}
+                  draggable={!!drag && !!onMoveTo && !lockedIds?.has(b.id)}
+                  onDragStart={(e) => { if (!drag) return; e.stopPropagation(); if (lockedIds?.has(b.id)) { e.preventDefault(); return; } drag.set(b.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", `block:${b.id}`); }}
                   onDragEnd={() => drag?.set(null)}
                   onDragOver={(e) => { if (drag?.ref.current && onMoveTo && drag.ref.current !== b.id) { e.preventDefault(); e.stopPropagation(); } }}
                   onDrop={(e) => { if (!drag?.ref.current || !onMoveTo || drag.ref.current === b.id) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const at = col.blocks.findIndex((x) => x.id === b.id); onMoveTo(drag.ref.current, { parent: section.id, col: ci, index: e.clientY < r.top + r.height / 2 ? at : at + 1 }); drag.set(null); }}
@@ -672,11 +834,12 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                     <button type="button" onClick={() => onSelect(b.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={selected || undefined}>
                       <Icon className={cn("h-3.5 w-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
                       <span className="min-w-0">
-                        <span className="block text-xs font-medium">{b.label || tx(blockLabel(b.type))}</span>
+                        <LayerName block={b} className="block text-xs font-medium" />
                         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{blockSummary(b, tx) || tx("Sin texto todavía")}</span>
                       </span>
                     </button>
                     {b.style?.hideOn.includes(device) && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Oculto en este dispositivo")} />}
+                    <LayerActions block={b} picked={picked ?? EMPTY_SET} />
                     <span className="flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                       <button type="button" className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground" aria-label={tx("Duplicar bloque")} title={tx("Duplicar")} onClick={() => onDuplicate(b.id)}>
                         <Copy className="h-3.5 w-3.5" />

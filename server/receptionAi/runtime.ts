@@ -59,6 +59,15 @@ export function receptionService(): ReceptionService {
     store,
     companyName,
     // Titularidad de Phone (solo lectura): un destino de transferencia que sea un número propio volvería a la asistente.
+    // Elephant Knowledge por voz: la empresa sale del contexto; el asistente solo se acepta si es de ESTA empresa. Bandera `voice_tool` por empresa (apagada por defecto).
+    voiceKnowledge: {
+      enabled: async () => (await knowledgeFlags(getTenantIdOrDefault())).voice_tool === true,
+      answer: async (assistantId, args) => {
+        const [{ runVoiceKnowledgeTool }, { defaultVoiceToolWiring }] = await Promise.all([import("../knowledge/adapters/voiceTool"), import("../voiceKnowledgeTool")]);
+        const w = await defaultVoiceToolWiring();
+        return runVoiceKnowledgeTool({ assistantId, args }, { flags: w.flags, resolveTenant: w.resolveTenant });
+      },
+    },
     ownNumbers: async () => { const { TenantDbZadarmaStore } = await import("../zadarma/store"); return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164); },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),

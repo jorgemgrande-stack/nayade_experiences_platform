@@ -14,7 +14,8 @@
 import express from "express";
 import { isAssistantRequest } from "./voiceElaPhone";
 import { companyName } from "./tenantBrand";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { claimEndOfCallMetering } from "./vapiEvents";
 import { randomBytes } from "crypto";
 import { quotes, ghlWebhookLogs, vapiCalls } from "../drizzle/schema";
 import { createLead } from "./db";
@@ -31,6 +32,7 @@ import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
 import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
+import { classifyVapiFailure, reportVapiIncident } from "./vapiIncidents";
 import { recordLinkForCall, syncAiFollowup } from "./voiceCallLinkDb";
 import { claimWebhookEvent, completeWebhookClaim, payloadFingerprint, readWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "./webhookClaim";
 
@@ -176,7 +178,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   }
   // Consumo de Vapi (minutos y coste) con el informe final de la llamada, que llega una vez por llamada
   const report = payload.message ?? payload;
-  if (report?.type === "end-of-call-report") meterVoiceCall(report.durationSeconds ?? report.call?.duration, report.cost ?? report.call?.cost, "webhook");
+  // Idempotencia: Vapi puede repetir el informe final; el consumo se mide una sola vez por llamada.
+  if (report?.type === "end-of-call-report" && await claimEndOfCallMetering(_pool, payload)) meterVoiceCall(report.durationSeconds ?? report.call?.duration, report.cost ?? report.call?.cost, "webhook");
   // Elephant Reception AI: si la llamada es del asistente de la recepcionista, su resultado entra en su registro
   if (report?.type === "end-of-call-report") await recordReceptionCallReport(payload);
 
@@ -231,7 +234,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         ...(earlyCallData.customerEmail ? { customerEmail: earlyCallData.customerEmail } : {}),
         endedAt: earlyCallData.endedAt ?? undefined,
         durationSeconds: earlyCallData.durationSeconds ?? undefined,
-        status: earlyCallData.status ?? undefined,
+        // Un aviso tardío («in-progress» tras el informe final) no devuelve la llamada a «en curso» (ver vapiEvents.nextCallStatus).
+        status: earlyCallData.status ? sql`IF(${vapiCalls.status} = 'ended', ${vapiCalls.status}, ${earlyCallData.status})` : undefined,
         endedReason: earlyCallData.endedReason ?? undefined,
         recordingUrl: undefined,
         transcript: persistedTranscript(earlyCallData.transcript) ?? undefined,
@@ -351,7 +355,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
         set: {
           endedAt: callData.endedAt ?? undefined,
           durationSeconds: callData.durationSeconds ?? undefined,
-          status: callData.status ?? undefined,
+          status: callData.status ? sql`IF(${vapiCalls.status} = 'ended', ${vapiCalls.status}, ${callData.status})` : undefined,
           endedReason: callData.endedReason ?? undefined,
           recordingUrl: undefined,
           transcript: persistedTranscript(callData.transcript) ?? undefined,
@@ -377,6 +381,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   } catch (err: any) {
     console.error("[VAPI Webhook] Error procesando payload:", err.message);
     await releaseWebhookClaim(_pool, claimKey); // el reintento legítimo podrá completarse
+    if (isMultiTenant()) void reportVapiIncident(classifyVapiFailure({ error: err }), "Webhook de llamadas");
     if (logId) {
       await _db.update(ghlWebhookLogs)
         .set({ status: "error", errorMessage: err.message?.slice(0, 500) ?? "Error desconocido" })

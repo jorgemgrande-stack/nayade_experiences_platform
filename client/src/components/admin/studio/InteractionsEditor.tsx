@@ -29,6 +29,10 @@ const textOf = (b: PageBlock): string => {
   return typeof t === "string" ? t.replace(/<[^>]+>/g, "").trim().slice(0, 28) : "";
 };
 
+/** Nombre legible de un campo de contenido; los desconocidos se muestran tal cual. */
+const FIELD_LABEL: Record<string, string> = { title: "Titular", subtitle: "Subtítulo", eyebrow: "Antetítulo", text: "Texto", html: "Texto con formato", body: "Cuerpo", description: "Descripción", label: "Etiqueta", heading: "Titular", imageUrl: "Imagen", image: "Imagen", src: "Imagen o archivo", url: "Enlace", buttonLabel: "Texto del botón", caption: "Pie de imagen", alt: "Texto alternativo" };
+const fieldLabel = (k: string, t: (s: string) => string): string => (FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k);
+
 export function InteractionsEditor({ block, blocks, update }: { block: PageBlock; blocks: PageBlock[]; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const cur: BlockInteract = block.interact ?? {};
@@ -128,8 +132,13 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
               {(a.kind === "show" || a.kind === "hide" || a.kind === "toggle" || a.kind === "scrollTo") && targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Componente"))}
               {a.kind === "selectTab" && (
                 <div className="grid grid-cols-[1fr_5rem] gap-1">
-                  {targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Pestañas"))}
-                  <input type="number" min={1} aria-label={tx("Pestaña nº")} value={(a.index ?? 0) + 1} onChange={(e) => setAction(i, k, { index: Math.max(0, Number(e.target.value) - 1) })} className={field} />
+                  {targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Pestañas o carrusel"))}
+                  <input type="number" min={1} disabled={!!a.step} aria-label={tx("Pestaña nº")} value={(a.index ?? 0) + 1} onChange={(e) => setAction(i, k, { index: Math.max(0, Number(e.target.value) - 1) })} className={field} />
+                  <select aria-label={tx("Qué elegir")} value={a.step ?? ""} onChange={(e) => setAction(i, k, { step: e.target.value === "next" || e.target.value === "prev" ? e.target.value : undefined })} className={cn(field, "col-span-2")}>
+                    <option value="">{tx("La posición indicada")}</option>
+                    <option value="next">{tx("La siguiente (solo carrusel)")}</option>
+                    <option value="prev">{tx("La anterior (solo carrusel)")}</option>
+                  </select>
                 </div>
               )}
               {a.kind === "openModal" && (
@@ -181,16 +190,16 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
           </div>
           {Object.keys(r.data ?? {}).map((k) => (
             <div key={k} className="space-y-1">
-              <div className="flex items-center justify-between text-xs"><span className="font-medium">{k}</span>
+              <div className="flex items-center justify-between text-xs"><span className="font-medium">{fieldLabel(k, tx)}</span>
                 <button type="button" onClick={() => { const { [k]: _x, ...rest } = r.data ?? {}; setReact(i, { data: Object.keys(rest).length ? rest : undefined }); }} className="text-primary hover:underline">{tx("Quitar")}</button></div>
               {/(url|image|img|src)$/i.test(k)
                 ? <ImageUploader value={String((r.data ?? {})[k] ?? "")} onChange={(url: string) => setReact(i, { data: { ...r.data, [k]: url } })} />
-                : <textarea aria-label={k} rows={2} value={String((r.data ?? {})[k] ?? "")} onChange={(e) => setReact(i, { data: { ...r.data, [k]: e.target.value } })} className="w-full rounded border border-border bg-background px-1.5 py-1 text-sm" />}
+                : <textarea aria-label={fieldLabel(k, tx)} rows={2} value={String((r.data ?? {})[k] ?? "")} onChange={(e) => setReact(i, { data: { ...r.data, [k]: e.target.value } })} className="w-full rounded border border-border bg-background px-1.5 py-1 text-sm" />}
             </div>
           ))}
           <select aria-label={tx("Cambiar un contenido")} value="" onChange={(e) => e.target.value && setReact(i, { data: { ...r.data, [e.target.value]: String(data[e.target.value] ?? "") } })} className={field}>
             <option value="">{tx("+ Cambiar un contenido (texto, imagen, titular…)")}</option>
-            {editable.filter((k) => !(r.data && k in r.data)).map((k) => <option key={k} value={k}>{k}</option>)}
+            {editable.filter((k) => !(r.data && k in r.data)).map((k) => <option key={k} value={k}>{fieldLabel(k, tx)}</option>)}
           </select>
         </fieldset>
       ))}
