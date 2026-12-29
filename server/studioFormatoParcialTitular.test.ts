@@ -11,8 +11,9 @@ import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 import { HeadingBlock, HeroTitle } from "../client/src/components/site/PageBlocksView";
 import { patchBlock } from "../shared/studio/agentOps";
 import { gradientCss, runClass, runStyle } from "../shared/studio/runMarks";
-import { inlineTitleHtml, titleRunsText } from "../shared/studio/titleRuns";
-import { createBlock, type PageBlock } from "../shared/pageBlocks";
+import { readFileSync } from "node:fs";
+import { applyTitleMarks, inlineTitleHtml, setTitleField, titleRunsText } from "../shared/studio/titleRuns";
+import { createBlock, readBlockText, writeBlockText, type PageBlock } from "../shared/pageBlocks";
 
 const TITLE = "Tu negocio, más fácil. Todo en un mismo lugar.";
 const marks = { gradient: { stops: ["#7C3AED", "#EC4899"], angle: 90 } };
@@ -125,5 +126,64 @@ describe("BE-05 paridad con el agente", () => {
     expect(patched.data).toMatchObject({ title: "Otro titular" });
     expect(patched.data).not.toHaveProperty("titleRich");
     expect(titleRunsText(RICH)).toBe(TITLE);
+  });
+});
+
+describe("BE-05 color sobre degradado y degradado sobre color (sin anidar)", () => {
+  const GRAD = `Tu negocio, ${FRAG} Todo en un mismo lugar.`;
+  const style = (m: Parameters<typeof runStyle>[0]) => ({ style: runStyle(m), mobile: runClass(m) });
+
+  it("un color sólido sobre un tramo interior del degradado parte el fragmento: el color se ve y el resto sigue con degradado", () => {
+    // «más fácil.» empieza en el carácter 12; «fácil» = 16..21
+    const out = applyTitleMarks(GRAD, 16, 21, style({ color: "#00aa00" }));
+    expect(out).toContain('<span class="be-grad" style="color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#ec4899)">más </span>');
+    expect(out).toContain('<span style="color:#00aa00">fácil</span>');
+    expect(out).toContain('<span class="be-grad" style="color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#ec4899)">.</span>');
+    expect(out).not.toMatch(/<span[^>]*><span/); // sin anidar
+    expect(titleRunsText(out)).toBe(TITLE);
+    // el servidor lo acepta tal cual y el tramo con color no lleva be-grad
+    const d = heading({ titleRich: out }).data as { titleRich: string };
+    expect(d.titleRich).toBe(out);
+    expect(d.titleRich).not.toMatch(/be-grad[^>]*color:#00aa00/);
+  });
+  it("un degradado sobre un tramo con color lo sustituye (y el color de respaldo es el del degradado)", () => {
+    const colored = applyTitleMarks("Hola mundo", 5, 10, style({ color: "#ff0000", weight: 650 }));
+    expect(colored).toBe('Hola <span style="color:#ff0000;font-weight:650">mundo</span>');
+    const out = applyTitleMarks(colored, 7, 10, style(marks));
+    expect(out).toBe('Hola <span style="color:#ff0000;font-weight:650">mu</span><span class="be-grad" style="color:#7c3aed;background-image:linear-gradient(90deg,#7c3aed,#ec4899);font-weight:650">ndo</span>');
+  });
+  it("quitar las marcas de un tramo, varios fragmentos y ajustes de móvil", () => {
+    expect(applyTitleMarks(GRAD, 0, 100, null)).toBe(TITLE);
+    const m = applyTitleMarks("Uno dos", 4, 7, style({ ...marks, mobile: "nograd" }));
+    expect(m).toContain('class="be-grad be-m-nograd"');
+    // al poner color sólido sobre ese tramo, el ajuste de móvil ya no tiene sentido
+    expect(applyTitleMarks(m, 4, 7, style({ color: "#111111" }))).toBe('Uno <span style="color:#111111">dos</span>');
+  });
+  it("conserva saltos de línea, entidades y negrita/cursiva", () => {
+    const out = applyTitleMarks("A &amp; B<br><strong>C</strong>", 0, 1, style({ color: "#123456" }));
+    expect(out).toBe('<span style="color:#123456">A</span> &amp; B<br><strong>C</strong>');
+  });
+});
+
+describe("BE-05 título y titular con fragmentos siempre de acuerdo (edición en lienzo e inspector)", () => {
+  it("escribir sobre el titular con formato actualiza el texto plano; escribir el texto plano descarta el formato", () => {
+    const d = heading().data as Record<string, unknown>;
+    const edited = setTitleField(d, "titleRich", `Nuevo <span style="color:#ff0000">rojo</span>`);
+    expect(edited).toMatchObject({ title: "Nuevo rojo", titleRich: 'Nuevo <span style="color:#ff0000">rojo</span>' });
+    const plain = setTitleField(d, "title", "Otro");
+    expect(plain.title).toBe("Otro");
+    expect("titleRich" in plain).toBe(false);
+  });
+  it("writeBlockText (el lienzo) usa la misma regla", () => {
+    const d = heading().data;
+    const w = writeBlockText(d, "titleRich", `x <u>y</u>`) as unknown as Record<string, unknown>;
+    expect(w).toMatchObject({ title: "x y", titleRich: "x <u>y</u>" });
+    expect(readBlockText(w, "titleRich")).toBe("x <u>y</u>");
+  });
+  it("el lienzo edita el propio encabezado (contenteditable, Intro = salto, pegar = texto plano)", () => {
+    const src = readFileSync(new URL("../client/src/components/site/PageBlocksView.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/function EditableRichTitle/);
+    expect(src).toMatch(/insertLineBreak/);
+    expect(src).toMatch(/getData\("text\/plain"\)/);
   });
 });

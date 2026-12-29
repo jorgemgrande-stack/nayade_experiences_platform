@@ -1188,7 +1188,7 @@ export function writeBlockText<T>(data: T, key: string, value: string): T {
   if (readBlockText(data, key) === undefined) return data;
   const m = TEXT_PATH_RE.exec(key)!;
   const d = data as Record<string, unknown>;
-  if (m[2] === undefined) return { ...d, [m[1]]: value } as T;
+  if (m[2] === undefined) return (m[1] === "title" || m[1] === "titleRich" ? setTitleField(d, m[1], value) : { ...d, [m[1]]: value }) as T;
   const list = (d[m[1]] as Record<string, unknown>[]).slice();
   const i = Number(m[2]);
   list[i] = { ...list[i], [m[3]]: value };
@@ -1202,6 +1202,7 @@ function structuredCloneSafe<T>(v: T): T {
 // ─── Dirección de la página ────────────────────────────────────────────────────
 
 import { pathProblem } from "./studio/pagePaths";
+import { setTitleField } from "./studio/titleRuns";
 export const PAGE_SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** Dirección a partir del título: minúsculas, sin tildes y con guiones. */

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Type, Undo2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
+import { applyTitleMarks } from "@shared/studio/titleRuns";
 import { runClass, runStyle, RUN_TOKENS, type RunMarks, type RunMobile } from "@shared/studio/runMarks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,10 +148,20 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
     box.appendChild(sel.getRangeAt(0).cloneContents());
     if (box.querySelector("p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,table")) return toast.message(tx("Selecciona un trozo dentro de un solo párrafo"));
     let html = box.innerHTML;
-    if (marks !== null && headline) {
-      // En un titular, volver a dar formato a un trozo sustituye al anterior (no se anidan degradados ni colores)
-      box.querySelectorAll("span[style]").forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
-      html = box.innerHTML;
+    if (headline) {
+      // Titular: el formato se aplica por tramo SIN anidar (un color sobre parte de un degradado lo parte; ver applyTitleMarks)
+      const r = sel.getRangeAt(0);
+      const pre = document.createRange();
+      pre.selectNodeContents(el);
+      pre.setEnd(r.startContainer, r.startOffset);
+      const start = pre.toString().length;
+      const end = start + r.toString().length;
+      const next = applyTitleMarks(badgesToTokens(el.innerHTML), start, end, marks === null ? null : { style: runStyle(marks), mobile: runClass(marks) });
+      el.focus();
+      document.execCommand("selectAll", false);
+      document.execCommand("insertHTML", false, tokensToBadges(next));
+      emit();
+      return;
     }
     if (marks === null) {
       // Quitar marcas: se desenvuelven los trozos con estilo propio

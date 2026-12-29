@@ -4,7 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
-import { titleTextToHtml } from "@shared/studio/titleRuns";
+import { setTitleField, titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
@@ -103,7 +103,8 @@ export function BlockInspector({
     update((b) => {
       const cur = b.data as unknown as Record<string, unknown>;
       const next = typeof value === "function" ? (value as (c: unknown) => unknown)(cur[key]) : value;
-      const out = { ...b, data: { ...cur, [key]: next } } as PageBlock;
+      // BE-05: titular y titular con fragmentos siempre de acuerdo
+      const out = { ...b, data: (key === "title" || key === "titleRich") && typeof next === "string" ? setTitleField(cur, key, next) : { ...cur, [key]: next } } as PageBlock;
       // Mover, quitar o duplicar un elemento de una lista: sus ajustes de parte lo siguen
       if (b.parts && Array.isArray(cur[key]) && Array.isArray(next)) {
         const parts = reindexListParts(b.parts, key, cur[key] as object[], next as object[]);
@@ -446,13 +447,6 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
       return <SelectField label={tx(f.label)} value={answers.includes(str) ? str : ""} options={answers.map((a) => ({ value: a, label: a }))} onChange={(v) => set(f.key, v, false)} />;
     }
     case "text":
-      if (f.key === "title" && typeof block?.titleRich === "string" && block.titleRich) {
-        return (
-          <FieldShell label={tx(f.label)} hint={tx("Este titular tiene formato por fragmentos: se edita en «Titular con formato por fragmentos». Aquí se ve su texto sin formato.")}>
-            {(id) => <Input id={id} value={str} readOnly />}
-          </FieldShell>
-        );
-      }
       return (
         <FieldShell label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined}>
           {(id) =>
@@ -471,9 +465,9 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
         return (
           <div className="space-y-1.5">
             <span className="text-sm font-medium">{tx(f.label)}</span>
-            <p className="text-xs text-muted-foreground">{tx("Selecciona cualquier parte del titular y pulsa «Aplicar a la selección» para darle color, degradado, grosor, tamaño, cursiva o subrayado. El titular sigue siendo un único encabezado.")}</p>
+            <p className="text-xs text-muted-foreground">{tx("Selecciona cualquier parte del titular y pulsa «Aplicar a la selección» para darle color, degradado, grosor, tamaño, cursiva o subrayado. El titular sigue siendo un único encabezado. También puedes escribir directamente sobre el titular en la página. Si cambias el campo «Titular» de arriba, se escribe de nuevo en texto sin formato.")}</p>
             <RichTextEditor key={blockId} headline value={str || titleTextToHtml(plain)} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
-            {str && <Button type="button" variant="ghost" size="sm" onClick={() => set(f.key, "", false)}>{tx("Quitar todo el formato por fragmentos")}</Button>}
+            {str && <Button type="button" variant="ghost" size="sm" onClick={() => set("title", plain, false)}>{tx("Quitar todo el formato por fragmentos")}</Button>}
           </div>
         );
       }
