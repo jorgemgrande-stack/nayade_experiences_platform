@@ -14,6 +14,8 @@ import { BLOCK_LEVEL_PROPS } from "../shared/studio/agentOps";
 import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ, normalizeBlockLink, safeHref } from "../shared/studio/blockLink";
 import { normalizeInteract } from "../shared/studio/interactions";
 import type { PageBlock } from "../shared/pageBlocks";
+// ES-047 (#2033): PageBlocksView carga los puntos de ruptura del sitio con tRPC; sin proveedor se sustituye por una versión inerte
+vi.mock("@/hooks/useSiteBreakpoints", async (orig) => ({ ...(await orig<Record<string, unknown>>()), useApplySiteBreakpoints: () => undefined }));
 vi.mock("@/hooks/useSiteLocale", () => ({ useSiteLocale: () => ({ locale: "es", locales: ["es"], isLoading: false }) }));
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 import { StudioEditContext } from "../client/src/components/site/PageBlocksView";
