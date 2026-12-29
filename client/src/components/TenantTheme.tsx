@@ -26,6 +26,7 @@ import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panel
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
 import { chromeCss, CHROME_STYLE_ID } from "@shared/studio/chrome";
+import { chromeAdvCss, CHROME_ADV_STYLE_ID } from "@shared/studio/chromeAdvanced";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
 import { PaymentBadges } from "@/components/site/PaymentBadges";
 import { siteUiText } from "@shared/siteUiText";
@@ -87,6 +88,19 @@ export function TenantThemeLoader() {
     if (!style) {
       style = document.createElement("style");
       style.id = CHROME_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = css;
+  }, [theme, location]);
+  // ES-044: cabecera, pie y navegación avanzados (la misma hoja que escribe el servidor en el HTML)
+  useEffect(() => {
+    if (!theme) return;
+    let style = document.getElementById(CHROME_ADV_STYLE_ID);
+    const css = isPanelPath(window.location.pathname) || !theme.neutralSite ? "" : chromeAdvCss(theme.siteUi?.chrome);
+    if (!css) return void style?.remove();
+    if (!style) {
+      style = document.createElement("style");
+      style.id = CHROME_ADV_STYLE_ID;
       document.head.appendChild(style);
     }
     style.textContent = css;
@@ -322,7 +336,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
     const small = "inline-flex min-h-11 items-center text-xs text-white/70 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-current rounded-sm";
     const logoSrc = theme.header?.logoLight ?? theme.logoUrl;
     return (
-      <footer className="bg-[#132235] text-white" data-footer="editorial">
+      <footer className="bg-[#132235] text-white" data-footer="editorial" data-hf="footer">
         <div className="container flex items-center justify-between gap-6 py-4 md:py-7">
           {logoSrc ? <img src={logoSrc} alt={theme.brandName ?? ""} className="h-14 w-auto object-contain md:h-16" /> : <p className="font-heading text-xl font-bold">{theme.brandName}</p>}
           <nav aria-label={ui.footerLinksLabel}>
@@ -340,7 +354,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
           <div className="border-t border-white/10">
             <div className="container flex flex-col gap-3 py-5 md:flex-row md:items-center md:gap-8" data-testid="pie-redes">
               <h2 className="font-heading text-lg font-semibold text-white">{ui.footerFollowTitle}</h2>
-              <ul aria-label={ui.footerSocialLabel} className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+              <ul data-hf="social" aria-label={ui.footerSocialLabel} className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
                 {social.map((s) => (
                   <li key={s.network}>
                     <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white hover:text-[#132235] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
@@ -381,8 +395,8 @@ export function TenantFooter({ theme }: { theme: Theme }) {
 
   if (!structured) {
     return (
-      <footer className={st.root}>
-        <div className="container py-10 grid gap-6 md:grid-cols-3">
+      <footer className={st.root} data-hf="footer">
+        <div data-hf="cols" className="container py-10 grid gap-6 md:grid-cols-3">
           <div>
             <p className="font-heading font-bold text-lg">{theme.brandName}</p>
             {f.showContact && c.address && <p className={`${st.softer} text-sm mt-2`}>{c.address}</p>}
@@ -423,9 +437,9 @@ export function TenantFooter({ theme }: { theme: Theme }) {
   const wa = c.whatsapp ? `https://wa.me/${c.whatsapp}` : null;
   const headingCls = "font-heading text-sm font-semibold uppercase tracking-[0.14em] mb-4";
   return (
-    <footer className={`${st.root} border-t`} style={accent ? { borderTopColor: `${accent}55` } : undefined}>
+    <footer data-hf="footer" className={`${st.root} border-t`} style={accent ? { borderTopColor: `${accent}55` } : undefined}>
       <div className="container py-12">
-        <div className="grid gap-10" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(13.5rem, 1fr))" }}>
+        <div data-hf="cols" className="grid gap-10" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(13.5rem, 1fr))" }}>
           <div>
             {logo ? <img src={logo} alt={theme.brandName ?? ""} className="h-16 w-auto object-contain" /> : <p className="font-heading font-bold text-xl">{theme.brandName}</p>}
             {tagline && <p className={`${st.softer} text-sm mt-4 max-w-xs leading-relaxed`}>{tagline}</p>}
@@ -460,7 +474,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
           )}
         </div>
         {social.length > 0 && (
-          <ul aria-label={ui.footerSocialLabel} className="mt-10 flex flex-wrap items-center gap-3">
+          <ul data-hf="social" aria-label={ui.footerSocialLabel} className="mt-10 flex flex-wrap items-center gap-3">
             {social.map((s) => (
               <li key={s.network}>
                 <a
@@ -478,7 +492,7 @@ export function TenantFooter({ theme }: { theme: Theme }) {
         )}
         <PaymentBadges methods={payments} label={ui.footerPaymentsLabel} className="mt-6" />
       </div>
-      <div className={`border-t ${st.border}`}>
+      <div data-hf="bottom" className={`border-t ${st.border}`}>
         <div className="container py-4 flex flex-col md:flex-row items-center justify-between gap-3">
           <p className={`${st.faint} text-xs`}>© {new Date().getFullYear()} {theme.brandName}</p>
           <CookieSettingsButton className={`text-xs ${st.softer} ${st.hover} ${ring}`} />

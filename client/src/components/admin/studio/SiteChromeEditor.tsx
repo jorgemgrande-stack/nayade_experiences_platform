@@ -19,6 +19,7 @@ import { primaryOf } from "@/lib/colorProbe";
 import { DARK_TEXT, LIGHT_TEXT, MIN_TEXT_CONTRAST, bestTextColor, contrastRatio } from "@shared/studio/contrast";
 import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { SiteUiEditor } from "@/components/admin/studio/SiteUiEditor";
+import { ChromeAdvEditor } from "@/components/admin/studio/ChromeAdvEditor";
 import { Segmented } from "@/components/admin/studio/Inspector";
 import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
@@ -368,6 +369,8 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       </section>
 
       <SiteUiEditor value={v.studio_site_ui} onChange={(json) => set({ studio_site_ui: json })} targets={targets} />
+
+      <ChromeAdvEditor value={v.studio_site_ui} onChange={(json) => set({ studio_site_ui: json })} targets={targets} />
 
       <LinksOrigin v={v} onOpenGlobalStyle={onOpenGlobalStyle} />
 

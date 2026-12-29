@@ -7,6 +7,7 @@
  * escribe los suyos; la versión sirve para volver a pedir el consentimiento cuando la empresa cambia de política.
  */
 import type { CookieUiText } from "../cookieTexts";
+import { parseChromeAdv, type ChromeAdv } from "./chromeAdvanced";
 
 export const SITE_UI_SETTING = "studio_site_ui";
 
@@ -31,6 +32,8 @@ export interface SiteUi {
   cta2?: HeaderLinkUi;
   login?: HeaderLinkUi;
   consent?: ConsentUi;
+  /** ES-044: cabecera, pie y navegación avanzados (shared/studio/chromeAdvanced.ts); sin él, la web se ve como siempre */
+  chrome?: ChromeAdv;
 }
 
 export const SITE_UI_LIMITS = { label: 40, text: 600, version: 40, json: 20_000, locales: 12 } as const;
@@ -78,6 +81,8 @@ export function parseSiteUi(raw: string | null | undefined): SiteUi | null {
   if (cta2) out.cta2 = cta2;
   const login = headerLink(v.login);
   if (login) out.login = login;
+  const chrome = parseChromeAdv(v.chrome);
+  if (chrome) out.chrome = chrome;
   if (isObj(v.consent)) {
     const c: ConsentUi = {};
     const version = line(v.consent.version, SITE_UI_LIMITS.version);
