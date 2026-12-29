@@ -172,7 +172,7 @@ interface World {
   llm: { reply: string | null; fail: boolean };
 }
 
-function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>): World {
+function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>, extra: Record<string, unknown> = {}): World {
   const store = new MemoryReceptionStore();
   store.clock = () => NOW.getTime();
   const w: World = { store, leads: [], llmCalls: [], fetches: [], responses: [], creds: { apiKey: "clave-de-pruebas-vapi", webhookSecret: SECRET }, llm: { reply: "Abrimos de 9 a 14.", fail: false } } as World;
@@ -202,12 +202,64 @@ function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfi
     chatKeys: { sign: (v) => `clave-chat-${String(v).padStart(21, "0")}`, verify: (k, v) => k === `clave-chat-${String(v).padStart(21, "0")}` },
     now: () => NOW,
     ...(profile ? { profile } : {}),
+    ...extra,
   });
   return w;
 }
 
 const toolPayload = (name: string, args: unknown, over: Record<string, unknown> = {}) => ({
   message: { type: "tool-calls", call: { id: "call-qa-1", assistantId: "asst_qa_1", customer: { number: "+34611000000" }, ...over }, toolCallList: [{ id: "tc1", type: "function", function: { name, arguments: args } }] },
+});
+
+describe("herramienta de voz consultar_conocimiento (Elephant Knowledge)", () => {
+  const answers: Array<{ assistantId: string; args: unknown }> = [];
+  const mk = (enabled: boolean, answer: string | Error = "Abrimos de 9 a 14.") => world(undefined, { voiceKnowledge: { enabled: async () => enabled, answer: async (assistantId: string, args: unknown) => { answers.push({ assistantId, args }); if (answer instanceof Error) throw answer; return answer; } } });
+  const toolNames = (w: World) => (w.fetches[0].body as any).model.tools.map((t: any) => t.function?.name ?? t.type);
+  beforeEach(() => { answers.length = 0; });
+
+  it("con la bandera apagada (o sin dependencia) el asistente es el histórico: sin herramienta ni regla nueva", async () => {
+    for (const w of [mk(false), world()]) {
+      await w.svc.saveSettings(input(), 1);
+      await w.svc.syncVoice();
+      expect(toolNames(w)).not.toContain(VAPI_TOOL_NAMES.knowledge);
+      expect(JSON.stringify((w.fetches[0].body as any).model.messages)).not.toContain("consultar_conocimiento");
+    }
+  });
+
+  it("con la bandera de la empresa encendida se publica la herramienta y la regla de no inventar", async () => {
+    const w = mk(true);
+    await w.svc.saveSettings(input(), 1);
+    await w.svc.syncVoice();
+    expect(toolNames(w)).toContain(VAPI_TOOL_NAMES.knowledge);
+    expect(JSON.stringify((w.fetches[0].body as any).model.messages)).toMatch(/no inventes precios/);
+    // la llamada la sirve el Core con el secreto, como las demás
+    const t = (w.fetches[0].body as any).model.tools.find((x: any) => x.function?.name === VAPI_TOOL_NAMES.knowledge);
+    expect(t.server).toEqual({ url: "https://qa.example/api/vapi/reception/tools", secret: SECRET });
+    expect(t.function.parameters.required).toEqual(["pregunta"]);
+  });
+
+  it("la consulta usa el assistantId de LA llamada; la empresa nunca la decide el modelo", async () => {
+    const w = mk(true, "Abrimos de 9 a 14.");
+    await w.svc.saveSettings(input(), 1);
+    await w.svc.syncVoice();
+    const r = await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.knowledge, { pregunta: "¿Cuál es el horario?", tenant: "otra-empresa" }));
+    expect(r.results).toEqual([{ toolCallId: "tc1", result: "Abrimos de 9 a 14." }]);
+    expect(answers).toEqual([{ assistantId: "asst_qa_1", args: { pregunta: "¿Cuál es el horario?", tenant: "otra-empresa" } }]); // tenant llega al adaptador, que lo descarta (zod)
+    expect(w.store.convs[0] && (await w.store.messages(w.store.convs[0].id)).some((m: any) => String(m.content).startsWith("consultar_conocimiento:"))).toBe(true); // queda registrada la consulta
+  });
+
+  it("sin la dependencia, con error o con un asistente ajeno: respuesta segura, nunca un dato inventado", async () => {
+    const off = world();
+    await off.svc.saveSettings(input(), 1);
+    await off.svc.syncVoice();
+    expect((await off.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.knowledge, { pregunta: "precio" }))).results[0].result).toMatch(/No tengo ese dato/);
+    const bad = mk(true, new Error("caída de Knowledge"));
+    await bad.svc.saveSettings(input(), 1);
+    await bad.svc.syncVoice();
+    expect((await bad.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.knowledge, { pregunta: "precio" }))).results[0].result).toMatch(/No tengo ese dato/);
+    const other = await bad.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.knowledge, { pregunta: "precio" }, { assistantId: "asst_de_otra_empresa" }));
+    expect(other.results[0].result).toMatch(/no está disponible/); // el guardián de Reception AI ya la corta
+  });
 });
 
 describe("servicio: configuración, conocimiento y voz", () => {
