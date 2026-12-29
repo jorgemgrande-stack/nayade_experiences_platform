@@ -61,12 +61,28 @@ export function cleanRunStyle(raw: string): string {
       if (r && [r[1], r[2], r[3]].every((n) => Number(n) <= 255)) hex = "#" + [r[1], r[2], r[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
       if (hex) out.push("color:" + hex);
     } else if (prop === "font-size") {
-      const m = /^(\d{1,3}(?:\.\d{1,2})?)(em|rem|%)$/.exec(val);
+      const m = /^(\d{1,3}(?:\.\d{1,3})?)(em|rem|%|px)$/.exec(val);
       if (m) {
         const n = Number(m[1]);
-        const pct = m[2] === "%" ? n : n * 100;
-        if (pct >= 50 && pct <= 300) out.push("font-size:" + m[1] + m[2]);
+        if (m[2] === "px") {
+          if (n >= 8 && n <= 400) out.push("font-size:" + m[1] + m[2]);
+        } else {
+          const pct = m[2] === "%" ? n : n * 100;
+          if (pct >= 50 && pct <= 300) out.push("font-size:" + m[1] + m[2]);
+        }
       }
+    } else if (prop === "font-weight") {
+      // ES-043: grosor numérico (100-900, también intermedios como 450); «bold» y «normal» se guardan como 700 y 400
+      const w = val === "bold" ? 700 : val === "normal" ? 400 : /^\d{3}$/.test(val) ? Number(val) : NaN;
+      if (w >= 100 && w <= 900) out.push("font-weight:" + w);
+    } else if (prop === "letter-spacing") {
+      const m = /^(-?\d{1,2}(?:\.\d{1,3})?)em$/.exec(val);
+      if (m && Number(m[1]) >= -0.2 && Number(m[1]) <= 1) out.push("letter-spacing:" + m[1] + "em");
+    } else if (prop === "white-space") {
+      // ES-043: «no separar» (las palabras marcadas se mantienen unidas en la misma línea)
+      if (val === "nowrap") out.push("white-space:nowrap");
+    } else if (prop === "text-decoration") {
+      if (val === "underline" || val === "line-through" || val === "none") out.push("text-decoration:" + val);
     }
   }
   return out.join(";");

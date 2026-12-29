@@ -14,6 +14,7 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
 import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
 import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
@@ -243,6 +244,7 @@ export function BlockInspector({
           {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
           <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
+          {pro && <TypographyEditor block={block} update={update} />}
           {pro && <LookEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>

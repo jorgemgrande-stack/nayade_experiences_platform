@@ -19,6 +19,7 @@ import { normalizeBoxModel } from "../../shared/studio/boxModel";
 import { normalizeVector } from "../../shared/studio/vector";
 import { normalizeAnim } from "../../shared/studio/anim";
 import { isPartColor } from "../../shared/studio/parts";
+import { normalizeComp } from "../../shared/studio/components";
 import { normalizeParts } from "../../shared/studio/parts";
 import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
@@ -520,6 +521,7 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   box: normalizeBoxModel,
   vec: normalizeVector,
   anim: normalizeAnim,
+  comp: normalizeComp,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
