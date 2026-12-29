@@ -27,6 +27,7 @@ import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonP
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
+import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, type BgLayer } from "@shared/studio/layers";
 import { lookCss } from "@shared/studio/lookCss";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
@@ -3316,6 +3317,40 @@ function hiddenClasses(s: BlockStyle): string {
   return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
 }
 
+/**
+ * BE-13: ¿lo ocultan las reglas de anchura a la anchura ACTUAL de la ventana (en el lienzo, la del iframe emulado)? Usa la misma
+ * media query exacta que la web, así que el lienzo y la publicada coinciden en 559, 560, 561, 767 y 768 px.
+ */
+function useWidthHidden(vis: PageBlock["vis"]): boolean {
+  const q = hiddenQuery(vis);
+  const [hid, setHid] = useState(() => !!q && typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (!q) return setHid(false);
+    const m = window.matchMedia(q);
+    const read = () => setHid(m.matches);
+    read();
+    m.addEventListener("change", read);
+    return () => m.removeEventListener("change", read);
+  }, [q]);
+  return hid;
+}
+
+/**
+ * BE-13: envoltorio de visibilidad por intervalos de anchura. `display:contents` mientras se ve (no altera la maquetación de la
+ * columna, el grid ni el flex que lo contiene) y `display:none` dentro de los intervalos ocultos: no reserva sitio ni deja hueco.
+ * Solo existe en bloques con reglas; la hoja va con el propio bloque, así que sale ya en el primer render (sin parpadeo).
+ */
+function VisFrame({ block, children }: { block: PageBlock; children: ReactNode }) {
+  const css = visCss(block);
+  if (!css) return <>{children}</>;
+  return (
+    <div data-vis={block.id} style={{ display: "contents" }}>
+      <style>{css}</style>
+      {children}
+    </div>
+  );
+}
+
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
 function DeviceCss({ block, css, children }: { block: PageBlock; css: string; children: ReactNode }) {
   if (!css) return <>{children}</>;
@@ -3558,7 +3593,8 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   }, [selected]);
   // Una sección con contenido se confirma antes de eliminarla (se lleva todo lo que tiene dentro)
   const nestedCount = b.type === "section" || b.type === "modal" ? b.data.columns.reduce((n, c) => n + c.blocks.length, 0) : 0;
-  const hiddenHere = !!b.style?.hideOn.includes(ed.device);
+  const widthHidden = useWidthHidden(b.vis);
+  const hiddenHere = !!b.style?.hideOn.includes(ed.device) || widthHidden;
   const act = (a: StudioBlockAction) => (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -3646,7 +3682,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
       )}
       {hiddenHere && !ed.productionView && (
         <span className={cn("pointer-events-none absolute z-40 inline-flex items-center gap-1 rounded-md bg-slate-900/85 px-2 py-0.5 font-sans text-[11px] font-medium text-white", selected ? "left-2 top-2" : "right-2 top-2")}>
-          <EyeOff className="h-3 w-3" aria-hidden /> Oculto en {DEVICE_LABEL[ed.device]}
+          <EyeOff className="h-3 w-3" aria-hidden /> {b.style?.hideOn.includes(ed.device) ? `Oculto en ${DEVICE_LABEL[ed.device]}` : "Oculto a este ancho"}
         </span>
       )}
       {selected && !ed.readOnly && (
@@ -3961,7 +3997,9 @@ function GlobalContent({ list, preview, pageTitle }: { list: PageBlock[]; previe
     <>
       {list.map((x) => (
         <BlockCtx.Provider key={x.id} value={x}>
+          <VisFrame block={x}>
           {x.type === "modal" ? renderBlock(x, false, preview, pageTitle) : <StyleFrame block={x} edit={false}>{renderBlock(x, false, preview, pageTitle)}</StyleFrame>}
+          </VisFrame>
         </BlockCtx.Provider>
       ))}
     </>
@@ -4293,7 +4331,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
           </Fragment>
         ) : (
-          <Fragment key={b.id}>{framed(content)}</Fragment>
+          <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
         );
       })}
       {ed && <EndDropZone ed={ed} index={blocks.length} empty={blocks.length === 0} parent={parent} col={col} />}

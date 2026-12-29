@@ -8,6 +8,7 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
+import { normalizeVis } from "../../shared/studio/widthVisibility";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
@@ -561,6 +562,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   comp: normalizeComp,
   /** ES-045: botones de precisión de todo el bloque */
   bx: normalizeButtonPrecision,
+  /** BE-13: reglas de visibilidad por intervalos de anchura */
+  vis: normalizeVis,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
