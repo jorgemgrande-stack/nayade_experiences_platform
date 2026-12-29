@@ -6,6 +6,7 @@
  */
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { carouselPro, carouselSlotWidth, imageAdequacy } from "@shared/studio/carrusel";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeImage } from "@shared/studio/imageMeta";
@@ -839,8 +840,28 @@ function PrefillReadout({ item, all }: { item: Record<string, string>; all: Arra
   );
 }
 
+/** BE-04: avisa cuando el original de una foto es más pequeño que el espacio en que se muestra (ordenador de 1440 px). */
+function OriginalSizeNote({ url, shownPx }: { url: string; shownPx: number }) {
+  const tx = useStudioText();
+  const [natural, setNatural] = useState<number | null>(null);
+  useEffect(() => {
+    setNatural(null);
+    if (!url || typeof Image === "undefined") return;
+    const im = new Image();
+    im.onload = () => setNatural(im.naturalWidth);
+    im.src = url;
+    return () => { im.onload = null; };
+  }, [url]);
+  if (natural === null) return null;
+  const a = imageAdequacy(natural, shownPx);
+  if (a.enough) return null;
+  return <p role="status" className="text-xs text-warning">{tx("El original mide {w} px y se muestra a {s} px: se verá borroso en pantallas de alta densidad (hacen falta {n} px).", { w: natural, s: a.shown, n: a.needed2x })}</p>;
+}
+
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
+  const blockData = useContext(BlockDataContext);
+  const shownPx = carouselSlotWidth(1440, carouselPro(blockData), { container: true });
   const { setFocus } = useContext(ItemFocusContext);
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
@@ -908,6 +929,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
               </>
             )}
             <ImageUploader label={video ? tx("Imagen de portada") : free ? tx("Imagen de fondo (opcional)") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
+            {!!g.url && !free && <OriginalSizeNote url={g.url} shownPx={shownPx} />}
             {!g.url && !free && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
             <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />

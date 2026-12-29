@@ -211,6 +211,8 @@ function carouselExtraFields(p: string, when: { key: string; value: string }, fu
     { key: k("arrowBg"), label: "Fondo de las flechas", kind: "color", ...o },
     { key: k("dotColor"), label: "Color de los indicadores", kind: "color", ...o },
     { key: k("dotActiveColor"), label: "Color del indicador activo", kind: "color", ...o },
+    { key: k("pauseColor"), label: "Color del botón de pausa", kind: "color", ...o },
+    { key: k("pauseBg"), label: "Fondo del botón de pausa", kind: "color", ...o },
     { key: k("arrowsTablet"), label: "Flechas en tableta", kind: "select", ...o, options: INHERIT_ON_OFF },
     { key: k("arrowsMobile"), label: "Flechas en móvil", kind: "select", ...o, options: INHERIT_ON_OFF },
     { key: k("dotsTablet"), label: "Indicadores en tableta", kind: "select", ...o, options: INHERIT_ON_OFF },
