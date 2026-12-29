@@ -13,6 +13,7 @@ import { applyAssistantForTenant, eleaPreviewFor } from "../voiceElea";
 import { readReceptionProfile, saveReceptionProfile, ProfileNotInstalled } from "../receptionProfile";
 import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
+import { zadarmaVapiReadiness } from "../voiceZadarmaAdapter";
 import { aiResultForCommercialCall, confirmLink, eleaActivity, listUnreconciled, reconcilePending } from "../voiceCallLinkDb";
 import { LinkError } from "../voiceCallLink";
 import { defaultDestinationFor, planZadarmaRoute } from "../voiceZadarmaRoute";
@@ -72,7 +73,10 @@ export const voiceSetupRouter = router({
   eleaOverview: admin.query(async () => {
     const st = await eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError);
     const act = await eleaActivity().catch(() => null);
-    return { ...st, configured: st.ready, available: st.ready && st.provisioned && !st.error, servingPublic: st.enabled, webTested: act?.webTested ?? false, phoneTested: act?.phoneTested ?? false, activity: act };
+    // Nivel SIP con evidencia de SOLO LECTURA. Lo que aquí no se puede leer (desvío real de la 103, titularidad del número, prueba real) queda
+    // sin acreditar, así que el nivel nunca pasa de «configuración de proveedores pendiente» hasta que esas comprobaciones existan.
+    const sipReadiness = zadarmaVapiReadiness({ vapiResourceFound: st.provisioned && !st.error, vapiAssistantLinked: st.enabled, vapiWebhookConfigured: st.ready });
+    return { ...st, sipReadiness, configured: st.ready, available: st.ready && st.provisioned && !st.error, servingPublic: st.enabled, webTested: act?.webTested ?? false, phoneTested: act?.phoneTested ?? false, activity: act };
   }),
   /** Plan del desvío de Zadarma hacia Vapi para un número de la empresa (solo lectura, no envía nada). Sin titularidad comprobada, sin destino. */
   zadarmaRoutePlan: admin
