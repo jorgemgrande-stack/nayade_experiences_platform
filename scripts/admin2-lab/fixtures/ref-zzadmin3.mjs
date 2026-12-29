@@ -29,6 +29,12 @@ export default (esc) => {
   if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma, ...favoritos };
   const modulos = MODULOS[esc.id] ?? [];
   const out = { ...favoritos, "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
+  // Los fixtures anteriores sustituyen las licencias: los estados de contratación se fijan aquí, que se carga el último
+  if (esc.id === "estados") {
+    const ov = esc.fixtures["subscription.overview"];
+    const web = ["cms-editor", "cms-domain", "cms-pages-forms", "cms-blog", "cms-seo", "seo-control", "geo-control", "ads-manager"];
+    out["subscription.overview"] = { ...ov, visible: ["admin-panel", "admin-users", ...web], readOnly: web, setupPending: ["whatsapp-ai"] };
+  }
   if (TELEFONIA.has(esc.id)) out["zadarma.status"] = { enabled: true, configured: false };
   // Contadores de «Pendientes» del Inicio (telefonía); sin ellos la portada no puede pintarse
   out["zadarma.deskOverview"] = { since: 0, timeZone: "Europe/Madrid", counts: { received: 0, made: 0, missed: 0, answeredByAi: 0, answered: 0, pendingCallbacks: 0 }, recent: [], sync: { state: "ok" } };
