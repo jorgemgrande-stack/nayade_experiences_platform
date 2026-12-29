@@ -7,7 +7,7 @@ import ImageUploader from "@/components/ImageUploader";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { cn } from "@/lib/utils";
 import type { PageBlock } from "@shared/pageBlocks";
-import { LAYERS_MAX, LAYER_BLENDS, LAYER_FITS, LAYER_POSITIONS, type BgLayer, type LayerKind } from "@shared/studio/layers";
+import { GRADIENT_SHAPES, LAYERS_MAX, LAYER_BLENDS, LAYER_FITS, LAYER_POSITIONS, type BgLayer, type LayerKind } from "@shared/studio/layers";
 import { PART_TOKENS, isPartColor } from "@shared/studio/parts";
 
 const KIND_LABEL: Record<LayerKind, string> = { color: "Color", gradient: "Degradado", image: "Imagen" };
@@ -19,9 +19,10 @@ const NEW_LAYER: Record<LayerKind, BgLayer> = {
   gradient: { kind: "gradient", color: "primary", color2: "background", angle: 180, opacity: 60, blend: "normal" },
   image: { kind: "image", url: "", fit: "cover", position: "center", opacity: 100, blend: "normal" },
 };
+const SHAPE_LABEL: Record<string, string> = { linear: "Lineal", radial: "Radial", conic: "Cónico" };
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
 
-function Swatches({ value, label, onPick }: { value: string | undefined; label: string; onPick: (c: string) => void }) {
+export function Swatches({ value, label, onPick }: { value: string | undefined; label: string; onPick: (c: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {PART_TOKENS.map((t) => (
@@ -67,6 +68,12 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
                 <select aria-label={tx("Encuadre")} value={l.fit} onChange={(e) => patch(i, { fit: e.target.value as BgLayer["fit"] })} className={field}>{LAYER_FITS.map((f) => <option key={f} value={f}>{tx(FIT_LABEL[f])}</option>)}</select>
                 <select aria-label={tx("Posición")} value={l.position} onChange={(e) => patch(i, { position: e.target.value as BgLayer["position"] })} className={field}>{LAYER_POSITIONS.map((p) => <option key={p} value={p}>{tx(POS_LABEL[p])}</option>)}</select>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs text-muted-foreground">{tx("Posición horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.posX ?? ""} placeholder="—" onChange={(e) => e.target.value !== "" && patch(i, { posX: Number(e.target.value), posY: l.posY ?? 50 })} className={field} /></label>
+                <label className="text-xs text-muted-foreground">{tx("Posición vertical (%)")}<input type="number" min={0} max={100} step="1" value={l.posY ?? ""} placeholder="—" onChange={(e) => e.target.value !== "" && patch(i, { posY: Number(e.target.value), posX: l.posX ?? 50 })} className={field} /></label>
+                <label className="text-xs text-muted-foreground">{tx("Tamaño (% del ancho)")}<input type="number" min={10} max={400} step="1" value={l.size ?? ""} placeholder="—" onChange={(e) => patch(i, { size: e.target.value === "" ? undefined : Number(e.target.value) })} className={field} /></label>
+                <label className="flex items-end gap-1.5 pb-1.5 text-xs"><input type="checkbox" checked={!!l.repeat} onChange={(e) => patch(i, { repeat: e.target.checked ? true : undefined })} className="accent-primary" />{tx("Repetir en mosaico")}</label>
+              </div>
             </>
           ) : (
             <>
@@ -75,9 +82,21 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
                 <>
                   <Swatches value={l.color2} label={tx("Segundo color de la capa")} onPick={(c) => patch(i, { color2: c })} />
                   <div className="flex items-center gap-2">
-                    <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-a-${i}`}>{tx("Ángulo (grados)")}</label>
-                    <input id={`ly-a-${i}`} type="number" min={0} max={360} step="1" value={l.angle ?? 180} onChange={(e) => e.target.value !== "" && patch(i, { angle: Number(e.target.value) })} className={field} />
+                    <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-s-${i}`}>{tx("Forma")}</label>
+                    <select id={`ly-s-${i}`} value={l.shape ?? "linear"} onChange={(e) => patch(i, e.target.value === "linear" ? { shape: undefined, cx: undefined, cy: undefined } : { shape: e.target.value as BgLayer["shape"], cx: l.cx ?? 50, cy: l.cy ?? 50 })} className={field}>{GRADIENT_SHAPES.map((m) => <option key={m} value={m}>{tx(SHAPE_LABEL[m])}</option>)}</select>
                   </div>
+                  {l.shape !== "radial" && (
+                    <div className="flex items-center gap-2">
+                      <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-a-${i}`}>{tx("Ángulo (grados)")}</label>
+                      <input id={`ly-a-${i}`} type="number" min={0} max={360} step="1" value={l.angle ?? 180} onChange={(e) => e.target.value !== "" && patch(i, { angle: Number(e.target.value) })} className={field} />
+                    </div>
+                  )}
+                  {l.shape && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
+                      <label className="text-xs text-muted-foreground">{tx("Centro vertical (%)")}<input type="number" min={0} max={100} step="1" value={l.cy ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cy: Number(e.target.value) })} className={field} /></label>
+                    </div>
+                  )}
                 </>
               )}
             </>
