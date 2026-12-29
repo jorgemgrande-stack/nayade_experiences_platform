@@ -10,6 +10,7 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
@@ -3962,14 +3963,19 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
           <BlockCtx.Provider value={b}>
             <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
-            {/* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */}
-            {b.type === "modal" ? (
-              renderBlock(b, false, preview || !!ed, pageTitle)
-            ) : (
-              <StyleFrame block={b} edit={!!ed}>
-                {renderBlock(b, i === firstTitled, preview || !!ed, pageTitle)}
-              </StyleFrame>
-            )}
+            {/* ES-038: reacciones, visibilidad y eventos del bloque (en el lienzo de edición no se ejecuta nada) */}
+            <IxBlock block={b}>
+              {(eb) =>
+                /* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */
+                eb.type === "modal" ? (
+                  renderBlock(eb, false, preview || !!ed, pageTitle)
+                ) : (
+                  <StyleFrame block={eb} edit={!!ed}>
+                    {renderBlock(eb, i === firstTitled, preview || !!ed, pageTitle)}
+                  </StyleFrame>
+                )
+              }
+            </IxBlock>
             </LinkedTarget>
             </FxTarget>
           </BlockCtx.Provider>
@@ -4015,6 +4021,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // En el lienzo no se oculta nada mientras se edita
   const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
   return (
+    <IxProvider blocks={blocks} enabled={!editing}>
     <FxCtx.Provider value={fx}>
     <LinkedCtx.Provider value={linked}>
     <HoverCtx.Provider value={hover}>
@@ -4032,5 +4039,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
     </HoverCtx.Provider>
     </LinkedCtx.Provider>
     </FxCtx.Provider>
+    </IxProvider>
   );
 }

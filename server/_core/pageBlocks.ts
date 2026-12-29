@@ -10,6 +10,7 @@ import { normalizeFraming, normalizeResponsive } from "../../shared/studio/respo
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
+import { normalizeInteract } from "../../shared/studio/interactions";
 import { isPartColor } from "../../shared/studio/parts";
 import { normalizeParts } from "../../shared/studio/parts";
 import { normalizeEffects } from "../../shared/studio/effects";
@@ -518,11 +519,25 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
   const label = cleanBlockLabel(b.label);
   const layers = normalizeLayers(b.layers, isPartColor, safeImage);
   const divider = normalizeDivider(b.divider, isPartColor);
+  const interact = normalizeInteract(b.interact, {
+    // Una reacción nunca se salta las reglas de contenido: su cambio pasa por el mismo saneado que el bloque
+    data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
+    style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
+  });
   // El conjunto solo existe entre bloques de la página
   const g = depth === 0 && isObj(b.group) ? b.group : null;
   const name = g && typeof g.name === "string" ? g.name.trim().slice(0, 60) : "";
   const group = g && name && typeof g.id === "string" && /^[a-z0-9_-]{1,64}$/i.test(g.id) ? { id: g.id, name } : undefined;
-  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}) } as PageBlock;
+  return { id, type, ...(group ? { group } : {}), data: withFraming(type, d, data as Record<string, unknown>), ...(style ? { style } : {}), ...(responsive ? { responsive } : {}), ...(effects ? { effects } : {}), ...(parts ? { parts } : {}), ...(space ? { space } : {}), ...(label ? { label } : {}), ...(layers ? { layers } : {}), ...(divider ? { divider } : {}), ...(interact ? { interact } : {}) } as PageBlock;
+}
+
+/** De un cambio parcial, los campos que el saneado del bloque conserva (ya saneados) y que cambian el original. */
+function pickPatched(patch: Record<string, unknown>, clean: Record<string, unknown>, original: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(patch)) {
+    if (k in clean && JSON.stringify(clean[k]) !== JSON.stringify(original[k])) out[k] = clean[k];
+  }
+  return out;
 }
 
 /** Encuadre por dispositivo e imagen para móvil: solo se guardan si existen (los bloques de antes no cambian). */

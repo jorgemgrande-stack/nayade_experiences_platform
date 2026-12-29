@@ -9,6 +9,7 @@ import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { BLOCK_HASH } from "./groups";
 import { countBlocks, findBlock, walk } from "./tree";
+import { interactionProblems } from "./interactions";
 import { cleanUpdatedAt, hasExampleText } from "./legalDoc";
 import { contrastRatio, MIN_TEXT_CONTRAST } from "./contrast";
 import { linkProblem, type SiteLinkPage } from "./linkAudit";
@@ -266,5 +267,10 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     if (str(d.imageUrl)) imgs += 1;
   });
   if (imgs > HEAVY_IMAGES && blocks[0]) issues.push({ blockId: blocks[0].id, block: "Página", message: "La página carga unas {n} imágenes: comprime las fotos o reparte el contenido para que se abra más rápido.", params: { n: imgs } });
+  // ES-038: interacciones con destinos que ya no existen o que se disparan a sí mismas
+  for (const p of interactionProblems(blocks)) {
+    const found = findBlock(blocks, p.blockId)?.block;
+    issues.push({ blockId: p.blockId, block: found ? blockLabel(found.type) : "Bloque", message: p.message, ...(p.severity === "error" ? { blocking: true } : {}) });
+  }
   return issues;
 }

@@ -12,6 +12,7 @@ import type { Framing, Responsive } from "./studio/responsive";
 import type { BlockSpace } from "./studio/spacing";
 import type { BgLayer } from "./studio/layers";
 import type { BlockDivider } from "./studio/divider";
+import type { BlockInteract } from "./studio/interactions";
 import type { PartStyles } from "./studio/parts";
 import { remapEffects, type BlockEffect } from "./studio/effects";
 
@@ -803,7 +804,7 @@ export function cleanBlockLabel(v: unknown): string | undefined {
   return t || undefined;
 }
 
-export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; /** Nombre propio en el árbol de la página (ES-029); solo para el editor */ label?: string; layers?: BgLayer[]; divider?: BlockDivider; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
+export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDataMap[K]; style?: BlockStyle; responsive?: Responsive; space?: BlockSpace; /** Nombre propio en el árbol de la página (ES-029); solo para el editor */ label?: string; layers?: BgLayer[]; divider?: BlockDivider; /** Interacciones entre componentes (ES-038) */ interact?: BlockInteract; group?: BlockGroup; effects?: BlockEffect[]; parts?: PartStyles } }[BlockType];
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
