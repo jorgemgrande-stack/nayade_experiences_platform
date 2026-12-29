@@ -27,7 +27,7 @@ Otras direcciones derivadas del mismo host (las muestra la pantalla, con botón 
 - Quien conecta el asistente: usuario activo con acceso a Studio y licencia **`cms-editor`** vigente en la empresa. Un usuario de soporte delegado no puede autorizar conexiones.
 - Scopes que pide el consentimiento: `studio:read` y `studio:edit` marcados por defecto; `studio:publish` desmarcado (solo si la persona puede publicar hoy); `studio:admin` desmarcado y solo si la persona es admin **y** la empresa activó «herramientas de administración».
 - Regla invariante: permiso efectivo = scopes del token ∩ permisos ACTUALES de la persona ∩ licencia ∩ interruptores. El token nunca amplía permisos; cambiar el rol o quitar la licencia surte efecto en la siguiente llamada.
-- Cambiar o restablecer la contraseña de una persona revoca sus conexiones (administración y canje de invitación: hecho; ver A6, «restablecer por correo»).
+- Cambiar o restablecer la contraseña de una persona revoca sus conexiones (administración, canje de invitación y restablecer por correo).
 
 ### A4. Herramientas que deben aparecer (lista real de `server/studioAgentTools.ts`)
 | Scope necesario | Herramientas |
@@ -49,7 +49,7 @@ La vía de cookie del endpoint MCP (sesión de una persona) no depende de nada d
 
 ### A6. Seguridad aplicada en la revisión (resumen)
 Consentimiento con `Referrer-Policy: same-origin` (no se acepta `Origin: null`); autenticación de las rutas de agentes por el mismo camino que `/api/trpc` (`LOCAL_AUTH`) y sin sesiones de soporte; el login vuelve a `/oauth/authorize` con navegación completa y lista blanca estricta; con el plano de control caído y sin caché no se concede ninguna capacidad; las herramientas que cambian la web viva exigen publicar; purga de clientes OAuth sin uso (7 días, sin conexión viva) antes de rechazar un registro por cupo, y purga de códigos/tokens caducados; reutilizar un código ya canjeado revoca lo emitido con él; el refresh rota con `UPDATE` condicional atómico.
-**Cobertura de contraseña**: la revocación está enganchada en `setUserPassword` y `redeemInviteToken` (`server/db.ts`). El flujo «restablecer contraseña por correo» vive en `server/passwordReset.ts`, **ruta protegida que esta rama no toca**: hay que añadir allí, tras el `update` de `passwordHash`, `void import("./mcpAgentRevoke").then((m) => m.revokeMcpConnectionsOfUser(resetToken.userId)).catch(() => undefined);` (decisión del Coordinador).
+**Cobertura de contraseña**: la revocación está enganchada en `setUserPassword`, `redeemInviteToken` (`server/db.ts`) y en el restablecer por correo (`server/passwordReset.ts`, con autorización del Coordinador). Cambiar o restablecer la contraseña revoca las conexiones de IA de esa persona.
 
 ## B. Verificación efectiva desde ChatGPT — **NO REALIZADA**
 
@@ -86,6 +86,5 @@ Publicar con read+edit (esperado denegado); bajar el rol de la persona y repetir
 - **Revisión de seguridad independiente** pendiente: las pruebas son automáticas, con clientes simulados; no hay prueba de penetración.
 - **Supuestos de ChatGPT sin verificar**: aceptación de la ruta `/api/studio/agent/mcp` (no termina en `/mcp`), respuestas JSON simples a POST sin sesión MCP ni GET/SSE (hoy GET y DELETE devuelven 405), versión de protocolo MCP negociada, uso de `resource` y de `iss`, tamaños y tiempos máximos (`capturar_pagina`, `subir_medio`), caché de `tools/list`, disponibilidad del modo desarrollador por plan.
 - **Limitador por instancia**: los límites (120 lecturas/30 escrituras por minuto y persona, límites por token y por empresa, 120 peticiones por minuto y por IP) viven en memoria de cada instancia; con varias instancias el tope real se multiplica. `deshacer`/`rehacer` también viven en memoria y se pierden al reiniciar.
-- **Restablecer contraseña por correo** no revoca conexiones hasta que se añada la línea indicada en A6 (fichero protegido).
 - Prueba visual de la pantalla en navegador **no realizada** (solo pruebas de código y de contrato).
 - Riesgo residual de inyección de instrucciones en contenido leído: el asistente actúa con los permisos de la persona; publicar y administrar exigen consentimiento explícito; toda escritura de edición es borrador reversible.

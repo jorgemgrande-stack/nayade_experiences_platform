@@ -7,7 +7,7 @@ Estado: NADA de esto está verificado. El código de F1–F3 solo tiene pruebas 
 2. Código de las ramas F1+F2+F3 desplegado en un entorno con HTTPS público y host propio de la empresa de pruebas (LIVE o el que decida Dirección). Un token y el issuer van ligados al host: probar siempre por el host de la empresa, nunca por IP ni por otro dominio.
 3. Empresa de pruebas con licencia `cms-editor` activa y una persona de prueba con rol de edición (y, para el paso 9, otra con permiso de publicar). Una página de pruebas independiente (NO la portada).
 4. El interruptor global `MCP_OAUTH_DISABLED` NO debe estar definido (o debe valer 0/false) en ese entorno. Encender no requiere ninguna variable nueva.
-5. Encender el interruptor de la empresa: una persona con `studio.admin` ejecuta el procedimiento `mcpConnections.setEnabled({ enabled: true })` (hoy sin pantalla; ver F4 «qué falta»). Sin esto TODO responde 404/401.
+5. Encender el interruptor de la empresa desde la pantalla «Conexiones de IA» (`/admin/studio-conexiones-ia`, Studio → «Más opciones»), con una persona `studio.admin`. Sin esto TODO responde 404/401.
 6. (Opcional) `mcpConnections.setAdminTools({ enabled: true })` solo si se quiere probar herramientas de administración. Por defecto, no.
 
 ## 1. Datos para el conector en ChatGPT
@@ -25,7 +25,7 @@ Estado: NADA de esto está verificado. El código de F1–F3 solo tiene pruebas 
 5. `tools/list`: con scopes read+edit NO deben aparecer `publicar`, `publicar_global`, `retirar_global`, `establecer_menu`, `establecer_portada`, `restaurar_version`, `leer_cabecera_pie`, `guardar_cabecera_pie`. Contar herramientas y comparar con el catálogo (`toolCatalog()`).
 6. Orden de aceptación sobre la página de pruebas: `listar_paginas` → `leer_pagina` → `modificar_bloque` (con `rev`) → `previsualizar` → comprobar en Studio que el cambio es un BORRADOR editable por una persona → `subir_medio` pequeño → `capturar_pagina`.
 7. Negativas: pedir `publicar` con scopes read+edit (esperado `PERMISO_DENEGADO`); reintentar con otra empresa (no hay forma de indicar empresa: el token solo vale en su host).
-8. Revocación: revocar con `mcpConnections.revoke({ id })` (id de `mcpConnections.connections`) y repetir una llamada: esperado 401 inmediato con `error="invalid_token"`. Volver a conectar desde ChatGPT.
+8. Revocación: revocar desde la pantalla «Conexiones de IA» (el id de conexión es estable: es el `family_id`, no cambia al rotar el token) y repetir una llamada: esperado 401 inmediato con `error="invalid_token"`. Volver a conectar desde ChatGPT.
 9. Con una segunda conexión que marque «publicar»: `publicar` sobre la página de pruebas y `restaurar_version`; ver la versión publicada con el autor «(agente IA)».
 10. Reducir el rol de la persona en el CRM/Studio y repetir una llamada: esperado denegado al instante (el token no amplía).
 11. Apagar `mcpConnections.setEnabled({ enabled: false })` y repetir: esperado 401 sin `WWW-Authenticate`; metadata y `/oauth/*` en 404. Encender de nuevo y comprobar que la conexión sigue (no se borra al apagar).
