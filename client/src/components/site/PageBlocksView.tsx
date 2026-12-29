@@ -6,6 +6,7 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { inlineTitleHtml } from "@shared/studio/titleRuns";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
@@ -764,10 +765,97 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   );
 }
 
+/**
+ * BE-05: titular con formato por fragmentos. Es SIEMPRE un único encabezado (H1-H6); los fragmentos son span en línea dentro de él.
+ * El HTML llega saneado por el servidor (lista blanca). Se edita desde el panel (el texto sin formato del lienzo no lo pisa).
+ */
+function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ed = useContext(StudioEditContext);
+  const block = useContext(BlockCtx);
+  const inner = useMemo(() => ({ __html: html }), [html]);
+  const El = Tag as "h2";
+  if (!ed || !block) return <El className={className} style={style} data-part="titleRich" dangerouslySetInnerHTML={inner} />;
+  return <EditableRichTitle ed={ed} block={block} html={html} as={Tag} className={className} style={style} />;
+}
+
+/** Solo etiquetas en línea de un titular al volcar lo escrito en el lienzo (el servidor lo vuelve a sanear con su lista blanca). */
+function titleHtmlOf(el: HTMLElement): string {
+  return inlineTitleHtml(el.innerHTML.replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
+}
+
+/**
+ * Edición nativa del titular con formato en el lienzo: el propio encabezado es contenteditable y conserva los fragmentos al teclear,
+ * borrar y deshacer/rehacer (historial nativo del navegador). Pegar entra como texto plano; Intro es un salto de línea.
+ */
+function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed: StudioEdit; block: PageBlock; html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const cancelled = useRef(false);
+  const k = "titleRich";
+  const editable = ed.selectedId === block.id && !ed.readOnly;
+  const raw = rawField(ed, block, k, html);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  const startRaw = useRef(raw);
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = titleHtmlOf(el);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+  }, [html, editable, Tag]);
+  useLayoutEffect(() => {
+    if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
+  }, [editable, block.id]);
+  const El = Tag as "div";
+  return (
+    <El
+      ref={(el: HTMLElement | null) => {
+        ref.current = el;
+        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+      }}
+      style={style}
+      data-part={k}
+      className={cn(className, editable && "studio-editable")}
+      contentEditable={editable || undefined}
+      suppressContentEditableWarning
+      spellCheck={editable}
+      onFocus={() => { startRaw.current = raw; }}
+      onDoubleClick={() => { if (!editable && !ed.readOnly) requestFocus(block.id, k, ed); }}
+      onInput={() => live.schedule()}
+      onBlur={(e) => {
+        live.cancel();
+        if (cancelled.current) {
+          cancelled.current = false;
+          if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+          e.currentTarget.innerHTML = startRaw.current;
+          return;
+        }
+        const next = titleHtmlOf(e.currentTarget);
+        if (next !== rawRef.current) ed.onText(block.id, k, next);
+        else e.currentTarget.innerHTML = html;
+      }}
+      onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") { cancelled.current = true; e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
+        e.stopPropagation();
+      }}
+      onPaste={(e) => {
+        e.preventDefault();
+        document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+      }}
+    />
+  );
+}
+
 /** Un solo titular (H1 si es lo primero), con una segunda parte opcional de otro color y en su propia línea. */
-function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
-  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
+export function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
   const Tag = first ? "h1" : "h2";
+  if (d.titleRich) return <RichTitle html={d.titleRich} as={Tag} className={className} style={d.titleColor ? { color: d.titleColor } : undefined} />;
+  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
   return (
     <Tag className={className}>
       <Txt k="title" value={d.title} as="span" style={d.titleColor ? { color: d.titleColor } : undefined} placeholder="Tu titular" />
@@ -2205,7 +2293,7 @@ function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boole
 
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
-function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
+export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const d = b.data;
   const cls = cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level]);
   const center = d.align === "center";
@@ -2213,7 +2301,9 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
     <section className="container py-8 md:py-12">
       <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
-        {d.titleHighlight ? (
+        {d.titleRich ? (
+          <RichTitle html={d.titleRich} as={d.level} className={cls} />
+        ) : d.titleHighlight ? (
           // CAP-01: una sola etiqueta de titular con la parte resaltada dentro (un solo H1/H2 para buscadores y lectores)
           (() => { const Tag = d.level; return (
             <Tag className={cls}>

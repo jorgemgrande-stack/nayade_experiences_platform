@@ -46,6 +46,17 @@ const attrEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").
  * Estilo de un fragmento de texto (ES-003): solo color y tamaño, y solo en `span`. El color admite #rgb, #rrggbb y rgb(r,g,b)
  * (se guarda siempre como #rrggbb); el tamaño, em/rem/% entre 50 % y 300 %. Cualquier otra declaración se descarta.
  */
+const hex6 = (c: string) => (c.length === 4 ? "#" + c.slice(1).split("").map((x) => x + x).join("") : c);
+/** BE-05: `linear-gradient(Ndeg, #a, #b[, #c])` → forma canónica, o "" si no es exactamente eso. */
+function parseGradient(val: string): string {
+  const m = /^linear-gradient\(\s*(-?\d{1,3}(?:\.\d{1,2})?)deg\s*((?:,\s*#(?:[0-9a-f]{3}|[0-9a-f]{6})\s*){2,3})\)$/.exec(val);
+  if (!m) return "";
+  const stops = m[2].split(",").map((x) => x.trim()).filter(Boolean).map(hex6);
+  if (stops.length < 2 || stops.length > 3) return "";
+  const a = Math.round(((Number(m[1]) % 360) + 360) % 360) % 360;
+  return `linear-gradient(${a}deg,${stops.join(",")})`;
+}
+
 export function cleanRunStyle(raw: string): string {
   const out: string[] = [];
   for (const decl of raw.split(";")) {
@@ -60,6 +71,14 @@ export function cleanRunStyle(raw: string): string {
       const r = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(val);
       if (r && [r[1], r[2], r[3]].every((n) => Number(n) <= 255)) hex = "#" + [r[1], r[2], r[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
       if (hex) out.push("color:" + hex);
+      // BE-05: color del tema (solo los de la lista)
+      else if (/^var\(--(primary|secondary|accent|foreground|muted-foreground)\)$/.test(val)) out.push("color:" + val);
+    } else if (prop === "background-image") {
+      // BE-05: degradado lineal de 2 o 3 paradas #rrggbb (nunca url() ni otra función)
+      const g = parseGradient(val);
+      if (g) out.push("background-image:" + g);
+    } else if (prop === "font-style") {
+      if (val === "italic" || val === "normal") out.push("font-style:" + val);
     } else if (prop === "font-size") {
       const m = /^(\d{1,3}(?:\.\d{1,3})?)(em|rem|%|px)$/.exec(val);
       if (m) {
@@ -82,9 +101,12 @@ export function cleanRunStyle(raw: string): string {
       // ES-043: «no separar» (las palabras marcadas se mantienen unidas en la misma línea)
       if (val === "nowrap") out.push("white-space:nowrap");
     } else if (prop === "text-decoration") {
-      if (val === "underline" || val === "line-through" || val === "none") out.push("text-decoration:" + val);
+      if (/^(none|underline|line-through|underline line-through|line-through underline)$/.test(val)) out.push("text-decoration:" + (val === "line-through underline" ? "underline line-through" : val));
     }
   }
+  // BE-05: con degradado siempre hay un color de respaldo (la primera parada) por si el navegador no recorta el fondo al texto
+  const bg = out.find((d) => d.startsWith("background-image:"));
+  if (bg && !out.some((d) => d.startsWith("color:"))) out.unshift("color:" + /(#[0-9a-f]{6})/.exec(bg)![1]);
   return out.join(";");
 }
 
@@ -93,6 +115,8 @@ function cleanAttrs(tag: string, raw: string): string {
   const re = /([a-zA-Z][\w:-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
   let m: RegExpExecArray | null;
   let blank = false;
+  let spanClass: string[] = [];
+  let spanStyle = "";
   while ((m = re.exec(raw))) {
     const name = m[1].toLowerCase();
     const val = decodeAttr(m[2] ?? m[3] ?? m[4] ?? "");
@@ -106,11 +130,16 @@ function cleanAttrs(tag: string, raw: string): string {
       if (u) out.push(`src="${attrEsc(u)}"`);
     } else if (tag === "img" && name === "alt") out.push(`alt="${attrEsc(val.slice(0, 200))}"`);
     else if (tag === "img" && (name === "width" || name === "height") && /^\d{1,4}$/.test(val)) out.push(`${name}="${val}"`);
+    else if (tag === "span" && name === "class") { if (/^[\w -]{1,120}$/.test(val)) spanClass = val.split(/\s+/).filter(Boolean); }
     else if (name === "class" && /^[\w -]{1,120}$/.test(val)) out.push(`class="${val}"`);
-    else if (tag === "span" && name === "style") {
-      const st = cleanRunStyle(val);
-      if (st) out.push(`style="${attrEsc(st)}"`);
-    }
+    else if (tag === "span" && name === "style") spanStyle = cleanRunStyle(val);
+  }
+  if (tag === "span") {
+    // BE-05: la clase del degradado va si y solo si hay degradado en el estilo (así el recorte al texto nunca deja el texto invisible)
+    const cls = spanClass.filter((c) => c !== "be-grad");
+    if (/background-image:/.test(spanStyle)) cls.unshift("be-grad");
+    if (cls.length) out.push(`class="${cls.join(" ")}"`);
+    if (spanStyle) out.push(`style="${attrEsc(spanStyle)}"`);
   }
   if (blank) out.push('target="_blank"', 'rel="noopener noreferrer"');
   return out.length ? " " + out.join(" ") : "";

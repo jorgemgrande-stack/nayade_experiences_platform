@@ -4,6 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { setTitleField, titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { carouselPro, carouselSlotWidth, imageAdequacy } from "@shared/studio/carrusel";
@@ -103,7 +104,8 @@ export function BlockInspector({
     update((b) => {
       const cur = b.data as unknown as Record<string, unknown>;
       const next = typeof value === "function" ? (value as (c: unknown) => unknown)(cur[key]) : value;
-      const out = { ...b, data: { ...cur, [key]: next } } as PageBlock;
+      // BE-05: titular y titular con fragmentos siempre de acuerdo
+      const out = { ...b, data: (key === "title" || key === "titleRich") && typeof next === "string" ? setTitleField(cur, key, next) : { ...cur, [key]: next } } as PageBlock;
       // Mover, quitar o duplicar un elemento de una lista: sus ajustes de parte lo siguen
       if (b.parts && Array.isArray(cur[key]) && Array.isArray(next)) {
         const parts = reindexListParts(b.parts, key, cur[key] as object[], next as object[]);
@@ -458,6 +460,18 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
         </FieldShell>
       );
     case "rich":
+      if (f.headline) {
+        // BE-05: titular con fragmentos (mismo H1-H6): se parte del titular de texto si todavía no tiene formato
+        const plain = typeof block?.title === "string" ? block.title : "";
+        return (
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">{tx(f.label)}</span>
+            <p className="text-xs text-muted-foreground">{tx("Selecciona cualquier parte del titular y pulsa «Aplicar a la selección» para darle color, degradado, grosor, tamaño, cursiva o subrayado. El titular sigue siendo un único encabezado. También puedes escribir directamente sobre el titular en la página. Si cambias el campo «Titular» de arriba, se escribe de nuevo en texto sin formato.")}</p>
+            <RichTextEditor key={blockId} headline value={str || titleTextToHtml(plain)} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
+            {str && <Button type="button" variant="ghost" size="sm" onClick={() => set("title", plain, false)}>{tx("Quitar todo el formato por fragmentos")}</Button>}
+          </div>
+        );
+      }
       return (
         <div className="space-y-1.5">
           <span className="text-sm font-medium">{tx(f.label)}</span>

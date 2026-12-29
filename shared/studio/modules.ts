@@ -28,7 +28,7 @@ export type FieldDef = FieldDefBase & {
 };
 type FieldDefBase =
   | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean; /** ES-013: código SVG; se sanea por lista blanca al guardar (vacío si no es seguro) */ svg?: boolean }
-  | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
+  | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean; optional?: boolean; /** BE-05: titular con fragmentos (HTML en línea, siempre dentro de un único H1-H6) */ headline?: boolean }
   | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; optional?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "link"; hint?: string; optional?: boolean; sparse?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "select"; optional?: boolean; sparse?: boolean; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean }
@@ -350,6 +350,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "titleHighlight", label: "Palabra o frase resaltada del titular (otro color)", kind: "text", optional: true, max: 200, inline: true, hint: "Se añade tras el titular, con el color de acento o el que elijas." },
     { key: "titleBreak", label: "La parte resaltada va", kind: "select", optional: true, options: [{ value: "inline", label: "Seguida" }, { value: "line", label: "En otra línea" }] },
     { key: "highlightColor", label: "Color de la parte resaltada", kind: "color", optional: true },
+    { key: "titleRich", label: "Titular con formato por fragmentos (cualquier parte del texto)", kind: "rich", headline: true, optional: true },
     { key: "subtitle", label: "Subtítulo (opcional)", kind: "text", max: 300, multiline: true, inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
@@ -476,6 +477,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "titleBreak", label: "La segunda parte va", kind: "select", optional: true, options: [{ value: "line", label: "En otra línea" }, { value: "inline", label: "Seguida" }] },
     { key: "titleColor", label: "Color del titular", kind: "color", optional: true },
     { key: "highlightColor", label: "Color de la segunda parte", kind: "color", optional: true },
+    { key: "titleRich", label: "Titular con formato por fragmentos (cualquier parte del texto)", kind: "rich", headline: true, optional: true },
     { key: "subtitle", label: "Subtítulo", kind: "text", max: 300, multiline: true, inline: true },
     { key: "imageUrl", label: "Imagen de fondo", kind: "image", altKey: "imageAlt" },
     { key: "videoUrl", label: "Vídeo de fondo (opcional)", kind: "text", optional: true, max: 500, hint: "Dirección de un archivo .mp4 o .webm, o de YouTube o Vimeo. La imagen de fondo queda de respaldo. YouTube y Vimeo solo se reproducen si el visitante acepta las cookies de publicidad." },
