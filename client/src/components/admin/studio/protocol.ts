@@ -8,6 +8,7 @@
  */
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import type { WhatsappButtonConfig } from "@shared/whatsappButton";
+import type { BlockVector } from "@shared/studio/vector";
 import type { PartStyles } from "@shared/studio/parts";
 import type { SiteTokens } from "./tokens";
 
@@ -72,7 +73,9 @@ export type FromCanvas =
   | { kind: "addAt"; index: number; parent: string | null; col: number }
   | { kind: "key"; key: string; ctrl: boolean; shift: boolean }
   /** ES-037: Alt+clic: los bloques que hay bajo el puntero, del más interno al más externo */
-  | { kind: "stack"; ids: string[] };
+  | { kind: "stack"; ids: string[] }
+  /** ES-040: se han editado sobre el lienzo los gráficos vectoriales de una sección (valor completo de `vec`) */
+  | { kind: "vec"; id: string; vec: BlockVector };
 
 export function isFromCanvas(v: unknown): v is FromCanvas {
   return !!v && typeof v === "object" && typeof (v as { kind?: unknown }).kind === "string" && (v as { studio?: unknown }).studio === 1;
