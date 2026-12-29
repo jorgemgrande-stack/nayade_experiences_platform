@@ -291,7 +291,7 @@ describe("servicio: configuración, conocimiento y voz", () => {
     await w.svc.saveSettings(input(), 1);
     w.creds = { apiKey: null, webhookSecret: "corto" };
     const st = await w.svc.voiceStatus();
-    expect(st).toMatchObject({ hasApiKey: false, hasWebhookSecret: false, ready: false, assistantId: null, inSync: null });
+    expect(st).toMatchObject({ hasApiKey: false, hasWebhookSecret: false, ready: false, assistantId: null, inSync: null, phase: "pending_setup" });
     expect(st.problems.join(" ")).toMatch(/clave de acceso/);
     await expect(w.svc.syncVoice()).rejects.toMatchObject({ code: "not_configured" });
     expect(w.fetches).toHaveLength(0);
@@ -304,10 +304,10 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: true });
     expect(w.fetches[0]).toMatchObject({ url: "https://api.vapi.ai/assistant", method: "POST", auth: "Bearer clave-de-pruebas-vapi" });
     expect(w.fetches[0].body.model.tools[0].server.url).toBe("https://qa.example/api/vapi/reception/tools");
-    expect((await w.svc.voiceStatus()).inSync).toBe(true);
+    expect((await w.svc.voiceStatus())).toMatchObject({ inSync: true, phase: "real_test_pending" }); // activada y sincronizada, sin llamada real: no se presume prueba
 
     await w.svc.addKnowledge({ kind: "info", question: "Nuevo", answer: "Dato" }, 1);
-    expect((await w.svc.voiceStatus()).inSync).toBe(false);
+    expect((await w.svc.voiceStatus())).toMatchObject({ inSync: false, phase: "configured" }); // cambios sin sincronizar: aún no coincide con Vapi
     w.responses.push({ status: 200, body: { id: "asst_qa_1" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: false });
     expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });

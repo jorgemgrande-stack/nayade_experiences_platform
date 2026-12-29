@@ -10,6 +10,7 @@ import { BookOpen, Bot, KeyRound, MessageSquare, PhoneCall, Radio, RefreshCw, Ro
 import { useI18n } from "@/i18n/I18nProvider";
 import { trpc } from "@/lib/trpc";
 import { ModuleSetupFlow, SetupNotice, type FlowBadge, type FlowDatum, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
+import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { integrationsHref, type ModuleStep } from "@shared/connectModuleState";
 import { KnowledgeTab, SettingsTab, toForm, useSave } from "./ReceptionAiParts";
 
@@ -118,5 +119,16 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
       primary: !pending && p.chat ? { label: t("receptionAi.chat.open"), onClick: () => window.open(overview.chatUrl, "_blank", "noopener") } : null,
     }),
   ];
-  return <ModuleSetupFlow steps={flow} />;
+  const tone: Tone = voice?.phase === "active" ? "success" : voice?.phase === "with_incidents" ? "danger" : "warning";
+  return (
+    <div className="space-y-3">
+      {voice?.phase && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {t("connectSetup.phase.label")}
+          <StatusBadge tone={tone}>{t(`connectSetup.phase.${voice.phase}`)}</StatusBadge>
+        </p>
+      )}
+      <ModuleSetupFlow steps={flow} />
+    </div>
+  );
 }

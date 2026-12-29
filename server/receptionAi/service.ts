@@ -47,6 +47,7 @@ import {
   type SettingsInput,
   type SlotInfo,
 } from "../../shared/receptionAi";
+import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
@@ -136,6 +137,8 @@ export interface VoiceStatus {
   toolsUrl: string;
   webhookUrl: string;
   problems: string[];
+  /** Fase del canal de voz (contratado → … → activo/desactivado/con incidencias), igual para cualquier empresa. */
+  phase: ChannelPhase;
 }
 
 export interface ChatView {
@@ -332,7 +335,11 @@ export class ReceptionService {
     let inSync: boolean | null = null;
     if (settings.vapiSyncedHash && secret) inSync = sha(JSON.stringify(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
     else if (settings.vapiSyncedHash) inSync = false;
+    const credentialsOk = !!creds.apiKey && !!secret;
+    const realCallSeen = ((await this.d.store.conversations({ channel: "voice", days: 3650, limit: 1, offset: 0 }).catch(() => ({ total: 0 }))).total ?? 0) > 0;
+    const phase = channelPhase({ credentialsOk, connected: !!settings.vapiAssistantId && inSync === true, activated: settings.enabled, realCallSeen, incident: !!settings.vapiAssistantId && !credentialsOk });
     return {
+      phase,
       hasApiKey: !!creds.apiKey,
       hasWebhookSecret: !!secret,
       ready: !!creds.apiKey && !!secret && settings.enabled,
