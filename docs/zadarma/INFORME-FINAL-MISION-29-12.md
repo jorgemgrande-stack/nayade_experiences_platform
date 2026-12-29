@@ -59,3 +59,18 @@ Sin modificaciones: no se ha tocado Zadarma, el escenario 11, las extensiones ni
 - **Concurrencia e idempotencia:** `server/vapiIncidents.test.ts` — 20 entregas simultáneas del mismo informe final (se mide una vez), llamadas simultáneas distintas, dos consecutivas del mismo número, liberación del reclamo tras un fallo, caída de la base al reclamar y avisos tardíos. La barrera real es `INSERT IGNORE` sobre una clave única de MySQL; estas pruebas la modelan con una base simulada (la comprobación contra MySQL real queda a cargo de la CI de integración).
 - **Panel:** la tarjeta del teléfono de Elea muestra la «Conexión telefónica» con el nivel de `zadarmaVapiReadiness` (ES/DE). Hoy nunca pasa de «Configuración del proveedor pendiente» sin evidencia real; no se fuerza.
 - **Sigue pendiente solo de Jorge:** llamadas reales, desvío de la 103, escenario 11, credenciales, activación pública.
+
+## 16. Cierre técnico (29/12, noche): orden «Culminación definitiva»
+**Estado de la matriz** (`MATRIZ-PHONE.md`, 206 requisitos, uno por fila): 148 completados y verificados, 52 pendientes exclusivos de Dirección (llamada real), 5 bloqueados por proveedor/conector, 1 fuera del alcance original. Ninguno queda «incompleto» ni «pendiente de verificación».
+
+**Entregas:** #1969, #1975, #1988 (en production, 09739b12), #1996 (integrada: incidencias de webhooks, concurrencia MySQL, nivel SIP en el panel) y #1998 (aviso de transferencia de Elea, registro de uso de Knowledge, alemán, teléfono del historial, bloque «Cómo desactivarlo y volver atrás», teclado/tablet y laboratorio).
+
+**Pruebas:** `vapiEvents.mysql.test.ts` (4 pruebas, MySQL real) en verde en la CI de #1998 sobre una versión que contiene #1996 (run 52567179914; no se usa la suite 09739b12, anterior a #1996). `tsc` completo: 6 errores previos y ajenos; hay que ejecutarlo con `--max-old-space-size=8192`.
+
+**F-10:** el encargo decía que la empresa debía poder *conocer* desde su panel cómo recuperar la configuración anterior: se cumple con el bloque del configurador (ES/DE); la reversión de la telefonía real es el apartado T de la guía.
+
+**Knowledge y empresas solo con Reception AI:** la ruta de herramientas exige solo la licencia de Reception AI; en #1960 el derecho a Knowledge se concede por reception-ai y `access.check("voice-ai")` admite reception-ai (Admin 3.1, 2aee8fc5), de modo que no hace falta centralita ni la licencia histórica de voz.
+
+**Hallazgos corregidos en el laboratorio:** las capturas en alemán de Reception AI eran en realidad en español (el laboratorio no aplicaba el idioma a ese escenario); corregido y repetidas. El «tsc 0 errores» dado antes era una ejecución sin memoria suficiente.
+
+**Para Jorge (un solo recorrido):** la guía `ACEPTACION-DEFINITIVA-29-12.md` incluye ahora la tabla «qué fila cierra cada paso»: las 52 filas se cierran con la sesión A–T (12–15 llamadas), sin intervenciones sueltas. Siguen reservados: llamadas reales, credenciales y configuración de Zadarma/Vapi, extensión 103, escenario 11, activación de la herramienta de Knowledge en voz y activación pública de Elea.

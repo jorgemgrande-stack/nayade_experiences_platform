@@ -11,7 +11,7 @@ import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS } from "@shared/studio/parts";
 import { SVG_MAX_CHARS, importSvg } from "@shared/studio/svgImport";
 import { radialCopies } from "@shared/studio/vectorEdit";
-import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecEmit, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
 
 const KIND_LABEL: Record<VecKind, string> = { rect: "Rectángulo", ellipse: "Círculo o elipse", polygon: "Polígono", line: "Línea", arrow: "Flecha", path: "Trazado (curva Bézier)" };
 const DASH_LABEL: Record<string, string> = { solid: "Continua", dashed: "Discontinua", dotted: "Punteada", dashdot: "Raya y punto" };
@@ -72,6 +72,30 @@ function ReactFields({ id, react, onChange }: { id: string; react: VecReact[] | 
         </div>
       ))}
       {list.length < VEC_LIMITS.react && <button type="button" className={linkClass} onClick={() => onChange([...list, { key: "seleccion", is: "1", style: { stroke: "primary", width: 3 } }])}><Plus className="h-3 w-3" aria-hidden />{tx("Añadir un estilo por estado")}</button>}
+    </div>
+  );
+}
+
+/** Origen de eventos (ES-038): al pulsar la forma o pasar el cursor, pone un estado de la página que otras reglas y reacciones pueden usar. */
+function EmitFields({ id, emit, onChange }: { id: string; emit: VecEmit | undefined; onChange: (e: VecEmit | undefined) => void }) {
+  const tx = useStudioText();
+  const on = !!emit;
+  const set = (p: Partial<VecEmit>) => onChange({ key: "seleccion", value: "1", on: "click", ...emit, ...p });
+  return (
+    <div className="space-y-1.5 rounded bg-muted/50 p-1.5">
+      <label className="flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? { key: "seleccion", value: "1", on: "click" } : undefined)} />{tx("Origina un evento (cambia un estado de la página)")}</label>
+      {emit && (
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-ek`}>{tx("Estado que cambia")}<input id={`${id}-ek`} value={emit.key} maxLength={40} onChange={(e) => set({ key: e.target.value.trim() })} className={fieldCls} /></label>
+          <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-ev`}>{tx("Nuevo valor")}<input id={`${id}-ev`} value={emit.value} maxLength={60} onChange={(e) => set({ value: e.target.value })} className={fieldCls} /></label>
+          <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-eo`}>{tx("Cuándo")}
+            <select id={`${id}-eo`} value={emit.on} onChange={(e) => set({ on: e.target.value === "hover" ? "hover" : "click" })} className={fieldCls}>
+              <option value="click">{tx("Al pulsar")}</option><option value="hover">{tx("Al pasar el cursor (vuelve al salir)")}</option>
+            </select></label>
+          <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-el`}>{tx("Texto alternativo (lectores de pantalla)")}<input id={`${id}-el`} value={emit.label ?? ""} maxLength={60} onChange={(e) => set({ label: e.target.value || undefined })} className={fieldCls} /></label>
+          {!emit.label && <p className="col-span-2 text-xs text-warning">{tx("Sin texto alternativo, el control se anuncia con el nombre del estado.")}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -205,6 +229,7 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
           {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
           {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
           <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />
+          <EmitFields id={`${block.id}-s${i}`} emit={s.emit} onChange={(e) => setShape(i, { emit: e })} />
         </fieldset>
       ))}
       <div className="flex flex-wrap items-center gap-2">
@@ -236,6 +261,7 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
           </div>
           <StyleFields id={`${block.id}-c${i}`} s={c.style ?? {}} onChange={(st) => setConn(i, { style: st })} />
           <ReactFields id={`${block.id}-c${i}`} react={c.react} onChange={(r) => setConn(i, { react: r })} />
+          <EmitFields id={`${block.id}-c${i}`} emit={c.emit} onChange={(e) => setConn(i, { emit: e })} />
         </fieldset>
       ))}
       {inner.length >= 2 && (

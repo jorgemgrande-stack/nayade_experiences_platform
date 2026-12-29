@@ -7,6 +7,7 @@
  */
 import type { PageBlock } from "../pageBlocks";
 import { isObj, num, oneOf } from "./lengths";
+import { STATE_KEY_RE, stateIs } from "./ixState";
 
 export const VEC_KINDS = ["rect", "ellipse", "polygon", "line", "arrow", "path"] as const;
 export type VecKind = (typeof VEC_KINDS)[number];
@@ -32,6 +33,11 @@ export interface VecStyle {
   gradient?: { from: string; to: string; angle: number };
 }
 export interface VecReact { key: string; is: string; style: VecStyle }
+/**
+ * Origen de eventos de una forma o un conector (ES-038): al pulsarla (o al pasar el cursor, que la deja en blanco al salir) pone el
+ * estado `key` al valor `value`. Las demás reglas y reacciones de la página reaccionan a ese estado como a cualquier otro.
+ */
+export interface VecEmit { key: string; value: string; on: "click" | "hover"; /** Texto alternativo para lectores de pantalla y teclado */ label?: string }
 export interface VecShape {
   id: string;
   kind: VecKind;
@@ -49,6 +55,7 @@ export interface VecShape {
   maskOf?: string;
   style?: VecStyle;
   react?: VecReact[];
+  emit?: VecEmit;
 }
 export interface VecConnector {
   id: string;
@@ -60,6 +67,7 @@ export interface VecConnector {
   arrow?: (typeof VEC_ARROWS)[number];
   style?: VecStyle;
   react?: VecReact[];
+  emit?: VecEmit;
 }
 export interface BlockVector {
   layer?: "behind" | "front";
@@ -68,7 +76,7 @@ export interface BlockVector {
 }
 
 const ID_RE = /^[a-z0-9_-]{1,64}$/i;
-const KEY_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+const KEY_RE = STATE_KEY_RE;
 const PATH_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]+$/;
 
 function style(raw: unknown, isColor: (v: unknown) => boolean): VecStyle | undefined {
@@ -102,6 +110,12 @@ function reacts(raw: unknown, isColor: (v: unknown) => boolean): VecReact[] | un
     if (st) out.push({ key: r.key, is: typeof r.is === "string" ? r.is.slice(0, 60) : "", style: st });
   }
   return out.length ? out : undefined;
+}
+
+function emit(raw: unknown): VecEmit | undefined {
+  if (!isObj(raw) || typeof raw.key !== "string" || !KEY_RE.test(raw.key)) return undefined;
+  const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 60) : "";
+  return { key: raw.key, value: typeof raw.value === "string" ? raw.value.trim().slice(0, 60) : "", on: raw.on === "hover" ? "hover" : "click", ...(label ? { label } : {}) };
 }
 
 /** Trazado seguro: solo órdenes de dibujo, números y separadores; tamaño y número de elementos acotados. */
@@ -152,6 +166,8 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
     if (st) s.style = st;
     const rc = reacts(r.react, h.isColor);
     if (rc) s.react = rc;
+    const em = emit(r.emit);
+    if (em) s.emit = em;
     shapes.push(s);
   }
   if (shapes.length) out.shapes = shapes;
@@ -173,6 +189,8 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
     if (st) c.style = st;
     const rc = reacts(r.react, h.isColor);
     if (rc) c.react = rc;
+    const em = emit(r.emit);
+    if (em) c.emit = em;
     conns.push(c);
   }
   if (conns.length) out.connectors = conns;
@@ -182,7 +200,7 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
 /** Estilo efectivo con el estado de la página: las reacciones que se cumplen se aplican en orden sobre el estilo base. */
 export function effectiveVecStyle(base: VecStyle | undefined, react: VecReact[] | undefined, state: Readonly<Record<string, string>>): VecStyle {
   let s: VecStyle = { ...(base ?? {}) };
-  for (const r of react ?? []) if ((state[r.key] ?? "") === r.is) s = { ...s, ...r.style };
+  for (const r of react ?? []) if (stateIs(state, r.key, r.is)) s = { ...s, ...r.style };
   return s;
 }
 
@@ -246,6 +264,9 @@ export function connectorGeometry(a: Rect, b: Rect, o: { fromAnchor?: VecAnchor;
   }
   return { d, start: s, end: e, startAngle, endAngle };
 }
+
+/** La capa tiene alguna forma o conector que origina eventos (necesita el ejecutor de interacciones). */
+export const vectorEmits = (v: BlockVector | undefined): boolean => !!v && [...(v.shapes ?? []), ...(v.connectors ?? [])].some((x) => !!x.emit);
 
 /** Identificadores de los componentes a los que apuntan conectores del bloque (necesitan un elemento localizable en la página). */
 export const connectorTargets = (b: Pick<PageBlock, "vec">): string[] => [

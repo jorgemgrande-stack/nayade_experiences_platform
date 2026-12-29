@@ -85,4 +85,11 @@ export const STUDIO_DE_VECTORIAL: Record<string, string> = {
   "Usar como máscara de un módulo": "Als Maske eines Moduls verwenden",
   "No: dibujarla": "Nein: zeichnen",
   "La forma recorta ese módulo y no se dibuja; sus medidas son porcentajes del módulo.": "Die Form beschneidet dieses Modul und wird nicht gezeichnet; ihre Maße sind Prozentwerte des Moduls.",
+  "Origina un evento (cambia un estado de la página)": "Löst ein Ereignis aus (ändert einen Seitenzustand)",
+  "Estado que cambia": "Zustand, der sich ändert",
+  "Nuevo valor": "Neuer Wert",
+  "Cuándo": "Wann",
+  "Al pasar el cursor (vuelve al salir)": "Beim Überfahren (kehrt beim Verlassen zurück)",
+  "Texto alternativo (lectores de pantalla)": "Alternativtext (Screenreader)",
+  "Sin texto alternativo, el control se anuncia con el nombre del estado.": "Ohne Alternativtext wird das Steuerelement mit dem Namen des Zustands angesagt.",
 };

@@ -11,6 +11,7 @@ import { measureForCompose } from "@/lib/studioCompose";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { ALIGN_MODES, alignDeltas, applyLayoutPatches, distributeCircular, distributeDeltas, scaleComposition, subtreeIds, type AlignMode, type Delta, type LayoutPatch } from "@shared/studio/composition";
 import { findBlock } from "@shared/studio/tree";
+import { FitPanel } from "@/components/admin/studio/FitPanel";
 
 const btn = "rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -142,6 +143,7 @@ export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepR
           <button type="button" className={btn} onClick={applyScale}>{tx("Escalar")}</button>
         </div>
       </fieldset>
+      {found.block.type === "section" && <FitPanel blocks={blocks} block={found.block} onChange={onChange} />}
     </section>
   );
 }
