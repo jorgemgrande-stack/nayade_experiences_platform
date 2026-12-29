@@ -2,13 +2,29 @@ import type { RectSample, TaggedSample } from "@shared/studio/responsiveAv";
 import { classifyOverflow, overlapIssues, type WidthReport } from "@shared/studio/responsiveAv";
 import { deviceForWidth } from "@shared/studio/previewWidth";
 
-/** Mide el lienzo activo (el iframe con bloques) y devuelve las muestras para `overflowIssues`. Nunca lanza. */
+/** CSS que congela animaciones y transiciones del lienzo mientras se mide (ES-048: una animación a medias falsea cajas y posiciones). */
+export const PAUSE_ANIMATIONS_CSS = "*,*::before,*::after{animation-play-state:paused!important;animation-delay:0s!important;animation-duration:0s!important;transition:none!important;scroll-behavior:auto!important}";
+
+/** Pausa las animaciones del documento del lienzo y devuelve la función que las reanuda. Nunca lanza. */
+export function pauseAnimations(doc: Document): () => void {
+  try {
+    const style = doc.createElement("style");
+    style.setAttribute("data-studio-pause", "");
+    style.textContent = PAUSE_ANIMATIONS_CSS;
+    doc.head.appendChild(style);
+    return () => style.remove();
+  } catch { return () => {}; }
+}
+
+/** Mide el lienzo activo (el iframe con bloques) y devuelve las muestras para `overflowIssues`. Nunca lanza. Mientras mide, las animaciones están en pausa. */
 export function measureCanvasOverflow(): { samples: TaggedSample[]; rects: RectSample[]; viewport: number; pageScrollWidth: number } | null {
   try {
     for (const f of Array.from(document.querySelectorAll("iframe"))) {
       const doc = f.contentDocument;
       if (!doc || !doc.querySelector("[data-studio-block]")) continue;
       const win = f.contentWindow!;
+      const resume = pauseAnimations(doc);
+      try {
       const viewport = doc.documentElement.clientWidth;
       const samples: TaggedSample[] = [];
       for (const el of Array.from(doc.querySelectorAll<HTMLElement>("[data-studio-block] *"))) {
@@ -38,6 +54,7 @@ export function measureCanvasOverflow(): { samples: TaggedSample[]; rects: RectS
         rects.push({ blockId: id, left: r.left, top: r.top + win.scrollY, right: r.right, bottom: r.bottom + win.scrollY, ancestors });
       }
       return { samples, rects, viewport, pageScrollWidth: doc.documentElement.scrollWidth };
+      } finally { resume(); }
     }
   } catch { /* sin acceso al lienzo: no se avisa */ }
   return null;

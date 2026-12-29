@@ -1,17 +1,23 @@
-# ES-048 fase 2 (solo diseño, NO implementada): captura de URL de referencia
+# ES-048 · captura de URL de referencia y análisis (implementado)
 
-Objetivo: que un servidor capture una URL pública y la entregue al comparador. Es la parte con riesgo (SSRF), por eso no se implementa en la fase 1.
+Sustituye al diseño previo (solo papel). No se necesita renderizador nuevo: el repositorio ya trae Chromium desechable (`server/pdfGenerator.ts:launchDisposableBrowser`, el de «Comprobar cookies») y la defensa SSRF de `server/hotelIcalFetch.ts` (`resolvePublicTarget`, `isPublicAddress`). Por eso NO hay petición de infraestructura.
 
-## Reglas de seguridad (todas obligatorias)
-1. Solo `https` (puerto 443) y `http` (puerto 80). Cualquier otro esquema o puerto se rechaza (`file:`, `ftp:`, `data:`, `javascript:`, puertos propios).
-2. Resolución DNS propia (no la del navegador de captura): se resuelve el host una vez, se valida y se conecta a esa IP concreta (fija la IP: evita DNS rebinding).
-3. Se rechazan IPv4/IPv6 privadas, loopback, link-local, multicast, no especificadas y de metadatos de nube (`10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16` incl. `169.254.169.254`, `100.64/10`, `0.0.0.0/8`, `::1`, `fc00::/7`, `fe80::/10`, `::ffff:` mapeadas, `fd00:ec2::254`), tanto si vienen en la URL (también decimal/octal/hex) como al resolver el nombre.
-4. La misma validación en CADA redirección (máx. 3) y en CADA subpetición del navegador de captura (interceptación de red: se aborta lo que no pase). Sin credenciales en la URL (`user:pass@`).
-5. Lista de destinos permitidos por empresa en `system_settings` (clave `studio.refCapture.allowedHosts`, vacía por defecto = función apagada). Solo se capturan hosts de esa lista.
-6. Concurrencia 1 (cola global); máx. 20 capturas por empresa y día; timeout total 20 s; tamaño máximo de respuesta y de imagen (8 MB, mismo límite que `reference.ts`); viewport fijado por el servidor.
-7. La imagen no se guarda: se devuelve en la respuesta y se descarta; el navegador de captura corre sin sesión, sin cookies y en un perfil efímero, sin acceso a la red interna (reglas de salida del contenedor como segunda barrera).
-8. Auditoría: cada captura registra empresa, usuario, host (sin query), resultado y duración; los rechazos por política se registran también.
-9. Permiso RBAC propio y apagado por defecto; interruptor por empresa.
+## Captura (`server/studioRefCapture.ts`, procedimiento `cms.captureReferenceUrl`)
+- Apagada por defecto: solo captura hosts de `system_settings.studio_ref_capture_hosts` (administración; vacío = apagada). Acepta el host y sus subdominios.
+- Solo `https` puerto 443, sin usuario ni contraseña, sin nombres internos (`localhost`, `.local`, IP privadas en cualquier notación).
+- DNS resuelto una vez; si alguna dirección no es pública se rechaza; la IP validada se FIJA en Chromium (`--host-resolver-rules=MAP host ip`).
+- Redirecciones: máximo 3 y solo al mismo host (la IP fijada sigue valiendo). Cada subpetición: https:443, GET, host que resuelve a direcciones públicas.
+- Contexto de navegador nuevo y desechable: sin cookies ni sesión. Animaciones y transiciones se congelan antes de medir.
+- Una captura a la vez en el proceso; 20 al día por empresa; 25 s; 12 000 px de alto; 8 MB. La imagen no se guarda. Se registra empresa, host (sin ruta), resultado y duración.
+- Devuelve además hasta 600 elementos con caja y propiedades calculadas de una lista cerrada (color, fondo, tipografía, márgenes…; sin textos del sitio): alimenta el inspector de referencia.
 
-## Pruebas exigidas antes de abrir la fase 2
-Tabla de URLs hostiles (IPs en decimal/hex/octal, `localhost.`, `[::1]`, `0x7f.1`, DNS que devuelve 127.0.0.1, redirección 302 a 169.254.169.254, subpetición a red interna, rebinding en la segunda resolución), límites de cuota y concurrencia, timeout y ausencia de persistencia.
+## Límites que se declaran
+- Subpeticiones a OTROS hosts (CDN, fuentes) resuelven DNS por su cuenta en Chromium: queda una ventana de rebinding mínima para recursos (nunca para el documento). Segunda barrera recomendada: reglas de salida de red del contenedor.
+- Sin un Chromium instalado en el servidor la captura falla con un mensaje genérico (los PDF y las cookies tienen el mismo requisito).
+- El inspector solo existe para capturas hechas por el servidor; una imagen suelta no lleva propiedades. Solo se trasladan colores (texto, acento, fondo) y siempre con un clic explícito sobre el bloque seleccionado.
+
+## Análisis (heurísticas sobre píxeles, `shared/studio/refAnalysis.ts`, umbrales en `TH`)
+Color (diferencia ≥ 6 %), alineación (≥ 4 px), tamaño (≥ 8 %), tipografía (altura de línea o paso ≥ 15 %, nº de líneas), imágenes ausentes (zonas de textura densa por celdas de 16 px, ≥ 6 celdas), secciones (cambio de color de fondo mantenido ≥ 48 filas; si no, bandas de ~800 px). No identifican familias tipográficas ni certifican: orientan la revisión.
+
+## Registro histórico
+Solo cifras (sin imágenes ni nombres de archivo), en `localStorage` de este navegador, 30 entradas. No hay almacenamiento compartido (haría falta una migración).

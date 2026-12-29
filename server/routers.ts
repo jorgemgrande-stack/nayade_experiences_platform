@@ -1885,6 +1885,34 @@ export const appRouter = router({
         return pageBuilderCall(() => deleteSitePage(input.slug, { confirmLegal: input.confirmLegal }));
       }),
 
+    /** ES-048: captura de una URL pública autorizada (Chromium desechable, ver server/studioRefCapture.ts). La imagen no se guarda. */
+    captureReferenceUrl: adminProcedure
+      .input(z.object({ url: z.string().max(2000), width: z.number().int().min(320).max(2560) }))
+      .mutation(async ({ input }) => {
+        const { captureReference, readAllowedHosts, CaptureError } = await import("./studioRefCapture");
+        const { launchDisposableBrowser } = await import("./pdfGenerator");
+        const { currentTenantOrNull } = await import("./_core/tenantScope");
+        try {
+          const r = await captureReference(input.url, input.width, { allowed: await readAllowedHosts(), launch: launchDisposableBrowser, tenant: currentTenantOrNull() ?? "single" });
+          return { png: r.png.toString("base64"), width: r.width, height: r.height, truncated: r.truncated, host: r.host, elements: r.elements };
+        } catch (e) {
+          if (e instanceof CaptureError) throw new TRPCError({ code: e.code === "forbidden" ? "FORBIDDEN" : e.code === "busy" || e.code === "quota" ? "TOO_MANY_REQUESTS" : e.code === "failed" ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST", message: e.message });
+          throw e;
+        }
+      }),
+
+    getRefCaptureHosts: adminProcedure.query(async () => {
+      const { readAllowedHosts } = await import("./studioRefCapture");
+      return { hosts: await readAllowedHosts() };
+    }),
+
+    setRefCaptureHosts: adminProcedure
+      .input(z.object({ hosts: z.string().max(2000) }))
+      .mutation(async ({ input }) => {
+        const { writeAllowedHosts } = await import("./studioRefCapture");
+        return { hosts: await writeAllowedHosts(input.hosts) };
+      }),
+
     getSiteBreakpoints: adminProcedure.query(async () => {
       const { getSiteBreakpoints } = await import("./pageBuilderDb");
       return getSiteBreakpoints();
