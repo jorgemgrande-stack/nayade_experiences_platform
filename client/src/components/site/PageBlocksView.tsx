@@ -7,6 +7,8 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { applyMarksToSelection } from "@/lib/richMarksDom";
+import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
@@ -16,10 +18,11 @@ import { captionPartKey, carouselImageSizes, carouselPro, freeNumber } from "@sh
 import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
+import { FitFrame } from "@/components/site/FitFrame";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -137,6 +140,8 @@ export interface StudioEdit {
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
   selectedPart?: { blockId: string; key: string } | null;
   onPart?: (blockId: string, key: string) => void;
+  /** Ctrl+Z / Ctrl+Y dentro de un texto en línea cuando su pila nativa está agotada: lo atiende el historial de Studio */
+  onUndoKey?: (redo: boolean) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -282,6 +287,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         sel?.selectAllChildren(e.currentTarget);
       }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         // Esc deshace lo escrito desde que se empezó a editar; Intro (en un texto de una línea) lo confirma
         if (e.key === "Escape") cancelled.current = true;
         if (e.key === "Escape" || (e.key === "Enter" && !multiline)) {
@@ -449,10 +455,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const applySize = (size: string) => {
     const r = restoreRange();
     if (!r || r.collapsed || !size) return;
-    const span = doc().createElement("span");
-    span.style.fontSize = size;
-    try { r.surroundContents(span); } catch { span.appendChild(r.extractContents()); r.insertNode(span); }
-    ref.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    // BE-15: el tamaño va en un span pegado al texto, dentro de su enlace (ver shared/studio/richRuns.ts)
+    const root = ref.current;
+    if (!root) return;
+    const pct = parseFloat(size);
+    if (!Number.isFinite(pct)) return;
+    applyMarksToSelection(root, r, { style: `font-size:${pct}%` });
+    root.dispatchEvent(new Event("input", { bubbles: true }));
     refresh((n) => n + 1);
   };
   return (
@@ -553,6 +562,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onKeyUp={() => refresh((n) => n + 1)}
         onMouseUp={() => refresh((n) => n + 1)}
         onKeyDown={(e) => {
+          if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
           if (e.key === "Escape") {
             e.preventDefault();
             cancelled.current = true;
@@ -839,6 +849,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
       }}
       onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         if (e.key === "Escape") { cancelled.current = true; e.preventDefault(); e.currentTarget.blur(); }
         else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
         e.stopPropagation();
@@ -2156,6 +2167,18 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   const aw = ACCORDION_WORDS[site.locale.slice(0, 2).toLowerCase()] ?? ACCORDION_WORDS.es;
   const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.firstOpen === "on" ? [0] : []));
   const live = !ed && !preview;
+  // ES-038: las acciones de interacciones abren y cierran apartados; abrirlos a mano también se anuncia a las reglas
+  const ixOpen = useIxOpen(live ? b.id : undefined);
+  const openStr = Array.from(openSet).sort((p, q) => p - q).join(",");
+  useEffect(() => {
+    if (!live || ixOpen.requested === null || ixOpen.raw === openStr) return;
+    setOpenSet(new Set(ixOpen.requested));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ixOpen.raw]);
+  useEffect(() => {
+    if (live && ixOpen.raw !== openStr) ixOpen.announce(Array.from(openSet));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, openStr]);
   // CAP-21: enlace directo por apartado (ancla propia o derivada del nombre); abre el apartado al entrar con #ancla
   const anchors = effectiveAnchors(d.items.map((it) => ({ anchor: it.anchor, name: it.title })), d.deepLink === "on");
   const anchorsKey = anchors.join("|");
@@ -3307,7 +3330,8 @@ function typographyClasses(s: BlockStyle): string {
 }
 
 function hiddenClasses(s: BlockStyle): string {
-  return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
+  const h = s.hideOn ?? [];
+  return cn(h.includes("mobile") && "max-md:hidden", h.includes("tablet") && "md:max-lg:hidden", h.includes("desktop") && "lg:hidden");
 }
 
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
@@ -3552,7 +3576,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   }, [selected]);
   // Una sección con contenido se confirma antes de eliminarla (se lleva todo lo que tiene dentro)
   const nestedCount = b.type === "section" || b.type === "modal" ? b.data.columns.reduce((n, c) => n + c.blocks.length, 0) : 0;
-  const hiddenHere = !!b.style?.hideOn.includes(ed.device);
+  const hiddenHere = !!b.style?.hideOn?.includes(ed.device);
   const act = (a: StudioBlockAction) => (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -4098,9 +4122,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   const overlap = overlapOf(b.data);
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
+  const vecLayer = b.vec ? <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} /> : null;
+  // BE-09: con escalado proporcional, la capa vectorial y las columnas van dentro del mismo marco escalado (mismo sistema de coordenadas)
+  const framed = (node: ReactNode) => (b.fit?.on ? <FitFrame fit={b.fit}>{node}</FitFrame> : node);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
-      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} />}
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style} data-fit={b.fit?.on ? "" : undefined}>
+      {framed(<>
+      {vecLayer}
       <div
         data-qr-cols={b.id}
         className={cn(
@@ -4125,6 +4153,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           </div>
         ))}
       </div>
+      </>)}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
+import { ChannelSummary } from "./ChannelSummary";
 import { Notice, PanelError, PanelLoading, StatusBadge, Switch } from "./ui";
 
 type Consumer = "whatsapp" | "reception" | "elea" | "copilot" | "voice_tool";
@@ -27,6 +28,7 @@ export function AssistantsTab() {
   const { dateTime } = useFormat();
   const utils = trpc.useUtils();
   const q = trpc.knowledge.consumers.useQuery();
+  const channels = trpc.knowledge.channels.useQuery();
   const m = trpc.knowledge.setConsumer.useMutation({
     onSuccess: () => { void utils.knowledge.consumers.invalidate(); toast.success(t("conocimiento.assistants.saved")); },
     onError: (e) => toastError(e),
@@ -54,6 +56,7 @@ export function AssistantsTab() {
                   </div>
                   {!v.connected && <p className="mt-1 text-xs text-muted-foreground">{t("conocimiento.assistants.notConnected")}</p>}
                   {v.emergencyOff && <p className="mt-1 text-xs text-destructive">{t("conocimiento.assistants.emergency")}</p>}
+                  <ChannelSummary consumer={v.consumer} enabled={v.enabled} connected={v.connected} view={channels.data?.find((c) => c.consumer === v.consumer)} failed={channels.isError} />
                   <p className="mt-1 text-xs text-muted-foreground">{v.updatedAt ? t("conocimiento.assistants.lastChange", { date: dateTime(v.updatedAt) }) : t("conocimiento.assistants.neverChanged")}</p>
                 </li>
               );

@@ -1,6 +1,13 @@
 /** Textos de las pantallas de configuración de Elephant Connect (Reception AI). */
 export default {
   badge: { optional: "Opcional", unverified: "Sin verificar", verified: "Verificada", saved: "Guardadas", notSaved: "Sin guardar", failed: "Rechazada" },
+  rollback: {
+    title: "Cómo desactivarlo y volver atrás",
+    off: "Para dejar de atender: apaga «Recepcionista activa» en «El asistente» y guarda. El asistente de voz responde que no puede ayudar y el chat de tu web deja de mostrarse; no se borra nada.",
+    keeps: "Tus textos, horario, destino de las llamadas y conocimiento se conservan al desactivar y al reactivar.",
+    restore: "El conocimiento que archives se puede recuperar desde su lista (botón «Recuperar»). Si cambias un texto por error, vuelve a escribir el anterior y guarda.",
+    phone: "Si conectaste la telefonía: desactiva en tu centralita el desvío hacia el asistente y las llamadas vuelven a atenderlas solo personas; el historial se conserva.",
+  },
   phase: {
     label: "Estado del servicio de voz",
     contracted: "Contratado",

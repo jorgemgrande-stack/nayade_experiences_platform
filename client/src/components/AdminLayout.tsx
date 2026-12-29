@@ -1139,7 +1139,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               </span>
             </p>
           )}
-          <ProductsContext.Provider value={refNav ? productDoors(refNav) : []}>{children}</ProductsContext.Provider>
+          <ProductsContext.Provider value={refNav ? productDoors(refNav, user?.role === "admin" ? (subscription.data?.capabilities ?? []).filter((c) => c.status === "suspended").map((c) => c.id) : []) : []}>{children}</ProductsContext.Provider>
         </main>
         <ConfirmHost />
         {admin2.active && (

@@ -275,6 +275,9 @@ function comparisonModel(cards: PlanCardModel[], t: Translate, px: (es: string) 
   return groups;
 }
 
+/** «Copilot básico» figura en la descripción comercial de un plan, pero es una capacidad prevista: hay que decirlo. */
+export const mentionsPlannedCopilot = (cards: PlanCardModel[]) => cards.some((c) => /Copilot (básico|Basic)|Basis-Copilot/i.test([c.plan.description, ...c.plan.benefits].join(" ")));
+
 /** Comparativa completa: tabla con columnas por plan en escritorio y grupos desplegables en el móvil. */
 function PlanComparisonTable({ cards }: { cards: PlanCardModel[] }) {
   const { t } = useI18n();
@@ -378,6 +381,7 @@ function PlanComparisonTable({ cards }: { cards: PlanCardModel[] }) {
           </details>
         ))}
       </div>
+      {mentionsPlannedCopilot(cards) && <p className="border-t border-border px-5 py-3 text-sm text-muted-foreground sm:px-6">{t("subscription.plans.plannedCopilot")}</p>}
     </section>
   );
 }

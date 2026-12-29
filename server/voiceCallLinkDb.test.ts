@@ -62,3 +62,12 @@ describe("vínculo inferido visible en el resultado de IA", () => {
     expect(toAiResult(row()).linkMethod ?? null).toBeNull();
   });
 });
+
+describe("transferencia de Elea a una persona (detalle de llamada)", () => {
+  it("solo el motivo de fin de transferencia de Vapi marca «transferida»; nada más", async () => {
+    const { endedWithTransfer } = await import("./voiceCallLinkDb");
+    expect(endedWithTransfer("assistant-forwarded-call")).toBe(true);
+    expect(endedWithTransfer(" Assistant-Forwarded-Call ")).toBe(true);
+    for (const x of ["customer-ended-call", "assistant-ended-call", "silence-timed-out", "", null, undefined]) expect(endedWithTransfer(x as any)).toBe(false);
+  });
+});

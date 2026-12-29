@@ -217,6 +217,7 @@ export default {
     rowHiring: "Contratación",
     rowSummary: "En resumen",
     rowForWho: "Para quién",
+    plannedCopilot: "Copilot básico es una capacidad prevista: todavía no está disponible.",
     rowIncludes: "Qué incluye",
     rowBenefits: "Ventajas",
     groupInfo: "Qué incluye cada plan",

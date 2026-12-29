@@ -74,9 +74,15 @@ describe("el editor conoce el texto pendiente", () => {
 
   const view = read("client/src/components/site/PageBlocksView.tsx");
   it("los textos y los textos con formato del lienzo confirman al teclear y con Esc vuelven a lo de antes", () => {
-    expect(view.match(/useLiveCommit\(ed,/g)?.length).toBe(2);
-    expect(view.match(/onInput=\{\(\) => live\.schedule\(\)\}/g)?.length).toBe(2);
+    expect(view.match(/useLiveCommit\(ed,/g)?.length).toBe(3);
+    expect(view.match(/onInput=\{\(\) => live\.schedule\(\)\}/g)?.length).toBe(3);
     expect(view.match(/startRaw\.current/g)!.length).toBeGreaterThanOrEqual(8);
+    // El titular con formato parcial (BE-05) cumple la misma garantía: confirma al teclear, Esc revierte y el texto pendiente se avisa
+    const rt = view.slice(view.indexOf("function EditableRichTitle"));
+    expect(rt).toContain("useLiveCommit(ed,");
+    expect(rt).toContain("onInput={() => live.schedule()}");
+    expect(rt).toContain("startRaw.current");
+    expect(rt).toContain("e.key === \"Escape\"");
   });
 
   it("el lienzo avisa del texto pendiente y el editor lo tiene en cuenta al cerrar o recargar", () => {

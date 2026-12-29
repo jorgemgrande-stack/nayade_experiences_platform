@@ -56,7 +56,7 @@ const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apo
 const escText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Lee un `style` de fragmento a un mapa propiedad → valor. */
-function styleMap(raw: string): Record<string, string> {
+export function styleMap(raw: string): Record<string, string> {
   const m: Record<string, string> = {};
   for (const decl of raw.split(";")) {
     const i = decl.indexOf(":");

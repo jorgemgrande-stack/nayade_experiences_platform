@@ -129,6 +129,12 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
         </p>
       )}
       <ModuleSetupFlow steps={flow} />
+      <details className="rounded-md border bg-background p-3 text-sm">
+        <summary className="cursor-pointer font-medium">{t("connectSetup.rollback.title")}</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+          {["off", "keeps", "restore", "phone"].map((k) => <li key={k}>{t(`connectSetup.rollback.${k}`)}</li>)}
+        </ol>
+      </details>
     </div>
   );
 }
