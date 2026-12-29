@@ -48,6 +48,9 @@ const EXCEPTIONS: Record<string, string> = {
   "pages/admin/PdfTemplatesManager.tsx": "plantillas PDF de texto libre",
   "pages/admin/products/EditionsPanel.tsx": "texto libre",
   "pages/admin/ski/SkiTeacherHours.tsx": "correo de un usuario a buscar, no una credencial",
+  "components/admin/studio/AnimationEditor.tsx": "«clave de estado» de una animación de Studio, no una credencial",
+  "components/admin/studio/ComponentsStudio.tsx": "«clave de estado» de una variante de componente, no una credencial",
+  "components/admin/studio/VectorEditor.tsx": "selector de color de tema (token de diseño), no una credencial",
 };
 const TAG = /<(Input|input|Textarea|textarea)\b((?:[^<>{}]|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*?)\/?>/g;
 const HINTS = ["data-lpignore", "data-1p-ignore", "data-bwignore", "data-form-type"];

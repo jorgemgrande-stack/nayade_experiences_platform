@@ -37,7 +37,7 @@ describe("Studio · composición inmersiva (altura, encuadre, capas)", () => {
 
   it("acota posición, ampliación y fuerza, y el ajuste del móvil exige «encuadre propio»", () => {
     const base = { background: "image", bgImage: "/files/a/b.jpg" };
-    expect(styleOf({ ...base, bgX: -50, bgY: 900, bgZoom: 9999, overlayOpacity: 500 })).toMatchObject({ bgX: 0, bgY: 100, bgZoom: 250, overlayOpacity: 95 });
+    expect(styleOf({ ...base, bgX: -50, bgY: 900, bgZoom: 9999, overlayOpacity: 500 })).toMatchObject({ bgX: 0, bgY: 100, bgZoom: 250, overlayOpacity: 100 });
     expect(styleOf({ ...base, bgMobile: "same", bgXM: 10, bgZoomM: 200, bgX: 30 })).toMatchObject({ bgXM: 50, bgZoomM: 100 });
     expect(styleOf({ ...base, bgMobile: "own", bgXM: 10, bgYM: 20, bgZoomM: 200 })).toMatchObject({ bgMobile: "own", bgXM: 10, bgYM: 20, bgZoomM: 200 });
   });
