@@ -4,6 +4,7 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
@@ -445,6 +446,13 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
       return <SelectField label={tx(f.label)} value={answers.includes(str) ? str : ""} options={answers.map((a) => ({ value: a, label: a }))} onChange={(v) => set(f.key, v, false)} />;
     }
     case "text":
+      if (f.key === "title" && typeof block?.titleRich === "string" && block.titleRich) {
+        return (
+          <FieldShell label={tx(f.label)} hint={tx("Este titular tiene formato por fragmentos: se edita en «Titular con formato por fragmentos». Aquí se ve su texto sin formato.")}>
+            {(id) => <Input id={id} value={str} readOnly />}
+          </FieldShell>
+        );
+      }
       return (
         <FieldShell label={tx(f.label)} hint={f.hint ? tx(f.hint) : undefined}>
           {(id) =>
@@ -457,6 +465,18 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
         </FieldShell>
       );
     case "rich":
+      if (f.headline) {
+        // BE-05: titular con fragmentos (mismo H1-H6): se parte del titular de texto si todavía no tiene formato
+        const plain = typeof block?.title === "string" ? block.title : "";
+        return (
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">{tx(f.label)}</span>
+            <p className="text-xs text-muted-foreground">{tx("Selecciona cualquier parte del titular y pulsa «Aplicar a la selección» para darle color, degradado, grosor, tamaño, cursiva o subrayado. El titular sigue siendo un único encabezado.")}</p>
+            <RichTextEditor key={blockId} headline value={str || titleTextToHtml(plain)} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
+            {str && <Button type="button" variant="ghost" size="sm" onClick={() => set(f.key, "", false)}>{tx("Quitar todo el formato por fragmentos")}</Button>}
+          </div>
+        );
+      }
       return (
         <div className="space-y-1.5">
           <span className="text-sm font-medium">{tx(f.label)}</span>

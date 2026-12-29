@@ -116,6 +116,8 @@ export interface BlockDataMap {
     title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing;
     /** Segunda parte del titular (mismo H1), con su color y salto de línea */
     titleHighlight?: string; titleBreak?: "line" | "inline"; titleColor?: string; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string;
     /** Vídeo de fondo (YouTube, Vimeo o archivo); la imagen queda de respaldo */
     videoUrl?: string;
     /** Texto dentro de la foto: nunca estrecha el fondo */
@@ -153,7 +155,9 @@ export interface BlockDataMap {
   /** Título suelto con antetítulo y subtítulo */
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
     /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
-    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string };
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */

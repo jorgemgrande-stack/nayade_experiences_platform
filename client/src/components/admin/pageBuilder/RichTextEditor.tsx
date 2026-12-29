@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Type, Undo2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
-import { runStyle, type RunMarks } from "@shared/studio/runMarks";
+import { runClass, runStyle, RUN_TOKENS, type RunMarks, type RunMobile } from "@shared/studio/runMarks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ type Level = TextLevel;
 /** Destino del enlace tal como se guarda (el servidor vuelve a validarlo con su lista blanca de protocolos). */
 export const hrefOf = (url: string): string => (/^(https?:|mailto:|tel:|\/|#)/i.test(url) ? url : /@/.test(url) ? `mailto:${url}` : `https://${url}`);
 
-export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: string; onChange: (html: string) => void; id?: string; ariaLabel: string }) {
+export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { value: string; onChange: (html: string) => void; id?: string; ariaLabel: string; /** BE-05: titular. Sin niveles, listas ni enlaces; Intro es un salto de línea y todo queda dentro de un único encabezado. */ headline?: boolean }) {
   const tx = useStudioText();
   const ref = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
@@ -46,7 +46,9 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
   const [inList, setInList] = useState(false);
   const [linkError, setLinkError] = useState(false);
   // ES-043: marcas dentro del texto (color, tamaño, grosor, espaciado y «no separar» sobre la selección)
-  const [runOpen, setRunOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(!!headline);
+  const [useGrad, setUseGrad] = useState(false);
+  const [grad, setGrad] = useState({ a: "#7c3aed", m: "", b: "#ec4899", angle: 90 });
   const [marks, setMarks] = useState<RunMarks>({});
   const anchor = useRef<HTMLAnchorElement | null>(null);
   // Solo se devuelve contenido si la persona ha hecho algo: abrir y cerrar un texto sin tocarlo no lo reescribe.
@@ -145,6 +147,11 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
     box.appendChild(sel.getRangeAt(0).cloneContents());
     if (box.querySelector("p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,table")) return toast.message(tx("Selecciona un trozo dentro de un solo párrafo"));
     let html = box.innerHTML;
+    if (marks !== null && headline) {
+      // En un titular, volver a dar formato a un trozo sustituye al anterior (no se anidan degradados ni colores)
+      box.querySelectorAll("span[style]").forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
+      html = box.innerHTML;
+    }
     if (marks === null) {
       // Quitar marcas: se desenvuelven los trozos con estilo propio
       box.querySelectorAll("span[style]").forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
@@ -152,11 +159,15 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
     } else {
       const style = runStyle(marks);
       if (!style) return;
-      html = `<span style="${style}">${html}</span>`;
+      const cls = runClass(marks);
+      html = `<span${cls ? ` class="${cls}"` : ""} style="${style}">${html}</span>`;
     }
     document.execCommand("insertHTML", false, html);
     emit();
   };
+
+  /** Marcas que se aplican ahora: las campos y, si está activado, el degradado (2 o 3 paradas). */
+  const currentMarks = (): RunMarks => ({ ...marks, gradient: useGrad ? { stops: [grad.a, ...(grad.m ? [grad.m] : []), grad.b], angle: grad.angle } : undefined });
 
   const openLink = () => {
     const sel = window.getSelection();
@@ -197,7 +208,7 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
   return (
     <div className="rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring/40">
       <div className="flex flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1" role="toolbar" aria-label={tx("Formato de {v}", { v: ariaLabel.toLowerCase() })}>
-        <select
+        {!headline && <select
           value={level}
           disabled={inList}
           aria-label={tx("Nivel del texto")}
@@ -207,30 +218,30 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
         >
           {level === "" && <option value="" disabled>{tx("Nivel del texto")}</option>}
           {LEVELS.map((l) => <option key={l.tag} value={l.tag}>{tx(l.label)}</option>)}
-        </select>
+        </select>}
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Deshacer")} aria-label={tx("Deshacer")} onMouseDown={(e) => e.preventDefault()} onClick={() => run("undo")}>
           <Undo2 className="h-4 w-4" />
         </Button>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Rehacer")} aria-label={tx("Rehacer")} onMouseDown={(e) => e.preventDefault()} onClick={() => run("redo")}>
           <Redo2 className="h-4 w-4" />
         </Button>
-        {TOOLS.map((t) => (
+        {TOOLS.filter((t) => !headline || t.cmd === "bold" || t.cmd === "italic").map((t) => (
           <Button key={t.cmd} type="button" variant="ghost" size="icon" className="h-8 w-8" title={t.label} aria-label={t.label} onMouseDown={(e) => e.preventDefault()} onClick={() => run(t.cmd)}>
             <t.icon className="h-4 w-4" />
           </Button>
         ))}
-        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={inLink ? tx("Editar enlace") : tx("Enlace")} aria-label={inLink ? tx("Editar enlace") : tx("Enlace")} onMouseDown={(e) => e.preventDefault()} onClick={openLink}>
+        {!headline && <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={inLink ? tx("Editar enlace") : tx("Enlace")} aria-label={inLink ? tx("Editar enlace") : tx("Enlace")} onMouseDown={(e) => e.preventDefault()} onClick={openLink}>
           <Link2 className="h-4 w-4" />
-        </Button>
+        </Button>}
         <Button type="button" variant={runOpen ? "secondary" : "ghost"} size="icon" className="h-8 w-8" title={tx("Color, tamaño y grosor del texto seleccionado")} aria-label={tx("Marcas de texto")} aria-pressed={runOpen} onMouseDown={(e) => e.preventDefault()} onClick={() => setRunOpen((o) => !o)}>
           <Type className="h-4 w-4" />
         </Button>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Limpiar formato")} aria-label={tx("Limpiar formato")} onMouseDown={(e) => e.preventDefault()} onClick={cleanFormat}>
           <Eraser className="h-4 w-4" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Quitar enlace")} aria-label={tx("Quitar enlace")} onMouseDown={(e) => e.preventDefault()} onClick={() => run("unlink")}>
+        {!headline && <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Quitar enlace")} aria-label={tx("Quitar enlace")} onMouseDown={(e) => e.preventDefault()} onClick={() => run("unlink")}>
           <Unlink className="h-4 w-4" />
-        </Button>
+        </Button>}
       </div>
       {runOpen && (
         <div className="space-y-2 border-b border-border bg-muted/40 p-2" role="group" aria-label={tx("Marcas de texto")} data-run-marks>
@@ -249,10 +260,39 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
             <label className="flex items-center gap-1.5">{tx("Espaciado entre letras (em)")}
               <input type="number" min={-0.2} max={1} step="0.01" value={marks.spacing ?? ""} placeholder="0" onChange={(e) => setMarks({ ...marks, spacing: e.target.value === "" ? undefined : Number(e.target.value) })} className="h-7 w-full min-w-0 rounded border border-border bg-background px-1.5" />
             </label>
+            <label className="flex items-center gap-1.5">{tx("Color del tema")}
+              <select value={marks.token ?? ""} onChange={(e) => setMarks({ ...marks, token: (e.target.value || undefined) as RunMarks["token"], color: e.target.value ? undefined : marks.color })} className="h-7 min-w-0 rounded border border-border bg-background px-1">
+                <option value="">{tx("Ninguno")}</option>
+                {RUN_TOKENS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">{tx("En móvil")}
+              <select value={marks.mobile ?? ""} onChange={(e) => setMarks({ ...marks, mobile: (e.target.value || undefined) as RunMobile | undefined })} className="h-7 min-w-0 rounded border border-border bg-background px-1">
+                <option value="">{tx("Igual que en ordenador")}</option>
+                <option value="nograd">{tx("Sin degradado")}</option>
+                <option value="w400">{tx("Grosor normal (400)")}</option>
+                <option value="w700">{tx("Grosor negrita (700)")}</option>
+              </select>
+            </label>
+            <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={useGrad} onChange={(e) => setUseGrad(e.target.checked)} />{tx("Degradado de color en este fragmento")}</label>
+            {useGrad && (
+              <div className="col-span-2 grid grid-cols-2 gap-2 rounded border border-border p-2">
+                <label className="flex items-center gap-1.5">{tx("Desde")}<input type="color" value={grad.a} onChange={(e) => setGrad({ ...grad, a: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5" /></label>
+                <label className="flex items-center gap-1.5">{tx("Hasta")}<input type="color" value={grad.b} onChange={(e) => setGrad({ ...grad, b: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5" /></label>
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!grad.m} onChange={(e) => setGrad({ ...grad, m: e.target.checked ? "#3b82f6" : "" })} />{tx("Parada intermedia")}
+                  {grad.m && <input type="color" value={grad.m} onChange={(e) => setGrad({ ...grad, m: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5" />}
+                </label>
+                <label className="flex items-center gap-1.5">{tx("Ángulo (grados)")}<input type="number" min={0} max={360} value={grad.angle} onChange={(e) => setGrad({ ...grad, angle: Math.min(360, Math.max(0, Number(e.target.value) || 0)) })} className="h-7 w-full min-w-0 rounded border border-border bg-background px-1.5" /></label>
+                <p className="col-span-2 text-muted-foreground">{tx("El color de arriba (o la primera parada) se usa de respaldo en los navegadores que no admiten degradado en el texto.")}</p>
+              </div>
+            )}
+            <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!marks.italic} onChange={(e) => setMarks({ ...marks, italic: e.target.checked || undefined })} />{tx("Cursiva")}</label>
+            <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!marks.underline} onChange={(e) => setMarks({ ...marks, underline: e.target.checked || undefined })} />{tx("Subrayado")}</label>
+            <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!marks.strike} onChange={(e) => setMarks({ ...marks, strike: e.target.checked || undefined })} />{tx("Tachado")}</label>
             <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={!!marks.noBreak} onChange={(e) => setMarks({ ...marks, noBreak: e.target.checked || undefined })} />{tx("No separar estas palabras (se quedan juntas en la misma línea)")}</label>
           </div>
           <div className="flex gap-2">
-            <Button type="button" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => applyRun(marks)}>{tx("Aplicar a la selección")}</Button>
+            <Button type="button" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => applyRun(currentMarks())}>{tx("Aplicar a la selección")}</Button>
             <Button type="button" size="sm" variant="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => applyRun(null)}>{tx("Quitar marcas")}</Button>
           </div>
         </div>
@@ -291,6 +331,7 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
         contentEditable
         suppressContentEditableWarning
         onInput={() => emit()}
+        onKeyDown={headline ? (e) => { if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); emit(); } } : undefined}
         onBlur={() => emit(false)}
         onPaste={(e) => {
           e.preventDefault();

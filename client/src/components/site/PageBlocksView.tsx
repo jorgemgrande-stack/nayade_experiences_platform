@@ -764,10 +764,21 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   );
 }
 
+/**
+ * BE-05: titular con formato por fragmentos. Es SIEMPRE un único encabezado (H1-H6); los fragmentos son span en línea dentro de él.
+ * El HTML llega saneado por el servidor (lista blanca). Se edita desde el panel (el texto sin formato del lienzo no lo pisa).
+ */
+function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const inner = useMemo(() => ({ __html: html }), [html]);
+  const El = Tag as "h2";
+  return <El className={className} style={style} data-part="titleRich" dangerouslySetInnerHTML={inner} />;
+}
+
 /** Un solo titular (H1 si es lo primero), con una segunda parte opcional de otro color y en su propia línea. */
-function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
-  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
+export function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
   const Tag = first ? "h1" : "h2";
+  if (d.titleRich) return <RichTitle html={d.titleRich} as={Tag} className={className} style={d.titleColor ? { color: d.titleColor } : undefined} />;
+  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
   return (
     <Tag className={className}>
       <Txt k="title" value={d.title} as="span" style={d.titleColor ? { color: d.titleColor } : undefined} placeholder="Tu titular" />
@@ -2202,7 +2213,7 @@ function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boole
 
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
-function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
+export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const d = b.data;
   const cls = cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level]);
   const center = d.align === "center";
@@ -2210,7 +2221,9 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
     <section className="container py-8 md:py-12">
       <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
-        {d.titleHighlight ? (
+        {d.titleRich ? (
+          <RichTitle html={d.titleRich} as={d.level} className={cls} />
+        ) : d.titleHighlight ? (
           // CAP-01: una sola etiqueta de titular con la parte resaltada dentro (un solo H1/H2 para buscadores y lectores)
           (() => { const Tag = d.level; return (
             <Tag className={cls}>
