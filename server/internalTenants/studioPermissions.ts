@@ -139,6 +139,8 @@ export function studioLevelFor(path: string): StudioLevel | null {
   // ES-049: herramientas para agentes de IA. Mínimo edición; cada herramienta de publicación exige además el nivel `publish` (ver studioAgentTools)
   if (path.startsWith("studioAgent.")) return "edit";
   // ES-049: gestión de la conexión de agentes (interruptores y auditoría): administración de Studio
+  // Mis conexiones: cualquier persona con acceso a Studio ve y revoca solo las suyas (equivalencia P0)
+  if (path === "mcpConnections.myConnections" || path === "mcpConnections.revokeMine") return "edit";
   if (path.startsWith("mcpConnections.")) return "admin";
   if (path.startsWith("studioCatalog.")) return STUDIO_CATALOG_LEVELS[path.slice("studioCatalog.".length)] ?? "admin";
   if (path.startsWith("cms.")) return LEVEL_BY_CMS.get(path.slice(4)) ?? "admin";

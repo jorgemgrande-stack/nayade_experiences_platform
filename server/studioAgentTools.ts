@@ -347,8 +347,34 @@ const notAvailable = (name: string, why: string): AgentTool => tool({
   run: async () => { throw new AgentToolError("NO_DISPONIBLE", why); },
 });
 
+/** ¿Puede ESTA llamada usar una herramienta de ese nivel? Misma regla que `executeTool`: permiso humano vigente ∩ scope del token. */
+function levelUsable(ctx: AgentToolContext, level: ToolLevel): boolean {
+  const human = level === "read" ? ctx.allow("edit") : ctx.allow(level);
+  return human && (!ctx.scopeAllows || ctx.scopeAllows(level));
+}
+
+/** Cambios que alteran la web VIVA aunque la herramienta sea de edición: exigen además el nivel de publicar (permiso humano ∩ scope). */
+function needPublishFor(ctx: AgentToolContext, why: string): void {
+  if (!levelUsable(ctx, "publish")) throw new AgentToolError("PERMISO_DENEGADO", `${why} cambia la web publicada: exige el permiso de publicación (concedido al conectar y vigente en tu usuario).`);
+}
+
 export const AGENT_TOOLS: AgentTool[] = [
   // ── Lectura ──
+  tool({
+    name: "consultar_capacidades", description: "Dice qué puedes hacer con esta conexión: el nivel efectivo (leer, editar, publicar, administrar), las herramientas disponibles y los límites de uso. Es el cruce de los permisos concedidos al conectar, los permisos actuales de la persona y la licencia; nunca los amplía y no devuelve datos sensibles.", level: "read", kind: "read", available: true,
+    input: strict({}),
+    run: async (ctx) => {
+      const niveles = { leer: levelUsable(ctx, "read"), editar: levelUsable(ctx, "edit"), publicar: levelUsable(ctx, "publish"), administrar: levelUsable(ctx, "admin") };
+      return {
+        via: ctx.scopeAllows ? "conexion_oauth" : "sesion",
+        persona: ctx.actor.name,
+        niveles,
+        herramientas: AGENT_TOOLS.filter((t) => t.available && levelUsable(ctx, t.level)).map((t) => ({ nombre: t.name, nivel: t.level, tipo: t.kind })),
+        limites: { lecturasPorMinuto: 120, escriturasPorMinuto: 30, maxCaracteresPeticion: MAX_ARGS_CHARS, maxCaracteresRespuesta: MAX_RESULT_CHARS },
+        nota: "Publicar y administrar exigen además un permiso concedido al conectar y que la persona lo tenga hoy. Si algo cambia, vuelve a llamar a esta herramienta.",
+      };
+    },
+  }),
   tool({
     name: "listar_paginas", description: "Lista las páginas de la empresa (dirección, título, si está publicada y si tiene borrador).", level: "read", kind: "read", available: true,
     input: strict({}),
@@ -540,20 +566,23 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: (ctx, i) => commit(ctx, "configurar_animacion", i.slug, i.rev, [{ op: "modificar", id: i.id, cambios: i.anim === null ? { quitar: ["anim"] } : { propiedades: { anim: i.anim } } }]),
   }),
   tool({
-    name: "crear_pagina", description: "Crea una página nueva en BORRADOR (sin publicar) con los bloques de una plantilla, como «Nueva página» en Studio. Después se rellena con las herramientas de bloques usando la `rev` que devuelve.", level: "edit", kind: "write", available: true,
+    name: "crear_pagina", description: "Crea una página nueva en BORRADOR (sin publicar) con los bloques de una plantilla, como «Nueva página» en Studio. Con `enMenuCabecera` se añade al menú en vivo: exige el permiso de publicación. Después se rellena con las herramientas de bloques usando la `rev` que devuelve.", level: "edit", kind: "write", available: true,
     input: strict({ slug, titulo: z.string().trim().min(1).max(200), plantilla: z.enum(PAGE_TEMPLATES.map((t) => t.key) as unknown as [PageTemplateKey, ...PageTemplateKey[]]).default("blank"), metaDescripcion: z.string().trim().max(300).nullish(), enMenuCabecera: z.boolean().default(false) }),
     run: async (ctx, i) => {
+      if (i.enMenuCabecera) needPublishFor(ctx, "Añadir la página al menú de la cabecera");
       await siteCall(() => ctx.port.createPage({ title: i.titulo, slug: i.slug, template: i.plantilla, metaDescription: i.metaDescripcion ?? null, addToMenu: i.enMenuCabecera }));
       const ed = await needEditor(ctx, i.slug);
       return { slug: i.slug, rev: ed.token, totalBloques: countAll(ed.blocks), publicada: false };
     },
   }),
   tool({
-    name: "configurar_pagina", description: "Cambia el título, la dirección y los textos para buscadores de una página (como «Ajustes de la página»). Al cambiar la dirección se crea una redirección 301. Lo que no envíes se conserva.", level: "edit", kind: "write", available: true,
+    name: "configurar_pagina", description: "Cambia el título, la dirección y los textos para buscadores de una página (como «Ajustes de la página»). Al cambiar la dirección se crea una redirección 301. Lo que no envíes se conserva. En una página YA publicada (o la portada) cambia la web en vivo: exige el permiso de publicación.", level: "edit", kind: "write", available: true,
     input: strict({ slug, titulo: z.string().trim().min(1).max(200).optional(), nuevaDireccion: z.string().regex(PAGE_INPUT_RE).optional(), metaTitulo: z.string().trim().max(200).nullish(), metaDescripcion: z.string().trim().max(300).nullish() }),
     run: async (ctx, i) => {
       const cur = (await ctx.port.listPages()).find((p) => p.slug === i.slug);
       if (!cur) throw new AgentToolError("NO_ENCONTRADO", `La página «${i.slug}» no existe (o no es de tu empresa). Usa listar_paginas.`);
+      // Título, dirección (301) y textos SEO de una página YA publicada o de la portada cambian la web en vivo al instante (no hay borrador de ajustes)
+      if (cur.isPublished || cur.isHome) needPublishFor(ctx, "Cambiar los ajustes de una página publicada");
       const r = await siteCall(() => ctx.port.updatePageSettings({ slug: i.slug, ...(i.nuevaDireccion ? { newSlug: i.nuevaDireccion } : {}), title: i.titulo ?? cur.title, metaTitle: i.metaTitulo === undefined ? cur.metaTitle ?? null : i.metaTitulo, metaDescription: i.metaDescripcion === undefined ? cur.metaDescription ?? null : i.metaDescripcion }, ctx.actor));
       const ed = await needEditor(ctx, r.slug);
       return { slug: r.slug, rev: ed.token };

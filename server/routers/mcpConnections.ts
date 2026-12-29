@@ -6,12 +6,14 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { opsLog } from "../_core/ops/log";
 import { DEFAULT_SETTINGS, isMcpGloballyDisabled, McpNotInstalled, sqlSettingsRepo, type McpSettingsRepo } from "../mcpAgentConfig";
 import { AUDIT_RETENTION_MS, clampWindow, sqlAuditRepo, type AuditRepo } from "../mcpAgentAudit";
 import { sqlOauthStore, type McpOauthStore } from "../mcpOauthStore";
+import { connectorSetupInfo, issuerFor } from "../mcpOauthUrls";
+import { DEFAULT_SCOPES, SCOPES } from "../mcpOauthScopes";
 
 export interface McpConnectionsDeps { settings: McpSettingsRepo; audit: AuditRepo; oauth?: McpOauthStore; now: () => number }
 const defaults: McpConnectionsDeps = { settings: sqlSettingsRepo, audit: sqlAuditRepo, oauth: sqlOauthStore, now: () => Date.now() };
@@ -31,9 +33,16 @@ const actorOf = (ctx: { user: { id: unknown } | null }) => String(ctx.user?.id ?
 /** Lógica compartida con las pruebas (sin tRPC). */
 export function buildMcpConnections(deps: McpConnectionsDeps) {
   return {
-    async settings(companyId: string) {
+    /** `issuer` = origen del Host de la petición (el de la empresa); con él se derivan las URLs del conector. */
+    async settings(companyId: string, issuer?: string) {
       const s = (await deps.settings.get(companyId)) ?? DEFAULT_SETTINGS(companyId);
-      return { oauthEnabled: s.oauthEnabled, adminToolsEnabled: s.adminToolsEnabled, updatedAt: s.updatedAt, globalDisabled: isMcpGloballyDisabled(), retentionMonths: 13 };
+      return {
+        oauthEnabled: s.oauthEnabled, adminToolsEnabled: s.adminToolsEnabled, updatedAt: s.updatedAt,
+        /** `true` si el corte global `MCP_OAUTH_DISABLED` está activo: aunque la empresa lo encienda, no funciona. */
+        globalDisabled: isMcpGloballyDisabled(), retentionMonths: 13,
+        scopes: { supported: [...SCOPES], defaults: [...DEFAULT_SCOPES] },
+        connector: issuer ? connectorSetupInfo(issuer) : null,
+      };
     },
     async update(companyId: string, patch: { oauthEnabled?: boolean; adminToolsEnabled?: boolean }, by: string) {
       try {
@@ -46,9 +55,9 @@ export function buildMcpConnections(deps: McpConnectionsDeps) {
       }
     },
     /** Conexiones vivas de la empresa (una por autorización: familia de tokens). Nunca devuelve tokens ni hashes. */
-    async connections(companyId: string) {
+    async connections(companyId: string, onlyUserId?: string) {
       const oauth = deps.oauth ?? sqlOauthStore;
-      const rows = await oauth.listActive(companyId, deps.now());
+      const rows = await oauth.listActive(companyId, deps.now(), onlyUserId);
       const out = [];
       for (const r of rows) {
         const c = await oauth.getClient(companyId, r.clientId);
@@ -63,6 +72,15 @@ export function buildMcpConnections(deps: McpConnectionsDeps) {
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Conexión no encontrada o ya revocada." });
       await oauth.revokeFamily(companyId, row.familyId, "revoked_by_admin", deps.now());
       opsLog("info", "McpConnections", "revoked", { tenant: companyId, actor: by, connectionUser: row.userId, client: row.clientId });
+      return { revoked: 1 };
+    },
+    /** Una persona revoca SU conexión (equivalencia P0): solo si la conexión es suya. Nunca revela si la de otra persona existe. */
+    async revokeMine(companyId: string, id: number, userId: string) {
+      const oauth = deps.oauth ?? sqlOauthStore;
+      const row = (await oauth.listActive(companyId, deps.now(), userId)).find((r) => r.id === id && r.userId === userId);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Conexión no encontrada o ya revocada." });
+      await oauth.revokeFamily(companyId, row.familyId, "revoked_by_user", deps.now());
+      opsLog("info", "McpConnections", "revoked_mine", { tenant: companyId, actor: userId, client: row.clientId });
       return { revoked: 1 };
     },
     async revokeAll(companyId: string, by: string) {
@@ -84,7 +102,7 @@ export function createMcpConnectionsRouter(deps: McpConnectionsDeps = defaults) 
   const svc = buildMcpConnections(deps);
   return router({
     /** Estado del interruptor de la empresa y del corte global. */
-    settings: adminProcedure.query(() => svc.settings(getTenantIdOrDefault())),
+    settings: adminProcedure.query(({ ctx }) => svc.settings(getTenantIdOrDefault(), ctx.req ? issuerFor(ctx.req) : undefined)),
     /** Enciende o apaga la conexión OAuth de agentes para la empresa. Apagar corta los bearer al instante (no borra conexiones). */
     setEnabled: adminProcedure.input(z.object({ enabled: z.boolean() }).strict()).mutation(({ input, ctx }) => svc.update(getTenantIdOrDefault(), { oauthEnabled: input.enabled }, actorOf(ctx))),
     /** Permite (o no) que los agentes usen herramientas de nivel «admin». Desactivado por defecto. */
@@ -92,6 +110,9 @@ export function createMcpConnectionsRouter(deps: McpConnectionsDeps = defaults) 
     /** Conexiones de agentes de IA activas de la empresa (equivalencia P0: lo que ve y puede revocar una persona). */
     connections: adminProcedure.query(() => svc.connections(getTenantIdOrDefault())),
     revoke: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).mutation(({ input, ctx }) => svc.revoke(getTenantIdOrDefault(), input.id, actorOf(ctx))),
+    /** Mis conexiones: cualquier persona autenticada ve (y revoca) SOLO las suyas, sin ser administradora. La licencia la exige el guardián de ruta. */
+    myConnections: protectedProcedure.query(({ ctx }) => svc.connections(getTenantIdOrDefault(), actorOf(ctx))),
+    revokeMine: protectedProcedure.input(z.object({ id: z.number().int().positive() }).strict()).mutation(({ input, ctx }) => svc.revokeMine(getTenantIdOrDefault(), input.id, actorOf(ctx))),
     revokeAll: adminProcedure.mutation(({ ctx }) => svc.revokeAll(getTenantIdOrDefault(), actorOf(ctx))),
     /** Registro de operaciones de agentes de la empresa (ventana máxima de 13 meses). */
     auditList: adminProcedure.input(listInput.default({})).query(({ input }) => svc.auditList(getTenantIdOrDefault(), input)),

@@ -63,6 +63,8 @@ export const TRPC_ROUTER_CAPABILITIES: Record<string, string> = {
   cms: "cms-editor",
   // ES-049: herramientas de Studio para agentes de IA (misma licencia que el editor; `studioAgent.read` es consulta, `studioAgent.write` es mutación)
   studioAgent: "cms-editor",
+  // ES-049: pantalla «Conexiones de IA» (interruptores, conexiones y auditoría): misma licencia que el editor
+  mcpConnections: "cms-editor",
   // Redirecciones 301 de la web pública (mismo editor de contenidos)
   redirects: "cms-editor",
   // Blog, también su parte pública: sin contratar no se sirve; en solo lectura se sigue leyendo
