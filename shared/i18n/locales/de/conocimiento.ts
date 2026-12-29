@@ -3,7 +3,7 @@ import type es from "../es/conocimiento";
 
 export default {
   title: "Wissen über mein Unternehmen",
-  description: "Alles, was dein Unternehmen weiß und seinen Kunden sagen darf. Du schreibst es einmal hier auf und alle deine Assistenten teilen es, immer entsprechend dem, was du freigegeben hast.",
+  description: "Alles, was dein Unternehmen weiß und seinen Kunden sagen darf. Du schreibst es einmal hier auf und alle deine Assistenten teilen es, immer entsprechend dem, was du freigegeben hast. Elephant Knowledge · in deinen KI-Funktionen enthalten.",
   tab: { improvements: "Verbesserungsvorschläge", summary: "Übersicht", entries: "Fragen und Informationen", sources: "Quellen", test: "Wissen testen", assistants: "Assistenten", documents: "Dokumente" },
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
   summary: {
@@ -355,6 +355,8 @@ export default {
     sourcesTitle: "Beteiligte Quellen", documentsTitle: "Beteiligte Dokumente",
   },
   assistants: {
+    contracted: "Gebucht",
+    notContracted: "Nicht gebucht",
     consumersTitle: "Wissensnutzung je Assistent",
     consumersIntro: "Standardmäßig ist alles ausgeschaltet. Jede Einstellung gilt nur für dein Unternehmen und lässt sich jederzeit zurücknehmen. Ein Assistent nutzt das Wissen nur, wenn die Einstellung aktiv ist UND der Assistent im Code angebunden ist.",
     elea: "Elea (Assistentin von Big Elephant)",

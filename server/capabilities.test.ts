@@ -90,7 +90,8 @@ describe("mapa de rutas → capacidad", () => {
     expect(capabilityForProcedure("public.submitLead")).toBeUndefined();
   });
   it("todas las capacidades del mapa existen en el catálogo", () => {
-    for (const cap of Object.values(TRPC_ROUTER_CAPABILITIES)) expect(CAPABILITY_IDS).toContain(cap);
+    // `knowledge` no es una licencia: se deriva de las capacidades con IA (shared/knowledgeAccess.ts)
+    for (const cap of Object.values(TRPC_ROUTER_CAPABILITIES)) if (cap !== "knowledge") expect(CAPABILITY_IDS).toContain(cap);
   });
 });
 

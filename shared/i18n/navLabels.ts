@@ -39,6 +39,7 @@ export const NAV_LABELS_DE: Record<string, string> = {
   "Editor de cursos": "Kurseditor",
   Materiales: "Materialien",
   "Alumnos y matrículas": "Teilnehmer und Einschreibungen",
+  "Conocimiento": "Wissen",
   "Progreso de alumnos": "Lernfortschritt",
   "Reglas de acceso": "Zugangsregeln",
   Demostraciones: "Demos",

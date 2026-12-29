@@ -15,6 +15,7 @@
  * Esto es solo presentación: la autorización real se hace en el servidor en cada operación.
  */
 
+import { KNOWLEDGE_GRANTING_CAPABILITIES } from "./knowledgeAccess";
 import {
   CORE_EXTENSION_ROUTES,
   DEFAULT_EXTENSION_SECTION,
@@ -372,7 +373,7 @@ export const TASK_NAV: NavSection[] = [
       },
       { label: "Marca y tema", href: "/admin/configuracion/marca", key: "t-marca", icon: "sparkles", roles: ADMIN, capabilities: ["cms-editor"] },
       { label: "Dominio propio", href: "/admin/configuracion/dominios", key: "t-dominios", icon: "globe", roles: ADMIN },
-      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN },
+      { label: "Conocimiento de mi empresa", href: "/admin/conocimiento", key: "t-conocimiento", icon: "sparkles", roles: ADMIN, capabilities: [...KNOWLEDGE_GRANTING_CAPABILITIES] },
     ],
   },
   {

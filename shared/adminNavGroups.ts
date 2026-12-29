@@ -60,7 +60,7 @@ export interface RefNav {
 export const PENDING_HREF = "/admin/pendientes";
 
 /** Productos con identidad propia en el menú. Las soluciones sectoriales ya llegan como sección propia de su extensión. */
-export type ProductId = "studio" | "academy" | "voice" | "reception" | "whatsapp" | "knowledge" | "copilot" | "people";
+export type ProductId = "studio" | "academy" | "voice" | "reception" | "whatsapp" | "copilot" | "people";
 
 export const PRODUCTS: Record<ProductId, { name: string; icon: RefIcon }> = {
   studio: { name: "Elephant Studio", icon: "web" },
@@ -68,7 +68,6 @@ export const PRODUCTS: Record<ProductId, { name: string; icon: RefIcon }> = {
   voice: { name: "Elephant Voice", icon: "voice" },
   reception: { name: "Elephant Reception AI", icon: "reception" },
   whatsapp: { name: "Elephant WhatsApp AI", icon: "whatsapp" },
-  knowledge: { name: "Elephant Knowledge", icon: "knowledge" },
   copilot: { name: "Elephant Copilot", icon: "copilot" },
   people: { name: "Elephant People", icon: "people" },
 };
@@ -196,16 +195,24 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const numbers = take(pool, ["x-mis-numeros", "x-asistente-telefonia"]);
   const whatsapp = take(pool, ["x-whatsapp"]);
   const voiceItems = [...phone, ...(phone.length ? numbers : []), ...(reception.length ? [] : aiCalls)];
+  // Elephant Knowledge no es un producto: entrada general en IA y acceso contextual desde cada producto con IA, siempre al
+  // MISMO repositorio. Solo existe si el menú ya filtrado tiene la entrada general (derecho y rol).
+  const knowledge = take(pool, ["t-conocimiento"]);
+  const withKnowledge = (items: ResolvedItem[], canal: string): ResolvedItem[] =>
+    items.length && knowledge[0]
+      ? [...items, { ...knowledge[0], label: "Conocimiento", href: `/admin/conocimiento?canal=${canal}`, key: `k-${canal}`, children: undefined }]
+      : items;
+  const voiceHasAi = !reception.length && aiCalls.length > 0;
   const comunicaciones: RefEntry[] = compact([
-    productEntry("voice", voiceItems),
-    productEntry("reception", [...reception, ...(reception.length ? aiCalls : [])]),
-    productEntry("whatsapp", [...whatsapp, ...(phone.length ? [] : numbers)]),
+    productEntry("voice", voiceHasAi ? withKnowledge(voiceItems, "voice") : voiceItems),
+    productEntry("reception", withKnowledge([...reception, ...(reception.length ? aiCalls : [])], "web_chat")),
+    productEntry("whatsapp", withKnowledge([...whatsapp, ...(phone.length ? [] : numbers)], "whatsapp")),
   ]);
 
   // ── Inteligencia artificial ──
   const ia: RefEntry[] = compact([
-    productEntry("knowledge", take(pool, ["t-conocimiento"])),
-    productEntry("copilot", take(pool, ["x-copilot"])),
+    ...knowledge.map((i) => leaf(i, "knowledge")),
+    productEntry("copilot", withKnowledge(take(pool, ["x-copilot"]), "copilot")),
   ]);
 
   // ── Zona inferior ──
@@ -253,15 +260,12 @@ export interface ProductDoor {
   href: string;
 }
 
-/**
- * Los productos contratados presentes en el menú, con su primera pantalla (para «Tus productos» del Inicio). Elephant Knowledge
- * no entra: no es algo que la empresa contrate (lo tiene toda la administración).
- */
+/** Los productos contratados presentes en el menú, con su primera pantalla (para «Tus productos» del Inicio). */
 export function productDoors(nav: RefNav): ProductDoor[] {
   const firstHref = (e: RefEntry): string | undefined => e.item?.href ?? e.entries?.map(firstHref).find(Boolean);
   return nav.groups.flatMap((g) =>
     g.entries.flatMap((e) => {
-      const href = e.product && e.product !== "knowledge" ? firstHref(e) : undefined;
+      const href = e.product ? firstHref(e) : undefined;
       return e.product && href ? [{ product: e.product, ...PRODUCTS[e.product], href }] : [];
     }),
   );

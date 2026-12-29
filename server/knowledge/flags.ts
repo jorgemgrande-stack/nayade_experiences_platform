@@ -84,7 +84,14 @@ export function makeKnowledgeFlags(deps: FlagsDeps): (tenant: string) => Promise
 
 /** Lectura real: BD de la empresa en curso. Los módulos pesados se cargan solo al usarla. */
 export const knowledgeFlags: (tenant: string) => Promise<KnowledgeFlagSet> = makeKnowledgeFlags({
-  readSettings: async () => (await import("./consumerFlags")).readConsumerSettings(),
+  // El ajuste de la empresa solo cuenta mientras conserve el derecho del asistente (un módulo cancelado deja de leer)
+  readSettings: async () => {
+    const [settings, contracted] = await Promise.all([
+      (await import("./consumerFlags")).readConsumerSettings(),
+      (await import("./rights")).contractedConsumers(),
+    ]);
+    return Object.fromEntries(Object.entries(settings).map(([c, on]) => [c, on && contracted[c as KnowledgeConsumer]]));
+  },
   currentTenant: () => {
     try {
       return getTenantId();

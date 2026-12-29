@@ -1,6 +1,6 @@
 export default {
   title: "Conocimiento de mi empresa",
-  description: "Lo que tu empresa sabe y puede decir a sus clientes. Lo escribes una vez aquí y todos tus asistentes lo comparten, siempre según lo que hayas decidido que se puede contar.",
+  description: "Lo que tu empresa sabe y puede decir a sus clientes. Lo escribes una vez aquí y todos tus asistentes lo comparten, siempre según lo que hayas decidido que se puede contar. Elephant Knowledge · incluido con tus funciones de inteligencia artificial.",
   tab: { improvements: "Mejoras sugeridas", summary: "Resumen", entries: "Preguntas e información", sources: "Fuentes", test: "Probar conocimiento", assistants: "Asistentes", documents: "Documentos" },
   common: { all: "Todos", none: "Sin clasificar", yes: "Sí", no: "No", cancel: "Cancelar", save: "Guardar", close: "Cerrar", retry: "Reintentar", never: "Nunca", unknown: "Sin dato", more: "Más opciones" },
   summary: {
@@ -352,6 +352,8 @@ export default {
     sourcesTitle: "Fuentes que intervienen", documentsTitle: "Documentos que intervienen",
   },
   assistants: {
+    contracted: "Contratado",
+    notContracted: "No contratado",
     consumersTitle: "Uso del conocimiento por asistente",
     consumersIntro: "Todo está apagado por defecto. Cada ajuste es solo de tu empresa y puedes revertirlo cuando quieras. Un asistente solo usa el conocimiento si el ajuste está activado Y el asistente está conectado en el código.",
     elea: "Elea (asistente de Big Elephant)",

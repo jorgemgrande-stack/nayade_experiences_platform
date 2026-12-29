@@ -1,0 +1,28 @@
+/**
+ * Qué asistentes de la empresa conservan su derecho: un módulo cancelado deja de leer el conocimiento aunque su ajuste siga
+ * encendido (no se borra ni se cambia nada; al volver a contratar se recupera). Falla cerrado.
+ */
+import { getCapabilityAccess } from "../_core/capabilities/access";
+import { KNOWLEDGE_CONSUMERS, type KnowledgeConsumer, type KnowledgeFlagSet } from "./flags";
+
+/** Capacidades que sostienen cada asistente (basta una). `voice_tool` es un contrato preparado: exige IA de voz. */
+export const CONSUMER_CAPABILITIES: Readonly<Record<KnowledgeConsumer, readonly string[]>> = {
+  whatsapp: ["whatsapp-ai"],
+  reception: ["reception-ai", "voice-ai"],
+  elea: ["voice-ai"], // se abre también con reception-ai (alternativa central)
+  copilot: ["copilot-advanced", "copilot-basic"],
+  voice_tool: ["voice-ai"],
+};
+
+export async function contractedConsumers(tenantId?: string): Promise<KnowledgeFlagSet> {
+  const access = getCapabilityAccess();
+  const one = async (c: KnowledgeConsumer) => {
+    try {
+      for (const cap of CONSUMER_CAPABILITIES[c]) if ((await access.check(cap, { write: false, tenantId })).allowed) return true;
+    } catch {
+      return false;
+    }
+    return false;
+  };
+  return Object.fromEntries(await Promise.all(KNOWLEDGE_CONSUMERS.map(async (c) => [c, await one(c)] as const))) as KnowledgeFlagSet;
+}
