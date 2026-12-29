@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { createBlock, NOT_NESTABLE, type PageBlock } from "../shared/pageBlocks";
 import { applyComponent, buildDef, candidateFields, dynamicToken, fieldKind, flatBlocks, isDynamicToken, normalizeComp, pruneDef, safeLink, withDef, type CompDef } from "../shared/studio/components";
 import { expandGlobalRefs, stripGlobalAnnotations, unlinkAllRefs, type GlobalLookupEntry } from "../shared/studio/globalBlocks";
-import { canCompose, replaceWithComposition, toComposition } from "../shared/studio/composition";
+import { canCompose, replaceWithComposition, toComposition } from "../shared/studio/componentComposition";
 import { TAB_PARTS_DEFAULT } from "../shared/studio/tabParts";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { Tabs } from "../client/src/components/site/ExtraBlocks";
