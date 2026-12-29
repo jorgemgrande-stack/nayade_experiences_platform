@@ -31,10 +31,11 @@ const isEleaSip = (p: any) => p?.provider === "vapi" && typeof p?.sipUri === "st
 
 /**
  * Contrato GENÉRICO del destino SIP de la empresa: un URI aleatorio y secreto en su propia cuenta de Vapi (`provider: "vapi"`,
- * `sipUri`), válido SOLO para centralitas que admitan un SIP URI arbitrario. NO es compatible con el desvío de Zadarma, que solo
- * acepta `+NÚMERO_VIRTUAL@sip.vapi.ai` (segunda respuesta oficial de Zadarma, 27/12): para Zadarma véase `voiceZadarmaAdapter.ts`.
+ * `sipUri`), válido para centralitas que admitan un SIP URI arbitrario. Con Zadarma NO ESTÁ CONFIRMADO (29/12): su respuesta del 27/12
+ * documenta el desvío con `+NÚMERO_VIRTUAL@sip.vapi.ai` y no admite parámetros propios, pero no dice si acepta otro usuario SIP; el recurso
+ * de Elea en Vapi ya es nativo. Se prueba primero este destino y, si Zadarma lo rechaza, la alternativa BYO (`voiceZadarmaAdapter.ts`).
  */
-export const RANDOM_SIP_URI_COMPATIBILITY = { zadarma: false, genericSipUriPbx: true } as const;
+export const RANDOM_SIP_URI_COMPATIBILITY = { zadarma: "unconfirmed", genericSipUriPbx: true } as const;
 
 /** `assistant-request`: Vapi lo envía al servidor cuando el número SIP no tiene asistente (interruptor apagado). No es una llamada ni un contacto. */
 export function isAssistantRequest(payload: any): boolean {

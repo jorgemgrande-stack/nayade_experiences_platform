@@ -24,6 +24,7 @@ import {
   outcomeFromCallReport,
   parseHours,
   settingsProblem,
+  transferLoopsBack,
   type CatalogEntry,
   type ReceptionSettings,
   type SettingsInput,
@@ -110,6 +111,22 @@ describe("lógica pura de la recepcionista", () => {
     const t = buildVapiAssistant({ ...base, settings: settings({ transferEnabled: true, transferNumber: "+34600112233", leadEnabled: false, callbackEnabled: false }) }) as any;
     expect(t.model.tools.map((x: any) => x.function?.name ?? x.type)).toEqual([VAPI_TOOL_NAMES.availability, VAPI_TOOL_NAMES.humans, "transferCall"]);
     expect(t.model.tools[2].destinations[0].number).toBe("+34600112233");
+  });
+
+  it("transferencia a una persona: con plan de respaldo, sin bucle hacia la propia centralita", () => {
+    const base = { companyName: "Buceo QA", systemPrompt: "P", toolsUrl: "https://qa.example/t", webhookUrl: "https://qa.example/w", secret: SECRET };
+    const cfg = settings({ transferEnabled: true, transferNumber: "+34600112233", leadEnabled: false, callbackEnabled: false });
+    const ok = buildVapiAssistant({ ...base, settings: cfg, ownNumbers: ["+34910000099"] }) as any;
+    const d = ok.model.tools.find((x: any) => x.type === "transferCall").destinations[0];
+    expect(d.transferPlan).toEqual({ mode: "blind-transfer", fallbackPlan: expect.objectContaining({ endCallEnabled: false }) }); // el cliente no queda abandonado
+    // Destino = número virtual propio (con otro formato): no se ofrece transferir (volvería a la asistente)
+    const loop = buildVapiAssistant({ ...base, settings: settings({ ...cfg, transferNumber: "+34 910 000 099" }), ownNumbers: ["+34910000099"] }) as any;
+    expect(loop.model.tools.some((x: any) => x.type === "transferCall")).toBe(false);
+    expect(transferLoopsBack("+34910000099", ["+34 910 000 099"])).toBe(true);
+    expect(transferLoopsBack("+34600112233", ["+34910000099"])).toBe(false);
+    expect(transferLoopsBack("+34910000099", undefined)).toBe(false); // sin lista no se puede comprobar
+    expect(settingsProblem(settings({ ...cfg, transferNumber: "+34910000099" }), ["+34910000099"])).toMatch(/propia centralita/);
+    expect(settingsProblem(cfg, ["+34910000099"])).toBeNull();
   });
 
   it("resultado de una llamada con su informe final", () => {
