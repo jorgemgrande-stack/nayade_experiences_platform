@@ -71,6 +71,7 @@ export const STUDIO_DE_TIPOGRAFIA: Record<string, string> = {
   "Color, degradado, contorno, sombras, subrayado y herencia son iguales en los tres tamaños: se ajustan en la pestaña de escritorio (base).": "Farbe, Farbverlauf, Kontur, Schatten, Unterstreichung und Vererbung sind in allen drei Größen gleich: Sie werden im Desktop-Tab (Basis) eingestellt.",
   "Todo el texto": "Gesamter Text",
   "Títulos": "Überschriften",
+  "Preguntas y pestañas": "Fragen und Tabs",
   "Texto": "Text",
   "Enlaces": "Links",
   "Escritorio (base)": "Desktop (Basis)",
