@@ -16,7 +16,7 @@ import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
 import { TAB_PARTS } from "./tabParts";
-import { TAB_SELECTOR_HIDDEN } from "./tabResponsive";
+import { TAB_FALLBACK_MODES, TAB_SELECTOR_HIDDEN } from "./tabResponsive";
 export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
 export type FieldDef = FieldDefBase & {
@@ -597,7 +597,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
     { key: "selector", label: "Selector de pestañas", kind: "select", optional: true, options: [{ value: "show", label: "Mostrar el de este bloque" }, { value: "hide", label: "Ocultarlo (las elige otro elemento de la página)" }], hint: "Con el selector oculto, las pestañas se cambian desde botones o iconos de la página con la acción «Elegir pestaña» (Interacciones)." },
     { key: "selectorHidden", label: "Ocultar el selector según el dispositivo", kind: "select", optional: true, options: TAB_SELECTOR_HIDDEN, hint: "Por ejemplo, oculto en escritorio si los elige un diagrama de iconos. Escritorio: 1024 px o más; tableta: 768–1023 px; móvil: hasta 767 px." },
-    { key: "selectorFallback", label: "Selector de respaldo donde esté oculto", kind: "select", optional: true, options: [{ value: "on", label: "Sí: un desplegable compacto, para no dejar las fichas inaccesibles" }, { value: "off", label: "No: solo los elementos de la página las eligen" }], hint: "Aparece solo en los dispositivos donde has ocultado el selector. Desactívalo únicamente si en ellos hay otro selector visible." },
+    { key: "selectorFallback", label: "Selector de respaldo", kind: "select", optional: true, options: TAB_FALLBACK_MODES, hint: "Un desplegable compacto que aparece solo donde has ocultado el selector, para no dejar las fichas inaccesibles. En «Automático» no aparece si una regla de Interacciones elige estas pestañas (acción «Elegir pestaña» o su estado); si el elemento que las dispara está oculto en ese dispositivo, elige «Siempre»." },
     { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
     { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
     { key: "panelOrderTablet", label: "Orden del interior en tableta y móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto del general en pantallas de hasta 1023 px. No cambia las pestañas con orden propio." },
@@ -616,6 +616,8 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "panelStyle", label: "Estilo del panel de esta pestaña", kind: "select", sparse: true, options: [{ value: "default", label: "Como las demás" }, { value: "soft", label: "Fondo suave" }, { value: "brand", label: "Color de marca" }, { value: "dark", label: "Fondo oscuro" }, { value: "plain", label: "Sin marco" }] },
         { key: "panelLayout", label: "Imagen y texto de esta pestaña", kind: "select", sparse: true, options: [{ value: "stack", label: "Uno debajo del otro" }, { value: "side", label: "La imagen al lado del texto" }] },
         { key: "order", label: "Orden propio de esta pestaña", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden general de las pestañas." },
+        { key: "orderTablet", label: "Orden propio en tableta y móvil", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden propio de la pestaña o, si no lo tiene, el general para tableta." },
+        { key: "orderMobile", label: "Orden propio en móvil", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el de tableta." },
         { key: "stateColors", label: "Colores por estado de esta pestaña", kind: "stateColors", sparse: true, hint: "Sustituyen a los generales solo en esta pestaña." },
         { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
         { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },

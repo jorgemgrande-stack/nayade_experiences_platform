@@ -14,7 +14,7 @@ import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
 import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
 import { tabStatesCss } from "@shared/studio/tabStates";
-import { hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
+import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
@@ -219,9 +219,11 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
   const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
   // BE-03: selector oculto por dispositivo y orden por dispositivo: solo CSS (el mismo componente, la pestaña elegida no se reinicia al cambiar de tamaño)
-  const devOrder = hasDeviceOrder(d);
+  const devOrder = hasDeviceOrder(d, items);
+  const covered = ixTab.altDevices;
+  const fbOn = fallbackDevices(d.selector, d.selectorHidden, d.selectorFallback, covered).length > 0;
   const partial = !hideSelector && hiddenDevices(d.selector, d.selectorHidden).length > 0;
-  const respCss = tabResponsiveCss({ id, selector: d.selector, selectorHidden: d.selectorHidden, selectorFallback: d.selectorFallback, panelOrder: d.panelOrder, panelOrderTablet: d.panelOrderTablet, panelOrderMobile: d.panelOrderMobile, tabOrders: items.map((t) => t.order) });
+  const respCss = tabResponsiveCss({ id, selector: d.selector, selectorHidden: d.selectorHidden, selectorFallback: d.selectorFallback, covered, panelOrder: d.panelOrder, panelOrderTablet: d.panelOrderTablet, panelOrderMobile: d.panelOrderMobile, items: items.map((t) => ({ order: t.order, orderTablet: t.orderTablet, orderMobile: t.orderMobile, side: t.panelLayout === "side" && !!t.imageUrl })) });
   const dp = (k: string) => (devOrder ? { "data-part": k } : {});
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
@@ -266,8 +268,8 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
         const rest = order.filter((k) => k !== "image").map((k) => parts[k]);
         return (
           <div className="grid items-center gap-5 p-5 md:grid-cols-2 md:p-6">
-            <div className={cn(!imageFirst && "md:order-2")}>{parts.image}</div>
-            <div className="space-y-3">{rest}</div>
+            <div {...(devOrder ? { "data-side": "image" } : {})} className={cn(!devOrder && !imageFirst && "md:order-2")}>{parts.image}</div>
+            <div {...(devOrder ? { "data-side": "rest" } : {})} className={devOrder ? "flex flex-col gap-3" : "space-y-3"}>{rest}</div>
           </div>
         );
       }
@@ -294,7 +296,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
       </div>
     );
   };
-  const fallback = partial && d.selectorFallback !== "off" ? (
+  const fallback = fbOn ? (
     <select
       data-tabs-fb=""
       aria-label={words().pickTab}

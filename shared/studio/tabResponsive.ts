@@ -31,42 +31,88 @@ const partsOf = (v: string | undefined): string[] => {
 };
 const orderRules = (scope: string, order: string[]) => order.map((k, i) => `${scope} [data-part="${k}"]{order:${i}}`).join("");
 
-export interface TabResponsiveInput {
-  id: string;
-  selector?: string; selectorHidden?: string; selectorFallback?: string;
-  panelOrder?: string; panelOrderTablet?: string; panelOrderMobile?: string;
-  /** Orden propio de cada pestaña (esas no cambian por dispositivo) */
-  tabOrders: Array<string | undefined>;
+/** Selector de respaldo: automático (de serie), siempre o nunca. */
+export const TAB_FALLBACK_MODES = [
+  { value: "auto", label: "Automático: solo si ninguna regla de interacciones elige estas pestañas" },
+  { value: "always", label: "Siempre donde el selector esté oculto" },
+  { value: "never", label: "Nunca" },
+] as const;
+
+const DEV_OF_DEVICE: Record<string, TabDevice> = { desktop: "d", tablet: "t", mobile: "m" };
+
+/**
+ * «Otro mecanismo» de selección (ES-038) para el modo automático: una regla de interacciones de la página con una acción
+ * «Seleccionar pestaña» que apunte a este bloque, o que escriba su estado `tab:<bloque>` (setState/toggleState). Cuenta en los
+ * dispositivos en los que la regla se aplica (sin dispositivos = todos). No se puede saber si el elemento que dispara la regla
+ * está visible en ese dispositivo: si el diseñador lo oculta en móvil, debe elegir «Siempre».
+ */
+export function tabAltMechanismDevices(rules: ReadonlyArray<{ devices?: ReadonlyArray<string>; do: ReadonlyArray<{ kind: string; target?: string; key?: string }> }>, blockId: string): TabDevice[] {
+  const found = new Set<TabDevice>();
+  for (const r of rules) {
+    if (!r.do.some((a) => (a.kind === "selectTab" && a.target === blockId) || ((a.kind === "setState" || a.kind === "toggleState") && a.key === `tab:${blockId}`))) continue;
+    const devs = r.devices && r.devices.length ? r.devices.map((x) => DEV_OF_DEVICE[x]).filter(Boolean) : (["d", "t", "m"] as TabDevice[]);
+    devs.forEach((x) => found.add(x));
+  }
+  return (["d", "t", "m"] as const).filter((x) => found.has(x));
 }
 
-/** ¿Hay orden por dispositivo? (entonces cada parte lleva `data-part`) */
-export const hasDeviceOrder = (d: { panelOrderTablet?: string; panelOrderMobile?: string }) => !!(d.panelOrderTablet || d.panelOrderMobile);
+/** Dispositivos donde se muestra el desplegable de respaldo. */
+export function fallbackDevices(selector: unknown, hidden: unknown, mode: unknown, covered: ReadonlyArray<TabDevice>): TabDevice[] {
+  if (selector === "hide" || mode === "never") return [];
+  const h = hiddenDevices(selector, hidden);
+  return mode === "always" ? h : h.filter((x) => !covered.includes(x));
+}
+
+export interface TabOrderInput { panelOrder?: string; panelOrderTablet?: string; panelOrderMobile?: string }
+export interface TabItemOrderInput { order?: string; orderTablet?: string; orderMobile?: string; side?: boolean }
+
+/** ¿Hay orden por dispositivo, global o de alguna pestaña? (entonces cada parte lleva `data-part`) */
+export const hasDeviceOrder = (d: TabOrderInput, items: ReadonlyArray<{ orderTablet?: string; orderMobile?: string }> = []) =>
+  !!(d.panelOrderTablet || d.panelOrderMobile || items.some((t) => t.orderTablet || t.orderMobile));
+
+/** Orden efectivo de una pestaña por dispositivo: el propio (móvil → tableta → escritorio) y, si falta, el general con la misma herencia. */
+export function effectiveOrders(g: TabOrderInput, t: TabItemOrderInput): { d: string[]; t: string[]; m: string[] } {
+  const gd = g.panelOrder, gt = g.panelOrderTablet || gd, gm = g.panelOrderMobile || gt;
+  const d = t.order || gd, tt = t.orderTablet || t.order || gt, m = t.orderMobile || t.orderTablet || t.order || gm;
+  return { d: partsOf(d), t: partsOf(tt), m: partsOf(m) };
+}
+
+export interface TabResponsiveInput extends TabOrderInput {
+  id: string;
+  selector?: string; selectorHidden?: string; selectorFallback?: string;
+  /** Dispositivos con otro mecanismo de selección (ver tabAltMechanismDevices) */
+  covered?: ReadonlyArray<TabDevice>;
+  items: ReadonlyArray<TabItemOrderInput>;
+}
+
+const sideRules = (scope: string, o: string[]) => {
+  const first = o.indexOf("image") <= o.indexOf("text");
+  return `${scope} [data-side="image"]{order:${first ? 0 : 1}}${scope} [data-side="rest"]{order:${first ? 1 : 0}}`;
+};
 
 /**
  * CSS por dispositivo. Vacío si no hay ajustes por dispositivo (la página no cambia).
- * Con el selector oculto en un dispositivo, aparece un selector compacto de respaldo (salvo `selectorFallback: "off"`),
- * para que las fichas no queden inaccesibles cuando no hay otro selector visible.
+ * Con el selector oculto en un dispositivo aparece un desplegable de respaldo según `selectorFallback`.
  */
 export function tabResponsiveCss(i: TabResponsiveInput): string {
   const scope = `:root [data-tabs="${i.id}"]`;
   const out: string[] = [];
   const hidden = i.selector === "hide" ? [] : hiddenDevices(i.selector, i.selectorHidden);
   if (hidden.length) {
-    const fb = i.selectorFallback !== "off";
-    if (fb) out.push(`${scope} [data-tabs-fb]{display:none}`);
+    const fb = fallbackDevices(i.selector, i.selectorHidden, i.selectorFallback, i.covered ?? []);
+    if (fb.length) out.push(`${scope} [data-tabs-fb]{display:none}`);
     for (const dev of hidden) {
-      out.push(`@media ${MEDIA[dev]}{${scope} [data-tabs-list]{display:none}${scope} [data-tabs-wrap]{grid-template-columns:minmax(0,1fr)}${fb ? `${scope} [data-tabs-fb]{display:block}` : ""}}`);
+      out.push(`@media ${MEDIA[dev]}{${scope} [data-tabs-list]{display:none}${scope} [data-tabs-wrap]{grid-template-columns:minmax(0,1fr)}${fb.includes(dev) ? `${scope} [data-tabs-fb]{display:block}` : ""}}`);
     }
   }
-  if (hasDeviceOrder(i)) {
-    const tablet = i.panelOrderTablet ? partsOf(i.panelOrderTablet) : null;
-    const mobile = i.panelOrderMobile ? partsOf(i.panelOrderMobile) : null;
-    i.tabOrders.forEach((own, idx) => {
+  if (hasDeviceOrder(i, i.items)) {
+    i.items.forEach((it, idx) => {
       const p = `${scope} [id="${i.id}-p${idx}"]`;
-      out.push(orderRules(p, partsOf(own || i.panelOrder)));
-      if (own) return;
-      if (tablet) out.push(`@media (max-width:1023px){${orderRules(p, tablet)}}`);
-      if (mobile) out.push(`@media (max-width:767px){${orderRules(p, mobile)}}`);
+      const e = effectiveOrders(i, it);
+      out.push(orderRules(p, e.d));
+      if (it.side) out.push(sideRules(p, e.d));
+      if (e.t.join() !== e.d.join()) out.push(`@media (max-width:1023px){${orderRules(p, e.t)}${it.side ? sideRules(p, e.t) : ""}}`);
+      if (e.m.join() !== e.t.join()) out.push(`@media (max-width:767px){${orderRules(p, e.m)}${it.side ? sideRules(p, e.m) : ""}}`);
     });
   }
   return out.join("");
