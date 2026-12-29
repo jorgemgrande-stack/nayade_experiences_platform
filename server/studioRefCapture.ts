@@ -4,13 +4,24 @@
  * Reutiliza el Chromium desechable del repositorio (`launchDisposableBrowser`, el mismo de «Comprobar cookies») y la defensa SSRF
  * de `hotelIcalFetch` (`resolvePublicTarget` + `isPublicAddress`). No hay infraestructura nueva.
  *
- * Seguridad (todas a la vez):
+ * ESTADO: APAGADA A NIVEL DE SERVIDOR Y NO DEBE ENCENDERSE. Interruptor `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo "1" o "true" la
+ * enciende; sin definir = apagada). Apagado, ni `captureReference` abre el navegador ni se puede guardar una lista de dominios,
+ * aunque haya dominios en `studio_ref_capture_hosts`. Es una decisión de seguridad, no un olvido.
+ *
+ * HALLAZGO DE SEGURIDAD ALTO PENDIENTE DE ARREGLO REAL: la validación de abajo solo cubre la navegación y las subpeticiones
+ * enganchadas en la PRIMERA página (interceptación de peticiones de esa `Page`). NO cubre popups ni pestañas nuevas
+ * (`window.open`, `<form target=_blank>`; Chromium se lanza con `--disable-popup-blocking`), ni WebSocket ni SharedWorker, que
+ * pueden salir a cualquier esquema, puerto o IP interna. Además Chromium corre con `--no-sandbox` dentro del contenedor de la app
+ * y los popups no tienen límite (agotan memoria). Arreglo real (otro día): proxy local que valide y fije la IP de TODO el tráfico
+ * + sandbox o servicio aislado. Hasta entonces NO encender el interruptor.
+ *
+ * Seguridad de la primera página (necesaria pero NO suficiente por lo anterior):
  *  - Solo hosts autorizados: los de la lista de la empresa (`system_settings.studio_ref_capture_hosts`, vacía = función apagada) y,
  *    en esos, también sus subdominios. Solo https en el puerto 443, sin usuario ni contraseña, sin nombres internos.
  *  - Se resuelve el DNS UNA vez, se rechaza si alguna dirección no es pública y se FIJA esa IP en Chromium
  *    (`--host-resolver-rules=MAP host ip`): un DNS que cambia después no cuela una IP interna en el documento principal.
  *  - Redirecciones: como mucho 3 y solo al mismo host (la IP fijada sigue valiendo); cualquier otra navegación se corta.
- *  - Cada subpetición (imágenes, CSS, fuentes) se valida antes de salir: solo https:443, GET, nombre que resuelve a direcciones
+ *  - Cada subpetición de la primera página (imágenes, CSS, fuentes) se valida antes de salir: solo https:443, GET, nombre que resuelve a direcciones
  *    públicas. LÍMITE CONOCIDO: las subpeticiones a OTROS hosts resuelven por su cuenta en Chromium (ventana de rebinding mínima,
  *    solo para recursos, nunca para el documento); la segunda barrera es la red de salida del contenedor.
  *  - Contexto de navegador nuevo y desechable: sin cookies ni sesión; sin descargas ni diálogos.
@@ -24,6 +35,14 @@ import { COMPUTED_KEYS, REF_ELEMENTS_MAX, normalizeRefElements, type RefElement 
 
 export const CAPTURE_SETTING_KEY = "studio_ref_capture_hosts";
 export const CAPTURE_LIMITS = { timeoutMs: 25_000, settleMs: 1_500, maxHeight: 12_000, maxBytes: 8 * 1024 * 1024, perDay: 20, redirects: 3, widthMin: 320, widthMax: 2560, hostsMax: 20 } as const;
+
+export const CAPTURE_SERVER_ENV = "STUDIO_REF_CAPTURE_SERVER_ENABLED";
+/** Interruptor de servidor: apagado salvo valor explícito "1" o "true". */
+export function captureServerEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const v = (env[CAPTURE_SERVER_ENV] ?? "").trim().toLowerCase();
+  return v === "1" || v === "true";
+}
+export const CAPTURE_DISABLED_MESSAGE = "disabled_by_server: la captura de páginas externas está desactivada por el servidor.";
 
 export class CaptureError extends Error {
   constructor(message: string, readonly code: "forbidden" | "bad_request" | "busy" | "quota" | "failed" = "bad_request") {
@@ -78,12 +97,16 @@ export interface CaptureDeps {
   now?: () => number;
   /** Espera tras cargar antes de medir (por defecto 1,5 s); solo se cambia en pruebas */
   settleMs?: number;
+  /** Solo pruebas: fuerza el interruptor de servidor (por defecto, la variable de entorno). */
+  serverEnabled?: boolean;
 }
 export interface CaptureResult { png: Buffer; width: number; height: number; truncated: boolean; host: string; elements: RefElement[] }
 
 const PAUSE_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
 export async function captureReference(rawUrl: string, widthRaw: number, deps: CaptureDeps): Promise<CaptureResult> {
+  // Antes de nada: sin resolver DNS ni abrir el navegador.
+  if (!(deps.serverEnabled ?? captureServerEnabled())) throw new CaptureError(CAPTURE_DISABLED_MESSAGE, "forbidden");
   const now = deps.now ?? Date.now;
   const resolve = deps.resolve ?? systemResolver;
   if (!rawUrl.trim()) throw new CaptureError("Escribe la dirección de la página que quieres capturar.");
@@ -190,8 +213,15 @@ export async function readAllowedHosts(): Promise<string[]> {
   return parseHosts(row?.value);
 }
 
+/** Estado para la interfaz: dominios guardados y si el servidor permite capturar. */
+export async function getCaptureStatus(): Promise<{ hosts: string[]; serverEnabled: boolean }> {
+  return { hosts: await readAllowedHosts(), serverEnabled: captureServerEnabled() };
+}
+
 export async function writeAllowedHosts(raw: string): Promise<string[]> {
   const hosts = parseHosts(raw);
+  // Servidor apagado: no se puede guardar una lista no vacía (vaciarla sí se permite).
+  if (hosts.length && !captureServerEnabled()) throw new CaptureError(CAPTURE_DISABLED_MESSAGE, "forbidden");
   const { getDb } = await import("./db");
   const { systemSettings } = await import("../drizzle/schema");
   const d = await getDb();

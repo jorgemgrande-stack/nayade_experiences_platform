@@ -1902,15 +1902,21 @@ export const appRouter = router({
       }),
 
     getRefCaptureHosts: adminProcedure.query(async () => {
-      const { readAllowedHosts } = await import("./studioRefCapture");
-      return { hosts: await readAllowedHosts() };
+      const { getCaptureStatus } = await import("./studioRefCapture");
+      return getCaptureStatus();
     }),
 
     setRefCaptureHosts: adminProcedure
       .input(z.object({ hosts: z.string().max(2000) }))
       .mutation(async ({ input }) => {
         const { writeAllowedHosts } = await import("./studioRefCapture");
-        return { hosts: await writeAllowedHosts(input.hosts) };
+        const { CaptureError } = await import("./studioRefCapture");
+        try {
+          return { hosts: await writeAllowedHosts(input.hosts) };
+        } catch (e) {
+          if (e instanceof CaptureError) throw new TRPCError({ code: e.code === "forbidden" ? "FORBIDDEN" : "BAD_REQUEST", message: e.message });
+          throw e;
+        }
       }),
 
     getSiteBreakpoints: adminProcedure.query(async () => {

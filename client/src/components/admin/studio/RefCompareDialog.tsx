@@ -126,6 +126,7 @@ export function RefCompareDialog({ open, onOpenChange, currentRefUrl, selectedBl
   const capture = trpc.cms.captureReferenceUrl.useMutation();
   const hosts = trpc.cms.getRefCaptureHosts.useQuery(undefined, { enabled: open, retry: false });
   const saveHosts = trpc.cms.setRefCaptureHosts.useMutation({ onSuccess: (r) => { setHostsText(r.hosts.join(", ")); void hosts.refetch(); toast.success(tx("Dominios autorizados guardados.")); }, onError: (e) => toast.error(e.message) });
+  const serverOff = hosts.data?.serverEnabled === false;
   useEffect(() => { if (hosts.data) setHostsText(hosts.data.hosts.join(", ")); }, [hosts.data]);
 
   const load = async (f: File | undefined, which: "ref" | "studio") => {
@@ -318,13 +319,14 @@ export function RefCompareDialog({ open, onOpenChange, currentRefUrl, selectedBl
             <details className="rounded-md border border-border p-2 text-xs">
               <summary className="cursor-pointer font-medium">{tx("O captura una URL pública autorizada")}</summary>
               <div className="mt-2 space-y-2">
+                {serverOff && <p role="status" className="rounded border border-warning/40 bg-warning/10 p-2 text-warning-foreground">{tx("Captura desactivada por el servidor.")}</p>}
                 <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label={tx("URL pública a capturar")} className="h-8 w-full rounded border border-border bg-background px-2" />
                 <label className="flex items-start gap-1"><input type="checkbox" checked={authorized} onChange={(e) => setAuthorized(e.target.checked)} className="mt-0.5" />{tx("Confirmo que tengo derecho a capturar esta página.")}</label>
-                <Button type="button" size="sm" disabled={!url.trim() || !authorized || capture.isPending} onClick={fromUrl}>{capture.isPending ? tx("Capturando…") : tx("Capturar al ancho de {w} px", { w: slot.width })}</Button>
+                <Button type="button" size="sm" disabled={serverOff || !url.trim() || !authorized || capture.isPending} onClick={fromUrl}>{capture.isPending ? tx("Capturando…") : tx("Capturar al ancho de {w} px", { w: slot.width })}</Button>
                 <p className="text-muted-foreground">{tx("El servidor abre la página sin sesión ni cookies, solo en dominios autorizados por un administrador, sin guardar la imagen. Máximo 20 capturas al día.")}</p>
                 <label className="block space-y-1"><span className="font-medium">{tx("Dominios autorizados (solo administradores)")}</span>
                   <input type="text" value={hostsText} onChange={(e) => setHostsText(e.target.value)} placeholder="ejemplo.com, otra.org" className="h-8 w-full rounded border border-border bg-background px-2" /></label>
-                <Button type="button" size="sm" variant="outline" disabled={saveHosts.isPending} onClick={() => saveHosts.mutate({ hosts: hostsText })}>{tx("Guardar dominios")}</Button>
+                <Button type="button" size="sm" variant="outline" disabled={serverOff || saveHosts.isPending} onClick={() => saveHosts.mutate({ hosts: hostsText })}>{tx("Guardar dominios")}</Button>
               </div>
             </details>
           </div>

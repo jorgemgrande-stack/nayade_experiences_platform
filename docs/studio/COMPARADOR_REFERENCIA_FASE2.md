@@ -2,6 +2,9 @@
 
 Sustituye al diseño previo (solo papel). No se necesita renderizador nuevo: el repositorio ya trae Chromium desechable (`server/pdfGenerator.ts:launchDisposableBrowser`, el de «Comprobar cookies») y la defensa SSRF de `server/hotelIcalFetch.ts` (`resolvePublicTarget`, `isPublicAddress`). Por eso NO hay petición de infraestructura.
 
+
+> **AVISO DE SEGURIDAD (hallazgo ALTO sin arreglar): la captura queda APAGADA a nivel de servidor y NO debe encenderse.** La validación solo cubre la navegación y las subpeticiones de la primera página. NO cubre popups ni pestañas nuevas (`window.open`, formularios con `target`), ni WebSocket ni SharedWorker, que pueden salir a cualquier esquema, puerto o IP interna; Chromium corre con `--no-sandbox` dentro del contenedor y los popups no tienen límite. Cualquier administrador que añada su dominio podría explotarlo. Por eso existe el interruptor de servidor `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo `1` o `true` lo enciende; sin definir = apagada): apagado, `captureReferenceUrl` no abre el navegador (error `disabled_by_server`), `setRefCaptureHosts` rechaza guardar una lista no vacía (vaciarla sí se permite) y `getRefCaptureHosts` devuelve `serverEnabled: false` para que la interfaz muestre «Captura desactivada por el servidor» y no ofrezca el botón. Mantenerla apagada es una decisión de seguridad. Arreglo real pendiente: proxy local que valide y fije la IP de TODO el tráfico + sandbox o servicio aislado.
+
 ## Captura (`server/studioRefCapture.ts`, procedimiento `cms.captureReferenceUrl`)
 - Apagada por defecto: solo captura hosts de `system_settings.studio_ref_capture_hosts` (administración; vacío = apagada). Acepta el host y sus subdominios.
 - Solo `https` puerto 443, sin usuario ni contraseña, sin nombres internos (`localhost`, `.local`, IP privadas en cualquier notación).

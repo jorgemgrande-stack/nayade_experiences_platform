@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { CAPTURE_LIMITS, CaptureError, captureReference, hostAllowed, parseHosts, resetCaptureState } from "./studioRefCapture";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CAPTURE_LIMITS, CAPTURE_SERVER_ENV, captureServerEnabled, getCaptureStatus, writeAllowedHosts, CaptureError, captureReference, hostAllowed, parseHosts, resetCaptureState } from "./studioRefCapture";
 import type { Resolver } from "./hotelIcalFetch";
 
 const PUBLIC: Resolver = async () => [{ address: "93.184.216.34", family: 4 }];
@@ -28,7 +28,37 @@ function fake(opts: { onGoto?: (fire: (r: Partial<Req> & { u: string }) => Promi
   return { launched, launch: async (args: string[]) => { launched.push(args); return browser as never; } };
 }
 
-beforeEach(() => resetCaptureState());
+vi.mock("./db", () => ({ getDb: async () => null }));
+beforeEach(() => { resetCaptureState(); vi.stubEnv(CAPTURE_SERVER_ENV, "1"); });
+afterEach(() => vi.unstubAllEnvs());
+
+describe("interruptor de servidor", () => {
+  it("solo 1 o true lo encienden", () => {
+    expect(captureServerEnabled({})).toBe(false);
+    expect(captureServerEnabled({ [CAPTURE_SERVER_ENV]: "0" })).toBe(false);
+    expect(captureServerEnabled({ [CAPTURE_SERVER_ENV]: "yes" })).toBe(false);
+    expect(captureServerEnabled({ [CAPTURE_SERVER_ENV]: "1" })).toBe(true);
+    expect(captureServerEnabled({ [CAPTURE_SERVER_ENV]: "TRUE" })).toBe(true);
+  });
+  it("apagado: no lanza el navegador ni resuelve DNS aunque haya dominios autorizados", async () => {
+    vi.stubEnv(CAPTURE_SERVER_ENV, "");
+    const f = fake();
+    let dns = 0;
+    const e = await captureReference("https://ejemplo.com", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: async () => { dns++; return [{ address: "93.184.216.34", family: 4 }]; } }).catch((x) => x);
+    expect(e).toBeInstanceOf(CaptureError);
+    expect(e.code).toBe("forbidden");
+    expect(e.message).toContain("disabled_by_server");
+    expect(f.launched).toHaveLength(0);
+    expect(dns).toBe(0);
+  });
+  it("apagado: no se guarda una lista no vacía; getCaptureStatus lo refleja", async () => {
+    vi.stubEnv(CAPTURE_SERVER_ENV, "");
+    await expect(writeAllowedHosts("ejemplo.com")).rejects.toMatchObject({ code: "forbidden" });
+    expect((await getCaptureStatus()).serverEnabled).toBe(false);
+    vi.stubEnv(CAPTURE_SERVER_ENV, "true");
+    expect((await getCaptureStatus()).serverEnabled).toBe(true);
+  });
+});
 
 describe("ES-048 captura de URL: lista de dominios", () => {
   it("saneado y subdominios", () => {
