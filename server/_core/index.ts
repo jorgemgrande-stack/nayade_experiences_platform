@@ -21,6 +21,7 @@ import { localStorageTenantGuard } from "./tenantStorage";
 import { registerBuiltinModules } from "./modules/builtin";
 import { getModuleAccess, getModuleRegistry } from "./modules/runtime";
 import { moduleRouteGuard } from "./modules/routeGuard";
+import { createStudioAgentRouter } from "../studioAgentRoute";
 import { capabilityRouteGuard } from "./capabilities/routeGuard";
 import { getCapabilityAccess } from "./capabilities/access";
 import { loadModules, modulesFromEnv } from "./modules/loader";
@@ -269,6 +270,8 @@ async function startServer() {
   app.use("/local-storage", express.static(localStorageDir));
   // File upload endpoint
   app.use(uploadRouter);
+  // ES-049: herramientas de Studio para agentes de IA (MCP sobre HTTP; misma sesión y permisos que el panel)
+  app.use(createStudioAgentRouter());
   // Entrega de ficheros del almacenamiento persistente: públicos (/files) y privados (/api/files)
   app.use(fileRouter);
   app.use(academy.http.prefix, academy.http.guard(getModuleAccess));
