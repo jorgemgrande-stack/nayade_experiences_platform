@@ -145,7 +145,8 @@ describe("la web pública usa estas decisiones", () => {
     // Sigue limitada a la cabecera centrada o a la clásica con superposición
     expect(layout).toContain("useHeaderOverlay(centered || classicOverlay)");
     // Márgenes por variante intactos (editorial, centrada, neutra, clásica) y sin el retoque anterior de la carga
-    expect(layout).toContain('!fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]")');
+    // BE-01: mientras el tema no está resuelto (theme === null) el margen es el de la estructura neutra y no el de la clásica de Náyade; con tema resuelto, igual que antes
+    expect(layout).toContain('!fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral || !theme ? "pt-20" : "pt-20 lg:pt-[112px]")');
     expect(layout).not.toContain("loading && centered");
   });
 

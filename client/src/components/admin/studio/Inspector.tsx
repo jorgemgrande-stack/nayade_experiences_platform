@@ -4,8 +4,10 @@
  *   - modo sencillo: los campos esenciales y el fondo;
  *   - modo profesional: además, los campos avanzados, los espacios, la visibilidad por dispositivo y el ancla.
  */
+import { setTitleField, titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { carouselPro, carouselSlotWidth, imageAdequacy } from "@shared/studio/carrusel";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeImage } from "@shared/studio/imageMeta";
@@ -102,7 +104,8 @@ export function BlockInspector({
     update((b) => {
       const cur = b.data as unknown as Record<string, unknown>;
       const next = typeof value === "function" ? (value as (c: unknown) => unknown)(cur[key]) : value;
-      const out = { ...b, data: { ...cur, [key]: next } } as PageBlock;
+      // BE-05: titular y titular con fragmentos siempre de acuerdo
+      const out = { ...b, data: (key === "title" || key === "titleRich") && typeof next === "string" ? setTitleField(cur, key, next) : { ...cur, [key]: next } } as PageBlock;
       // Mover, quitar o duplicar un elemento de una lista: sus ajustes de parte lo siguen
       if (b.parts && Array.isArray(cur[key]) && Array.isArray(next)) {
         const parts = reindexListParts(b.parts, key, cur[key] as object[], next as object[]);
@@ -241,7 +244,12 @@ export function BlockInspector({
           <PositionEditor block={block} update={update} />
           <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
-          {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
+          {(block.type === "button" || block.type === "button_group") ? <ButtonPrecisionEditor block={block} update={update} /> : pro && block.type !== "section" && block.type !== "modal" && (
+            <details data-studio-bx-all className="rounded-lg border border-border">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Botones de este bloque")}</summary>
+              <div className="p-1"><ButtonPrecisionEditor block={block} update={update} /></div>
+            </details>
+          )}
           <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}
@@ -452,6 +460,18 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
         </FieldShell>
       );
     case "rich":
+      if (f.headline) {
+        // BE-05: titular con fragmentos (mismo H1-H6): se parte del titular de texto si todavía no tiene formato
+        const plain = typeof block?.title === "string" ? block.title : "";
+        return (
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">{tx(f.label)}</span>
+            <p className="text-xs text-muted-foreground">{tx("Selecciona cualquier parte del titular y pulsa «Aplicar a la selección» para darle color, degradado, grosor, tamaño, cursiva o subrayado. El titular sigue siendo un único encabezado. También puedes escribir directamente sobre el titular en la página. Si cambias el campo «Titular» de arriba, se escribe de nuevo en texto sin formato.")}</p>
+            <RichTextEditor key={blockId} headline value={str || titleTextToHtml(plain)} onChange={(html) => set(f.key, html)} ariaLabel={tx(f.label)} />
+            {str && <Button type="button" variant="ghost" size="sm" onClick={() => set("title", plain, false)}>{tx("Quitar todo el formato por fragmentos")}</Button>}
+          </div>
+        );
+      }
       return (
         <div className="space-y-1.5">
           <span className="text-sm font-medium">{tx(f.label)}</span>
@@ -834,8 +854,28 @@ function PrefillReadout({ item, all }: { item: Record<string, string>; all: Arra
   );
 }
 
+/** BE-04: avisa cuando el original de una foto es más pequeño que el espacio en que se muestra (ordenador de 1440 px). */
+function OriginalSizeNote({ url, shownPx }: { url: string; shownPx: number }) {
+  const tx = useStudioText();
+  const [natural, setNatural] = useState<number | null>(null);
+  useEffect(() => {
+    setNatural(null);
+    if (!url || typeof Image === "undefined") return;
+    const im = new Image();
+    im.onload = () => setNatural(im.naturalWidth);
+    im.src = url;
+    return () => { im.onload = null; };
+  }, [url]);
+  if (natural === null) return null;
+  const a = imageAdequacy(natural, shownPx);
+  if (a.enough) return null;
+  return <p role="status" className="text-xs text-warning">{tx("El original mide {w} px y se muestra a {s} px: se verá borroso en pantallas de alta densidad (hacen falta {n} px).", { w: natural, s: a.shown, n: a.needed2x })}</p>;
+}
+
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
+  const blockData = useContext(BlockDataContext);
+  const shownPx = carouselSlotWidth(1440, carouselPro(blockData), { container: true });
   const { setFocus } = useContext(ItemFocusContext);
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
@@ -868,11 +908,12 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
       {value.map((g, i) => {
         const key = itemKey(g);
         const video = g.kind === "video";
+        const free = g.kind === "free";
         const show = () => blockId && setFocus({ blockId, index: i });
         return (
           <div key={key} className="space-y-2 rounded-lg border border-border p-3" onPointerDownCapture={show} onFocusCapture={show}>
             <div className="flex items-center gap-1">
-              <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{video ? tx("Vídeo {v}", { v: i + 1 }) : tx("Imagen {v}", { v: i + 1 })}</span>
+              <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{video ? tx("Vídeo {v}", { v: i + 1 }) : free ? tx("Diapositiva libre {v}", { v: i + 1 }) : tx("Imagen {v}", { v: i + 1 })}</span>
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Subir")} disabled={i === 0} onClick={() => move(i, -1)}>
                 <ArrowUp className="h-3.5 w-3.5" />
               </Button>
@@ -883,7 +924,17 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
-            <Segmented label={tx("Tipo")} value={video ? "video" : "image"} options={[{ value: "image", label: "Foto" }, { value: "video", label: "Vídeo" }]} onChange={(v) => update(key, { kind: v === "video" ? "video" : undefined })} />
+            <Segmented label={tx("Tipo")} value={video ? "video" : free ? "free" : "image"} options={[{ value: "image", label: "Foto" }, { value: "video", label: "Vídeo" }, { value: "free", label: "Libre" }]} onChange={(v) => update(key, { kind: v === "video" ? "video" : v === "free" ? "free" : undefined })} />
+            {free && (
+              <div className="space-y-2" data-carousel-free-editor>
+                <RichTextEditor key={`${blockId}-${key}`} value={g.html ?? ""} onChange={(html) => update(key, { html })} ariaLabel={tx("Contenido libre de la diapositiva {v}", { v: i + 1 })} />
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="shrink-0">{tx("Color de fondo")}</span>
+                  <input type="color" aria-label={tx("Color de fondo")} value={g.bg && /^#[0-9a-f]{6}$/i.test(g.bg) ? g.bg : "#ffffff"} onChange={(e) => update(key, { bg: e.target.value })} className="h-7 w-10 rounded border border-border p-0.5" />
+                  {g.bg && <button type="button" className="underline" onClick={() => update(key, { bg: undefined })}>{tx("Quitar")}</button>}
+                </div>
+              </div>
+            )}
             {video && (
               <>
                 <PlainInput aria-label={tx("Dirección del vídeo")} placeholder="https://www.youtube.com/watch?v=…" value={g.videoUrl ?? ""} maxLength={500} onChange={(e) => update(key, { videoUrl: e.target.value })} />
@@ -891,8 +942,9 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
               </>
             )}
-            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
-            {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
+            <ImageUploader label={video ? tx("Imagen de portada") : free ? tx("Imagen de fondo (opcional)") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
+            {!!g.url && !free && <OriginalSizeNote url={g.url} shownPx={shownPx} />}
+            {!g.url && !free && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
             <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -909,6 +961,9 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => add({ url: "", alt: "", kind: "video", videoUrl: "", title: "" })}>
             <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir vídeo")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="col-span-2" onClick={() => add({ url: "", alt: "", kind: "free", html: "<p></p>" })}>
+            <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir diapositiva libre")}
           </Button>
         </div>
       )}

@@ -82,7 +82,10 @@ export interface GalleryImage {
 export interface CarouselMedia extends GalleryImage {
   /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
   seconds?: number;
-  kind?: "video";
+  kind?: "video" | "free";
+  /** ES-046: diapositiva libre: texto con formato (títulos, listas, imágenes, enlaces), fondo de color y/o imagen (`url`) */
+  html?: string;
+  bg?: string;
   videoUrl?: string;
   title?: string;
   /** ES-046: texto breve bajo la diapositiva (opcional) */
@@ -113,6 +116,8 @@ export interface BlockDataMap {
     title: string; subtitle: string; imageUrl: string; imageAlt: string; buttonLabel: string; buttonUrl: string; mobileImageUrl?: string; framing?: Framing;
     /** Segunda parte del titular (mismo H1), con su color y salto de línea */
     titleHighlight?: string; titleBreak?: "line" | "inline"; titleColor?: string; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string;
     /** Vídeo de fondo (YouTube, Vimeo o archivo); la imagen queda de respaldo */
     videoUrl?: string;
     /** Texto dentro de la foto: nunca estrecha el fondo */
@@ -150,7 +155,9 @@ export interface BlockDataMap {
   /** Título suelto con antetítulo y subtítulo */
   heading: { eyebrow: string; title: string; subtitle: string; level: "h1" | "h2" | "h3"; align: "left" | "center";
     /** CAP-01: palabra o frase resaltada del titular, con su color (el del acento si no se elige) */
-    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string };
+    titleHighlight?: string; titleBreak?: "line" | "inline"; highlightColor?: string;
+    /** BE-05: titular con formato por fragmentos (HTML en línea saneado); `title` guarda el texto plano equivalente */
+    titleRich?: string };
   /** CAP-01: color de acento de TODA la página (botones, enlaces y detalles de todas las secciones; una sección puede tener el suyo) */
   page_accent: { color: string };
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
@@ -183,7 +190,7 @@ export interface BlockDataMap {
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
-  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
+  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link"; /** ES-045: precisión propia de este botón */ bx?: import("./studio/buttonPrecision").ButtonPrecision }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
   accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
@@ -338,7 +345,7 @@ export interface BlockDataMap {
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
     /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
-    composition: "default" | "split";
+    composition: "default" | "split" | "carousel";
     /**
      * Reparto y orden propios de tableta y móvil. Sin valor propio se hereda lo de siempre (`layout`, `tablet`, `mobile`),
      * así que las secciones guardadas antes de existir este ajuste se ven igual (shared/studio/sectionDevices.ts).
@@ -387,7 +394,7 @@ export interface BlockDataMap {
 }
 
 /** Reparto de las columnas de una sección: proporción de cada una (1-2 = un tercio y dos tercios). */
-export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1"] as const;
+export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1", "1-1-1-1-1-1-1", "1-1-1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
 export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
@@ -1181,7 +1188,7 @@ export function writeBlockText<T>(data: T, key: string, value: string): T {
   if (readBlockText(data, key) === undefined) return data;
   const m = TEXT_PATH_RE.exec(key)!;
   const d = data as Record<string, unknown>;
-  if (m[2] === undefined) return { ...d, [m[1]]: value } as T;
+  if (m[2] === undefined) return (m[1] === "title" || m[1] === "titleRich" ? setTitleField(d, m[1], value) : { ...d, [m[1]]: value }) as T;
   const list = (d[m[1]] as Record<string, unknown>[]).slice();
   const i = Number(m[2]);
   list[i] = { ...list[i], [m[3]]: value };
@@ -1195,6 +1202,7 @@ function structuredCloneSafe<T>(v: T): T {
 // ─── Dirección de la página ────────────────────────────────────────────────────
 
 import { pathProblem } from "./studio/pagePaths";
+import { setTitleField } from "./studio/titleRuns";
 export const PAGE_SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 
 /** Dirección a partir del título: minúsculas, sin tildes y con guiones. */

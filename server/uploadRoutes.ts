@@ -1,11 +1,11 @@
 import { Router, Request, Response } from "express";
 import multer from "multer";
 import { storagePut } from "./storage";
+import { UPLOAD_IMAGE_TYPES, storeMediaImage } from "./uploadImage";
 import { sdk } from "./_core/sdk";
 import { corporateContextFor } from "./_core/corporate/context";
 import { studioLevelAllowed } from "./internalTenants/studioPermissions";
 import { catalogLevelAllowed } from "./internalTenants/catalogPermissions";
-import { createMediaFile } from "./db";
 import { getUserFromRequest } from "./localAuth";
 import { isMultiTenant } from "./_core/tenant";
 import { requireCapability } from "./_core/capabilities/restGuard";
@@ -30,11 +30,7 @@ const upload = multer({
     fileSize: storageCeilingBytes(),
   },
   fileFilter: (_req, file, cb) => {
-    const allowed = [
-      "image/jpeg", "image/jpg", "image/png", "image/webp",
-      "image/gif", "image/svg+xml", "image/avif",
-    ];
-    if (allowed.includes(file.mimetype)) {
+    if ((UPLOAD_IMAGE_TYPES as readonly string[]).includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error("Tipo de archivo no permitido. Solo se aceptan imágenes (JPEG, PNG, WebP, GIF, SVG, AVIF)."));
@@ -105,28 +101,11 @@ router.post(
         return;
       }
 
-      const { buffer, mimetype, originalname, size } = req.file;
-      const ext = originalname.split(".").pop() || "jpg";
-      const timestamp = Date.now();
-      const random = Math.random().toString(36).substring(2, 8);
-      const key = `nayade/uploads/${timestamp}-${random}.${ext}`;
-
+      const { buffer, mimetype, originalname } = req.file;
       const adminUser = (req as Request & { adminUser?: { id: number } }).adminUser;
-      const { url, key: storedKey } = await storagePut(key, buffer, mimetype, { category: "media", originalName: originalname, uploadedBy: adminUser?.id ?? null });
+      const saved = await storeMediaImage({ buffer, mimetype, originalname, uploadedBy: adminUser?.id ?? null });
 
-      // Registrar en la base de datos de multimedia
-      const mediaRecord = await createMediaFile({
-        filename: `${timestamp}-${random}.${ext}`,
-        originalName: originalname,
-        url,
-        fileKey: storedKey,
-        mimeType: mimetype,
-        size: size,
-        type: "image",
-        uploadedBy: adminUser?.id,
-      });
-
-      res.json({ url, key: storedKey, filename: originalname, id: mediaRecord.id });
+      res.json({ url: saved.url, key: saved.key, filename: saved.filename, id: saved.id });
     } catch (err: unknown) {
       console.error("[Upload] Error:", err);
       const message = err instanceof Error ? err.message : "Error al subir la imagen";
@@ -147,27 +126,11 @@ router.post(
         return;
       }
 
-      const { buffer, mimetype, originalname, size } = req.file;
-      const ext = originalname.split(".").pop() || "jpg";
-      const timestamp = Date.now();
-      const random = Math.random().toString(36).substring(2, 8);
-      const key = `nayade/uploads/${timestamp}-${random}.${ext}`;
-
+      const { buffer, mimetype, originalname } = req.file;
       const adminUser = (req as Request & { adminUser?: { id: number } }).adminUser;
-      const { url, key: storedKey } = await storagePut(key, buffer, mimetype, { category: "media", originalName: originalname, uploadedBy: adminUser?.id ?? null });
+      const saved = await storeMediaImage({ buffer, mimetype, originalname, uploadedBy: adminUser?.id ?? null });
 
-      const mediaRecord = await createMediaFile({
-        filename: `${timestamp}-${random}.${ext}`,
-        originalName: originalname,
-        url,
-        fileKey: storedKey,
-        mimeType: mimetype,
-        size: size,
-        type: "image",
-        uploadedBy: adminUser?.id,
-      });
-
-      res.json({ url, key: storedKey, filename: originalname, id: mediaRecord.id });
+      res.json({ url: saved.url, key: saved.key, filename: saved.filename, id: saved.id });
     } catch (err: unknown) {
       console.error("[Upload] Error:", err);
       const message = err instanceof Error ? err.message : "Error al subir la imagen";

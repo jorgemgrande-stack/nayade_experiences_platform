@@ -704,6 +704,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("hide")}>{tx("Ocultar aquí")}</button>
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("show")}>{tx("Mostrar aquí")}</button>
         <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => runBatch("duplicate")}>{tx("Duplicar")}</button>
+        <button type="button" disabled={alive.length < 2} className="rounded border border-border px-1.5 py-0.5 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50" onClick={() => runBatch("group")} data-studio-group-selection>{tx("Agrupar")}</button>
         {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onCopy(alive)}>{tx("Copiar")}</button>}
         {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onLock(alive, !alive.every((id) => locked.has(id)))}>{alive.every((id) => locked.has(id)) ? tx("Desbloquear") : tx("Bloquear")}</button>}
         {layers && <button type="button" className="rounded border border-border px-1.5 py-0.5 hover:bg-muted" onClick={() => layers.onPasteLook(alive)}>{tx("Pegar estilo")}</button>}

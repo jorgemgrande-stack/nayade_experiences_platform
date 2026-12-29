@@ -271,9 +271,11 @@ export function productDoors(nav: RefNav): ProductDoor[] {
       // Los accesos contextuales (p. ej. al conocimiento) no dicen nada del estado del producto
       const items = itemsOf(e).filter((i) => !i.key?.startsWith("k-"));
       const ready = items.filter((i) => !i.pendingSetup);
+      // Lo que no depende de ninguna licencia (p. ej. «Dominio propio») no dice si el producto está en solo lectura
+      const licensed = ready.filter((i) => i.capabilities?.length);
       const href = (ready[0] ?? items[0])?.href;
       if (!href) return [];
-      const state = !ready.length ? "pending_setup" as const : ready.every((i) => i.readOnly) ? "read_only" as const : undefined;
+      const state = !ready.length ? "pending_setup" as const : ready.length && (licensed.length ? licensed : ready).every((i) => i.readOnly) ? "read_only" as const : undefined;
       return [{ product: e.product, ...PRODUCTS[e.product], href, ...(state ? { state } : {}) }];
     }),
   );

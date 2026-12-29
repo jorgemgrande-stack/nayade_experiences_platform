@@ -1,8 +1,8 @@
 /** Elephant Studio: copiar y pegar el ASPECTO de un bloque (ES-026), sin su contenido ni su visibilidad. Parte pura. */
 import type { PageBlock } from "../pageBlocks";
 
-/** Capas de aspecto que viajan: fondo/caja, tamaños por dispositivo, espacios, fondos extra, separador, efectos y partes. */
-export const LOOK_KEYS = ["style", "responsive", "space", "layers", "divider", "effects", "parts", "look"] as const;
+/** Capas de aspecto que viajan: fondo/caja, tamaños por dispositivo, espacios, fondos extra, separador, efectos, partes, posición (ES-035), dimensiones (ES-036), tipografía (ES-043) y animación (ES-042). */
+export const LOOK_KEYS = ["style", "responsive", "space", "layers", "divider", "effects", "parts", "look", "pos", "box", "typo", "anim"] as const;
 export type LookKey = (typeof LOOK_KEYS)[number];
 export type Look = Partial<Record<LookKey, unknown>> & { from?: string };
 

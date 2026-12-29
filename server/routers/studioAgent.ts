@@ -8,7 +8,7 @@ import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { opsLog } from "../_core/ops/log";
-import { studioLevelAllowed } from "../internalTenants/studioPermissions";
+import { corporateAgentAllow } from "../internalTenants/studioPermissions";
 import type { TrpcContext } from "../_core/context";
 import { executeTool, findTool, sharedHistory, sharedLimiter, toolCatalog, type AgentAuditEvent, type AgentToolContext } from "../studioAgentTools";
 
@@ -24,12 +24,9 @@ export async function agentContextFor(ctx: TrpcContext & { user: NonNullable<Trp
   return {
     tenantId: getTenantIdOrDefault(),
     actor: { id: String(ctx.user.id), name: ctx.user.name ?? ctx.user.email ?? `usuario ${ctx.user.id}` },
-    allow: (level) => {
-      // Sesión corporativa: capacidad firmada del nivel; con el estado de permisos sin verificar solo se edita, no se publica
-      if (corp) return studioLevelAllowed(corp.caps, level) && !(level === "publish" && corp.verified === false);
-      // Resto: el procedimiento ya exigió el permiso de administración del panel, el mismo que usa `cms.publishPage`
-      return true;
-    },
+    // Sesión corporativa: capacidad firmada del nivel (edit / publish / admin); con el estado de permisos sin verificar solo se edita.
+    // Resto: el procedimiento ya exigió el permiso de administración del panel, el mismo que usan `cms.publishPage` e `integrations.themeSave`
+    allow: (level) => corporateAgentAllow(corp, level),
     port: await pageBuilderPort(),
     audit: auditToLog,
     now: () => Date.now(),

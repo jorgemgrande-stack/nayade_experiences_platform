@@ -1186,3 +1186,23 @@ header[data-over-hero="light"] :is(a, button):not([data-site-surface] *, .bg-pri
 /* Elephant Studio · botones «sobrios» (opcional por bloque): contorno del color de acento y texto del color del contenido */
 .studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent) { background: transparent; color: var(--foreground); border: 2px solid var(--primary); box-shadow: none; }
 .studio-sober [data-slot="button"]:is(.bg-primary, .bg-accent):hover { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+
+/* BE-05: formato parcial dentro de titulares y textos. El degradado solo recorta el fondo al texto si el navegador lo admite;
+   si no, queda el color de respaldo (`color` en línea del fragmento) y el texto nunca se oculta. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .be-grad {
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+@media (forced-colors: active) {
+  .be-grad { background-image: none !important; -webkit-text-fill-color: currentColor; }
+}
+@media (max-width: 639px) {
+  .be-m-nograd { background-image: none !important; -webkit-text-fill-color: currentColor !important; }
+  .be-m-w400 { font-weight: 400 !important; }
+  .be-m-w700 { font-weight: 700 !important; }
+}

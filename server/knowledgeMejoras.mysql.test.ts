@@ -36,7 +36,10 @@ describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos e
     const r = await q("improvements.list", {}, adA);
     expect(r.status).not.toBe(200);
     expect(errCode(r)).toBe("PRECONDITION_FAILED");
-    expect(r.text).toMatch(/knowledge_suggestions/);
+    expect(r.status).toBe(412);
+    expect(r.json?.error?.json?.message).toBe("Las mejoras sugeridas todavía no están preparadas en esta empresa. Contacta con el soporte de Big Elephant.");
+    // El mensaje llega al panel: no puede filtrar nombres de tablas ni de migraciones.
+    expect(r.text).not.toMatch(/knowledge_suggestion|migraci|0118/i);
   });
 
   it("la actualización es aditiva y reversible (up, down, up)", async () => {
