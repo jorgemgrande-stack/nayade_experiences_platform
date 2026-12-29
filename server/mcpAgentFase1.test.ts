@@ -143,17 +143,18 @@ describe("F4 (servidor): conexiones visibles y revocables por una persona (P0)",
       return oauth.insertToken({ companyId: company, userId: user, clientId: "c1", familyId: fam, tokenHash: sha256Hex("r" + fam), kind: "refresh", scopes: ["studio:read"], resource: "r", createdAt: 1, expiresAt: 9e15 });
     };
     const a1 = await mk("emp-a", "7", "f".repeat(32));
-    await mk("emp-a", "8", "g".repeat(32));
+    await mk("emp-a", "8", "e".repeat(32));
     await mk("emp-b", "9", "h".repeat(32));
     const svc = buildMcpConnections({ settings: memSettings(), audit: memAudit(), oauth, now: () => 5 });
     const list = await svc.connections("emp-a");
     expect(list.map((c) => c.userId).sort()).toEqual(["7", "8"]);
     expect(JSON.stringify(list)).not.toMatch(/hash|token_hash|tokenHash/);
-    await expect(svc.revoke("emp-a", 999, "1")).rejects.toThrow();
+    await expect(svc.revoke("emp-a", "0".repeat(32), "1")).rejects.toThrow();
     // no se puede revocar la conexión de otra empresa
     const b = (await svc.connections("emp-b"))[0];
     await expect(svc.revoke("emp-a", b.id, "1")).rejects.toThrow();
-    await svc.revoke("emp-a", a1, "1");
+    expect(a1).toBeGreaterThan(0);
+    await svc.revoke("emp-a", "f".repeat(32), "1");
     expect((await svc.connections("emp-a")).map((c) => c.userId)).toEqual(["8"]);
     expect(oauth.tokens.filter((t) => t.familyId === "f".repeat(32)).every((t) => t.revokedReason === "revoked_by_admin")).toBe(true);
     expect((await svc.revokeAll("emp-a", "1")).revoked).toBe(1);

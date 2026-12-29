@@ -156,6 +156,22 @@ describe("8. mis conexiones (cada persona ve y revoca SOLO las suyas)", () => {
     expect((await svc.connections("c1")).map((c) => c.userId)).toEqual(["8"]);
     expect(oauth.tokens.find((t) => t.userId === "7")!.revokedReason).toBe("revoked_by_user");
   });
+  it("N3: el id de la conexión es el de la familia: no cambia al rotar el refresh y revocar por él revoca toda la familia", async () => {
+    const { svc, oauth } = await setup();
+    const antes = (await svc.connections("c1", "7"))[0];
+    expect(antes.id).toBe("a".repeat(32));
+    // rotación: el refresh viejo se marca rotado y se emite uno nuevo en la misma familia
+    const old = oauth.tokens.find((t) => t.userId === "7")!;
+    expect(await oauth.rotateRefresh("c1", old.id, T + 2)).toBe(true);
+    const nuevoId = await oauth.insertToken({ companyId: "c1", userId: "7", clientId: "cli", familyId: old.familyId, tokenHash: "hnuevo", kind: "refresh", scopes: ["studio:read"], resource: "r", createdAt: T + 2, expiresAt: T + 1e9 });
+    await oauth.insertToken({ companyId: "c1", userId: "7", clientId: "cli", familyId: old.familyId, tokenHash: "hacc", kind: "access", scopes: ["studio:read"], resource: "r", createdAt: T + 2, expiresAt: T + 1e9 });
+    expect(nuevoId).not.toBe(old.id);
+    const despues = (await svc.connections("c1", "7"))[0];
+    expect(despues.id).toBe(antes.id); // estable aunque la fila de refresh sea otra
+    await svc.revokeMine("c1", antes.id, "7"); // el id mostrado ANTES de rotar sigue sirviendo para revocar
+    expect(oauth.tokens.filter((t) => t.familyId === old.familyId).every((t) => t.revokedAt != null)).toBe(true);
+    expect(oauth.tokens.filter((t) => t.userId === "8").every((t) => t.revokedAt == null)).toBe(true);
+  });
   it("ninguna respuesta de conexiones lleva tokens ni hashes", async () => {
     const { svc } = await setup();
     expect(JSON.stringify(await svc.connections("c1"))).not.toMatch(/hash|token/i);

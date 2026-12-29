@@ -77,7 +77,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-type Confirm = null | { kind: "enable" | "adminTools" | "revoke" | "revokeMine" | "revokeAll"; id?: number };
+type Confirm = null | { kind: "enable" | "adminTools" | "revoke" | "revokeMine" | "revokeAll"; id?: string };
 
 function McpConnectionsScreen() {
   const tx = useStudioText();
@@ -205,9 +205,9 @@ function McpConnectionsScreen() {
   );
 }
 
-type ConnRow = { id: number; clientName: string | null; userId: string; scopes: string[]; createdAt: number; lastRefreshedAt: number | null; expiresAt: number };
+type ConnRow = { id: string; clientName: string | null; userId: string; scopes: string[]; createdAt: number; lastRefreshedAt: number | null; expiresAt: number };
 
-function ConnectionsTable({ title, q, showUser, onRevoke, busy, extra }: { title: string; q: { data?: ConnRow[]; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown }; showUser: boolean; onRevoke: (id: number) => void; busy: boolean; extra?: ReactNode }) {
+function ConnectionsTable({ title, q, showUser, onRevoke, busy, extra }: { title: string; q: { data?: ConnRow[]; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown }; showUser: boolean; onRevoke: (id: string) => void; busy: boolean; extra?: ReactNode }) {
   const tx = useStudioText();
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">

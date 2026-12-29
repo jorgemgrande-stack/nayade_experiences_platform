@@ -28,6 +28,8 @@ const listInput = z.object({
   limit: z.number().int().min(1).max(500).optional(),
 }).strict();
 
+/** Identificador de conexión = `family_id` (32 hex): no cambia cuando el refresh rota. */
+const connectionId = z.string().regex(/^[0-9a-f]{32}$/);
 const actorOf = (ctx: { user: { id: unknown } | null }) => String(ctx.user?.id ?? "?");
 
 /** Lógica compartida con las pruebas (sin tRPC). */
@@ -54,30 +56,30 @@ export function buildMcpConnections(deps: McpConnectionsDeps) {
         throw e;
       }
     },
-    /** Conexiones vivas de la empresa (una por autorización: familia de tokens). Nunca devuelve tokens ni hashes. */
+    /** Conexiones vivas de la empresa (una por autorización: familia de tokens). El `id` es el de la familia: estable al rotar el refresh. Nunca devuelve tokens ni hashes. */
     async connections(companyId: string, onlyUserId?: string) {
       const oauth = deps.oauth ?? sqlOauthStore;
       const rows = await oauth.listActive(companyId, deps.now(), onlyUserId);
       const out = [];
       for (const r of rows) {
         const c = await oauth.getClient(companyId, r.clientId);
-        out.push({ id: r.id, clientName: c?.clientName ?? null, userId: r.userId, scopes: r.scopes, createdAt: r.createdAt, lastRefreshedAt: r.lastUsedAt, expiresAt: r.expiresAt });
+        out.push({ id: r.familyId, clientName: c?.clientName ?? null, userId: r.userId, scopes: r.scopes, createdAt: r.createdAt, lastRefreshedAt: r.lastUsedAt, expiresAt: r.expiresAt });
       }
       return out;
     },
     /** Revoca una conexión (toda su familia de tokens): el agente pierde el acceso en su siguiente llamada. */
-    async revoke(companyId: string, id: number, by: string) {
+    async revoke(companyId: string, id: string, by: string) {
       const oauth = deps.oauth ?? sqlOauthStore;
-      const row = (await oauth.listActive(companyId, deps.now())).find((r) => r.id === id);
+      const row = (await oauth.listActive(companyId, deps.now())).find((r) => r.familyId === id);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Conexión no encontrada o ya revocada." });
       await oauth.revokeFamily(companyId, row.familyId, "revoked_by_admin", deps.now());
       opsLog("info", "McpConnections", "revoked", { tenant: companyId, actor: by, connectionUser: row.userId, client: row.clientId });
       return { revoked: 1 };
     },
     /** Una persona revoca SU conexión (equivalencia P0): solo si la conexión es suya. Nunca revela si la de otra persona existe. */
-    async revokeMine(companyId: string, id: number, userId: string) {
+    async revokeMine(companyId: string, id: string, userId: string) {
       const oauth = deps.oauth ?? sqlOauthStore;
-      const row = (await oauth.listActive(companyId, deps.now(), userId)).find((r) => r.id === id && r.userId === userId);
+      const row = (await oauth.listActive(companyId, deps.now(), userId)).find((r) => r.familyId === id && r.userId === userId);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Conexión no encontrada o ya revocada." });
       await oauth.revokeFamily(companyId, row.familyId, "revoked_by_user", deps.now());
       opsLog("info", "McpConnections", "revoked_mine", { tenant: companyId, actor: userId, client: row.clientId });
@@ -109,10 +111,10 @@ export function createMcpConnectionsRouter(deps: McpConnectionsDeps = defaults) 
     setAdminTools: adminProcedure.input(z.object({ enabled: z.boolean() }).strict()).mutation(({ input, ctx }) => svc.update(getTenantIdOrDefault(), { adminToolsEnabled: input.enabled }, actorOf(ctx))),
     /** Conexiones de agentes de IA activas de la empresa (equivalencia P0: lo que ve y puede revocar una persona). */
     connections: adminProcedure.query(() => svc.connections(getTenantIdOrDefault())),
-    revoke: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).mutation(({ input, ctx }) => svc.revoke(getTenantIdOrDefault(), input.id, actorOf(ctx))),
+    revoke: adminProcedure.input(z.object({ id: connectionId }).strict()).mutation(({ input, ctx }) => svc.revoke(getTenantIdOrDefault(), input.id, actorOf(ctx))),
     /** Mis conexiones: cualquier persona autenticada ve (y revoca) SOLO las suyas, sin ser administradora. La licencia la exige el guardián de ruta. */
     myConnections: protectedProcedure.query(({ ctx }) => svc.connections(getTenantIdOrDefault(), actorOf(ctx))),
-    revokeMine: protectedProcedure.input(z.object({ id: z.number().int().positive() }).strict()).mutation(({ input, ctx }) => svc.revokeMine(getTenantIdOrDefault(), input.id, actorOf(ctx))),
+    revokeMine: protectedProcedure.input(z.object({ id: connectionId }).strict()).mutation(({ input, ctx }) => svc.revokeMine(getTenantIdOrDefault(), input.id, actorOf(ctx))),
     revokeAll: adminProcedure.mutation(({ ctx }) => svc.revokeAll(getTenantIdOrDefault(), actorOf(ctx))),
     /** Registro de operaciones de agentes de la empresa (ventana máxima de 13 meses). */
     auditList: adminProcedure.input(listInput.default({})).query(({ input }) => svc.auditList(getTenantIdOrDefault(), input)),
