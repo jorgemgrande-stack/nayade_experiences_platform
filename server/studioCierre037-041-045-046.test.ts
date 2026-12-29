@@ -168,9 +168,13 @@ function createBlockCard() {
 
 describe("cierre 2: diapositiva libre en el carrusel de medios y estado propio del bloque", () => {
   it("el carrusel de medios guarda diapositivas libres (texto con formato saneado, fondo) y hace ida y vuelta", () => {
-    const [c] = normalizeBlocks([{ id: "cm", type: "carousel", data: { title: "", images: [{ url: "", alt: "", kind: "free", html: "<h2>Hola</h2><p onclick=\"x()\">Texto <script>alert(1)</script></p>", bg: "#112233" }, { url: "", alt: "", kind: "free", html: "" }], perView: "3", autoplay: "off", lightbox: "off" } }]);
+    const [c] = normalizeBlocks([{ id: "cm", type: "carousel", data: { title: "", images: [{ url: "", alt: "", kind: "free", html: "<h2>Hola</h2><p onclick=\"x()\">Texto <script>alert(1)</script></p>", bg: "#112233" }, { url: "", alt: "", kind: "free", html: "" }, { url: "", alt: "" }, null, "no-es-diapositiva"], perView: "3", autoplay: "off", lightbox: "off" } }]);
     const imgs = (c.data as unknown as { images: Array<{ kind: string; html: string; bg?: string }> }).images;
-    expect(imgs).toHaveLength(1);
+    // La libre vacía se conserva (#2002, D2); la foto sin imagen y las entradas inválidas se descartan
+    expect(imgs).toHaveLength(2);
+    expect(imgs.map((i) => i.kind)).toEqual(["free", "free"]);
+    expect(imgs[1].html).toBe("");
+    expect(imgs[1].bg).toBeUndefined();
     expect(imgs[0].html).toContain("<h2>Hola</h2>");
     expect(imgs[0].html).not.toContain("script");
     expect(imgs[0].html).not.toContain("onclick");
