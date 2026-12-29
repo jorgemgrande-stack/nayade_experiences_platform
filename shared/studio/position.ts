@@ -1,9 +1,131 @@
 /**
- * Elephant Studio: propiedad opcional de bloque `position` (orden ES-035..049). Reservada en el registro `blockExt`; la implementa la entrega
- * que corresponda. Mientras no exista, no guarda nada y las páginas se ven como siempre.
+ * Posicionamiento avanzado y composición libre (ES-035). Propiedad OPCIONAL de bloque (`block.pos`), independiente por dispositivo:
+ * modo (estático, relativo, absoluto, fijo, pegajoso), anclaje respecto al contenedor, coordenadas X/Y, profundidad, rotación,
+ * escala, origen de la transformación y desbordamiento. Sin `pos`, el bloque se coloca como siempre.
  */
-export interface BlockPosition {}
+import { DEVICES, type Device } from "../pageBlocks";
+import { DEVICE_MEDIA } from "./responsive";
+import { isObj, len, lenCss, normalizeLen, num, oneOf, type Len } from "./lengths";
 
-export function normalizePosition(_raw: unknown, _h: { isColor: (v: unknown) => boolean; safeUrl: (v: unknown) => string }): BlockPosition | undefined {
-  return undefined;
+export const POS_MODES = ["static", "relative", "absolute", "fixed", "sticky"] as const;
+export type PosMode = (typeof POS_MODES)[number];
+export const POS_ANCHORS = ["tl", "tc", "tr", "cl", "c", "cr", "bl", "bc", "br"] as const;
+export type PosAnchor = (typeof POS_ANCHORS)[number];
+export const POS_OVERFLOW = ["visible", "hidden", "clip", "auto"] as const;
+export type PosOverflow = (typeof POS_OVERFLOW)[number];
+
+export interface PosSpec {
+  mode?: PosMode;
+  /** Esquina, borde o centro del contenedor desde el que se miden X e Y (absoluto y fijo) */
+  anchor?: PosAnchor;
+  x?: Len;
+  y?: Len;
+  /** Profundidad (z-index) */
+  z?: number;
+  /** Grados */
+  rotate?: number;
+  scale?: number;
+  /** Punto fijo de la rotación y la escala */
+  origin?: PosAnchor;
+  overflow?: PosOverflow;
+}
+export type BlockPosition = Partial<Record<Device, PosSpec>>;
+
+export function normalizePosSpec(raw: unknown): PosSpec | undefined {
+  if (!isObj(raw)) return undefined;
+  const s: PosSpec = {};
+  const mode = oneOf(POS_MODES, raw.mode);
+  if (mode && mode !== "static") s.mode = mode;
+  const anchor = oneOf(POS_ANCHORS, raw.anchor);
+  if (anchor) s.anchor = anchor;
+  const x = normalizeLen(raw.x);
+  const y = normalizeLen(raw.y);
+  if (x) s.x = x;
+  if (y) s.y = y;
+  const z = num(raw.z, -100, 1000, 0);
+  if (z !== undefined) s.z = z;
+  const rotate = num(raw.rotate, -3600, 3600);
+  if (rotate) s.rotate = rotate;
+  const scale = num(raw.scale, 0.05, 20, 3);
+  if (scale !== undefined && scale !== 1) s.scale = scale;
+  const origin = oneOf(POS_ANCHORS, raw.origin);
+  if (origin && origin !== "c") s.origin = origin;
+  const overflow = oneOf(POS_OVERFLOW, raw.overflow);
+  if (overflow && overflow !== "visible") s.overflow = overflow;
+  return Object.keys(s).length ? s : undefined;
+}
+
+export function normalizePosition(raw: unknown, _h?: unknown): BlockPosition | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: BlockPosition = {};
+  for (const d of DEVICES) {
+    const s = normalizePosSpec(raw[d]);
+    if (s) out[d] = s;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+const ORIGIN_CSS: Record<PosAnchor, string> = { tl: "0 0", tc: "50% 0", tr: "100% 0", cl: "0 50%", c: "50% 50%", cr: "100% 50%", bl: "0 100%", bc: "50% 100%", br: "100% 100%" };
+
+/** Declaraciones CSS de un dispositivo (sin llaves). */
+export function posDeclarations(p: PosSpec): string {
+  const d: string[] = [];
+  const x = p.x ?? len(0);
+  const y = p.y ?? len(0);
+  const mode = p.mode ?? (p.z !== undefined ? "relative" : undefined);
+  let translate = "";
+  if (mode) d.push(`position:${mode}`);
+  if (mode === "absolute" || mode === "fixed") {
+    const a = p.anchor ?? "tl";
+    const col = a[1] === "l" || a === "tl" || a === "bl" ? "l" : a === "tr" || a === "br" || a === "cr" ? "r" : "c";
+    const row = a[0] === "t" ? "t" : a[0] === "b" ? "b" : "c";
+    if (col === "l") d.push(`left:${lenCss(x)}`);
+    else if (col === "r") d.push(`right:${lenCss(x)}`);
+    else d.push(`left:calc(50% + ${lenCss(x)})`);
+    if (row === "t") d.push(`top:${lenCss(y)}`);
+    else if (row === "b") d.push(`bottom:${lenCss(y)}`);
+    else d.push(`top:calc(50% + ${lenCss(y)})`);
+    if (col === "c" || row === "c") translate = `translate(${col === "c" ? "-50%" : "0"},${row === "c" ? "-50%" : "0"}) `;
+  } else if (mode === "relative") {
+    if (p.x) d.push(`left:${lenCss(x)}`);
+    if (p.y) d.push(`top:${lenCss(y)}`);
+  } else if (mode === "sticky") {
+    d.push(`top:${lenCss(y)}`);
+  }
+  if (p.z !== undefined) d.push(`z-index:${p.z}`);
+  const tf = `${translate}${p.rotate ? `rotate(${p.rotate}deg) ` : ""}${p.scale ? `scale(${p.scale})` : ""}`.trim();
+  if (tf) d.push(`transform:${tf}`);
+  if (tf && p.origin) d.push(`transform-origin:${ORIGIN_CSS[p.origin]}`);
+  if (p.overflow) d.push(`overflow:${p.overflow}`);
+  return d.map((x2) => `${x2}!important`).join(";");
+}
+
+/** CSS por dispositivo. `sel` lo construye el llamador (nunca texto libre). */
+export function posCss(pos: BlockPosition | undefined, sel: string): string {
+  if (!pos) return "";
+  return DEVICES.map((dv) => {
+    const p = pos[dv];
+    const decl = p ? posDeclarations(p) : "";
+    return decl ? `@media ${DEVICE_MEDIA[dv]}{${sel}{${decl}}}` : "";
+  }).join("");
+}
+
+/** Cambia un dispositivo (o lo quita con `undefined`). Devuelve `undefined` si el bloque se queda sin posición propia. */
+export function setPosSpec(pos: BlockPosition | undefined, device: Device, spec: PosSpec | undefined): BlockPosition | undefined {
+  return normalizePosition({ ...(pos ?? {}), [device]: spec });
+}
+
+/** Copia la posición de un dispositivo a los demás. */
+export function copyPosToAll(pos: BlockPosition | undefined, from: Device): BlockPosition | undefined {
+  const src = pos?.[from];
+  return src ? normalizePosition(Object.fromEntries(DEVICES.map((d) => [d, src]))) : pos;
+}
+
+/** Posiciones de `n` elementos repartidos en círculo alrededor del centro del contenedor (absolutos, anclados al centro). */
+export function circularLayout(n: number, radius: number, startDeg = -90): PosSpec[] {
+  const count = Math.max(0, Math.min(36, Math.floor(n)));
+  return Array.from({ length: count }, (_, i) => {
+    const a = ((startDeg + (360 / Math.max(1, count)) * i) * Math.PI) / 180;
+    return { mode: "absolute" as const, anchor: "c" as const, x: len(Math.round(Math.cos(a) * radius * 100) / 100), y: len(Math.round(Math.sin(a) * radius * 100) / 100) };
+  });
 }
