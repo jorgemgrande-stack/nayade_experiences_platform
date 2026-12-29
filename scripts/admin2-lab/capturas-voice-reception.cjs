@@ -30,6 +30,7 @@ const PANTALLAS = [
   { id: "voice-reception-tab", grupo: "Elephant Voice", titulo: "Pestaña Reception AI dentro de la centralita", esc: "telefonia", ir: CENTRALITA, tab: 4 },
   { id: "voice-config", grupo: "Elephant Voice", titulo: "Configuración y estados pendientes", esc: "telefonia", ir: CENTRALITA, tab: 5 },
   { id: "voice-vacio", grupo: "Elephant Voice", titulo: "Estado vacío: sin actividad todavía", esc: "telefoniavacia", ir: CENTRALITA, tab: 1 },
+  { id: "voice-puesta-en-marcha", grupo: "Reception AI", titulo: "Puesta en marcha de la voz: «Conexión telefónica» con el nivel de preparación SIP (configuración del proveedor pendiente; nunca forzado)", esc: "web", ir: "/admin/atencion-comercial/agente-ia/puesta-en-marcha" },
   { id: "reception-pendiente", grupo: "Reception AI", titulo: "Asistente guiado: configuración pendiente (sin asistente elegido)", esc: "completa", ir: RECEPCION },
   { id: "reception-asistente", grupo: "Reception AI", titulo: "Asistente guiado con asistente y avisos recibidos; telefonía opcional", esc: "web", ir: RECEPCION },
 ];

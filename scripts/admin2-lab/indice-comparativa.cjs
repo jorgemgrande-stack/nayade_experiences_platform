@@ -9,6 +9,7 @@ const PANT = [
     ["voice-historial-final", "Historial: resto de estados", "Final de la lista: perdida, cancelada, rechazada, desvío fallido, fallo técnico, sin identificar y saliente."],
     ["voice-detalle-ia", "Detalle: atendida por la IA", "Evidencia de la atención, resumen de la conversación de IA vinculada y devolución pendiente."],
     ["voice-detalle-ia-inferido", "Detalle: IA con vínculo inferido", "La conversación de IA se asocia por evidencia única coincidente (sin identificador común) y se indica como inferida, no confirmada."],
+    ["voice-detalle-ia-transferido", "Detalle: IA que transfirió a una persona", "Aviso: Elea transfirió la llamada (según el proveedor de voz); no consta que alguien respondiera, se comprueba en la centralita."],
     ["voice-detalle-desvio", "Detalle: desvío fallido a la IA", "Llegó a la extensión 103 y no se completó: se explica el motivo y queda por devolver."],
     ["voice-detalle-perdida", "Detalle: llamada perdida", "Nadie atendió; seguimiento y devolución."],
     ["voice-detalle-sin-identificar", "Detalle: sin identificar", "Evidencia insuficiente: no se inventa quién atendió."],
@@ -19,6 +20,7 @@ const PANT = [
     ["voice-vacio", "Estado vacío", "Sin actividad todavía: esperando el primer evento."],
   ]],
   ["Reception AI (laboratorio, datos ficticios)", [
+    ["voice-puesta-en-marcha", "Puesta en marcha de la voz: «Conexión telefónica»", "Nivel de preparación SIP (zadarmaVapiReadiness) en la tarjeta de recepción de llamadas telefónicas: configuración del proveedor pendiente; nunca se fuerza. Escritorio, claro (laboratorio)."],
     ["reception-pendiente", "Asistente guiado: configuración pendiente", "Sin asistente elegido; telefonía opcional y aviso de que no atiende hasta la activación."],
     ["reception-asistente", "Asistente guiado con asistente y avisos", "Asistente elegido y webhook configurado; faltan la prueba y el destino telefónico opcional."],
   ]],
