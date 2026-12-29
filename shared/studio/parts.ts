@@ -9,6 +9,7 @@
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
+import { DEVICE_MEDIA } from "./responsive";
 import { buttonCss, normalizeButton, setButtonProp, type PartButton } from "./buttonStyle";
 import { fxCss, imageFxCss, normalizeFx, setFxProp, type PartFx } from "./visualFx";
 import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, typeCss, type LogoBox, type PartType, type TypeValue } from "./typography";
@@ -244,8 +245,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       }
     }
   }
-  const media: Record<Device, string> = { desktop: "(min-width:1024px)", tablet: "(min-width:768px) and (max-width:1023.98px)", mobile: "(max-width:767.98px)" };
-  return base + DEVICES.map((d) => (byDevice[d] ? `@media ${media[d]}{${byDevice[d]}}` : "")).join("");
+  return base + DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("");
 }
 
 /** Nombre legible de una parte para la ruta y las acciones («Titular», «Subtítulo»…) */

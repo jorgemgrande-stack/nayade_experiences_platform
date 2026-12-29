@@ -1,5 +1,6 @@
 /** Elephant Studio ES-035..049: textos de interfaz (español → alemán) de esta función. */
 export const STUDIO_DE_COMPARADOR_REF: Record<string, string> = {
+  "Captura desactivada por el servidor.": "Erfassung vom Server deaktiviert.",
   "Comparar con referencia": "Mit Referenz vergleichen",
   "Carga la imagen de referencia y una captura de tu página en Studio. La comparación se hace en tu navegador: las imágenes no se suben ni se guardan.": "Lade das Referenzbild und einen Screenshot deiner Seite in Studio. Der Vergleich läuft in deinem Browser: Die Bilder werden weder hochgeladen noch gespeichert.",
   "Imagen de referencia": "Referenzbild",

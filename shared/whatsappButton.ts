@@ -281,10 +281,12 @@ export const WHATSAPP_AVOID_ATTR = "data-whatsapp-avoid";
 /** Webs de las empresas: también se aparta, en móvil, de los botones de envío y campos de los formularios (Náyade, como siempre). */
 export const WHATSAPP_AVOID_SELECTOR_LEGACY = `[${WHATSAPP_AVOID_ATTR}]`;
 export const WHATSAPP_AVOID_SELECTOR = `[${WHATSAPP_AVOID_ATTR}], form button[type="submit"], form input:not([type="hidden"]), form textarea, form select`;
+import { getActiveBreakpoints } from "./studio/siteBreakpoints";
+/** Valor de siempre (767); el corte real es el del sitio (ES-047). */
 export const WHATSAPP_MOBILE_MAX = 767;
 export function whatsappHidden(button: Box, avoid: Box[], viewportWidth: number, cartOpen = false): boolean {
   // Con el carrito abierto, a cualquier anchura: no tapa su pie ni «Finalizar compra»
   if (cartOpen) return true;
-  if (viewportWidth > WHATSAPP_MOBILE_MAX) return false;
+  if (viewportWidth >= getActiveBreakpoints().tablet) return false;
   return avoid.some((b) => boxesOverlap(button, b, 8));
 }

@@ -11,6 +11,7 @@ import { tabAltMechanismDevices, type TabDevice } from "@shared/studio/tabRespon
 import { vectorEmits } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
 import { safeHref } from "@shared/studio/blockLink";
+import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { openKey, selKey } from "@shared/studio/ixState";
 import {
   IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
@@ -37,7 +38,7 @@ interface IxApi {
 const IxCtx = createContext<IxApi | null>(null);
 export const useIx = (): IxApi | null => useContext(IxCtx);
 
-const deviceNow = (): Device => (typeof window === "undefined" ? "desktop" : window.innerWidth <= 767 ? "mobile" : window.innerWidth <= 1023 ? "tablet" : "desktop");
+const deviceNow = (): Device => (typeof window === "undefined" ? "desktop" : deviceAtWidth(window.innerWidth, getActiveBreakpoints()));
 
 function emitHash(): void {
   window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "", newURL: window.location.href }));

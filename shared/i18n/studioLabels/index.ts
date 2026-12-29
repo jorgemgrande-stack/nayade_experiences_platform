@@ -36,7 +36,9 @@ import { STUDIO_DE_BOTONES_PRECISION } from "./botonesPrecision";
 import { STUDIO_DE_CIERRE_CAPAS_ESTILOS_BOTONES_CARRUSELES } from "./cierreCapasEstilosBotonesCarruseles";
 import { STUDIO_DE_CARRUSELES } from "./carruseles";
 import { STUDIO_DE_RESPONSIVE_AV } from "./responsiveAv";
+import { STUDIO_DE_RESPONSIVE_CIERRE } from "./responsiveCierre";
 import { STUDIO_DE_COMPARADOR_REF } from "./comparadorRef";
+import { STUDIO_DE_COMPARADOR_CIERRE } from "./comparadorCierre";
 import { STUDIO_DE_AGENTES } from "./agentes";
 import { STUDIO_DE_CIERRE_039_044 } from "./cierre039044";
 import { STUDIO_DE_ENLACE_COMPONENTE } from "./enlaceComponente";
@@ -61,7 +63,9 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_CIERRE_CAPAS_ESTILOS_BOTONES_CARRUSELES,
   ...STUDIO_DE_CARRUSELES,
   ...STUDIO_DE_RESPONSIVE_AV,
+  ...STUDIO_DE_RESPONSIVE_CIERRE,
   ...STUDIO_DE_COMPARADOR_REF,
+  ...STUDIO_DE_COMPARADOR_CIERRE,
   ...STUDIO_DE_AGENTES,
   ...STUDIO_DE_CIERRE_039_044,
   ...STUDIO_DE_ENLACE_COMPONENTE,

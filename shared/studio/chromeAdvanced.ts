@@ -12,6 +12,7 @@
  */
 import { isPartColor, partColorCss } from "./parts";
 import { sanitizeSvg } from "./svgSafe";
+import { getActiveBreakpoints, mediaFor } from "./siteBreakpoints";
 
 export const CHROME_ADV_STYLE_ID = "site-chrome-adv";
 
@@ -20,11 +21,11 @@ export type DeviceKey = (typeof DEVICE_KEYS)[number];
 export type PerDevice<T> = Partial<Record<DeviceKey, T>>;
 
 /** Mismos tramos que el resto de Studio (shared/studio/responsive.ts), repetidos aquí para no arrastrar dependencias. */
-export const CHROME_MEDIA: Record<DeviceKey, string> = {
-  desktop: "(min-width:1024px)",
-  tablet: "(min-width:768px) and (max-width:1023.98px)",
-  mobile: "(max-width:767.98px)",
-};
+export const CHROME_MEDIA = {
+  get desktop() { return mediaFor("desktop", getActiveBreakpoints()); },
+  get tablet() { return mediaFor("tablet", getActiveBreakpoints()); },
+  get mobile() { return mediaFor("mobile", getActiveBreakpoints()); },
+} as Record<DeviceKey, string>;
 
 export const HEADER_SCROLL_MODES = ["fixed", "hide", "shrink"] as const;
 export const LOGO_POSITIONS = ["left", "center"] as const;

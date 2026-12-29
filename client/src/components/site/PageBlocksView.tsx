@@ -10,6 +10,9 @@ import { inlineTitleHtml } from "@shared/studio/titleRuns";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
+import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
+import { MobileSource } from "@/components/site/MobileSource";
+import { hideCss, isDefaultBreakpoints, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
@@ -755,7 +758,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
     <section className={cn("relative overflow-hidden", media ? "min-h-[360px] md:min-h-[460px]" : "bg-primary", !d.imageUrl && d.videoUrl && "bg-black")}>
       {d.imageUrl && (
         <picture>
-          {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
+          {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
           <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
@@ -1046,7 +1049,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : (
             <CaptureFrame d={b.data}>
             <picture>
-              {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
+              {b.data.mobileImageUrl && <MobileSource src={b.data.mobileImageUrl} />}
               <img data-qs-frame="0" {...responsiveImage(b.data.url, IMAGE_SIZES.content)} {...ratioDimensions(b.data.ratio)} alt={b.data.decorative === "on" ? "" : b.data.alt} aria-hidden={b.data.decorative === "on" ? true : undefined} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
             </CaptureFrame>
@@ -3349,6 +3352,8 @@ function typographyClasses(s: BlockStyle): string {
 }
 
 function hiddenClasses(s: BlockStyle): string {
+  // Con cortes propios del sitio la visibilidad la da el CSS de Studio (`visibilityCss`), no las clases fijas de Tailwind
+  if (!isDefaultBreakpoints(getActiveBreakpoints())) return "";
   const h = s.hideOn ?? [];
   return cn(h.includes("mobile") && "max-md:hidden", h.includes("tablet") && "md:max-lg:hidden", h.includes("desktop") && "lg:hidden");
 }
@@ -3385,6 +3390,12 @@ function VisFrame({ block, children }: { block: PageBlock; children: ReactNode }
       {children}
     </div>
   );
+}
+
+/** ES-047: visibilidad por dispositivo con los cortes propios del sitio. Vacío con los cortes de siempre (ahí mandan las clases). */
+function visibilityCss(block: PageBlock, edit: boolean): string {
+  if (edit || !block.style?.hideOn?.length || isDefaultBreakpoints(getActiveBreakpoints()) || !/^[a-z0-9-]{1,40}$/i.test(block.id)) return "";
+  return hideCss(block.style.hideOn, [`[data-qr="${block.id}"]`, `[data-lk="${block.id}"]`]);
 }
 
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
@@ -3499,6 +3510,7 @@ function useOwnLookState(ref: { current: HTMLDivElement | null }, id: string, wa
 
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  useActiveBreakpoints();
   const ref = useRef<HTMLDivElement>(null);
   useOwnLookState(ref, block.id, !!(look?.selected || look?.open || look?.closed));
   if (!look) return <>{children}</>;
@@ -3527,7 +3539,8 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block);
+  useActiveBreakpoints();
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -4438,6 +4451,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // Vigencia programada: en la web (no en el editor ni en la vista previa) los bloques fuera de fechas no se pintan, aunque la
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
+  useApplySiteBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);

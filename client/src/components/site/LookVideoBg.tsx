@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LookVideo } from "@shared/studio/look";
+import { getActiveBreakpoints, mediaFor } from "@shared/studio/siteBreakpoints";
 
-const MOBILE = "(max-width:767.98px)";
+const mobileQuery = () => mediaFor("mobile", getActiveBreakpoints());
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -15,7 +16,7 @@ export function LookVideoBg({ video, edit }: { video: LookVideo; edit: boolean }
   const [near, setNear] = useState(false);
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
-    const phone = !!window.matchMedia?.(MOBILE).matches;
+    const phone = !!window.matchMedia?.(mobileQuery()).matches;
     setAllowed(!edit && !reduced() && !(phone && video.mobile === "hide"));
   }, [edit, video.mobile]);
   useEffect(() => {

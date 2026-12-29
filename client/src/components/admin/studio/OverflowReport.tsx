@@ -28,11 +28,11 @@ export function useCustomWidths(): [number[], (next: number[]) => void] {
   return [list, save];
 }
 
-const KIND: Record<OverflowKind, string> = { page: "La página se desplaza hacia los lados", outside: "Sobresale por la derecha", block: "Contenido más ancho que su caja", distorted: "Imagen deformada" };
+const KIND: Record<OverflowKind, string> = { page: "La página se desplaza hacia los lados", outside: "Sobresale por la derecha", block: "Contenido más ancho que su caja", distorted: "Imagen deformada", overlap: "Dos bloques se pisan" };
 const CAUSE: Record<OverflowCause, string> = { heading: "un título", text: "un texto", image: "una imagen", table: "una tabla", media: "un vídeo o contenido incrustado", box: "una caja o columnas", unknown: "un elemento sin identificar" };
 const INTENT: Record<OverflowIntent, string> = { error: "Error", auto: "Intencionado (desplazamiento propio)", marked: "Intencionado (marcado)" };
 
-export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, onWidth, onRestore }: {
+export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, onWidth, onRestore, onSelect, onMarkIntentional }: {
   blocks: PageBlock[];
   nameOf: (blockId: string) => string;
   customWidths: number[];
@@ -41,6 +41,10 @@ export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, o
   onWidth: (w: number) => void;
   /** Devuelve el lienzo al ancho y dispositivo que tenía antes del informe */
   onRestore: () => void;
+  /** Selecciona el bloque en el editor (el informe se cierra para verlo) */
+  onSelect?: (blockId: string) => void;
+  /** Marca o quita «desborde intencionado» en un bloque */
+  onMarkIntentional?: (blockId: string, on: boolean) => void;
 }) {
   const tx = useStudioText();
   const [open, setOpen] = useState(false);
@@ -89,7 +93,7 @@ export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, o
 
           <div className="space-y-2 rounded-lg border border-border p-3" data-custom-widths>
             <span className="text-sm font-medium">{tx("Mis anchos de referencia")}</span>
-            <p className="text-xs text-muted-foreground">{tx("Se añaden al informe y a la lista de anchos del lienzo. Se guardan en este navegador. Los cortes de la web publicada siguen siendo 767 y 1023 px.")}</p>
+            <p className="text-xs text-muted-foreground">{tx("Se añaden al informe y a la lista de anchos del lienzo. Se guardan en este navegador. Los cortes de la web se definen en «Responsive» (por defecto 768 y 1024 px).")}</p>
             <div className="flex flex-wrap items-center gap-1.5">
               {customWidths.map((w) => (
                 <span key={w} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
@@ -120,11 +124,22 @@ export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, o
               {rows.map((r) => (
                 <div key={`${r.blockId}|${r.kind}|${r.intent}`} className="rounded-lg border border-border p-2.5 text-xs" data-intent={r.intent}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">{r.blockId ? nameOf(r.blockId) : tx("Página")}</span>
+                    <span className="font-semibold">{r.blockId ? nameOf(r.blockId) : tx("Página")}{r.other ? ` ↔ ${nameOf(r.other)}` : ""}</span>
                     <span className={r.intent === "error" ? "font-semibold text-destructive" : "text-muted-foreground"}>{tx(INTENT[r.intent])}</span>
                   </div>
                   <p>{tx(KIND[r.kind])}{r.maxBy > 0 ? ` · ${tx("hasta {n} px", { n: r.maxBy })}` : ""}</p>
                   <p className="text-muted-foreground">{tx("En: {anchos} px", { anchos: r.widths.join(", ") })} · {tx("Probable causa: {causa}", { causa: tx(CAUSE[r.cause]) })}</p>
+                  {r.blockId && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {onSelect && <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setOpen(false); onSelect(r.blockId); }}>{tx("Seleccionar «{name}»", { name: nameOf(r.blockId) })}</Button>}
+                      {onSelect && r.other && <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setOpen(false); onSelect(r.other!); }}>{tx("Seleccionar «{name}»", { name: nameOf(r.other!) })}</Button>}
+                      {onMarkIntentional && r.intent !== "auto" && (
+                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { onMarkIntentional(r.blockId, r.intent === "error"); if (r.other) onMarkIntentional(r.other, r.intent === "error"); }}>
+                          {r.intent === "error" ? tx("Es intencionado") : tx("Quitar la marca de intencionado")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
               {unmeasured.length > 0 && <p className="text-xs text-muted-foreground">{tx("No se pudo medir en: {anchos} px (el lienzo no llegó a ese ancho).", { anchos: unmeasured.join(", ") })}</p>}

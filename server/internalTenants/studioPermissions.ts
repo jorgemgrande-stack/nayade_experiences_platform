@@ -47,7 +47,7 @@ const EDIT = [
   "pageEditor", "pagePreview", "importHtmlPreview", "simulateForm", "pageExport", "pageImportPreview", "pageImportDraft", "pagePoints", "pagePoint", "recoverPoint", "savePageDraft", "discardPageDraft", "setPageMeta", "pageVersions", "pageVersionPreview", "studioTokens",
   "savedBlocks", "saveReusableBlock", "renameSavedBlock", "deleteSavedBlock",
   // Páginas (nacen en borrador, sin publicar)
-  "sitePages", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
+  "sitePages", "getSiteBreakpoints", "getPages", "getPageBlocks", "createSitePage", "duplicateSitePage", "updatePageSettings",
   // Lectura de lo que Studio necesita para editar (medios, menús, banner, idiomas)
   "getMediaFiles", "getMenuItems", "menuPreview", "getSlideshowItems", "orphanPages", "styleImpact",
   "i18nConfig", "i18nPlan", "pagesOverview", "pageTranslations", "pageTranslationEditor", "translationStudio", "contentTranslations",
@@ -59,7 +59,7 @@ const EDIT = [
 
 const PUBLISH = [
   // Lo que cambia la web en vivo
-  "publishPage", "setPagePublished", "restorePageVersion", "setHomePage", "setPageInMenu", "savePageBlocks", "savePageContent", "upsertPage",
+  "publishPage", "setPagePublished", "restorePageVersion", "setHomePage", "setSiteBreakpoints", "setPageInMenu", "savePageBlocks", "savePageContent", "upsertPage",
   "createMenuItem", "updateMenuItem", "deleteMenuItem", "reorderMenuItems",
   "createSlideshowItem", "updateSlideshowItem", "deleteSlideshowItem", "reorderSlideshowItems",
   // Traducciones: validar = publicar; quitar la validación = despublicar
@@ -68,7 +68,7 @@ const PUBLISH = [
 
 const ADMIN = [
   // Borrado definitivo y configuración crítica del sitio
-  "deleteSitePage", "deleteMediaFile", "getSiteSettings", "updateSiteSettings", "testGHLConnection", "getGHLStatus",
+  "deleteSitePage", "deleteMediaFile", "captureReferenceUrl", "getRefCaptureHosts", "setRefCaptureHosts", "getSiteSettings", "updateSiteSettings", "testGHLConnection", "getGHLStatus",
   // SEO crítico: indexación, robots.txt y datos estructurados de la página y del sitio
   "getPageSeo", "setPageSeo", "setSiteSeo",
   // Idiomas del sitio

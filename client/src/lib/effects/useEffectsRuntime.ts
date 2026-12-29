@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PageBlock } from "@shared/pageBlocks";
 import { hasEffects } from "@shared/studio/effects";
+import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import type { FxRuntime } from "./runtime";
 
-const deviceNow = () => (window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop") as "mobile" | "tablet" | "desktop";
+const deviceNow = () => deviceAtWidth(window.innerWidth, getActiveBreakpoints());
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 
 /** Orden de prueba desde el editor: cambia `nonce` para volver a reproducir */

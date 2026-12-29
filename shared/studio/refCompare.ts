@@ -67,6 +67,27 @@ export function resizeToWidth(src: Rgba, w: number): Rgba {
   return { width: w, height: h, data: out };
 }
 
+/** Zona a ignorar (contenido dinámico) en píxeles de la imagen normalizada. */
+export interface CmpRect { x: number; y: number; width: number; height: number }
+
+/** Máscara de píxeles excluidos (1 = se ignora) para una imagen de ese ancho y alto. */
+export function buildMask(width: number, height: number, rects: readonly CmpRect[]): Uint8Array | undefined {
+  if (!rects.length) return undefined;
+  const m = new Uint8Array(width * height);
+  for (const r of rects) {
+    const x0 = Math.max(0, Math.floor(r.x)); const y0 = Math.max(0, Math.floor(r.y));
+    const x1 = Math.min(width, Math.ceil(r.x + r.width)); const y1 = Math.min(height, Math.ceil(r.y + r.height));
+    for (let y = y0; y < y1; y++) m.fill(1, y * width + x0, y * width + Math.max(x0, x1));
+  }
+  return m;
+}
+
+/** Recorta una imagen a un alto (filas de arriba). */
+export function cropHeight(src: Rgba, h: number): Rgba {
+  if (h >= src.height) return src;
+  return { width: src.width, height: h, data: src.data.slice(0, src.width * h * 4) };
+}
+
 function pixelDiffers(a: Rgba, b: Rgba, x: number, y: number, tol: number): boolean {
   if (y >= a.height || y >= b.height) return true; // zona que solo existe en una imagen
   const i = (y * a.width + x) * 4; const j = (y * b.width + x) * 4;
@@ -75,7 +96,7 @@ function pixelDiffers(a: Rgba, b: Rgba, x: number, y: number, tol: number): bool
 }
 
 /** Compara dos imágenes ya normalizadas al mismo ancho. El alto comparado es el mayor; lo que sobra cuenta como distinto. */
-export function compareSameWidth(a: Rgba, b: Rgba, toleranceRaw: number, cell: number = CMP_CELL): CmpResult {
+export function compareSameWidth(a: Rgba, b: Rgba, toleranceRaw: number, cell: number = CMP_CELL, exclude: readonly CmpRect[] = []): CmpResult {
   assertRgba(a); assertRgba(b);
   if (a.width !== b.width) throw new Error("Las imágenes deben tener el mismo ancho");
   const tol = clampTolerance(toleranceRaw);
@@ -85,8 +106,12 @@ export function compareSameWidth(a: Rgba, b: Rgba, toleranceRaw: number, cell: n
   const minX = new Int32Array(cols * rows).fill(2147483647); const minY = new Int32Array(cols * rows).fill(2147483647);
   const maxX = new Int32Array(cols * rows).fill(-1); const maxY = new Int32Array(cols * rows).fill(-1);
   let diff = 0;
+  const mask = buildMask(width, height, exclude);
+  let masked = 0;
+  if (mask) for (let i = 0; i < mask.length; i++) masked += mask[i];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
+      if (mask && mask[y * width + x]) continue;
       if (!pixelDiffers(a, b, x, y, tol)) continue;
       diff++;
       const k = Math.floor(y / cell) * cols + Math.floor(x / cell);
@@ -114,7 +139,7 @@ export function compareSameWidth(a: Rgba, b: Rgba, toleranceRaw: number, cell: n
     regions.push({ x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, pixels: px });
   }
   regions.sort((p, q) => q.pixels - p.pixels);
-  const total = width * height;
+  const total = width * height - masked;
   return {
     width, height, totalPixels: total, differentPixels: diff,
     matchPercent: total ? Math.round(((total - diff) / total) * 10000) / 100 : 100,
@@ -124,11 +149,13 @@ export function compareSameWidth(a: Rgba, b: Rgba, toleranceRaw: number, cell: n
 }
 
 /** Flujo completo: normaliza a un ancho común, avisa si las proporciones difieren más del 2 % y compara. */
-export function compareImages(a: Rgba, b: Rgba, tolerance: number): { result: CmpResult; a: Rgba; b: Rgba } {
+export function compareImages(a: Rgba, b: Rgba, tolerance: number, opts: { exclude?: readonly CmpRect[]; heightMode?: "full" | "crop" } = {}): { result: CmpResult; a: Rgba; b: Rgba } {
   assertRgba(a); assertRgba(b);
   const w = commonWidth(a, b);
-  const na = resizeToWidth(a, w); const nb = resizeToWidth(b, w);
-  const result = compareSameWidth(na, nb, tolerance);
+  let na = resizeToWidth(a, w); let nb = resizeToWidth(b, w);
+  // «Igualar el alto»: con `crop` se compara solo hasta donde llegan las dos páginas (lo que sobra no cuenta como distinto)
+  if (opts.heightMode === "crop") { const h = Math.min(na.height, nb.height); na = cropHeight(na, h); nb = cropHeight(nb, h); }
+  const result = compareSameWidth(na, nb, tolerance, CMP_CELL, opts.exclude ?? []);
   const d = aspectDiff(a, b);
   result.aspectDiffPercent = Math.round(d * 1000) / 10;
   result.aspectWarning = d > CMP_ASPECT_WARN;
@@ -136,13 +163,15 @@ export function compareImages(a: Rgba, b: Rgba, tolerance: number): { result: Cm
 }
 
 /** Imagen de diferencia: gris tenue donde coincide, rojo intenso donde difiere (misma regla que la métrica). */
-export function diffImage(a: Rgba, b: Rgba, toleranceRaw: number): Rgba {
+export function diffImage(a: Rgba, b: Rgba, toleranceRaw: number, exclude: readonly CmpRect[] = []): Rgba {
   const tol = clampTolerance(toleranceRaw);
   const width = a.width; const height = Math.max(a.height, b.height);
   const out = new Uint8ClampedArray(width * height * 4);
+  const mask = buildMask(width, height, exclude);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const o = (y * width + x) * 4;
+      if (mask && mask[y * width + x]) { out[o] = 120; out[o + 1] = 120; out[o + 2] = 200; out[o + 3] = 255; continue; }
       if (pixelDiffers(a, b, x, y, tol)) { out[o] = 220; out[o + 1] = 38; out[o + 2] = 38; out[o + 3] = 255; }
       else {
         const i = (y * a.width + x) * 4;
@@ -165,6 +194,8 @@ export interface ReportInput {
   title: string; notes: string; refName: string; studioName: string;
   refDataUrl: string; studioDataUrl: string; diffDataUrl: string;
   result: CmpResult; generatedAt: string; lang?: "es" | "de";
+  /** Secciones extra del informe (por sección, por componente, medidas…): títulos y líneas, todo se escapa */
+  extra?: Array<{ h: string; items: string[] }>;
 }
 
 const T = {
@@ -209,6 +240,7 @@ ${inp.notes.trim() ? `<h2>${e(t.notes)}</h2><pre>${e(inp.notes)}</pre>` : ""}
 <h2>${e(t.slider)}</h2><div class="slo"><div class="slw">${img(st, t.studio)}<div class="sl">${img(ref, t.ref)}</div></div></div>
 <h2>${e(t.blink)}</h2><div class="stack bl">${img(ref, t.ref)}${img(st, t.studio)}</div>
 <h2>${e(t.diff)}</h2><div class="hl">${img(df, t.diff)}${boxes}</div>
+${(inp.extra ?? []).map((x) => `<h2>${e(x.h)}</h2><ul>${x.items.map((i) => `<li>${e(i)}</li>`).join("")}</ul>`).join("")}
 <h2>${e(t.regions)}</h2>
 ${rows ? `<table><tr><th>#</th><th>x, y</th><th>w × h</th><th>px</th></tr>${rows}</table>` : `<p>${e(t.none)}</p>`}
 </body></html>`;
