@@ -35,6 +35,7 @@ import { STUDIO_DE_CABECERAS } from "./cabeceras";
 import { STUDIO_DE_BOTONES_PRECISION } from "./botonesPrecision";
 import { STUDIO_DE_CARRUSELES } from "./carruseles";
 import { STUDIO_DE_RESPONSIVE_AV } from "./responsiveAv";
+import { STUDIO_DE_RESPONSIVE_CIERRE } from "./responsiveCierre";
 import { STUDIO_DE_COMPARADOR_REF } from "./comparadorRef";
 import { STUDIO_DE_AGENTES } from "./agentes";
 
@@ -52,6 +53,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_BOTONES_PRECISION,
   ...STUDIO_DE_CARRUSELES,
   ...STUDIO_DE_RESPONSIVE_AV,
+  ...STUDIO_DE_RESPONSIVE_CIERRE,
   ...STUDIO_DE_COMPARADOR_REF,
   ...STUDIO_DE_AGENTES,
 };

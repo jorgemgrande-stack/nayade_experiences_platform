@@ -24,6 +24,7 @@ import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBl
 import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
+import { DEFAULT_BREAKPOINTS, SITE_BREAKPOINTS_KEY, isDefaultBreakpoints, normalizeBreakpoints, type SiteBreakpoints } from "../shared/studio/siteBreakpoints";
 import { planPageMove, parentPath, lastSegment, pathProblem } from "../shared/studio/pagePaths";
 import { isCollectionTemplateSlug } from "../shared/studio/collections";
 import { plainTextToHtml, type SiteTokenData } from "./_core/templates/starterSite";
@@ -81,6 +82,27 @@ export async function setHomePage(slug: string) {
   await d.insert(systemSettings).values({ key: HOME_PAGE_SETTING_KEY, value, label: "Página de portada de la web", category: "web" }).onDuplicateKeyUpdate({ set: { value } });
   // El menú no cambia: la página sigue viéndose también en su propia dirección
   return { success: true };
+}
+
+// ─── Puntos de ruptura del sitio (ES-047) ────────────────────────────────────
+
+/** Cortes de tableta y escritorio del sitio (`system_settings.site_breakpoints`). Sin ajuste: 768 / 1024, como siempre. */
+export async function getSiteBreakpoints(): Promise<SiteBreakpoints> {
+  const d = await getDb();
+  if (!d) return { ...DEFAULT_BREAKPOINTS };
+  const [row] = await d.select({ value: systemSettings.value }).from(systemSettings).where(eq(systemSettings.key, SITE_BREAKPOINTS_KEY)).limit(1);
+  return normalizeBreakpoints(row?.value);
+}
+
+/** Guarda los cortes (solo de la lista cerrada, tableta < escritorio). Los de siempre se guardan como vacío. */
+export async function setSiteBreakpoints(raw: unknown) {
+  const bp = normalizeBreakpoints(raw);
+  const wanted = raw as { tablet?: unknown; desktop?: unknown } | null;
+  if (!wanted || wanted.tablet !== bp.tablet || wanted.desktop !== bp.desktop) throw new PageBlocksError("Elige cortes de la lista y que la tableta empiece antes que el escritorio.");
+  const d = await db();
+  const value = isDefaultBreakpoints(bp) ? "" : JSON.stringify(bp);
+  await d.insert(systemSettings).values({ key: SITE_BREAKPOINTS_KEY, value, label: "Puntos de ruptura de la web (Studio)", category: "web" }).onDuplicateKeyUpdate({ set: { value } });
+  return { success: true, breakpoints: bp };
 }
 
 // ─── Lectura ──────────────────────────────────────────────────────────────────

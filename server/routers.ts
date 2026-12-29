@@ -1119,6 +1119,11 @@ export const appRouter = router({
         return page && page.isPublished ? page : null;
       }),
 
+    getSiteBreakpoints: publicProcedure.query(async () => {
+      const { getSiteBreakpoints } = await import("./pageBuilderDb");
+      return getSiteBreakpoints();
+    }),
+
     getPublicPageBlocks: publicProcedure
       .input(z.object({ slug: z.string() }))
       .query(async ({ input }) => {
@@ -1878,6 +1883,18 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const { deleteSitePage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => deleteSitePage(input.slug, { confirmLegal: input.confirmLegal }));
+      }),
+
+    getSiteBreakpoints: adminProcedure.query(async () => {
+      const { getSiteBreakpoints } = await import("./pageBuilderDb");
+      return getSiteBreakpoints();
+    }),
+
+    setSiteBreakpoints: adminProcedure
+      .input(z.object({ tablet: z.number().int(), desktop: z.number().int() }))
+      .mutation(async ({ input }) => {
+        const { setSiteBreakpoints } = await import("./pageBuilderDb");
+        return pageBuilderCall(() => setSiteBreakpoints(input));
       }),
 
     setHomePage: adminProcedure

@@ -7,6 +7,8 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { useDeviceKind } from "@/hooks/useDeviceKind";
+import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
+import { hideCss, isDefaultBreakpoints, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
@@ -3167,7 +3169,15 @@ function typographyClasses(s: BlockStyle): string {
 }
 
 function hiddenClasses(s: BlockStyle): string {
+  // Con cortes propios del sitio la visibilidad la da el CSS de Studio (`visibilityCss`), no las clases fijas de Tailwind
+  if (!isDefaultBreakpoints(getActiveBreakpoints())) return "";
   return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
+}
+
+/** ES-047: visibilidad por dispositivo con los cortes propios del sitio. Vacío con los cortes de siempre (ahí mandan las clases). */
+function visibilityCss(block: PageBlock, edit: boolean): string {
+  if (edit || !block.style?.hideOn?.length || isDefaultBreakpoints(getActiveBreakpoints()) || !/^[a-z0-9-]{1,40}$/i.test(block.id)) return "";
+  return hideCss(block.style.hideOn, [`[data-qr="${block.id}"]`, `[data-lk="${block.id}"]`]);
 }
 
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
@@ -3235,6 +3245,7 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
  */
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  useActiveBreakpoints();
   if (!look) return <>{children}</>;
   const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
   return (
@@ -3261,7 +3272,8 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block);
+  useActiveBreakpoints();
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + visibilityCss(block, edit);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -4099,6 +4111,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // Vigencia programada: en la web (no en el editor ni en la vista previa) los bloques fuera de fechas no se pintan, aunque la
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
+  useApplySiteBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);

@@ -8,6 +8,7 @@
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { DEVICE_PROPS, isOverflowOk, ownValue, inheritedValue, type DeviceProp, type Responsive } from "./responsive";
 import { deviceForWidth } from "./previewWidth";
+import { getActiveBreakpoints } from "./siteBreakpoints";
 import { OVERFLOW_TOLERANCE, type OverflowKind, type OverflowSample } from "./overflow";
 
 type AnyBlock = PageBlock & { responsive?: Responsive };
@@ -41,10 +42,11 @@ export function ownSummary(block: AnyBlock): Record<Device, DeviceProp[]> {
   return out;
 }
 
-/** Dispositivo que se aplica a un ancho y su rango (los cortes de la web: 767 / 1023). */
+/** Dispositivo que se aplica a un ancho y su rango (con los cortes activos del sitio; por defecto 767 / 1023). */
 export function widthRange(width: number): { device: Device; from: number; to: number | null } {
   const device = deviceForWidth(width);
-  return device === "mobile" ? { device, from: 0, to: 767 } : device === "tablet" ? { device, from: 768, to: 1023 } : { device, from: 1024, to: null };
+  const bp = getActiveBreakpoints();
+  return device === "mobile" ? { device, from: 0, to: bp.tablet - 1 } : device === "tablet" ? { device, from: bp.tablet, to: bp.desktop - 1 } : { device, from: bp.desktop, to: null };
 }
 
 // ─── Desbordes clasificados ──────────────────────────────────────────────────
@@ -75,6 +77,8 @@ export interface ClassifiedOverflow {
   cause: OverflowCause;
   prop?: DeviceProp;
   tag?: string;
+  /** Solo en `overlap`: el otro bloque que se pisa con `blockId` */
+  other?: string;
   /** Ancho del lienzo en que se midió */
   width: number;
   device: Device;
@@ -126,18 +130,46 @@ export function intentionalIds(blocks: PageBlock[]): string[] {
   return ids;
 }
 
+/** Caja de un bloque (de cualquier nivel) tal como se pinta, con los bloques que lo contienen. */
+export interface RectSample { blockId: string; left: number; top: number; right: number; bottom: number; ancestors: string[] }
+
+/** Solape mínimo (px, en el lado más corto) para avisar: por debajo son redondeos y bordes que se tocan. */
+export const OVERLAP_MIN = 8;
+
+/**
+ * ES-047: solapamientos entre bloques. Dos bloques se pisan si sus cajas se cruzan más de `OVERLAP_MIN` px en ambos ejes y
+ * ninguno contiene al otro (un bloque dentro de una sección no cuenta). Lo marcado «desborde intencionado» (en cualquiera de
+ * los dos) se clasifica como intencionado. Una caja por bloque; pares ordenados por solape.
+ */
+export function overlapIssues(rects: RectSample[], intentional: string[], width: number): ClassifiedOverflow[] {
+  const device = deviceForWidth(width);
+  const out: ClassifiedOverflow[] = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i], b = rects[j];
+      if (a.blockId === b.blockId || a.ancestors.indexOf(b.blockId) >= 0 || b.ancestors.indexOf(a.blockId) >= 0) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w <= OVERLAP_MIN || h <= OVERLAP_MIN) continue;
+      const marked = intentional.indexOf(a.blockId) >= 0 || intentional.indexOf(b.blockId) >= 0;
+      out.push({ blockId: a.blockId, other: b.blockId, kind: "overlap", by: Math.round(Math.min(w, h)), intent: marked ? "marked" : "error", cause: "box", width, device });
+    }
+  }
+  return out.sort((x, y) => y.by - x.by);
+}
+
 // ─── Informe a varios anchos ─────────────────────────────────────────────────
 
 export interface WidthReport { width: number; device: Device; measured: boolean; issues: ClassifiedOverflow[] }
-export interface BlockReportRow { blockId: string; kind: OverflowKind; intent: OverflowIntent; cause: OverflowCause; prop?: DeviceProp; widths: number[]; maxBy: number }
+export interface BlockReportRow { blockId: string; other?: string; kind: OverflowKind; intent: OverflowIntent; cause: OverflowCause; prop?: DeviceProp; widths: number[]; maxBy: number }
 
 /** Agrupa las incidencias de todos los anchos por bloque, tipo e intención: una fila por problema con los anchos en que aparece. */
 export function groupReport(reports: WidthReport[]): BlockReportRow[] {
   const rows: Record<string, BlockReportRow> = {};
   for (const r of reports) {
     for (const i of r.issues) {
-      const k = `${i.blockId}|${i.kind}|${i.intent}`;
-      const row = rows[k] ?? (rows[k] = { blockId: i.blockId, kind: i.kind, intent: i.intent, cause: i.cause, prop: i.prop, widths: [], maxBy: 0 });
+      const k = `${i.blockId}|${i.other ?? ""}|${i.kind}|${i.intent}`;
+      const row = rows[k] ?? (rows[k] = { blockId: i.blockId, other: i.other, kind: i.kind, intent: i.intent, cause: i.cause, prop: i.prop, widths: [], maxBy: 0 });
       if (row.widths.indexOf(r.width) < 0) row.widths.push(r.width);
       row.maxBy = Math.max(row.maxBy, i.by);
     }
@@ -153,6 +185,7 @@ export const OVERFLOW_BASE: Record<OverflowKind, string> = {
   outside: "Sobresale {n} px por el lado derecho en la vista {device}.",
   block: "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado.",
   distorted: "Una imagen se ve deformada en la vista {device}: revisa su encuadre.",
+  overlap: "Dos bloques se pisan {n} px en la vista {device}.",
 };
 export const OVERFLOW_HINT: Partial<Record<OverflowCause, string>> = {
   heading: " Probable causa: el tamaño de los títulos.",

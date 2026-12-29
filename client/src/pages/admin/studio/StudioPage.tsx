@@ -45,7 +45,9 @@ import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
 import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { setOverflowOk } from "@shared/studio/responsive";
 import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
+import { ResponsiveTools } from "@/components/admin/studio/ResponsiveTools";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
@@ -915,6 +917,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   // El documento al lienzo
   const shownBlocks = viewing ? ((versionPreview.data?.blocks ?? []) as PageBlock[]) : blocks;
+  const canvasBlocks = useMemo(() => globals.forCanvas(shownBlocks), [globals.forCanvas, shownBlocks]);
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!canvasReady || !win || !doc.loaded) return;
@@ -1310,7 +1313,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             customWidths={customRefWidths}
             onCustomWidths={setCustomRefWidths}
             onWidth={applyWidth}
+            onSelect={(id) => select(id)}
+            onMarkIntentional={(id, on) => doc.updateBlock(id, (b) => setOverflowOk(b, on), `${id}:overflowOk`)}
             onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+          />
+          <ResponsiveTools
+            blocks={blocks}
+            canvasBlocks={canvasBlocks}
+            tokens={(tokens.data ?? {}) as ToCanvas["tokens"]}
+            pageTitle={pageTitle}
+            pagePath={pagePath}
+            lang={lang ?? undefined}
+            device={device}
+            customWidths={customRefWidths}
+            onBlocks={(next) => doc.change(next)}
+            onBreakpointsSaved={retryCanvas}
           />
           <button
             type="button"
