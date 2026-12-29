@@ -4,7 +4,7 @@ import { sourceKey } from "./logic";
 
 type View = {
   accessible: number; documents: number; sources: Array<{ source: string; count: number }>; lastUpdatedAt: number | null;
-  blocked: Record<"unclassified" | "channel" | "pending" | "level" | "validity", number>; conflicts: number; excluded: number;
+  blocked: Record<"unclassified" | "channel" | "pending" | "level" | "validity", number>; conflicts: number; excluded: number; withheld: number;
 };
 
 export function ChannelSummary({ consumer, enabled, connected, view, failed }: { consumer: string; enabled: boolean; connected: boolean; view: View | undefined; failed: boolean }) {
@@ -30,12 +30,13 @@ export function ChannelSummary({ consumer, enabled, connected, view, failed }: {
         {view.documents > 0 && <p>{t("conocimiento.channelSummary.documents", { n: view.documents })}</p>}
         {view.lastUpdatedAt != null && <p>{t("conocimiento.channelSummary.updated", { date: dateTime(new Date(view.lastUpdatedAt).toISOString()) })}</p>}
         <p>{t(consumer === "copilot" ? "conocimiento.channelSummary.internal" : "conocimiento.channelSummary.external")}</p>
-        {(blocked.length > 0 || view.excluded > 0) && (
+        {(blocked.length > 0 || view.excluded > 0 || view.withheld > 0) && (
           <>
             <p className="font-medium text-foreground">{t("conocimiento.channelSummary.blocked")}</p>
             <ul className="list-disc pl-4">
               {blocked.map((k) => <li key={k}>{t(`conocimiento.channelSummary.${k}`, { n: view.blocked[k] })}</li>)}
               {view.excluded > 0 && <li>{t("conocimiento.channelSummary.excluded", { n: view.excluded })}</li>}
+              {view.withheld > 0 && <li>{t("conocimiento.channelSummary.withheld", { n: view.withheld })}</li>}
             </ul>
           </>
         )}

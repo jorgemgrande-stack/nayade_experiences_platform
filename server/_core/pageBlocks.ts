@@ -589,6 +589,11 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
     // Una reacción nunca se salta las reglas de contenido: su cambio pasa por el mismo saneado que el bloque
     data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
     style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
+    // Estilos y efectos, tipografía, posición y dimensiones: cada cambio pasa por el mismo saneado que la propiedad del bloque
+    ext: (k, p) => {
+      const v = EXT_NORMALIZERS[k](p, { isColor: isPartColor, safeUrl: safeImage });
+      return isObj(v) ? v : undefined;
+    },
   });
   // Resto de propiedades del registro `blockExt` (cada una con su saneado; sin valor válido no se guarda)
   const ext: Record<string, unknown> = interact ? { interact } : {};

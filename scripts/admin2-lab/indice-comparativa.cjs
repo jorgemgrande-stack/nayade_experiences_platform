@@ -9,6 +9,7 @@ const PANT = [
     ["voice-historial-final", "Historial: resto de estados", "Final de la lista: perdida, cancelada, rechazada, desvío fallido, fallo técnico, sin identificar y saliente."],
     ["voice-detalle-ia", "Detalle: atendida por la IA", "Evidencia de la atención, resumen de la conversación de IA vinculada y devolución pendiente."],
     ["voice-detalle-ia-inferido", "Detalle: IA con vínculo inferido", "La conversación de IA se asocia por evidencia única coincidente (sin identificador común) y se indica como inferida, no confirmada."],
+    ["voice-detalle-ia-transferido", "Detalle: IA que transfirió a una persona", "Aviso: Elea transfirió la llamada (según el proveedor de voz); no consta que alguien respondiera, se comprueba en la centralita."],
     ["voice-detalle-desvio", "Detalle: desvío fallido a la IA", "Llegó a la extensión 103 y no se completó: se explica el motivo y queda por devolver."],
     ["voice-detalle-perdida", "Detalle: llamada perdida", "Nadie atendió; seguimiento y devolución."],
     ["voice-detalle-sin-identificar", "Detalle: sin identificar", "Evidencia insuficiente: no se inventa quién atendió."],
@@ -19,11 +20,12 @@ const PANT = [
     ["voice-vacio", "Estado vacío", "Sin actividad todavía: esperando el primer evento."],
   ]],
   ["Reception AI (laboratorio, datos ficticios)", [
+    ["voice-puesta-en-marcha", "Puesta en marcha de la voz: «Conexión telefónica»", "Nivel de preparación SIP (zadarmaVapiReadiness) en la tarjeta de recepción de llamadas telefónicas: configuración del proveedor pendiente; nunca se fuerza. Escritorio, claro (laboratorio)."],
     ["reception-pendiente", "Asistente guiado: configuración pendiente", "Sin asistente elegido; telefonía opcional y aviso de que no atiende hasta la activación."],
     ["reception-asistente", "Asistente guiado con asistente y avisos", "Asistente elegido y webhook configurado; faltan la prueba y el destino telefónico opcional."],
   ]],
 ];
-const V = [["escritorio", "Escritorio"], ["movil", "Móvil 390 px"]];
+const V = [["escritorio", "Escritorio"], ["tablet", "Tablet 820 px"], ["movil", "Móvil 390 px"]];
 const C = [["light-es", "Claro · ES"], ["dark-es", "Oscuro · ES"], ["light-de", "Claro · DE"], ["dark-de", "Oscuro · DE"]];
 const live = imgs.filter((f) => f.startsWith("live-")).sort();
 const LIVE_T = { "live-voice-sin-activar.jpg": "Elephant Voice en LIVE: permiso concedido, módulo «pendiente de configurar» (sin conector Zadarma activo)" };
@@ -38,8 +40,8 @@ figure{margin:0;flex:1 1 220px;min-width:200px;max-width:340px}figure img{width:
 <header><h1>Comparativa visual · Elephant Voice y Reception AI</h1><div>28/12/2026 · laboratorio local con datos ficticios y revisión en LIVE (big-elephant.live). Sin llamadas, sin Zadarma ni Vapi reales, sin consumo.</div><nav><a href="#live">LIVE</a>`;
 for (const [g, pp] of PANT) for (const [id, t] of pp) html += `<a href="#${id}">${esc(t)}</a>`;
 html += `</nav></header>
-<div class="nota"><b>Límites.</b> En LIVE, Voice está concedida pero «pendiente de configurar»: pasarla a activa exige un conector Zadarma operativo y no hay autorización para credenciales reales. Por eso el historial, la columna «Atendió» y el detalle de llamada se muestran en el laboratorio con datos ficticios (mismo código que production). Reception AI sí se revisa en LIVE. Capturas del laboratorio: escritorio 1440 px y móvil 390 px, claro y oscuro, español y alemán.</div>
-<div class="nota"><b>Hallazgos de la revisión.</b><ol><li>Columna «Número» del historial en escritorio: el teléfono se parte en cuatro líneas (+34 / 600 / 111 / 001) por falta de ancho. Es legible pero mejorable (no se ha tocado).</li><li>Alemán: en Reception AI siguen en español los días de la semana (Lunes, Martes…), el nombre «Recepción», el idioma «Español», el tono «Cercano» y el aviso «Una conversación de WhatsApp espera a una persona». El resto de la pantalla y todo Voice están traducidos.</li><li>Una llamada sin identificar muestra el resultado «Atendida» con «Atendió: Sin identificar»: es coherente (el proveedor la dio por atendida) pero conviene validarlo con una llamada real.</li><li>En LIVE, la integración con Knowledge es visible: pestaña «Asistentes» con Reception AI, WhatsApp AI y Elea «Conectado en el código» y todos los interruptores apagados por defecto (no se pulsó ninguno).</li></ol></div>
+<div class="nota"><b>Límites.</b> En LIVE, Voice está concedida pero «pendiente de configurar»: pasarla a activa exige un conector Zadarma operativo y no hay autorización para credenciales reales. Por eso el historial, la columna «Atendió» y el detalle de llamada se muestran en el laboratorio con datos ficticios (mismo código que production). Reception AI sí se revisa en LIVE. Capturas del laboratorio: escritorio 1440 px, tablet 820 px y móvil 390 px, claro y oscuro, español y alemán. Teclado: scripts/admin2-lab/comprobar-teclado.cjs (Tab sin trampas, flechas en pestañas, 0 controles sin foco visible ni sin nombre).</div>
+<div class="nota"><b>Hallazgos de la revisión.</b><ol><li>Columna «Número» del historial: el teléfono se partía en cuatro líneas en las capturas de escritorio; corregido en #1998 y repetida la captura (escritorio, tablet y móvil).</li><li>Alemán: las capturas anteriores de Reception AI en alemán eran en realidad en español (el laboratorio no aplicaba el idioma a ese escenario) y, ya en alemán, seguían en español los días, el idioma y el tono. Corregido en #1998 (días, idiomas, tonos y tipos traducidos) y repetidas todas las capturas en alemán. Siguen en español, por ser contenido y no interfaz: el nombre por defecto «Recepción» y el saludo de ejemplo; y el aviso «Una conversación de WhatsApp espera a una persona» (otra ventana).</li><li>Una llamada sin identificar muestra el resultado «Atendida» con «Atendió: Sin identificar»: es coherente (el proveedor la dio por atendida) pero conviene validarlo con una llamada real.</li><li>En LIVE, la integración con Knowledge es visible: pestaña «Asistentes» con Reception AI, WhatsApp AI y Elea «Conectado en el código» y todos los interruptores apagados por defecto (no se pulsó ninguno).</li></ol></div>
 <h2 id="live">LIVE · big-elephant.live.bigelephant.es (solo lectura)</h2><div class="live">`;
 for (const f of live) html += `<h3>${esc(LIVE_T[f] || LIVE_R(f))}</h3><div class="fila"><figure><a href="img/${f}"><img src="img/${f}" loading="lazy"></a></figure></div>`;
 html += `</div>`;

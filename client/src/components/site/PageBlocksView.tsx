@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
@@ -20,7 +21,7 @@ import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -453,10 +454,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const applySize = (size: string) => {
     const r = restoreRange();
     if (!r || r.collapsed || !size) return;
-    const span = doc().createElement("span");
-    span.style.fontSize = size;
-    try { r.surroundContents(span); } catch { span.appendChild(r.extractContents()); r.insertNode(span); }
-    ref.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    // BE-15: el tamaño va en un span pegado al texto, dentro de su enlace (ver shared/studio/richRuns.ts)
+    const root = ref.current;
+    if (!root) return;
+    const pct = parseFloat(size);
+    if (!Number.isFinite(pct)) return;
+    applyMarksToSelection(root, r, { style: `font-size:${pct}%` });
+    root.dispatchEvent(new Event("input", { bubbles: true }));
     refresh((n) => n + 1);
   };
   return (
@@ -2162,6 +2166,18 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   const aw = ACCORDION_WORDS[site.locale.slice(0, 2).toLowerCase()] ?? ACCORDION_WORDS.es;
   const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.firstOpen === "on" ? [0] : []));
   const live = !ed && !preview;
+  // ES-038: las acciones de interacciones abren y cierran apartados; abrirlos a mano también se anuncia a las reglas
+  const ixOpen = useIxOpen(live ? b.id : undefined);
+  const openStr = Array.from(openSet).sort((p, q) => p - q).join(",");
+  useEffect(() => {
+    if (!live || ixOpen.requested === null || ixOpen.raw === openStr) return;
+    setOpenSet(new Set(ixOpen.requested));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ixOpen.raw]);
+  useEffect(() => {
+    if (live && ixOpen.raw !== openStr) ixOpen.announce(Array.from(openSet));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, openStr]);
   // CAP-21: enlace directo por apartado (ancla propia o derivada del nombre); abre el apartado al entrar con #ancla
   const anchors = effectiveAnchors(d.items.map((it) => ({ anchor: it.anchor, name: it.title })), d.deepLink === "on");
   const anchorsKey = anchors.join("|");
