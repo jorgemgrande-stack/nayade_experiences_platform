@@ -101,6 +101,14 @@ export class KnowledgeService {
     return { entries: [...entries, ...(await this.store.legacy())], installed };
   }
 
+  /** Lo que un canal puede llegar a ver: WhatsApp no recibe lo heredado que la empresa excluyó. */
+  private async forChannel(consumer: KnowledgeConsumer): Promise<KnowledgeEntry[]> {
+    const { entries } = await this.all();
+    if (consumer.channel !== "whatsapp" || !this.store.whatsappExcluded) return entries;
+    const excluded = new Set(await this.store.whatsappExcluded());
+    return excluded.size ? entries.filter((e) => !excluded.has(e.id)) : entries;
+  }
+
   async list(f: { status?: KnowledgeStatus; kind?: string; level?: KnowledgeLevel | "none"; search?: string; source?: string } = {}) {
     const { entries } = await this.all();
     const q = (f.search ?? "").trim().toLowerCase();
@@ -218,7 +226,7 @@ export class KnowledgeService {
 
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
   async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {
-    const { entries } = await this.all();
+    const entries = await this.forChannel(consumer);
     const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), lang: opts.lang });
     const byId = new Map(entries.map((e) => [e.id, e]));
     return {
@@ -247,7 +255,7 @@ export class KnowledgeService {
   async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
     try {
       const schema = await this.store.schema();
-      const { entries } = await this.all();
+      const entries = await this.forChannel(consumer);
       const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
       const published = entries.filter((e) => e.status === "published");
       const usableTotal = published.filter((e) => accessDecision(e, consumer, this.now()).allowed).length;

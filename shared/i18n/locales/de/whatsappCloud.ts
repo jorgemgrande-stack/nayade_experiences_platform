@@ -274,6 +274,11 @@ export default {
     logEntry: "{date} · Unterhaltung {id} · {mode} · {outcome}",
   },
   knowledge: {
+    inheritedTitle: "Bisherige Inhalte von Reception AI",
+    inheritedHelp: "WhatsApp AI antwortet auch mit diesen Einträgen. Sie können hier ausschließen, was nicht verwendet werden soll: Nichts wird gelöscht und Reception AI nutzt die Einträge weiter.",
+    inheritedExclude: "Nicht in WhatsApp verwenden",
+    inheritedInclude: "In WhatsApp verwenden",
+    inheritedExcluded: "Wird in WhatsApp nicht verwendet",
     added: "Inhalt hinzugefügt",
     manage: "Gesamtes Wissen verwalten",
     activationNote: "Was du hier hinzufügst, wird verwendet, sobald Elephant Knowledge für WhatsApp in deinem Unternehmen aktiv ist. Bis dahin nutzt die KI weiterhin das bisherige Wissen.",

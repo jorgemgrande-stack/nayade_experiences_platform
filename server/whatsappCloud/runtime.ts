@@ -31,6 +31,7 @@ import { WhatsappService, type LlmMessage } from "./service";
 import { knowledgeFlags } from "../knowledge/flags";
 import { knowledgeService } from "../knowledge/runtime";
 import { whatsappKnowledgeResult } from "../knowledge/adapters/whatsapp";
+import { readWhatsappExcluded } from "../knowledge/whatsappExclusions";
 import type { KnowledgeResult } from "../../shared/knowledge";
 import { TenantDbWhatsappStore } from "./store";
 import { WhatsappMedia, defaultMediaDeps } from "./media";
@@ -69,7 +70,9 @@ export async function whatsappCredentials(): Promise<Record<string, string>> {
 async function knowledge(): Promise<string> {
   try {
     const settings = await reception.settings();
-    const [items, catalog] = await Promise.all([reception.knowledge(false), settings.includeCatalog ? publishedCatalog().catch(() => []) : Promise.resolve([])]);
+    const excluded = new Set(await readWhatsappExcluded());
+    const [all, catalog] = await Promise.all([reception.knowledge(false), settings.includeCatalog ? publishedCatalog().catch(() => []) : Promise.resolve([])]);
+    const items = all.filter((i) => !excluded.has(i.id));
     return buildKnowledgeBlock({ companyName: companyName(), settings, items, catalog });
   } catch (e) {
     // WhatsApp AI no exige Reception AI instalada: sin sus tablas no hay conocimiento heredado (estado «vacío»), no un fallo técnico.
