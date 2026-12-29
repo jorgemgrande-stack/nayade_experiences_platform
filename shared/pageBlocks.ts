@@ -176,7 +176,7 @@ export interface BlockDataMap {
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
-    selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
+    selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
@@ -451,6 +451,8 @@ export interface TabItem {
   /** ES-039: la imagen al lado del texto, y el estilo del panel de esta pestaña */
   panelLayout?: "stack" | "side";
   panelStyle?: "default" | "soft" | "brand" | "dark" | "plain";
+  /** ES-039: colores por estado de esta pestaña (shared/studio/tabStates.ts) */
+  stateColors?: string;
   /** CAP-11: ancla propia de la pestaña (shared/studio/anchors.ts) */
   anchor?: string;
   text: string;

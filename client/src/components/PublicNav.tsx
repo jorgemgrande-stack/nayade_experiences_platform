@@ -297,6 +297,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   // Iconos propios de enlaces y acciones, y megamenús (solo con ajustes avanzados)
   const labelOf = (href: string, label: string) => <ChromeLabel ic={chromeIconFor(adv, href)} label={label} />;
   const actIcon = (key: string, label: string) => <ChromeLabel ic={chromeIconFor(adv, `action:${key}`)} label={label} />;
+  const megaBlocksOf = (href: string) => { const m = megaFor(adv, href); return m ? tenantTheme?.chromeBlocks?.[m.globalKey] : undefined; };
   const isMegaItem = (href: string) => !!megaFor(adv, href) && !!tenantTheme?.chromeBlocks?.[megaFor(adv, href)!.globalKey]?.length;
   // Web de una empresa: solo las secciones que tiene contratadas (nada mientras se sabe); la instalación propia, todas
   const { features: site, text: siteText } = usePublicSite();
@@ -704,7 +705,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
             <div key={link.href || link.label}>
               <div className="flex items-center justify-between">
                 {/* El label siempre navega a la ruta principal del ítem */}
-                {isToggleOnly(link.href, !!link.children) ? (
+                {isToggleOnly(link.href, !!link.children || isMegaItem(link.href)) ? (
                   <button
                     type="button"
                     className="flex-1 text-left px-4 py-3 rounded-xl hover:bg-muted font-display font-medium text-foreground cursor-pointer"
@@ -733,11 +734,12 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                   </button>
                 )}
                 {/* Si tiene hijos, el chevron expande/colapsa el submenú */}
-                {link.children && (
+                {(link.children || isMegaItem(link.href)) && (
                   <button
                     className="p-3 text-muted-foreground hover:text-primary"
                     aria-label={link.label}
                     aria-expanded={expandedMobile === link.label}
+                    {...(isMegaItem(link.href) ? { "aria-controls": `${panelId}-mega-${link.label.replace(/[^a-zA-Z0-9]/g, "")}` } : {})}
                     onClick={(e) => {
                       e.stopPropagation();
                       setExpandedMobile(expandedMobile === link.label ? null : link.label);
@@ -747,7 +749,19 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                   </button>
                 )}
               </div>
-              {link.children && expandedMobile === link.label && (
+              {isMegaItem(link.href) && expandedMobile === link.label && (
+                // Megamenú con contenido libre en el panel móvil: se despliega como un acordeón; Escape lo cierra y devuelve el foco al botón
+                <div
+                  id={`${panelId}-mega-${link.label.replace(/[^a-zA-Z0-9]/g, "")}`}
+                  data-hdr="mega-mobile"
+                  className="ml-2 pb-2"
+                  onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setExpandedMobile(null); (e.currentTarget.parentElement?.querySelector("button[aria-expanded]") as HTMLElement | null)?.focus(); } }}
+                  onClick={(e) => { if ((e.target as Element).closest("a[href]")) { setIsOpen(false); setExpandedMobile(null); } }}
+                >
+                  <ComposedBlocks blocks={megaBlocksOf(link.href)!} />
+                </div>
+              )}
+              {link.children && !isMegaItem(link.href) && expandedMobile === link.label && (
                 <div className="ml-4 space-y-0.5 pb-2">
                   {link.children.map((child) =>
                     isExternalUrl(child.href) ? (

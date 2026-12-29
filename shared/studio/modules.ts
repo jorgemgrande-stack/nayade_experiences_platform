@@ -61,6 +61,8 @@ type FieldDefBase =
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
   | { key: string; label: string; kind: "fieldValue"; refKey: string; advanced?: boolean }
   /** Varias casillas; se guarda como valores separados por comas */
+  /** ES-039: colores por estado (normal, ratón, activo, foco) y dispositivo; una sola cadena compacta (shared/studio/tabStates.ts) */
+  | { key: string; label: string; kind: "stateColors"; optional?: boolean; sparse?: boolean; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "order"; options: ReadonlyArray<{ value: string; label: string }>; optional?: boolean; sparse?: boolean; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "checks"; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean };
 
@@ -598,6 +600,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "transition", label: "Transición entre contenidos", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "fade", label: "Fundido" }, { value: "slide", label: "Deslizar" }, { value: "zoom", label: "Zoom suave" }], hint: "Con «reducir movimiento» activado en el dispositivo no se anima." },
     { key: "transitionMs", label: "Duración de la transición", kind: "select", optional: true, options: [{ value: "300", label: "Normal (0,3 s)" }, { value: "150", label: "Rápida (0,15 s)" }, { value: "600", label: "Lenta (0,6 s)" }, { value: "900", label: "Muy lenta (0,9 s)" }] },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "stateColors", label: "Colores por estado (todas las pestañas)", kind: "stateColors", optional: true, hint: "Fondo, texto y borde de la pestaña y del panel en cada estado, por dispositivo. Vacío: los colores del tema." },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
       key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "", title: "", bullets: "", imageUrl: "", imageAlt: "", badge: "", linkLabel: "", linkUrl: "" },
@@ -608,6 +611,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "panelStyle", label: "Estilo del panel de esta pestaña", kind: "select", sparse: true, options: [{ value: "default", label: "Como las demás" }, { value: "soft", label: "Fondo suave" }, { value: "brand", label: "Color de marca" }, { value: "dark", label: "Fondo oscuro" }, { value: "plain", label: "Sin marco" }] },
         { key: "panelLayout", label: "Imagen y texto de esta pestaña", kind: "select", sparse: true, options: [{ value: "stack", label: "Uno debajo del otro" }, { value: "side", label: "La imagen al lado del texto" }] },
         { key: "order", label: "Orden propio de esta pestaña", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden general de las pestañas." },
+        { key: "stateColors", label: "Colores por estado de esta pestaña", kind: "stateColors", sparse: true, hint: "Sustituyen a los generales solo en esta pestaña." },
         { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
         { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },

@@ -13,6 +13,7 @@ import { remaining, zonedTime } from "@shared/studio/countdown";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
 import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
+import { tabStatesCss } from "@shared/studio/tabStates";
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
@@ -214,6 +215,8 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   const anim = d.transition && d.transition !== "none" ? d.transition : null;
   const animMs = Number(d.transitionMs ?? "300") || 300;
   const hideSelector = d.selector === "hide";
+  // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
+  const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
@@ -274,10 +277,11 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
         tabIndex={0}
         data-tab-anim={anim ?? undefined}
         style={anim ? { animationDuration: `${animMs}ms` } : undefined}
+        {...(!hasRich ? { "data-tab-box": i } : {})}
         className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}
       >
         {hasRich ? (
-          <div className={cn("overflow-hidden", frame)}>{body}</div>
+          <div data-tab-box={i} className={cn("overflow-hidden", frame)}>{body}</div>
         ) : (
           t.text
         )}
@@ -321,8 +325,9 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
     </div>
   );
   return (
-    <div className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
+    <div data-tabs={id} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
       {anim && <style>{TAB_ANIM_CSS}</style>}
+      {stateCss && <style>{stateCss}</style>}
       <div className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}
         {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
@@ -332,6 +337,18 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   );
 }
 
+/** ES-039: CSS de los colores por estado. Globales sobre todas las pestañas y, después, los de cada pestaña (ganan por orden y por especificidad). */
+function tabStatesCssFor(id: string, global: string | undefined, perTab: Array<string | undefined>): string {
+  const scope = `:root [data-tabs="${id}"]`;
+  const parts: string[] = [];
+  const g = tabStatesCss(global, (p) => (p === "s" ? `${scope} [role=tab]` : `${scope} [data-tab-box]`));
+  if (g) parts.push(g);
+  perTab.forEach((v, i) => {
+    const c = tabStatesCss(v, (p) => (p === "s" ? `${scope} [id="${id}-t${i}"]` : `${scope} [data-tab-box="${i}"]`));
+    if (c) parts.push(c);
+  });
+  return parts.join("");
+}
 /** ES-039: partes del interior de una pestaña en el orden pedido (las que falten, al final; nada desconocido). */
 function tabPartsOrder(v: string | undefined): string[] {
   const all = TAB_PARTS.map((p) => p.value as string);

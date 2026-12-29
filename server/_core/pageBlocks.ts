@@ -26,6 +26,7 @@ import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
 import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { sanitizeHtmlBlock } from "../../shared/studio/htmlBlock";
+import { normalizeTabStates } from "../../shared/studio/tabStates";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
 import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
@@ -336,6 +337,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
+    case "stateColors":
+      return normalizeTabStates(v);
     case "order": {
       // Una permutación de las partes conocidas: lo desconocido se descarta, lo que falta se añade al final; el orden de serie no se guarda
       const all = f.options.map((o) => o.value);

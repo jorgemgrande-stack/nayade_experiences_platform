@@ -50,6 +50,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
 import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
+import { StateColorsEditor } from "@/components/admin/studio/StateColorsEditor";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -510,6 +511,8 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
       return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
+    case "stateColors":
+      return <StateColorsEditor label={f.label} hint={f.hint} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "order": {
       // ES-039: reordenar las partes de un panel con botones (subir/bajar); lo vacío es el orden de serie
       const all = f.options.map((o) => o.value);

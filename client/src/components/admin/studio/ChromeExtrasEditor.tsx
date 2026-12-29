@@ -244,7 +244,7 @@ export function ChromeExtrasEditor({ value, onChange, targets }: { value: string
           ))}
           {megas.length < CHROME_MEGA_MAX && <Button type="button" variant="outline" size="sm" onClick={() => set(["header", "mega"], [...megas, { url: "", globalKey: "" }])}><Plus className="mr-1 h-4 w-4" aria-hidden />{tx("Añadir megamenú")}</Button>}
         </>
-      ), "El desplegable del elemento elegido muestra, en lugar de la lista de enlaces, el bloque global que diseñes (columnas, imágenes, destacados…). En el móvil se sigue viendo la lista normal.")}
+      ), "El desplegable del elemento elegido muestra, en lugar de la lista de enlaces, el bloque global que diseñes (columnas, imágenes, destacados…). En el móvil se despliega como un acordeón dentro del menú.")}
 
       {section("ext-anim", "Apertura, cierre y animación de menús", (
         <>
