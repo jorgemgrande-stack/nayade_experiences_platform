@@ -151,6 +151,8 @@ export interface AiResult {
   costUsd: number | null;
   customerName: string | null;
   linkedLeadId: number | null;
+  /** `inferred`: vínculo por evidencia única coincidente, no por identificador común ni confirmado a mano. */
+  linkMethod: string | null;
 }
 
 const asNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -174,6 +176,7 @@ export function toAiResult(r: typeof vapiCalls.$inferSelect): AiResult {
     costUsd: asNum(rep?.cost) ?? asNum(rep?.call?.cost),
     customerName: r.customerName ?? null,
     linkedLeadId: r.linkedLeadId ?? null,
+    linkMethod: r.linkMethod ?? null,
   };
 }
 
@@ -230,11 +233,11 @@ export async function eleaActivity(): Promise<EleaActivity> {
   return { webTested: web, phoneCalls, phoneTested: phoneEnded > 0, pendingReconciliation: pending, callbackPending: callbacks, costUsd: costSeen ? Math.round(cost * 10000) / 10000 : null };
 }
 
-export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null }
+export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean }
 
 /** Contrato con Elephant Phone: complemento de IA de una llamada comercial (callKey = pbx_call_id). Sin vínculo firme no devuelve datos. */
 export async function getAiComplement(callKey: string): Promise<AiComplement> {
   const r = await aiResultForCommercialCall(callKey).catch(() => null);
-  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null };
-  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd };
+  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false };
+  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred" };
 }
