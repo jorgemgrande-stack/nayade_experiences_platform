@@ -26,6 +26,7 @@ import { DEVICE_PROPS, effectiveValue, propsFor } from "../shared/studio/respons
 import { BLOCK_EXT_KEYS } from "../shared/studio/blockExt";
 import { findBlock, walk } from "../shared/studio/tree";
 import { PageBlocksError, normalizeBlocks } from "./_core/pageBlocks";
+import { UPLOAD_IMAGE_TYPES } from "../shared/studio/uploadImageTypes";
 import { SITE_CHROME_KEYS, ThemeValueError, cleanThemeValues } from "./_core/theme";
 
 // ─── Errores y contexto ────────────────────────────────────────────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ export class AgentToolError extends Error {
   }
 }
 
-export type ToolLevel = "read" | "edit" | "publish";
+export type ToolLevel = "read" | "edit" | "publish" | "admin";
 
 export interface AgentPageInfo { slug: string; title: string; isPublished: boolean; hasDraft: boolean; isHome: boolean; updatedAt: string | null; metaTitle?: string | null; metaDescription?: string | null; inHeader?: boolean; inFooter?: boolean; isLegal?: boolean }
 /** Bloque global (biblioteca de la empresa: los componentes y variantes de ES-039 se apoyan en ellos). */
@@ -68,6 +69,10 @@ export interface AgentPagePort {
   restoreVersion(slug: string, id: number, guard: { baseToken: string; owner: string }): Promise<{ token: string }>;
   discardDraft(slug: string): Promise<void>;
   listMedia(): Promise<AgentMediaInfo[]>;
+  /** Sube una imagen a la biblioteca de medios con la misma validación que la interfaz */
+  uploadMedia(input: { name: string; mimeType: string; data: Buffer }, actorId: string): Promise<{ id: number; url: string; size: number }>;
+  /** Captura (JPEG) de la página publicada de la propia web en un dispositivo */
+  capturePage(input: { path: string; device: Device }): Promise<{ jpeg: Buffer; width: number; height: number }>;
   // ── Paridad con el resto de Studio (las mismas funciones que usa el editor; la empresa es la del servidor) ──
   createPage(input: AgentNewPage): Promise<{ slug: string }>;
   updatePageSettings(input: AgentPageSettings, actor: { id: string; name: string }): Promise<{ slug: string }>;
@@ -111,7 +116,7 @@ export interface AgentToolContext {
   tenantId: string;
   actor: { id: string; name: string };
   /** ¿La sesión tiene este nivel de Studio? (corporativa: capacidades; panel: administración). Lo decide el servidor. */
-  allow: (level: "edit" | "publish") => boolean;
+  allow: (level: "edit" | "publish" | "admin") => boolean;
   port: AgentPagePort;
   audit: (e: AgentAuditEvent) => void;
   now: () => number;
@@ -177,6 +182,9 @@ export const sharedHistory = new AgentHistory();
 
 const slug = z.string().regex(PAGE_INPUT_RE).describe("Dirección de la página (por ejemplo «inicio» o «servicios/spa»)");
 const rev = z.string().min(1).max(64).describe("Revisión de la página que leíste (campo `rev`). Si otra persona o agente la cambió desde entonces, la operación se rechaza con CONFLICTO");
+/** Imagen de entrada por herramienta: lo que cabe en una llamada (300 000 caracteres de JSON) con margen para el resto de campos. */
+const MAX_B64_CHARS = 280_000;
+export const MAX_MEDIA_BYTES = 200_000;
 const globalId = z.number().int().positive();
 const blockId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 const device = z.enum(DEVICES);
@@ -436,16 +444,51 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: async (ctx, i) => ({ global: await siteCall(() => ctx.port.getGlobal(i.id)) }),
   }),
   tool({
-    name: "leer_cabecera_pie", description: "Lee los ajustes de cabecera, pie y apariencia de TODA la web (botón, teléfono, navegación, logotipo, pie, partes con estilo propio: ES-044). Las claves son las que admite guardar_cabecera_pie.", level: "read", kind: "read", available: true,
+    name: "leer_cabecera_pie", description: "Lee los ajustes de cabecera, pie y apariencia de TODA la web (botón, teléfono, navegación, logotipo, pie, partes con estilo propio: ES-044). Las claves son las que admite guardar_cabecera_pie. Exige el nivel de administración de Studio, como la pantalla de ajustes de la interfaz.", level: "admin", kind: "read", available: true,
     input: strict({}),
     run: async (ctx) => {
       const valores = await ctx.port.getSiteChrome();
       return { valores, partes: parseChromeParts(valores.site_chrome_parts) ?? null, clavesAdmitidas: Array.from(SITE_CHROME_KEYS) };
     },
   }),
-  notAvailable("capturar_pagina", "Las capturas de referencia y de reproducción (ES-048) todavía no existen en la plataforma. Usa previsualizar para la vista estructural por dispositivo."),
-  notAvailable("comparar_con_referencia", "La comparación visual de resultados (ES-048) todavía no existe en la plataforma. Compara con leer_pagina/leer_publicada (diferencias de estructura)."),
-  notAvailable("subir_medio", "La subida de archivos binarios se hace desde la biblioteca de medios de Studio (con la misma sesión); no hay subida por herramienta. Usa listar_medios para elegir archivos ya subidos."),
+  tool({
+    name: "capturar_pagina",
+    description: "Captura de imagen (JPEG en base64, `imagenBase64`) de la página PUBLICADA tal como la ve un visitante, en escritorio (1440 px), tableta (768) o móvil (390), hasta 4000 px de alto. Solo la propia web de la empresa, sin sesión ni cookies; una captura a la vez. Para ver el borrador usa previsualizar.",
+    level: "read", kind: "read", available: true,
+    input: strict({ slug, dispositivo: device.default("desktop") }),
+    run: async (ctx, i) => {
+      const r = await captureOf(ctx, i.slug, i.dispositivo);
+      return { slug: i.slug, dispositivo: i.dispositivo, tipo: "image/jpeg", ancho: r.width, alto: r.height, bytes: r.jpeg.length, imagenBase64: r.jpeg.toString("base64") };
+    },
+  }),
+  tool({
+    name: "comparar_con_referencia",
+    description: "Compara la captura de la página PUBLICADA con una imagen de referencia (PNG, JPEG o WebP en base64, hasta ~200 KB) con el mismo comparador que Studio (ES-048): porcentaje de coincidencia, regiones con más diferencia y aviso de proporciones. No devuelve imágenes.",
+    level: "read", kind: "read", available: true,
+    input: strict({ slug, dispositivo: device.default("desktop"), referenciaBase64: z.string().min(16).max(MAX_B64_CHARS).regex(/^[A-Za-z0-9+/]+={0,2}$/), tolerancia: z.number().int().min(0).max(50).default(8) }),
+    run: async (ctx, i) => {
+      const ref = Buffer.from(i.referenciaBase64, "base64");
+      const cap = await import("./studioAgentCapture");
+      const { compareImages } = await import("../shared/studio/refCompare");
+      let refImg;
+      try { refImg = await cap.decodeRgba(ref); } catch (e) { if (e instanceof cap.CaptureError) throw new AgentToolError("VALIDACION", e.message); throw e; }
+      const shot = await captureOf(ctx, i.slug, i.dispositivo);
+      const mine = await cap.decodeRgba(shot.jpeg);
+      const { result } = compareImages(mine, refImg, i.tolerancia);
+      return { slug: i.slug, dispositivo: i.dispositivo, coincidenciaPorcentaje: result.matchPercent, pixelesDistintos: result.differentPixels, pixelesTotales: result.totalPixels, tolerancia: result.tolerance, regiones: result.topRegions, avisoProporciones: result.aspectWarning, diferenciaProporcionesPorcentaje: result.aspectDiffPercent, tamanosDistintos: result.sizeMismatch, ancho: result.width, alto: result.height };
+    },
+  }),
+  tool({
+    name: "subir_medio",
+    description: "Sube una imagen a la biblioteca de medios (base64, hasta ~200 KB; JPEG, PNG, WebP, GIF, AVIF o SVG seguro) con la MISMA validación que la subida de la interfaz (tipo real del contenido, tamaño máximo de la empresa, SVG sin scripts, cuota). Devuelve la URL para usarla en los componentes. Para archivos mayores usa la biblioteca de medios de Studio.",
+    level: "edit", kind: "write", available: true,
+    input: strict({ nombre: z.string().trim().min(1).max(120).regex(/^[^\\/\0]+$/, "Sin rutas ni barras"), tipo: z.enum(UPLOAD_IMAGE_TYPES), datosBase64: z.string().min(8).max(MAX_B64_CHARS).regex(/^[A-Za-z0-9+/]+={0,2}$/, "Base64 no válido") }),
+    run: async (ctx, i) => {
+      const data = Buffer.from(i.datosBase64, "base64");
+      if (data.length === 0 || data.length > MAX_MEDIA_BYTES) throw new AgentToolError("ENTRADA_NO_VALIDA", `La imagen debe pesar entre 1 byte y ${MAX_MEDIA_BYTES} bytes por esta vía.`);
+      return siteCall(() => ctx.port.uploadMedia({ name: i.nombre, mimeType: i.tipo, data }, ctx.actor.id));
+    },
+  }),
 
   // ── Edición (siempre sobre el BORRADOR; no publican) ──
   tool({
@@ -587,7 +630,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: async (ctx, i) => siteCall(() => ctx.port.unpublishGlobal({ id: i.id, confirmLivePages: i.confirmarPaginasEnVivo }, ctx.actor.id)),
   }),
   tool({
-    name: "guardar_cabecera_pie", description: "Guarda ajustes de cabecera, pie y apariencia de TODA la web (cambia la web en vivo). Solo las claves de leer_cabecera_pie; se validan con las mismas reglas que Studio (listas cerradas, colores, enlaces). Valor vacío = volver al predeterminado.", level: "publish", kind: "write", available: true,
+    name: "guardar_cabecera_pie", description: "Guarda ajustes de cabecera, pie y apariencia de TODA la web (cambia la web en vivo). Exige el nivel de administración de Studio, igual que `integrations.themeSave` en la interfaz. Solo las claves de leer_cabecera_pie; se validan con las mismas reglas que Studio (listas cerradas, colores, enlaces). Valor vacío = volver al predeterminado.", level: "admin", kind: "write", available: true,
     input: strict({ valores: z.record(z.string().max(64), z.string().max(2000)).refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 40, "Entre 1 y 40 ajustes") }),
     run: async (ctx, i) => {
       const fuera = Object.keys(i.valores).filter((k) => !(SITE_CHROME_KEYS as readonly string[]).includes(k));
@@ -628,6 +671,13 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   }),
 ];
+
+async function captureOf(ctx: AgentToolContext, s: string, dev: Device) {
+  const page = (await ctx.port.listPages()).find((p) => p.slug === s);
+  if (!page) throw new AgentToolError("NO_ENCONTRADO", `La página «${s}» no existe (o no es de tu empresa). Usa listar_paginas.`);
+  if (!page.isPublished) throw new AgentToolError("VALIDACION", "La captura solo existe para páginas publicadas. Para ver el borrador usa previsualizar.");
+  return siteCall(() => ctx.port.capturePage({ path: page.isHome ? "/" : `/${s}`, device: dev }));
+}
 
 /** Errores de dominio de páginas y globales → códigos estables de la herramienta. */
 async function siteCall<T>(fn: () => Promise<T>): Promise<T> {
@@ -684,7 +734,7 @@ export async function executeTool(ctx: AgentToolContext, name: string, rawArgs: 
   try {
     if (!def) throw new AgentToolError("HERRAMIENTA_DESCONOCIDA", `La herramienta «${name}» no existe. Consulta el catálogo con tools/list.`);
     if (def.level !== "read" && !ctx.allow(def.level)) {
-      throw new AgentToolError("PERMISO_DENEGADO", def.level === "publish" ? "Tu usuario no tiene permiso de publicación." : "Tu usuario no tiene permiso de edición de contenidos.");
+      throw new AgentToolError("PERMISO_DENEGADO", def.level === "admin" ? "Tu usuario no tiene permiso de administración de Studio." : def.level === "publish" ? "Tu usuario no tiene permiso de publicación." : "Tu usuario no tiene permiso de edición de contenidos.");
     }
     if (def.level === "read" && !ctx.allow("edit")) throw new AgentToolError("PERMISO_DENEGADO", "Tu usuario no tiene acceso a Elephant Studio.");
     const lim = ctx.limiter.take(`${ctx.tenantId}|${ctx.actor.id}`, def.kind, ctx.now());
@@ -718,6 +768,8 @@ function auditDetail(def: AgentTool, input: unknown): Record<string, unknown> {
   if (Array.isArray(i.operaciones)) d.operaciones = i.operaciones.length;
   if (typeof i.tipo === "string") d.tipo = i.tipo;
   if (typeof i.versionId === "number") d.version = i.versionId;
+  if (typeof i.datosBase64 === "string") d.bytesBase64 = i.datosBase64.length;
+  if (typeof i.dispositivo === "string") d.dispositivo = i.dispositivo;
   if (typeof i.id === "number") d.global = i.id;
   if (isObj(i.valores)) d.ajustes = Object.keys(i.valores).slice(0, 40);
   return d;

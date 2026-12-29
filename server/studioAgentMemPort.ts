@@ -1,7 +1,7 @@
 import { normalizeBlocks, PageBlocksError } from "./_core/pageBlocks";
 import { templateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { GlobalBlocksError } from "./studioGlobalBlocksService";
-import { AgentConflict, type AgentPagePort, type AgentVersionInfo } from "./studioAgentTools";
+import { AgentConflict, AgentToolError, type AgentPagePort, type AgentVersionInfo } from "./studioAgentTools";
 
 /** Repositorio en memoria con la semántica del real: revisión del borrador, publicación con versiones y conflicto optimista. */
 export class MemStore {
@@ -21,10 +21,21 @@ export class MemStore {
       restoreVersion: async (s, id, g) => { fresh(s, g.baseToken); const p = this.pages.get(s)!; const v = p.versions.find((x) => x.id === id); if (!v) throw new Error("no"); p.draft = v.blocks; p.rev++; return { token: tok(s) }; },
       discardDraft: async (s) => { this.pages.get(s)!.draft = null; },
       listMedia: async () => [{ id: 1, url: "/local-storage/a.jpg", name: "a.jpg", mimeType: "image/jpeg", size: 10 }],
+      uploadMedia: async (i: { name: string; mimeType: string; data: Buffer }) => {
+        if (i.data.length > this.mediaMax) throw new AgentToolError("VALIDACION", "La imagen pesa demasiado.");
+        if (i.mimeType === "image/svg+xml" && /<script/i.test(i.data.toString("utf8"))) throw new AgentToolError("VALIDACION", "SVG no seguro.");
+        this.media.push({ name: i.name, mimeType: i.mimeType, size: i.data.length });
+        return { id: this.media.length, url: `/files/${this.media.length}`, size: i.data.length };
+      },
+      capturePage: async (i: { path: string; device: string }) => { this.captures.push(i); return { jpeg: this.captureJpeg, width: 100, height: 50 }; },
       ...this.extras(),
     };
   }
   /** Páginas, globales y ajustes del sitio en memoria, con las mismas reglas de error que el servicio real. */
+  media: Array<{ name: string; mimeType: string; size: number }> = [];
+  mediaMax = 150_000;
+  captures: Array<{ path: string; device: string }> = [];
+  captureJpeg: Buffer = Buffer.from("x");
   meta = new Map<string, { metaTitle: string | null; metaDescription: string | null }>();
   menu = new Set<string>();
   home = "inicio";

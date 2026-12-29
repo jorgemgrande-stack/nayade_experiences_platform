@@ -33,7 +33,7 @@ describe("ES-049 catálogo", () => {
     for (const n of ["listar_paginas", "leer_pagina", "leer_bloque", "listar_versiones", "leer_publicada", "crear_bloque", "modificar_bloque", "mover_bloque", "duplicar_bloque", "eliminar_bloque", "aplicar_lote", "configurar_interacciones", "validar_pagina", "guardar_borrador", "publicar", "restaurar_version", "deshacer", "rehacer", "listar_medios", "previsualizar"]) expect(names).toContain(n);
     const cat = toolCatalog();
     expect(cat.every((t) => typeof (t.inputSchema as { type?: string }).type === "string")).toBe(true);
-    expect(cat.find((t) => t.name === "comparar_con_referencia")?.available).toBe(false);
+    expect(cat.find((t) => t.name === "comparar_con_referencia")?.available).toBe(true);
   });
   it("los procedimientos tRPC de agentes están clasificados como edición en los permisos de Studio", () => {
     for (const p of ["studioAgent.tools", "studioAgent.read", "studioAgent.write"]) expect(studioLevelFor(p)).toBe("edit");
@@ -246,9 +246,9 @@ describe("ES-049 deshacer, rehacer y versiones", () => {
 });
 
 describe("ES-049 herramientas no disponibles y medios", () => {
-  it("capturas y comparación visual dicen con claridad que no existen todavía", async () => {
+  it("capturas, comparación y subida de medios ya existen: sin parámetros piden los suyos", async () => {
     const ctx = mk(seed());
-    for (const n of ["capturar_pagina", "comparar_con_referencia", "subir_medio"]) expect((await err(ctx, n, {})).codigo).toBe("NO_DISPONIBLE");
+    for (const n of ["capturar_pagina", "comparar_con_referencia", "subir_medio"]) expect((await err(ctx, n, {})).codigo).toBe("ENTRADA_NO_VALIDA");
   });
   it("lista los medios autorizados y la vista previa por dispositivo oculta lo oculto", async () => {
     const store = seed();

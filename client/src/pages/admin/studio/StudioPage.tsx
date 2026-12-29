@@ -22,6 +22,7 @@ import {
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useStudioWebMcp } from "@/components/admin/studio/useStudioWebMcp";
 import { useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
@@ -187,6 +188,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const settingsPending = useRef<PendingSettings>(null);
   const { format } = useI18n();
   const utils = trpc.useUtils();
+  useStudioWebMcp();
   const [, navigate] = useLocation();
   const pagesQ = trpc.cms.sitePages.useQuery(undefined, { refetchOnWindowFocus: false });
   const pages = (pagesQ.data ?? []) as SitePage[];
