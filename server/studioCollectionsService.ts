@@ -89,6 +89,8 @@ export interface Ports {
     /** Bloques de la plantilla: los publicados o, con `draft`, el borrador/lo actual del editor. `null`: sin plantilla publicada. */
     templateBlocks(slug: string, draft: boolean): Promise<PageBlock[] | null>;
     removeTemplate(slug: string): Promise<void>;
+    /** ES-039: expande los componentes (bloques globales y sus valores) de la plantilla ANTES de enlazar los campos de la ficha, para que un campo dinámico de un componente se resuelva. */
+    resolveGlobals?(blocks: PageBlock[]): Promise<PageBlock[]>;
   };
   redirects: {
     rename(fromPath: string, toPath: string, actor: Actor): Promise<void>;
@@ -406,7 +408,8 @@ export class CollectionsService {
   }
 
   private async render(col: CollectionRow, e: EntryRow, content: EntryContent, slug: string, draft: boolean, site: { origin: string; brand: string }): Promise<PublicEntry | null> {
-    const tpl = (await this.ports.pages.templateBlocks(col.templateSlug, draft)) ?? defaultTemplateBlocks(col);
+    const tplRaw = (await this.ports.pages.templateBlocks(col.templateSlug, draft)) ?? defaultTemplateBlocks(col);
+    const tpl = this.ports.pages.resolveGlobals ? await this.ports.pages.resolveGlobals(tplRaw) : tplRaw;
     const [prices, relations] = await Promise.all([this.resolvePrices(col, content.data), this.resolveRelations(col, content.data)]);
     const url = entryPath(col.prefix, slug);
     const blocks = bindEntryToBlocks(tpl, { def: col, title: content.title, category: content.category, slug, url, data: content.data, prices, relations });

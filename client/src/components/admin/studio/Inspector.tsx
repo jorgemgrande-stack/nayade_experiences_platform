@@ -56,6 +56,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
 import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
+import { StateColorsEditor } from "@/components/admin/studio/StateColorsEditor";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -534,6 +535,42 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
       return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
+    case "stateColors":
+      return <StateColorsEditor label={f.label} hint={f.hint} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "order": {
+      // ES-039: reordenar las partes de un panel con botones (subir/bajar); lo vacío es el orden de serie
+      const all = f.options.map((o) => o.value);
+      const given = str ? str.split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i) : [];
+      const current = [...given, ...all.filter((x) => !given.includes(x))];
+      const move = (i: number, d: -1 | 1) => {
+        const next = [...current];
+        const j = i + d;
+        if (j < 0 || j >= next.length) return;
+        [next[i], next[j]] = [next[j], next[i]];
+        set(f.key, next.join(","), false);
+      };
+      return (
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tx(f.label)}</legend>
+          <ol className="space-y-1">
+            {current.map((v, i) => {
+              const label = tx(f.options.find((o) => o.value === v)?.label ?? v);
+              return (
+                <li key={v} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                  <span>{i + 1}. {label}</span>
+                  <span className="flex gap-1">
+                    <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={i === 0} aria-label={tx("Subir {name}", { name: label })} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></button>
+                    <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={i === current.length - 1} aria-label={tx("Bajar {name}", { name: label })} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {str && <button type="button" className="text-xs underline" onClick={() => set(f.key, "", false)}>{tx("Volver al orden de serie")}</button>}
+          {f.hint && <p className="text-xs text-muted-foreground">{tx(f.hint)}</p>}
+        </fieldset>
+      );
+    }
     case "checks": {
       const picked = str ? str.split(",") : [];
       return (

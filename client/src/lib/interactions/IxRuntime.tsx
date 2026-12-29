@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
+import { tabAltMechanismDevices, type TabDevice } from "@shared/studio/tabResponsive";
 import { vectorEmits } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
 import { openKey, selKey } from "@shared/studio/ixState";
@@ -28,6 +29,8 @@ interface IxApi {
   setKey: (key: string, value: string | null) => void;
   /** Cambio de pestaña hecho por una persona: se publica para que otras reglas reaccionen */
   setTab: (blockId: string, index: number) => void;
+  /** BE-03: dispositivos (d, t, m) en los que otra regla de la página elige las pestañas de este bloque */
+  tabAltDevices: (blockId: string) => TabDevice[];
 }
 
 const IxCtx = createContext<IxApi | null>(null);
@@ -174,7 +177,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
 
-  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey }), [state, model, fire, rulesFor, setTab, setKey]);
+  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id) }), [state, model, fire, rulesFor, setTab, setKey]);
   if (!enabled || !(model.involved.size || model.linked.size)) return <>{children}</>;
   return (
     <IxCtx.Provider value={api}>
@@ -269,11 +272,12 @@ export function useIxOpen(blockId: string | undefined): { requested: number[] | 
  * Pestañas: sincroniza la pestaña activa con el estado de la página (`tab:<bloque>`), en los dos sentidos.
  * Devuelve la pestaña pedida por una acción (o null) y una función para anunciar el cambio hecho por una persona.
  */
-export function useIxTab(blockId: string | undefined, count: number): { requested: number | null; announce: (i: number) => void } {
+export function useIxTab(blockId: string | undefined, count: number): { requested: number | null; announce: (i: number) => void; altDevices: TabDevice[] } {
   const ix = useIx();
   const raw = ix && blockId ? ix.state[tabKey(blockId)] : undefined;
   const n = raw === undefined ? null : Number(raw);
   const requested = n !== null && Number.isFinite(n) && count > 0 ? Math.min(count - 1, Math.max(0, n)) : null;
   const announce = useCallback((i: number) => { if (ix && blockId) ix.setTab(blockId, i); }, [ix, blockId]);
-  return { requested, announce };
+  const altDevices = ix && blockId ? ix.tabAltDevices(blockId) : [];
+  return { requested, announce, altDevices };
 }

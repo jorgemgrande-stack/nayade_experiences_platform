@@ -137,6 +137,20 @@ function componentOf(source: readonly PageBlock[], ref: BlockOf<"global_ref">): 
 export type ExpandMode = "flat" | "annotate";
 
 /**
+ * ES-039: las instancias pueden ir dentro de secciones (a cualquier profundidad). Aplica `fn` a cada lista de bloques (la de la página
+ * y la de cada columna), de dentro afuera; una sección sin cambios en sus columnas conserva su identidad (la web sin instancias anidadas no cambia).
+ */
+export function mapLists(list: readonly PageBlock[], fn: (l: readonly PageBlock[]) => PageBlock[]): PageBlock[] {
+  const inner = list.map((b) => {
+    if (b.type !== "section" && b.type !== "modal") return b;
+    const cols = b.data.columns.map((c) => ({ ...c, blocks: mapLists(c.blocks, fn) }));
+    const same = cols.every((c, i) => c.blocks.length === b.data.columns[i].blocks.length && c.blocks.every((x, j) => x === b.data.columns[i].blocks[j]));
+    return same ? b : ({ ...b, data: { ...b.data, columns: cols } } as PageBlock);
+  });
+  return fn(inner);
+}
+
+/**
  * Sustituye cada referencia por el contenido PUBLICADO de su global.
  *  - `flat` (web pública, vista previa y HTML de la página): la referencia se reemplaza por sus bloques; si el global no existe o
  *    no está publicado, no se pinta nada (la página sigue entera).
@@ -152,8 +166,9 @@ export function expandGlobalRefs(blocks: readonly PageBlock[], lookup: GlobalLoo
     }
   };
   collect(blocks);
+  return mapLists(blocks, (list) => {
   const out: PageBlock[] = [];
-  for (const b of blocks) {
+  for (const b of list) {
     if (!isRef(b)) {
       out.push(b);
       continue;
@@ -170,15 +185,16 @@ export function expandGlobalRefs(blocks: readonly PageBlock[], lookup: GlobalLoo
     out.push({ ...b, data: { ...b.data, name: entry?.name ?? "", status, ...(resolved ? { resolved } : {}) } } as PageBlock);
   }
   return out;
+  });
 }
 
 /** Quita lo que solo existe en el lienzo (nunca se guarda ni se envía al servidor). */
 export function stripGlobalAnnotations<T extends PageBlock>(blocks: readonly T[]): T[] {
-  return blocks.map((b) => {
+  return mapLists(blocks, (list) => list.map((b) => {
     if (!isRef(b)) return b;
     const { name: _n, status: _s, resolved: _r, ...rest } = b.data;
-    return { ...b, data: rest } as T;
-  });
+    return { ...b, data: rest } as PageBlock;
+  })) as T[];
 }
 
 // ─── Desvincular: global → copia independiente ───────────────────────────────
@@ -192,13 +208,16 @@ export function unlinkedCopy(ref: BlockOf<"global_ref">, source: readonly PageBl
 /** Sustituye en una lista las referencias a `key` por copias independientes (para «desvincular en todas las páginas»). */
 export function unlinkAllRefs(blocks: readonly PageBlock[], key: string, source: readonly PageBlock[]): { blocks: PageBlock[]; changed: number } {
   let changed = 0;
-  const out: PageBlock[] = [];
-  for (const b of blocks) {
-    if (isRef(b) && b.data.globalKey === key) {
-      changed++;
-      out.push(...unlinkedCopy(b, source));
-    } else out.push(b);
-  }
+  const out = mapLists(blocks, (list) => {
+    const res: PageBlock[] = [];
+    for (const b of list) {
+      if (isRef(b) && b.data.globalKey === key) {
+        changed++;
+        res.push(...unlinkedCopy(b, source));
+      } else res.push(b);
+    }
+    return res;
+  });
   return { blocks: out, changed };
 }
 
@@ -267,5 +286,5 @@ export function replaceWithRef(blocks: readonly PageBlock[], ids: readonly strin
 
 /** Sustituye en una página la referencia `refId` por su copia independiente (desvincular). */
 export function replaceRefWithCopy(blocks: readonly PageBlock[], refId: string, copy: readonly PageBlock[]): PageBlock[] {
-  return blocks.flatMap((b) => (b.id === refId ? [...copy] : [b]));
+  return mapLists(blocks, (list) => list.flatMap((b) => (b.id === refId ? [...copy] : [b])));
 }

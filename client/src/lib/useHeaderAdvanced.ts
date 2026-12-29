@@ -7,11 +7,13 @@
 import { useEffect, useState, type RefObject } from "react";
 import { useLocation } from "wouter";
 import { useTenantTheme } from "@/components/TenantTheme";
-import { activeSectionId, forcesMobileMenu, needsScroll, nextHeaderState, sameDocumentHash, type HeaderAdv, type HeaderScrollState } from "@shared/studio/chromeAdvanced";
+import { activeSectionId, chromeForPath, forcesMobileMenu, needsScroll, nextHeaderState, sameDocumentHash, type HeaderAdv, type HeaderScrollState } from "@shared/studio/chromeAdvanced";
 
 export function useHeaderAdv(): HeaderAdv | null {
   const { theme } = useTenantTheme();
-  return theme?.neutralSite ? theme.siteUi?.chrome?.header ?? null : null;
+  const [location] = useLocation();
+  // ES-044: cabecera distinta por página (los ajustes de la página, sobre los generales)
+  return theme?.neutralSite ? chromeForPath(theme.siteUi?.chrome, location)?.header ?? null : null;
 }
 
 /** ¿La ventana es más estrecha que el punto de ruptura elegido? (fuerza el menú móvil; 1024 es el de serie) */

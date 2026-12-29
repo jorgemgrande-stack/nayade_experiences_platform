@@ -53,6 +53,7 @@ export function defaultPorts(prices: PriceAdapter = experiencesPriceAdapter): Po
       async ensureTemplate(slug, title, blocks) { return (await import("./pageBuilderDb")).ensureCollectionTemplate(slug, title, blocks); },
       async templateBlocks(slug, draft) { return (await import("./pageBuilderDb")).getCollectionTemplateBlocks(slug, draft); },
       async removeTemplate(slug) { return (await import("./pageBuilderDb")).removeCollectionTemplate(slug); },
+      async resolveGlobals(blocks) { return (await (await import("./studioGlobalBlocksSqlRepo")).resolvePublicGlobals(blocks)) ?? blocks; },
     },
     redirects: {
       // El enlace antiguo sigue funcionando (301). `redirectOnRename` no rompe el guardado si falla.

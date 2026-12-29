@@ -12,15 +12,18 @@ import type { BlockDataMap } from "@shared/pageBlocks";
 import { remaining, zonedTime } from "@shared/studio/countdown";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
+import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
+import { tabStatesCss } from "@shared/studio/tabStates";
+import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
 
 /** Textos fijos de estos bloques, según el idioma de la página (los demás los escribe la empresa en cada idioma). */
 const WORDS = {
-  es: { compare: "Comparar", notice: "Aviso", close: "Cerrar el aviso", left: "Quedan", ended: "El plazo ha terminado.", download: "Descargar el audio", tab: "Pestaña", yes: "Incluido", no: "No incluido", feature: "Característica" },
-  de: { compare: "Vergleichen", notice: "Hinweis", close: "Hinweis schließen", left: "Noch", ended: "Die Frist ist abgelaufen.", download: "Audio herunterladen", tab: "Reiter", yes: "Enthalten", no: "Nicht enthalten", feature: "Merkmal" },
-  en: { compare: "Compare", notice: "Notice", close: "Close notice", left: "Remaining", ended: "This offer has ended.", download: "Download audio", tab: "Tab", yes: "Included", no: "Not included", feature: "Feature" },
+  es: { compare: "Comparar", notice: "Aviso", close: "Cerrar el aviso", left: "Quedan", ended: "El plazo ha terminado.", download: "Descargar el audio", tab: "Pestaña", pickTab: "Elegir pestaña", yes: "Incluido", no: "No incluido", feature: "Característica" },
+  de: { compare: "Vergleichen", notice: "Hinweis", close: "Hinweis schließen", left: "Noch", ended: "Die Frist ist abgelaufen.", download: "Audio herunterladen", tab: "Reiter", pickTab: "Reiter wählen", yes: "Enthalten", no: "Nicht enthalten", feature: "Merkmal" },
+  en: { compare: "Compare", notice: "Notice", close: "Close notice", left: "Remaining", ended: "This offer has ended.", download: "Download audio", tab: "Tab", pickTab: "Choose tab", yes: "Included", no: "Not included", feature: "Feature" },
 };
 const pageLang = () => (typeof document === "undefined" ? "es" : document.documentElement.lang.slice(0, 2)) || "es";
 const words = () => WORDS[pageLang() as keyof typeof WORDS] ?? WORDS.es;
@@ -165,7 +168,7 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
   const items = d.items;
-  const side = d.layout === "side";
+  const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
   const [active, setActive] = useState(0);
   const id = useId();
@@ -210,78 +213,179 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const num = (i: number) => String(i + 1).padStart(2, "0");
+  const anim = d.transition && d.transition !== "none" ? d.transition : null;
+  const animMs = Number(d.transitionMs ?? "300") || 300;
+  const hideSelector = d.selector === "hide";
+  // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
+  const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
+  // BE-03: selector oculto por dispositivo y orden por dispositivo: solo CSS (el mismo componente, la pestaña elegida no se reinicia al cambiar de tamaño)
+  const devOrder = hasDeviceOrder(d, items);
+  const covered = ixTab.altDevices;
+  const fbOn = fallbackDevices(d.selector, d.selectorHidden, d.selectorFallback, covered).length > 0;
+  const partial = !hideSelector && hiddenDevices(d.selector, d.selectorHidden).length > 0;
+  const respCss = tabResponsiveCss({ id, selector: d.selector, selectorHidden: d.selectorHidden, selectorFallback: d.selectorFallback, covered, panelOrder: d.panelOrder, panelOrderTablet: d.panelOrderTablet, panelOrderMobile: d.panelOrderMobile, items: items.map((t) => ({ order: t.order, orderTablet: t.orderTablet, orderMobile: t.orderMobile, side: t.panelLayout === "side" && !!t.imageUrl })) });
+  const dp = (k: string) => (devOrder ? { "data-part": k } : {});
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
-    return (
-      <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}>
-        {hasRich ? (
-          <div className="overflow-hidden rounded-2xl border border-border bg-card/60 text-card-foreground shadow-sm">
-            {t.imageUrl && <img src={t.imageUrl} alt={t.imageAlt ?? ""} loading="lazy" decoding="async" className="block h-auto w-full bg-muted object-cover" />}
+    const order = tabPartsOrder(t.order || d.panelOrder);
+    const customInner = order.join(",") !== TAB_PARTS_DEFAULT || t.panelLayout === "side" || devOrder;
+    const inv = t.panelStyle === "brand" || t.panelStyle === "dark";
+    const frame = PANEL_FRAME[t.panelStyle ?? "default"] ?? PANEL_FRAME.default;
+    const parts: Record<string, ReactNode> = {
+      image: t.imageUrl ? <img key="image" {...dp("image")} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} /> : null,
+      title: t.title ? <h3 key="title" {...dp("title")} className={cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")}>{t.title}</h3> : null,
+      text: t.text ? <p key="text" {...dp("text")} className={cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")}>{t.text}</p> : null,
+      bullets: bullets.length > 0 ? (
+        <ul key="bullets" {...dp("bullets")} className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
+          {bullets.map((x, j) => (
+            <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
+          ))}
+        </ul>
+      ) : null,
+      badge: t.badge || parseState(t.badgeState) ? (
+        <div key="badge" {...dp("badge")} className="space-y-3">
+          {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
+          {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
+        </div>
+      ) : null,
+      link: t.linkLabel && t.linkUrl ? <div key="link" {...dp("link")}>{renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
+    };
+    const body = (() => {
+      if (!customInner) {
+        // Orden y diseño de serie: exactamente la estructura de siempre (la imagen a todo el ancho arriba)
+        return (
+          <>
+            {parts.image}
             <div className="space-y-3 p-5 md:p-6">
-              {t.title && <h3 className="font-heading text-xl font-semibold text-foreground md:text-2xl">{t.title}</h3>}
-              {t.text && <p className="whitespace-pre-line text-muted-foreground">{t.text}</p>}
-              {bullets.length > 0 && (
-                <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground">
-                  {bullets.map((x, j) => (
-                    <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
-                  ))}
-                </ul>
-              )}
-              {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
-              {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
-              {t.linkLabel && t.linkUrl && renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}
+              {order.filter((k) => k !== "image").map((k) => parts[k])}
             </div>
+          </>
+        );
+      }
+      if (t.panelLayout === "side" && t.imageUrl) {
+        const imageFirst = order.indexOf("image") <= order.indexOf("text");
+        const rest = order.filter((k) => k !== "image").map((k) => parts[k]);
+        return (
+          <div className="grid items-center gap-5 p-5 md:grid-cols-2 md:p-6">
+            <div {...(devOrder ? { "data-side": "image" } : {})} className={cn(!devOrder && !imageFirst && "md:order-2")}>{parts.image}</div>
+            <div {...(devOrder ? { "data-side": "rest" } : {})} className={devOrder ? "flex flex-col gap-3" : "space-y-3"}>{rest}</div>
           </div>
+        );
+      }
+      return <div className={cn(devOrder ? "flex flex-col gap-3" : "space-y-3", "p-5 md:p-6")}>{order.map((k) => parts[k])}</div>;
+    })();
+    return (
+      <div
+        key={i}
+        role="tabpanel"
+        id={`${id}-p${i}`}
+        {...(hideSelector ? { "aria-label": t.label || `${words().tab} ${i + 1}` } : { "aria-labelledby": `${id}-t${i}` })}
+        hidden={i !== current}
+        tabIndex={0}
+        data-tab-anim={anim ?? undefined}
+        style={anim ? { animationDuration: `${animMs}ms` } : undefined}
+        {...(!hasRich ? { "data-tab-box": i } : {})}
+        className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}
+      >
+        {hasRich ? (
+          <div data-tab-box={i} className={cn("overflow-hidden", frame)}>{body}</div>
         ) : (
           t.text
         )}
       </div>
     );
   };
+  const fallback = fbOn ? (
+    <select
+      data-tabs-fb=""
+      aria-label={words().pickTab}
+      value={current}
+      onChange={(e) => choose(Number(e.target.value))}
+      className="mb-3 min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {items.map((t, i) => <option key={i} value={i}>{t.label || `${words().tab} ${i + 1}`}</option>)}
+    </select>
+  ) : null;
+  const tablist = hideSelector ? null : (
+    <div
+      ref={list}
+      {...(partial ? { "data-tabs-list": "" } : {})}
+      data-anchors={anchors.filter(Boolean).join(" ") || undefined}
+      role="tablist"
+      aria-orientation={side ? "vertical" : "horizontal"}
+      className={cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
+      onKeyDown={onKey}
+    >
+      {items.map((t, i) => {
+        const on = i === current;
+        return (
+          <button
+            key={i}
+            type="button"
+            role="tab"
+            id={`${id}-t${i}`}
+            aria-controls={`${id}-p${i}`}
+            aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => choose(i)}
+            className={cn(
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              side
+                ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
+                : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+            )}
+          >
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
+            <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
+            {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
-    <div className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
-      <div className={cn(side && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10")}>
-        <div
-          ref={list}
-          data-anchors={anchors.filter(Boolean).join(" ") || undefined}
-          role="tablist"
-          aria-orientation={side ? "vertical" : "horizontal"}
-          className={side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border"}
-          onKeyDown={onKey}
-        >
-          {items.map((t, i) => {
-            const on = i === current;
-            return (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                id={`${id}-t${i}`}
-                aria-controls={`${id}-p${i}`}
-                aria-selected={on}
-                tabIndex={on ? 0 : -1}
-                onClick={() => choose(i)}
-                className={cn(
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  side
-                    ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
-                    : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
-                )}
-              >
-                {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
-                <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
-                {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
-              </button>
-            );
-          })}
-        </div>
+    <div data-tabs={id} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
+      {anim && <style>{TAB_ANIM_CSS}</style>}
+      {stateCss && <style>{stateCss}</style>}
+      {respCss && <style>{respCss}</style>}
+      {fallback}
+      <div {...(partial ? { "data-tabs-wrap": "" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+        {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}
         {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
-        <div className="min-w-0">{items.map(panel)}</div>
+        {d.layout === "bottom" ? tablist : <div className={cn("min-w-0", d.layout === "right" && !hideSelector && "md:order-1")}>{items.map(panel)}</div>}
       </div>
     </div>
   );
 }
+
+/** ES-039: CSS de los colores por estado. Globales sobre todas las pestañas y, después, los de cada pestaña (ganan por orden y por especificidad). */
+function tabStatesCssFor(id: string, global: string | undefined, perTab: Array<string | undefined>): string {
+  const scope = `:root [data-tabs="${id}"]`;
+  const parts: string[] = [];
+  const g = tabStatesCss(global, (p) => (p === "s" ? `${scope} [role=tab]` : `${scope} [data-tab-box]`));
+  if (g) parts.push(g);
+  perTab.forEach((v, i) => {
+    const c = tabStatesCss(v, (p) => (p === "s" ? `${scope} [id="${id}-t${i}"]` : `${scope} [data-tab-box="${i}"]`));
+    if (c) parts.push(c);
+  });
+  return parts.join("");
+}
+/** ES-039: partes del interior de una pestaña en el orden pedido (las que falten, al final; nada desconocido). */
+function tabPartsOrder(v: string | undefined): string[] {
+  const all = TAB_PARTS.map((p) => p.value as string);
+  const given = (v ?? "").split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i);
+  return [...given, ...all.filter((x) => !given.includes(x))];
+}
+const PANEL_FRAME: Record<string, string> = {
+  default: "rounded-2xl border border-border bg-card/60 text-card-foreground shadow-sm",
+  soft: "rounded-2xl border border-border bg-muted text-foreground shadow-sm",
+  brand: "rounded-2xl border border-primary bg-primary text-primary-foreground shadow-sm",
+  dark: "rounded-2xl border border-transparent bg-neutral-900 text-white shadow-sm",
+  plain: "text-foreground",
+};
+/** Transición entre contenidos (solo con movimiento permitido): el panel que se muestra entra con el efecto elegido. */
+const TAB_ANIM_CSS = "@media (prefers-reduced-motion:no-preference){@keyframes studio-tab-fade{from{opacity:0}to{opacity:1}}@keyframes studio-tab-slide{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}@keyframes studio-tab-zoom{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}[data-tab-anim=fade]{animation:studio-tab-fade both}[data-tab-anim=slide]{animation:studio-tab-slide both}[data-tab-anim=zoom]{animation:studio-tab-zoom both}}";
 
 export function Timeline({ items }: { items: BlockDataMap["timeline"]["items"] }) {
   return (

@@ -36,7 +36,7 @@ export interface SiteUi {
   chrome?: ChromeAdv;
 }
 
-export const SITE_UI_LIMITS = { label: 40, text: 600, version: 40, json: 20_000, locales: 12 } as const;
+export const SITE_UI_LIMITS = { label: 40, text: 600, version: 40, json: 80_000, locales: 12 } as const;
 const LOCALE_RE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const line = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
