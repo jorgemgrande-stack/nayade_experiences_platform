@@ -13,6 +13,7 @@
  *     una fila por publicación con la lista completa; se conservan las últimas `MAX_VERSIONS`.
  *   - `system_settings.site_home_page`: la página elegida como portada (vacío = «inicio»).
  */
+import { BLOCK_EXT_KEYS } from "../shared/studio/blockExt";
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { withNamedLock } from "./_core/poolHolders";
 import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/schema";
@@ -104,14 +105,28 @@ export async function getPublishedBlocks(slug: string): Promise<PageBlock[] | nu
   return blocks.length ? blocks : null;
 }
 
+/** Propiedades del registro `blockExt`: de la fila (`_clave`) al bloque y al revés. */
+function extFromRow(r: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of BLOCK_EXT_KEYS) if (r[`_${k}`]) out[k] = r[`_${k}`];
+  return out;
+}
+function extToRow(b: PageBlock): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of BLOCK_EXT_KEYS) if (b[k]) out[`_${k}`] = b[k];
+  return out;
+}
+
 export function rowToBlock(r: Record<string, unknown>): unknown {
-  const { id, type, _style, _responsive, _group, _effects, _parts, _space, _layers, _divider, _label, _interact, ...data } = r;
-  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}), ...(_effects ? { effects: _effects } : {}), ...(_parts ? { parts: _parts } : {}), ...(_space ? { space: _space } : {}), ...(_layers ? { layers: _layers } : {}), ...(_divider ? { divider: _divider } : {}), ...(_label ? { label: _label } : {}), ...(_interact ? { interact: _interact } : {}) };
+  const { id, type, _style, _responsive, _group, _effects, _parts, _space, _layers, _divider, _label, ...data } = r;
+  // Las propiedades del registro (`_clave`) no son datos del bloque
+  for (const k of BLOCK_EXT_KEYS) delete (data as Record<string, unknown>)[`_${k}`];
+  return { id, type, data, style: _style, ...(_responsive ? { responsive: _responsive } : {}), ...(_group ? { group: _group } : {}), ...(_effects ? { effects: _effects } : {}), ...(_parts ? { parts: _parts } : {}), ...(_space ? { space: _space } : {}), ...(_layers ? { layers: _layers } : {}), ...(_divider ? { divider: _divider } : {}), ...(_label ? { label: _label } : {}), ...extFromRow(r) };
 }
 
 /** Fila publicada de un bloque: sus datos con el identificador y, si lo tiene, su diseño. */
 export function blockToRowData(b: PageBlock): Record<string, unknown> {
-  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}), ...(b.parts ? { _parts: b.parts } : {}), ...(b.space ? { _space: b.space } : {}), ...(b.layers ? { _layers: b.layers } : {}), ...(b.divider ? { _divider: b.divider } : {}), ...(b.label ? { _label: b.label } : {}), ...(b.interact ? { _interact: b.interact } : {}) };
+  return { id: b.id, ...b.data, ...(b.style ? { _style: b.style } : {}), ...(b.responsive ? { _responsive: b.responsive } : {}), ...(b.group ? { _group: b.group } : {}), ...(b.effects ? { _effects: b.effects } : {}), ...(b.parts ? { _parts: b.parts } : {}), ...(b.space ? { _space: b.space } : {}), ...(b.layers ? { _layers: b.layers } : {}), ...(b.divider ? { _divider: b.divider } : {}), ...(b.label ? { _label: b.label } : {}), ...extToRow(b) };
 }
 
 async function getDraft(slug: string): Promise<{ blocks: PageBlock[]; savedAt: string | null; rev: number } | null> {

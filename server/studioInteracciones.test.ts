@@ -96,3 +96,13 @@ describe("ES-038 validación", () => {
     expect(interactionProblems(siete()).filter((p) => p.severity === "error")).toEqual([]);
   });
 });
+
+describe("registro de propiedades de bloque (blockExt)", () => {
+  it("la fila publicada no mezcla las propiedades del registro con los datos", () => {
+    const bs = siete();
+    const row = blockToRowData(bs[0]);
+    expect(row._interact).toBeTruthy();
+    const back = rowToBlock(row) as PageBlock;
+    expect(Object.keys(back.data as object).some((k) => k.startsWith("_"))).toBe(false);
+  });
+});
