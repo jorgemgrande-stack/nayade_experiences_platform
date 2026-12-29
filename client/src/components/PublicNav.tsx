@@ -25,6 +25,8 @@ import { isDarkColor } from "@shared/siteAppearance";
 import { siteUiText } from "@shared/siteUiText";
 import HeaderExtras from "@/components/site/HeaderExtras";
 import { useForcedMobile, useHeaderAdv, useHeaderBehavior } from "@/lib/useHeaderAdvanced";
+import { ChromeLabel, ComposedBlocks } from "@/components/site/ChromeIcon";
+import { chromeIconFor, megaFor } from "@shared/studio/chromeAdvanced";
 
 // Fallback estático por si la BD no responde aún
 const FALLBACK_NAV = [
@@ -97,7 +99,13 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
   const toggleOnly = isToggleOnly(href, true);
   const menuId = useId();
   // ES-044: submenús que solo se abren con clic (Studio › Cabecera y pie › Navegación avanzada); sin ajustes, como siempre
-  const clickOnly = useHeaderAdv()?.submenu?.open === "click";
+  const adv = useHeaderAdv();
+  const clickOnly = adv?.submenu?.open === "click";
+  const { theme: navTheme } = useTenantTheme();
+  // ES-044: megamenú con contenido libre (bloques de un global publicado) en lugar de la lista de enlaces
+  const mega = megaFor(adv, href);
+  const megaBlocks = mega ? navTheme?.chromeBlocks?.[mega.globalKey] : undefined;
+  const closeDelay = adv?.submenu?.closeDelay ?? 420;
 
   const cancelClose = useCallback(() => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
@@ -105,8 +113,8 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
 
   const scheduleClose = useCallback(() => {
     cancelClose();
-    closeTimer.current = setTimeout(() => setOpen(false), 420);
-  }, [cancelClose]);
+    closeTimer.current = setTimeout(() => setOpen(false), closeDelay);
+  }, [cancelClose, closeDelay]);
 
   useEffect(() => { setOpen(false); }, [location]);
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
@@ -163,6 +171,8 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
     <div
       ref={rootRef}
       className="relative"
+      data-hdr="dropdown"
+      data-mega-w={megaBlocks?.length ? mega?.width ?? "item" : undefined}
       onPointerEnter={(e) => { cancelClose(); if (e.pointerType === "mouse" && !clickOnly) { if (!open) openedByHover.current = true; setOpen(true); } }}
       onPointerLeave={scheduleClose}
       onKeyDown={onKeyDown}
@@ -184,7 +194,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
             setOpen((v) => !v);
           }}
         >
-          {label}
+          <ChromeLabel ic={chromeIconFor(adv, href)} label={label} />
           {chevron}
         </button>
       ) : isExternalUrl(href) ? (
@@ -194,7 +204,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
             "text-foreground hover:text-primary hover:bg-primary/8",
             isActive && "text-primary font-semibold"
           )}>
-            {label}
+            <ChromeLabel ic={chromeIconFor(adv, href)} label={label} />
             <ChevronDown className={cn("w-3.5 h-3.5 opacity-70 transition-transform duration-200", open && "rotate-180")} />
           </button>
         </a>
@@ -205,7 +215,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
             "text-foreground hover:text-primary hover:bg-primary/8",
             isActive && "text-primary font-semibold"
           )}>
-            {label}
+            <ChromeLabel ic={chromeIconFor(adv, href)} label={label} />
             <ChevronDown className={cn("w-3.5 h-3.5 opacity-70 transition-transform duration-200", open && "rotate-180")} />
           </button>
         </Link>
@@ -215,6 +225,8 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
       <div
         id={menuId}
         data-hdr="submenu"
+        data-mega={megaBlocks?.length ? "" : undefined}
+        data-mega-w={megaBlocks?.length ? mega?.width ?? "item" : undefined}
         data-site-surface
         inert={!open || undefined}
         className={cn(
@@ -225,6 +237,9 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
         onPointerEnter={cancelClose}
         onPointerLeave={scheduleClose}
       >
+        {megaBlocks?.length ? (
+          <div data-mega-body onClick={(e) => { if ((e.target as Element).closest("a[href]")) setOpen(false); }}><ComposedBlocks blocks={megaBlocks} /></div>
+        ) : (<>
         <div data-site-surface className="absolute -top-1.5 left-5 w-3 h-3 bg-white border-l border-t border-border/50 rotate-45" />
         {children.map((child) =>
           isExternalUrl(child.href) ? (
@@ -250,6 +265,7 @@ function NavDropdown({ label, href, target, children, isActive }: NavDropdownPro
             </button>
           )
         )}
+        </>)}
       </div>
     </div>
   );
@@ -268,11 +284,20 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const panelId = useId();
   const forcedMobile = useForcedMobile(adv);
   useHeaderBehavior(headerRef, adv, isOpen);
+  // ES-044: cabecera compuesta con contenedores (bloque global publicado) y megamenús
+  const composeCfg = adv?.compose;
   const featuredUrl = adv?.featured?.url;
   const featuredAttr = (href: string) => (featuredUrl && href === featuredUrl ? "true" : undefined);
 
   const { phone, phoneTel } = usePublicPhone();
   const { theme: tenantTheme } = useTenantTheme();
+  const composedBlocks = composeCfg ? tenantTheme?.chromeBlocks?.[composeCfg.globalKey] : undefined;
+  const composed = composeCfg && composedBlocks?.length ? <div className="container" data-hdr="composed"><ComposedBlocks blocks={composedBlocks} /></div> : null;
+  const replaceStd = !!composed && composeCfg?.mode === "replace";
+  // Iconos propios de enlaces y acciones, y megamenús (solo con ajustes avanzados)
+  const labelOf = (href: string, label: string) => <ChromeLabel ic={chromeIconFor(adv, href)} label={label} />;
+  const actIcon = (key: string, label: string) => <ChromeLabel ic={chromeIconFor(adv, `action:${key}`)} label={label} />;
+  const isMegaItem = (href: string) => !!megaFor(adv, href) && !!tenantTheme?.chromeBlocks?.[megaFor(adv, href)!.globalKey]?.length;
   // Web de una empresa: solo las secciones que tiene contratadas (nada mientras se sabe); la instalación propia, todas
   const { features: site, text: siteText } = usePublicSite();
   const showCoupon = !!site?.coupons;
@@ -306,14 +331,14 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const headerPhone = headerCta?.showPhone ? tenantTheme?.contact.phone ?? null : null;
   const phoneIcon = !!headerCta?.phoneIcon;
   const phoneLink = (className: string) => headerPhone && (
-    <a href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} aria-label={phoneIcon ? headerPhone : undefined} title={phoneIcon ? headerPhone : undefined} className={cn(phoneIcon ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90" : "inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", !phoneIcon && className)}>
+    <a data-hdr-act="phone" href={`tel:${headerPhone.replace(/[^+\d]/g, "")}`} onClick={() => trackPhoneClick(headerPhone)} aria-label={phoneIcon ? headerPhone : undefined} title={phoneIcon ? headerPhone : undefined} className={cn(phoneIcon ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:opacity-90" : "inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-display font-medium hover:text-primary", !phoneIcon && className)}>
       <Phone className="h-4 w-4" aria-hidden />{phoneIcon ? null : headerPhone}
     </a>
   );
   // Redes sociales (las del pie) también en la cabecera y en el menú móvil, si la web lo pide (Studio › Cabecera y pie)
   const headerSocial = tenantTheme?.neutralSite && headerCta?.showSocial ? tenantTheme.footer?.social ?? [] : [];
   const socialLinks = (className: string) => headerSocial.length > 0 && (
-    <ul aria-label={siteUiText(site18n.locale).footerSocialLabel} className={cn("flex items-center gap-1", className)} data-testid="cabecera-redes">
+    <ul aria-label={siteUiText(site18n.locale).footerSocialLabel} className={cn("flex items-center gap-1", className)} data-testid="cabecera-redes" data-hdr-act="social">
       {headerSocial.map((s) => (
         <li key={s.network}>
           <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_LABELS[s.network]} (${siteUiText(site18n.locale).footerNewTab})`} className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-muted hover:text-primary transition-colors">
@@ -324,7 +349,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
     </ul>
   );
   const modeButton = (className: string) => showToggle && (
-    <button onClick={toggleMode} title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className={cn("p-2 rounded-full hover:bg-muted transition-colors", className)}>
+    <button data-hdr-act="mode" onClick={toggleMode} title={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className={cn("p-2 rounded-full hover:bg-muted transition-colors", className)}>
       {isDark ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 opacity-60" />}
     </button>
   );
@@ -416,19 +441,27 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
   const isCurrent = (href: string) => location === href;
   const currentCls = editorial ? "underline underline-offset-8 decoration-1 text-foreground font-semibold" : "text-primary";
   const renderCentered = (link: NavItem) =>
-    link.children ? (
-      <NavDropdown key={link.href || link.label} label={link.label} href={link.href} target={link.target} children={link.children} isActive={isRouteActive(location, link.href)} />
+    link.children || isMegaItem(link.href) ? (
+      <NavDropdown key={link.href || link.label} label={link.label} href={link.href} target={link.target} children={link.children ?? []} isActive={isRouteActive(location, link.href)} />
     ) : isExternalUrl(link.href) ? (
-      <a key={link.href} href={link.href} data-featured={featuredAttr(link.href)} target={link.target ?? "_self"} rel={link.target === "_blank" ? "noreferrer" : undefined} className={centeredLinkCls}>{link.label}</a>
+      <a key={link.href} href={link.href} data-featured={featuredAttr(link.href)} target={link.target ?? "_self"} rel={link.target === "_blank" ? "noreferrer" : undefined} className={centeredLinkCls}>{labelOf(link.href, link.label)}</a>
     ) : (
-      <Link key={link.href} href={link.href} data-featured={featuredAttr(link.href)} aria-current={isCurrent(link.href) ? "page" : undefined} className={cn(centeredLinkCls, isCurrent(link.href) && (solid ? currentCls : "underline underline-offset-8 decoration-1"))}>{link.label}</Link>
+      <Link key={link.href} href={link.href} data-featured={featuredAttr(link.href)} aria-current={isCurrent(link.href) ? "page" : undefined} className={cn(centeredLinkCls, isCurrent(link.href) && (solid ? currentCls : "underline underline-offset-8 decoration-1"))}>{labelOf(link.href, link.label)}</Link>
     );
 
+  const keepOpenOnLink = adv?.mobile?.closeOnLink === false;
   const mobileNavigate = (to: string) => {
-    setIsOpen(false);
-    setExpandedMobile(null);
+    if (!keepOpenOnLink) { setIsOpen(false); setExpandedMobile(null); }
     setLocation(to);
   };
+  // ES-044: un clic fuera de la cabecera cierra el menú móvil, si la web lo pide (de serie, no)
+  const closeOutside = !!adv?.mobile?.closeOnOutside;
+  useEffect(() => {
+    if (!isOpen || !closeOutside) return;
+    const on = (e: PointerEvent) => { if (!headerRef.current?.contains(e.target as Node | null)) setIsOpen(false); };
+    document.addEventListener("pointerdown", on);
+    return () => document.removeEventListener("pointerdown", on);
+  }, [isOpen, closeOutside]);
 
   return (
     <>
@@ -465,7 +498,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       </div>
       )}
 
-      {centered && tenantTheme && (
+      {composed && composeCfg?.mode !== "below" && composed}
+      {!replaceStd && centered && tenantTheme && (
         <div className="container" data-hdr="wrap">
           <div ref={rowRef} data-hdr="row" className={cn("relative grid grid-cols-1 items-center transition-[height] duration-300 ease-out", !collapsed && (wide ? "xl:grid-cols-[1fr_auto_1fr]" : "lg:grid-cols-[1fr_auto_1fr]"), solid ? (editorial ? (wide ? "h-16 xl:h-[92px]" : "h-16 lg:h-[92px]") : wide ? "h-16 xl:h-[76px]" : "h-16 lg:h-[76px]") : (wide ? "h-24 xl:h-36" : "h-24 lg:h-36"))}>
             <nav data-hdr="nav" className={cn("hidden items-center justify-end gap-6 pr-10 xl:gap-7 xl:pr-12", !collapsed && (wide ? "xl:flex" : "lg:flex"))} aria-label="Menú principal">
@@ -485,8 +519,8 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                 {phoneLink("px-1")}
                 {socialLinks("")}
                 {look?.choice && modeButton("")}
-                <LanguageSwitcher inherit short={editorial} />
-                {showCart && <CartIcon />}
+                <span data-hdr-act="lang" className="flex items-center"><LanguageSwitcher inherit short={editorial} /></span>
+                {showCart && <span data-hdr-act="cart" className="flex items-center"><CartIcon /></span>}
               </div>
             </div>
             <button
@@ -510,7 +544,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       )}
 
       {/* ── Barra de navegación principal ─────────────────────────── */}
-      {!centered && (
+      {!replaceStd && !centered && (
       <div className="container" data-hdr="wrap">
         <div ref={rowRef} data-hdr="row" className="flex items-center justify-between h-20">
 
@@ -543,7 +577,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               link.children ? (
                 <NavDropdown
                   key={link.href || link.label}
-                  label={link.label}
+                  label={labelOf(link.href, link.label)}
                   href={link.href}
                   target={link.target}
                   children={link.children}
@@ -556,7 +590,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                     "text-foreground hover:text-primary hover:bg-primary/8",
                     location === link.href && "text-primary font-semibold"
                   )}>
-                    {link.label}
+                    {labelOf(link.href, link.label)}
                   </button>
                 </a>
               ) : (
@@ -566,7 +600,7 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
                     "text-foreground hover:text-primary hover:bg-primary/8",
                     location === link.href && "text-primary font-semibold"
                   )}>
-                    {link.label}
+                    {labelOf(link.href, link.label)}
                   </button>
                 </Link>
               )
@@ -577,62 +611,62 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
           <div ref={endRef} data-hdr="end" className={cn("hidden items-center gap-2", !collapsed && "lg:flex")}>
             {phoneLink("px-2 text-foreground")}
             {socialLinks("text-foreground")}
-            <LanguageSwitcher />
+            <span data-hdr-act="lang" className="flex items-center"><LanguageSwitcher /></span>
             {showShopLink && (
-              <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+              <Button data-hdr-act="shop" asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
                 <Link href={siteText.shopHref}>
-                  {siteText.shopLabel}
+                  {actIcon("shop", siteText.shopLabel)}
                 </Link>
               </Button>
             )}
             {showContactLink && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
+            <Button data-hdr-act="contact" asChild data-chrome="nav" variant="ghost" size="sm" className="font-display font-medium rounded-full text-foreground hover:text-primary">
               <Link href="/contacto">
-                Contacto
+                {actIcon("contact", "Contacto")}
               </Link>
             </Button>
             )}
             {showCoupon && (
-            <Button asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : overHeroNow ? "text-orange-800 hover:text-orange-900" : "text-orange-700 hover:text-orange-800")}>
+            <Button data-hdr-act="coupon" asChild data-chrome="nav" variant="ghost" size="sm" className={cn("font-display font-medium rounded-full gap-1.5 hover:bg-orange-50", couponOnDark ? "text-orange-400 hover:text-orange-300" : overHeroNow ? "text-orange-800 hover:text-orange-900" : "text-orange-700 hover:text-orange-800")}>
               <Link href="/canjear-cupon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-                {siteText.couponCta}
+                {actIcon("coupon", siteText.couponCta)}
               </Link>
             </Button>
             )}
             {showQuote && (
-            <Button asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
+            <Button data-hdr-act="cta" asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
               <Link href="/presupuesto">
-                {siteText.quoteCta}
+                {actIcon("cta", siteText.quoteCta)}
               </Link>
             </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" style={ctaStyle} asChild size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
+                <Button data-hdr-act="cta" data-chrome="cta" style={ctaStyle} asChild size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                    {customCta.label}
+                    {actIcon("cta", customCta.label)}
                   </a>
                 </Button>
               ) : (
-                <Button asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
+                <Button data-hdr-act="cta" asChild data-chrome="cta" style={ctaStyle} size="sm" className="bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full px-5 shadow-md">
                   <Link href={customCta.href}>
-                    {customCta.label}
+                    {actIcon("cta", customCta.label)}
                   </Link>
                 </Button>
               ))}
             <HeaderExtras />
             {/* Toggle tema público */}
             {modeButton("text-foreground")}
-            {showCart && <CartIcon />}
+            {showCart && <span data-hdr-act="cart" className="flex items-center"><CartIcon /></span>}
           </div>
           {/* Botón hamburguesa mobile */}
           <div data-hdr="mobile" className={cn("flex items-center gap-1", !collapsed && "lg:hidden")}>
           {/* Con el teléfono como icono o la cabecera sobre la portada, lo principal sigue a la vista junto al menú */}
           {phoneIcon && phoneLink("")}
           {(phoneIcon || overlay?.classic) && customCta && (
-            <Button data-chrome="cta" style={ctaStyle} asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-[color:var(--cta-fg,#fff)] shadow-md hover:bg-accent/90 sm:inline-flex">
-              {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{customCta.label}</a> : <Link href={customCta.href}>{customCta.label}</Link>}
+            <Button data-hdr-act="cta" data-chrome="cta" style={ctaStyle} asChild size="sm" className="hidden rounded-full bg-accent px-5 font-display font-semibold text-[color:var(--cta-fg,#fff)] shadow-md hover:bg-accent/90 sm:inline-flex">
+              {/^(https?:|mailto:|tel:)/i.test(customCta.href) ? <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{actIcon("cta", customCta.label)}</a> : <Link href={customCta.href}>{actIcon("cta", customCta.label)}</Link>}
             </Button>
           )}
           {/* Sin sitio para el escritorio, el carrito sigue a la vista junto al menú */}
@@ -653,7 +687,9 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
       </div>
       )}
 
+      {composed && composeCfg?.mode === "below" && composed}
       {/* ── Menú mobile ───────────────────────────────────────────── */}
+      {!replaceStd && (
       <div id={panelId} data-hdr="panel" data-open={isOpen ? "true" : "false"} data-site-surface className={cn(
         !collapsed && (centered && wide ? "xl:hidden" : "lg:hidden"),
         "bg-white border-t border-border shadow-xl overflow-hidden transition-all duration-300",
@@ -739,49 +775,50 @@ export default function PublicNav({ overlay }: { overlay?: HeaderOverlayState })
               )}
             </div>
           ))}
-          <div className="pt-3 border-t border-border space-y-2">
+          <div data-hdr="panel-actions" className="pt-3 border-t border-border space-y-2">
             {/* Selector de idioma también en el menú desplegable (antes solo existía en la cabecera de escritorio) */}
-            <LanguageSwitcher className="px-2 text-foreground" />
+            <span data-hdr-act="lang" className="block"><LanguageSwitcher className="px-2 text-foreground" /></span>
             {phoneLink("px-4 py-2 text-foreground")}
             {socialLinks("px-2 text-foreground")}
             {look?.choice && modeButton("text-foreground")}
             {showShopLink && (
-              <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
-                {siteText.shopLabel}
+              <Button data-hdr-act="shop" data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate(siteText.shopHref)}>
+                {actIcon("shop", siteText.shopLabel)}
               </Button>
             )}
             {showContactLink && (
-            <Button data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate("/contacto")}>
-              Contacto
+            <Button data-hdr-act="contact" data-chrome="nav" variant="outline" className="w-full font-display font-medium rounded-full" onClick={() => mobileNavigate("/contacto")}>
+              {actIcon("contact", "Contacto")}
             </Button>
             )}
             {showCoupon && (
-            <Button data-chrome="nav" variant="outline" className={cn("w-full font-display font-medium rounded-full border-orange-200 hover:bg-orange-50 gap-2", couponOnDark ? "text-orange-400" : "text-orange-700")} onClick={() => mobileNavigate("/canjear-cupon")}>
+            <Button data-hdr-act="coupon" data-chrome="nav" variant="outline" className={cn("w-full font-display font-medium rounded-full border-orange-200 hover:bg-orange-50 gap-2", couponOnDark ? "text-orange-400" : "text-orange-700")} onClick={() => mobileNavigate("/canjear-cupon")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 flex-shrink-0"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-              {siteText.couponCta}
+              {actIcon("coupon", siteText.couponCta)}
             </Button>
             )}
             {showQuote && (
-            <Button data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
-              {siteText.quoteCta}
+            <Button data-hdr-act="cta" data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate("/presupuesto")}>
+              {actIcon("cta", siteText.quoteCta)}
             </Button>
             )}
             {customCta &&
               (/^(https?:|mailto:|tel:)/i.test(customCta.href) ? (
-                <Button data-chrome="cta" style={ctaStyle} asChild className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full">
+                <Button data-hdr-act="cta" data-chrome="cta" style={ctaStyle} asChild className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full">
                   <a href={customCta.href} {...(/^https?:/i.test(customCta.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                    {customCta.label}
+                    {actIcon("cta", customCta.label)}
                   </a>
                 </Button>
               ) : (
-                <Button data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
-                  {customCta.label}
+                <Button data-hdr-act="cta" data-chrome="cta" style={ctaStyle} className="w-full bg-accent hover:bg-accent/90 text-[color:var(--cta-fg,#fff)] font-display font-semibold rounded-full" onClick={() => mobileNavigate(customCta.href)}>
+                  {actIcon("cta", customCta.label)}
                 </Button>
               ))}
             <HeaderExtras mobile onNavigate={mobileNavigate} />
           </div>
         </div>
       </div>
+      )}
     </header>
     {/* CartDrawer: fuera del header para no quedar cortado por overflow:hidden */}
     <CartDrawer />

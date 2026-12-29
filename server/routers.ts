@@ -308,6 +308,8 @@ import { activeRules as activePricingRules, webRulesForProduct } from "./pricing
 import { madridToday, priceLine, type PricingRule } from "../shared/pricingRules";
 import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
 import { PAGE_INPUT_RE } from "../shared/studio/pagePaths";
+import { chromeGlobalKeys } from "../shared/studio/chromeAdvanced";
+import type { PageBlock } from "../shared/pageBlocks";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
@@ -611,7 +613,18 @@ export const appRouter = router({
       // Con los correos a compradores bloqueados (prueba gratuita) la tienda no promete la confirmación por correo
       const { buyerEmailsEnabled } = await import("./shopOrdersDb");
       const testSaleIds = await (await import("./testSaleDb")).testSaleProductIds().catch(() => [] as number[]);
-      return { ...theme, storefront: { ...(await getStorefront()), buyerEmails: await buyerEmailsEnabled(), payments: { redsys: isRedsysConfigured(), stripe: await stripeAvailableForPublic() }, testSaleProductIds: testSaleIds }, siteFeatures: theme.neutralSite ? await readPublicSiteFeatures() : null };
+      // ES-044: contenido PUBLICADO de los bloques globales que usan la cabecera y el pie (composición y megamenús); null = ninguno
+      let chromeBlocks: Record<string, PageBlock[]> | null = null;
+      const chromeKeys = theme.neutralSite ? chromeGlobalKeys(theme.siteUi?.chrome) : [];
+      if (chromeKeys.length) {
+        const { resolvePublicGlobals } = await import("./studioGlobalBlocksSqlRepo");
+        chromeBlocks = {};
+        for (const key of chromeKeys.slice(0, 20)) {
+          const flat = await resolvePublicGlobals([{ id: `chrome-${key}`.slice(0, 64), type: "global_ref", data: { globalKey: key, accent: "auto" } } as PageBlock]);
+          if (flat?.length) chromeBlocks[key] = flat;
+        }
+      }
+      return { ...theme, chromeBlocks, storefront: { ...(await getStorefront()), buyerEmails: await buyerEmailsEnabled(), payments: { redsys: isRedsysConfigured(), stripe: await stripeAvailableForPublic() }, testSaleProductIds: testSaleIds }, siteFeatures: theme.neutralSite ? await readPublicSiteFeatures() : null };
     }),
 
     // Página estática del tenant, con HTML saneado (lista blanca)
