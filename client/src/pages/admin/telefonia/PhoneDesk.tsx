@@ -332,7 +332,7 @@ export function DeskHistory() {
                 <Fragment key={c.key}>
                   <tr className="border-b align-top">
                     <td className="py-1.5">{when(c.startedAt)}</td>
-                    <td><span className="inline-flex items-center gap-1.5"><DirIcon d={c.direction} />{otherParty(c)}</span>{c.contactRef ? <span className="ml-1 text-xs text-muted-foreground">· {t("telefoniaPhone.history.contact")}</span> : null}</td>
+                    <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><DirIcon d={c.direction} />{otherParty(c)}</span>{c.contactRef ? <span className="ml-1 text-xs text-muted-foreground">· {t("telefoniaPhone.history.contact")}</span> : null}</td>
                     <td><ResultBadge c={c} /></td>
                     <td>{c.durationSeconds ? `${c.durationSeconds} s` : "—"}</td>
                     <td className="text-xs">{attendanceText(t, c.attendance)}</td>
