@@ -6,6 +6,7 @@
  * módulos activos; y al final actividad, configuración y suscripción. El detalle vive en cada módulo: cada cifra abre
  * su listado con la misma definición. Cada consulta se hace solo si el plan y el rol lo permiten; nada se inventa.
  */
+import { KNOWLEDGE_GRANTING_CAPABILITIES } from "@shared/knowledgeAccess";
 import { Link } from "wouter";
 import {
   ArrowRight, Banknote, BookOpen, CalendarX, CheckSquare, ClipboardList, FilePlus2, FileText, Globe, Inbox, PackagePlus, Plus, Receipt, Rocket, ShoppingBag, ShoppingCart, Sparkles, Target, UserPlus, Users,
@@ -221,7 +222,7 @@ export default function EssentialHome() {
       canTasks && sub.canWrite("crm-tasks") && { id: "task", label: t("home.ref.newTask"), href: "/admin/crm/tareas", icon: CheckSquare },
       canCatalog && sub.canWrite("shop-catalog") && { id: "product", label: t("home.quick.newProduct"), href: "/admin/productos/experiencias?nuevo=1", icon: PackagePlus },
       canWeb && { id: "web", label: t("home.quick.editWeb"), href: "/admin/studio", icon: Globe },
-      isAdmin && { id: "knowledge", label: t("home.ref.addKnowledge"), href: "/admin/conocimiento", icon: BookOpen },
+      isAdmin && KNOWLEDGE_GRANTING_CAPABILITIES.some((c) => sub.canWrite(c) || sub.setupPending(c)) && { id: "knowledge", label: t("home.ref.addKnowledge"), href: "/admin/conocimiento", icon: BookOpen },
     ].filter(Boolean) as CreateAction[];
     return (
       <AdminLayout>

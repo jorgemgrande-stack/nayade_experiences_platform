@@ -1,6 +1,12 @@
 /** Textos de los estados comunes del panel (carga, error, no incluido) y de las tarjetas KPI. */
 export default {
   loading: "Cargando…",
+  knowledge: {
+    title: "Elephant Knowledge viene con tus funciones de IA",
+    body: "No se contrata por separado: se incluye con los productos de inteligencia artificial compatibles. Al activar uno tendrás aquí el conocimiento de tu empresa.",
+    bodyTeam: "No se contrata por separado: se incluye con los productos de inteligencia artificial compatibles. Pide a la persona que administra la cuenta que active uno.",
+    products: "Ver productos de IA",
+  },
   notIncluded: {
     title: "No incluido en tu plan",
     canUpgrade: "Esta sección no forma parte de lo que tu empresa tiene contratado. Puedes añadirla cuando quieras.",

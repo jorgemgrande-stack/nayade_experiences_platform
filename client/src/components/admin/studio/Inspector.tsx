@@ -7,7 +7,9 @@
 import { setTitleField, titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { carouselPro, carouselSlotWidth, imageAdequacy } from "@shared/studio/carrusel";
+import { carouselPro, carouselSlotWidth } from "@shared/studio/carrusel";
+import { classifyImageIssue, imageKey } from "@shared/studio/imageResolution";
+import { useMeasuredImages } from "@/lib/studioImageMeasure";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeImage } from "@shared/studio/imageMeta";
@@ -16,6 +18,8 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { ItemAppearanceEditor } from "@/components/admin/studio/ItemAppearanceEditor";
+import { cloneAppearance, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
 import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
@@ -52,6 +56,7 @@ import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { FormTestDialog } from "@/components/admin/studio/FormTestDialog";
 import { FieldLinkPicker, useCollectionFields } from "@/components/admin/studio/FieldLink";
+import { StateColorsEditor } from "@/components/admin/studio/StateColorsEditor";
 
 /** Valor nuevo de un campo, o una función que lo calcula a partir del valor VIGENTE (listas, subidas que terminan tarde). */
 type FieldValue = unknown | ((current: unknown) => unknown);
@@ -530,6 +535,42 @@ function FieldControlBase({ field: f, value, set, targets, blockId, pro = false,
       return <LocationPicker label={tx(f.label)} value={str} onChange={(v) => set(f.key, v, false)} />;
     case "images":
       return <ImagesEditor field={f} value={Array.isArray(value) ? (value as Array<{ url: string; alt: string }>) : []} set={set} blockId={blockId} />;
+    case "stateColors":
+      return <StateColorsEditor label={f.label} hint={f.hint} value={str} onChange={(v) => set(f.key, v, false)} />;
+    case "order": {
+      // ES-039: reordenar las partes de un panel con botones (subir/bajar); lo vacío es el orden de serie
+      const all = f.options.map((o) => o.value);
+      const given = str ? str.split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i) : [];
+      const current = [...given, ...all.filter((x) => !given.includes(x))];
+      const move = (i: number, d: -1 | 1) => {
+        const next = [...current];
+        const j = i + d;
+        if (j < 0 || j >= next.length) return;
+        [next[i], next[j]] = [next[j], next[i]];
+        set(f.key, next.join(","), false);
+      };
+      return (
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tx(f.label)}</legend>
+          <ol className="space-y-1">
+            {current.map((v, i) => {
+              const label = tx(f.options.find((o) => o.value === v)?.label ?? v);
+              return (
+                <li key={v} className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                  <span>{i + 1}. {label}</span>
+                  <span className="flex gap-1">
+                    <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={i === 0} aria-label={tx("Subir {name}", { name: label })} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></button>
+                    <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={i === current.length - 1} aria-label={tx("Bajar {name}", { name: label })} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {str && <button type="button" className="text-xs underline" onClick={() => set(f.key, "", false)}>{tx("Volver al orden de serie")}</button>}
+          {f.hint && <p className="text-xs text-muted-foreground">{tx(f.hint)}</p>}
+        </fieldset>
+      );
+    }
     case "checks": {
       const picked = str ? str.split(",") : [];
       return (
@@ -854,28 +895,35 @@ function PrefillReadout({ item, all }: { item: Record<string, string>; all: Arra
   );
 }
 
-/** BE-04: avisa cuando el original de una foto es más pequeño que el espacio en que se muestra (ordenador de 1440 px). */
-function OriginalSizeNote({ url, shownPx }: { url: string; shownPx: number }) {
+/**
+ * BE-04/BE-12: diagnóstico de la foto con el tamaño REAL con que se pinta en el lienzo (medido en el `<img>` visible; si no hay
+ * medida, una estimación). Distingue recorte de resolución y no pide variantes mayores de lo necesario.
+ */
+function OriginalSizeNote({ url, measured, estimatedPx }: { url: string; measured?: { width: number; height: number; fit: string }; estimatedPx: number }) {
   const tx = useStudioText();
-  const [natural, setNatural] = useState<number | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     setNatural(null);
     if (!url || typeof Image === "undefined") return;
     const im = new Image();
-    im.onload = () => setNatural(im.naturalWidth);
+    im.onload = () => setNatural({ w: im.naturalWidth, h: im.naturalHeight });
     im.src = url;
     return () => { im.onload = null; };
   }, [url]);
   if (natural === null) return null;
-  const a = imageAdequacy(natural, shownPx);
-  if (a.enough) return null;
-  return <p role="status" className="text-xs text-warning">{tx("El original mide {w} px y se muestra a {s} px: se verá borroso en pantallas de alta densidad (hacen falta {n} px).", { w: natural, s: a.shown, n: a.needed2x })}</p>;
+  const issue = classifyImageIssue({ originalWidth: natural.w, originalHeight: natural.h, renderedWidth: measured?.width ?? estimatedPx, renderedHeight: measured?.height, fit: measured?.fit });
+  const est = measured ? "" : " " + tx("(estimado)");
+  if (issue.kind === "low-resolution") return <p role="status" className="text-xs text-warning" data-testid="aviso-resolucion">{tx("Pocos píxeles: el original mide {w} px y se muestra a {s} px; se verá borroso. Sube una foto de unos {n} px.", { w: issue.original, s: issue.shown, n: issue.recommended })}{est}</p>;
+  if (issue.kind === "crop") return <p role="status" className="text-xs text-warning" data-testid="aviso-recorte">{tx("La foto se recorta un {p} % para encajar en su marco de {w}×{h} px. No es un problema de resolución: cambia el encuadre o la proporción.", { p: issue.lostPct, w: issue.boxW, h: issue.boxH })}{est}</p>;
+  if (issue.kind === "hd-optional") return <p role="status" className="text-xs text-muted-foreground" data-testid="aviso-alta-densidad">{tx("Nítida a su tamaño ({s} px). Para pantallas de alta densidad bastarían unos {n} px (opcional).", { s: issue.shown, n: issue.recommended })}{est}</p>;
+  return null;
 }
 
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
   const blockData = useContext(BlockDataContext);
-  const shownPx = carouselSlotWidth(1440, carouselPro(blockData), { container: true });
+  const shownPx = carouselSlotWidth(1280, carouselPro(blockData), { container: true });
+  const measures = useMeasuredImages(blockId, blockData);
   const { setFocus } = useContext(ItemFocusContext);
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
@@ -943,7 +991,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
               </>
             )}
             <ImageUploader label={video ? tx("Imagen de portada") : free ? tx("Imagen de fondo (opcional)") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
-            {!!g.url && !free && <OriginalSizeNote url={g.url} shownPx={shownPx} />}
+            {!!g.url && !free && <OriginalSizeNote url={g.url} measured={measures?.get(imageKey(g.url))} estimatedPx={shownPx} />}
             {!g.url && !free && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
             <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />
@@ -1126,6 +1174,14 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   />
                   )
                 ))}
+                {field.appearance && (
+                  <ItemAppearanceEditor
+                    app={(item as unknown as { app?: ItemAppearance }).app}
+                    canApplyAll={value.length > 1}
+                    onChange={(next, k) => write((cur) => patchByKey(cur, key, () => ({ app: next } as unknown as Partial<Record<string, string>>)), !/^(reset|add)/.test(k))}
+                    onApplyAll={(a) => write((cur) => cur.map((it) => carryKey(it, { ...it, app: cloneAppearance(a) } as unknown as Record<string, string>)))}
+                  />
+                )}
                 {field.key === "fields" && field.fields.some((s) => s.key === "param") && (item.kind === "select" || item.kind === "radio") && <PrefillReadout item={item} all={value} />}
               </div>
             )}

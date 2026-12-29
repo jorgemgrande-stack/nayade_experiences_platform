@@ -22,18 +22,18 @@ function Item({ item, kind, mobile, locale, onNavigate }: { item: HeaderLinkUi; 
   const variant = kind === "cta2" ? "outline" : "ghost";
   if (external(href) || href.startsWith("#")) {
     return (
-      <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} asChild variant={variant} size={mobile ? "default" : "sm"} className={cls}>
+      <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} data-hdr-act="account" asChild variant={variant} size={mobile ? "default" : "sm"} className={cls}>
         <a href={href} {...(/^https?:/i.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{label}</a>
       </Button>
     );
   }
   if (mobile && onNavigate) {
     return (
-      <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} variant={variant} className={cls} onClick={() => onNavigate(href)}>{label}</Button>
+      <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} data-hdr-act="account" variant={variant} className={cls} onClick={() => onNavigate(href)}>{label}</Button>
     );
   }
   return (
-    <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} asChild variant={variant} size="sm" className={cls}>
+    <Button data-chrome={kind === "cta2" ? "cta" : "nav"} data-header-extra={kind} data-hdr-act="account" asChild variant={variant} size="sm" className={cls}>
       <Link href={href}>{label}</Link>
     </Button>
   );

@@ -13,11 +13,11 @@ import { ProvenanceDialog } from "./ProvenanceDialog";
 type Submitted = { query: string; channel: ReturnType<typeof simChannel>["channel"]; lang: string | null };
 const INTEGRATION_TONE = { connected: "success", flag_off: "neutral", not_available: "warning" } as const;
 
-export function SimulatorTab() {
+export function SimulatorTab({ initialChannel }: { initialChannel?: SimChannelId }) {
   const { t } = useI18n();
   const { dateTime } = useFormat();
   const [query, setQuery] = useState("");
-  const [chId, setChId] = useState<SimChannelId>("whatsapp_ai");
+  const [chId, setChId] = useState<SimChannelId>(initialChannel ?? "whatsapp_ai");
   const [lang, setLang] = useState("auto");
   const [sent, setSent] = useState<Submitted | null>(null);
   const [prov, setProv] = useState<string | null>(null);

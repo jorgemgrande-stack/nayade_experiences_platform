@@ -37,6 +37,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · biblioteca documental, dos empresa
     process.env.LOCAL_STORAGE_PATH = tmp;
     delete process.env.KNOWLEDGE_DOCUMENTS_SCAN;
     ess = await startEssentialApp(URL_!, "kndocs");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     ({ setDocumentScannerForTests: setScanner } = await import("./knowledge/documents/runtime"));
     setScanner(null);
     adA = await ess.login("a", "admin");

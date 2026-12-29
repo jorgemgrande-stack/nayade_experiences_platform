@@ -1,7 +1,7 @@
 /**
- * API tRPC de Elephant Knowledge («Conocimiento de mi empresa», namespace `knowledge`). Forma parte de Elephant Core: NO
- * está en el mapa de capacidades (sin licencia propia) y no exige WhatsApp AI, Reception AI, Elephant IA ni Copilot.
- * Gestión: administradores de la empresa. Funciona también sin ningún asistente contratado.
+ * API tRPC de Elephant Knowledge («Conocimiento de mi empresa», namespace `knowledge`). Sin SKU ni licencia propia: es una
+ * función incluida en las soluciones con IA; el derecho (shared/knowledgeAccess.ts) lo aplica el guardián de capacidades.
+ * Gestión: administradores de la empresa. Basta el módulo contratado, aunque el asistente no esté configurado ni activo.
  */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { KNOWLEDGE_CHANNELS, KNOWLEDGE_CHANNEL_MODES, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
 import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
+import { contractedConsumers } from "./rights";
 import { webExternaRouter } from "./webExternaRouter";
 import { improvementsRouter } from "./improvementsRouter";
 import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
@@ -81,7 +82,10 @@ export const knowledgeRouter = router({
   /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
   /** Vista previa SOLO LECTURA de la transición del conocimiento histórico de Reception (no escribe nada; aplicar queda sin exponer hasta autorización de Dirección). */
   transitionPreview: adminProcedure.query(async () => handle(async () => (await import("./transition/runtime")).receptionTransitionPreview())),
-  consumers: adminProcedure.query(() => handle(() => listConsumerFlags())),
+  consumers: adminProcedure.query(() => handle(async () => {
+    const [list, contracted] = await Promise.all([listConsumerFlags(), contractedConsumers(getTenantIdOrDefault())]);
+    return list.map((c) => ({ ...c, contracted: contracted[c.consumer], effective: c.effective && contracted[c.consumer] }));
+  })),
   setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),

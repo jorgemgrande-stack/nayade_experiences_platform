@@ -45,6 +45,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · web externa, dos empresas", () => 
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "knweb");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     ({ setWebExternaDepsForTests: setDeps } = await import("./knowledge/sources/webExterna/runtime"));
     setDeps({ http, resolve: async () => ["93.184.216.34"], enabled: () => flag, now: () => (clock += 60_000), sleep: async () => {}, delayMs: 0 });
     adA = await ess.login("a", "admin");

@@ -13,6 +13,7 @@ import { PanelPageHeader } from "@/components/admin/PanelUi";
 import { useCorporateContext } from "@/components/CorporateBar";
 import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { useI18n } from "@/i18n/I18nProvider";
+import { navLabel } from "@shared/i18n/navLabels";
 import { modulesWhere, type CrmTarget, type InternalModuleEntry } from "@shared/corporateNav";
 
 export interface CorporateLicenseViewProps {
@@ -24,7 +25,7 @@ export interface CorporateLicenseViewProps {
 
 /** Presentación pura (se prueba sin red). */
 export function CorporateLicenseView({ modules, connectHref, onConnect }: CorporateLicenseViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6" data-corporate-license-page>
       <PanelPageHeader icon={<ShieldCheck />} title={t("corporateBar.page.heading")} description={t("corporateBar.page.text")} />
@@ -36,7 +37,7 @@ export function CorporateLicenseView({ modules, connectHref, onConnect }: Corpor
           <ul className="mt-3 divide-y divide-border">
             {modules.map((m) => (
               <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="font-medium text-foreground">{m.label}</span>
+                <span className="font-medium text-foreground">{navLabel(m.label, locale)}</span>
                 <Link href={m.href} className="text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {t("corporateBar.page.open")}
                 </Link>

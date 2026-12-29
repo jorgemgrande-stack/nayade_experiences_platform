@@ -13,7 +13,7 @@ import { ChannelSummary } from "./ChannelSummary";
 import { Notice, PanelError, PanelLoading, StatusBadge, Switch } from "./ui";
 
 type Consumer = "whatsapp" | "reception" | "elea" | "copilot" | "voice_tool";
-type View = { consumer: Consumer; connected: boolean; enabled: boolean; emergencyOff: boolean; effective: boolean; updatedAt: string | null };
+type View = { consumer: Consumer; contracted: boolean; connected: boolean; enabled: boolean; emergencyOff: boolean; effective: boolean; updatedAt: string | null };
 
 const META: Record<Consumer, { label: string; icon: ReactNode }> = {
   whatsapp: { label: "conocimiento.assistants.whatsapp", icon: <MessageCircle /> },
@@ -51,8 +51,9 @@ export function AssistantsTab() {
                   <div className="flex flex-wrap items-center gap-2 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-muted-foreground">
                     <span aria-hidden="true">{META[v.consumer].icon}</span>
                     <span className="font-medium">{name}</span>
+                    <StatusBadge tone={v.contracted ? "success" : "neutral"}>{t(v.contracted ? "conocimiento.assistants.contracted" : "conocimiento.assistants.notContracted")}</StatusBadge>
                     <StatusBadge tone={v.connected ? "success" : "neutral"}>{t(v.connected ? "conocimiento.assistants.connected" : "conocimiento.assistants.pending")}</StatusBadge>
-                    <span className="ml-auto"><Switch checked={v.enabled} disabled={m.isPending} aria-label={t("conocimiento.assistants.toggleLabel", { name })} onCheckedChange={(on) => m.mutate({ consumer: v.consumer, enabled: on })} /></span>
+                    <span className="ml-auto"><Switch checked={v.enabled} disabled={m.isPending || (!v.contracted && !v.enabled)} aria-label={t("conocimiento.assistants.toggleLabel", { name })} onCheckedChange={(on) => m.mutate({ consumer: v.consumer, enabled: on })} /></span>
                   </div>
                   {!v.connected && <p className="mt-1 text-xs text-muted-foreground">{t("conocimiento.assistants.notConnected")}</p>}
                   {v.emergencyOff && <p className="mt-1 text-xs text-destructive">{t("conocimiento.assistants.emergency")}</p>}

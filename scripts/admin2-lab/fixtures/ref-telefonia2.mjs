@@ -20,18 +20,22 @@ const llamadas = [
   call(8, { missed: true, result: "missed", answeredBy: null, durationSeconds: 0, attendance: att("technical", null, "provider", "no money") }),
   call(9, { answeredBy: null, attendance: att("unidentified", null, "insufficient") }),
   call(11, { result: "ai", answeredBy: "103", extensions: ["100", "101", "103"], hasRecording: false, followup: null, attendance: att("ai", "103", "vapi_inferred", null, ["100", "101", "103"]) }),
+  call(12, { result: "ai", answeredBy: "103", extensions: ["100", "101", "103"], hasRecording: false, followup: null, attendance: att("ai", "103", "vapi_linked", null, ["100", "101", "103"]) }),
   call(10, { direction: "out", from: "+34910000000", to: "+34655333444", extensions: ["100"], attendance: att("outbound", "100", "provider", null, ["100"]) }),
 ];
 export default (esc) => {
-  if (esc.id !== "telefonia" && esc.id !== "telefoniavacia") return {};
   const loc = { "uiLocale.get": () => ({ locale: process.env.LAB_VOZ_LOCALE === "de" ? "de" : "es" }) };
+  // En alemán el idioma de la interfaz vale para todos los escenarios de la comparativa (antes solo para Voice).
+  if (esc.id !== "telefonia" && esc.id !== "telefoniavacia") return process.env.LAB_VOZ_LOCALE === "de" ? loc : {};
   if (esc.id === "telefoniavacia") return loc;
   return {
     ...loc,
     "zadarma.deskHistory": { rows: llamadas, total: llamadas.length, sync: { state: "ok", lastEventAt: new Date(NOW).toISOString() } },
     "zadarma.deskOverview": { counts: { received: 9, made: 1, missed: 5, answered: 4, answeredByAi: 2, pendingCallbacks: 4 }, recent: llamadas, sync: { state: "ok", lastEventAt: new Date(NOW).toISOString() } },
     "zadarma.deskPending": (e) => (e?.state === "resolved" ? [] : llamadas.filter((c) => c.followup)),
-    "zadarma.deskAiComplement": (e) => (e?.callKey === "a2"
+    "zadarma.deskAiComplement": (e) => (e?.callKey === "a12"
+      ? { linkState: "linked", summary: "Cliente ficticio pide hablar con una persona; Elea transfiere la llamada.", reason: "Atención humana", needsCallback: false, inferred: false, transferred: true }
+      : e?.callKey === "a2"
       ? { linkState: "linked", summary: "Cliente ficticio pide cita para la próxima semana.", reason: "Solicitud de cita", needsCallback: true }
       : { linkState: "pending" }),
   };

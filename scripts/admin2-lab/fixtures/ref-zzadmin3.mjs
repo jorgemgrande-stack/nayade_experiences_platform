@@ -29,6 +29,8 @@ export default (esc) => {
   if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma, ...favoritos };
   const modulos = MODULOS[esc.id] ?? [];
   const out = { ...favoritos, "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
+  // La pantalla «No incluido en tu plan» lee el catálogo de Connect
+  out["connect.catalog"] = { items: [] };
   // Los fixtures anteriores sustituyen las licencias: los estados de contratación se fijan aquí, que se carga el último
   if (esc.id === "estados") {
     const ov = esc.fixtures["subscription.overview"];

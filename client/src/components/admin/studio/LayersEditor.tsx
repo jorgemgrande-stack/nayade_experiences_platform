@@ -35,14 +35,10 @@ export function Swatches({ value, label, onPick }: { value: string | undefined; 
   );
 }
 
-export function LayersEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+/** Lista de capas (color, degradado, imagen) con su opacidad y mezcla: la usan el bloque entero y cada elemento de una lista (BE-07). */
+export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLayer[]; onChange: (next: BgLayer[], key: string) => void; idp?: string }) {
   const tx = useStudioText();
-  const layers = block.layers ?? [];
-  const set = (next: BgLayer[], key: string) =>
-    update((b) => {
-      const { layers: _old, ...rest } = b as PageBlock & { layers?: unknown };
-      return (next.length ? { ...rest, layers: next } : rest) as PageBlock;
-    }, `${block.id}:layers:${key}`);
+  const set = onChange;
   const patch = (i: number, p: Partial<BgLayer>) => set(layers.map((l, j) => (j === i ? { ...l, ...p } : l)), `${i}`);
   const move = (i: number, d: -1 | 1) => {
     const next = [...layers];
@@ -50,9 +46,7 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
     set(next, `move${i}`);
   };
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Capas de fondo")} data-studio-layers>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Capas de fondo")}</h3>
-      <p className="text-xs leading-relaxed text-muted-foreground">{tx("Capas extra sobre el fondo del bloque y detrás del contenido. La primera queda abajo; máximo 5.")}</p>
+    <>
       {layers.map((l, i) => (
         <fieldset key={i} className="space-y-2 rounded-md border border-border p-2" data-layer={i}>
           <legend className="flex items-center gap-1 px-1 text-sm font-medium">
@@ -82,13 +76,13 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
                 <>
                   <Swatches value={l.color2} label={tx("Segundo color de la capa")} onPick={(c) => patch(i, { color2: c })} />
                   <div className="flex items-center gap-2">
-                    <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-s-${i}`}>{tx("Forma")}</label>
-                    <select id={`ly-s-${i}`} value={l.shape ?? "linear"} onChange={(e) => patch(i, e.target.value === "linear" ? { shape: undefined, cx: undefined, cy: undefined } : { shape: e.target.value as BgLayer["shape"], cx: l.cx ?? 50, cy: l.cy ?? 50 })} className={field}>{GRADIENT_SHAPES.map((m) => <option key={m} value={m}>{tx(SHAPE_LABEL[m])}</option>)}</select>
+                    <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${idp}-s-${i}`}>{tx("Forma")}</label>
+                    <select id={`${idp}-s-${i}`} value={l.shape ?? "linear"} onChange={(e) => patch(i, e.target.value === "linear" ? { shape: undefined, cx: undefined, cy: undefined } : { shape: e.target.value as BgLayer["shape"], cx: l.cx ?? 50, cy: l.cy ?? 50 })} className={field}>{GRADIENT_SHAPES.map((m) => <option key={m} value={m}>{tx(SHAPE_LABEL[m])}</option>)}</select>
                   </div>
                   {l.shape !== "radial" && (
                     <div className="flex items-center gap-2">
-                      <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-a-${i}`}>{tx("Ángulo (grados)")}</label>
-                      <input id={`ly-a-${i}`} type="number" min={0} max={360} step="1" value={l.angle ?? 180} onChange={(e) => e.target.value !== "" && patch(i, { angle: Number(e.target.value) })} className={field} />
+                      <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${idp}-a-${i}`}>{tx("Ángulo (grados)")}</label>
+                      <input id={`${idp}-a-${i}`} type="number" min={0} max={360} step="1" value={l.angle ?? 180} onChange={(e) => e.target.value !== "" && patch(i, { angle: Number(e.target.value) })} className={field} />
                     </div>
                   )}
                   {l.shape && (
@@ -102,12 +96,12 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
             </>
           )}
           <div className="flex items-center gap-2">
-            <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-o-${i}`}>{tx("Opacidad (%)")}</label>
-            <input id={`ly-o-${i}`} type="number" min={0} max={100} step="0.5" value={l.opacity} onChange={(e) => e.target.value !== "" && patch(i, { opacity: Number(e.target.value) })} className={field} />
+            <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${idp}-o-${i}`}>{tx("Opacidad (%)")}</label>
+            <input id={`${idp}-o-${i}`} type="number" min={0} max={100} step="0.5" value={l.opacity} onChange={(e) => e.target.value !== "" && patch(i, { opacity: Number(e.target.value) })} className={field} />
           </div>
           <div className="flex items-center gap-2">
-            <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-b-${i}`}>{tx("Mezcla")}</label>
-            <select id={`ly-b-${i}`} value={l.blend} onChange={(e) => patch(i, { blend: e.target.value as BgLayer["blend"] })} className={field}>{LAYER_BLENDS.map((m) => <option key={m} value={m}>{tx(BLEND_LABEL[m])}</option>)}</select>
+            <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${idp}-b-${i}`}>{tx("Mezcla")}</label>
+            <select id={`${idp}-b-${i}`} value={l.blend} onChange={(e) => patch(i, { blend: e.target.value as BgLayer["blend"] })} className={field}>{LAYER_BLENDS.map((m) => <option key={m} value={m}>{tx(BLEND_LABEL[m])}</option>)}</select>
           </div>
         </fieldset>
       ))}
@@ -118,6 +112,23 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+export function LayersEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+  const tx = useStudioText();
+  const layers = block.layers ?? [];
+  const set = (next: BgLayer[], key: string) =>
+    update((b) => {
+      const { layers: _old, ...rest } = b as PageBlock & { layers?: unknown };
+      return (next.length ? { ...rest, layers: next } : rest) as PageBlock;
+    }, `${block.id}:layers:${key}`);
+  return (
+    <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Capas de fondo")} data-studio-layers>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Capas de fondo")}</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">{tx("Capas extra sobre el fondo del bloque y detrás del contenido. La primera queda abajo; máximo 5.")}</p>
+      <LayerListEditor layers={layers} onChange={set} />
     </section>
   );
 }

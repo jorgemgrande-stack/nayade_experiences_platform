@@ -17,15 +17,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { blockLabel, type BlockOf, type PageBlock } from "@shared/pageBlocks";
 import {
-  COMP_LIMITS, COMP_STYLE_OPTIONS, buildDef, candidateFields, defOf, flatBlocks, stateSources, withDef,
-  type CompDef, type CompInstance, type CompOverride, type CompProp, type CompPropType, type CompVariant, type ExposeChoice,
+  COMP_LIMITS, COMP_STYLE_OPTIONS, DYNAMIC_BASE_FIELDS, buildDef, candidateFields, defOf, dynamicToken, flatBlocks, stateSources, withDef,
+  type CompDef, type CompInstance, type CompOverride, type CompProp, type CompPropType, type CompRepeater, type CompVariant, type ExposeChoice,
 } from "@shared/studio/components";
+import { FEATURE_ICONS } from "@shared/studio/modules";
 import { useStudioText, type StudioText } from "./useStudioText";
 
 const NONE = "__none__";
 const blockName = (b: PageBlock, tx: StudioText) => b.label || tx(blockLabel(b.type));
 function typeLabel(t: CompPropType, tx: StudioText): string {
-  return t === "text" ? tx("Texto") : t === "image" ? tx("Imagen") : t === "color" ? tx("Color") : t === "link" ? tx("Enlace") : tx("Visibilidad");
+  return t === "text" ? tx("Texto") : t === "image" ? tx("Imagen") : t === "color" ? tx("Color") : t === "link" ? tx("Enlace") : t === "icon" ? tx("Icono") : tx("Visibilidad");
+}
+
+/** Campo dinámico: inserta un «enlace a campo» de ficha de colección; se rellena solo al pintar cada ficha. */
+function DynamicPicker({ label, onPick }: { label: string; onPick: (token: string) => void }) {
+  const tx = useStudioText();
+  return (
+    <select aria-label={label} className="h-9 rounded-md border border-input bg-background px-1.5 text-xs" value="" onChange={(e) => { if (e.target.value) onPick(e.target.value); }}>
+      <option value="">{tx("Campo dinámico…")}</option>
+      {DYNAMIC_BASE_FIELDS.map((f) => <option key={f.key} value={dynamicToken(f.key)}>{tx(f.label)}</option>)}
+    </select>
+  );
 }
 const STYLE_TEXT = (tx: StudioText, field: string): string => (field === "background" ? tx("Fondo") : field === "border" ? tx("Borde") : field === "radius" ? tx("Redondeo") : field === "shadow" ? tx("Sombra") : tx("Tono"));
 
@@ -140,6 +152,7 @@ export function ComponentInstanceInspector({ block, master, update }: {
   const set = (next: CompInstance) => update((b) => {
     const clean: CompInstance = {};
     if (next.values && Object.keys(next.values).length) clean.values = next.values;
+    if (next.rows && Object.keys(next.rows).length) clean.rows = next.rows;
     if (next.variant) clean.variant = next.variant;
     if (next.stateKey) clean.stateKey = next.stateKey;
     const { comp: _c, ...rest } = b;
@@ -158,7 +171,7 @@ export function ComponentInstanceInspector({ block, master, update }: {
     <div className="space-y-3 rounded-lg border border-border p-3" data-component-instance>
       <p className="text-sm font-semibold">{tx("Propiedades del componente")}</p>
       {!def.props.length && <p className="text-xs text-muted-foreground">{tx("Este componente no expone propiedades: se edita solo en Bloques globales.")}</p>}
-      {def.props.map((p) => (
+      {def.props.filter((p) => !p.repeat).map((p) => (
         <div key={p.id} className="space-y-1">
           <Label htmlFor={`cp-${block.id}-${p.id}`} className="text-xs">{p.name} <span className="text-muted-foreground">· {typeLabel(p.type, tx)}</span></Label>
           {p.type === "visibility" ? (
@@ -170,14 +183,69 @@ export function ComponentInstanceInspector({ block, master, update }: {
                 <SelectItem value="hidden">{tx("Ocultar")}</SelectItem>
               </SelectContent>
             </Select>
+          ) : p.type === "icon" ? (
+            <select id={`cp-${block.id}-${p.id}`} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={inst.values?.[p.id] ?? ""} onChange={(e) => setValue(p.id, e.target.value || null)}>
+              <option value="">{tx("Como en el componente")}</option>
+              {FEATURE_ICONS.map((i) => <option key={i.value} value={i.value}>{tx(i.label)}</option>)}
+            </select>
           ) : (
             <div className="flex gap-1.5">
+              {(p.type === "text" || p.type === "link" || p.type === "image") && <DynamicPicker label={tx("Campo dinámico de {name}", { name: p.name })} onPick={(t) => setValue(p.id, t)} />}
               <Input id={`cp-${block.id}-${p.id}`} type={p.type === "color" ? "color" : "text"} className={p.type === "color" ? "h-9 w-16 p-1" : ""} placeholder={masterValue(master, p) || p.default} maxLength={COMP_LIMITS.text} value={inst.values?.[p.id] ?? (p.type === "color" ? (masterValue(master, p).startsWith("#") ? masterValue(master, p) : "#000000") : "")} onChange={(e) => setValue(p.id, e.target.value)} />
               {inst.values && p.id in inst.values && <Button type="button" variant="ghost" size="sm" onClick={() => setValue(p.id, null)}>{tx("Restablecer")}</Button>}
             </div>
           )}
         </div>
       ))}
+      {(def.repeaters ?? []).map((r) => {
+        const rows = inst.rows?.[r.id];
+        const props = def.props.filter((p) => p.repeat === r.id);
+        const setRows = (next: Array<Record<string, string>> | null) => {
+          const all = { ...(inst.rows ?? {}) };
+          if (next === null) delete all[r.id]; else all[r.id] = next;
+          set({ ...inst, rows: all });
+        };
+        return (
+          <fieldset key={r.id} className="space-y-2 border-t border-border pt-3" data-component-rows={r.id}>
+            <legend className="text-xs font-semibold">{r.name}</legend>
+            {!rows && <p className="text-xs text-muted-foreground">{tx("Se muestra una vez, tal como está en el componente.")}</p>}
+            {(rows ?? []).map((row, i) => (
+              <div key={i} className="space-y-1 rounded-md border border-border p-2">
+                <p className="text-xs font-medium">{tx("Elemento {n}", { n: i + 1 })}</p>
+                {props.map((p) => (
+                  <div key={p.id} className="space-y-0.5">
+                    <Label htmlFor={`cr-${block.id}-${r.id}-${i}-${p.id}`} className="text-xs">{p.name}</Label>
+                    {p.type === "visibility" ? (
+                      <select id={`cr-${block.id}-${r.id}-${i}-${p.id}`} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs" value={row[p.id] ?? "shown"} onChange={(e) => setRows((rows ?? []).map((x, j) => (j === i ? { ...x, [p.id]: e.target.value } : x)))}>
+                        <option value="shown">{tx("Mostrar")}</option><option value="hidden">{tx("Ocultar")}</option>
+                      </select>
+                    ) : p.type === "icon" ? (
+                      <select id={`cr-${block.id}-${r.id}-${i}-${p.id}`} className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs" value={row[p.id] ?? ""} onChange={(e) => setRows((rows ?? []).map((x, j) => (j === i ? { ...x, [p.id]: e.target.value } : x)))}>
+                        <option value="">{tx("Como en el componente")}</option>
+                        {FEATURE_ICONS.map((ic) => <option key={ic.value} value={ic.value}>{tx(ic.label)}</option>)}
+                      </select>
+                    ) : (
+                      <div className="flex gap-1.5">
+                        {p.type !== "color" && <DynamicPicker label={tx("Campo dinámico de {name}", { name: p.name })} onPick={(t) => setRows((rows ?? []).map((x, j) => (j === i ? { ...x, [p.id]: t } : x)))} />}
+                        <Input id={`cr-${block.id}-${r.id}-${i}-${p.id}`} type={p.type === "color" ? "color" : "text"} className={p.type === "color" ? "h-8 w-16 p-1" : "h-8 text-xs"} maxLength={COMP_LIMITS.text} value={row[p.id] ?? ""} onChange={(e) => setRows((rows ?? []).map((x, j) => (j === i ? { ...x, [p.id]: e.target.value } : x)))} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+                <div className="flex gap-1">
+                  <Button type="button" variant="ghost" size="sm" disabled={i === 0} aria-label={tx("Subir elemento {n}", { n: i + 1 })} onClick={() => { const n = [...(rows ?? [])]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; setRows(n); }}>↑</Button>
+                  <Button type="button" variant="ghost" size="sm" disabled={i === (rows ?? []).length - 1} aria-label={tx("Bajar elemento {n}", { n: i + 1 })} onClick={() => { const n = [...(rows ?? [])]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; setRows(n); }}>↓</Button>
+                  <Button type="button" variant="ghost" size="sm" aria-label={tx("Quitar elemento {n}", { n: i + 1 })} onClick={() => setRows((rows ?? []).filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                </div>
+              </div>
+            ))}
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={(rows ?? []).length >= r.max} onClick={() => setRows([...(rows ?? []), {}])}><Plus className="mr-1 h-4 w-4" aria-hidden />{tx("Añadir elemento")}</Button>
+              {rows && <Button type="button" size="sm" variant="ghost" onClick={() => setRows(null)}>{tx("Volver a una sola copia")}</Button>}
+            </div>
+          </fieldset>
+        );
+      })}
       {!!def.variants.length && (
         <div className="space-y-1.5 border-t border-border pt-3">
           <Label htmlFor={`cv-${block.id}`} className="text-xs">{tx("Variante de este uso")}</Label>
@@ -214,7 +282,11 @@ export function ComponentDefPanel({ blocks, onChange, readOnly }: { blocks: Page
   const [addBlock, setAddBlock] = useState("");
   const [addField, setAddField] = useState("");
   const [newVariant, setNewVariant] = useState("");
-  const save = (next: CompDef) => onChange(withDef(blocks, next.props.length || next.variants.length ? next : undefined));
+  const save = (next: CompDef) => onChange(withDef(blocks, next.props.length || next.variants.length || next.repeaters?.length ? next : undefined));
+  const [newRepeater, setNewRepeater] = useState("");
+  const [repeatBlock, setRepeatBlock] = useState("");
+  const repeaters = def.repeaters ?? [];
+  const setRepeater = (id: string, patch: Partial<CompRepeater>) => save({ ...def, repeaters: repeaters.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const setProp = (id: string, patch: Partial<CompProp>) => save({ ...def, props: def.props.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   /** El valor por defecto de un campo es el del propio bloque del componente: al cambiarlo se escribe también en el bloque. */
   const setDefault = (p: CompProp, value: string) => {
@@ -264,9 +336,21 @@ export function ComponentDefPanel({ blocks, onChange, readOnly }: { blocks: Page
                     <SelectContent><SelectItem value="shown">{tx("Mostrar")}</SelectItem><SelectItem value="hidden">{tx("Ocultar")}</SelectItem></SelectContent>
                   </Select>
                 ) : (
-                  <Input className="h-8 text-xs" value={p.default} maxLength={COMP_LIMITS.text} disabled={readOnly} onChange={(e) => setDefault(p, e.target.value)} />
+                  <div className="flex gap-1">
+                    {(p.type === "text" || p.type === "link" || p.type === "image") && <DynamicPicker label={tx("Campo dinámico de {name}", { name: p.name })} onPick={(t) => setDefault(p, t)} />}
+                    <Input className="h-8 text-xs" value={p.default} maxLength={COMP_LIMITS.text} disabled={readOnly} onChange={(e) => setDefault(p, e.target.value)} />
+                  </div>
                 )}
               </div>
+              {!!repeaters.length && (
+                <div className="col-span-2 space-y-1">
+                  <Label className="text-xs">{tx("Pertenece a la colección repetible")}</Label>
+                  <Select value={p.repeat ?? NONE} disabled={readOnly} onValueChange={(v) => setProp(p.id, { repeat: v === NONE ? undefined : v })}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value={NONE}>{tx("Ninguna (un valor por uso)")}</SelectItem>{repeaters.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              )}
               <Button type="button" variant="ghost" size="icon" aria-label={tx("Quitar propiedad")} disabled={readOnly} onClick={() => save({ ...def, props: def.props.filter((x) => x.id !== p.id) })}><Trash2 className="h-4 w-4" aria-hidden /></Button>
               <p className="col-span-3 text-xs text-muted-foreground">{typeLabel(p.type, tx)} · {b ? blockName(b, tx) : tx("bloque eliminado")}{p.binds[0]?.field ? ` · ${p.binds[0].field}` : ""}</p>
             </div>
@@ -300,6 +384,48 @@ export function ComponentDefPanel({ blocks, onChange, readOnly }: { blocks: Page
             }}
           ><Plus className="mr-1 h-4 w-4" aria-hidden />{tx("Exponer")}</Button>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Colecciones repetibles")}</h3>
+        <p className="text-xs text-muted-foreground">{tx("Un bloque (con lo que lleve dentro) que cada uso repite tantas veces como elementos le añadas: tarjetas, filas, ventajas… Después marca a qué colección pertenece cada propiedad.")}</p>
+        {repeaters.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-end gap-2 rounded-md border border-border p-2">
+            <div className="space-y-1">
+              <Label className="text-xs">{tx("Nombre")}</Label>
+              <Input className="h-8 w-40 text-xs" value={r.name} maxLength={COMP_LIMITS.name} disabled={readOnly} onChange={(e) => setRepeater(r.id, { name: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">{tx("Máximo de elementos")}</Label>
+              <Input className="h-8 w-24 text-xs" type="number" min={1} max={COMP_LIMITS.rows} value={r.max} disabled={readOnly} onChange={(e) => setRepeater(r.id, { max: Math.min(COMP_LIMITS.rows, Math.max(1, Number(e.target.value) || 1)) })} />
+            </div>
+            <p className="pb-2 text-xs text-muted-foreground">{tx("Se repite:")} {(() => { const b = flat.find((x) => x.id === r.block); return b ? blockName(b, tx) : tx("bloque eliminado"); })()}</p>
+            <Button type="button" variant="ghost" size="icon" aria-label={tx("Quitar colección repetible")} disabled={readOnly} onClick={() => save({ ...def, repeaters: repeaters.filter((x) => x.id !== r.id), props: def.props.map((p) => (p.repeat === r.id ? { ...p, repeat: undefined } : p)) })}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+          </div>
+        ))}
+        {repeaters.length < COMP_LIMITS.repeaters && (
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">{tx("Bloque que se repite")}</Label>
+              <Select value={repeatBlock || NONE} disabled={readOnly} onValueChange={(v) => setRepeatBlock(v === NONE ? "" : v)}>
+                <SelectTrigger className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value={NONE}>{tx("Elige un bloque")}</SelectItem>{flat.map((b) => <SelectItem key={b.id} value={b.id}>{blockName(b, tx)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="nr" className="text-xs">{tx("Nombre de la colección")}</Label>
+              <Input id="nr" className="h-8 w-44 text-xs" value={newRepeater} maxLength={COMP_LIMITS.name} disabled={readOnly} onChange={(e) => setNewRepeater(e.target.value)} placeholder={tx("Tarjetas")} />
+            </div>
+            <Button type="button" size="sm" variant="outline" disabled={readOnly || !repeatBlock || !newRepeater.trim()} onClick={() => {
+              const base = newRepeater.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "coleccion";
+              const taken = new Set(repeaters.map((x) => x.id));
+              let id = base;
+              for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+              save({ ...def, repeaters: [...repeaters, { id, name: newRepeater.trim(), block: repeatBlock, max: 12 }] });
+              setNewRepeater(""); setRepeatBlock("");
+            }}><Plus className="mr-1 h-4 w-4" aria-hidden />{tx("Añadir colección")}</Button>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">

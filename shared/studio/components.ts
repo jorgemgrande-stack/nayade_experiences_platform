@@ -23,10 +23,10 @@ import { DEFAULT_BLOCK_STYLE, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_RADII, BLO
 import { isPartColor } from "./parts";
 import { walk } from "./tree";
 
-export const COMP_PROP_TYPES = ["text", "image", "color", "link", "visibility"] as const;
+export const COMP_PROP_TYPES = ["text", "image", "color", "link", "visibility", "icon"] as const;
 export type CompPropType = (typeof COMP_PROP_TYPES)[number];
-export const COMP_PROP_TYPE_LABELS: Record<CompPropType, string> = { text: "Texto", image: "Imagen", color: "Color", link: "Enlace", visibility: "Visibilidad" };
-export const COMP_LIMITS = { props: 24, variants: 8, overrides: 24, binds: 12, name: 60, text: 600, url: 500, value: 60 } as const;
+export const COMP_PROP_TYPE_LABELS: Record<CompPropType, string> = { text: "Texto", image: "Imagen", color: "Color", link: "Enlace", visibility: "Visibilidad", icon: "Icono" };
+export const COMP_LIMITS = { props: 24, variants: 8, overrides: 24, binds: 12, name: 60, text: 600, url: 500, value: 60, repeaters: 4, rows: 24 } as const;
 export const COMP_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const BLOCK_ID_RE = /^[a-z0-9_-]{1,64}$/i;
 const FIELD_RE = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
@@ -38,8 +38,19 @@ export interface CompBinding {
   /** Campo de `data` del bloque; vacío en una propiedad de visibilidad (se enlaza el bloque entero) */
   field: string;
 }
+/** Colección repetible: un bloque del componente (con lo que lleva dentro) que cada instancia repite tantas veces como filas tenga. */
+export interface CompRepeater {
+  id: string;
+  name: string;
+  /** Bloque del maestro que se repite */
+  block: string;
+  /** Máximo de filas por instancia */
+  max: number;
+}
 export interface CompProp {
   id: string;
+  /** Si la propiedad pertenece a una colección repetible, su identificador: su valor es distinto en cada fila */
+  repeat?: string;
   name: string;
   type: CompPropType;
   /** Valor por defecto (visibilidad: «shown» o «hidden») */
@@ -64,9 +75,12 @@ export interface CompDef {
   variants: CompVariant[];
   /** Variante con la que nace cada instancia ("" = el aspecto base) */
   defaultVariant?: string;
+  repeaters?: CompRepeater[];
 }
 export interface CompInstance {
   values?: Record<string, string>;
+  /** Filas de cada colección repetible (identificador del repetidor → valores por propiedad); sin entrada, el bloque no se repite */
+  rows?: Record<string, Array<Record<string, string>>>;
   variant?: string;
   /** Clave de estado de ES-038 que elige la variante: `tab:@<bloque del componente>` (sus pestañas), `tab:<bloque de la página>` o una clave propia */
   stateKey?: string;
@@ -81,15 +95,17 @@ const cut = (v: unknown, max: number): string => (typeof v === "string" ? v.trim
 
 // ─── Campos enlazables y saneado por tipo ─────────────────────────────────────
 
-export type CompFieldKind = "text" | "image" | "color" | "link";
+export type CompFieldKind = "text" | "image" | "color" | "link" | "icon";
 const IMAGE_FIELD = /^src$|(?:image|img|logo|photo|cover|poster|avatar)(?:url|src)?$/i;
 const LINK_FIELD = /^(?:url|href|link)$|(?:Url|Href|Link)$/;
+const ICON_FIELD = /^icon$|^(?:left|right|before|after|start|end)Icon$/;
 const COLOR_FIELD = /(?:Color|color)$/;
 const TEXT_FIELD = /^(?:title|subtitle|intro|text|heading|eyebrow|label|caption|description|quote|message|name|role|alt)$|(?:Title|Subtitle|Intro|Text|Heading|Label|Caption|Description|Message|Alt)$/;
 
 /** Tipo de un campo de `data` por su nombre (null = no se puede exponer: HTML, listas, ajustes…). */
 export function fieldKind(field: string): CompFieldKind | null {
   if (!FIELD_RE.test(field) || /^(?:html|code|script|css|embed|svg)$/i.test(field)) return null;
+  if (ICON_FIELD.test(field)) return "icon";
   if (IMAGE_FIELD.test(field)) return "image";
   if (COLOR_FIELD.test(field)) return "color";
   if (LINK_FIELD.test(field)) return "link";
@@ -104,11 +120,23 @@ export function safeText(v: unknown): string {
   // eslint-disable-next-line no-control-regex
   return typeof v === "string" ? v.replace(/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, COMP_LIMITS.text) : "";
 }
+/** Campo dinámico: un único «enlace a campo» de ficha de colección (`{{campo.clave}}`), que se resuelve al pintar la ficha. */
+const DYNAMIC_TOKEN = /^\{\{\s*campo\.(?:[a-z][a-z0-9_]*|titulo|categoria|url|slug)(?:\.(?:url|alt|label|texto))?\s*\}\}$/;
+export const isDynamicToken = (v: unknown): v is string => typeof v === "string" && DYNAMIC_TOKEN.test(v.trim());
+/** Campos que toda ficha ofrece como dinámicos (los demás son los de su colección, que se escriben con su clave). */
+export const DYNAMIC_BASE_FIELDS = [{ key: "titulo", label: "Título de la ficha" }, { key: "categoria", label: "Categoría de la ficha" }, { key: "url", label: "Dirección de la ficha" }, { key: "slug", label: "Identificador de la ficha" }] as const;
+export const dynamicToken = (key: string, part?: string): string => `{{campo.${key}${part ? `.${part}` : ""}}}`;
+export function safeIconName(v: unknown): string {
+  const s = cut(v, 40);
+  return /^[a-z][a-z0-9-]{0,39}$/.test(s) ? s : "";
+}
 export function safeLink(v: unknown): string {
+  if (isDynamicToken(v)) return (v as string).trim();
   const s = cut(v, COMP_LIMITS.url).replace(/\s+/g, "");
   return /^(?:https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*|#[a-z0-9_-]{1,64}|mailto:[^\s"'<>]+|tel:[+0-9 ()-]{3,30})$/i.test(s) ? s : "";
 }
 export function safeImageUrl(v: unknown): string {
+  if (isDynamicToken(v)) return (v as string).trim();
   const s = cut(v, COMP_LIMITS.url).replace(/\s+/g, "");
   return /^(?:https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/i.test(s) ? s : "";
 }
@@ -116,7 +144,7 @@ export function safeColor(v: unknown): string {
   return isPartColor(v) ? v : "";
 }
 export function sanitizeByKind(kind: CompFieldKind, v: unknown): string {
-  return kind === "text" ? safeText(v) : kind === "link" ? safeLink(v) : kind === "image" ? safeImageUrl(v) : safeColor(v);
+  return kind === "text" ? safeText(v) : kind === "link" ? safeLink(v) : kind === "image" ? safeImageUrl(v) : kind === "icon" ? safeIconName(v) : safeColor(v);
 }
 /** Valor de una propiedad saneado según su tipo ("" = no válido; en visibilidad solo «shown»/«hidden»). */
 export function sanitizeProp(type: CompPropType, v: unknown): string {
@@ -146,7 +174,21 @@ const cleanId = (v: unknown, taken: Set<string>): string | null => {
   return s;
 };
 
-function normalizeProps(raw: unknown): CompProp[] {
+function normalizeRepeaters(raw: unknown): CompRepeater[] {
+  const taken = new Set<string>();
+  const out: CompRepeater[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, COMP_LIMITS.repeaters)) {
+    if (!isObj(r) || typeof r.block !== "string" || !BLOCK_ID_RE.test(r.block)) continue;
+    const id = cleanId(r.id, taken);
+    const name = cut(r.name, COMP_LIMITS.name);
+    if (!id || !name) continue;
+    const max = typeof r.max === "number" && Number.isFinite(r.max) ? Math.min(COMP_LIMITS.rows, Math.max(1, Math.round(r.max))) : 12;
+    out.push({ id, name, block: r.block, max });
+  }
+  return out;
+}
+
+function normalizeProps(raw: unknown, repeaters: readonly CompRepeater[] = []): CompProp[] {
   const taken = new Set<string>();
   const out: CompProp[] = [];
   for (const p of (Array.isArray(raw) ? raw : []).slice(0, COMP_LIMITS.props)) {
@@ -163,7 +205,8 @@ function normalizeProps(raw: unknown): CompProp[] {
       binds.push({ block: b.block, field });
     }
     if (!binds.length) continue;
-    out.push({ id, name, type, default: sanitizeProp(type, p.default), binds });
+    const repeat = typeof p.repeat === "string" && repeaters.some((r) => r.id === p.repeat) ? p.repeat : undefined;
+    out.push({ id, ...(repeat ? { repeat } : {}), name, type, default: sanitizeProp(type, p.default), binds });
   }
   return out;
 }
@@ -203,10 +246,11 @@ export function normalizeComp(raw: unknown): BlockComp | undefined {
   if (!isObj(raw)) return undefined;
   const out: BlockComp = {};
   if (isObj(raw.def)) {
-    const props = normalizeProps(raw.def.props);
+    const repeaters = normalizeRepeaters(raw.def.repeaters);
+    const props = normalizeProps(raw.def.props, repeaters);
     const variants = normalizeVariants(raw.def.variants);
     const dv = typeof raw.def.defaultVariant === "string" ? raw.def.defaultVariant : "";
-    if (props.length || variants.length) out.def = { props, variants, ...(variants.some((v) => v.id === dv) ? { defaultVariant: dv } : {}) };
+    if (props.length || variants.length || repeaters.length) out.def = { props, variants, ...(repeaters.length ? { repeaters } : {}), ...(variants.some((v) => v.id === dv) ? { defaultVariant: dv } : {}) };
   }
   if (isObj(raw.inst)) {
     const inst: CompInstance = {};
@@ -219,11 +263,24 @@ export function normalizeComp(raw: unknown): BlockComp | undefined {
       }
       if (Object.keys(values).length) inst.values = values;
     }
+    if (isObj(raw.inst.rows)) {
+      const rows: Record<string, Array<Record<string, string>>> = {};
+      for (const rid of Object.keys(raw.inst.rows).slice(0, COMP_LIMITS.repeaters)) {
+        const list = raw.inst.rows[rid];
+        if (!COMP_ID_RE.test(rid) || !Array.isArray(list)) continue;
+        rows[rid] = list.slice(0, COMP_LIMITS.rows).map((row) => {
+          const o: Record<string, string> = {};
+          if (isObj(row)) for (const k of Object.keys(row).slice(0, COMP_LIMITS.props)) if (COMP_ID_RE.test(k) && typeof row[k] === "string") o[k] = row[k] === "hidden" || row[k] === "shown" ? (row[k] as string) : safeText(row[k]);
+          return o;
+        });
+      }
+      if (Object.keys(rows).length) inst.rows = rows;
+    }
     const variant = typeof raw.inst.variant === "string" && COMP_ID_RE.test(raw.inst.variant) ? raw.inst.variant : "";
     if (variant) inst.variant = variant;
     const sk = cut(raw.inst.stateKey, 80);
     if (sk && STATE_KEY_RE.test(sk)) inst.stateKey = sk;
-    if (inst.values || inst.variant || inst.stateKey) out.inst = inst;
+    if (inst.values || inst.rows || inst.variant || inst.stateKey) out.inst = inst;
   }
   return out.def || out.inst ? out : undefined;
 }
@@ -267,8 +324,8 @@ export function candidateFields(block: PageBlock): Array<{ field: string; kind: 
 }
 
 /** Une una propiedad a cada selección de la interfaz y devuelve el componente (el primer bloque lleva la definición). */
-export interface ExposeChoice { name: string; type: CompPropType; block: string; field: string; default?: string }
-export function buildDef(blocks: readonly PageBlock[], choices: readonly ExposeChoice[], variants: readonly CompVariant[] = []): CompDef {
+export interface ExposeChoice { name: string; type: CompPropType; block: string; field: string; default?: string; repeat?: string }
+export function buildDef(blocks: readonly PageBlock[], choices: readonly ExposeChoice[], variants: readonly CompVariant[] = [], repeaters: readonly CompRepeater[] = []): CompDef {
   const ids = new Set(flatBlocks(blocks).map((b) => b.id));
   const taken = new Set<string>();
   const props: CompProp[] = [];
@@ -278,9 +335,9 @@ export function buildDef(blocks: readonly PageBlock[], choices: readonly ExposeC
     let id = base;
     for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
     taken.add(id);
-    props.push({ id, name: c.name.trim().slice(0, COMP_LIMITS.name) || id, type: c.type, default: c.default ?? "", binds: [{ block: c.block, field: c.type === "visibility" ? "" : c.field }] });
+    props.push({ id, ...(c.repeat && repeaters.some((r) => r.id === c.repeat) ? { repeat: c.repeat } : {}), name: c.name.trim().slice(0, COMP_LIMITS.name) || id, type: c.type, default: c.default ?? "", binds: [{ block: c.block, field: c.type === "visibility" ? "" : c.field }] });
   }
-  return { props, variants: [...variants] };
+  return { props, variants: [...variants], ...(repeaters.length ? { repeaters: repeaters.filter((r) => ids.has(r.block)) } : {}) };
 }
 
 /** Pone la definición en el primer bloque (y la quita de los demás). */
@@ -296,10 +353,11 @@ export function pruneDef(blocks: readonly PageBlock[]): PageBlock[] {
   const def = defOf(blocks);
   if (!def) return [...blocks];
   const ids = new Set(flatBlocks(blocks).map((b) => b.id));
-  const props = def.props.map((p) => ({ ...p, binds: p.binds.filter((b) => ids.has(b.block)) })).filter((p) => p.binds.length);
+  const repeaters = (def.repeaters ?? []).filter((r) => ids.has(r.block));
+  const props = def.props.filter((p) => !p.repeat || repeaters.some((r) => r.id === p.repeat)).map((p) => ({ ...p, binds: p.binds.filter((b) => ids.has(b.block)) })).filter((p) => p.binds.length);
   const variants = def.variants.map((v) => ({ ...v, overrides: v.overrides.filter((o) => ids.has(o.block)) }));
-  const next: CompDef = { props, variants, ...(def.defaultVariant && variants.some((v) => v.id === def.defaultVariant) ? { defaultVariant: def.defaultVariant } : {}) };
-  return withDef(blocks, props.length || variants.length ? next : undefined);
+  const next: CompDef = { props, variants, ...(repeaters.length ? { repeaters } : {}), ...(def.defaultVariant && variants.some((v) => v.id === def.defaultVariant) ? { defaultVariant: def.defaultVariant } : {}) };
+  return withDef(blocks, props.length || variants.length || repeaters.length ? next : undefined);
 }
 
 // ─── Aplicar una instancia ────────────────────────────────────────────────────
@@ -334,6 +392,7 @@ export function applyComponent(blocks: readonly PageBlock[], def: CompDef | unde
   const values = inst?.values ?? {};
   for (const prop of def.props) {
     // Visibilidad: sin valor propio, el de serie de la propiedad («hidden» la oculta); el resto de valores de serie son los del propio maestro
+    if (prop.repeat) continue; // las propiedades de una colección repetible llevan el valor de cada fila
     if (!(prop.id in values) && !(prop.type === "visibility" && prop.default === "hidden")) continue;
     const v = sanitizeProp(prop.type, prop.id in values ? values[prop.id] : prop.default);
     for (const b of prop.binds) {
@@ -342,6 +401,49 @@ export function applyComponent(blocks: readonly PageBlock[], def: CompDef | unde
       else if (v || values[prop.id] === "") p.data[b.field] = v;
     }
   }
+  // Colecciones repetibles: el bloque se repite una vez por fila (ids con sufijo `-rN`; lo definido para el original vale para cada copia)
+  const copyBase = new Map<string, string>();
+  const active = (def.repeaters ?? []).filter((r) => inst?.rows?.[r.id]);
+  let source: readonly PageBlock[] = blocks;
+  if (active.length) {
+    const suffixed = (b: PageBlock, suffix: string, ids: Set<string>): PageBlock => {
+      const id = `${b.id}${suffix}`;
+      copyBase.set(id, b.id);
+      ids.add(b.id);
+      const copy = { ...b, id } as PageBlock;
+      if (copy.type === "section" || copy.type === "modal") return { ...copy, data: { ...copy.data, columns: copy.data.columns.map((c) => ({ blocks: c.blocks.map((x) => suffixed(x, suffix, ids)) })) } } as PageBlock;
+      return copy;
+    };
+    const expand = (list: readonly PageBlock[]): PageBlock[] => list.flatMap((b) => {
+      const r = active.find((x) => x.block === b.id);
+      if (r) {
+        return (inst!.rows![r.id] ?? []).slice(0, r.max).map((row, i) => {
+          const suffix = `-r${i + 1}`;
+          const inside = new Set<string>();
+          const copy = suffixed(b, suffix, inside);
+          for (const prop of def.props) {
+            if (prop.repeat !== r.id || !(prop.id in row)) continue;
+            const v = sanitizeProp(prop.type, row[prop.id]);
+            for (const bd of prop.binds) {
+              if (!inside.has(bd.block)) continue;
+              const p = patch(`${bd.block}${suffix}`);
+              if (prop.type === "visibility") p.hidden = v === "hidden";
+              else if (v || row[prop.id] === "") p.data[bd.field] = v;
+            }
+          }
+          return copy;
+        });
+      }
+      if (b.type === "section" || b.type === "modal") return [{ ...b, data: { ...b.data, columns: b.data.columns.map((c) => ({ blocks: expand(c.blocks) })) } } as PageBlock];
+      return [b];
+    });
+    source = expand(blocks);
+  }
+  const pFor = (id: string) => {
+    const own = patches.get(id);
+    const base = copyBase.has(id) ? patches.get(copyBase.get(id)!) : undefined;
+    return base && own ? { data: { ...base.data, ...own.data }, style: { ...base.style, ...own.style }, hidden: own.hidden || base.hidden } : own ?? base;
+  };
   // Reacciones por estado: una por variante y bloque
   const reactions = new Map<string, NonNullable<NonNullable<PageBlock["interact"]>["react"]>>();
   const stateKey = inst?.stateKey ? resolveStateKey(inst.stateKey) : "";
@@ -355,20 +457,20 @@ export function applyComponent(blocks: readonly PageBlock[], def: CompDef | unde
   const apply = (list: readonly PageBlock[]): PageBlock[] => {
     const out: PageBlock[] = [];
     for (const b of list) {
-      const p = patches.get(b.id);
+      const p = pFor(b.id);
       if (p?.hidden) continue;
       const { comp: _c, ...rest } = b;
       let next = rest as PageBlock;
       if (p && Object.keys(p.data).length && next.type !== "section" && next.type !== "modal") next = { ...next, data: { ...next.data, ...p.data } } as PageBlock;
       if (p && Object.keys(p.style).length) next = { ...next, style: { ...DEFAULT_BLOCK_STYLE, ...(next.style ?? {}), ...p.style } } as PageBlock;
-      const react = reactions.get(b.id);
+      const react = reactions.get(copyBase.get(b.id) ?? b.id);
       if (react) next = { ...next, interact: { ...(next.interact ?? {}), react: [...(next.interact?.react ?? []), ...react] } } as PageBlock;
       if (next.type === "section" || next.type === "modal") next = { ...next, data: { ...next.data, columns: next.data.columns.map((c) => ({ blocks: apply(c.blocks) })) } } as PageBlock;
       out.push(next);
     }
     return out;
   };
-  return apply(blocks);
+  return apply(source);
 }
 
 // ─── Identificadores de ES-038 dentro de un componente expandido ──────────────

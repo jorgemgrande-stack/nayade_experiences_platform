@@ -14,7 +14,7 @@ import { classifyPublicPath, defaultPublicRouteDeps, resolvePublicRoute, type Pu
 import { getSystemSetting } from "../config";
 import { parseSiteFonts, SITE_FONT_KEYS, SITE_FONT_STYLE_ID, siteFontsCss } from "../../shared/siteFonts";
 import { applyChromeHtml, CHROME_SETTING, parseChromeParts } from "../../shared/studio/chrome";
-import { applyChromeAdvHtml } from "../../shared/studio/chromeAdvanced";
+import { applyChromeAdvHtml, chromeForPath } from "../../shared/studio/chromeAdvanced";
 import { parseSiteUi, SITE_UI_SETTING } from "../../shared/studio/siteUi";
 import { applySiteAppearanceHtml, isPanelPath, parseSiteAppearance, SITE_APPEARANCE_KEYS } from "../../shared/siteAppearance";
 
@@ -379,7 +379,7 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
         // Ajustes propios de cabecera y pie (Studio): también en el HTML inicial, para que no cambien de aspecto al cargar
         html = applyChromeHtml(html, parseChromeParts(await getSystemSetting(CHROME_SETTING, "")));
         // ES-044: cabecera, pie y navegación avanzados (solo multiempresa, como el resto de ajustes de interfaz)
-        if (isMultiTenant()) html = applyChromeAdvHtml(html, parseSiteUi(await getSystemSetting(SITE_UI_SETTING, ""))?.chrome);
+        if (isMultiTenant()) html = applyChromeAdvHtml(html, chromeForPath(parseSiteUi(await getSystemSetting(SITE_UI_SETTING, ""))?.chrome, pathname));
       }
       if (route.status === 404) html = withoutCanonical(html.replace(/<meta charset="UTF-8" \/>/, '<meta charset="UTF-8" />\n    <meta name="robots" content="noindex" />'));
       // Web oculta a los buscadores (empresa de demostración o web en preparación)

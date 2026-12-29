@@ -219,6 +219,7 @@ export default {
     rowHiring: "Buchung",
     rowSummary: "Kurz gesagt",
     rowForWho: "Für wen",
+    plannedCopilot: "Copilot Basic ist eine geplante Funktion und noch nicht verfügbar.",
     rowIncludes: "Was enthalten ist",
     rowBenefits: "Vorteile",
     groupInfo: "Was jeder Tarif enthält",

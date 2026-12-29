@@ -29,7 +29,7 @@ const TONE: Record<Handle["tone"], string> = {
   end: "h-4 w-4 rounded-full bg-success",
 };
 
-export function VectorCanvasOverlay({ vec, rects, size, owner, onDraft, onCommit }: { vec: BlockVector; rects: Record<string, Rect>; size: { w: number; h: number }; owner: string; onDraft: (v: BlockVector | null) => void; onCommit: (v: BlockVector) => void }) {
+export function VectorCanvasOverlay({ vec, rects, size, k = { x: 1, y: 1 }, owner, onDraft, onCommit }: { vec: BlockVector; /** BE-09: escala de pantalla de la composición (1 = sin escalar) */ k?: { x: number; y: number }; rects: Record<string, Rect>; size: { w: number; h: number }; owner: string; onDraft: (v: BlockVector | null) => void; onCommit: (v: BlockVector) => void }) {
   const tx = useStudioText();
   const root = useRef<HTMLDivElement>(null);
   const base = useRef<BlockVector>(vec);
@@ -129,13 +129,13 @@ export function VectorCanvasOverlay({ vec, rects, size, owner, onDraft, onCommit
     const r = root.current!.getBoundingClientRect();
     const other = end === "from" ? rects[c.to] : rects[c.from];
     const o = other ? { x: other.x + other.w / 2, y: other.y + other.h / 2 } : { x: 0, y: 0 };
-    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const px = (e.clientX - r.left) / k.x, py = (e.clientY - r.top) / k.y;
     setGhost({ x1: o.x, y1: o.y, x2: px, y2: py });
   };
   const endMove = (c: VecConnector, end: "from" | "to") => (e: PointerEvent<HTMLButtonElement>) => {
     if (!ghost || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const r = root.current!.getBoundingClientRect();
-    setGhost({ ...ghost, x2: e.clientX - r.left, y2: e.clientY - r.top });
+    setGhost({ ...ghost, x2: (e.clientX - r.left) / k.x, y2: (e.clientY - r.top) / k.y });
     void c; void end;
   };
   const endUp = (c: VecConnector, ci: number, end: "from" | "to") => (e: PointerEvent<HTMLButtonElement>) => {
@@ -150,13 +150,13 @@ export function VectorCanvasOverlay({ vec, rects, size, owner, onDraft, onCommit
       const id = host.id.slice("bloque-".length);
       if (id === owner) continue;
       const b = host.getBoundingClientRect();
-      target = { id, rect: { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height } };
+      target = { id, rect: { x: (b.left - r.left) / k.x, y: (b.top - r.top) / k.y, w: b.width / k.x, h: b.height / k.y } };
       break;
     }
     if (!target) return;
     const otherId = end === "from" ? c.to : c.from;
     if (target.id === otherId) return;
-    const anchor = nearestAnchor(target.rect, { x: e.clientX - r.left, y: e.clientY - r.top });
+    const anchor = nearestAnchor(target.rect, { x: (e.clientX - r.left) / k.x, y: (e.clientY - r.top) / k.y });
     const next: VecConnector = end === "from" ? { ...c, from: target.id, fromAnchor: anchor } : { ...c, to: target.id, toAnchor: anchor };
     onCommit({ ...vec, connectors: conns.map((q, j) => (j === ci ? next : q)) });
   };

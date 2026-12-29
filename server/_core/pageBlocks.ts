@@ -8,8 +8,10 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
+import { normalizeFit } from "../../shared/studio/fit";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
+import { normalizeItemAppearance } from "../../shared/studio/itemAppearance";
 import { normalizeDivider } from "../../shared/studio/divider";
 import { normalizeInteract } from "../../shared/studio/interactions";
 import { normalizeTypo } from "../../shared/studio/typo";
@@ -27,6 +29,7 @@ import { madridDateKey } from "../utils/timezone";
 import { sanitizeRichHtml } from "./htmlSanitize";
 import { inlineTitleHtml, titleHasRuns, titleRunsText } from "../../shared/studio/titleRuns";
 import { sanitizeHtmlBlock } from "../../shared/studio/htmlBlock";
+import { normalizeTabStates } from "../../shared/studio/tabStates";
 import { renderSiteTokens, type SiteTokenData } from "./templates/starterSite";
 import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
@@ -352,7 +355,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
           if (i.kind === "free") {
             const html = richHtml(i.html);
             const bg = typeof i.bg === "string" && BLOCK_COLOR_RE.test(i.bg) ? i.bg.toLowerCase() : "";
-            return html || base.url || bg ? { ...base, kind: "free", html, ...(bg ? { bg } : {}) } : null;
+            // Una diapositiva libre recién añadida aún sin contenido sigue siendo una diapositiva: se conserva (solo las fotos sin imagen se descartan)
+            return { ...base, kind: "free", html, ...(bg ? { bg } : {}) };
           }
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
@@ -370,6 +374,16 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
+    case "stateColors":
+      return normalizeTabStates(v);
+    case "order": {
+      // Una permutación de las partes conocidas: lo desconocido se descarta, lo que falta se añade al final; el orden de serie no se guarda
+      const all = f.options.map((o) => o.value);
+      const given = typeof v === "string" ? v.split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i) : [];
+      if (!given.length) return "";
+      const full = [...given, ...all.filter((x) => !given.includes(x))].join(",");
+      return full === all.join(",") ? "" : full;
+    }
     case "checks": {
       const picked = typeof v === "string" ? v.split(",") : [];
       const out = f.options.map((o) => o.value).filter((o) => picked.includes(o));
@@ -397,6 +411,11 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
             continue;
           }
           o[sub.key] = normalizeField(sub, item[sub.key], f.newItem[sub.key]);
+        }
+        // BE-07: apariencia propia del elemento (solo si dice algo; sin ella, hereda la del bloque)
+        if (f.appearance) {
+          const app = normalizeItemAppearance(item.app, { isColor: isPartColor, safeUrl: safeImage });
+          if (app) o.app = app;
         }
         return o;
       });
@@ -561,6 +580,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   comp: normalizeComp,
   /** ES-045: botones de precisión de todo el bloque */
   bx: normalizeButtonPrecision,
+  /** BE-09: escalado proporcional de composiciones */
+  fit: normalizeFit,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
@@ -589,6 +610,11 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
     // Una reacción nunca se salta las reglas de contenido: su cambio pasa por el mismo saneado que el bloque
     data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
     style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
+    // Estilos y efectos, tipografía, posición y dimensiones: cada cambio pasa por el mismo saneado que la propiedad del bloque
+    ext: (k, p) => {
+      const v = EXT_NORMALIZERS[k](p, { isColor: isPartColor, safeUrl: safeImage });
+      return isObj(v) ? v : undefined;
+    },
   });
   // Resto de propiedades del registro `blockExt` (cada una con su saneado; sin valor válido no se guarda)
   const ext: Record<string, unknown> = interact ? { interact } : {};

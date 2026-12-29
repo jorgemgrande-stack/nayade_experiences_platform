@@ -35,4 +35,14 @@ describe("ES-026 copiar y pegar aspecto", () => {
     expect(readLook({ data: { a: 1 } })).toBeNull();
     expect(readLook({ from: "text", space: { top: 2 }, evil: 1 })).toEqual({ from: "text", space: { top: 2 } });
   });
+
+  it("un bloque sin aspecto propio también se puede copiar y pegar (antes: «No hay ningún estilo copiado»)", () => {
+    const look = copyLook(createBlock("carousel"));
+    expect(readLook(JSON.parse(JSON.stringify(look)))).not.toBeNull();
+  });
+  it("tras pegar, el estilo siempre trae la lista hideOn (el panel de estructura la lee)", () => {
+    const dst = createBlock("button_group");
+    const out = pasteLook(dst, copyLook(withStyle(createBlock("text"), { style: { bg: "#112233" } }))) as unknown as { style: { hideOn: string[] } };
+    expect(Array.isArray(out.style.hideOn)).toBe(true);
+  });
 });

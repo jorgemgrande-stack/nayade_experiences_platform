@@ -26,7 +26,8 @@ import { PANEL_PALETTE_KEYS, panelPalette, panelPaletteCss } from "@shared/panel
 import { composePageTitle, publicRouteAccess } from "@shared/publicSite";
 import { isContactUrl, legalKindOfUrl, pageSlugOfUrl } from "@shared/tenantNav";
 import { chromeCss, CHROME_STYLE_ID } from "@shared/studio/chrome";
-import { chromeAdvCss, CHROME_ADV_STYLE_ID } from "@shared/studio/chromeAdvanced";
+import { chromeAdvCss, chromeForPath, CHROME_ADV_STYLE_ID } from "@shared/studio/chromeAdvanced";
+import { ComposedBlocks } from "@/components/site/ChromeIcon";
 import { footerLayout, SOCIAL_LABELS, type FooterMenuItem } from "@shared/footer";
 import { PaymentBadges } from "@/components/site/PaymentBadges";
 import { siteUiText } from "@shared/siteUiText";
@@ -96,7 +97,7 @@ export function TenantThemeLoader() {
   useEffect(() => {
     if (!theme) return;
     let style = document.getElementById(CHROME_ADV_STYLE_ID);
-    const css = isPanelPath(window.location.pathname) || !theme.neutralSite ? "" : chromeAdvCss(theme.siteUi?.chrome);
+    const css = isPanelPath(window.location.pathname) || !theme.neutralSite ? "" : chromeAdvCss(chromeForPath(theme.siteUi?.chrome, window.location.pathname));
     if (!css) return void style?.remove();
     if (!style) {
       style = document.createElement("style");
@@ -245,7 +246,18 @@ const FOOTER_STYLE = {
   brand: { root: "bg-primary text-primary-foreground", soft: "text-primary-foreground/85", softer: "text-primary-foreground/75", faint: "text-primary-foreground/60", hover: "hover:text-primary-foreground", border: "border-primary-foreground/20", social: "border-primary-foreground/45 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:border-primary-foreground", powered: "text-primary-foreground/50 hover:text-primary-foreground/80" },
 } as const;
 
+/** ES-044: el pie de serie, o acompañado/sustituido por un pie compuesto con contenedores (bloque global publicado). */
 export function TenantFooter({ theme }: { theme: Theme }) {
+  const [location] = useLocation();
+  const cfg = theme.neutralSite ? chromeForPath(theme.siteUi?.chrome, location)?.footer?.compose : undefined;
+  const blocks = cfg ? theme.chromeBlocks?.[cfg.globalKey] : undefined;
+  if (!cfg || !blocks?.length) return <TenantFooterStd theme={theme} />;
+  const composed = <div data-hf="composed" className="container"><ComposedBlocks blocks={blocks} /></div>;
+  if (cfg.mode === "replace") return <footer data-hf="footer">{composed}</footer>;
+  return cfg.mode === "above" ? <>{composed}<TenantFooterStd theme={theme} /></> : <><TenantFooterStd theme={theme} />{composed}</>;
+}
+
+function TenantFooterStd({ theme }: { theme: Theme }) {
   const c = theme.contact;
   const f = theme.footer ?? { style: "dark" as const, text: null, showContact: true, showPhone: true, social: [] };
   const st = FOOTER_STYLE[f.style] ?? FOOTER_STYLE.dark;

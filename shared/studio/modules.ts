@@ -15,6 +15,9 @@
 import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
+import { TAB_PARTS } from "./tabParts";
+import { TAB_FALLBACK_MODES, TAB_SELECTOR_HIDDEN } from "./tabResponsive";
+export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
@@ -53,12 +56,15 @@ type FieldDefBase =
   | { key: string; label: string; kind: "collection"; advanced?: boolean }
   /** Un campo de selección de la colección elegida en `collectionKey` (se guarda su clave; vacío = ninguno) */
   | { key: string; label: string; kind: "collectionField"; collectionKey: string; hint?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
+  | { key: string; label: string; kind: "list"; optional?: boolean; /** BE-07: cada elemento admite apariencia propia (`app`: fondo, degradado, imagen, superposición, borde, radio, sombra, texto) */ appearance?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
   | { key: string; label: string; kind: "fieldValue"; refKey: string; advanced?: boolean }
   /** Varias casillas; se guarda como valores separados por comas */
+  /** ES-039: colores por estado (normal, ratón, activo, foco) y dispositivo; una sola cadena compacta (shared/studio/tabStates.ts) */
+  | { key: string; label: string; kind: "stateColors"; optional?: boolean; sparse?: boolean; hint?: string; advanced?: boolean }
+  | { key: string; label: string; kind: "order"; options: ReadonlyArray<{ value: string; label: string }>; optional?: boolean; sparse?: boolean; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "checks"; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean };
 
 export const MODULE_FAMILIES = [
@@ -569,7 +575,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     {
-      key: "plans", label: "Planes", kind: "list", max: 6, itemLabel: "Plan",
+      key: "plans", label: "Planes", kind: "list", appearance: true, max: 6, itemLabel: "Plan",
       newItem: { name: "Nuevo plan", price: "0 €", period: "al mes", description: "", features: "Una ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off" },
       fields: [
         { key: "name", label: "Nombre del plan", kind: "text", max: 80 },
@@ -609,7 +615,7 @@ export const MODULES: readonly ModuleDef[] = [
   mod("stats", "marketing", "stats", "cifras numeros contador estadisticas datos", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     {
-      key: "items", label: "Cifras", kind: "list", max: 6, itemLabel: "Cifra", newItem: { value: "100", suffix: "", label: "Lo que cuenta esta cifra" },
+      key: "items", label: "Cifras", kind: "list", appearance: true, max: 6, itemLabel: "Cifra", newItem: { value: "100", suffix: "", label: "Lo que cuenta esta cifra" },
       fields: [
         { key: "value", label: "Número", kind: "text", max: 15, hint: "Solo cifras (por ejemplo 2500)." },
         { key: "suffix", label: "Detrás del número (opcional)", kind: "text", max: 20, hint: "Por ejemplo «+», «%» o «años»." },
@@ -662,8 +668,18 @@ export const MODULES: readonly ModuleDef[] = [
   mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
-    { key: "layout", label: "Disposición", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }] },
+    { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
+    { key: "selector", label: "Selector de pestañas", kind: "select", optional: true, options: [{ value: "show", label: "Mostrar el de este bloque" }, { value: "hide", label: "Ocultarlo (las elige otro elemento de la página)" }], hint: "Con el selector oculto, las pestañas se cambian desde botones o iconos de la página con la acción «Elegir pestaña» (Interacciones)." },
+    { key: "selectorHidden", label: "Ocultar el selector según el dispositivo", kind: "select", optional: true, options: TAB_SELECTOR_HIDDEN, hint: "Por ejemplo, oculto en escritorio si los elige un diagrama de iconos. Escritorio: 1024 px o más; tableta: 768–1023 px; móvil: hasta 767 px." },
+    { key: "selectorFallback", label: "Selector de respaldo", kind: "select", optional: true, options: TAB_FALLBACK_MODES, hint: "Un desplegable compacto que aparece solo donde has ocultado el selector, para no dejar las fichas inaccesibles. En «Automático» no aparece si una regla de Interacciones elige estas pestañas (acción «Elegir pestaña» o su estado); si el elemento que las dispara está oculto en ese dispositivo, elige «Siempre»." },
+    { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
+    { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
+    { key: "panelOrderTablet", label: "Orden del interior en tableta y móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto del general en pantallas de hasta 1023 px. No cambia las pestañas con orden propio." },
+    { key: "panelOrderMobile", label: "Orden del interior en móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto en pantallas de hasta 767 px. Vacío: el de tableta." },
+    { key: "transition", label: "Transición entre contenidos", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "fade", label: "Fundido" }, { value: "slide", label: "Deslizar" }, { value: "zoom", label: "Zoom suave" }], hint: "Con «reducir movimiento» activado en el dispositivo no se anima." },
+    { key: "transitionMs", label: "Duración de la transición", kind: "select", optional: true, options: [{ value: "300", label: "Normal (0,3 s)" }, { value: "150", label: "Rápida (0,15 s)" }, { value: "600", label: "Lenta (0,6 s)" }, { value: "900", label: "Muy lenta (0,9 s)" }] },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "stateColors", label: "Colores por estado (todas las pestañas)", kind: "stateColors", optional: true, hint: "Fondo, texto y borde de la pestaña y del panel en cada estado, por dispositivo. Vacío: los colores del tema." },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
       key: "items", label: "Pestañas", kind: "list", max: 8, itemLabel: "Pestaña", newItem: { label: "Nueva pestaña", text: "", title: "", bullets: "", imageUrl: "", imageAlt: "", badge: "", linkLabel: "", linkUrl: "" },
@@ -671,6 +687,12 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "label", label: "Nombre de la pestaña", kind: "text", max: 80 },
         { key: "anchor", label: "Ancla de la pestaña (opcional)", kind: "text", sparse: true, max: 40, placeholder: "como-funciona", hint: "Minúsculas, números y guiones. El enlace será la página seguida de #ancla. Vacío: se deriva del nombre si activas «Enlace directo a cada pestaña»." },
         { key: "title", label: "Título del panel (opcional)", kind: "text", sparse: true, max: 120 },
+        { key: "panelStyle", label: "Estilo del panel de esta pestaña", kind: "select", sparse: true, options: [{ value: "default", label: "Como las demás" }, { value: "soft", label: "Fondo suave" }, { value: "brand", label: "Color de marca" }, { value: "dark", label: "Fondo oscuro" }, { value: "plain", label: "Sin marco" }] },
+        { key: "panelLayout", label: "Imagen y texto de esta pestaña", kind: "select", sparse: true, options: [{ value: "stack", label: "Uno debajo del otro" }, { value: "side", label: "La imagen al lado del texto" }] },
+        { key: "order", label: "Orden propio de esta pestaña", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden general de las pestañas." },
+        { key: "orderTablet", label: "Orden propio en tableta y móvil", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden propio de la pestaña o, si no lo tiene, el general para tableta." },
+        { key: "orderMobile", label: "Orden propio en móvil", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el de tableta." },
+        { key: "stateColors", label: "Colores por estado de esta pestaña", kind: "stateColors", sparse: true, hint: "Sustituyen a los generales solo en esta pestaña." },
         { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
         { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },
@@ -929,7 +951,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "cardAlign", label: "Alineación del texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "center", label: "Centrado" }], advanced: true },
     { key: "cardLinkAll", label: "Toda la tarjeta es un enlace", kind: "select", optional: true, options: [{ value: "auto", label: "Solo los botones" }, { value: "on", label: "Toda la tarjeta (usa el primer botón)" }], advanced: true },
     {
-      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
+      key: "items", label: "Tarjetas", kind: "list", appearance: true, max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
         { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
@@ -970,7 +992,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconBg", label: "Fondo del icono", kind: "color", optional: true },
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
-      key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
+      key: "items", label: "Elementos", kind: "list", appearance: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
@@ -990,7 +1012,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Presentación", kind: "select", options: [...LAYOUT_GRID_CAROUSEL, { value: "editorial", label: "Editorial (comillas y autoría)" }] },
     { key: "highlight", label: "Destacar la tarjeta central (editorial)", kind: "select", options: ON_OFF },
     {
-      key: "items", label: "Opiniones", kind: "list", max: 12, itemLabel: "Opinión", newItem: { quote: "Escribe aquí la opinión.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
+      key: "items", label: "Opiniones", kind: "list", appearance: true, max: 12, itemLabel: "Opinión", newItem: { quote: "Escribe aquí la opinión.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
       fields: [
         { key: "quote", label: "Opinión", kind: "text", max: 600, multiline: true },
         { key: "author", label: "Nombre", kind: "text", max: 120 },
@@ -1381,7 +1403,7 @@ export function libraryMatch(q: string, ...texts: string[]): boolean {
 export type InspectorTab = "content" | "design" | "behavior" | "advanced";
 
 /** Opciones de aspecto y distribución (pestaña Diseño). */
-const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY", "color", "shape", "mobileSize"]);
+const DESIGN_KEYS = new Set(["selector", "selectorAlign", "selectorHidden", "selectorFallback", "align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY", "color", "shape", "mobileSize"]);
 /** Lo que pasa al usarlo: avance, intervalos, interacciones y opciones funcionales (pestaña Comportamiento). */
 const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays", "firstOpen", "exclusive"]);
 /** Ajustes técnicos, solo en el modo profesional (pestaña Avanzado). */
@@ -1395,6 +1417,8 @@ const ADVANCED_KEYS = new Set(["mobile", "tablet", "level"]);
 export function fieldTab(f: FieldDef, pro: boolean): InspectorTab | null {
   if (f.advanced && !pro) return null;
   if (ADVANCED_KEYS.has(f.key)) return pro ? "advanced" : null;
+  // BE-03: el orden del interior de la ficha es de aspecto (Diseño), junto a la posición del selector
+  if (f.kind === "order" && f.key.startsWith("panelOrder")) return "design";
   if (f.kind === "select" || f.kind === "link") {
     if (DESIGN_KEYS.has(f.key)) return "design";
     if (BEHAVIOR_KEYS.has(f.key)) return "behavior";
