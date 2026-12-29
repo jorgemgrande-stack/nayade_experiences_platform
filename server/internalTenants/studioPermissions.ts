@@ -153,6 +153,17 @@ export function studioLevelAllowed(caps: ReadonlySet<CorporateCapability>, level
   return STUDIO_LEVEL_CAPABILITIES[level].some((c) => caps.has(c));
 }
 
+/**
+ * ¿Puede una SESIÓN CORPORATIVA ejecutar una herramienta de agente de ese nivel? (ES-049). Misma regla que `corporateStudioGate`:
+ * la capacidad firmada del nivel y, si el estado de permisos no se pudo verificar, nada que publique o administre.
+ * Sin sesión corporativa (`corp` indefinido) decide el permiso de panel que ya exigió `adminProcedure`.
+ */
+export function corporateAgentAllow(corp: { caps: ReadonlySet<CorporateCapability>; verified?: boolean } | undefined | null, level: StudioLevel): boolean {
+  if (!corp) return true;
+  if (!studioLevelAllowed(corp.caps, level)) return false;
+  return !((level === "publish" || level === "admin") && corp.verified === false);
+}
+
 /** Lo que puede hacer una persona en Studio, para la interfaz (la última palabra es siempre del servidor). */
 export function studioPermissionsFor(caps: ReadonlySet<CorporateCapability>) {
   return { edit: studioLevelAllowed(caps, "edit"), publish: studioLevelAllowed(caps, "publish"), admin: studioLevelAllowed(caps, "admin") };

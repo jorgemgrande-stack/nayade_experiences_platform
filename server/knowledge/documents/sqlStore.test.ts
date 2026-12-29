@@ -20,7 +20,7 @@ describe("adaptador SQL de documentos", () => {
   it("sin la migración 0113 falla de forma controlada (KnowledgeNotInstalled)", async () => {
     const s = new TenantDbDocumentStore();
     await expect(s.list()).rejects.toBeInstanceOf(KnowledgeNotInstalled);
-    await expect(s.get(1)).rejects.toThrow(/0113_knowledge_documents/);
+    await expect(s.get(1)).rejects.toThrow(/todavía no está preparada/);
     await expect(s.saveSections(1, [])).rejects.toBeInstanceOf(KnowledgeNotInstalled);
   });
 

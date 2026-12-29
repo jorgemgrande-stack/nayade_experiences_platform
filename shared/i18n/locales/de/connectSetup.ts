@@ -2,6 +2,13 @@ import type es from "../es/connectSetup";
 
 const de: typeof es = {
   badge: { optional: "Optional", unverified: "Nicht geprüft", verified: "Geprüft", saved: "Gespeichert", notSaved: "Nicht gespeichert", failed: "Abgelehnt" },
+  rollback: {
+    title: "So deaktivieren Sie den Dienst und gehen zurück",
+    off: "Um die Annahme zu beenden: «Recepcionista activa» unter «Der Assistent» ausschalten und speichern. Der Sprachassistent antwortet, dass er nicht helfen kann, und der Chat Ihrer Website wird nicht mehr angezeigt; es wird nichts gelöscht.",
+    keeps: "Ihre Texte, Zeiten, das Anrufziel und das Wissen bleiben beim Deaktivieren und Reaktivieren erhalten.",
+    restore: "Archiviertes Wissen lässt sich in seiner Liste wiederherstellen (Schaltfläche «Wiederherstellen»). Wurde ein Text versehentlich geändert, schreiben Sie den früheren Text erneut und speichern.",
+    phone: "Wenn Sie die Telefonie verbunden haben: Deaktivieren Sie in Ihrer Telefonanlage die Weiterleitung zum Assistenten, dann nehmen wieder nur Personen Anrufe an; der Verlauf bleibt erhalten.",
+  },
   phase: {
     label: "Status des Sprachdienstes",
     contracted: "Gebucht",

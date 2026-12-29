@@ -4,13 +4,14 @@
  * botón de pausa y «reducir movimiento»), flechas, puntos, progreso y miniaturas. Es el motor del bloque «Carrusel de imágenes»
  * con las opciones profesionales activadas; sin ellas se sigue usando `Carousel.tsx`.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, StepBack, StepForward } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { tabKey } from "@shared/studio/interactions";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, type CarouselPro } from "@shared/studio/carrusel";
+import { bestTextColor } from "@shared/studio/contrast";
 import { prefersReducedMotion } from "./Carousel";
 
 const TEXT = {
@@ -52,21 +53,28 @@ export interface ProCarouselProps {
   activeIndex?: number;
   locale?: string;
   className?: string;
+  /** Pinta cada diapositiva sabiendo si es la activa (p. ej. para el acercamiento lento de la imagen) */
+  renderSlide?: (index: number, active: boolean) => ReactNode;
+  /** Sin esquinas redondeadas (diapositivas a todo el ancho, como la portada) */
+  flat?: boolean;
 }
 
-export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className }: ProCarouselProps) {
+export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide }: ProCarouselProps) {
   const T = textFor(locale);
   const n = slides.length;
   const device = useDevice();
   const view = pro.fade ? 1 : pro.view[device];
-  const loop = pro.loop && (pro.fade ? n > 1 : canLoop(n, view));
+  const gapPx = pro.gapBy[device];
+  // Anchuras propias por diapositiva: la pista se mide y se desplaza por posición real, no por fracciones
+  const varW = !pro.fade && pro.widths.some((w) => w !== undefined);
+  const loop = pro.loop && (pro.fade ? n > 1 : varW ? n > 1 : canLoop(n, view));
   const center = pro.center && !pro.fade;
-  const stops = pro.fade ? n : slideStops(n, view, loop, center);
+  const stops = pro.fade ? n : varW ? n : slideStops(n, view, loop, center);
   const ix = useIx();
   const reduced = prefersReducedMotion();
 
   // Posición virtual (con bucle puede salirse de 0..n-1 mientras dura la transición)
-  const [vi, setVi] = useState(0);
+  const [vi, setVi] = useState(() => Math.min(Math.max(0, pro.start), Math.max(0, stops - 1)));
   const [animate, setAnimate] = useState(true);
   const idx = loop ? mod(vi, stops) : Math.min(Math.max(vi, 0), Math.max(0, stops - 1));
   const [dragPx, setDragPx] = useState(0);
@@ -160,7 +168,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   }, [canRun, stopped, paused, idx, beat, intervalMs, itemSeconds, n, inView, hiddenTab, goTo]);
 
   // Arrastre y deslizamiento con el dedo o el ratón; al soltar se ajusta a la diapositiva más cercana
-  const stepPx = () => ((port.current?.clientWidth ?? 1) + pro.gap) / (pro.fade ? 1 : view) ;
+  const stepPx = () => ((port.current?.clientWidth ?? 1) + gapPx) / (pro.fade ? 1 : varW ? Math.max(1, Math.min(n, 2)) : view);
   const onPointerDown = (e: React.PointerEvent) => {
     if (editing || stops < 2 || (e.pointerType === "mouse" && e.button !== 0)) return;
     drag.current = { x: e.clientX, id: e.pointerId, moved: false };
@@ -205,9 +213,30 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
     else if (e.key === "End") { e.preventDefault(); goTo(stops - 1); }
   };
 
+  const track = useRef<HTMLDivElement>(null);
+  const [shiftPx, setShiftPx] = useState(0);
+  const [portW, setPortW] = useState(0);
+  useEffect(() => {
+    const el = port.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setPortW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    if (!varW) return;
+    const t = track.current, p = port.current;
+    const pos = loop ? n + vi : idx;
+    const el = t?.children[pos] as HTMLElement | undefined;
+    if (!t || !p || !el) return;
+    let s = el.offsetLeft - (center ? (p.clientWidth - el.offsetWidth) / 2 : 0);
+    if (!loop && !center) s = Math.min(s, Math.max(0, t.scrollWidth - p.clientWidth));
+    setShiftPx(s);
+  }, [varW, vi, idx, center, loop, portW, gapPx, n, device]);
+
   if (!n) return null;
   const many = stops > 1;
-  const itemW = `calc((100% - ${pro.gap * (view - 1)}px) / ${view})`;
+  const itemW = `calc((100% - ${gapPx * (view - 1)}px) / ${view})`;
   const copies = loop && !pro.fade ? [0, 1, 2] : [0];
   const pos = loop ? (copies.length === 3 ? n + vi : vi) : idx;
   const shown = loop || center ? (center ? pos - (view - 1) / 2 : pos) : trackPosition(pos, n, view, false);
@@ -215,29 +244,43 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const trackStyle: CSSProperties = pro.fade
     ? {}
     : {
-        transform: `translate3d(calc(${-shown} * (${itemW} + ${pro.gap}px) + ${dragPx}px), 0, 0)`,
+        // BE-04: translateX en 2D (sin transformación 3D) y capa promovida solo mientras se arrastra: una capa propia en reposo, con desplazamiento fraccionario, rasteriza el texto con subpíxeles y lo emborrona
+        transform: varW ? `translateX(${Math.round(-shiftPx + dragPx)}px)` : `translateX(calc(${-shown} * (${itemW} + ${gapPx}px) + ${dragPx}px))`,
+        ...(dragging ? { willChange: "transform" } : {}),
         transition: speed ? `transform ${speed}ms ${pro.easing}` : "none",
-        gap: pro.gap,
+        gap: gapPx,
+        ...(varW ? { position: "relative" as const } : {}),
       };
+  const slideH = pro.height[device];
+  const slideStyle: CSSProperties | undefined = slideH ? { height: `${slideH.v}${slideH.u}` } : undefined;
+  const slideCls = slideH ? "[&_img]:!aspect-auto [&_img]:!h-full [&_img]:object-cover [&>*]:h-full" : "";
   const visible = pro.fade ? [idx] : visibleRange(idx, n, view, center, loop);
   const arrowCls = cn(
     "z-10 flex items-center justify-center text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40",
     ARROW_SIZE[pro.arrowSize],
+    pro.arrowBg && "border-0",
     pro.arrowStyle === "round" && "rounded-full border border-border bg-background/95 shadow-md hover:bg-background",
     pro.arrowStyle === "square" && "rounded-md border border-border bg-background/95 shadow-md hover:bg-background",
     pro.arrowStyle === "plain" && "rounded-full hover:bg-background/60",
   );
   const noPrev = !loop && idx === 0;
   const noNext = !loop && idx >= stops - 1;
+  const Prev = pro.arrowIcon === "arrow" ? ArrowLeft : pro.arrowIcon === "caret" ? StepBack : ChevronLeft;
+  const Next = pro.arrowIcon === "arrow" ? ArrowRight : pro.arrowIcon === "caret" ? StepForward : ChevronRight;
+  // BE-02: el botón de pausa lleva sus propios colores; sin ellos toma tinta y fondo de la misma familia (el texto de la sección), así nunca queda claro sobre claro
+  const pauseStyle: CSSProperties | undefined = pro.pauseColor || pro.pauseBg ? { ...(pro.pauseColor ? { color: pro.pauseColor } : {}), ...(pro.pauseBg ? { backgroundColor: pro.pauseBg } : {}) } : undefined;
+  const arrowStyleOwn: CSSProperties = { ...(pro.arrowColor ? { color: pro.arrowColor } : {}), ...(pro.arrowBg ? { backgroundColor: pro.arrowBg } : {}) };
   const arrow = (dir: -1 | 1, cls?: string) => (
-    <button type="button" onClick={() => move(dir)} disabled={dir < 0 ? noPrev : noNext} aria-label={dir < 0 ? T.prev : T.next} className={cn(arrowCls, cls)}>
-      {dir < 0 ? <ChevronLeft className={ARROW_ICON[pro.arrowSize]} aria-hidden /> : <ChevronRight className={ARROW_ICON[pro.arrowSize]} aria-hidden />}
+    <button type="button" onClick={() => move(dir)} disabled={dir < 0 ? noPrev : noNext} aria-label={dir < 0 ? T.prev : T.next} className={cn(arrowCls, cls)} style={arrowStyleOwn} data-pc-arrow={dir < 0 ? "prev" : "next"}>
+      {pro.arrowImage ? (
+        <img src={pro.arrowImage} alt="" aria-hidden="true" draggable={false} className="h-full w-full object-contain p-1" style={dir < 0 ? { transform: "scaleX(-1)" } : undefined} />
+      ) : dir < 0 ? <Prev className={ARROW_ICON[pro.arrowSize]} aria-hidden /> : <Next className={ARROW_ICON[pro.arrowSize]} aria-hidden />}
     </button>
   );
-  const arrowsOn = pro.arrows && many;
+  const arrowsOn = pro.arrows && pro.arrowsBy[device] && many;
   const side = arrowsOn && pro.arrowPos !== "below";
   const outside = pro.arrowPos === "outside";
-  const dots = pro.dots && many && (
+  const dots = pro.dots && pro.dotsBy[device] && many && (
     <div className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : pro.dotsStyle === "bars" ? "gap-2" : "gap-3", pro.dotsPos === "inside" && "absolute inset-x-0 bottom-3 z-10")} role="group" aria-label={T.pages}>
       <span className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : "gap-2", pro.dotsPos === "inside" && "rounded-full bg-background/70 px-3 py-1.5")}>
         {Array.from({ length: stops }, (_, i) => (
@@ -247,6 +290,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
             aria-current={i === idx ? "true" : undefined}
             aria-label={`${T.goto} ${i + 1}`}
             onClick={() => goTo(i)}
+            style={pro.dotColor || pro.dotActiveColor ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}) } : undefined}
             className={cn(
               "relative transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               pro.dotsStyle === "numbers"
@@ -286,7 +330,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
           onPointerCancel={(e) => endDrag(e, true)}
           onDragStart={(e) => e.preventDefault()}
           onClickCapture={(e) => { if (suppress.current) { e.preventDefault(); e.stopPropagation(); suppress.current = false; } }}
-          className={cn("overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/50 select-none", many && !editing && "cursor-grab active:cursor-grabbing")}
+          className={cn(cn("overflow-hidden outline-none", !flat && "rounded-xl"), "focus-visible:ring-2 focus-visible:ring-primary/50 select-none", many && !editing && "cursor-grab active:cursor-grabbing")}
           style={{ touchAction: "pan-y" }}
         >
           {pro.fade ? (
@@ -299,15 +343,15 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                   aria-label={slideLabel(i, n, T.word, T.of)}
                   aria-hidden={i !== idx || undefined}
                   inert={i !== idx}
-                  className="[grid-area:1/1]"
-                  style={{ opacity: i === idx ? 1 : 0, transition: speed ? `opacity ${speed}ms ${pro.easing}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
+                  className={cn("[grid-area:1/1]", slideCls)}
+                  style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale && i !== idx ? { transform: "scale(0.9)" } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
                 >
-                  {s}
+                  {renderSlide ? renderSlide(i, i === idx) : s}
                 </div>
               ))}
             </div>
           ) : (
-            <div className="flex flex-nowrap will-change-transform" style={trackStyle}>
+            <div ref={track} className="flex flex-nowrap" style={trackStyle}>
               {copies.flatMap((c) =>
                 slides.map((s, i) => {
                   const real = copies.length === 1 || c === 1;
@@ -319,10 +363,10 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                       aria-label={slideLabel(i, n, T.word, T.of)}
                       aria-hidden={!real || !visible.includes(i) || undefined}
                       inert={!real || !visible.includes(i)}
-                      className="min-w-0 shrink-0 grow-0"
-                      style={{ flexBasis: itemW }}
+                      className={cn("min-w-0 shrink-0 grow-0", slideCls)}
+                      style={{ ...slideStyle, flexBasis: varW && pro.widths[i] ? `${pro.widths[i]}px` : itemW, ...(varW && pro.widths[i] ? { maxWidth: "100%" } : {}) }}
                     >
-                      {s}
+                      {renderSlide ? renderSlide(i, real && i === idx) : s}
                     </div>
                   );
                 }),
@@ -343,7 +387,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           {arrowsOn && pro.arrowPos === "below" && arrow(-1)}
           {canRun && (
-            <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} data-pc-pause style={pauseStyle} className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground/30 bg-foreground/10 text-foreground hover:bg-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {stopped === true ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
             </button>
           )}

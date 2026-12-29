@@ -3,9 +3,11 @@
  * conectores miden los componentes reales a los que apuntan y se recalculan cuando cambian de tamaño o de posición (también por
  * interacciones). El estilo cambia con el estado de la página (reacciones) para resaltar la conexión seleccionada.
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { partColorCss } from "@shared/studio/parts";
-import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, type BlockVector, type Rect, type VecConnector, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, vectorEmits, type BlockVector, type Rect, type VecConnector, type VecEmit, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { maskClipPath } from "@shared/studio/vectorEdit";
+import { VectorCanvasOverlay } from "@/components/admin/studio/VectorCanvasOverlay";
 import { useIx } from "@/lib/interactions/IxRuntime";
 
 const col = (c: string | undefined, fallback: string): string => (!c ? fallback : c === "none" ? "none" : partColorCss(c));
@@ -22,6 +24,22 @@ function svgStyleProps(s: VecStyle, gradientId?: string) {
     opacity: s.opacity === undefined ? undefined : s.opacity / 100,
     vectorEffect: "non-scaling-stroke" as const,
   };
+}
+
+/**
+ * Origen de eventos (ES-038): una forma o un conector que pone un estado al pulsarla o al pasar el cursor. Es un control real:
+ * se alcanza con el teclado, tiene nombre y se activa con Intro o Espacio. Solo actúa en la web y en la Vista previa (con ejecutor).
+ */
+function emitProps(e: VecEmit | undefined, ix: ReturnType<typeof useIx>) {
+  if (!e || !ix) return {};
+  const base = { "data-vec-emit": e.key, style: { pointerEvents: "all" as const, cursor: e.on === "click" ? "pointer" : undefined }, tabIndex: 0 };
+  if (e.on === "click") {
+    return {
+      ...base, role: "button" as const, "aria-label": e.label || e.key, onClick: () => ix.setKey(e.key, e.value),
+      onKeyDown: (ev: React.KeyboardEvent) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ix.setKey(e.key, e.value); } },
+    };
+  }
+  return { ...base, role: "img" as const, "aria-label": e.label || e.key, onPointerEnter: () => ix.setKey(e.key, e.value), onPointerLeave: () => ix.setKey(e.key, null), onFocus: () => ix.setKey(e.key, e.value), onBlur: () => ix.setKey(e.key, null) };
 }
 
 function gradientCoords(angle: number) {
@@ -51,7 +69,7 @@ function ShapeEl({ shape, uid }: { shape: VecShape; uid: string }) {
         {g}
         {shape.kind === "arrow" && <marker id={`${uid}-m-${shape.id}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={col(s.stroke, "currentColor")} /></marker>}
       </defs>
-      {el}
+      {shape.emit && ix ? <g {...emitProps(shape.emit, ix)}>{el}</g> : el}
     </>
   );
 }
@@ -67,18 +85,24 @@ function Connector({ c, rects, uid }: { c: VecConnector; rects: Record<string, R
   const mid = `${uid}-cm-${c.id}`;
   const color = col(s.stroke, "currentColor");
   return (
-    <g data-vec-connector={c.id}>
+    <g data-vec-connector={c.id} {...emitProps(c.emit, ix)}>
       <defs>
         <marker id={`${mid}-e`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
         <marker id={`${mid}-s`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
       </defs>
+      {c.emit && ix && <path d={geo.d} fill="none" stroke="transparent" strokeWidth={16} />}
       <path d={geo.d} {...props} fill="none" vectorEffect={undefined} markerEnd={c.arrow === "end" || c.arrow === "both" ? `url(#${mid}-e)` : undefined} markerStart={c.arrow === "both" ? `url(#${mid}-s)` : undefined} />
     </g>
   );
 }
 
-export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: string }) {
+/** `edit`: solo en el lienzo de Elephant Studio con la sección seleccionada; permite arrastrar puntos, manejadores y extremos de conectores. */
+export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; blockId: string; edit?: { onChange: (v: BlockVector) => void } }) {
+  const [draft, setDraft] = useState<BlockVector | null>(null);
+  useEffect(() => setDraft(null), [saved]);
+  const vec = draft ?? saved;
   const uid = `vec-${useId().replace(/[^a-z0-9]/gi, "")}`;
+  const ix = useIx();
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [rects, setRects] = useState<Record<string, Rect>>({});
@@ -126,11 +150,27 @@ export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure]);
 
+  // Máscaras: la forma recorta el módulo al que apunta (sus medidas son % de ese módulo) y no se dibuja
+  const maskKey = JSON.stringify((vec.shapes ?? []).filter((s) => s.maskOf).map((s) => [s.maskOf, maskClipPath(s)]));
+  useLayoutEffect(() => {
+    const applied: Array<[HTMLElement, string]> = [];
+    (vec.shapes ?? []).forEach((s) => {
+      const css = s.maskOf ? maskClipPath(s) : undefined;
+      const el = s.maskOf && css ? document.getElementById(`bloque-${s.maskOf}`) : null;
+      if (el && css) { applied.push([el, el.style.clipPath]); el.style.clipPath = css; }
+    });
+    return () => applied.forEach(([el, prev]) => { el.style.clipPath = prev; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maskKey]);
+  const drawn = (vec.shapes ?? []).filter((s) => !s.maskOf);
+  const editable = !!edit && (drawn.length > 0 || conns.length > 0);
+
   return (
-    <div ref={box} aria-hidden data-vec-layer={blockId} className="pointer-events-none absolute inset-0 text-foreground" style={{ zIndex: vec.layer === "front" ? 5 : -1 }}>
-      {!!vec.shapes?.length && (
+    <>
+    <div ref={box} aria-hidden={vectorEmits(vec) && ix ? undefined : true} data-vec-layer={blockId} className="pointer-events-none absolute inset-0 text-foreground" style={{ zIndex: vec.layer === "front" ? 5 : -1 }}>
+      {drawn.length > 0 && (
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
-          {vec.shapes.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
+          {drawn.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
         </svg>
       )}
       {conns.length > 0 && size.w > 0 && (
@@ -139,5 +179,7 @@ export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: strin
         </svg>
       )}
     </div>
+    {editable && edit && <VectorCanvasOverlay vec={vec} rects={rects} size={size} owner={blockId} onDraft={setDraft} onCommit={(v) => { setDraft(v); edit.onChange(v); }} />}
+    </>
   );
 }

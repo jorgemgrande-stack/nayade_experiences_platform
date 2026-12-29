@@ -253,6 +253,7 @@ function AiComplement({ c }: { c: DeskCall }) {
     <div className="space-y-1 rounded-md border bg-background p-2">
       <h4 className="font-medium">{t("telefoniaPhone.elea.aiSummary")}</h4>
       {r.inferred ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiInferredNote")}</p> : null}
+      {r.transferred ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiTransferredNote")}</p> : null}
       {r.summary ? <p>{r.summary}</p> : <p className="text-muted-foreground">{t("telefoniaPhone.elea.aiNoSummary")}</p>}
       {r.reason ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiReason")}: {r.reason}</p> : null}
       {r.needsCallback ? <p className="text-xs text-warning">{t("telefoniaPhone.elea.aiCallback")}</p> : null}
@@ -331,7 +332,7 @@ export function DeskHistory() {
                 <Fragment key={c.key}>
                   <tr className="border-b align-top">
                     <td className="py-1.5">{when(c.startedAt)}</td>
-                    <td><span className="inline-flex items-center gap-1.5"><DirIcon d={c.direction} />{otherParty(c)}</span>{c.contactRef ? <span className="ml-1 text-xs text-muted-foreground">· {t("telefoniaPhone.history.contact")}</span> : null}</td>
+                    <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><DirIcon d={c.direction} />{otherParty(c)}</span>{c.contactRef ? <span className="ml-1 text-xs text-muted-foreground">· {t("telefoniaPhone.history.contact")}</span> : null}</td>
                     <td><ResultBadge c={c} /></td>
                     <td>{c.durationSeconds ? `${c.durationSeconds} s` : "—"}</td>
                     <td className="text-xs">{attendanceText(t, c.attendance)}</td>

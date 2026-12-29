@@ -252,14 +252,35 @@ export interface ProductDoor {
   icon: RefIcon;
   href: string;
   /** Contratado pero sin terminar de configurar, o solo de consulta; sin él, operativo para esta persona. */
-  state?: "pending_setup" | "read_only";
+  state?: "pending_setup" | "read_only" | "incident";
 }
 
 /**
  * Los productos contratados presentes en el menú, con su primera pantalla (para «Tus productos» del Inicio). Elephant Knowledge
  * no entra: no es algo que la empresa contrate (lo tiene toda la administración).
  */
-export function productDoors(nav: RefNav): ProductDoor[] {
+export function productDoors(nav: RefNav, suspended: readonly string[] = []): ProductDoor[] {
+  return withIncidents(menuDoors(nav), suspended);
+}
+
+/** Licencias que sostienen cada producto: si alguna consta suspendida, el producto está con incidencia. */
+const PRODUCT_CAPABILITIES: Partial<Record<ProductId, readonly string[]>> = {
+  studio: ["cms-editor"], voice: ["voice-ai", "phone"], reception: ["reception-ai"], whatsapp: ["whatsapp-ai"],
+};
+
+/** Donde la empresa ve el estado de sus módulos. */
+const INCIDENT_HREF = "/admin/suscripcion/modulos";
+
+/** Una suspensión retira el producto del menú: en el Inicio se sigue viendo, marcado, para que no parezca no contratado. */
+function withIncidents(doors: ProductDoor[], suspended: readonly string[]): ProductDoor[] {
+  const hit = (Object.keys(PRODUCT_CAPABILITIES) as ProductId[]).filter((p) => PRODUCT_CAPABILITIES[p]!.some((c) => suspended.includes(c)));
+  if (!hit.length) return doors;
+  const marked = doors.map((d) => (hit.includes(d.product) ? { ...d, state: "incident" as const, href: INCIDENT_HREF } : d));
+  const missing = hit.filter((p) => !doors.some((d) => d.product === p));
+  return [...marked, ...missing.map((product) => ({ product, ...PRODUCTS[product], href: INCIDENT_HREF, state: "incident" as const }))];
+}
+
+function menuDoors(nav: RefNav): ProductDoor[] {
   const itemsOf = (e: RefEntry): ResolvedItem[] => (e.item ? [e.item] : (e.entries ?? []).flatMap(itemsOf));
   return nav.groups.flatMap((g) =>
     g.entries.flatMap((e) => {
@@ -267,9 +288,11 @@ export function productDoors(nav: RefNav): ProductDoor[] {
       // Los accesos contextuales (p. ej. al conocimiento) no dicen nada del estado del producto
       const items = itemsOf(e).filter((i) => !i.key?.startsWith("k-"));
       const ready = items.filter((i) => !i.pendingSetup);
+      // Lo que no depende de ninguna licencia (p. ej. «Dominio propio») no dice si el producto está en solo lectura
+      const licensed = ready.filter((i) => i.capabilities?.length);
       const href = (ready[0] ?? items[0])?.href;
       if (!href) return [];
-      const state = !ready.length ? "pending_setup" as const : ready.every((i) => i.readOnly) ? "read_only" as const : undefined;
+      const state = !ready.length ? "pending_setup" as const : ready.length && (licensed.length ? licensed : ready).every((i) => i.readOnly) ? "read_only" as const : undefined;
       return [{ product: e.product, ...PRODUCTS[e.product], href, ...(state ? { state } : {}) }];
     }),
   );

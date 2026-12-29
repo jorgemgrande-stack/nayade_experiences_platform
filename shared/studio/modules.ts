@@ -28,8 +28,8 @@ export type FieldDef = FieldDefBase & {
 };
 type FieldDefBase =
   | { key: string; label: string; kind: "text"; optional?: boolean; sparse?: boolean; max: number; multiline?: boolean; inline?: boolean; hint?: string; placeholder?: string; advanced?: boolean; /** ES-013: código SVG; se sanea por lista blanca al guardar (vacío si no es seguro) */ svg?: boolean }
-  | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean }
-  | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; advanced?: boolean }
+  | { key: string; label: string; kind: "rich"; inline?: boolean; advanced?: boolean; optional?: boolean; /** BE-05: titular con fragmentos (HTML en línea, siempre dentro de un único H1-H6) */ headline?: boolean }
+  | { key: string; label: string; kind: "image"; altKey?: string; sparse?: boolean; optional?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "link"; hint?: string; optional?: boolean; sparse?: boolean; advanced?: boolean }
   | { key: string; label: string; kind: "select"; optional?: boolean; sparse?: boolean; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "icon"; advanced?: boolean }
@@ -156,6 +156,71 @@ const ALIGN = [
   { value: "center", label: "Centrado" },
 ] as const;
 const ALT = "Descripción de la imagen";
+/**
+ * ES-046: opciones profesionales de carrusel como campos opcionales. Sin prefijo son las del bloque «Carrusel de imágenes»; con prefijo («car»)
+ * las de la presentación de diapositivas y las de la sección en modo carrusel (cada columna es una diapositiva con contenido libre).
+ * Ausentes = como siempre: ningún dato nuevo se guarda hasta que se usa.
+ */
+const carKey = (p: string, name: string): string => (p ? p + name[0].toUpperCase() + name.slice(1) : name);
+const VIEW_OPTS = [{ value: "auto", label: "Automático" }, ...["1", "1.25", "1.5", "2", "2.5", "3", "3.5", "4", "5", "6"].map((v) => ({ value: v, label: v }))];
+const INHERIT_ON_OFF = [{ value: "inherit", label: "Como en ordenador" }, { value: "on", label: "Mostrar" }, { value: "off", label: "Ocultar" }];
+function carouselExtraFields(p: string, when: { key: string; value: string }, full: boolean): FieldDef[] {
+  const k = (n: string) => carKey(p, n);
+  const o = { optional: true as const, onlyWhen: when };
+  const f: FieldDef[] = [];
+  if (full) {
+    f.push(
+      { key: k("viewDesktop"), label: "Elementos a la vista en ordenador", kind: "select", ...o, options: VIEW_OPTS },
+      { key: k("viewTablet"), label: "Elementos a la vista en tableta", kind: "select", ...o, options: VIEW_OPTS },
+      { key: k("viewMobile"), label: "Elementos a la vista en móvil", kind: "select", ...o, options: VIEW_OPTS },
+      { key: k("gap"), label: "Separación entre diapositivas (px)", kind: "select", ...o, options: [{ value: "auto", label: "Automática" }, ...["0", "4", "8", "12", "24", "32", "48"].map((v) => ({ value: v, label: v }))] },
+      { key: k("align"), label: "Posición de la diapositiva activa", kind: "select", ...o, options: [{ value: "start", label: "Al inicio" }, { value: "center", label: "Centrada" }] },
+      { key: k("loop"), label: "Recorrido", kind: "select", ...o, options: [{ value: "off", label: "Con extremos (se detiene al final)" }, { value: "on", label: "Bucle infinito" }] },
+      { key: k("transition"), label: "Transición", kind: "select", ...o, options: [{ value: "slide", label: "Deslizar" }, { value: "fade", label: "Fundido (una diapositiva a la vez)" }, { value: "scale", label: "Escala (una a la vez, con zoom)" }] },
+      { key: k("speed"), label: "Duración de la transición", kind: "select", ...o, options: [{ value: "500", label: "Normal (0,5 s)" }, { value: "200", label: "Muy rápida (0,2 s)" }, { value: "300", label: "Rápida (0,3 s)" }, { value: "800", label: "Lenta (0,8 s)" }, { value: "1200", label: "Muy lenta (1,2 s)" }] },
+      { key: k("easing"), label: "Curva de la transición", kind: "select", ...o, options: [{ value: "ease-out", label: "Suave al final" }, { value: "ease", label: "Estándar" }, { value: "ease-in-out", label: "Suave al inicio y al final" }, { value: "linear", label: "Constante" }, { value: "spring", label: "Con rebote" }] },
+      { key: k("pauseHover"), label: "Pausar el avance al pasar el ratón", kind: "select", ...o, options: [{ value: "on", label: "Sí" }, { value: "off", label: "No" }] },
+      { key: k("pauseFocus"), label: "Pausar el avance al enfocar con el teclado", kind: "select", ...o, options: [{ value: "on", label: "Sí" }, { value: "off", label: "No" }] },
+      { key: k("arrows"), label: "Flechas", kind: "select", ...o, options: [{ value: "on", label: "Mostrar" }, { value: "off", label: "Ocultar" }] },
+      { key: k("arrowPos"), label: "Posición de las flechas", kind: "select", ...o, options: [{ value: "inside", label: "Sobre las diapositivas" }, { value: "outside", label: "A los lados, fuera" }, { value: "below", label: "Debajo, junto a los puntos" }] },
+      { key: k("arrowSize"), label: "Tamaño de las flechas", kind: "select", ...o, options: [{ value: "m", label: "Mediano" }, { value: "s", label: "Pequeño" }, { value: "l", label: "Grande" }] },
+      { key: k("arrowStyle"), label: "Estilo de las flechas", kind: "select", ...o, options: [{ value: "round", label: "Redondas" }, { value: "square", label: "Cuadradas" }, { value: "plain", label: "Sin fondo" }] },
+      { key: k("dots"), label: "Puntos de navegación", kind: "select", ...o, options: [{ value: "on", label: "Mostrar" }, { value: "off", label: "Ocultar" }] },
+      { key: k("dotsPos"), label: "Posición de los puntos", kind: "select", ...o, options: [{ value: "below", label: "Debajo" }, { value: "inside", label: "Sobre las diapositivas" }] },
+      { key: k("dotsStyle"), label: "Estilo de los puntos", kind: "select", ...o, options: [{ value: "dots", label: "Puntos" }, { value: "bars", label: "Barras" }, { value: "numbers", label: "Números" }] },
+      { key: k("dotsSize"), label: "Tamaño de los puntos", kind: "select", ...o, options: [{ value: "m", label: "Mediano" }, { value: "s", label: "Pequeño" }, { value: "l", label: "Grande" }] },
+      { key: k("progress"), label: "Indicador de progreso", kind: "select", ...o, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (barra bajo el carrusel)" }] },
+    );
+  }
+  f.push(
+    { key: k("viewDesktopX"), label: "A la vista en ordenador, valor exacto", kind: "text", ...o, max: 6, placeholder: "1,35", hint: "Cualquier número de 1 a 12, con decimales. Vacío = el de la lista." },
+    { key: k("viewTabletX"), label: "A la vista en tableta, valor exacto", kind: "text", ...o, max: 6, placeholder: "1,2" },
+    { key: k("viewMobileX"), label: "A la vista en móvil, valor exacto", kind: "text", ...o, max: 6, placeholder: "1,1" },
+    { key: k("gapExact"), label: "Separación exacta en ordenador (px)", kind: "text", ...o, max: 7, placeholder: "17,5", hint: "Cualquier valor de 0 a 400 px, con decimales. Vacío = el de la lista." },
+    { key: k("gapTablet"), label: "Separación exacta en tableta (px)", kind: "text", ...o, max: 7 },
+    { key: k("gapMobile"), label: "Separación exacta en móvil (px)", kind: "text", ...o, max: 7 },
+    { key: k("start"), label: "Diapositiva inicial", kind: "text", ...o, max: 2, placeholder: "1", hint: "Número de la diapositiva con la que empieza (1 = la primera)." },
+    { key: k("slideH"), label: "Altura de la diapositiva en ordenador", kind: "text", ...o, max: 6, placeholder: "420", hint: "Vacío = la altura del contenido." },
+    { key: k("slideHTablet"), label: "Altura de la diapositiva en tableta", kind: "text", ...o, max: 6 },
+    { key: k("slideHMobile"), label: "Altura de la diapositiva en móvil", kind: "text", ...o, max: 6 },
+    { key: k("slideHU"), label: "Unidad de la altura", kind: "select", ...o, options: [{ value: "px", label: "Píxeles" }, { value: "vh", label: "% de la altura de pantalla" }, { value: "rem", label: "rem" }] },
+    { key: k("widths"), label: "Anchura propia de cada diapositiva (px)", kind: "text", ...o, max: 200, placeholder: "320-480-320", hint: "Una por diapositiva, separadas por guiones; 0 o vacío = la que reparte «a la vista»." },
+    { key: k("arrowIcon"), label: "Icono de las flechas", kind: "select", ...o, options: [{ value: "chevron", label: "Punta" }, { value: "arrow", label: "Flecha" }, { value: "caret", label: "Saltar" }] },
+    { key: k("arrowImage"), label: "Imagen propia para las flechas", kind: "image", optional: true, onlyWhen: when },
+    { key: k("arrowColor"), label: "Color de las flechas", kind: "color", ...o },
+    { key: k("arrowBg"), label: "Fondo de las flechas", kind: "color", ...o },
+    { key: k("dotColor"), label: "Color de los indicadores", kind: "color", ...o },
+    { key: k("dotActiveColor"), label: "Color del indicador activo", kind: "color", ...o },
+    { key: k("pauseColor"), label: "Color del botón de pausa", kind: "color", ...o },
+    { key: k("pauseBg"), label: "Fondo del botón de pausa", kind: "color", ...o },
+    { key: k("arrowsTablet"), label: "Flechas en tableta", kind: "select", ...o, options: INHERIT_ON_OFF },
+    { key: k("arrowsMobile"), label: "Flechas en móvil", kind: "select", ...o, options: INHERIT_ON_OFF },
+    { key: k("dotsTablet"), label: "Indicadores en tableta", kind: "select", ...o, options: INHERIT_ON_OFF },
+    { key: k("dotsMobile"), label: "Indicadores en móvil", kind: "select", ...o, options: INHERIT_ON_OFF },
+  );
+  return f;
+}
+
 const ON_OFF = [
   { value: "on", label: "Sí" },
   { value: "off", label: "No" },
@@ -239,6 +304,7 @@ export const MODULES: readonly ModuleDef[] = [
         { value: "1", label: "Una" }, { value: "1-1", label: "Dos iguales" }, { value: "1-2", label: "Estrecha y ancha" }, { value: "2-1", label: "Ancha y estrecha" }, { value: "2-3", label: "Dos y tres quintos" },
         { value: "1-1-1", label: "Tres iguales" }, { value: "1-2-1", label: "Tres, la central ancha" }, { value: "1-1-1-1", label: "Cuatro iguales" },
         { value: "1-1-1-1-1", label: "Cinco iguales" }, { value: "1-1-1-1-1-1", label: "Seis iguales" },
+        { value: "1-1-1-1-1-1-1", label: "Siete iguales" }, { value: "1-1-1-1-1-1-1-1", label: "Ocho iguales" },
       ],
     },
     { key: "fr", label: "Proporciones propias (opcional)", kind: "text", optional: true, sparse: true, max: 11, hint: "Pesos de 1 a 9 separados por guiones, uno por columna: «3-2-1». Vacío = el reparto elegido arriba. Solo escritorio.", placeholder: "3-2" },
@@ -251,7 +317,10 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "overlap", label: "Montar sobre el bloque anterior", kind: "select", optional: true, options: [{ value: "none", label: "No" }, { value: "s", label: "Poco" }, { value: "m", label: "Medio" }, { value: "l", label: "Bastante" }, { value: "xl", label: "Mucho" }] },
     { key: "overlapMobile", label: "Solape en el móvil", kind: "select", optional: true, options: [{ value: "same", label: "Como en ordenador" }, { value: "off", label: "Sin solape" }, { value: "s", label: "Poco" }] },
     { key: "vspace", label: "Espacio vertical de la sección", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "compact", label: "Reducido" }, { value: "none", label: "Sin espacio" }] },
-    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }] },
+    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }] },
+    { key: "carAutoplay", label: "Avance automático del carrusel", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "carInterval", label: "Segundos por diapositiva", kind: "text", optional: true, max: 3, placeholder: "5", onlyWhen: { key: "composition", value: "carousel" } },
+    ...carouselExtraFields("car", { key: "composition", value: "carousel" }, true),
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [
     { key: "title", label: "Título de la ventana", kind: "text", max: 200, inline: true },
@@ -281,6 +350,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "titleHighlight", label: "Palabra o frase resaltada del titular (otro color)", kind: "text", optional: true, max: 200, inline: true, hint: "Se añade tras el titular, con el color de acento o el que elijas." },
     { key: "titleBreak", label: "La parte resaltada va", kind: "select", optional: true, options: [{ value: "inline", label: "Seguida" }, { value: "line", label: "En otra línea" }] },
     { key: "highlightColor", label: "Color de la parte resaltada", kind: "color", optional: true },
+    { key: "titleRich", label: "Titular con formato por fragmentos (cualquier parte del texto)", kind: "rich", headline: true, optional: true },
     { key: "subtitle", label: "Subtítulo (opcional)", kind: "text", max: 300, multiline: true, inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
@@ -388,6 +458,7 @@ export const MODULES: readonly ModuleDef[] = [
     },
     { key: "height", label: "Altura", kind: "select", options: [{ value: "s", label: "Baja" }, { value: "m", label: "Media" }, { value: "l", label: "Alta" }, { value: "full", label: "Pantalla" }] },
     { key: "overlay", label: "Oscurecer la imagen", kind: "select", options: [{ value: "none", label: "No" }, { value: "light", label: "Poco" }, { value: "medium", label: "Medio" }, { value: "strong", label: "Mucho" }] },
+    { key: "overlayPct", label: "Oscurecer la imagen, valor exacto (0 a 100 %)", kind: "text", optional: true, max: 6, placeholder: "37,5", hint: "Vacío = el nivel de arriba. Con valor, manda este: el porcentaje que escribes es el que se publica (1 % = 1 %)." },
     { key: "autoplay", label: "Avance automático", kind: "select", options: ON_OFF },
     { key: "interval", label: "Segundos por diapositiva", kind: "select", options: [{ value: "4", label: "4" }, { value: "6", label: "6" }, { value: "8", label: "8" }, { value: "10", label: "10" }] },
     { key: "transition", label: "Transición", kind: "select", options: [{ value: "slide", label: "Deslizar" }, { value: "fade", label: "Fundido" }], advanced: true },
@@ -396,6 +467,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "zoom", label: "Acercamiento lento de la imagen", kind: "select", options: ON_OFF, advanced: true },
     { key: "zoomAmount", label: "Intensidad del acercamiento", kind: "select", options: [{ value: "5", label: "Muy suave (5 %)" }, { value: "7", label: "Suave (7 %)" }, { value: "9", label: "Cinematográfico (9 %)" }, { value: "12", label: "Marcado (12 %)" }], advanced: true },
     { key: "zoomSeconds", label: "Duración del acercamiento", kind: "select", options: [{ value: "12", label: "12 segundos" }, { value: "16", label: "16 segundos" }, { value: "20", label: "20 segundos" }, { value: "28", label: "28 segundos" }], advanced: true },
+    { key: "carPro", label: "Opciones profesionales de carrusel", kind: "select", optional: true, options: [{ value: "off", label: "No (presentación de siempre)" }, { value: "on", label: "Sí (varias a la vista, bucle, medidas exactas…)" }], hint: "Activa el motor de carrusel profesional: una o varias diapositivas a la vez, anchuras y alturas propias, posición inicial, escala, flechas e indicadores a tu medida y control desde otros componentes. Sin activarlo, la presentación no cambia." },
+    ...carouselExtraFields("car", { key: "carPro", value: "on" }, true),
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
   mod("hero", "secciones", "hero", "cabecera portada banner imagen grande antetitulo boton secundario enlaces", [
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión»." },
@@ -404,6 +477,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "titleBreak", label: "La segunda parte va", kind: "select", optional: true, options: [{ value: "line", label: "En otra línea" }, { value: "inline", label: "Seguida" }] },
     { key: "titleColor", label: "Color del titular", kind: "color", optional: true },
     { key: "highlightColor", label: "Color de la segunda parte", kind: "color", optional: true },
+    { key: "titleRich", label: "Titular con formato por fragmentos (cualquier parte del texto)", kind: "rich", headline: true, optional: true },
     { key: "subtitle", label: "Subtítulo", kind: "text", max: 300, multiline: true, inline: true },
     { key: "imageUrl", label: "Imagen de fondo", kind: "image", altKey: "imageAlt" },
     { key: "videoUrl", label: "Vídeo de fondo (opcional)", kind: "text", optional: true, max: 500, hint: "Dirección de un archivo .mp4 o .webm, o de YouTube o Vimeo. La imagen de fondo queda de respaldo. YouTube y Vimeo solo se reproducen si el visitante acepta las cookies de publicidad." },
@@ -777,7 +851,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "gap", label: "Separación entre diapositivas (px)", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "auto", label: "Automática" }, { value: "0", label: "0" }, { value: "4", label: "4" }, { value: "8", label: "8" }, { value: "12", label: "12" }, { value: "24", label: "24" }, { value: "32", label: "32" }, { value: "48", label: "48" }] },
     { key: "align", label: "Posición de la diapositiva activa", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "start", label: "Al inicio" }, { value: "center", label: "Centrada" }] },
     { key: "loop", label: "Recorrido", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "Con extremos (se detiene al final)" }, { value: "on", label: "Bucle infinito" }] },
-    { key: "transition", label: "Transición", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "slide", label: "Deslizar" }, { value: "fade", label: "Fundido (una diapositiva a la vez)" }] },
+    { key: "transition", label: "Transición", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "slide", label: "Deslizar" }, { value: "fade", label: "Fundido (una diapositiva a la vez)" }, { value: "scale", label: "Escala (una a la vez, con zoom)" }] },
     { key: "speed", label: "Duración de la transición", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "500", label: "Normal (0,5 s)" }, { value: "200", label: "Muy rápida (0,2 s)" }, { value: "300", label: "Rápida (0,3 s)" }, { value: "800", label: "Lenta (0,8 s)" }, { value: "1200", label: "Muy lenta (1,2 s)" }] },
     { key: "easing", label: "Curva de la transición", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "ease-out", label: "Suave al final" }, { value: "ease", label: "Estándar" }, { value: "ease-in-out", label: "Suave al inicio y al final" }, { value: "linear", label: "Constante" }, { value: "spring", label: "Con rebote" }] },
     { key: "pauseHover", label: "Pausar el avance al pasar el ratón", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "on", label: "Sí" }, { value: "off", label: "No" }] },
@@ -792,6 +866,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "dotsSize", label: "Tamaño de los puntos", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "m", label: "Mediano" }, { value: "s", label: "Pequeño" }, { value: "l", label: "Grande" }] },
     { key: "progress", label: "Indicador de progreso", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (barra bajo el carrusel)" }] },
     { key: "thumbs", label: "Miniaturas", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (fila de miniaturas)" }] },
+    ...carouselExtraFields("", { key: "pro", value: "on" }, false),
   ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
   mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -861,7 +936,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "imageFocus", label: "Encuadre de la foto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "upper", label: "Parte alta" }, { value: "center", label: "Centro" }, { value: "lower", label: "Parte baja" }, { value: "bottom", label: "Abajo" }] },
         { key: "iconUrl", label: "Icono", kind: "image" },
         { key: "overlayColor", label: "Color de la capa sobre la foto", kind: "color", hint: "Solo en el diseño «Texto sobre la foto». Sin elegir, negro." },
-        { key: "overlayOpacity", label: "Intensidad de la capa", kind: "select", options: ["0", "20", "40", "50", "60", "70", "80", "90", "100"].map((v) => ({ value: v, label: `${v} %` })) },
+        { key: "overlayOpacity", label: "Intensidad de la capa (0 a 100 %, exacta)", kind: "text", max: 6, placeholder: "60", hint: "Cualquier valor de 0 a 100, con decimales: lo que escribes es lo que se publica." },
         { key: "badge", label: "Etiqueta sobre la foto (opcional)", kind: "text", max: 60 },
         { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "title", label: "Título", kind: "text", max: 120 },

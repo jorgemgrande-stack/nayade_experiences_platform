@@ -22,6 +22,7 @@ import {
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useStudioWebMcp } from "@/components/admin/studio/useStudioWebMcp";
 import { useAdmin2 } from "@/components/be-ui/useAdmin2";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AuthRequired, PanelSpinner } from "@/components/auth/AuthRequired";
@@ -54,7 +55,7 @@ import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
 import { ComposeLayer } from "@/components/admin/studio/ComposeLayer";
 import { CompositionPanel } from "@/components/admin/studio/CompositionPanel";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
-import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
+import { duplicateCost, duplicateMany, effectiveIds, groupMany, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
 import { aliveIds, cleanStack, duplicateGroup, isLocked, moveLockProblem, nextInStack, renameLayer, setLocked, toggleDevice } from "@shared/studio/layerOps";
 import { buildComponentClip, pasteComponents, readComponentClip, COMPONENT_CLIPBOARD_KEY } from "@shared/studio/componentClipboard";
@@ -100,6 +101,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
+import { normalizeVector, type BlockVector } from "@shared/studio/vector";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { CatalogManager } from "@/components/admin/studio/CatalogManager";
 import { onOpenCatalogManager } from "@/components/admin/studio/catalogEvents";
@@ -191,6 +193,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const settingsPending = useRef<PendingSettings>(null);
   const { format } = useI18n();
   const utils = trpc.useUtils();
+  useStudioWebMcp();
   const [, navigate] = useLocation();
   const pagesQ = trpc.cms.sitePages.useQuery(undefined, { refetchOnWindowFocus: false });
   const pages = (pagesQ.data ?? []) as SitePage[];
@@ -623,6 +626,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       doc.change(r.blocks);
       return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
     }
+    if (action === "group") {
+      const lockedIds = new Set(ids.filter((id) => isLocked(blocks, id)));
+      const r = groupMany(blocks, ids, tx("Conjunto"), lockedIds);
+      if (!r.grouped.length) return void toast.info(tx("Marca al menos dos bloques sueltos de la página (no bloqueados ni dentro de columnas) para agruparlos."));
+      doc.change(r.blocks);
+      return void toast.success(tx("{n} bloques agrupados en un conjunto.", { n: r.grouped.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    }
     const free = ids.filter((id) => !isLocked(blocks, id));
     if (free.length < ids.length) toast.info(tx("{n} bloques bloqueados no se han eliminado.", { n: ids.length - free.length }));
     if (!free.length) return;
@@ -744,6 +754,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
   const typingPending = useRef(false);
+  // ES-040: gráficos vectoriales editados directamente sobre el lienzo (misma propiedad `vec` que el inspector)
+  const setVec = (id: string, vec: BlockVector) => {
+    if (isLocked(blocks, id)) return;
+    doc.updateBlock(id, (b) => {
+      const { vec: _old, ...rest } = b as PageBlock & { vec?: unknown };
+      return (normalizeVector(vec, { isColor: () => true }) ? { ...rest, vec } : rest) as PageBlock;
+    }, `${id}:vec:canvas`);
+  };
   const setText = (id: string, key: string, value: string) => {
     if (isLocked(blocks, id)) return;
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
@@ -806,6 +824,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         break;
       case "typing":
         typingPending.current = m.pending;
+        break;
+      case "vec":
+        if (!viewing) setVec(m.id, m.vec);
         break;
       case "whatsapp":
         openWhatsapp();

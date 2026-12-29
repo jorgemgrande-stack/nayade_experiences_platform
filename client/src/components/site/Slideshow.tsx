@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SlideItem } from "@shared/pageBlocks";
 import type { PartStyles } from "@shared/studio/parts";
+import { responsiveImage } from "@shared/studio/responsiveImage";
 import { prefersReducedMotion } from "./Carousel";
 import { MobileSource } from "./MobileSource";
 
@@ -35,6 +36,8 @@ export interface SlideshowProps {
   arrows: boolean;
   dots: boolean;
   overlay: string;
+  /** Oscurecido exacto 0–100 % (manda sobre `overlay`) */
+  overlayPct?: number;
   /** Acercamiento lento y continuo de la imagen de la diapositiva activa */
   zoom?: boolean;
   /** Intensidad (%) y duración (s) del acercamiento */
@@ -50,7 +53,31 @@ export interface SlideshowProps {
   renderContent: (slide: SlideItem, index: number) => ReactNode;
 }
 
-export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, zoom, zoomAmount = 9, zoomSeconds = 20, editing, parts, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
+/**
+ * ES-046: una diapositiva suelta (imagen, velo y contenido) para usarla dentro del carrusel profesional. Alto mínimo como el de la
+ * presentación; el contenido se centra con el mismo reparto de siempre.
+ */
+export function SlideFrame({ slide: s, index: i, overlay, overlayPct, parts, height, renderContent, zoom, zoomAmount = 9, zoomSeconds = 20, active, sizes }: { /** BE-04: espacio real de la diapositiva; con él la imagen propia ofrece variantes (srcset) */ sizes?: string; slide: SlideItem; index: number; overlay: string; overlayPct?: number; zoom?: boolean; zoomAmount?: number; zoomSeconds?: number; active?: boolean; parts?: PartStyles; height: string; renderContent: (slide: SlideItem, index: number) => ReactNode }) {
+  const part = parts?.[`slides.${i}.imageUrl`];
+  return (
+    <div className={cn("relative flex flex-col overflow-hidden bg-slate-900 text-white", height === "custom" ? "" : HEIGHT[height] ?? HEIGHT.l)} data-qr-height>
+      {s.imageUrl && !part?.hidden ? (
+        <picture>
+          {s.mobileImageUrl && <source media="(max-width: 767px)" srcSet={s.mobileImageUrl} />}
+          <img key={zoom ? (active ? "on" : "off") : undefined} data-qs-frame={i} data-part={part ? `slides.${i}.imageUrl` : undefined} {...(sizes ? responsiveImage(s.imageUrl, sizes) : { src: s.imageUrl })} alt={s.imageAlt} className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && "slide-zoom-active slide-zoom-t0")} style={{ objectPosition: FOCUS[s.focus ?? "center"], ...(zoom ? ({ transformOrigin: FOCUS[s.focus ?? "center"], animationDuration: `${zoomSeconds}s`, "--zoom-to": 1 + zoomAmount / 100 } as CSSProperties) : null) }} loading={i === 0 ? "eager" : "lazy"} decoding="async" draggable={false} />
+        </picture>
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/80 to-slate-900" aria-hidden />
+      )}
+      {s.imageUrl && !part?.hidden && (OVERLAY[overlay] || part?.veil || overlayPct !== undefined) && <div data-veil={`slides.${i}.imageUrl`} className={cn("absolute inset-0", overlayPct === undefined && OVERLAY[overlay])} style={overlayPct !== undefined ? { backgroundColor: `rgba(0,0,0,${overlayPct / 100})` } : undefined} aria-hidden />}
+      <div className={cn("container relative flex flex-1 flex-col py-16 md:py-20", V_ALIGN[s.valign] ?? V_ALIGN.center)}>
+        <div data-qr-box className={cn("flex max-w-2xl flex-col gap-4", H_ALIGN[s.align] ?? H_ALIGN.left)}>{renderContent(s, i)}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Slideshow({ slides, height, transition, autoplay, intervalMs, arrows, dots, overlay, overlayPct, zoom, zoomAmount = 9, zoomSeconds = 20, editing, parts, activeIndex, onIndexChange, renderContent }: SlideshowProps) {
   const [index, setIndex] = useState(activeIndex ?? 0);
   const [paused, setPaused] = useState(false);
   // Botón de detener/reanudar el avance automático (WCAG 2.2.2)
@@ -151,8 +178,8 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/80 to-slate-900" aria-hidden />
               )}
-              {s.imageUrl && !parts?.[`slides.${i}.imageUrl`]?.hidden && (OVERLAY[overlay] || parts?.[`slides.${i}.imageUrl`]?.veil) && (
-                <div data-veil={`slides.${i}.imageUrl`} className={cn("absolute inset-0", OVERLAY[overlay])} aria-hidden />
+              {s.imageUrl && !parts?.[`slides.${i}.imageUrl`]?.hidden && (OVERLAY[overlay] || parts?.[`slides.${i}.imageUrl`]?.veil || overlayPct !== undefined) && (
+                <div data-veil={`slides.${i}.imageUrl`} className={cn("absolute inset-0", overlayPct === undefined && OVERLAY[overlay])} style={overlayPct !== undefined ? { backgroundColor: `rgba(0,0,0,${overlayPct / 100})` } : undefined} aria-hidden />
               )}
               <div className={cn("container relative flex h-full flex-col py-16 md:py-20", V_ALIGN[s.valign] ?? V_ALIGN.center)}>
                 <div data-qr-box className={cn("flex max-w-2xl flex-col gap-4", H_ALIGN[s.align] ?? H_ALIGN.left)}>{renderContent(s, i)}</div>

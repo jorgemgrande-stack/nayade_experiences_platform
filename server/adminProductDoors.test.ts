@@ -14,7 +14,17 @@ describe("«Tus productos» del Inicio no presenta como operativo lo que no lo e
     expect(d.href).toBe("/admin/b");
     expect(d.state).toBeUndefined();
   });
+  it("una licencia suspendida marca el producto con incidencia, aunque ya no esté en el menú", () => {
+    const nav = { groups: [{ id: "comunicaciones", labelKey: "groupComms", entries: [voice(item("/admin/b"))] }], bottom: [] } as RefNav;
+    const doors = productDoors(nav, ["whatsapp-ai", "phone", "shop-orders"]);
+    expect(doors.map((d) => [d.product, d.state])).toEqual([["voice", "incident"], ["whatsapp", "incident"]]);
+    expect(doors.every((d) => d.href === "/admin/suscripcion/modulos")).toBe(true);
+  });
   it("solo consulta", () => {
     expect(door([voice(item("/admin/b", { readOnly: true }))])[0].state).toBe("read_only");
+  });
+  it("una pantalla que no depende de licencia (dominio propio) no oculta que el producto está en solo consulta", () => {
+    const [d] = door([voice(item("/admin/a", { readOnly: true, capabilities: ["cms-editor"] }), item("/admin/b"))]);
+    expect(d.state).toBe("read_only");
   });
 });
