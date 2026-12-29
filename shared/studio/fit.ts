@@ -13,12 +13,13 @@
  * Sin `fit` el bloque se pinta exactamente igual que antes.
  */
 import { isObj, num, oneOf } from "./lengths";
+import { MAX_WIDTH_RULES, firstUpTo } from "./breakpointRules";
 
 export const FIT_MODES = ["fit", "fixed", "off"] as const;
 export type FitMode = (typeof FIT_MODES)[number];
 export const FIT_LIMITS = { w: [200, 4000], min: [10, 100], max: [100, 400], fixed: [10, 400], txt: [6, 96], minTxt: [0, 32], stack: [200, 4000] } as const;
 export const FIT_DEFAULTS = { w: 1200, min: 30, max: 100, txt: 16 } as const;
-export const FIT_MAX_POINTS = 6;
+export const FIT_MAX_POINTS = MAX_WIDTH_RULES;
 
 export interface FitPoint { w: number; mode: FitMode; /** % (modo fijo) */ scale?: number }
 export interface BlockFit {
@@ -98,7 +99,7 @@ export function fitFloor(fit: BlockFit): number {
 /** Factor para un ancho REAL de contenedor (px). */
 export function fitScale(fit: BlockFit, containerW: number): FitResult {
   if (!Number.isFinite(containerW) || containerW <= 0) return { scale: 1, natural: false, why: "unmeasured" };
-  const pt = (fit.pts ?? []).find((p) => containerW <= p.w);
+  const pt = firstUpTo(fit.pts ?? [], containerW);
   if (pt?.mode === "off") return { scale: 1, natural: true, why: "point-off" };
   if (pt?.mode === "fixed") return { scale: Math.round(((pt.scale ?? 100) / 100) * 10000) / 10000, natural: false, why: "fixed" };
   if (fit.stack !== undefined && containerW < fit.stack) return { scale: 1, natural: true, why: "stack" };

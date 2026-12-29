@@ -199,7 +199,7 @@ const place = z.object({
 const patch = z.object({
   datos: json.optional().describe("Campos de contenido del bloque (se fusionan con los actuales)"),
   estilo: json.optional().describe("Campos de estilo del bloque (fondo, espacios, tipografía básica…; se fusionan)"),
-  propiedades: json.optional().describe("Propiedades de bloque: responsive, space, label, layers, divider, group, effects, parts, interact, typo, look, pos, box, vec, anim (cada una se sustituye entera)"),
+  propiedades: json.optional().describe("Propiedades de bloque: responsive, space, label, layers, divider, group, effects, parts, interact, typo, look, pos, box, vec, anim, vis (cada una se sustituye entera). vis = visibilidad por intervalos de anchura en px: {rules:[{k:'from'|'until'|'between'|'hideBetween',a:px,b?:px}]} (200-4000 px, máx. 6; 'oculto hasta 560' = {k:'from',a:561}); se suma a los interruptores por dispositivo (style.hideOn), que mandan"),
   quitar: z.array(z.string().max(30)).max(20).optional().describe("Propiedades de bloque que se eliminan"),
 }).strict();
 

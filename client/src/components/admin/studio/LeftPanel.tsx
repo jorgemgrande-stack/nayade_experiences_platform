@@ -840,6 +840,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                       </span>
                     </button>
                     {b.style?.hideOn?.includes(device) && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Oculto en este dispositivo")} />}
+                    {b.vis && <Settings2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Con intervalos de anchura")} />}
                     <LayerActions block={b} picked={picked ?? EMPTY_SET} />
                     <span className="flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                       <button type="button" className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground" aria-label={tx("Duplicar bloque")} title={tx("Duplicar")} onClick={() => onDuplicate(b.id)}>
