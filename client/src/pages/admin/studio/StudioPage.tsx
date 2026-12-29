@@ -44,7 +44,8 @@ import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
-import { overflowIssues } from "@shared/studio/overflow";
+import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
@@ -252,6 +253,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
+  const [customRefWidths, setCustomRefWidths] = useCustomWidths();
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
   const wide = typeof window !== "undefined" ? window.innerWidth >= 1100 : true;
@@ -895,13 +897,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
-    const dev = device === "mobile" ? tx("móvil") : device === "tablet" ? tx("tableta") : tx("escritorio");
-    const extra: PublishIssue[] = overflowIssues(m.samples, m.viewport, m.pageScrollWidth).map((o) => {
+    const vdev = deviceForWidth(m.viewport);
+    const dev = `${vdev === "mobile" ? tx("móvil") : vdev === "tablet" ? tx("tableta") : tx("escritorio")} · ${m.viewport} px`;
+    // ES-047: solo avisan los desbordes que son errores; los intencionados (desplazamiento propio o marcados) no
+    const extra: PublishIssue[] = classifyOverflow(m.samples, m.viewport, m.pageScrollWidth, intentionalIds(blocks)).filter((o) => o.intent === "error").map((o) => {
       const b = o.blockId ? findBlock(blocks, o.blockId)?.block : undefined;
-      const message = o.kind === "page" ? "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px."
-        : o.kind === "outside" ? "Sobresale {n} px por el lado derecho en la vista {device}."
-        : o.kind === "block" ? "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado."
-        : "Una imagen se ve deformada en la vista {device}: revisa su encuadre.";
+      const message = overflowMessage(o.kind, o.cause);
       return { blockId: o.blockId, block: b ? blockLabel(b.type) : "Página", message, params: { n: o.by, device: dev } };
     });
     return [...base, ...extra];
@@ -1223,8 +1224,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span aria-hidden>px</span>
-            <datalist id="studio-preview-widths">{PREVIEW_WIDTH_PRESETS.map((w) => <option key={w} value={w} />)}</datalist>
+            <datalist id="studio-preview-widths">{[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => <option key={w} value={w} />)}</datalist>
           </label>
+          <OverflowReport
+            blocks={blocks}
+            nameOf={(id) => { const f = findBlock(blocks, id); return f ? nameOf(f.block) : tx("Página"); }}
+            customWidths={customRefWidths}
+            onCustomWidths={setCustomRefWidths}
+            onWidth={applyWidth}
+            onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+          />
           <button
             type="button"
             onClick={toggleProductionView}
