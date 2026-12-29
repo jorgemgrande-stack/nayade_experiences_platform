@@ -237,6 +237,7 @@ import { discountsRouter } from "./routers/discounts";
 import { legoPacksRouter, calculateLegoPackPrice } from "./routers/legoPacks";
 import { studioCatalogRouter } from "./routers/studioCatalog";
 import { studioAgentRouter } from "./routers/studioAgent";
+import { mcpConnectionsRouter } from "./routers/mcpConnections";
 import { studioQuoteRouter } from "./routers/studioQuote";
 import { expensesModuleRouter } from "./routers/expenses";
 import { gestoriaRouter } from "./routers/gestoria";
@@ -3724,6 +3725,7 @@ export const appRouter = router({
   legoPacks: legoPacksRouter,
   studioCatalog: studioCatalogRouter,
   studioAgent: studioAgentRouter,
+  mcpConnections: mcpConnectionsRouter,
   studioQuote: studioQuoteRouter,
   ticketing: ticketingRouter,
   reav: router({
