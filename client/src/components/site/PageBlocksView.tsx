@@ -15,6 +15,7 @@ import { carouselPro, freeNumber } from "@shared/studio/carrusel";
 import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
+import { FitFrame } from "@/components/site/FitFrame";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
@@ -4005,9 +4006,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   const overlap = overlapOf(b.data);
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
+  const vecLayer = b.vec ? <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} /> : null;
+  // BE-09: con escalado proporcional, la capa vectorial y las columnas van dentro del mismo marco escalado (mismo sistema de coordenadas)
+  const framed = (node: ReactNode) => (b.fit?.on ? <FitFrame fit={b.fit}>{node}</FitFrame> : node);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
-      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} />}
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style} data-fit={b.fit?.on ? "" : undefined}>
+      {framed(<>
+      {vecLayer}
       <div
         data-qr-cols={b.id}
         className={cn(
@@ -4032,6 +4037,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           </div>
         ))}
       </div>
+      </>)}
     </section>
   );
 }
