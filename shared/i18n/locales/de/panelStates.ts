@@ -3,6 +3,12 @@ import type es from "../es/panelStates";
 
 export default {
   loading: "Wird geladen…",
+  knowledge: {
+    title: "Elephant Knowledge gehört zu Ihren KI-Funktionen",
+    body: "Es wird nicht separat gebucht, sondern ist in den kompatiblen KI-Produkten enthalten. Sobald Sie eines aktivieren, finden Sie hier das Wissen Ihres Unternehmens.",
+    bodyTeam: "Es wird nicht separat gebucht, sondern ist in den kompatiblen KI-Produkten enthalten. Bitten Sie die Kontoverwaltung, eines zu aktivieren.",
+    products: "KI-Produkte ansehen",
+  },
   notIncluded: {
     title: "Nicht in deinem Tarif enthalten",
     canUpgrade: "Dieser Bereich gehört nicht zu dem, was dein Unternehmen gebucht hat. Du kannst ihn jederzeit hinzufügen.",

@@ -210,6 +210,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 
   const isActive = (href: string) => {
     if (href === "/admin") return location === "/admin";
+    // La entrada general de Conocimiento no se marca si se entró por el acceso de un canal (nunca dos seleccionadas)
+    if (href === "/admin/conocimiento" && new URLSearchParams(currentSearch).has("canal")) return false;
     return location === href || location.startsWith(href + "/") || location.startsWith(href + "?");
   };
   // Para sub-items con ?tab= en el href: compara pathname + search

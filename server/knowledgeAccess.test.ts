@@ -114,3 +114,16 @@ describe("catálogo", () => {
     for (const id of ia) expect(KNOWLEDGE_GRANTING_CAPABILITIES.includes(id) || id in AI_WITHOUT_KNOWLEDGE, id).toBe(true);
   });
 });
+
+describe("nunca dos entradas seleccionadas: el acceso de canal gana a la general en migas y destino actual", () => {
+  it("con ?canal= las migas señalan el acceso del producto", async () => {
+    const { breadcrumbFor } = await import("../shared/adminNavSearch");
+    const item = (href: string, label: string) => ({ href, label, icon: "dashboard" as const, roles: [], readOnly: false });
+    const sections = [
+      { id: "ia", label: "Inteligencia artificial", items: [item("/admin/conocimiento", "Conocimiento de mi empresa")] },
+      { id: "p-whatsapp", label: "Elephant WhatsApp AI", items: [item("/admin/conocimiento?canal=whatsapp", "Conocimiento")] },
+    ];
+    expect(breadcrumbFor(sections, "/admin/conocimiento", "canal=whatsapp").map((c) => c.label)).toEqual(["Elephant WhatsApp AI", "Conocimiento"]);
+    expect(breadcrumbFor(sections, "/admin/conocimiento", "").map((c) => c.label)).toEqual(["Inteligencia artificial", "Conocimiento de mi empresa"]);
+  });
+});
