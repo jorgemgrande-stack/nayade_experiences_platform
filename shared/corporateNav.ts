@@ -44,11 +44,11 @@ export const INTERNAL_MODULES: readonly InternalModuleEntry[] = [
   { id: "catalog-locations", label: "Lugares de servicio", icon: "building", capabilities: ["shop-catalog"], href: "/admin/productos/ubicaciones" },
   { id: "catalog-discounts", label: "Descuentos y cupones", icon: "tag", capabilities: ["shop-coupons"], href: "/admin/marketing/descuentos" },
   { id: "whatsapp-ai", label: "WhatsApp AI", icon: "message", capabilities: ["whatsapp-ai"], href: "/admin/atencion-comercial/whatsapp-business" },
-  { id: "voice-ai", label: "Voice AI", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
+  { id: "voice-ai", label: "Elephant Voice · llamadas con IA", icon: "bot", capabilities: ["voice-ai"], href: "/admin/atencion-comercial/agente-ia" },
   // Telefonía (cuenta del proveedor, catálogo de numeración, números y servicios): la abre Elephant Phone, o Elephant Voice, que la incluye
   { id: "telephony", label: "Telefonía", icon: "phone", capabilities: ["phone"], alternatives: ["voice-ai"], href: "/admin/atencion-comercial/centralita" },
   { id: "reception-ai", label: "Recepcionista IA", icon: "bot", capabilities: ["reception-ai"], href: "/admin/atencion-comercial/recepcionista" },
-  { id: "copilot", label: "Elephant IA", icon: "sparkles", capabilities: ["copilot-advanced"], href: "/admin/copilot" },
+  { id: "copilot", label: "Copilot", icon: "sparkles", capabilities: ["copilot-advanced"], href: "/admin/copilot" },
   { id: "campaigns", label: "Campaigns", icon: "mail", capabilities: ["email-campaigns"], href: "/admin/marketing/campanas" },
   { id: "ads", label: "Ads Manager", icon: "chart", capabilities: ["ads-manager"], href: "/admin/marketing/ads" },
   { id: "seo", label: "SEO Control", icon: "chart", capabilities: ["seo-control"], href: "/admin/marketing/seo" },
