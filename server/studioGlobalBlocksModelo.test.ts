@@ -31,9 +31,9 @@ describe("global_ref en el modelo de bloques", () => {
     expect(normalizeBlocks([{ id: "y", type: "global_ref", data: { globalKey: "../../etc", accent: "rojo" } }])[0].data).toEqual({ globalKey: "", accent: "auto" });
   });
 
-  it("no puede ir dentro de una columna ni de una ventana (solo a nivel de página)", () => {
+  it("puede ir dentro de una columna (ES-039) pero no dentro de una ventana", () => {
     const section = { id: "s", type: "section", data: { layout: "1", columns: [{ blocks: [ref("a")] }] } };
-    expect(() => normalizeBlocks([section])).toThrow(/ocupa todo el ancho/);
+    expect(() => normalizeBlocks([section])).not.toThrow();
   });
 
   it("los datos iniciales superan la validación y la copia de un bloque conserva su clave", () => {
