@@ -1,0 +1,183 @@
+/**
+ * Elephant Studio: gráficos vectoriales y conectores (ES-040). Formas (rectángulo, elipse, polígono, línea, flecha, trazado/Bézier) y
+ * conectores entre los módulos de una sección que los siguen cuando cambian de posición, con trazo, relleno, degradado, líneas
+ * discontinuas y un estilo distinto cuando se cumple un estado de la página (por ejemplo, el elemento seleccionado).
+ */
+import { Plus, Trash2 } from "lucide-react";
+import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { fieldCls } from "@/components/admin/studio/LenInput";
+import { blockLabel, type PageBlock } from "@shared/pageBlocks";
+import { PART_TOKENS } from "@shared/studio/parts";
+import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
+
+const KIND_LABEL: Record<VecKind, string> = { rect: "Rectángulo", ellipse: "Círculo o elipse", polygon: "Polígono", line: "Línea", arrow: "Flecha", path: "Trazado (curva Bézier)" };
+const DASH_LABEL: Record<string, string> = { solid: "Continua", dashed: "Discontinua", dotted: "Punteada", dashdot: "Raya y punto" };
+const CURVE_LABEL: Record<string, string> = { straight: "Recto", curve: "Curvo", elbow: "En ángulo" };
+const ARROW_LABEL: Record<string, string> = { none: "Sin flecha", end: "Flecha al final", both: "Flechas en ambos extremos" };
+const ANCHOR_LABEL: Record<string, string> = { auto: "Automático", t: "Arriba", r: "Derecha", b: "Abajo", l: "Izquierda", c: "Centro" };
+const linkClass = "inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline";
+const hex = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#6b7280");
+
+function ColorField({ label, value, onChange, allowNone }: { label: string; value: string | undefined; onChange: (c: string | undefined) => void; allowNone?: boolean }) {
+  const tx = useStudioText();
+  const tokenSel = value && (PART_TOKENS as readonly string[]).includes(value) ? value : value === "none" ? "none" : "";
+  return (
+    <div className="flex items-center gap-1 text-xs">
+      <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
+      <select aria-label={`${label}: ${tx("color del tema")}`} value={tokenSel} onChange={(e) => onChange(e.target.value || undefined)} className="h-8 rounded border border-border bg-background px-1 text-xs">
+        <option value="">{value && !tokenSel ? tx("Personalizado") : tx("Por defecto")}</option>
+        {allowNone && <option value="none">{tx("Ninguno")}</option>}
+        {PART_TOKENS.map((t) => <option key={t} value={t}>{t}</option>)}
+      </select>
+      <input type="color" aria-label={label} value={hex(value)} onChange={(e) => onChange(e.target.value)} className="h-7 w-8 rounded border border-border p-0.5" />
+    </div>
+  );
+}
+
+function StyleFields({ id, s, onChange, fillToo }: { id: string; s: VecStyle; onChange: (s: VecStyle) => void; fillToo?: boolean }) {
+  const tx = useStudioText();
+  const set = (p: Partial<VecStyle>) => onChange({ ...s, ...p });
+  return (
+    <div className="space-y-1.5">
+      <ColorField label={tx("Trazo")} value={s.stroke} onChange={(c) => set({ stroke: c })} allowNone />
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1 text-xs text-muted-foreground">{tx("Grosor")}<input id={`${id}-w`} type="number" min={0} max={60} step="0.5" value={s.width ?? ""} placeholder="2" onChange={(e) => set({ width: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>
+        <label className="space-y-1 text-xs text-muted-foreground">{tx("Estilo de línea")}<select value={s.dash ?? "solid"} onChange={(e) => set({ dash: e.target.value as VecStyle["dash"] })} className={fieldCls}>{VEC_DASH.map((d) => <option key={d} value={d}>{tx(DASH_LABEL[d])}</option>)}</select></label>
+      </div>
+      {fillToo && <ColorField label={tx("Relleno")} value={s.fill} onChange={(c) => set({ fill: c })} allowNone />}
+      <label className="block space-y-1 text-xs text-muted-foreground">{tx("Opacidad (%)")}<input type="number" min={0} max={100} step="1" value={s.opacity ?? ""} placeholder="100" onChange={(e) => set({ opacity: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>
+    </div>
+  );
+}
+
+function ReactFields({ id, react, onChange }: { id: string; react: VecReact[] | undefined; onChange: (r: VecReact[] | undefined) => void }) {
+  const tx = useStudioText();
+  const list = react ?? [];
+  const set = (i: number, p: Partial<VecReact>) => onChange(list.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <div className="space-y-1.5 rounded bg-muted/50 p-1.5">
+      <p className="text-xs font-medium">{tx("Cambia de estilo cuando…")}</p>
+      {list.map((r, i) => (
+        <div key={i} className="space-y-1">
+          <div className="flex items-center gap-1">
+            <input aria-label={tx("Estado")} placeholder={tx("Estado")} value={r.key} onChange={(e) => set(i, { key: e.target.value })} className={fieldCls} />
+            <span>=</span>
+            <input aria-label={tx("Valor")} placeholder={tx("Valor")} value={r.is} onChange={(e) => set(i, { is: e.target.value })} className={fieldCls} />
+            <button type="button" aria-label={tx("Quitar reacción")} onClick={() => onChange(list.filter((_, j) => j !== i).length ? list.filter((_, j) => j !== i) : undefined)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
+          </div>
+          <StyleFields id={`${id}-r${i}`} s={r.style} onChange={(st) => set(i, { style: st })} />
+        </div>
+      ))}
+      {list.length < VEC_LIMITS.react && <button type="button" className={linkClass} onClick={() => onChange([...list, { key: "seleccion", is: "1", style: { stroke: "primary", width: 3 } }])}><Plus className="h-3 w-3" aria-hidden />{tx("Añadir un estilo por estado")}</button>}
+    </div>
+  );
+}
+
+const pointsText = (p: number[] | undefined): string => (p ?? []).reduce<string[]>((a, n, i) => (i % 2 ? a : [...a, `${n},${p![i + 1]}`]), []).join(" ");
+const parsePoints = (t: string): number[] => t.trim().split(/\s+/).flatMap((pair) => pair.split(",").map(Number)).filter((n) => Number.isFinite(n));
+
+export function VectorEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+  const tx = useStudioText();
+  if (block.type !== "section") return null;
+  const vec: BlockVector = block.vec ?? {};
+  const shapes = vec.shapes ?? [];
+  const conns = vec.connectors ?? [];
+  const inner = block.data.columns.flatMap((c) => c.blocks);
+  const label = (b: PageBlock) => {
+    const d = b.data as unknown as Record<string, unknown>;
+    const t = [d.title, d.label, d.heading, d.text].find((v) => typeof v === "string" && v.trim());
+    return `${b.label || tx(blockLabel(b.type))}${typeof t === "string" ? ` · ${t.replace(/<[^>]+>/g, "").trim().slice(0, 24)}` : ""}`;
+  };
+  const write = (next: BlockVector, key: string) =>
+    update((b) => {
+      const { vec: _old, ...rest } = b as PageBlock & { vec?: unknown };
+      const clean = normalizeVector(next, { isColor: () => true });
+      return (clean ? { ...rest, vec: next } : rest) as PageBlock;
+    }, `${block.id}:vec:${key}`);
+  const setShape = (i: number, p: Partial<VecShape>) => write({ ...vec, shapes: shapes.map((s, j) => (j === i ? { ...s, ...p } : s)) }, `s${i}`);
+  const setConn = (i: number, p: Partial<VecConnector>) => write({ ...vec, connectors: conns.map((c, j) => (j === i ? { ...c, ...p } : c)) }, `c${i}`);
+  const addShape = (kind: VecKind) => {
+    const id = `f${Date.now().toString(36)}`;
+    const base: VecShape = kind === "rect" || kind === "ellipse" ? { id, kind, x: 30, y: 30, w: 40, h: 40, style: { stroke: "primary", width: 2 } }
+      : kind === "path" ? { id, kind, d: "M10 80 C 30 10, 70 10, 90 80", style: { stroke: "primary", width: 2 } }
+      : { id, kind, points: kind === "polygon" ? [50, 10, 90, 90, 10, 90] : [10, 50, 90, 50], style: { stroke: "primary", width: 2 } };
+    write({ ...vec, shapes: [...shapes, base].slice(0, VEC_LIMITS.shapes) }, "addShape");
+  };
+  const star = (centerId: string) => {
+    const made: VecConnector[] = inner.filter((b) => b.id !== centerId).map((b, i) => ({ id: `k${Date.now().toString(36)}${i}`, from: centerId, to: b.id, curve: "straight" as const, style: { stroke: "muted-foreground", width: 2 } }));
+    write({ ...vec, connectors: [...conns, ...made].slice(0, VEC_LIMITS.connectors) }, "star");
+  };
+
+  return (
+    <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Gráficos y conectores")} data-studio-vector>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Gráficos y conectores")}</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">{tx("Dibuja formas y conecta los módulos de esta sección con líneas que los siguen cuando cambian de sitio. Las medidas de las formas son porcentajes de la sección.")}</p>
+      <label className="block space-y-1 text-xs text-muted-foreground">{tx("Capa")}
+        <select value={vec.layer ?? "behind"} onChange={(e) => write({ ...vec, layer: e.target.value === "front" ? "front" : undefined }, "layer")} className={fieldCls}>
+          <option value="behind">{tx("Detrás del contenido")}</option><option value="front">{tx("Delante del contenido")}</option>
+        </select></label>
+
+      <h4 className="text-sm font-medium">{tx("Formas")}</h4>
+      {shapes.map((s, i) => (
+        <fieldset key={s.id} className="space-y-2 rounded-md border border-border p-2" data-vec-shape={i}>
+          <legend className="flex items-center gap-1 px-1 text-xs font-medium">{tx(KIND_LABEL[s.kind])} {i + 1}
+            <button type="button" aria-label={tx("Quitar forma")} onClick={() => write({ ...vec, shapes: shapes.filter((_, j) => j !== i) }, `del${i}`)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button></legend>
+          {(s.kind === "rect" || s.kind === "ellipse") && (
+            <div className="grid grid-cols-4 gap-1">
+              {(["x", "y", "w", "h"] as const).map((k) => <label key={k} className="space-y-1 text-xs text-muted-foreground">{k.toUpperCase()}<input type="number" step="any" value={s[k] ?? ""} onChange={(e) => setShape(i, { [k]: Number(e.target.value) })} className={fieldCls} /></label>)}
+            </div>
+          )}
+          {(s.kind === "polygon" || s.kind === "line" || s.kind === "arrow") && (
+            <label className="block space-y-1 text-xs text-muted-foreground">{tx("Puntos x,y en % (ej.: 10,10 50,80 90,10)")}
+              <input value={pointsText(s.points)} onChange={(e) => { const p = parsePoints(e.target.value); if (p.length >= 4 && p.length % 2 === 0) setShape(i, { points: p }); }} className={fieldCls} /></label>
+          )}
+          {s.kind === "path" && (
+            <label className="block space-y-1 text-xs text-muted-foreground">{tx("Trazado (órdenes M L C Q A Z sobre una caja de 100×100)")}
+              <textarea rows={2} defaultValue={s.d} onBlur={(e) => { const d = safePath(e.target.value); if (d) setShape(i, { d }); }} className="w-full rounded border border-border bg-background px-1.5 py-1 font-mono text-xs" /></label>
+          )}
+          {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
+          <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />
+        </fieldset>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label={tx("Añadir una forma")} value="" onChange={(e) => e.target.value && addShape(e.target.value as VecKind)} className="h-8 rounded border border-border bg-background px-1 text-sm">
+          <option value="">{tx("+ Añadir una forma…")}</option>{VEC_KINDS.map((k) => <option key={k} value={k}>{tx(KIND_LABEL[k])}</option>)}
+        </select>
+      </div>
+
+      <h4 className="pt-1 text-sm font-medium">{tx("Conectores entre módulos")}</h4>
+      {inner.length < 2 && <p className="text-xs text-muted-foreground">{tx("Añade al menos dos módulos dentro de la sección para conectarlos.")}</p>}
+      {conns.map((c, i) => (
+        <fieldset key={c.id} className="space-y-2 rounded-md border border-border p-2" data-vec-connector={i}>
+          <legend className="flex items-center gap-1 px-1 text-xs font-medium">{tx("Conector")} {i + 1}
+            <button type="button" aria-label={tx("Quitar conector")} onClick={() => write({ ...vec, connectors: conns.filter((_, j) => j !== i) }, `delc${i}`)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button></legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["from", "to"] as const).map((k) => (
+              <label key={k} className="space-y-1 text-xs text-muted-foreground">{k === "from" ? tx("Desde") : tx("Hasta")}
+                <select value={c[k]} onChange={(e) => setConn(i, { [k]: e.target.value })} className={fieldCls}>
+                  {!inner.some((b) => b.id === c[k]) && <option value={c[k]}>{tx("(módulo que ya no existe)")}</option>}
+                  {inner.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
+                </select></label>
+            ))}
+            {(["fromAnchor", "toAnchor"] as const).map((k) => (
+              <label key={k} className="space-y-1 text-xs text-muted-foreground">{k === "fromAnchor" ? tx("Sale por") : tx("Entra por")}
+                <select value={c[k] ?? "auto"} onChange={(e) => setConn(i, { [k]: e.target.value === "auto" ? undefined : e.target.value })} className={fieldCls}>{VEC_ANCHORS.map((a) => <option key={a} value={a}>{tx(ANCHOR_LABEL[a])}</option>)}</select></label>
+            ))}
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Forma")}<select value={c.curve ?? "straight"} onChange={(e) => setConn(i, { curve: e.target.value === "straight" ? undefined : (e.target.value as VecConnector["curve"]) })} className={fieldCls}>{VEC_CURVES.map((a) => <option key={a} value={a}>{tx(CURVE_LABEL[a])}</option>)}</select></label>
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Flechas")}<select value={c.arrow ?? "none"} onChange={(e) => setConn(i, { arrow: e.target.value === "none" ? undefined : (e.target.value as VecConnector["arrow"]) })} className={fieldCls}>{VEC_ARROWS.map((a) => <option key={a} value={a}>{tx(ARROW_LABEL[a])}</option>)}</select></label>
+          </div>
+          <StyleFields id={`${block.id}-c${i}`} s={c.style ?? {}} onChange={(st) => setConn(i, { style: st })} />
+          <ReactFields id={`${block.id}-c${i}`} react={c.react} onChange={(r) => setConn(i, { react: r })} />
+        </fieldset>
+      ))}
+      {inner.length >= 2 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={linkClass} onClick={() => write({ ...vec, connectors: [...conns, { id: `k${Date.now().toString(36)}`, from: inner[0].id, to: inner[1].id, style: { stroke: "muted-foreground", width: 2 } }].slice(0, VEC_LIMITS.connectors) }, "addConn")}><Plus className="h-3 w-3" aria-hidden />{tx("Añadir un conector")}</button>
+          <select aria-label={tx("Conectar en estrella")} value="" onChange={(e) => e.target.value && star(e.target.value)} className="h-8 rounded border border-border bg-background px-1 text-sm">
+            <option value="">{tx("Conectar un módulo central con todos los demás…")}</option>{inner.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
+          </select>
+        </div>
+      )}
+    </section>
+  );
+}

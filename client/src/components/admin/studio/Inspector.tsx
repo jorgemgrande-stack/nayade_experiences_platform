@@ -17,6 +17,7 @@ import { LayersEditor } from "@/components/admin/studio/LayersEditor";
 import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
+import { VectorEditor } from "@/components/admin/studio/VectorEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
@@ -236,6 +237,7 @@ export function BlockInspector({
           {pro && <SpacingEditor block={block} update={update} />}
           <PositionEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
+          <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <LookEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
