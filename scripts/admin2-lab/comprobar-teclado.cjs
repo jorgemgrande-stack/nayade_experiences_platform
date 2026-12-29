@@ -19,7 +19,7 @@ const CASOS = [
     const vistos = new Set(); let sinFoco = 0, sinNombre = 0, total = 0;
     await p.evaluate(() => document.body.focus());
     for (let i = 0; i < 80; i++) {
-      await p.keyboard.press("Tab");
+      await p.keyboard.press("Tab"); await p.waitForTimeout(400); // las transiciones de foco duran ~160 ms
       const r = await p.evaluate(() => {
         const e = document.activeElement; if (!e || e === document.body) return null;
         const cs = getComputedStyle(e); const nombre = (e.getAttribute("aria-label") || e.getAttribute("title") || e.textContent || e.getAttribute("placeholder") || "").trim();
