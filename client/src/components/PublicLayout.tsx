@@ -160,7 +160,7 @@ export default function PublicLayout({
       >
         <SkipToContent />
         <PublicNav overlay={{ centered, classic: classicOverlay, ...hdr }} />
-        <main id={MAIN_CONTENT_ID} tabIndex={-1} data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1 focus:outline-none", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} data-finish={neutral && theme?.finish === "editorial" ? "editorial" : undefined} data-hero-overlay={centered && hdr.overHero ? "" : undefined} className={cn("flex-1 focus:outline-none", !fullWidthHero && !overlaid && (editorialBar ? "pt-16 xl:pt-[92px]" : centered ? "pt-16 lg:pt-[76px]" : neutral || !theme ? "pt-20" : "pt-20 lg:pt-[112px]"))}>
           {children}
         </main>
         <PublicFooter />

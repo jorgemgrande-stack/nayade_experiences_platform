@@ -6,17 +6,21 @@
  * El texto con formato llega ya saneado del servidor (lista blanca, server/_core/pageBlocks.ts). Sin contexto de
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
+import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
-import { carouselPro } from "@shared/studio/carrusel";
+import { captionPartKey, carouselImageSizes, carouselPro, freeNumber } from "@shared/studio/carrusel";
+import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -57,9 +61,10 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
+import { bxIconCss } from "@/components/site/bxIconCss";
 import { svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
-import { Slideshow } from "@/components/site/Slideshow";
+import { Slideshow, SlideFrame } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
 import { AnnouncementBar, BeforeAfter, Countdown, Podcast, Tabs, Timeline } from "@/components/site/ExtraBlocks";
 import { Lightbox } from "@/components/site/Lightbox";
@@ -133,6 +138,8 @@ export interface StudioEdit {
   /** Parte seleccionada (un titular, un botón…) y aviso al pulsarla sobre la página */
   selectedPart?: { blockId: string; key: string } | null;
   onPart?: (blockId: string, key: string) => void;
+  /** Ctrl+Z / Ctrl+Y dentro de un texto en línea cuando su pila nativa está agotada: lo atiende el historial de Studio */
+  onUndoKey?: (redo: boolean) => void;
   onItemFocus?: (blockId: string, index: number) => void;
   /** Abrir la biblioteca multimedia para una imagen del bloque */
   onPickImage: (id: string, key: string) => void;
@@ -147,6 +154,8 @@ export interface StudioEdit {
   readDrop: (dt: DataTransfer) => string;
   /** Efectos en el lienzo: en marcha (como en la web) o a petición */
   fx?: { live: boolean; play: FxPlay | null };
+  /** ES-040: edición directa de los gráficos vectoriales de una sección sobre el lienzo (puntos, curvas, extremos de conectores) */
+  onVec?: (id: string, vec: BlockVector) => void;
 }
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
@@ -276,6 +285,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         sel?.selectAllChildren(e.currentTarget);
       }}
       onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
         // Esc deshace lo escrito desde que se empezó a editar; Intro (en un texto de una línea) lo confirma
         if (e.key === "Escape") cancelled.current = true;
         if (e.key === "Escape" || (e.key === "Enter" && !multiline)) {
@@ -547,6 +557,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onKeyUp={() => refresh((n) => n + 1)}
         onMouseUp={() => refresh((n) => n + 1)}
         onKeyDown={(e) => {
+          if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
           if (e.key === "Escape") {
             e.preventDefault();
             cancelled.current = true;
@@ -759,10 +770,98 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   );
 }
 
+/**
+ * BE-05: titular con formato por fragmentos. Es SIEMPRE un único encabezado (H1-H6); los fragmentos son span en línea dentro de él.
+ * El HTML llega saneado por el servidor (lista blanca). Se edita desde el panel (el texto sin formato del lienzo no lo pisa).
+ */
+function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ed = useContext(StudioEditContext);
+  const block = useContext(BlockCtx);
+  const inner = useMemo(() => ({ __html: html }), [html]);
+  const El = Tag as "h2";
+  if (!ed || !block) return <El className={className} style={style} data-part="titleRich" dangerouslySetInnerHTML={inner} />;
+  return <EditableRichTitle ed={ed} block={block} html={html} as={Tag} className={className} style={style} />;
+}
+
+/** Solo etiquetas en línea de un titular al volcar lo escrito en el lienzo (el servidor lo vuelve a sanear con su lista blanca). */
+function titleHtmlOf(el: HTMLElement): string {
+  return inlineTitleHtml(el.innerHTML.replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
+}
+
+/**
+ * Edición nativa del titular con formato en el lienzo: el propio encabezado es contenteditable y conserva los fragmentos al teclear,
+ * borrar y deshacer/rehacer (historial nativo del navegador). Pegar entra como texto plano; Intro es un salto de línea.
+ */
+function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed: StudioEdit; block: PageBlock; html: string; as: TagName; className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const cancelled = useRef(false);
+  const k = "titleRich";
+  const editable = ed.selectedId === block.id && !ed.readOnly;
+  const raw = rawField(ed, block, k, html);
+  const rawRef = useRef(raw);
+  rawRef.current = raw;
+  const startRaw = useRef(raw);
+  const live = useLiveCommit(ed, () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = titleHtmlOf(el);
+    if (next !== rawRef.current) ed.onText(block.id, k, next);
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+  }, [html, editable, Tag]);
+  useLayoutEffect(() => {
+    if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
+  }, [editable, block.id]);
+  const El = Tag as "div";
+  return (
+    <El
+      ref={(el: HTMLElement | null) => {
+        ref.current = el;
+        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+      }}
+      style={style}
+      data-part={k}
+      className={cn(className, editable && "studio-editable")}
+      contentEditable={editable || undefined}
+      suppressContentEditableWarning
+      spellCheck={editable}
+      onFocus={() => { startRaw.current = raw; }}
+      onDoubleClick={() => { if (!editable && !ed.readOnly) requestFocus(block.id, k, ed); }}
+      onInput={() => live.schedule()}
+      onBlur={(e) => {
+        live.cancel();
+        if (cancelled.current) {
+          cancelled.current = false;
+          if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
+          e.currentTarget.innerHTML = startRaw.current;
+          return;
+        }
+        const next = titleHtmlOf(e.currentTarget);
+        if (next !== rawRef.current) ed.onText(block.id, k, next);
+        else e.currentTarget.innerHTML = html;
+      }}
+      onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
+      onKeyDown={(e) => {
+        if (handleUndoKey(e, ed.onUndoKey)) { e.stopPropagation(); return; }
+        if (e.key === "Escape") { cancelled.current = true; e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
+        e.stopPropagation();
+      }}
+      onPaste={(e) => {
+        e.preventDefault();
+        document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+      }}
+    />
+  );
+}
+
 /** Un solo titular (H1 si es lo primero), con una segunda parte opcional de otro color y en su propia línea. */
-function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
-  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
+export function HeroTitle({ d, first, className }: { d: BlockOf<"hero">["data"]; first: boolean; className: string }) {
   const Tag = first ? "h1" : "h2";
+  if (d.titleRich) return <RichTitle html={d.titleRich} as={Tag} className={className} style={d.titleColor ? { color: d.titleColor } : undefined} />;
+  if (!d.titleHighlight && !d.titleColor) return <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={className} placeholder="Tu titular" />;
   return (
     <Tag className={className}>
       <Txt k="title" value={d.title} as="span" style={d.titleColor ? { color: d.titleColor } : undefined} placeholder="Tu titular" />
@@ -951,8 +1050,8 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
 }
 
 /** Imagen de galería: si se puede ampliar, es un botón que abre el visor (en el editor solo se selecciona). */
-function GalleryThumb({ g, className, onOpen }: { g: GalleryImage; className: string; onOpen?: () => void }) {
-  const img = <img {...responsiveImage(g.url, IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
+function GalleryThumb({ g, className, onOpen, sizes }: { g: GalleryImage; className: string; onOpen?: () => void; /** BE-04: espacio real de la imagen (carrusel profesional); vacío = el de la galería */ sizes?: string }) {
+  const img = <img {...responsiveImage(g.url, sizes ?? IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
   if (!onOpen) return img;
   return (
     <button type="button" onClick={onOpen} className="group block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={g.alt ? `Ampliar: ${g.alt}` : "Ampliar imagen"}>
@@ -1005,25 +1104,33 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const [playing, setPlaying] = useState<number | null>(null);
   // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
   // Y una foto sin archivo tampoco
-  const items = ed ? d.images : d.images.filter((g) => (g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
+  const items = ed ? d.images : d.images.filter((g) => (g.kind === "free" ? !!(g.html || g.url || g.bg) : g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
   if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
-  const photos = items.filter((g) => g.kind !== "video");
+  const photos = items.filter((g) => g.kind !== "video" && g.kind !== "free");
   const per = Number(d.perView) || 3;
   const pro = carouselPro(d as unknown as Record<string, unknown>);
   const locale = useSiteLocale().locale;
   const slide = (g: CarouselMedia, i: number) => {
+    if (g.kind === "free") {
+      return (
+        <div key={i} data-carousel-free className="flex min-h-[260px] flex-col justify-center rounded-xl bg-cover bg-center p-6 md:p-10 [&_a]:underline [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:text-xl [&_h3]:font-semibold [&_img]:max-w-full [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-3" style={{ ...(g.url ? { backgroundImage: `url("${g.url}")` } : null), ...(g.bg ? { backgroundColor: g.bg } : null) }} role={g.url && g.alt ? "img" : undefined} aria-label={g.url && g.alt ? g.alt : undefined} dangerouslySetInnerHTML={{ __html: g.html ?? "" }} />
+      );
+    }
     const media =
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
       ) : (
-        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} sizes={pro.on ? carouselImageSizes(pro, { container: true, index: i }) : undefined} />
       );
     // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
+    // BE-02: el pie de foto es la parte `images.N.caption` (N = posición en los datos, no en lo publicado): su color propio gana al del bloque
+    const capKey = captionPartKey(d.images.indexOf(g));
+    const capCls = "mt-2 text-sm text-muted-foreground";
     return g.caption ? (
       <div key={i}>
         {media}
-        <p className="mt-2 text-sm text-muted-foreground">{g.caption}</p>
+        {ed || b.parts?.[capKey] ? <Txt k={capKey} value={g.caption} as="p" className={capCls} /> : <p className={capCls}>{g.caption}</p>}
       </div>
     ) : media;
   };
@@ -1097,6 +1204,40 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
   if (!d.slides.length) {
     return ed ? <EmptyMedia>Añade diapositivas en el panel de la derecha</EmptyMedia> : null;
   }
+  const renderContent = (s: SlideItem, i: number) => {
+    const Title = first && i === 0 ? "h1" : "h2";
+    return (
+      <>
+        <Txt k={`slides.${i}.eyebrow`} value={s.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.18em] text-white/85" placeholder="Antetítulo (opcional)" />
+        <Txt k={`slides.${i}.title`} value={s.title} as={Title} className="break-words font-heading text-3xl font-bold leading-tight md:text-5xl lg:text-6xl" placeholder="Titular" />
+        <Txt k={`slides.${i}.text`} value={s.text} as="p" multiline className="whitespace-pre-line text-lg text-white/90 md:text-xl" placeholder="Texto (opcional)" />
+        {((s.buttonLabel && s.buttonUrl) || (s.button2Label && s.button2Url)) && (
+          <div className="mt-2 flex flex-wrap gap-3">
+            {s.buttonLabel && s.buttonUrl && (
+              <Button asChild className={BW.lg} size="lg">
+                <SmartLink href={s.buttonUrl} preview={preview}>
+                  <Txt k={`slides.${i}.buttonLabel`} value={s.buttonLabel} />
+                </SmartLink>
+              </Button>
+            )}
+            {s.button2Label && s.button2Url && (
+              <Button asChild size="lg" variant="outline" className={cn(BW.lg, "border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white")}>
+                <SmartLink href={s.button2Url} preview={preview}>
+                  <Txt k={`slides.${i}.button2Label`} value={s.button2Label} />
+                </SmartLink>
+              </Button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+  const raw = d as unknown as Record<string, unknown>;
+  if (raw.carPro === "on") {
+    // ES-046: la portada con el motor de carrusel profesional (mismas diapositivas, mismo contenido)
+    const pro = carouselPro({ ...raw, carArrows: raw.carArrows ?? d.arrows, carDots: raw.carDots ?? d.dots, carTransition: raw.carTransition ?? d.transition }, "car");
+    return <SlideshowPro b={b} pro={{ ...pro, on: true }} renderContent={renderContent} />;
+  }
   return (
     <Slideshow
       slides={d.slides}
@@ -1107,6 +1248,7 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       arrows={d.arrows === "on"}
       dots={d.dots === "on"}
       overlay={d.overlay}
+      overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)}
       zoom={d.zoom === "on"}
       zoomAmount={Number(d.zoomAmount) || 9}
       zoomSeconds={Number(d.zoomSeconds) || 20}
@@ -1114,35 +1256,37 @@ function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first:
       parts={b.parts}
       activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
       onIndexChange={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined}
-      renderContent={(s, i) => {
-        const Title = first && i === 0 ? "h1" : "h2";
-        return (
-          <>
-            <Txt k={`slides.${i}.eyebrow`} value={s.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.18em] text-white/85" placeholder="Antetítulo (opcional)" />
-            <Txt k={`slides.${i}.title`} value={s.title} as={Title} className="break-words font-heading text-3xl font-bold leading-tight md:text-5xl lg:text-6xl" placeholder="Titular" />
-            <Txt k={`slides.${i}.text`} value={s.text} as="p" multiline className="whitespace-pre-line text-lg text-white/90 md:text-xl" placeholder="Texto (opcional)" />
-            {((s.buttonLabel && s.buttonUrl) || (s.button2Label && s.button2Url)) && (
-              <div className="mt-2 flex flex-wrap gap-3">
-                {s.buttonLabel && s.buttonUrl && (
-                  <Button asChild className={BW.lg} size="lg">
-                    <SmartLink href={s.buttonUrl} preview={preview}>
-                      <Txt k={`slides.${i}.buttonLabel`} value={s.buttonLabel} />
-                    </SmartLink>
-                  </Button>
-                )}
-                {s.button2Label && s.button2Url && (
-                  <Button asChild size="lg" variant="outline" className={cn(BW.lg, "border-white/70 bg-white/10 text-white backdrop-blur hover:bg-white/20 hover:text-white")}>
-                    <SmartLink href={s.button2Url} preview={preview}>
-                      <Txt k={`slides.${i}.button2Label`} value={s.button2Label} />
-                    </SmartLink>
-                  </Button>
-                )}
-              </div>
-            )}
-          </>
-        );
-      }}
+      renderContent={renderContent}
     />
+  );
+}
+
+/** ES-046: presentación de diapositivas con ProCarousel; cada diapositiva es la misma de siempre (imagen, velo, texto y botones). */
+function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro: ReturnType<typeof carouselPro>; renderContent: (s: SlideItem, i: number) => ReactNode }) {
+  const ed = useContext(StudioEditContext);
+  const d = b.data;
+  const locale = useSiteLocale().locale;
+  const own = isCustomized(b, "height") ? "custom" : d.height;
+  return (
+    <section data-qr-height data-composition="slideshow-pro" className="relative overflow-hidden bg-slate-900 text-white">
+      <ProCarousel
+        slides={d.slides.map((s, i) => (
+          <SlideFrame key={i} slide={s} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} />
+        ))}
+        renderSlide={(i, active) => (
+          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} sizes={carouselImageSizes(pro, { container: false })} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
+        )}
+        label="Presentación de diapositivas"
+        pro={pro}
+        autoplay={d.autoplay === "on" && !ed}
+        intervalMs={(Number(d.interval) || 6) * 1000}
+        blockId={b.id}
+        editing={!!ed}
+        activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+        locale={locale}
+        flat
+      />
+    </section>
   );
 }
 
@@ -1159,7 +1303,7 @@ const CARD_FOCUS_Y: Record<string, string> = { top: "0%", upper: "25%", center: 
 function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: number; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const color = /^#[0-9a-f]{6}$/i.test(c.overlayColor ?? "") ? (c.overlayColor as string) : "#000000";
-  const opacity = Number(c.overlayOpacity ?? "60") / 100;
+  const opacity = (freeNumber(c.overlayOpacity, 0, 100, 2) ?? 60) / 100;
   const link = itemButton(ed, b.id, c.buttonLabel, c.buttonUrl);
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
@@ -1439,9 +1583,9 @@ function linkContext(lang: string, extra: LinkParamContext = {}): LinkParamConte
 }
 
 /** ES-045: marcas del botón de precisión (sin `bx`, el botón no lleva ninguna y se ve igual que siempre). */
-function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean): Record<string, unknown> {
+function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: number): Record<string, unknown> {
   if (!bx) return {};
-  return { "data-bx-btn": "", ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
+  return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
   const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
@@ -1983,12 +2127,12 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
   if (!shown.length && !ed) return null;
   return (
     <section className="container py-6">
-      <div {...(d.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+      <div {...(d.bx || b.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
         {shown.map(({ it, i }) => {
           const link = (
-            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(d.bx, !!ed)}>
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={d.bx} />
+              <BxIcon bx={it.bx?.icon ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -2155,7 +2299,7 @@ function FloatingBlock({ b, preview }: { b: BlockOf<"floating">; preview?: boole
 
 const HEADING_SIZE: Record<BlockOf<"heading">["data"]["level"], string> = { h1: "text-4xl md:text-5xl", h2: "text-3xl md:text-4xl", h3: "text-xl md:text-2xl" };
 
-function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
+export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const d = b.data;
   const cls = cn("break-words font-heading font-bold leading-tight text-foreground", HEADING_SIZE[d.level]);
   const center = d.align === "center";
@@ -2163,7 +2307,9 @@ function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
     <section className="container py-8 md:py-12">
       <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
-        {d.titleHighlight ? (
+        {d.titleRich ? (
+          <RichTitle html={d.titleRich} as={d.level} className={cls} />
+        ) : d.titleHighlight ? (
           // CAP-01: una sola etiqueta de titular con la parte resaltada dentro (un solo H1/H2 para buscadores y lectores)
           (() => { const Tag = d.level; return (
             <Tag className={cls}>
@@ -3233,12 +3379,43 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
  * Estilos y efectos universales (ES-041): envoltorio del bloque con su aspecto propio (`block.look`). El CSS (incluidos hover, activo,
  * foco, deshabilitado, tableta y móvil) se genera solo para los bloques que lo usan. Sin `look` no se añade nada.
  */
+/**
+ * Estado propio del bloque para los estilos «seleccionado / abierto / cerrado»: se toma del primer control de despliegue o selección
+ * que contiene (aria-expanded, details, aria-selected, aria-pressed) y del estado de visibilidad de ES-038 (`vis:<id>`); se refleja en
+ * `data-lk-state` del envoltorio, que es lo que leen los selectores del bloque. Sin esos estilos no se observa nada.
+ */
+function useOwnLookState(ref: { current: HTMLDivElement | null }, id: string, wanted: boolean): void {
+  const ix = useIx();
+  const vis = ix?.state[`vis:${id}`];
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !wanted) return;
+    const read = () => {
+      let s = vis === "shown" ? "open" : vis === "hidden" ? "closed" : "";
+      const t = el.querySelector<HTMLElement>("[aria-expanded],details,[aria-selected],[aria-pressed]");
+      if (t && !s) {
+        if (t.tagName === "DETAILS") s = (t as HTMLDetailsElement).open ? "open" : "closed";
+        else if (t.getAttribute("aria-expanded") !== null) s = t.getAttribute("aria-expanded") === "true" ? "open" : "closed";
+        else if (t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-pressed") === "true") s = "selected";
+      }
+      if (s) el.setAttribute("data-lk-state", s); else el.removeAttribute("data-lk-state");
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-selected", "aria-pressed", "open"] });
+    el.addEventListener("toggle", read, true);
+    return () => { mo.disconnect(); el.removeEventListener("toggle", read, true); };
+  }, [ref, wanted, vis]);
+}
+
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  const ref = useRef<HTMLDivElement>(null);
+  useOwnLookState(ref, block.id, !!(look?.selected || look?.open || look?.closed));
   if (!look) return <>{children}</>;
   const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
   return (
-    <div data-lk={block.id} className={hidden || undefined}>
+    <div ref={ref} data-lk={block.id} className={hidden || undefined}>
       <style>{lookCss(look, block.id)}</style>
       {look.video && <LookVideoBg video={look.video} edit={edit} />}
       {children}
@@ -3261,7 +3438,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block);
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -3868,6 +4045,34 @@ const COLUMN_CLASS = "min-w-0 [&_.container]:mx-0 [&_.container]:max-w-none [&_.
  * Columnas una al lado de otra desde tableta (con tres o cuatro, dos por fila en tableta) y una debajo de otra en el
  * móvil, en su orden o al revés. Cada columna pinta sus módulos con el mismo componente que la página.
  */
+/** ES-046: sección en modo carrusel: cada columna es una diapositiva con contenido libre (cualquier módulo). */
+function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const ed = useContext(StudioEditContext);
+  const locale = useSiteLocale().locale;
+  const raw = b.data as unknown as Record<string, unknown>;
+  const pro = { ...carouselPro(raw, "car"), on: true };
+  const secs = Number(String(raw.carInterval ?? "").replace(",", "."));
+  return (
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
+      <ProCarousel
+        slides={b.data.columns.map((c, i) => (
+          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+            <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+          </div>
+        ))}
+        label={b.label || "Carrusel"}
+        pro={pro}
+        autoplay={raw.carAutoplay === "on" && !ed}
+        intervalMs={(Number.isFinite(secs) && secs > 0 ? secs : 5) * 1000}
+        blockId={b.id}
+        editing={!!ed}
+        activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+        locale={locale}
+      />
+    </section>
+  );
+}
+
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
   // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
@@ -3895,12 +4100,13 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
       </section>
     );
   }
+  if (b.data.composition === "carousel") return <SectionCarousel b={b} preview={preview} pageTitle={pageTitle} />;
   const overlap = overlapOf(b.data);
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
-      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} />}
       <div
         data-qr-cols={b.id}
         className={cn(

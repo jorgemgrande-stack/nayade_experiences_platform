@@ -15,8 +15,30 @@ export const CAROUSEL_EASINGS: Record<string, string> = {
   spring: "cubic-bezier(0.34, 1.56, 0.64, 1)",
 };
 
+export type CarDev = "mobile" | "tablet" | "desktop";
 export interface CarouselPro {
   on: boolean;
+  /** Separación exacta por dispositivo (px, con decimales) */
+  gapBy: Record<CarDev, number>;
+  /** Posición inicial (0 = la primera) */
+  start: number;
+  /** Altura propia de la diapositiva por dispositivo; sin valor = la del contenido */
+  height: Partial<Record<CarDev, { v: number; u: "px" | "vh" | "rem" }>>;
+  /** Anchura propia de cada diapositiva en px (por posición); sin valor = la que reparte «a la vista» */
+  widths: Array<number | undefined>;
+  /** Transición de escala (una diapositiva a la vez, con fundido y zoom) */
+  scale: boolean;
+  arrowIcon: "chevron" | "arrow" | "caret";
+  arrowImage: string;
+  arrowColor: string;
+  arrowBg: string;
+  dotColor: string;
+  dotActiveColor: string;
+  /** BE-02: colores propios del botón de pausa (separados de las flechas, los indicadores y el color general); vacío = hereda */
+  pauseColor: string;
+  pauseBg: string;
+  arrowsBy: Record<CarDev, boolean>;
+  dotsBy: Record<CarDev, boolean>;
   view: { mobile: number; tablet: number; desktop: number };
   gap: number;
   center: boolean;
@@ -46,32 +68,84 @@ export function viewCount(raw: unknown, fallback: number): number {
   return Math.min(6, Math.max(1, Number.isFinite(n) ? n : fallback));
 }
 
+/** Número libre acotado (acepta coma decimal); vacío o ilegible = `undefined`. */
+export function freeNumber(raw: unknown, min: number, max: number, decimals = 2): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw)) return Math.min(max, Math.max(min, Number(raw.toFixed(decimals))));
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  const n = Number(raw.trim().replace(",", "."));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Number(n.toFixed(decimals)))) : undefined;
+}
+/** «320-480-» → anchuras en px por posición (vacío o 0 = sin anchura propia). */
+export function parseWidths(raw: unknown): Array<number | undefined> {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  return raw.split(/[-;]/).slice(0, 40).map((p) => { const n = freeNumber(p, 0, 3000, 0); return n && n >= 40 ? n : undefined; });
+}
+const HEXC = /^#[0-9a-f]{6}$/i;
+/** Clave del dato según el anfitrión: sin prefijo, la del bloque «carousel»; con prefijo («car»), la de la presentación o la sección. */
+const keyOf = (prefix: string, name: string): string => (prefix ? prefix + name[0].toUpperCase() + name.slice(1) : name);
+const safeUrl = (v: unknown): string => (typeof v === "string" && /^(\/(?![\/\\])|https:\/\/)[^\s"'<>]*$/.test(v.trim()) ? v.trim() : "");
+
 /** Ajustes profesionales efectivos de los datos del bloque (con los de serie donde no hay dato). */
-export function carouselPro(d: Record<string, unknown>): CarouselPro {
-  const per = Number(d.perView) || 3;
-  const gap = typeof d.gap === "string" && d.gap !== "auto" && (CAROUSEL_GAPS as readonly string[]).includes(d.gap) ? Number(d.gap) : 16;
-  const speed = Number(pick(d.speed, CAROUSEL_SPEEDS, "500"));
+export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPro {
+  const g = (name: string): unknown => d[keyOf(prefix, name)];
+  const per = Number(d.perView) || (prefix ? 1 : 3);
+  const listGap = typeof g("gap") === "string" && g("gap") !== "auto" && (CAROUSEL_GAPS as readonly string[]).includes(g("gap") as string) ? Number(g("gap")) : 16;
+  const gapD = freeNumber(g("gapExact"), 0, 400) ?? listGap;
+  const gapT = freeNumber(g("gapTablet"), 0, 400) ?? gapD;
+  const gapM = freeNumber(g("gapMobile"), 0, 400) ?? gapT;
+  const speed = Number(pick(g("speed"), CAROUSEL_SPEEDS, "500"));
+  const exact = (name: string, fallback: number): number => freeNumber(g(name + "X"), 1, 12) ?? viewCount(g(name), fallback);
+  const h = (dev: "" | "Tablet" | "Mobile"): { v: number; u: "px" | "vh" | "rem" } | undefined => {
+    const v = freeNumber(g("slideH" + dev), 20, 2000);
+    if (v === undefined) return undefined;
+    const u = pick(g("slideHU" + dev) ?? g("slideHU"), ["px", "vh", "rem"] as const, "px");
+    return { v, u };
+  };
+  const hD = h(""), hT = h("Tablet") ?? hD, hM = h("Mobile") ?? hT;
+  const col = (v: unknown): string => (typeof v === "string" && HEXC.test(v) ? v.toLowerCase() : "");
+  const tri = (name: string, base: boolean): Record<CarDev, boolean> => {
+    const t = g(name + "Tablet"), m = g(name + "Mobile");
+    const tv = t === "off" ? false : t === "on" ? true : base;
+    return { desktop: base, tablet: tv, mobile: m === "off" ? false : m === "on" ? true : tv };
+  };
+  const start = freeNumber(g("start"), 1, 99, 0);
+  const tr = g("transition");
   return {
-    on: d.pro === "on",
-    view: { mobile: viewCount(d.viewMobile, 1), tablet: viewCount(d.viewTablet, Math.min(2, per)), desktop: viewCount(d.viewDesktop, per) },
-    gap,
-    center: d.align === "center",
-    loop: d.loop === "on",
-    fade: d.transition === "fade",
+    on: g("pro") === "on",
+    gapBy: { desktop: gapD, tablet: gapT, mobile: gapM },
+    start: start === undefined ? 0 : start - 1,
+    height: { ...(hD ? { desktop: hD } : {}), ...(hT ? { tablet: hT } : {}), ...(hM ? { mobile: hM } : {}) },
+    widths: parseWidths(g("widths")),
+    scale: tr === "scale",
+    arrowIcon: pick(g("arrowIcon"), ["chevron", "arrow", "caret"] as const, "chevron"),
+    arrowImage: safeUrl(g("arrowImage")),
+    arrowColor: col(g("arrowColor")),
+    arrowBg: col(g("arrowBg")),
+    dotColor: col(g("dotColor")),
+    dotActiveColor: col(g("dotActiveColor")),
+    pauseColor: col(g("pauseColor")),
+    pauseBg: col(g("pauseBg")),
+    arrowsBy: tri("arrows", g("arrows") !== "off"),
+    dotsBy: tri("dots", g("dots") !== "off"),
+    view: { mobile: exact("viewMobile", 1), tablet: exact("viewTablet", Math.min(2, per)), desktop: exact("viewDesktop", per) },
+    gap: gapD,
+    center: g("align") === "center",
+    loop: g("loop") === "on",
+    fade: tr === "fade" || tr === "scale",
     speedMs: speed,
-    easing: CAROUSEL_EASINGS[pick(d.easing, Object.keys(CAROUSEL_EASINGS) as Array<keyof typeof CAROUSEL_EASINGS & string>, "ease-out")],
-    pauseHover: d.pauseHover !== "off",
-    pauseFocus: d.pauseFocus !== "off",
-    arrows: d.arrows !== "off",
-    arrowPos: pick(d.arrowPos, ["inside", "outside", "below"] as const, "inside"),
-    arrowSize: pick(d.arrowSize, ["s", "m", "l"] as const, "m"),
-    arrowStyle: pick(d.arrowStyle, ["round", "square", "plain"] as const, "round"),
-    dots: d.dots !== "off",
-    dotsPos: pick(d.dotsPos, ["below", "inside"] as const, "below"),
-    dotsStyle: pick(d.dotsStyle, ["dots", "bars", "numbers"] as const, "dots"),
-    dotsSize: pick(d.dotsSize, ["s", "m", "l"] as const, "m"),
-    progress: d.progress === "on",
-    thumbs: d.thumbs === "on",
+    easing: CAROUSEL_EASINGS[pick(g("easing"), Object.keys(CAROUSEL_EASINGS) as Array<keyof typeof CAROUSEL_EASINGS & string>, "ease-out")],
+    pauseHover: g("pauseHover") !== "off",
+    pauseFocus: g("pauseFocus") !== "off",
+    arrows: g("arrows") !== "off",
+    arrowPos: pick(g("arrowPos"), ["inside", "outside", "below"] as const, "inside"),
+    arrowSize: pick(g("arrowSize"), ["s", "m", "l"] as const, "m"),
+    arrowStyle: pick(g("arrowStyle"), ["round", "square", "plain"] as const, "round"),
+    dots: g("dots") !== "off",
+    dotsPos: pick(g("dotsPos"), ["below", "inside"] as const, "below"),
+    dotsStyle: pick(g("dotsStyle"), ["dots", "bars", "numbers"] as const, "dots"),
+    dotsSize: pick(g("dotsSize"), ["s", "m", "l"] as const, "m"),
+    progress: g("progress") === "on",
+    thumbs: g("thumbs") === "on",
   };
 }
 
@@ -121,3 +195,80 @@ export function externalIndex(raw: string | undefined, stops: number, loop: bool
 
 /** Etiqueta accesible «Diapositiva n de N». */
 export const slideLabel = (i: number, n: number, word: string, of: string): string => `${word} ${i + 1} ${of} ${n}`;
+
+// ─── BE-04: tamaño real de las imágenes (sizes / srcset) ─────────────────────
+
+/** Puntos de ruptura del carrusel (los de `useDevice`): móvil < 768, tableta < 1024, ordenador desde 1024. */
+export const CAROUSEL_BREAKPOINTS = { mobile: 768, tablet: 1024 } as const;
+/** Ancho máximo del contenedor de página (`.container` en index.css) */
+export const PAGE_MAX_WIDTH = 1280;
+
+/** Cortes de pantalla (px) donde empieza tableta y ordenador; por defecto 768 / 1024, o los `site_breakpoints` del sitio cuando se integren. */
+export interface CarBreakpoints { mobile: number; tablet: number }
+export const carDeviceAt = (viewport: number, bp: CarBreakpoints = CAROUSEL_BREAKPOINTS): CarDev => (viewport < bp.mobile ? "mobile" : viewport < bp.tablet ? "tablet" : "desktop");
+/** Margen lateral de `.container` según el ancho de pantalla (16, 24 y 32 px). */
+export const containerPad = (viewport: number): number => (viewport < 640 ? 16 : viewport < 1024 ? 24 : 32);
+
+export interface SizesOpts {
+  /** `true` = dentro del contenedor de página (carrusel de imágenes); `false` = a todo el ancho (presentación) */
+  container?: boolean;
+  /** Posición de la diapositiva (para su anchura propia, si la tiene) */
+  index?: number;
+  /** Cortes del sitio (opcional); sin ellos 768 / 1024 */
+  breakpoints?: CarBreakpoints;
+}
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Ancho en px CSS que ocupa una diapositiva con esa anchura de pantalla. */
+export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: SizesOpts = {}): number {
+  const container = opts.container !== false;
+  const dev = carDeviceAt(viewport, opts.breakpoints);
+  const content = container ? Math.min(viewport, PAGE_MAX_WIDTH) - 2 * containerPad(viewport) : viewport;
+  const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
+  if (own) return r2(Math.min(own, content));
+  const view = pro.fade ? 1 : pro.view[dev];
+  return r2((content - pro.gapBy[dev] * (view - 1)) / view);
+}
+
+/**
+ * Atributo `sizes` según el espacio real: contenedor (o ancho completo), diapositivas a la vista (también fraccionarias),
+ * separación y anchura propia, con un tramo por cada cambio de margen o de dispositivo.
+ */
+export function carouselImageSizes(pro: CarouselPro, opts: SizesOpts = {}): string {
+  const container = opts.container !== false;
+  const bp = opts.breakpoints ?? CAROUSEL_BREAKPOINTS;
+  const slot = (viewport: number, content: string): string => {
+    const dev = carDeviceAt(viewport, bp);
+    const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
+    if (own) return `min(${own}px, ${content})`;
+    const view = pro.fade ? 1 : pro.view[dev];
+    const gaps = r2(pro.gapBy[dev] * (view - 1));
+    if (view === 1) return content.includes(" ") ? `calc(${content})` : content;
+    return `calc((${content}${gaps ? ` - ${gaps}px` : ""}) / ${view})`;
+  };
+  const inner = (pad: number): string => (container ? `100vw - ${2 * pad}px` : "100vw");
+  // Un tramo por cada corte del sitio (móvil, tableta) y, en el contenedor, por el cambio de margen a 640 px
+  const edges = new Set<number>(container ? [639, bp.mobile - 1, bp.tablet - 1] : [bp.mobile - 1, bp.tablet - 1]);
+  const tiers: Array<[number, number, number]> = [];
+  edges.forEach((e) => tiers.push([e, containerPad(e), e]));
+  tiers.sort((a, b) => a[0] - b[0]);
+  const parts = tiers.map(([max, pad, vp]) => `(max-width: ${max}px) ${slot(vp, inner(pad))}`);
+  parts.push(slot(1280, container ? `min(100vw, ${PAGE_MAX_WIDTH}px) - ${2 * containerPad(1024)}px` : "100vw"));
+  return parts.join(", ");
+}
+
+/** Anchura del recurso que el navegador elige: la menor que cubre (ancho × densidad); si ninguna alcanza, la mayor. */
+export function pickVariantWidth(cssWidth: number, dpr: number, available: readonly number[]): number {
+  const need = cssWidth * dpr;
+  const sorted = [...available].sort((a, b) => a - b);
+  return sorted.find((w) => w >= need) ?? sorted[sorted.length - 1];
+}
+
+/** ¿Alcanza el original para mostrarse a ese ancho (1×)? `needed` es lo que haría falta a 2×. */
+export function imageAdequacy(originalPx: number, shownCssPx: number): { enough: boolean; needed2x: number; shown: number } {
+  return { enough: originalPx >= Math.round(shownCssPx), needed2x: Math.round(shownCssPx * 2), shown: Math.round(shownCssPx) };
+}
+
+/** Clave de la parte «Pie de foto» de la imagen `i` (la misma que usa el inspector de partes). */
+export const captionPartKey = (i: number): string => `images.${i}.caption`;

@@ -36,10 +36,13 @@ export default {
     emptyTitle: "Aún no has añadido información",
     emptyDescription: "Empieza con las preguntas que más te hacen tus clientes: horarios, precios, condiciones o cómo reservar.",
   },
+  notPrepared: {
+    title: "El conocimiento de la empresa todavía no está preparado",
+    description: "Todavía no se puede usar en tu empresa. Contacta con el soporte de Big Elephant para prepararlo; no se pierde nada de lo existente.",
+  },
   schemaIncident: {
     title: "El conocimiento de la empresa todavía no está preparado",
-    description: "Falta una actualización técnica en la base de datos de tu empresa (actualización 0111, «Elephant Knowledge»). Mientras no se aplique no se puede guardar información nueva. Tu equipo técnico o el soporte de Big Elephant puede aplicarla; no se pierde nada de lo existente.",
-    missing: "Piezas que faltan: {list}",
+    description: "Falta preparar el conocimiento de tu empresa. Mientras tanto no se puede guardar información nueva. Contacta con el soporte de Big Elephant; no se pierde nada de lo existente.",
     historyOk: "El conocimiento histórico de Recepción sigue disponible para consulta.",
   },
   entries: {

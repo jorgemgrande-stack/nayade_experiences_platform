@@ -26,7 +26,11 @@ export const BX_BORDER_STYLES = ["solid", "dashed", "dotted", "double"] as const
 export const BX_CONTENT_ALIGN = ["start", "center", "end", "space-between"] as const;
 export const BX_ICON_SIDES = ["before", "after"] as const;
 export const BX_DIRS = ["row", "column"] as const;
-export const BX_DISTRIBUTE = ["start", "center", "end", "space-between"] as const;
+export const BX_DISTRIBUTE = ["start", "center", "end", "space-between", "space-around", "space-evenly"] as const;
+export const BX_CROSS = ["start", "center", "end", "stretch", "baseline"] as const;
+export const BX_TRANSFORMS = ["none", "uppercase", "lowercase", "capitalize"] as const;
+export const BX_DECORATIONS = ["none", "underline", "line-through"] as const;
+export const BX_GRADIENT_KINDS = ["linear", "radial"] as const;
 export const BX_WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
 export const BX_SHADOWS = ["none", "s", "m", "l"] as const;
 export const BX_STATES = ["hover", "active", "focus", "disabled"] as const;
@@ -39,7 +43,17 @@ const ICON_RE = /^[a-z0-9-]{1,40}$/;
 
 export interface BxBorder { w?: Partial<Record<BxSide, number>>; style?: (typeof BX_BORDER_STYLES)[number]; color?: string }
 export interface BxRadius { pill?: true; all?: Len; corners?: Partial<Record<BxCorner, Len>> }
+/** Relleno propio del botón: color liso y/o degradado de 2 a 4 paradas. */
+export interface BxGradient { kind: (typeof BX_GRADIENT_KINDS)[number]; angle?: number; stops: Array<{ c: string; at: number }> }
+export interface BxFill { color?: string; gradient?: BxGradient }
+/** Sombra base: una de la lista o exacta (desplazamiento, desenfoque, extensión, color y opacidad). */
+export interface BxShadow { preset?: (typeof BX_SHADOWS)[number]; x?: number; y?: number; blur?: number; spread?: number; color?: string; alpha?: number }
 export interface BxSpec {
+  fill?: BxFill;
+  shadow?: BxShadow;
+  lineHeight?: number; transform?: (typeof BX_TRANSFORMS)[number]; decoration?: (typeof BX_DECORATIONS)[number];
+  /** Posición libre del botón dentro de un grupo: orden (-20..20) y alineación propia */
+  order?: number; self?: (typeof BX_CROSS)[number];
   w?: Dim; h?: Dim; minW?: Dim; maxW?: Dim; minH?: Dim; maxH?: Dim;
   pad?: Partial<Record<BxSide, Len>>;
   radius?: BxRadius;
@@ -48,7 +62,7 @@ export interface BxSpec {
   align?: (typeof BX_CONTENT_ALIGN)[number];
   icon?: { side?: (typeof BX_ICON_SIDES)[number]; size?: number; gap?: number };
   /** Solo en grupos */
-  group?: { gapX?: Len; gapY?: Len; dir?: (typeof BX_DIRS)[number]; equal?: true; distribute?: (typeof BX_DISTRIBUTE)[number]; wrap?: boolean };
+  group?: { gapX?: Len; gapY?: Len; dir?: (typeof BX_DIRS)[number]; equal?: true; distribute?: (typeof BX_DISTRIBUTE)[number]; alignItems?: (typeof BX_CROSS)[number]; wrap?: boolean };
 }
 export interface BxState_ { bg?: string; color?: string; border?: string; shadow?: (typeof BX_SHADOWS)[number]; opacity?: number; scale?: number; outline?: number; outlineOffset?: number }
 export interface ButtonPrecision {
@@ -114,6 +128,40 @@ function normSpec(raw: unknown): BxSpec | undefined {
   if (tr !== undefined) s.tracking = tr;
   const align = oneOf(BX_CONTENT_ALIGN, raw.align);
   if (align) s.align = align;
+  if (isObj(raw.fill)) {
+    const f: BxFill = {};
+    const fc = color(raw.fill.color); if (fc) f.color = fc;
+    if (isObj(raw.fill.gradient) && Array.isArray(raw.fill.gradient.stops)) {
+      const kind = oneOf(BX_GRADIENT_KINDS, raw.fill.gradient.kind);
+      const stops = raw.fill.gradient.stops.slice(0, 4).map((x: unknown) => {
+        if (!isObj(x)) return undefined;
+        const c = color(x.c); const at = num(x.at, 0, 100, 1);
+        return c && at !== undefined ? { c, at } : undefined;
+      }).filter((x: { c: string; at: number } | undefined): x is { c: string; at: number } => !!x);
+      if (kind && stops.length >= 2) {
+        const g: BxGradient = { kind, stops };
+        const ang = num(raw.fill.gradient.angle, 0, 360, 0); if (ang !== undefined && kind === "linear") g.angle = ang;
+        f.gradient = g;
+      }
+    }
+    if (Object.keys(f).length) s.fill = f;
+  }
+  if (isObj(raw.shadow)) {
+    const sh: BxShadow = {};
+    const p = oneOf(BX_SHADOWS, raw.shadow.preset); if (p) sh.preset = p;
+    const x = num(raw.shadow.x, -100, 100, 1); if (x !== undefined) sh.x = x;
+    const y = num(raw.shadow.y, -100, 100, 1); if (y !== undefined) sh.y = y;
+    const bl = num(raw.shadow.blur, 0, 200, 1); if (bl !== undefined) sh.blur = bl;
+    const sp = num(raw.shadow.spread, -100, 100, 1); if (sp !== undefined) sh.spread = sp;
+    const sc = color(raw.shadow.color); if (sc) sh.color = sc;
+    const al = num(raw.shadow.alpha, 0, 1, 2); if (al !== undefined) sh.alpha = al;
+    if (Object.keys(sh).length) s.shadow = sh;
+  }
+  const lh = num(raw.lineHeight, 0.8, 3, 2); if (lh !== undefined) s.lineHeight = lh;
+  const tf = oneOf(BX_TRANSFORMS, raw.transform); if (tf) s.transform = tf;
+  const dc = oneOf(BX_DECORATIONS, raw.decoration); if (dc) s.decoration = dc;
+  const ord = num(raw.order, -20, 20, 0); if (ord !== undefined && ord !== 0) s.order = ord;
+  const sf = oneOf(BX_CROSS, raw.self); if (sf) s.self = sf;
   if (isObj(raw.icon)) {
     const i: NonNullable<BxSpec["icon"]> = {};
     const side = oneOf(BX_ICON_SIDES, raw.icon.side);
@@ -135,6 +183,8 @@ function normSpec(raw: unknown): BxSpec | undefined {
     if (raw.group.equal === true) g.equal = true;
     const dist = oneOf(BX_DISTRIBUTE, raw.group.distribute);
     if (dist) g.distribute = dist;
+    const ai = oneOf(BX_CROSS, raw.group.alignItems);
+    if (ai) g.alignItems = ai;
     if (typeof raw.group.wrap === "boolean") g.wrap = raw.group.wrap;
     if (Object.keys(g).length) s.group = g;
   }
@@ -177,7 +227,21 @@ export function normalizeButtonPrecision(raw: unknown): ButtonPrecision | undefi
 }
 
 const SHADOW_CSS: Record<(typeof BX_SHADOWS)[number], string> = { none: "none", s: "0 1px 3px rgba(0,0,0,.18)", m: "0 4px 12px rgba(0,0,0,.2)", l: "0 10px 28px rgba(0,0,0,.28)" };
-const JUSTIFY_CSS: Record<string, string> = { start: "flex-start", center: "center", end: "flex-end", "space-between": "space-between" };
+const JUSTIFY_CSS: Record<string, string> = { start: "flex-start", center: "center", end: "flex-end", "space-between": "space-between", "space-around": "space-around", "space-evenly": "space-evenly", stretch: "stretch", baseline: "baseline" };
+const rgba = (c: string, a: number): string => {
+  if (!HEX.test(c)) return `color-mix(in srgb, var(--${c}) ${Math.round(a * 100)}%, transparent)`;
+  const n = parseInt(c.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
+export function bxShadowCss(s: BxShadow): string {
+  const custom = s.x !== undefined || s.y !== undefined || s.blur !== undefined || s.spread !== undefined || s.color !== undefined || s.alpha !== undefined;
+  if (!custom) return s.preset ? SHADOW_CSS[s.preset] : "";
+  return `${s.x ?? 0}px ${s.y ?? 4}px ${s.blur ?? 12}px ${s.spread ?? 0}px ${rgba(s.color ?? "#000000", s.alpha ?? 0.25)}`;
+}
+export function bxGradientCss(g: BxGradient): string {
+  const stops = g.stops.map((x) => `${colorCss(x.c)} ${x.at}%`).join(",");
+  return g.kind === "radial" ? `radial-gradient(circle,${stops})` : `linear-gradient(${g.angle ?? 180}deg,${stops})`;
+}
 const imp = (a: string[]) => a.map((x) => `${x}!important`).join(";");
 
 function specDecl(s: BxSpec, sel: { btn: string; grp: string; icon: string }): string {
@@ -196,6 +260,14 @@ function specDecl(s: BxSpec, sel: { btn: string; grp: string; icon: string }): s
   if (s.fontSize) btn.push(`font-size:${lenCss(s.fontSize)}`);
   if (s.weight) btn.push(`font-weight:${s.weight}`);
   if (s.tracking !== undefined) btn.push(`letter-spacing:${s.tracking}em`);
+  if (s.lineHeight !== undefined) btn.push(`line-height:${s.lineHeight}`);
+  if (s.transform) btn.push(`text-transform:${s.transform}`);
+  if (s.decoration) btn.push(`text-decoration-line:${s.decoration}`);
+  if (s.fill?.color) btn.push(`background-color:${colorCss(s.fill.color)}`);
+  if (s.fill?.gradient) btn.push(`background-image:${bxGradientCss(s.fill.gradient)}`);
+  if (s.shadow) { const sh = bxShadowCss(s.shadow); if (sh) btn.push(`box-shadow:${sh}`); }
+  if (s.order !== undefined) btn.push(`order:${s.order}`);
+  if (s.self) btn.push(`align-self:${JUSTIFY_CSS[s.self]}`);
   if (s.align || s.icon) btn.push("display:inline-flex", "align-items:center", `justify-content:${JUSTIFY_CSS[s.align ?? "center"]}`);
   if (s.icon?.gap !== undefined) btn.push(`gap:${s.icon.gap}px`);
   if (s.icon?.side) btn.push(`flex-direction:${s.icon.side === "after" ? "row-reverse" : "row"}`);
@@ -208,8 +280,9 @@ function specDecl(s: BxSpec, sel: { btn: string; grp: string; icon: string }): s
     if (s.group.gapX) g.push(`column-gap:${lenCss(s.group.gapX)}`);
     if (s.group.gapY) g.push(`row-gap:${lenCss(s.group.gapY)}`);
     if (s.group.distribute) g.push(`justify-content:${JUSTIFY_CSS[s.group.distribute]}`);
-    if (s.group.equal) g.push(...(s.group.dir === "column" ? ["align-items:stretch"] : []));
-    if (g.length) css += `${sel.grp}{${imp(g)}}`;
+    if (s.group.alignItems) g.push(`align-items:${JUSTIFY_CSS[s.group.alignItems]}`);
+    else if (s.group.equal) g.push(...(s.group.dir === "column" ? ["align-items:stretch"] : []));
+    if (g.length && sel.grp) css += `${sel.grp}{${imp(g)}}`;
     if (s.group.equal) css += `${sel.btn}{${imp(s.group.dir === "column" ? ["width:100%"] : ["flex:1 1 0", "min-width:0", "justify-content:center"])}}`;
   }
   return css;
@@ -229,16 +302,35 @@ function stateDecl(s: BxState_): string {
 }
 
 const SAFE_ID = /^[a-z0-9_-]{1,64}$/i;
-export const hasButtonPrecision = (b: { type: string; data?: unknown }): boolean => (b.type === "button" || b.type === "button_group") && !!(b.data as { bx?: unknown } | undefined)?.bx;
+/** Selector de TODOS los botones de un bloque (cualquier componente): el módulo botón, los botones de la interfaz y los enlaces de acción. */
+export const BX_ANY_BUTTON = '[data-bx-btn],[data-slot="button"],.studio-cta,button[type="submit"]';
+type BxHost = { type: string; data?: unknown; bx?: unknown };
+const itemBxList = (b: BxHost): unknown[] => (b.type === "button_group" && Array.isArray((b.data as { items?: unknown[] } | undefined)?.items) ? (b.data as { items: Array<{ bx?: unknown }> }).items.map((i) => i?.bx) : []);
+export const hasButtonPrecision = (b: BxHost): boolean =>
+  !!b.bx || ((b.type === "button" || b.type === "button_group") && !!(b.data as { bx?: unknown } | undefined)?.bx) || itemBxList(b).some(Boolean);
 
-/** CSS del bloque `button` / `button_group` con `bx`; `""` si no lo tiene. Selectores acotados por `data-qr` (lo pone el marco del bloque). */
-export function buttonPrecisionCss(b: { id: string; type: string; data?: unknown }): string {
+/** CSS del bloque con `bx` (propio de `button`/`button_group`, por botón de un grupo, o de bloque para cualquier componente); `""` si no lo tiene. Selectores acotados por `data-qr` (lo pone el marco del bloque). */
+export function buttonPrecisionCss(b: { id: string; type: string; data?: unknown; bx?: unknown }): string {
   if (!hasButtonPrecision(b) || !SAFE_ID.test(b.id)) return "";
-  const bx = normalizeButtonPrecision((b.data as { bx?: unknown }).bx);
-  if (!bx) return "";
   const root = `[data-qr="${b.id}"]`;
-  const btn = `${root} [data-bx-btn]`;
-  const sel = { btn, grp: `${root} [data-bx-grp]`, icon: `${btn} [data-bx-icon]` };
+  const own = (b.type === "button" || b.type === "button_group") ? normalizeButtonPrecision((b.data as { bx?: unknown }).bx) : undefined;
+  let css = own ? bxRulesCss(own, { btn: `${root} [data-bx-btn]`, grp: `${root} [data-bx-grp]`, icon: `${root} [data-bx-btn] [data-bx-icon]` }) : "";
+  const all = normalizeButtonPrecision(b.bx);
+  if (all) {
+    const btn = BX_ANY_BUTTON.split(",").map((x) => `${root} ${x}`).join(",");
+    css += bxRulesCss(all, { btn: `:is(${btn})`, grp: `${root} [data-bx-grp]`, icon: `${root} [data-bx-icon]` });
+  }
+  itemBxList(b).forEach((raw, i) => {
+    const it = normalizeButtonPrecision(raw);
+    if (!it) return;
+    const btn = `${root} [data-bx-btn][data-bx-i="${i}"]`;
+    css += bxRulesCss(it, { btn, grp: "", icon: `${btn} [data-bx-icon]` });
+  });
+  return css;
+}
+
+function bxRulesCss(bx: ButtonPrecision, sel: { btn: string; grp: string; icon: string }): string {
+  const btn = sel.btn;
   let css = DEVICES.map((d) => {
     const s = bx.devices?.[d];
     const c = s ? specDecl(s, sel) : "";

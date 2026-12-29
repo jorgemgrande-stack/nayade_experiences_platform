@@ -3,6 +3,7 @@ import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { Anchor, Mail, Phone, MapPin, Instagram, Facebook, Youtube, Clock } from "lucide-react";
 import { usePublicPhone } from "@/hooks/usePublicPhone";
 import { TenantFooter, useTenantTheme } from "@/components/TenantTheme";
+import { PublicFooterPending } from "@/components/PublicChromePending";
 
 const colExperiencias = [
   { label: "Blob Jump", href: "/experiencias/blob-jump" },
@@ -33,7 +34,7 @@ const colServicios = [
   { label: "Solicitar Anulación", href: "/solicitar-anulacion" },
 ];
 
-export default function PublicFooter() {
+function PublicFooterReady() {
   const { phone, phoneTel } = usePublicPhone();
   const { theme } = useTenantTheme();
   // Multiempresa: pie del propio tenant, nunca el de otra empresa
@@ -174,4 +175,11 @@ export default function PublicFooter() {
       </div>
     </footer>
   );
+}
+
+/** BE-01: sin identidad resuelta (cargando o con error), pie neutro: nunca el de la instalación original. */
+export default function PublicFooter() {
+  const { theme } = useTenantTheme();
+  if (!theme) return <PublicFooterPending />;
+  return <PublicFooterReady />;
 }
