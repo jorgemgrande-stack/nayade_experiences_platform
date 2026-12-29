@@ -32,7 +32,7 @@ export function ProductsStrip() {
                   {p.name}
                   {p.state && (
                     <small className="block text-xs font-normal text-muted-foreground" data-testid="product-state">
-                      {t(p.state === "pending_setup" ? "panelStates.module.menuPending" : "shell.menu.readOnly")}
+                      {t(p.state === "pending_setup" ? "panelStates.module.menuPending" : p.state === "incident" ? "subscription.modules.state.incident" : "shell.menu.readOnly")}
                     </small>
                   )}
                 </span>
