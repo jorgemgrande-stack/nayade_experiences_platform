@@ -85,6 +85,7 @@ export const knowledgeRouter = router({
   setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
+  channels: adminProcedure.query(() => handle(() => svc().channels())),
   list: adminProcedure
     .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
     .query(({ input }) => handle(() => svc().list(input ?? {}))),

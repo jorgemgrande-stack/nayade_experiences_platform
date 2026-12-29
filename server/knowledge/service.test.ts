@@ -205,3 +205,32 @@ describe("recuentos y procedencia por fuente", () => {
     await expect(svc.provenance("k:999")).rejects.toThrow(KnowledgeError);
   });
 });
+
+describe("resumen por asistente (misma política que la recuperación)", () => {
+  it("cuenta lo que llega a cada canal, lo que no llega y por qué, sin exponer contenido", async () => {
+    const store = new MemStore();
+    const svc = new KnowledgeService(store, () => NOW);
+    const nueva = async (title: string, level: "public" | "commercial" | "internal" | null, channels: string[] = []) => {
+      await store.create(buildInput({ kind: "info", title, answer: "texto reservado " + title, level, channels: channels as never }, { status: "published" }));
+    };
+    await nueva("Horario", "public");
+    await nueva("Precios", "commercial", ["voice"]);
+    await nueva("Interna", "internal");
+    await nueva("Sin nivel", null);
+    const res = await svc.channels();
+    const of = (c: string) => res.find((r) => r.consumer === c)!;
+    expect(of("whatsapp")).toMatchObject({ accessible: 1, blocked: { channel: 1, level: 1, unclassified: 1 } });
+    expect(of("reception")).toMatchObject({ accessible: 2, sources: [{ source: "manual", count: 2 }] });
+    expect(of("copilot").accessible).toBe(3);
+    expect(JSON.stringify(res)).not.toContain("texto reservado");
+  });
+
+  it("lo heredado excluido de WhatsApp no cuenta para WhatsApp y sí para los demás", async () => {
+    const store = new MemStore();
+    store.legacyRows = [{ id: 7, kind: "faq", question: "¿Aparcamiento?", answer: "Sí", archived: 0, updatedAt: new Date(NOW) }];
+    (store as KnowledgeStore).whatsappExcluded = async () => ["r:7"];
+    const res = await new KnowledgeService(store, () => NOW).channels();
+    expect(res.find((r) => r.consumer === "whatsapp")).toMatchObject({ accessible: 0, excluded: 1 });
+    expect(res.find((r) => r.consumer === "reception")).toMatchObject({ excluded: 0 });
+  });
+});
