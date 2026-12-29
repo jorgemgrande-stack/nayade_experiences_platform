@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
@@ -453,10 +454,13 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const applySize = (size: string) => {
     const r = restoreRange();
     if (!r || r.collapsed || !size) return;
-    const span = doc().createElement("span");
-    span.style.fontSize = size;
-    try { r.surroundContents(span); } catch { span.appendChild(r.extractContents()); r.insertNode(span); }
-    ref.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    // BE-15: el tamaño va en un span pegado al texto, dentro de su enlace (ver shared/studio/richRuns.ts)
+    const root = ref.current;
+    if (!root) return;
+    const pct = parseFloat(size);
+    if (!Number.isFinite(pct)) return;
+    applyMarksToSelection(root, r, { style: `font-size:${pct}%` });
+    root.dispatchEvent(new Event("input", { bubbles: true }));
     refresh((n) => n + 1);
   };
   return (
