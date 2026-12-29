@@ -303,3 +303,31 @@ export function subtreeIds(b: PageBlock): string[] {
   if (b.type === "section" && Array.isArray(cols)) for (const c of cols) for (const ch of c.blocks ?? []) out.push(...subtreeIds(ch));
   return out;
 }
+
+// ── Distribución circular de la selección ──
+
+/**
+ * Reparte los bloques `ids` en círculo alrededor del centro de su contenedor (absolutos, anclados al centro), en el dispositivo
+ * indicado: el primero arriba (o en `startDeg`), en sentido horario. Con `centerId`, ese bloque se queda en el centro y los demás
+ * forman el anillo. Conserva el resto de la posición de cada bloque (profundidad, rotación…). Los bloqueados no se tocan.
+ */
+export function distributeCircular(blocks: PageBlock[], ids: readonly string[], device: Device, o: { radius: number; startDeg?: number; centerId?: string }): PageBlock[] {
+  const radius = Math.max(0, Math.min(2000, Number.isFinite(o.radius) ? o.radius : 0));
+  const ring = ids.filter((id) => id !== o.centerId);
+  const n = ring.length;
+  let out = blocks;
+  const place = (id: string, x: number, y: number) => {
+    out = mapBlock(out, id, (b) => {
+      if (b.locked) return b;
+      const pos = setPosSpec(b.pos, device, { ...(b.pos?.[device] ?? {}), mode: "absolute", anchor: "c", x: len(Math.round(x * 100) / 100), y: len(Math.round(y * 100) / 100) });
+      const { pos: _p, ...rest } = b as PageBlock & { pos?: unknown };
+      return { ...rest, ...(pos ? { pos } : {}) } as PageBlock;
+    });
+  };
+  ring.forEach((id, i) => {
+    const a = (((o.startDeg ?? -90) + (360 / Math.max(1, n)) * i) * Math.PI) / 180;
+    place(id, Math.cos(a) * radius, Math.sin(a) * radius);
+  });
+  if (o.centerId && ids.includes(o.centerId)) place(o.centerId, 0, 0);
+  return out;
+}

@@ -1848,7 +1848,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 ) : (<>
                 <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                 {(inspTab === "design" || group.length > 1) && !selectedPart && (
-                  <CompositionPanel blocks={blocks} selectedId={selected.id} group={group} keepRatio={keepRatio} onKeepRatio={setKeepRatio} onGroup={setGroup} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} />
+                  <CompositionPanel blocks={blocks} selectedId={selected.id} group={group} keepRatio={keepRatio} onKeepRatio={setKeepRatio} onGroup={setGroup} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} onDuplicate={(ids) => batch("duplicate", ids)} onLock={lockBlocks} />
                 )}
                 <BlockInspector
                   key={selected.id}

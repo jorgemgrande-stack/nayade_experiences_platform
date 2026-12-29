@@ -112,3 +112,27 @@ describe("ES-035/036 composición en el lienzo", () => {
     expect(subtreeIds(sec)).toEqual(["s", "c1", "c2"]);
   });
 });
+
+import { distributeCircular } from "../shared/studio/composition";
+describe("ES-035 distribución circular de la selección", () => {
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => text(`c${i}`));
+  it("aceptación: siete elementos alrededor de uno central", () => {
+    const blocks = [text("centro"), ...mk(7)];
+    const out = distributeCircular(blocks, ["centro", ...mk(7).map((b) => b.id)], "desktop", { radius: 100, centerId: "centro" });
+    expect(out[0].pos?.desktop).toMatchObject({ mode: "absolute", anchor: "c", x: { v: 0 }, y: { v: 0 } });
+    const ring = out.slice(1).map((b) => b.pos!.desktop!);
+    expect(ring[0]).toMatchObject({ x: { v: 0 }, y: { v: -100 } });
+    for (const p of ring) expect(Math.hypot(p.x!.v, p.y!.v)).toBeCloseTo(100, 1);
+    const a = ring.map((p) => (Math.atan2(p.y!.v, p.x!.v) * 180) / Math.PI);
+    expect(a[1] - a[0]).toBeCloseTo(360 / 7, 0);
+    expect(new Set(ring.map((p) => `${p.x!.v},${p.y!.v}`)).size).toBe(7);
+  });
+  it("ángulo inicial, por dispositivo, y respeta bloqueados y el resto de pos", () => {
+    const blocks = [text("a", { pos: { desktop: { z: 4 } } }), text("b"), text("c", { locked: true }), text("d")];
+    const out = distributeCircular(blocks, ["a", "b", "c", "d"], "mobile", { radius: 50, startDeg: 0 });
+    expect(out[0].pos?.mobile).toMatchObject({ x: { v: 50 }, y: { v: 0 } });
+    expect(out[0].pos?.desktop).toEqual({ z: 4 });
+    expect(out[1].pos?.mobile).toMatchObject({ x: { v: 0 }, y: { v: 50 } });
+    expect(out[2]).toBe(blocks[2]);
+  });
+});

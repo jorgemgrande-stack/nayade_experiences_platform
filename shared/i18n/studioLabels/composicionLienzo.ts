@@ -28,4 +28,13 @@ export const STUDIO_DE_COMPOSICION_LIENZO: Record<string, string> = {
   "No se pueden medir los bloques: comprueba que están a la vista en el lienzo.": "Die Blöcke können nicht gemessen werden: Prüfe, ob sie auf der Arbeitsfläche sichtbar sind.",
   "Ya están así: no hay nada que mover.": "Bereits so angeordnet: nichts zu verschieben.",
   "No hay medidas en píxeles que escalar en este tamaño.": "In dieser Größe gibt es keine Pixelmaße zum Skalieren.",
+  "Distribuir en círculo": "Im Kreis verteilen",
+  "Reparte los elementos seleccionados alrededor del centro de su contenedor (posición absoluta anclada al centro, solo en este tamaño). Necesita dos o más.": "Verteilt die ausgewählten Elemente um die Mitte ihres Containers (absolute, an der Mitte verankerte Position, nur in dieser Größe). Es sind zwei oder mehr nötig.",
+  "Radio (px)": "Radius (px)",
+  "Ángulo inicial (°)": "Startwinkel (°)",
+  "El bloque seleccionado queda en el centro": "Der ausgewählte Block bleibt in der Mitte",
+  "Duplicar la selección": "Auswahl duplizieren",
+  "Duplicar": "Duplizieren",
+  "Bloquear la selección": "Auswahl sperren",
+  "Desbloquear la selección": "Auswahl entsperren",
 };

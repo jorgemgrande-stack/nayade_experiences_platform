@@ -9,12 +9,12 @@ import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/Devic
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import { measureForCompose } from "@/lib/studioCompose";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
-import { ALIGN_MODES, alignDeltas, applyLayoutPatches, distributeDeltas, scaleComposition, subtreeIds, type AlignMode, type Delta, type LayoutPatch } from "@shared/studio/composition";
+import { ALIGN_MODES, alignDeltas, applyLayoutPatches, distributeCircular, distributeDeltas, scaleComposition, subtreeIds, type AlignMode, type Delta, type LayoutPatch } from "@shared/studio/composition";
 import { findBlock } from "@shared/studio/tree";
 
 const btn = "rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
 
-export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepRatio, onGroup, onChange }: {
+export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepRatio, onGroup, onChange, onDuplicate, onLock }: {
   blocks: PageBlock[];
   selectedId: string;
   /** Selección múltiple vigente (vacía = solo el bloque seleccionado) */
@@ -23,10 +23,16 @@ export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepR
   onKeepRatio: (v: boolean) => void;
   onGroup: (ids: string[]) => void;
   onChange: (blocks: PageBlock[], coalesceKey?: string) => void;
+  /** Duplicar la selección (mismo camino que Estructura, ES-028) y bloquear/desbloquear (ES-037) */
+  onDuplicate: (ids: string[]) => void;
+  onLock: (ids: string[], locked: boolean) => void;
 }) {
   const tx = useStudioText();
   const device = useContext(StudioDeviceContext);
   const [percent, setPercent] = useState(120);
+  const [radius, setRadius] = useState(160);
+  const [startDeg, setStartDeg] = useState(-90);
+  const [centerFirst, setCenterFirst] = useState(true);
   const found = findBlock(blocks, selectedId);
   if (!found) return null;
   const ids = group.length > 1 ? group : [selectedId];
@@ -59,6 +65,13 @@ export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepR
     if (next === blocks) return toast.info(tx("No hay medidas en píxeles que escalar en este tamaño."));
     onChange(next, `scale:${selectedId}:${Date.now()}`);
   };
+
+  const circle = () => {
+    const next = distributeCircular(blocks, ids, device, { radius, startDeg, centerId: centerFirst && ids.length > 2 ? ids[0] : undefined });
+    if (next === blocks) return toast.info(tx("Ya están así: no hay nada que mover."));
+    onChange(next, `circle:${selectedId}:${Date.now()}`);
+  };
+  const allLocked = ids.every((id) => !!findBlock(blocks, id)?.block.locked);
 
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Composición entre elementos")} data-studio-composition>
@@ -101,6 +114,25 @@ export function CompositionPanel({ blocks, selectedId, group, keepRatio, onKeepR
         </div>
         {ids.length < 3 && <p className="text-xs text-muted-foreground">{tx("Distribuir necesita al menos tres elementos.")}</p>}
       </fieldset>
+      <fieldset className="space-y-2 rounded-md border border-border p-2">
+        <legend className="px-1 text-xs font-medium">{tx("Distribuir en círculo")}</legend>
+        <p className="text-xs text-muted-foreground">{tx("Reparte los elementos seleccionados alrededor del centro de su contenedor (posición absoluta anclada al centro, solo en este tamaño). Necesita dos o más.")}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1 text-xs text-muted-foreground">{tx("Radio (px)")}
+            <input type="number" min={0} max={2000} value={radius} onChange={(e) => setRadius(Math.max(0, Math.min(2000, Number(e.target.value) || 0)))} className={fieldCls} /></label>
+          <label className="space-y-1 text-xs text-muted-foreground">{tx("Ángulo inicial (°)")}
+            <input type="number" step={5} value={startDeg} onChange={(e) => setStartDeg(Number(e.target.value) || 0)} className={fieldCls} /></label>
+        </div>
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={centerFirst} onChange={(e) => setCenterFirst(e.target.checked)} />
+          {tx("El bloque seleccionado queda en el centro")}
+        </label>
+        <button type="button" className={btn} disabled={!multi} onClick={circle}>{tx("Distribuir en círculo")}</button>
+      </fieldset>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" className={btn} onClick={() => onDuplicate(ids)}>{multi ? tx("Duplicar la selección") : tx("Duplicar")}</button>
+        <button type="button" className={btn} onClick={() => onLock(ids, !allLocked)}>{allLocked ? tx("Desbloquear la selección") : tx("Bloquear la selección")}</button>
+      </div>
       <fieldset className="space-y-2 rounded-md border border-border p-2">
         <legend className="px-1 text-xs font-medium">{tx("Escalar la composición")}</legend>
         <p className="text-xs text-muted-foreground">{multi ? tx("Multiplica las posiciones y dimensiones en píxeles de los elementos seleccionados.") : tx("Multiplica las posiciones y dimensiones en píxeles de este bloque y de lo que lleva dentro.")}</p>
