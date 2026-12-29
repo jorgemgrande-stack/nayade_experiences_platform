@@ -309,7 +309,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
         .map((i): CarouselMedia | null => {
           if (!isObj(i)) return null;
           const secs = clampInt(i.seconds, 2, 60, 0);
-          const base = { url: safeImage(i.url), alt: str(i.alt), ...(secs ? { seconds: secs } : {}) };
+          const caption = str(i.caption, 200);
+          const base = { url: safeImage(i.url), alt: str(i.alt), ...(secs ? { seconds: secs } : {}), ...(caption ? { caption } : {}) };
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
           const videoUrl = videoEmbedUrl(link) ? link : "";

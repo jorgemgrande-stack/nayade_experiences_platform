@@ -85,6 +85,8 @@ export interface CarouselMedia extends GalleryImage {
   kind?: "video";
   videoUrl?: string;
   title?: string;
+  /** ES-046: texto breve bajo la diapositiva (opcional) */
+  caption?: string;
 }
 
 /** Estilos de botón de los módulos con varios botones (cabecera, planes de precios…) */
