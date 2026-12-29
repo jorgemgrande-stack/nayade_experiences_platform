@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 import { animCss, animProgress, animTrigger, parallaxOffset, scrollProgress, type BlockAnim } from "@shared/studio/anim";
-import { pauseKey, playKey } from "@shared/studio/ixState";
+import { doneKey, pauseKey, playKey, seqKey } from "@shared/studio/ixState";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 
@@ -58,13 +58,25 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
   const playN = ix?.state[playKey(id)];
   const trig = animTrigger(anim);
   const stateOn = trig === "state" && !!anim.stateKey && (ix?.state[anim.stateKey] ?? "") === (anim.stateIs ?? "");
+  // Encadenada: empieza cuando termina la animación de otro componente
+  const afterOn = trig === "after" && !!anim.after && ix?.state[doneKey(anim.after.id)] === "1";
+  const seqGroup = anim.seq?.group;
+  const seqOn = !!seqGroup && ix?.state[seqKey(seqGroup)] === "1";
+  const setKeyRef = useRef(ix?.setKey);
+  setKeyRef.current = ix?.setKey;
 
-  // Disparador por estado de ES-038
+  // Disparador por estado de ES-038 o por el final de otra animación
   useEffect(() => {
     const el = ref.current;
-    if (!el || !live || trig !== "state") return;
-    if (stateOn) el.setAttribute("data-qa", "on"); else el.removeAttribute("data-qa");
-  }, [live, trig, stateOn]);
+    if (!el || !live || (trig !== "state" && trig !== "after")) return;
+    if (stateOn || afterOn) el.setAttribute("data-qa", "on"); else el.removeAttribute("data-qa");
+  }, [live, trig, stateOn, afterOn]);
+
+  // Secuencia coordinada: cuando un miembro del grupo arranca, arrancan todos a la vez
+  useEffect(() => {
+    const el = ref.current;
+    if (el && live && trig === "view" && seqOn && !reduced()) el.setAttribute("data-qa", "on");
+  }, [live, trig, seqOn]);
 
   // ES-038: «ejecutar una animación» desde una regla de interacciones: la pone en marcha y la reinicia
   const firstPlay = useRef(true);
@@ -72,6 +84,7 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
     const el = ref.current;
     if (firstPlay.current) { firstPlay.current = false; if (playN === undefined) return; }
     if (!el || !live || playN === undefined || reduced()) return;
+    setKeyRef.current?.(doneKey(id), null);
     el.setAttribute("data-qa", "on");
     restartEl(el);
   }, [playN, live]);
@@ -79,7 +92,7 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
   // Reiniciar desde el editor
   useEffect(() => {
     const el = ref.current;
-    if (el && testing && pv.tick > 0) restartEl(el);
+    if (el && testing && pv.tick > 0) { setKeyRef.current?.(doneKey(id), null); restartEl(el); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pv.tick]);
 
@@ -90,13 +103,13 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
     const loops = anim.iterations === 0;
     const io = new IntersectionObserver((es) => {
       for (const e of es) {
-        if (e.isIntersecting) el.setAttribute("data-qa", "on");
+        if (e.isIntersecting) { el.setAttribute("data-qa", "on"); if (seqGroup) setKeyRef.current?.(seqKey(seqGroup), "1"); }
         else if (loops) el.removeAttribute("data-qa");
       }
     }, { threshold: 0.15 });
     io.observe(el);
     return () => io.disconnect();
-  }, [live, trig, anim.draw, anim.iterations]);
+  }, [live, trig, anim.draw, anim.iterations, seqGroup]);
 
   // Pausa fuera de pantalla de las animaciones «al cargar»
   useEffect(() => {
@@ -148,7 +161,9 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
   const css = live ? animCss(id, anim, { force: testing && trig !== "scroll" && trig !== "load", scrub: scrub ?? undefined }) : "";
   const showControl = !!anim.control && live && !editing && !!anim.keyframes && !reduced();
   return (
-    <div ref={ref} data-qr={id} data-qa={testing && trig !== "scroll" ? "on" : undefined} data-qp={paused ? "paused" : undefined} style={showControl ? { position: "relative" } : undefined}>
+    <div ref={ref} data-qr={id} data-qa={testing && trig !== "scroll" ? "on" : undefined} data-qp={paused ? "paused" : undefined}
+      onAnimationEnd={(e) => { if (e.target === e.currentTarget && ix?.chained(id) && /^q[am]-/.test(e.animationName)) ix.setKey(doneKey(id), "1"); }}
+      style={showControl ? { position: "relative" } : undefined}>
       {css && <style>{css}</style>}
       {children}
       {showControl && (

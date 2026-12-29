@@ -13,7 +13,7 @@ import { isObj, num, oneOf } from "./lengths";
 import { DEVICE_MEDIA } from "./responsive";
 import { bezierEase, normalizeMotionPath, parseMotionPath, pointAlong } from "./motionPath";
 
-export const ANIM_TRIGGERS = ["view", "load", "scroll", "state"] as const;
+export const ANIM_TRIGGERS = ["view", "load", "scroll", "state", "after"] as const;
 export type AnimTrigger = (typeof ANIM_TRIGGERS)[number];
 export const ANIM_DIRECTIONS = ["normal", "reverse", "alternate", "alternate-reverse"] as const;
 export type AnimDirection = (typeof ANIM_DIRECTIONS)[number];
@@ -89,6 +89,10 @@ export interface BlockAnim {
   draw?: AnimTiming;
   /** Trayectoria (órdenes M L H V C S Q T Z, px desde el punto de partida) que recorren los fotogramas con `along` */
   path?: string;
+  /** `after`: empieza cuando termina la animación del componente `id` (más un retraso opcional, ms) */
+  after?: { id: string; delay?: number };
+  /** Secuencia coordinada entre componentes: los del mismo `group` empiezan a la vez (el primero que cumple su disparador los pone en marcha) y cada uno espera `order × stagger` ms */
+  seq?: { group: string; order: number; stagger: number };
   /** Pausa al pasar el cursor o con el foco dentro del bloque */
   pauseOnHover?: true;
   /** Botón visible para pausar y reanudar (útil en animaciones sin fin) */
@@ -152,6 +156,13 @@ export function normalizeAnim(raw: unknown, h: Helpers): BlockAnim | undefined {
     if (typeof raw.stateIs === "string" && IS_RE.test(raw.stateIs)) a.stateIs = raw.stateIs;
     if (!a.stateKey) delete a.trigger;
   }
+  if (trigger === "after" && isObj(raw.after) && typeof raw.after.id === "string" && SAFE_ID.test(raw.after.id)) {
+    a.trigger = "after";
+    a.after = { id: raw.after.id };
+    const ad = num(raw.after.delay, 0, ANIM_LIMITS.delayMax, 0);
+    if (ad) a.after.delay = ad;
+  }
+  if (trigger === "after" && !a.after) delete a.trigger;
   if (trigger === "scroll") {
     const from = num(raw.scrollFrom, 0, 100, 0);
     const to = num(raw.scrollTo, 0, 100, 0);
@@ -203,7 +214,10 @@ export function normalizeAnim(raw: unknown, h: Helpers): BlockAnim | undefined {
     }
     if (Object.keys(dev).length) a.dev = dev;
   }
-  if (!a.keyframes && !a.draw) { delete a.trigger; delete a.stateKey; delete a.stateIs; delete a.scrollFrom; delete a.scrollTo; }
+  if (!a.keyframes && !a.draw) { delete a.trigger; delete a.stateKey; delete a.stateIs; delete a.scrollFrom; delete a.scrollTo; delete a.after; }
+  if ((a.keyframes || a.draw) && isObj(raw.seq) && typeof raw.seq.group === "string" && KEY_RE.test(raw.seq.group)) {
+    a.seq = { group: raw.seq.group, order: num(raw.seq.order, 0, 99, 0) ?? 0, stagger: num(raw.seq.stagger, 0, 5000, 0) ?? 0 };
+  }
   return a;
 }
 
@@ -346,6 +360,8 @@ export function animCss(id: string, a: BlockAnim | undefined, opts: { force?: bo
   const out: string[] = [];
   const rm: string[] = [];
   const shapes = SHAPES.split(",").map((s) => `${sel} svg ${s}`).join(",");
+  // Retraso añadido por «después de otra animación» y por el orden en una secuencia coordinada
+  const lead = (a.after?.delay ?? 0) + (a.seq ? a.seq.order * a.seq.stagger : 0);
   const scrub = typeof opts.scrub === "number" ? Math.min(1, Math.max(0, opts.scrub)) : undefined;
   let nAnims = 0;
   if (a.keyframes && a.timing) {
@@ -371,11 +387,11 @@ export function animCss(id: string, a: BlockAnim | undefined, opts: { force?: bo
       // Progreso ligado al scroll: duración fija de 1 s y retraso negativo = progreso (nunca avanza solo)
       out.push(`${sel}{animation:${mk("1s", "calc(var(--qa-p,0) * -1s)", "1", dir, "both", "paused")}}`);
     } else if (trig === "load") {
-      out.push(`${sel}{animation:${mk(`${t.duration}ms`, `${t.delay}ms`, iter, dir, fill, "")}}`);
+      out.push(`${sel}{animation:${mk(`${t.duration}ms`, `${t.delay + lead}ms`, iter, dir, fill, "")}}`);
     } else {
-      const anim = `animation:${mk(`${t.duration}ms`, `${t.delay}ms`, iter, dir, fill, "")}`;
+      const anim = `animation:${mk(`${t.duration}ms`, `${t.delay + lead}ms`, iter, dir, fill, "")}`;
       out.push(`${sel}{${anim} ${opts.force ? "running" : "paused"}}${sel}[data-qa="on"]{animation-play-state:running}`);
-      if (trig === "state") out.push(`${sel}:not([data-qa="on"]){animation:none}`);
+      if (trig === "state" || trig === "after") out.push(`${sel}:not([data-qa="on"]){animation:none}`);
     }
     if (scrub === undefined) {
       // Pausa del visitante o de una acción de interacciones, y pausa al pasar el cursor / con el foco dentro
@@ -394,7 +410,7 @@ export function animCss(id: string, a: BlockAnim | undefined, opts: { force?: bo
     const trig = a.trigger ?? "view";
     out.push(`@keyframes qd-${id}{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}`);
     out.push(`${shapes}{stroke-dasharray:1;stroke-dashoffset:1}`);
-    const run = `animation:qd-${id} ${t.duration}ms ${FX_EASING_CSS[t.easing]} ${t.delay}ms 1 normal ${a.end === "reset" ? "backwards" : "both"}`;
+    const run = `animation:qd-${id} ${t.duration}ms ${FX_EASING_CSS[t.easing]} ${t.delay + lead}ms 1 normal ${a.end === "reset" ? "backwards" : "both"}`;
     const live = (opts.force || trig === "load") ? `${shapes}{${run}}` : `${sel}[data-qa="on"] svg :is(${SHAPES}){${run}}`;
     out.push(live);
     if (scrub === undefined) out.push(`${sel}[data-qp="paused"] svg :is(${SHAPES}){animation-play-state:paused!important}`);
@@ -414,7 +430,7 @@ export function animCss(id: string, a: BlockAnim | undefined, opts: { force?: bo
         const list = (v: string) => Array.from({ length: Math.max(1, nAnims) }, () => v).join(",");
         if (a.keyframes && (a.trigger ?? "view") !== "scroll") {
           if (o.duration !== undefined) rules.push(`${sel}{animation-duration:${list(`${o.duration}ms`)}}`);
-          if (o.delay !== undefined) rules.push(`${sel}{animation-delay:${list(`${o.delay}ms`)}}`);
+          if (o.delay !== undefined) rules.push(`${sel}{animation-delay:${list(`${o.delay + lead}ms`)}}`);
         }
       }
       if (rules.length) out.push(`@media ${DEVICE_MEDIA[d]}{${rules.join("")}}`);

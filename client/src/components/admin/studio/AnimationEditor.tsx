@@ -3,7 +3,8 @@
  * propiedades de lista cerrada (opacidad, X/Y, escala, rotación, color de fondo y desenfoque), duración, retardo, curva,
  * repeticiones, dirección, disparador, parallax y trazado de formas SVG. Amplía los efectos de entrada de siempre; no los sustituye.
  */
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { StudioEditContext } from "@/components/site/PageBlocksView";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import { restartAnimPreview, setAnimPreview } from "@/lib/anim/AnimFrame";
@@ -13,7 +14,7 @@ import { FX_EASINGS } from "@shared/studio/effects";
 import { ANIM_DEVICES, ANIM_DIRECTIONS, ANIM_LIMITS, ANIM_PRESETS, ANIM_TRIGGERS, DEFAULT_TIMING, normalizeAnim, type AnimDevice, type AnimGradient, type AnimKeyframe, type AnimProp, type AnimShadow, type BlockAnim } from "@shared/studio/anim";
 import { normalizeMotionPath } from "@shared/studio/motionPath";
 
-const TRIGGER_LABEL: Record<string, string> = { view: "Al aparecer en pantalla", load: "Al cargar la página", scroll: "Ligada al desplazamiento (scroll)", state: "Cuando cambia un estado" };
+const TRIGGER_LABEL: Record<string, string> = { view: "Al aparecer en pantalla", load: "Al cargar la página", scroll: "Ligada al desplazamiento (scroll)", state: "Cuando cambia un estado", after: "Cuando termina la animación de otro componente" };
 const DIR_LABEL: Record<string, string> = { normal: "Normal", reverse: "Al revés", alternate: "Ida y vuelta", "alternate-reverse": "Vuelta e ida" };
 const EASE_LABEL: Record<string, string> = { "ease-out": "Suave al final", ease: "Suave", "ease-in": "Suave al inicio", "ease-in-out": "Suave en ambos", linear: "Constante", bounce: "Con rebote" };
 const PROP_LABEL: Record<AnimProp, string> = { opacity: "Opacidad (%)", x: "Mover en X (px)", y: "Mover en Y (px)", scale: "Escala (%)", rotate: "Rotación (°)", bg: "Color de fondo", blur: "Desenfoque (px)", color: "Color del texto", shadow: "Sombra", gradient: "Degradado de fondo", along: "Avance por la trayectoria (%)" };
@@ -42,6 +43,14 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
   const [sel, setSel] = useState(0);
   const [testing, setTesting] = useState(false);
   const [head, setHead] = useState(0);
+  // Otros componentes con animación (para encadenar) y grupos de secuencia ya usados en la página
+  const pageBlocks = useContext(StudioEditContext)?.raw;
+  const others: Array<{ id: string; label: string }> = [];
+  const groups = new Set<string>();
+  pageBlocks?.forEach((b) => {
+    if (b.anim?.seq) groups.add(b.anim.seq.group);
+    if (b.id !== block.id && b.anim && (b.anim.keyframes || b.anim.draw)) others.push({ id: b.id, label: `${b.label || b.type}` });
+  });
   const cur = frames[Math.min(sel, Math.max(0, frames.length - 1))];
   const timing = anim.timing ?? DEFAULT_TIMING;
 
@@ -120,13 +129,24 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
 
       <div className="space-y-1">
         <label className={lbl} htmlFor={`an-trig-${block.id}`}>{tx("Cuándo se anima")}</label>
-        <select id={`an-trig-${block.id}`} className={fieldCls} value={trig} onChange={(e) => patch({ trigger: e.target.value as BlockAnim["trigger"] }, "trig")}>
+        <select id={`an-trig-${block.id}`} className={fieldCls} value={trig} onChange={(e) => patch(e.target.value === "after" ? { trigger: "after", after: anim.after ?? (others[0] ? { id: others[0].id } : undefined) } : { trigger: e.target.value as BlockAnim["trigger"] }, "trig")}>
           {ANIM_TRIGGERS.map((t) => <option key={t} value={t}>{tx(TRIGGER_LABEL[t])}</option>)}
         </select>
         {trig === "state" && (
           <div className="grid grid-cols-2 gap-2">
             <div><label className={lbl} htmlFor={`an-sk-${block.id}`}>{tx("Estado (clave)")}</label><input id={`an-sk-${block.id}`} className={fieldCls} value={anim.stateKey ?? ""} maxLength={40} onChange={(e) => patch({ stateKey: e.target.value }, "sk")} /></div>
             <div><label className={lbl} htmlFor={`an-si-${block.id}`}>{tx("Cuando vale")}</label><input id={`an-si-${block.id}`} className={fieldCls} value={anim.stateIs ?? ""} maxLength={60} onChange={(e) => patch({ stateIs: e.target.value }, "si")} /></div>
+          </div>
+        )}
+        {trig === "after" && (
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className={lbl} htmlFor={`an-af-${block.id}`}>{tx("Espera a la animación de")}</label>
+              <select id={`an-af-${block.id}`} className={fieldCls} value={anim.after?.id ?? ""} onChange={(e) => patch({ after: { ...anim.after, id: e.target.value } }, "af")}>
+                {!others.some((o) => o.id === anim.after?.id) && <option value={anim.after?.id ?? ""}>{tx("(elige un componente con animación)")}</option>}
+                {others.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select></div>
+            <div><label className={lbl} htmlFor={`an-ad-${block.id}`}>{tx("Retardo extra (ms)")}</label><input id={`an-ad-${block.id}`} type="number" min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={anim.after?.delay ?? 0} onChange={(e) => anim.after && patch({ after: { ...anim.after, delay: Number(e.target.value) } }, "ad")} /></div>
+            {!others.length && <p className="col-span-2 text-xs text-muted-foreground">{tx("Ningún otro componente de la página tiene animación todavía.")}</p>}
           </div>
         )}
         {trig === "scroll" && (
@@ -235,6 +255,19 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
             <select id={`an-end-${block.id}`} className={fieldCls} value={anim.end ?? "keep"} onChange={(e) => patch({ end: e.target.value === "reset" ? "reset" : undefined }, "end")}>
               {(["keep", "reset"] as const).map((x) => <option key={x} value={x}>{tx(END_LABEL[x])}</option>)}
             </select></div>
+        </div>
+      )}
+
+      {(anim.keyframes || anim.draw) && (
+        <div className="space-y-1.5 rounded border border-border p-2">
+          <p className="text-xs font-medium">{tx("Secuencia coordinada con otros componentes")}</p>
+          <datalist id={`an-groups-${block.id}`}>{Array.from(groups).map((g) => <option key={g} value={g} />)}</datalist>
+          <div className="grid grid-cols-3 gap-2">
+            <div><label className={lbl} htmlFor={`an-sg-${block.id}`}>{tx("Grupo")}</label><input id={`an-sg-${block.id}`} list={`an-groups-${block.id}`} className={fieldCls} maxLength={40} placeholder={tx("Sin grupo")} value={anim.seq?.group ?? ""} onChange={(e) => patch({ seq: e.target.value.trim() ? { order: 0, stagger: 200, ...anim.seq, group: e.target.value.trim() } : undefined }, "sg")} /></div>
+            <div><label className={lbl} htmlFor={`an-so-${block.id}`}>{tx("Orden")}</label><input id={`an-so-${block.id}`} type="number" min={0} max={99} disabled={!anim.seq} className={fieldCls} value={anim.seq?.order ?? 0} onChange={(e) => anim.seq && patch({ seq: { ...anim.seq, order: Number(e.target.value) } }, "so")} /></div>
+            <div><label className={lbl} htmlFor={`an-ss-${block.id}`}>{tx("Escalonado (ms)")}</label><input id={`an-ss-${block.id}`} type="number" min={0} max={5000} step={50} disabled={!anim.seq} className={fieldCls} value={anim.seq?.stagger ?? 0} onChange={(e) => anim.seq && patch({ seq: { ...anim.seq, stagger: Number(e.target.value) } }, "ss")} /></div>
+          </div>
+          <p className="text-xs text-muted-foreground">{tx("Los componentes del mismo grupo (con «Al aparecer en pantalla») empiezan a la vez; cada uno espera su orden × el escalonado.")}</p>
         </div>
       )}
 

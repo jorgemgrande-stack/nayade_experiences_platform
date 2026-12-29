@@ -5,9 +5,10 @@
  *  - `open:<id>`  apartados abiertos de un acordeón (índices separados por coma; vacío = todo cerrado)
  *  - `sel:<id>`   componente seleccionado ("1")       - `play:<id>`  contador de «ejecutar animación»
  *  - `pause:<id>` animación en pausa ("1")
+ *  - `done:<id>`  la animación del componente ha terminado ("1"; anima en cadena)   - `seq:<grupo>`  secuencia coordinada ya iniciada ("1")
  * Puro (sin DOM).
  */
-export const RESERVED_KEY_PREFIXES = ["vis", "tab", "open", "sel", "play", "pause"] as const;
+export const RESERVED_KEY_PREFIXES = ["vis", "tab", "open", "sel", "play", "pause", "done", "seq"] as const;
 const RESERVED = RESERVED_KEY_PREFIXES.join("|");
 /** Clave libre del diseñador o clave reservada de un componente. */
 export const STATE_KEY_RE = new RegExp(`^(?:[a-z0-9][a-z0-9_-]{0,39}|(?:${RESERVED}):[a-z0-9_-]{1,64})$`, "i");
@@ -17,6 +18,8 @@ export const openKey = (id: string): string => `open:${id}`;
 export const selKey = (id: string): string => `sel:${id}`;
 export const playKey = (id: string): string => `play:${id}`;
 export const pauseKey = (id: string): string => `pause:${id}`;
+export const doneKey = (id: string): string => `done:${id}`;
+export const seqKey = (group: string): string => `seq:${group}`;
 
 /** Índices de un valor `open:` ("0,2"). */
 export function parseOpen(v: string | undefined): number[] {

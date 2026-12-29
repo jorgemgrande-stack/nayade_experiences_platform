@@ -235,3 +235,46 @@ describe("ES-042 cierre: sombras, degradados, color, trayectoria, pausa, final y
     expect(back.anim?.keyframes?.[0].shadow).toBeTruthy();
   });
 });
+
+describe("ES-042 cierre: animaciones encadenadas y secuencias coordinadas", () => {
+  const kf = { keyframes: [{ at: 0, opacity: 0 }, { at: 100, opacity: 1 }], timing: { duration: 500, delay: 100, easing: "linear" } };
+  it("«después de otra animación» se conserva solo con un destino válido y suma su retraso", () => {
+    const a = normalizeAnim({ ...kf, trigger: "after", after: { id: "ab", delay: 300 } }, H)!;
+    expect(a.trigger).toBe("after");
+    expect(a.after).toEqual({ id: "ab", delay: 300 });
+    expect(normalizeAnim({ ...kf, trigger: "after", after: { id: "mal id!" } }, H)!.trigger).toBeUndefined();
+    expect(normalizeAnim({ ...kf, trigger: "after" }, H)!.after).toBeUndefined();
+    const css = animCss("b", a);
+    expect(css).toContain("400ms 1 normal both paused");
+    expect(css).toContain(':not([data-qa="on"]){animation:none}');
+  });
+  it("secuencia coordinada: orden × escalonado como retraso, y solo con claves válidas", () => {
+    const a = normalizeAnim({ ...kf, seq: { group: "hero", order: 3, stagger: 150 } }, H)!;
+    expect(a.seq).toEqual({ group: "hero", order: 3, stagger: 150 });
+    expect(animCss("b", { ...a, trigger: "load" })).toContain("550ms 1 normal both");
+    expect(normalizeAnim({ ...kf, seq: { group: "mal grupo!", order: 1, stagger: 1 } }, H)!.seq).toBeUndefined();
+    expect(animCss("b", normalizeAnim(kf, H)!)).toContain("100ms 1 normal both paused");
+  });
+  it("las cadenas rotas o circulares se detectan antes de publicar", () => {
+    const mk = (id: string, after?: string) => text(id, { anim: { ...kf, ...(after ? { trigger: "after", after: { id: after } } : {}) } });
+    const ok = normalizeBlocks([mk("a"), mk("b", "a"), mk("c", "b")]);
+    expect(interactionProblems(ok as PageBlock[]).filter((p) => p.code.startsWith("anim-chain"))).toEqual([]);
+    const cyc = normalizeBlocks([mk("a", "b"), mk("b", "a")]);
+    expect(interactionProblems(cyc as PageBlock[]).some((p) => p.code === "anim-chain-cycle")).toBe(true);
+    const self = normalizeBlocks([mk("a", "a")]);
+    expect(interactionProblems(self as PageBlock[]).some((p) => p.code === "anim-chain-cycle")).toBe(true);
+    const miss = normalizeBlocks([mk("a", "zz")]);
+    expect(interactionProblems(miss as PageBlock[]).some((p) => p.code === "anim-chain-missing")).toBe(true);
+  });
+  it("persistencia de cadena y secuencia", () => {
+    const [b] = normalizeBlocks([text("a", { anim: { ...kf, trigger: "after", after: { id: "x", delay: 50 }, seq: { group: "g", order: 1, stagger: 100 } } })]);
+    const back = rowToBlock(blockToRowData(b as never) as never) as PageBlock;
+    expect(back.anim).toMatchObject({ trigger: "after", after: { id: "x", delay: 50 }, seq: { group: "g", order: 1, stagger: 100 } });
+  });
+  it("una reacción puede cambiar dimensiones y los estados visuales (hover, activo, deshabilitado)", () => {
+    const [b] = normalizeBlocks([text("a", { interact: { react: [{ key: "sel:a", is: "1", box: { desktop: { w: { kind: "len", len: { v: 50, u: "%" } } } }, look: { hover: { opacity: 70 }, disabled: { opacity: 30 } } }] } })]);
+    const r = b.interact!.react![0];
+    expect(r.box).toBeTruthy();
+    expect(r.look).toEqual({ hover: { opacity: 70 }, disabled: { opacity: 30 } });
+  });
+});

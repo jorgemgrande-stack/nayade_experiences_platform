@@ -3,6 +3,7 @@
  * y reacciones «cuando el estado sea Z, este componente cambia». Todo se configura aquí, sin código; el mismo modelo lo usa el
  * renderizador publicado y las herramientas para agentes.
  */
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
@@ -36,6 +37,9 @@ function setIn(obj: Record<string, unknown> | undefined, path: string[], value: 
 }
 const getIn = (obj: unknown, path: string[]): unknown => path.reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
 const POS_DEVICES = ["desktop", "tablet", "mobile"] as const;
+/** Estados visuales que una reacción puede cambiar: el normal y los del motor de estilos (cursor, pulsado, foco, deshabilitado). */
+const LOOK_STATE_LABEL: Record<string, string> = { base: "Normal", hover: "Al pasar el cursor", active: "Activo (pulsado)", focus: "Con foco", disabled: "Deshabilitado" };
+const BOX_UNITS = ["px", "%", "rem", "em", "vw", "vh"] as const;
 const DEVICE_LABEL = { desktop: "Escritorio", tablet: "Tableta", mobile: "Móvil" } as const;
 
 const textOf = (b: PageBlock): string => {
@@ -50,6 +54,7 @@ const fieldLabel = (k: string, t: (s: string) => string): string => (FIELD_LABEL
 
 export function InteractionsEditor({ block, blocks, update }: { block: PageBlock; blocks: PageBlock[]; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
+  const [lookState, setLookState] = useState<Record<number, string>>({});
   const cur: BlockInteract = block.interact ?? {};
   const rules = cur.on ?? [];
   const react = cur.react ?? [];
@@ -239,11 +244,15 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
           {stateShortcuts((key, is) => setReact(i, { key, is }))}
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!r.hidden} onChange={(e) => setReact(i, { hidden: e.target.checked || undefined })} />{tx("Se oculta")}</label>
           <div className="grid grid-cols-2 gap-1.5 text-xs" role="group" aria-label={tx("Cambios de aspecto")}>
+            <label className="col-span-2 flex items-center gap-1">{tx("Estado visual")}
+              <select value={lookState[i] ?? "base"} onChange={(e) => setLookState({ ...lookState, [i]: e.target.value })} className={field}>
+                {Object.keys(LOOK_STATE_LABEL).map((k) => <option key={k} value={k}>{tx(LOOK_STATE_LABEL[k])}</option>)}
+              </select></label>
             <label className="flex items-center gap-1">{tx("Opacidad (%)")}
-              <input type="number" min={0} max={100} value={(getIn(r.look, ["base", "opacity"]) as number | undefined) ?? ""} onChange={(e) => setReact(i, { look: setIn(r.look, ["base", "opacity"], e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value)))) })} className={field} /></label>
+              <input type="number" min={0} max={100} value={(getIn(r.look, [lookState[i] ?? "base", "opacity"]) as number | undefined) ?? ""} onChange={(e) => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "opacity"], e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value)))) })} className={field} /></label>
             <label className="flex items-center gap-1">{tx("Relleno")}
-              <input type="color" value={(() => { const c = getIn(r.look, ["base", "fill", "color"]); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#ffffff"; })()} onChange={(e) => setReact(i, { look: setIn(r.look, ["base", "fill"], { kind: "solid", color: e.target.value, alpha: 100 }) })} className="h-6 w-8 rounded border border-border p-0.5" />
-              {!!getIn(r.look, ["base", "fill"]) && <button type="button" onClick={() => setReact(i, { look: setIn(r.look, ["base", "fill"], undefined) })} className="text-primary hover:underline">{tx("Quitar")}</button>}</label>
+              <input type="color" value={(() => { const c = getIn(r.look, [lookState[i] ?? "base", "fill", "color"]); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#ffffff"; })()} onChange={(e) => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "fill"], { kind: "solid", color: e.target.value, alpha: 100 }) })} className="h-6 w-8 rounded border border-border p-0.5" />
+              {!!getIn(r.look, [lookState[i] ?? "base", "fill"]) && <button type="button" onClick={() => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "fill"], undefined) })} className="text-primary hover:underline">{tx("Quitar")}</button>}</label>
             <label className="flex items-center gap-1">{tx("Color del texto")}
               <input type="color" value={(() => { const c = getIn(r.typo, ["all", "color"]); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#000000"; })()} onChange={(e) => setReact(i, { typo: setIn(r.typo, ["all", "color"], e.target.value) })} className="h-6 w-8 rounded border border-border p-0.5" />
               {!!getIn(r.typo, ["all", "color"]) && <button type="button" onClick={() => setReact(i, { typo: setIn(r.typo, ["all", "color"], undefined) })} className="text-primary hover:underline">{tx("Quitar")}</button>}</label>
@@ -256,6 +265,19 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
             <span>{tx("Color de fondo")}</span>
             <input type="color" aria-label={tx("Color de fondo")} value={r.style?.bgColor && /^#[0-9a-f]{6}$/i.test(r.style.bgColor) ? r.style.bgColor : "#ffffff"} onChange={(e) => setReact(i, { style: { ...r.style, background: "color", bgColor: e.target.value } })} className="h-6 w-8 rounded border border-border p-0.5" />
             {r.style?.bgColor && <button type="button" onClick={() => { const { background: _b, bgColor: _c, ...rest } = r.style ?? {}; setReact(i, { style: Object.keys(rest).length ? rest : undefined }); }} className="text-primary hover:underline">{tx("Quitar")}</button>}
+            {(["w", "minH"] as const).map((bk) => {
+              const len = getIn(r.box, ["desktop", bk, "len"]) as { v?: number; u?: string } | undefined;
+              const put = (v: number | undefined, u: string) => setReact(i, { box: POS_DEVICES.reduce<Record<string, unknown> | undefined>((acc, d) => setIn(acc, [d, bk], v === undefined ? undefined : { kind: "len", len: { v, u } }), r.box) });
+              return (
+                <div key={bk} className="flex items-center gap-1">
+                  <span className="shrink-0">{bk === "w" ? tx("Ancho") : tx("Alto mínimo")}</span>
+                  <input type="number" min={0} aria-label={bk === "w" ? tx("Ancho") : tx("Alto mínimo")} value={len?.v ?? ""} onChange={(e) => put(e.target.value === "" ? undefined : Number(e.target.value), len?.u ?? "%")} className={field} />
+                  <select aria-label={tx("Unidad")} value={len?.u ?? "%"} onChange={(e) => len?.v !== undefined && put(len.v, e.target.value)} className="h-8 rounded border border-border bg-background px-1 text-sm">
+                    {BOX_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
+              );
+            })}
           </div>
           {Object.keys(r.data ?? {}).map((k) => (
             <div key={k} className="space-y-1">

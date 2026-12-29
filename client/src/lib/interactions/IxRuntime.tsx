@@ -19,6 +19,8 @@ interface IxApi {
   state: IxState;
   /** ¿Este bloque tiene interacciones propias o es destino de alguna acción? */
   active: (id: string) => boolean;
+  /** ¿Otra animación espera a que termine la de este componente? (animaciones en cadena) */
+  chained: (id: string) => boolean;
   /** `value`: en «al cambiar una selección», el valor elegido (casilla: "on" / "off") */
   fire: (blockId: string, event: IxEvent, value?: string) => void;
   rulesFor: (blockId: string, event: IxEvent, value?: string) => IxRule[];
@@ -63,7 +65,12 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
     const byId = new Map<string, PageBlock>();
     const rules: Array<{ blockId: string; rule: IxRule }> = [];
     const involved = new Set<string>();
+    const linked = new Set<string>();
+    const chained = new Set<string>();
     walk(blocks, ({ block }) => {
+      // Animaciones en cadena y secuencias coordinadas: necesitan el estado de la página, sin envolver el bloque
+      if (block.anim?.seq) linked.add(block.id);
+      if (block.anim?.trigger === "after" && block.anim.after) { linked.add(block.id); chained.add(block.anim.after.id); }
       byId.set(block.id, block);
       if (hasInteract(block) || vectorEmits(block.vec)) involved.add(block.id);
       for (const rule of block.interact?.on ?? []) {
@@ -71,7 +78,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
         for (const a of rule.do) if (a.target) involved.add(a.target);
       }
     });
-    return { byId, rules, involved };
+    return { byId, rules, involved, linked, chained };
   }, [blocks]);
 
   const [state, setState] = useState<IxState>({});
@@ -167,8 +174,8 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
 
-  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), fire, rulesFor, setTab, setKey }), [state, model, fire, rulesFor, setTab, setKey]);
-  if (!enabled || !model.involved.size) return <>{children}</>;
+  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey }), [state, model, fire, rulesFor, setTab, setKey]);
+  if (!enabled || !(model.involved.size || model.linked.size)) return <>{children}</>;
   return (
     <IxCtx.Provider value={api}>
       <style>{CSS_TRANSITIONS}</style>

@@ -79,4 +79,9 @@ export const STUDIO_DE_INTERACCIONES: Record<string, string> = {
   "Pausar una animación": "Eine Animation anhalten",
   "Reanudar una animación": "Eine Animation fortsetzen",
   "Marcar o desmarcar como seleccionado": "Als ausgewählt markieren oder Markierung entfernen",
+  "Estado visual": "Visueller Zustand",
+  "Al pasar el cursor": "Beim Überfahren",
+  "Activo (pulsado)": "Aktiv (gedrückt)",
+  "Alto mínimo": "Mindesthöhe",
+  "Unidad": "Einheit",
 };

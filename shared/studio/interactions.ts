@@ -366,7 +366,7 @@ export interface IxProblem {
   blockId: string;
   ruleId?: string;
   severity: "error" | "warning";
-  code: "target-missing" | "modal-missing" | "tab-target" | "panel-target" | "anim-target" | "cycle" | "device-hidden" | "reaction-unreachable";
+  code: "anim-chain-missing" | "anim-chain-cycle" | "target-missing" | "modal-missing" | "tab-target" | "panel-target" | "anim-target" | "cycle" | "device-hidden" | "reaction-unreachable";
   message: string;
 }
 
@@ -429,6 +429,21 @@ export function interactionProblems(blocks: PageBlock[]): IxProblem[] {
   Array.from(edges.keys()).forEach((k) => dfs(k, []));
   for (const { blockId, rule } of stateRules) {
     if (inCycle.has(rule.key as string)) problems.push({ blockId, ruleId: rule.id, severity: "error", code: "cycle", message: `Esta regla puede dispararse a sí misma a través del estado «${rule.key}» (bucle).` });
+  }
+  // Animaciones en cadena («al terminar la animación de X»): destino que no existe o que no anima, y ciclos
+  for (const b of all) {
+    const after = b.anim?.after;
+    if (b.anim?.trigger !== "after" || !after) continue;
+    const t = byId.get(after.id);
+    if (!t || !t.anim) problems.push({ blockId: b.id, severity: "error", code: "anim-chain-missing", message: "La animación espera a otro componente que ya no existe o no tiene animación." });
+    const seen = new Set<string>([b.id]);
+    let cur: PageBlock | undefined = t;
+    while (cur?.anim?.trigger === "after" && cur.anim.after) {
+      if (seen.has(cur.id)) { problems.push({ blockId: b.id, severity: "error", code: "anim-chain-cycle", message: "Las animaciones se esperan unas a otras en círculo: nunca empezarían." }); break; }
+      seen.add(cur.id);
+      cur = byId.get(cur.anim.after.id);
+    }
+    if (cur && seen.has(cur.id) && cur.id === b.id && !problems.some((p) => p.blockId === b.id && p.code === "anim-chain-cycle")) problems.push({ blockId: b.id, severity: "error", code: "anim-chain-cycle", message: "Las animaciones se esperan unas a otras en círculo: nunca empezarían." });
   }
   // Reacciones a un estado que ninguna regla pone nunca (aviso)
   const written = new Set<string>();
