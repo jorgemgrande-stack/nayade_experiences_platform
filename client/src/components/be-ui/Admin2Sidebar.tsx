@@ -1,8 +1,8 @@
-import { useState, type ComponentType, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import { Link } from "wouter";
 import {
   ArrowUpRight, BookOpen, Blocks, Building2, ChevronDown, FolderKanban, Headset, Landmark, LayoutDashboard, LifeBuoy, ListChecks, Megaphone,
-  MessageCircle, PanelsTopLeft, Phone, ReceiptEuro, Settings, Settings2, ShoppingBag, Sparkles, Users, FileText, X, Layers,
+  GraduationCap, MessageCircle, PanelsTopLeft, Phone, ReceiptEuro, Settings, Settings2, ShoppingBag, Sparkles, Users, UsersRound, FileText, X, Layers,
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { ResolvedItem } from "@shared/adminNav";
@@ -19,7 +19,7 @@ type IconCmp = ComponentType<{ className?: string; size?: number; strokeWidth?: 
 const REF_ICONS: Record<string, IconCmp> = {
   home: LayoutDashboard, pending: ListChecks, clients: Users, quotes: FileText, billing: ReceiptEuro, voice: Phone, whatsapp: MessageCircle,
   reception: Headset, web: PanelsTopLeft, knowledge: BookOpen, copilot: Sparkles, connect: Blocks, settings: Settings, help: LifeBuoy,
-  catalog: ShoppingBag, sales: FolderKanban, marketing: Megaphone, management: Landmark, module: Layers,
+  catalog: ShoppingBag, sales: FolderKanban, marketing: Megaphone, management: Landmark, module: Layers, academy: GraduationCap, people: UsersRound,
 };
 
 export interface Admin2SidebarProps {
@@ -46,13 +46,44 @@ export interface Admin2SidebarProps {
   loading: boolean;
   error: { retry: () => void } | null;
   signature: boolean;
+  /** Persona a la que pertenece el estado del menú (carpetas abiertas y desplazamiento) en esta pestaña. */
+  persistKey?: string;
 }
 
-const labelOf = (e: RefEntry, t: (k: string) => string) => (e.labelKey ? t(`be.nav.${e.labelKey}`) : e.label ?? e.item?.label ?? "");
+const labelOf = (e: RefEntry, t: (k: string) => string) => e.label ?? (e.labelKey ? t(`be.nav.${e.labelKey}`) : e.item?.label ?? "");
+
+function readState(key: string): { open: string[]; top: number } {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(key) ?? "{}") as { open?: unknown; top?: unknown };
+    return { open: Array.isArray(v.open) ? v.open.filter((x): x is string => typeof x === "string") : [], top: Number(v.top) || 0 };
+  } catch {
+    return { open: [], top: 0 };
+  }
+}
+function writeState(key: string, patch: { open?: string[]; top?: number }) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ ...readState(key), ...patch }));
+  } catch {
+    /* sin almacenamiento */
+  }
+}
 
 export function Admin2Sidebar(p: Admin2SidebarProps) {
   const { t } = useI18n();
-  const [open, setOpen] = useState<string[]>([]);
+  // Cada pantalla monta su propio marco: sin esto, al navegar se cerrarían las carpetas y el menú volvería arriba. Se guarda por
+  // persona y pestaña (sessionStorage, por origen = por empresa); solo presentación, el menú sigue saliendo del servidor
+  const storeKey = `be.nav.${p.persistKey ?? ""}`;
+  const navRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState<string[]>(() => readState(storeKey).open);
+  useEffect(() => { writeState(storeKey, { open }); }, [storeKey, open]);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || p.loading) return;
+    nav.scrollTop = readState(storeKey).top;
+    const save = () => writeState(storeKey, { top: nav.scrollTop });
+    nav.addEventListener("scroll", save, { passive: true });
+    return () => nav.removeEventListener("scroll", save);
+  }, [storeKey, p.loading]);
   const toggle = (id: string) => setOpen((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const itemActive = (item: ResolvedItem) => (item.href.includes("?") ? p.isChildActive(item.href) : p.isActive(item.href));
@@ -194,7 +225,7 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
           <small>{p.companyNote}</small>
         </span>
       </div>
-      <nav aria-label={t("shell.menu.label")} data-be="sidebar-nav">
+      <nav ref={navRef} aria-label={t("shell.menu.label")} data-be="sidebar-nav">
         {p.loading && (
           <div className="be-nav-skeleton" aria-busy="true" aria-live="polite">
             <span className="sr-only">{t("shell.menu.loading")}</span>

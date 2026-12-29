@@ -327,8 +327,8 @@ export default {
     loading: "Cargando agenda…",
   },
   academy: {
-    title: "Academy",
-    open: "Abrir Academy",
+    title: "Elephant Academy",
+    open: "Abrir Elephant Academy",
     activeStudents: "{n, plural, one {Alumno con matrícula activa} other {Alumnos con matrícula activa}}",
     newEnrollments: "{n, plural, one {Matrícula nueva} other {Matrículas nuevas}}",
     newEnrollmentsDemo: "({n} de demostración)",

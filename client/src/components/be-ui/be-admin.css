@@ -820,15 +820,14 @@ html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav {
   justify-content: flex-start;
   gap: 12px;
   width: 100%;
-  height: 39px;
+  min-height: 39px;
   margin: 2px 0;
-  padding: 0 13px;
+  padding: 4px 13px;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 495;
   text-align: left;
-  white-space: nowrap;
-  min-block-size: 0;
+  line-height: 1.25;
   color: var(--be-text-2);
   background: none;
   box-shadow: none;
@@ -861,6 +860,14 @@ html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav > span:not(.sr-only) 
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Nombres de producto y textos largos (p. ej. en alemán): hasta dos líneas antes de cortar */
+html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav > span:not(.sr-only):not(:has(*)) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav em,
 html[data-be-admin] [data-be-shell] .be-nav em {
@@ -919,9 +926,9 @@ html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub {
   padding-left: 6px;
 }
 html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub .be-nav {
-  height: 36px;
+  min-height: 36px;
   font-size: 13.5px;
-  padding: 0 11px;
+  padding: 4px 11px;
 }
 html[data-be-admin] [data-be-shell] #panel-sidebar .be-sub .be-sub {
   margin-left: 14px;
@@ -1273,6 +1280,6 @@ html[data-be-admin] .be-menu-lang:hover {
     height: 56px;
   }
   html[data-be-admin] [data-be-shell] #panel-sidebar .be-nav {
-    height: 41px;
+    min-height: 41px;
   }
 }

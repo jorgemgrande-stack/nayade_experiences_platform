@@ -165,8 +165,15 @@ export default {
     demo: "Demos",
     tech: "Technische Werkzeuge",
   },
-  groups: { courses: "Kursverwaltung", content: "Inhalte und Materialien", students: "Teilnehmer und Einschreibungen", tracking: "Fortschritt", settings: "Konfiguration und Werkzeuge", aria: "Bereiche der Weiterbildung", subAria: "Seiten des Bereichs" },
+  overview: {
+    published: "Veröffentlichte Kurse", drafts: "Kursentwürfe", activeStudents: "Aktive Teilnehmer", newEnrollments: "Neue Einschreibungen ({days} Tage)", expiring: "Laufen in {days} Tagen ab",
+    students: "Teilnehmer und Einschreibungen", quickActions: "Schnellzugriffe", courses: "Kurse", incidents: "Offene Punkte und Probleme", noIncidents: "Nichts offen.",
+    pendingFiles: "{n, plural, one {# Material noch hochzuladen} other {# Materialien noch hochzuladen}}", unavailable: "Derzeit nicht verfügbar.",
+    storage: "Speicherplatz", available: "Verfügbar: {free}", files: "{n, plural, one {# Datei in der Bibliothek} other {# Dateien in der Bibliothek}}",
+    recent: "Letzte Aktivitäten", seeAll: "Alle anzeigen",
+  },
+  groups: { overview: "Übersicht", courses: "Kursverwaltung", content: "Inhalte und Materialien", students: "Teilnehmer und Einschreibungen", tracking: "Fortschritt", settings: "Konfiguration und Werkzeuge", aria: "Bereiche der Weiterbildung", subAria: "Seiten des Bereichs" },
   createCourse: "Kurs anlegen",
-  title: "Digitale Weiterbildung",
+  title: "Elephant Academy",
   subtitle: "Private Kurse mit namentlicher Einschreibung. Der Zugang wird nur mit bestätigter Zahlung, begründeter Freischaltung oder Demo gewährt.",
 } satisfies Mirror<typeof es>;

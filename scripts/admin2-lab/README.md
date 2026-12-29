@@ -42,6 +42,9 @@ El tema claro/oscuro y el idioma ES/DE se cambian con los controles de la propia
 Cambiar de escenario: arrancar con otro `--escenario=...`, o sin reiniciar entrando en `/__lab` y pulsando el escenario deseado
 (después se recarga la página).
 
+Escenarios de Admin 3.0 (una empresa ficticia por producto): **academia**, **solostudio**, **solovoz**, **solorecepcion**,
+**solowhatsapp**, **connect**, **ecosistema** y **restringido** (empleado). Idioma del panel: `/__lab/idioma?v=de|es`.
+
 ## Cómo se sustituyen o amplían los datos
 
 - `fixtures/escenarios.mjs`: un fixture por procedimiento tRPC (`"coreHome.summary": valor | (entrada) => valor`).

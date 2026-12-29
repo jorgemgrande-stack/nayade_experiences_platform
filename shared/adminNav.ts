@@ -339,8 +339,15 @@ export const TASK_NAV: NavSection[] = [
       // Sesiones recurrentes (MORNING IMPULSE): opt-in, solo sale cuando la empresa ya tiene alguna oferta configurada
       { label: "Sesiones recurrentes", href: "/admin/productos/sesiones-recurrentes", key: "t-sesiones-recurrentes", icon: "calendar", roles: ADMIN, capabilities: ["shop-catalog"], flagKey: "recurring_sessions_enabled" },
       { label: "Inventario", href: "/admin/productos/inventario", key: "t-inventario", icon: "package", roles: ADMIN, capabilities: ["inventory-basic"] },
-      // Elephant Learning: licencia de módulo `learning` (no es una capacidad comercial); sin ella la entrada no sale
-      { label: "Formación", href: "/admin/formacion", key: "t-formacion", icon: "briefcase", roles: ADMIN, capabilities: ["admin-panel"], moduleKey: "learning" },
+      // Elephant Academy: licencia de módulo `learning` (no es una capacidad comercial); sin ella la entrada no sale. Las
+      // subentradas son pestañas de la misma pantalla (?tab=): mismo permiso, sin rutas nuevas
+      {
+        label: "Elephant Academy", href: "/admin/formacion", key: "t-formacion", icon: "briefcase", roles: ADMIN, capabilities: ["admin-panel"], moduleKey: "learning",
+        children: ([
+          ["resumen", "Resumen de la academia"], ["cursos", "Cursos"], ["editor", "Editor de cursos"], ["materiales", "Materiales"],
+          ["matriculas", "Alumnos y matrículas"], ["progreso", "Progreso de alumnos"], ["reglas", "Reglas de acceso"], ["demo", "Demostraciones"], ["tecnica", "Herramientas técnicas"],
+        ] as const).map(([tab, label]) => ({ label, href: `/admin/formacion?tab=${tab}`, key: `t-formacion-${tab}`, capabilities: ["admin-panel"] })),
+      },
     ],
   },
   {
