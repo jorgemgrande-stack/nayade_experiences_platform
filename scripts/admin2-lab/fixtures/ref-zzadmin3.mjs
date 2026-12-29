@@ -1,8 +1,8 @@
 /** Admin 3.0: licencias de módulo, rol, telefonía y datos ficticios de Elephant Academy para los escenarios por producto. */
 import { DAY, NOW } from "./util.mjs";
 
-const PERFILES_ADMIN3 = new Set(["academia", "solostudio", "solovoz", "solorecepcion", "solowhatsapp", "connect", "ecosistema", "restringido"]);
-const MODULOS = { academia: ["learning"], ecosistema: ["learning"], restringido: ["learning"] };
+const PERFILES_ADMIN3 = new Set(["academia", "solostudio", "solovoz", "solorecepcion", "solowhatsapp", "connect", "ecosistema", "restringido", "estados"]);
+const MODULOS = { academia: ["learning"], ecosistema: ["learning"], restringido: ["learning"], estados: ["learning"] };
 const TELEFONIA = new Set(["solovoz", "solowhatsapp", "connect", "ecosistema", "restringido"]);
 const ok = (data) => ({ status: "ok", data });
 
