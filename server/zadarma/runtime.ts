@@ -227,6 +227,10 @@ export function zadarmaDeps(): ZadarmaDeps {
       if (!keys.length) return new Set<string>();
       try { return await (await import("../voiceCallLinkDb")).linkedPbxCallIds(keys); } catch { return new Set<string>(); }
     },
+    aiInferredCalls: async (keys) => {
+      if (!keys.length) return new Set<string>();
+      try { return await (await import("../voiceCallLinkDb")).inferredPbxCallIds(keys); } catch { return new Set<string>(); }
+    },
   };
 }
 

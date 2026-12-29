@@ -21,7 +21,7 @@ export default {
   },
   no_license: {
     title: "La telefonía no está activa en la empresa",
-    text: "Tienes el permiso de gestión, pero la empresa no tiene activo Elephant Phone ni Elephant Voice. El permiso y la licencia son independientes.",
+    text: "Tienes el permiso de gestión, pero la empresa no tiene activo Elephant Voice. El permiso y la licencia son independientes.",
     path: "activa Phone o Voice en Mi Big Elephant → Módulos (con la autorización de costes que corresponda) y vuelve a esta pantalla.",
   },
 } as const;

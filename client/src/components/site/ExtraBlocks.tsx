@@ -3,6 +3,7 @@
  * pestañas, línea temporal y comparativa. Solo presentan datos: los títulos editables los pinta PageBlocksView y los
  * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
  */
+import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -170,6 +171,9 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const current = Math.min(active, items.length - 1);
+  // ES-038: una acción de la página puede elegir la pestaña, y elegirla a mano avisa a las reglas de «cambio de pestaña»
+  const ixTab = useIxTab(blockId, items.length);
+  useEffect(() => { if (ixTab.requested !== null) setActive(ixTab.requested); }, [ixTab.requested]);
   // CAP-11: enlace directo por pestaña (ancla propia o derivada del nombre)
   const anchors = effectiveAnchors(items.map((t) => ({ anchor: t.anchor, name: t.label })), d.deepLink === "on");
   const anchorsKey = anchors.join("|");
@@ -188,6 +192,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   }, [deepLinks, anchorsKey]);
   const choose = (i: number) => {
     setActive(i);
+    ixTab.announce(i);
     const a = anchors[i];
     if (!deepLinks || !a) return;
     try { window.history.replaceState(null, "", `#${a}`); } catch { /* sin historial */ }

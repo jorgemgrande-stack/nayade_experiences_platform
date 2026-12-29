@@ -115,7 +115,7 @@ export default {
     storage: "Almacenamiento",
     general: "General",
     generalHint: "Imágenes, documentos y adjuntos",
-    learning: "Formación (Elephant Learning)",
+    learning: "Elephant Academy",
     learningHint: "Vídeo, audio y PDF educativos",
     maxImage: "Máximo por imagen: {mb} MB.",
     duplicates: " Hay {n} ficheros repetidos ({size}).",

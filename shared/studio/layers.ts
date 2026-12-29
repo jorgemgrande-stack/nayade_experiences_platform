@@ -39,7 +39,7 @@ export function normalizeLayers(raw: unknown, isColor: (v: unknown) => v is stri
     const r = r0 as Record<string, unknown>;
     const kind = oneOf(LAYER_KINDS, r.kind);
     if (!kind) continue;
-    const layer: BgLayer = { kind, opacity: Math.round(Math.min(100, Math.max(5, num(r.opacity) ?? 100))), blend: oneOf(LAYER_BLENDS, r.blend) ?? "normal" };
+    const layer: BgLayer = { kind, opacity: Math.round(Math.min(100, Math.max(0, num(r.opacity) ?? 100)) * 100) / 100, blend: oneOf(LAYER_BLENDS, r.blend) ?? "normal" };
     if (kind === "image") {
       const url = safeUrl(r.url);
       if (!url) continue;

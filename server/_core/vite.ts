@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { compressedAssets } from "./staticAssets";
 import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
@@ -209,6 +210,7 @@ export function serveStatic(app: Express, opts: { distPath?: string; routeDeps?:
 
   // Sin índice automático: la portada también pasa por la inyección de metadatos de la empresa (si no, `/`
   // serviría el index.html con el título vacío)
+  app.use(compressedAssets(distPath));
   app.use(express.static(distPath, { index: false }));
 
   // SPA fallback: inject route-specific SEO meta before sending index.html

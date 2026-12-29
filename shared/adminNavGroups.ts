@@ -258,15 +258,23 @@ export interface ProductDoor {
   name: string;
   icon: RefIcon;
   href: string;
+  /** Contratado pero sin terminar de configurar, o solo de consulta; sin él, operativo para esta persona. */
+  state?: "pending_setup" | "read_only";
 }
 
 /** Los productos contratados presentes en el menú, con su primera pantalla (para «Tus productos» del Inicio). */
 export function productDoors(nav: RefNav): ProductDoor[] {
-  const firstHref = (e: RefEntry): string | undefined => e.item?.href ?? e.entries?.map(firstHref).find(Boolean);
+  const itemsOf = (e: RefEntry): ResolvedItem[] => (e.item ? [e.item] : (e.entries ?? []).flatMap(itemsOf));
   return nav.groups.flatMap((g) =>
     g.entries.flatMap((e) => {
-      const href = e.product ? firstHref(e) : undefined;
-      return e.product && href ? [{ product: e.product, ...PRODUCTS[e.product], href }] : [];
+      if (!e.product) return [];
+      // Los accesos contextuales (p. ej. al conocimiento) no dicen nada del estado del producto
+      const items = itemsOf(e).filter((i) => !i.key?.startsWith("k-"));
+      const ready = items.filter((i) => !i.pendingSetup);
+      const href = (ready[0] ?? items[0])?.href;
+      if (!href) return [];
+      const state = !ready.length ? "pending_setup" as const : ready.every((i) => i.readOnly) ? "read_only" as const : undefined;
+      return [{ product: e.product, ...PRODUCTS[e.product], href, ...(state ? { state } : {}) }];
     }),
   );
 }

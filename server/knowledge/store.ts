@@ -5,6 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import { readWhatsappExcluded } from "./whatsappExclusions";
 import {
   KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES, channelModeOf,
   type KnowledgeChannel, type KnowledgeEntry, type KnowledgeKind,
@@ -62,6 +63,8 @@ export interface KnowledgeStore {
   schema(): Promise<SchemaStatus>;
   list(): Promise<KnowledgeEntry[]>;
   legacy(): Promise<KnowledgeEntry[]>;
+  /** Identificadores («r:<n>») que la empresa no quiere usar en WhatsApp. */
+  whatsappExcluded?(): Promise<string[]>;
   get(id: number): Promise<KnowledgeEntry | null>;
   create(i: EntryInput, actor: number | null): Promise<number>;
   /** Guarda una nueva versión (la anterior queda en knowledge_versions). */
@@ -164,6 +167,9 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
 
   list() { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries ORDER BY priority DESC, id`)).map(toEntry)); }
 
+  async whatsappExcluded() {
+    return (await readWhatsappExcluded()).map((n) => `r:${n}`);
+  }
   async legacy() {
     const db = await getTenantDatabase();
     if (!db) return [];

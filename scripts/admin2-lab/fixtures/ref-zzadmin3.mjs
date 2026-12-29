@@ -19,10 +19,16 @@ const curso = (id, title, status, verified, pending) => ({
 
 const idioma = () => ({ locale: globalThis.__labLocale ?? "es" });
 
+// Favoritos del menú: se guardan en memoria mientras dura el laboratorio
+const favoritos = {
+  "navFavorites.get": () => ({ hrefs: globalThis.__labFav ?? [] }),
+  "navFavorites.set": (entrada) => { globalThis.__labFav = entrada?.json?.hrefs ?? entrada?.hrefs ?? []; return { persisted: true }; },
+};
+
 export default (esc) => {
-  if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma };
+  if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma, ...favoritos };
   const modulos = MODULOS[esc.id] ?? [];
-  const out = { "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
+  const out = { ...favoritos, "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
   // La pantalla «No incluido en tu plan» lee el catálogo de Connect
   out["connect.catalog"] = { items: [] };
   if (TELEFONIA.has(esc.id)) out["zadarma.status"] = { enabled: true, configured: false };

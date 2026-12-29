@@ -22,7 +22,39 @@ import { STUDIO_DE_CONVERSION } from "./conversion";
 import { STUDIO_DE_SEO } from "./seo";
 import { STUDIO_DE_LEGALES } from "./legales";
 
-export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES };
+import { STUDIO_DE_INTERACCIONES } from "./interacciones";
+import { STUDIO_DE_TIPOGRAFIA } from "./tipografia";
+import { STUDIO_DE_ESTILOS_UNIV } from "./estilosUniv";
+import { STUDIO_DE_POSICION } from "./posicion";
+import { STUDIO_DE_DIMENSIONES } from "./dimensiones";
+import { STUDIO_DE_COMPONENTES_PERS } from "./componentesPers";
+import { STUDIO_DE_VECTORIAL } from "./vectorial";
+import { STUDIO_DE_ANIMACIONES } from "./animaciones";
+import { STUDIO_DE_CAPAS_PANEL } from "./capasPanel";
+import { STUDIO_DE_CABECERAS } from "./cabeceras";
+import { STUDIO_DE_BOTONES_PRECISION } from "./botonesPrecision";
+import { STUDIO_DE_CARRUSELES } from "./carruseles";
+import { STUDIO_DE_RESPONSIVE_AV } from "./responsiveAv";
+import { STUDIO_DE_COMPARADOR_REF } from "./comparadorRef";
+import { STUDIO_DE_AGENTES } from "./agentes";
+
+export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES,
+  ...STUDIO_DE_INTERACCIONES,
+  ...STUDIO_DE_TIPOGRAFIA,
+  ...STUDIO_DE_ESTILOS_UNIV,
+  ...STUDIO_DE_POSICION,
+  ...STUDIO_DE_DIMENSIONES,
+  ...STUDIO_DE_COMPONENTES_PERS,
+  ...STUDIO_DE_VECTORIAL,
+  ...STUDIO_DE_ANIMACIONES,
+  ...STUDIO_DE_CAPAS_PANEL,
+  ...STUDIO_DE_CABECERAS,
+  ...STUDIO_DE_BOTONES_PRECISION,
+  ...STUDIO_DE_CARRUSELES,
+  ...STUDIO_DE_RESPONSIVE_AV,
+  ...STUDIO_DE_COMPARADOR_REF,
+  ...STUDIO_DE_AGENTES,
+};
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
 export const studioText = (es: string, locale: Locale): string => (locale === "de" ? STUDIO_DE[es] ?? es : es);

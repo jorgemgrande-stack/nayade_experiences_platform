@@ -1,0 +1,30 @@
+/**
+ * Propiedades OPCIONALES de bloque añadidas por la orden ES-035..049, en un registro único: añadir una propiedad nueva es declarar
+ * aquí su clave y su tipo (la persistencia al publicar y el saneado la recorren). Así una propiedad no se puede quedar fuera de la
+ * fila publicada, que es el fallo que tuvieron `layers`, `divider` y `space` en ES-009/010/014.
+ *
+ *  interact  ES-038 interacciones      typo  ES-043 tipografía     look  ES-041 estilos y efectos universales
+ *  pos       ES-035 posicionamiento    box   ES-036 dimensiones    vec   ES-040 vectorial y conectores
+ *  anim      ES-042 animaciones
+ */
+import type { BlockInteract } from "./interactions";
+import type { BlockTypo } from "./typo";
+import type { BlockLook } from "./look";
+import type { BlockPosition } from "./position";
+import type { BlockBoxModel } from "./boxModel";
+import type { BlockVector } from "./vector";
+import type { BlockAnim } from "./anim";
+
+export interface BlockExt {
+  interact?: BlockInteract;
+  typo?: BlockTypo;
+  look?: BlockLook;
+  pos?: BlockPosition;
+  box?: BlockBoxModel;
+  vec?: BlockVector;
+  anim?: BlockAnim;
+}
+
+/** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

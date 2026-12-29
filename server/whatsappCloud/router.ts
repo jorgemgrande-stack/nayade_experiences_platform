@@ -25,6 +25,7 @@ import { ReceptionNotInstalled } from "../receptionAi/store";
 import { KnowledgeError } from "../knowledge/service";
 import { KnowledgeNotInstalled } from "../knowledge/store";
 import { addForWhatsapp, archiveForWhatsapp, listForWhatsapp, updateForWhatsapp } from "../knowledge/whatsappTab";
+import { listInheritedForWhatsapp, setWhatsappExcluded } from "../knowledge/whatsappExclusions";
 import { WhatsappError } from "./service";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { CommerceError, commerceClientFromEnv } from "../commerceClient";
@@ -268,5 +269,8 @@ export const whatsappCloudRouter = router({
   addKnowledge: admin.input(knowledgeInput).mutation(({ ctx, input }) => handle(() => addForWhatsapp(input, ctx.user.id))),
   updateKnowledge: admin.input(knowledgeInput.extend({ id })).mutation(({ ctx, input }) => handle(() => updateForWhatsapp(input.id, input, ctx.user.id))),
   archiveKnowledge: admin.input(z.object({ id, archived: z.boolean() })).mutation(({ ctx, input }) => handle(() => archiveForWhatsapp(input.id, input.archived, ctx.user.id))),
+  // Contenido anterior de Reception AI que hoy llega a WhatsApp: se puede excluir de este canal sin borrar nada
+  inheritedKnowledge: admin.query(() => handle(() => listInheritedForWhatsapp())),
+  setInheritedKnowledge: admin.input(z.object({ id, excluded: z.boolean() })).mutation(({ input }) => handle(async () => { await setWhatsappExcluded(input.id, input.excluded); return { ok: true as const }; })),
   aiLog: staff.input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()).query(({ input }) => handle(() => svc().aiLog(input?.limit ?? 50))),
 });

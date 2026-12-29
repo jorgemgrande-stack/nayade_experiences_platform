@@ -837,9 +837,12 @@ function KnowledgeTab() {
     onError: (e) => toastError(e),
   });
   const archive = trpc.whatsappCloud.archiveKnowledge.useMutation({ onSuccess: refresh, onError: (e) => toastError(e) });
+  const inherited = trpc.whatsappCloud.inheritedKnowledge.useQuery(undefined, { retry: false });
+  const setInherited = trpc.whatsappCloud.setInheritedKnowledge.useMutation({ onSuccess: () => void utils.whatsappCloud.inheritedKnowledge.invalidate(), onError: (e) => toastError(e) });
   if (q.isLoading) return <PanelLoading />;
   if (q.error) return <PanelError error={q.error} onRetry={() => q.refetch()} />;
   const items = q.data ?? [];
+  const previous = inherited.data ?? [];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
@@ -879,6 +882,25 @@ function KnowledgeTab() {
             </li>
           ))}
         </ul>
+      )}
+      {inherited.error && <PanelError error={inherited.error} onRetry={() => inherited.refetch()} />}
+      {previous.length > 0 && (
+        <Section icon={<Bot />} title={t("whatsappCloud.knowledge.inheritedTitle")} help={t("whatsappCloud.knowledge.inheritedHelp")}>
+          <ul className="space-y-2">
+            {previous.map((k) => (
+              <li key={k.id} className="rounded-xl border border-border p-3 text-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className={`min-w-0 ${k.excluded ? "opacity-60" : ""}`}>
+                    <p className="break-words font-medium text-foreground">{k.question}</p>
+                    <p className="whitespace-pre-wrap break-words text-muted-foreground">{k.answer}</p>
+                    {k.excluded && <p className="mt-1"><StatusBadge tone="warning">{t("whatsappCloud.knowledge.inheritedExcluded")}</StatusBadge></p>}
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setInherited.mutate({ id: k.id, excluded: !k.excluded })} disabled={setInherited.isPending}>{t(k.excluded ? "whatsappCloud.knowledge.inheritedInclude" : "whatsappCloud.knowledge.inheritedExclude")}</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
     </div>
   );
