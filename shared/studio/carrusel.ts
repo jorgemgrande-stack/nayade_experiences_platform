@@ -15,8 +15,27 @@ export const CAROUSEL_EASINGS: Record<string, string> = {
   spring: "cubic-bezier(0.34, 1.56, 0.64, 1)",
 };
 
+export type CarDev = "mobile" | "tablet" | "desktop";
 export interface CarouselPro {
   on: boolean;
+  /** Separación exacta por dispositivo (px, con decimales) */
+  gapBy: Record<CarDev, number>;
+  /** Posición inicial (0 = la primera) */
+  start: number;
+  /** Altura propia de la diapositiva por dispositivo; sin valor = la del contenido */
+  height: Partial<Record<CarDev, { v: number; u: "px" | "vh" | "rem" }>>;
+  /** Anchura propia de cada diapositiva en px (por posición); sin valor = la que reparte «a la vista» */
+  widths: Array<number | undefined>;
+  /** Transición de escala (una diapositiva a la vez, con fundido y zoom) */
+  scale: boolean;
+  arrowIcon: "chevron" | "arrow" | "caret";
+  arrowImage: string;
+  arrowColor: string;
+  arrowBg: string;
+  dotColor: string;
+  dotActiveColor: string;
+  arrowsBy: Record<CarDev, boolean>;
+  dotsBy: Record<CarDev, boolean>;
   view: { mobile: number; tablet: number; desktop: number };
   gap: number;
   center: boolean;
@@ -46,32 +65,82 @@ export function viewCount(raw: unknown, fallback: number): number {
   return Math.min(6, Math.max(1, Number.isFinite(n) ? n : fallback));
 }
 
+/** Número libre acotado (acepta coma decimal); vacío o ilegible = `undefined`. */
+export function freeNumber(raw: unknown, min: number, max: number, decimals = 2): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw)) return Math.min(max, Math.max(min, Number(raw.toFixed(decimals))));
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  const n = Number(raw.trim().replace(",", "."));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Number(n.toFixed(decimals)))) : undefined;
+}
+/** «320-480-» → anchuras en px por posición (vacío o 0 = sin anchura propia). */
+export function parseWidths(raw: unknown): Array<number | undefined> {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  return raw.split(/[-;]/).slice(0, 40).map((p) => { const n = freeNumber(p, 0, 3000, 0); return n && n >= 40 ? n : undefined; });
+}
+const HEXC = /^#[0-9a-f]{6}$/i;
+/** Clave del dato según el anfitrión: sin prefijo, la del bloque «carousel»; con prefijo («car»), la de la presentación o la sección. */
+const keyOf = (prefix: string, name: string): string => (prefix ? prefix + name[0].toUpperCase() + name.slice(1) : name);
+const safeUrl = (v: unknown): string => (typeof v === "string" && /^(\/(?![\/\\])|https:\/\/)[^\s"'<>]*$/.test(v.trim()) ? v.trim() : "");
+
 /** Ajustes profesionales efectivos de los datos del bloque (con los de serie donde no hay dato). */
-export function carouselPro(d: Record<string, unknown>): CarouselPro {
-  const per = Number(d.perView) || 3;
-  const gap = typeof d.gap === "string" && d.gap !== "auto" && (CAROUSEL_GAPS as readonly string[]).includes(d.gap) ? Number(d.gap) : 16;
-  const speed = Number(pick(d.speed, CAROUSEL_SPEEDS, "500"));
+export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPro {
+  const g = (name: string): unknown => d[keyOf(prefix, name)];
+  const per = Number(d.perView) || (prefix ? 1 : 3);
+  const listGap = typeof g("gap") === "string" && g("gap") !== "auto" && (CAROUSEL_GAPS as readonly string[]).includes(g("gap") as string) ? Number(g("gap")) : 16;
+  const gapD = freeNumber(g("gapExact"), 0, 400) ?? listGap;
+  const gapT = freeNumber(g("gapTablet"), 0, 400) ?? gapD;
+  const gapM = freeNumber(g("gapMobile"), 0, 400) ?? gapT;
+  const speed = Number(pick(g("speed"), CAROUSEL_SPEEDS, "500"));
+  const exact = (name: string, fallback: number): number => freeNumber(g(name + "X"), 1, 12) ?? viewCount(g(name), fallback);
+  const h = (dev: "" | "Tablet" | "Mobile"): { v: number; u: "px" | "vh" | "rem" } | undefined => {
+    const v = freeNumber(g("slideH" + dev), 20, 2000);
+    if (v === undefined) return undefined;
+    const u = pick(g("slideHU" + dev) ?? g("slideHU"), ["px", "vh", "rem"] as const, "px");
+    return { v, u };
+  };
+  const hD = h(""), hT = h("Tablet") ?? hD, hM = h("Mobile") ?? hT;
+  const col = (v: unknown): string => (typeof v === "string" && HEXC.test(v) ? v.toLowerCase() : "");
+  const tri = (name: string, base: boolean): Record<CarDev, boolean> => {
+    const t = g(name + "Tablet"), m = g(name + "Mobile");
+    const tv = t === "off" ? false : t === "on" ? true : base;
+    return { desktop: base, tablet: tv, mobile: m === "off" ? false : m === "on" ? true : tv };
+  };
+  const start = freeNumber(g("start"), 1, 99, 0);
+  const tr = g("transition");
   return {
-    on: d.pro === "on",
-    view: { mobile: viewCount(d.viewMobile, 1), tablet: viewCount(d.viewTablet, Math.min(2, per)), desktop: viewCount(d.viewDesktop, per) },
-    gap,
-    center: d.align === "center",
-    loop: d.loop === "on",
-    fade: d.transition === "fade",
+    on: g("pro") === "on",
+    gapBy: { desktop: gapD, tablet: gapT, mobile: gapM },
+    start: start === undefined ? 0 : start - 1,
+    height: { ...(hD ? { desktop: hD } : {}), ...(hT ? { tablet: hT } : {}), ...(hM ? { mobile: hM } : {}) },
+    widths: parseWidths(g("widths")),
+    scale: tr === "scale",
+    arrowIcon: pick(g("arrowIcon"), ["chevron", "arrow", "caret"] as const, "chevron"),
+    arrowImage: safeUrl(g("arrowImage")),
+    arrowColor: col(g("arrowColor")),
+    arrowBg: col(g("arrowBg")),
+    dotColor: col(g("dotColor")),
+    dotActiveColor: col(g("dotActiveColor")),
+    arrowsBy: tri("arrows", g("arrows") !== "off"),
+    dotsBy: tri("dots", g("dots") !== "off"),
+    view: { mobile: exact("viewMobile", 1), tablet: exact("viewTablet", Math.min(2, per)), desktop: exact("viewDesktop", per) },
+    gap: gapD,
+    center: g("align") === "center",
+    loop: g("loop") === "on",
+    fade: tr === "fade" || tr === "scale",
     speedMs: speed,
-    easing: CAROUSEL_EASINGS[pick(d.easing, Object.keys(CAROUSEL_EASINGS) as Array<keyof typeof CAROUSEL_EASINGS & string>, "ease-out")],
-    pauseHover: d.pauseHover !== "off",
-    pauseFocus: d.pauseFocus !== "off",
-    arrows: d.arrows !== "off",
-    arrowPos: pick(d.arrowPos, ["inside", "outside", "below"] as const, "inside"),
-    arrowSize: pick(d.arrowSize, ["s", "m", "l"] as const, "m"),
-    arrowStyle: pick(d.arrowStyle, ["round", "square", "plain"] as const, "round"),
-    dots: d.dots !== "off",
-    dotsPos: pick(d.dotsPos, ["below", "inside"] as const, "below"),
-    dotsStyle: pick(d.dotsStyle, ["dots", "bars", "numbers"] as const, "dots"),
-    dotsSize: pick(d.dotsSize, ["s", "m", "l"] as const, "m"),
-    progress: d.progress === "on",
-    thumbs: d.thumbs === "on",
+    easing: CAROUSEL_EASINGS[pick(g("easing"), Object.keys(CAROUSEL_EASINGS) as Array<keyof typeof CAROUSEL_EASINGS & string>, "ease-out")],
+    pauseHover: g("pauseHover") !== "off",
+    pauseFocus: g("pauseFocus") !== "off",
+    arrows: g("arrows") !== "off",
+    arrowPos: pick(g("arrowPos"), ["inside", "outside", "below"] as const, "inside"),
+    arrowSize: pick(g("arrowSize"), ["s", "m", "l"] as const, "m"),
+    arrowStyle: pick(g("arrowStyle"), ["round", "square", "plain"] as const, "round"),
+    dots: g("dots") !== "off",
+    dotsPos: pick(g("dotsPos"), ["below", "inside"] as const, "below"),
+    dotsStyle: pick(g("dotsStyle"), ["dots", "bars", "numbers"] as const, "dots"),
+    dotsSize: pick(g("dotsSize"), ["s", "m", "l"] as const, "m"),
+    progress: g("progress") === "on",
+    thumbs: g("thumbs") === "on",
   };
 }
 

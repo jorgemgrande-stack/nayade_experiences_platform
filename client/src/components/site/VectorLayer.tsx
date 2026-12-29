@@ -3,9 +3,11 @@
  * conectores miden los componentes reales a los que apuntan y se recalculan cuando cambian de tamaño o de posición (también por
  * interacciones). El estilo cambia con el estado de la página (reacciones) para resaltar la conexión seleccionada.
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { partColorCss } from "@shared/studio/parts";
 import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, type BlockVector, type Rect, type VecConnector, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { maskClipPath } from "@shared/studio/vectorEdit";
+import { VectorCanvasOverlay } from "@/components/admin/studio/VectorCanvasOverlay";
 import { useIx } from "@/lib/interactions/IxRuntime";
 
 const col = (c: string | undefined, fallback: string): string => (!c ? fallback : c === "none" ? "none" : partColorCss(c));
@@ -77,7 +79,11 @@ function Connector({ c, rects, uid }: { c: VecConnector; rects: Record<string, R
   );
 }
 
-export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: string }) {
+/** `edit`: solo en el lienzo de Elephant Studio con la sección seleccionada; permite arrastrar puntos, manejadores y extremos de conectores. */
+export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; blockId: string; edit?: { onChange: (v: BlockVector) => void } }) {
+  const [draft, setDraft] = useState<BlockVector | null>(null);
+  useEffect(() => setDraft(null), [saved]);
+  const vec = draft ?? saved;
   const uid = `vec-${useId().replace(/[^a-z0-9]/gi, "")}`;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -126,11 +132,27 @@ export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure]);
 
+  // Máscaras: la forma recorta el módulo al que apunta (sus medidas son % de ese módulo) y no se dibuja
+  const maskKey = JSON.stringify((vec.shapes ?? []).filter((s) => s.maskOf).map((s) => [s.maskOf, maskClipPath(s)]));
+  useLayoutEffect(() => {
+    const applied: Array<[HTMLElement, string]> = [];
+    (vec.shapes ?? []).forEach((s) => {
+      const css = s.maskOf ? maskClipPath(s) : undefined;
+      const el = s.maskOf && css ? document.getElementById(`bloque-${s.maskOf}`) : null;
+      if (el && css) { applied.push([el, el.style.clipPath]); el.style.clipPath = css; }
+    });
+    return () => applied.forEach(([el, prev]) => { el.style.clipPath = prev; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maskKey]);
+  const drawn = (vec.shapes ?? []).filter((s) => !s.maskOf);
+  const editable = !!edit && (drawn.length > 0 || conns.length > 0);
+
   return (
+    <>
     <div ref={box} aria-hidden data-vec-layer={blockId} className="pointer-events-none absolute inset-0 text-foreground" style={{ zIndex: vec.layer === "front" ? 5 : -1 }}>
-      {!!vec.shapes?.length && (
+      {drawn.length > 0 && (
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
-          {vec.shapes.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
+          {drawn.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
         </svg>
       )}
       {conns.length > 0 && size.w > 0 && (
@@ -139,5 +161,7 @@ export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: strin
         </svg>
       )}
     </div>
+    {editable && edit && <VectorCanvasOverlay vec={vec} rects={rects} size={size} owner={blockId} onDraft={setDraft} onCommit={(v) => { setDraft(v); edit.onChange(v); }} />}
+    </>
   );
 }

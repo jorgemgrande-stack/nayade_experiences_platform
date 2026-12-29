@@ -178,6 +178,16 @@ export default function StudioCanvas() {
         post({ kind: "stack", ids });
         return;
       }
+      // ES-035: Mayús o Ctrl + clic sobre un bloque lo añade o quita de la selección múltiple (sin editar texto)
+      if ((e.shiftKey || e.ctrlKey || e.metaKey) && !e.altKey && target?.closest("[data-studio-block]") && !target.closest("[contenteditable='true']")) {
+        const mid = target.closest("[data-studio-block]")?.getAttribute("data-studio-block");
+        if (mid) {
+          e.preventDefault();
+          e.stopPropagation();
+          post({ kind: "multi", id: mid });
+          return;
+        }
+      }
       const chrome = target && !target.closest("[data-studio-block]") ? chromePartOf(target) : null;
       if (chrome) {
         e.preventDefault();
@@ -360,6 +370,7 @@ export default function StudioCanvas() {
       onPart: (id, key) => post({ kind: "part", id, key }),
       fx: state.fx,
       onItemFocus: (id, index) => post({ kind: "item", id, index }),
+      onVec: (id, vec) => post({ kind: "vec", id, vec }),
       onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
       onAction: (id, action) => post({ kind: "action", id, action }),
       onAddAt: (index, parent, col) => post({ kind: "addAt", index, parent, col }),

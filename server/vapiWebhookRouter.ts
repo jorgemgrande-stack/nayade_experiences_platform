@@ -32,6 +32,7 @@ import { meterVoiceCall } from "./_core/externalMetering";
 import { installReceptionTools, recordReceptionCallReport } from "./receptionAi/vapiTools";
 import { configuredVapiWebhookSecret } from "./vapiCredentialsSource";
 import { persistedTranscript, scrubVapiPayload } from "./vapiPrivacy";
+import { classifyVapiFailure, reportVapiIncident } from "./vapiIncidents";
 import { recordLinkForCall, syncAiFollowup } from "./voiceCallLinkDb";
 import { claimWebhookEvent, completeWebhookClaim, payloadFingerprint, readWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "./webhookClaim";
 
@@ -380,6 +381,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
   } catch (err: any) {
     console.error("[VAPI Webhook] Error procesando payload:", err.message);
     await releaseWebhookClaim(_pool, claimKey); // el reintento legítimo podrá completarse
+    if (isMultiTenant()) void reportVapiIncident(classifyVapiFailure({ error: err }), "Webhook de llamadas");
     if (logId) {
       await _db.update(ghlWebhookLogs)
         .set({ status: "error", errorMessage: err.message?.slice(0, 500) ?? "Error desconocido" })
