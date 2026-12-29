@@ -2,6 +2,18 @@ import type es from "../es/connectSetup";
 
 const de: typeof es = {
   badge: { optional: "Optional", unverified: "Nicht geprüft", verified: "Geprüft", saved: "Gespeichert", notSaved: "Nicht gespeichert", failed: "Abgelehnt" },
+  phase: {
+    label: "Status des Sprachdienstes",
+    contracted: "Gebucht",
+    pending_setup: "Einrichtung ausstehend",
+    configured: "Eingerichtet, nicht verbunden",
+    connected: "Verbunden",
+    real_test_pending: "Echter Test ausstehend",
+    ready_to_activate: "Bereit zur Aktivierung",
+    active: "Aktiv",
+    disabled: "Deaktiviert",
+    with_incidents: "Mit Störungen",
+  },
   conn: {
     credentials: "Zugangsdaten",
     connection: "Verbindung zum Anbieter",

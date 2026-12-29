@@ -420,7 +420,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     contentY: oneOf(v.contentY, BLOCK_CONTENT_YS, "center"),
     contentWidth: oneOf(v.contentWidth, BLOCK_CONTENT_WIDTHS, "auto"),
     overlayDir: oneOf(v.overlayDir, BLOCK_OVERLAY_DIRS, "flat"),
-    overlayOpacity: clampInt(v.overlayOpacity, 0, 95, 0),
+    overlayOpacity: clampInt(v.overlayOpacity, 0, 100, 0),
     bgX: clampInt(v.bgX, 0, 100, 50),
     bgY: clampInt(v.bgY, 0, 100, 50),
     bgZoom: clampInt(v.bgZoom, 100, 250, 100),

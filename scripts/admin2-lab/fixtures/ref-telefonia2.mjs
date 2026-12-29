@@ -19,6 +19,7 @@ const llamadas = [
   call(7, { missed: true, result: "missed", answeredBy: null, durationSeconds: 0, extensions: ["100", "101", "103"], followup: pend("callback", 1), attendance: att("forward_failed", null, "provider", "failed", ["100", "101", "103"]) }),
   call(8, { missed: true, result: "missed", answeredBy: null, durationSeconds: 0, attendance: att("technical", null, "provider", "no money") }),
   call(9, { answeredBy: null, attendance: att("unidentified", null, "insufficient") }),
+  call(11, { result: "ai", answeredBy: "103", extensions: ["100", "101", "103"], hasRecording: false, followup: null, attendance: att("ai", "103", "vapi_inferred", null, ["100", "101", "103"]) }),
   call(10, { direction: "out", from: "+34910000000", to: "+34655333444", extensions: ["100"], attendance: att("outbound", "100", "provider", null, ["100"]) }),
 ];
 export default (esc) => {

@@ -1153,7 +1153,7 @@ function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {
     // El identificador del enlace es único en la página: la copia lleva otro
     m.slug = `${m.slug}-copia`.slice(0, 40).replace(/-+$/, "");
   }
-  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}), ...(b.parts ? { parts: structuredCloneSafe(b.parts) } : {}) } as PageBlock;
+  return { ...b, id, data, ...(b.effects ? { effects: structuredCloneSafe(b.effects) } : {}), ...(b.style ? { style: structuredCloneSafe(b.style) } : {}), ...(b.parts ? { parts: structuredCloneSafe(b.parts) } : {}), ...(b.look ? { look: structuredCloneSafe(b.look) } : {}) } as PageBlock;
 }
 
 // ─── Textos editables sobre la página ─────────────────────────────────────────
