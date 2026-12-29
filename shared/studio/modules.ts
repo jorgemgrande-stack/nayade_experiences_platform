@@ -16,6 +16,7 @@ import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
 import { TAB_PARTS } from "./tabParts";
+import { TAB_SELECTOR_HIDDEN } from "./tabResponsive";
 export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
 export type FieldDef = FieldDefBase & {
@@ -595,8 +596,12 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
     { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
     { key: "selector", label: "Selector de pestañas", kind: "select", optional: true, options: [{ value: "show", label: "Mostrar el de este bloque" }, { value: "hide", label: "Ocultarlo (las elige otro elemento de la página)" }], hint: "Con el selector oculto, las pestañas se cambian desde botones o iconos de la página con la acción «Elegir pestaña» (Interacciones)." },
+    { key: "selectorHidden", label: "Ocultar el selector según el dispositivo", kind: "select", optional: true, options: TAB_SELECTOR_HIDDEN, hint: "Por ejemplo, oculto en escritorio si los elige un diagrama de iconos. Escritorio: 1024 px o más; tableta: 768–1023 px; móvil: hasta 767 px." },
+    { key: "selectorFallback", label: "Selector de respaldo donde esté oculto", kind: "select", optional: true, options: [{ value: "on", label: "Sí: un desplegable compacto, para no dejar las fichas inaccesibles" }, { value: "off", label: "No: solo los elementos de la página las eligen" }], hint: "Aparece solo en los dispositivos donde has ocultado el selector. Desactívalo únicamente si en ellos hay otro selector visible." },
     { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
     { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
+    { key: "panelOrderTablet", label: "Orden del interior en tableta y móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto del general en pantallas de hasta 1023 px. No cambia las pestañas con orden propio." },
+    { key: "panelOrderMobile", label: "Orden del interior en móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto en pantallas de hasta 767 px. Vacío: el de tableta." },
     { key: "transition", label: "Transición entre contenidos", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "fade", label: "Fundido" }, { value: "slide", label: "Deslizar" }, { value: "zoom", label: "Zoom suave" }], hint: "Con «reducir movimiento» activado en el dispositivo no se anima." },
     { key: "transitionMs", label: "Duración de la transición", kind: "select", optional: true, options: [{ value: "300", label: "Normal (0,3 s)" }, { value: "150", label: "Rápida (0,15 s)" }, { value: "600", label: "Lenta (0,6 s)" }, { value: "900", label: "Muy lenta (0,9 s)" }] },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
@@ -1321,7 +1326,7 @@ export function libraryMatch(q: string, ...texts: string[]): boolean {
 export type InspectorTab = "content" | "design" | "behavior" | "advanced";
 
 /** Opciones de aspecto y distribución (pestaña Diseño). */
-const DESIGN_KEYS = new Set(["align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY", "color", "shape", "mobileSize"]);
+const DESIGN_KEYS = new Set(["selector", "selectorAlign", "selectorHidden", "selectorFallback", "align", "size", "variant", "kind", "height", "overlay", "imagePosition", "layout", "columns", "perView", "grayscale", "gap", "valign", "width", "vspace", "highlight", "composition", "ratio", "ratioMobile", "focusX", "focusY", "color", "shape", "mobileSize"]);
 /** Lo que pasa al usarlo: avance, intervalos, interacciones y opciones funcionales (pestaña Comportamiento). */
 const BEHAVIOR_KEYS = new Set(["autoplay", "interval", "transition", "arrows", "dots", "zoom", "zoomAmount", "zoomSeconds", "animate", "lightbox", "redirectUrl", "consent", "showClose", "closeOnOverlay", "closeOnEsc", "autoOpen", "autoDelay", "rememberOption", "rememberDays", "firstOpen", "exclusive"]);
 /** Ajustes técnicos, solo en el modo profesional (pestaña Avanzado). */
@@ -1335,6 +1340,8 @@ const ADVANCED_KEYS = new Set(["mobile", "tablet", "level"]);
 export function fieldTab(f: FieldDef, pro: boolean): InspectorTab | null {
   if (f.advanced && !pro) return null;
   if (ADVANCED_KEYS.has(f.key)) return pro ? "advanced" : null;
+  // BE-03: el orden del interior de la ficha es de aspecto (Diseño), junto a la posición del selector
+  if (f.kind === "order" && f.key.startsWith("panelOrder")) return "design";
   if (f.kind === "select" || f.kind === "link") {
     if (DESIGN_KEYS.has(f.key)) return "design";
     if (BEHAVIOR_KEYS.has(f.key)) return "behavior";

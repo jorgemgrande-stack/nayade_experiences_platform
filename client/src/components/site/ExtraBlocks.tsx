@@ -14,15 +14,16 @@ import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
 import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
 import { tabStatesCss } from "@shared/studio/tabStates";
+import { hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
 
 /** Textos fijos de estos bloques, según el idioma de la página (los demás los escribe la empresa en cada idioma). */
 const WORDS = {
-  es: { compare: "Comparar", notice: "Aviso", close: "Cerrar el aviso", left: "Quedan", ended: "El plazo ha terminado.", download: "Descargar el audio", tab: "Pestaña", yes: "Incluido", no: "No incluido", feature: "Característica" },
-  de: { compare: "Vergleichen", notice: "Hinweis", close: "Hinweis schließen", left: "Noch", ended: "Die Frist ist abgelaufen.", download: "Audio herunterladen", tab: "Reiter", yes: "Enthalten", no: "Nicht enthalten", feature: "Merkmal" },
-  en: { compare: "Compare", notice: "Notice", close: "Close notice", left: "Remaining", ended: "This offer has ended.", download: "Download audio", tab: "Tab", yes: "Included", no: "Not included", feature: "Feature" },
+  es: { compare: "Comparar", notice: "Aviso", close: "Cerrar el aviso", left: "Quedan", ended: "El plazo ha terminado.", download: "Descargar el audio", tab: "Pestaña", pickTab: "Elegir pestaña", yes: "Incluido", no: "No incluido", feature: "Característica" },
+  de: { compare: "Vergleichen", notice: "Hinweis", close: "Hinweis schließen", left: "Noch", ended: "Die Frist ist abgelaufen.", download: "Audio herunterladen", tab: "Reiter", pickTab: "Reiter wählen", yes: "Enthalten", no: "Nicht enthalten", feature: "Merkmal" },
+  en: { compare: "Compare", notice: "Notice", close: "Close notice", left: "Remaining", ended: "This offer has ended.", download: "Download audio", tab: "Tab", pickTab: "Choose tab", yes: "Included", no: "Not included", feature: "Feature" },
 };
 const pageLang = () => (typeof document === "undefined" ? "es" : document.documentElement.lang.slice(0, 2)) || "es";
 const words = () => WORDS[pageLang() as keyof typeof WORDS] ?? WORDS.es;
@@ -217,31 +218,36 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   const hideSelector = d.selector === "hide";
   // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
   const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
+  // BE-03: selector oculto por dispositivo y orden por dispositivo: solo CSS (el mismo componente, la pestaña elegida no se reinicia al cambiar de tamaño)
+  const devOrder = hasDeviceOrder(d);
+  const partial = !hideSelector && hiddenDevices(d.selector, d.selectorHidden).length > 0;
+  const respCss = tabResponsiveCss({ id, selector: d.selector, selectorHidden: d.selectorHidden, selectorFallback: d.selectorFallback, panelOrder: d.panelOrder, panelOrderTablet: d.panelOrderTablet, panelOrderMobile: d.panelOrderMobile, tabOrders: items.map((t) => t.order) });
+  const dp = (k: string) => (devOrder ? { "data-part": k } : {});
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
     const order = tabPartsOrder(t.order || d.panelOrder);
-    const customInner = order.join(",") !== TAB_PARTS_DEFAULT || t.panelLayout === "side";
+    const customInner = order.join(",") !== TAB_PARTS_DEFAULT || t.panelLayout === "side" || devOrder;
     const inv = t.panelStyle === "brand" || t.panelStyle === "dark";
     const frame = PANEL_FRAME[t.panelStyle ?? "default"] ?? PANEL_FRAME.default;
     const parts: Record<string, ReactNode> = {
-      image: t.imageUrl ? <img key="image" src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} /> : null,
-      title: t.title ? <h3 key="title" className={cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")}>{t.title}</h3> : null,
-      text: t.text ? <p key="text" className={cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")}>{t.text}</p> : null,
+      image: t.imageUrl ? <img key="image" {...dp("image")} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} /> : null,
+      title: t.title ? <h3 key="title" {...dp("title")} className={cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")}>{t.title}</h3> : null,
+      text: t.text ? <p key="text" {...dp("text")} className={cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")}>{t.text}</p> : null,
       bullets: bullets.length > 0 ? (
-        <ul key="bullets" className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
+        <ul key="bullets" {...dp("bullets")} className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
           {bullets.map((x, j) => (
             <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
           ))}
         </ul>
       ) : null,
       badge: t.badge || parseState(t.badgeState) ? (
-        <div key="badge" className="space-y-3">
+        <div key="badge" {...dp("badge")} className="space-y-3">
           {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
           {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
         </div>
       ) : null,
-      link: t.linkLabel && t.linkUrl ? <div key="link">{renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
+      link: t.linkLabel && t.linkUrl ? <div key="link" {...dp("link")}>{renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
     };
     const body = (() => {
       if (!customInner) {
@@ -265,7 +271,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
           </div>
         );
       }
-      return <div className="space-y-3 p-5 md:p-6">{order.map((k) => parts[k])}</div>;
+      return <div className={cn(devOrder ? "flex flex-col gap-3" : "space-y-3", "p-5 md:p-6")}>{order.map((k) => parts[k])}</div>;
     })();
     return (
       <div
@@ -288,9 +294,21 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
       </div>
     );
   };
+  const fallback = partial && d.selectorFallback !== "off" ? (
+    <select
+      data-tabs-fb=""
+      aria-label={words().pickTab}
+      value={current}
+      onChange={(e) => choose(Number(e.target.value))}
+      className="mb-3 min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {items.map((t, i) => <option key={i} value={i}>{t.label || `${words().tab} ${i + 1}`}</option>)}
+    </select>
+  ) : null;
   const tablist = hideSelector ? null : (
     <div
       ref={list}
+      {...(partial ? { "data-tabs-list": "" } : {})}
       data-anchors={anchors.filter(Boolean).join(" ") || undefined}
       role="tablist"
       aria-orientation={side ? "vertical" : "horizontal"}
@@ -328,7 +346,9 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
     <div data-tabs={id} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
       {anim && <style>{TAB_ANIM_CSS}</style>}
       {stateCss && <style>{stateCss}</style>}
-      <div className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+      {respCss && <style>{respCss}</style>}
+      {fallback}
+      <div {...(partial ? { "data-tabs-wrap": "" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}
         {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
         {d.layout === "bottom" ? tablist : <div className={cn("min-w-0", d.layout === "right" && !hideSelector && "md:order-1")}>{items.map(panel)}</div>}
