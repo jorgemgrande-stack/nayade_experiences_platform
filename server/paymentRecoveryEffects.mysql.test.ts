@@ -278,6 +278,9 @@ describe.skipIf(!URL_)("efectos posteriores al cobro (aplicación real, MySQL re
     const mo = pay.merchantOrder as string;
     mailsTo("lucia@comprador.example").length;
     const before = mailsTo("lucia@comprador.example").length;
+    // Presupuesto SIN fecha de servicio: la reserva lleva de relleno el día (UTC) en que se creó, que puede ser «ayer»
+    // en Madrid. No es un servicio vencido y la confirmación tiene que salir.
+    await q("UPDATE reservations SET booking_date = '2020-01-01' WHERE merchant_order = ?", [mo]);
     await post(notice(mo, pay.amountCents));
     await settled(mo);
     await vi.waitFor(async () => expect((await effects(String(quoteId))).every((e) => e.status === "done" || e.status === "skipped")).toBe(true), { timeout: 10_000 });
