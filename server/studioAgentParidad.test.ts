@@ -39,6 +39,7 @@ const SAMPLES: Record<string, unknown> = {
   comp: { inst: { variant: "grande", values: { titulo: "Hola" } } },
   interact: { on: [{ on: "click", do: [{ kind: "hide", target: "b" }] }] },
   locked: true,
+  link: { url: "/tienda", newTab: true, label: "Ir a la tienda" },
 };
 
 describe("ES-049 paridad: propiedades de bloque ES-035..048", () => {

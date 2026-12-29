@@ -1889,7 +1889,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       onPlay={(p) => setFxPlay({ ...p, nonce: Date.now() })}
                       onChange={(effects) => slugNow.current === slug && doc.updateBlock(selected.id, (b) => { const { effects: _old, ...rest } = b; return (effects.length ? { ...rest, effects } : rest) as PageBlock; })}
                     />
-                    <InteractionsEditor block={selected} blocks={blocks} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                    <InteractionsEditor block={selected} blocks={blocks} targets={targets} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                     </>
                   }
                   columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}

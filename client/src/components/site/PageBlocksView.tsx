@@ -24,6 +24,8 @@ import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
+import { walk } from "@shared/studio/tree";
+import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
@@ -4248,6 +4250,34 @@ function LayoutFrame({ id, css, children }: { id: string; css: string; children:
   );
 }
 
+/**
+ * BE-14: enlace de componente completo. El `<a>` estirado es el último hijo del bloque (no envuelve el contenido: sin enlaces anidados).
+ * En el lienzo del editor no se pinta nada: el clic selecciona y el doble clic edita. En la Vista previa se comporta como los botones.
+ */
+const BlockLinkDepth = createContext(0);
+function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; children: ReactNode }) {
+  const depth = useContext(BlockLinkDepth);
+  const link = b.link;
+  if (!link) return <>{children}</>;
+  return (
+    <BlockLinkDepth.Provider value={depth + 1}>
+      <div data-blk-link={b.id}>
+        {children}
+        <SmartLink
+          href={link.url}
+          preview={preview}
+          openIn={link.newTab ? "new" : "same"}
+          data-blk-cover=""
+          aria-label={blockLinkName(link, b.data, blockLabel(b.type))}
+          style={{ zIndex: blockLinkZ(depth) }}
+        >
+          {null}
+        </SmartLink>
+      </div>
+    </BlockLinkDepth.Provider>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -4264,9 +4294,17 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                 eb.type === "modal" ? (
                   renderBlock(eb, false, preview || !!ed, pageTitle)
                 ) : (
-                  <StyleFrame block={eb} edit={!!ed}>
-                    {renderBlock(eb, i === firstTitled, preview || !!ed, pageTitle)}
-                  </StyleFrame>
+                  ed ? (
+                    <StyleFrame block={eb} edit>
+                      {renderBlock(eb, i === firstTitled, true, pageTitle)}
+                    </StyleFrame>
+                  ) : (
+                    <LinkFrame b={eb} preview={preview}>
+                      <StyleFrame block={eb} edit={false}>
+                        {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
+                      </StyleFrame>
+                    </LinkFrame>
+                  )
                 )
               }
             </IxBlock>
@@ -4313,6 +4351,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
   const pageAccent = useMemo(() => pageAccentOf(blocks), [blocks]);
+  const hasBlockLinks = useMemo(() => { let any = false; walk(blocks, ({ block }) => { if (block.link) any = true; }); return any; }, [blocks]);
   // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
   const rootRef = useRef<HTMLDivElement>(null);
   const ui = siteUiText(useSiteLocale().locale);
@@ -4334,6 +4373,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         onMouseLeave={() => setHoverId(null)}
         onMouseOver={() => hoverId && setHoverId(null)}
       >
+        {!editing && hasBlockLinks && <style>{BLOCK_LINK_CSS}</style>}
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>

@@ -16,6 +16,7 @@ import type { BlockVector } from "./vector";
 import type { BlockAnim } from "./anim";
 import type { BlockComp } from "./components";
 import type { ButtonPrecision } from "./buttonPrecision";
+import type { BlockLink } from "./blockLink";
 
 export interface BlockExt {
   interact?: BlockInteract;
@@ -30,8 +31,10 @@ export interface BlockExt {
   comp?: BlockComp;
   /** ES-045: botón de precisión aplicado a TODOS los botones del bloque, sea cual sea el componente. */
   bx?: ButtonPrecision;
+  /** BE-14: enlace de componente completo (toda la superficie del bloque lleva a un destino). */
+  link?: BlockLink;
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx", "link"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

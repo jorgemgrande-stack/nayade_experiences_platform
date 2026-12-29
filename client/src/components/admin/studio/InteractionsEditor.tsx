@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { IX_LIMITS, interactionProblems, visKey, type BlockInteract, type IxAction, type IxActionKind, type IxEvent, type IxReaction, type IxRule } from "@shared/studio/interactions";
 import { walk } from "@shared/studio/tree";
+import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
 const EVENT_LABEL: Record<IxEvent, string> = {
@@ -19,7 +20,7 @@ const EVENT_LABEL: Record<IxEvent, string> = {
 };
 const ACTION_LABEL: Record<IxActionKind, string> = {
   setState: "Activar un estado", toggleState: "Alternar entre dos estados", show: "Mostrar un componente", hide: "Ocultar un componente", toggle: "Alternar visibilidad",
-  scrollTo: "Desplazarse hasta un componente", openModal: "Abrir una ventana emergente", closeModal: "Cerrar la ventana abierta", selectTab: "Seleccionar una pestaña", reset: "Restablecer el estado inicial",
+  scrollTo: "Desplazarse hasta un componente", navigate: "Ir a una página o dirección", openModal: "Abrir una ventana emergente", closeModal: "Cerrar la ventana abierta", selectTab: "Seleccionar una pestaña", reset: "Restablecer el estado inicial",
 };
 const DEVICE_LABEL = { desktop: "Escritorio", tablet: "Tableta", mobile: "Móvil" } as const;
 
@@ -33,7 +34,7 @@ const textOf = (b: PageBlock): string => {
 const FIELD_LABEL: Record<string, string> = { title: "Titular", subtitle: "Subtítulo", eyebrow: "Antetítulo", text: "Texto", html: "Texto con formato", body: "Cuerpo", description: "Descripción", label: "Etiqueta", heading: "Titular", imageUrl: "Imagen", image: "Imagen", src: "Imagen o archivo", url: "Enlace", buttonLabel: "Texto del botón", caption: "Pie de imagen", alt: "Texto alternativo" };
 const fieldLabel = (k: string, t: (s: string) => string): string => (FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k);
 
-export function InteractionsEditor({ block, blocks, update }: { block: PageBlock; blocks: PageBlock[]; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+export function InteractionsEditor({ block, blocks, update, targets = [] }: { block: PageBlock; blocks: PageBlock[]; targets?: LinkTarget[]; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const cur: BlockInteract = block.interact ?? {};
   const rules = cur.on ?? [];
@@ -139,6 +140,12 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
                     <option value="next">{tx("La siguiente (solo carrusel)")}</option>
                     <option value="prev">{tx("La anterior (solo carrusel)")}</option>
                   </select>
+                </div>
+              )}
+              {a.kind === "navigate" && (
+                <div className="space-y-1.5">
+                  <LinkPicker value={a.url ?? ""} onChange={(url) => setAction(i, k, { url })} targets={targets} />
+                  <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!a.newTab} onChange={(e) => setAction(i, k, { newTab: e.target.checked ? true : undefined })} />{tx("Abrir en una pestaña nueva")}</label>
                 </div>
               )}
               {a.kind === "openModal" && (

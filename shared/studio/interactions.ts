@@ -12,10 +12,11 @@
  */
 import type { BlockStyle, Device, PageBlock } from "../pageBlocks";
 import { walk } from "./tree";
+import { normalizeNavigateTarget } from "./blockLink";
 
 export const IX_EVENTS = ["click", "hoverIn", "hoverOut", "focus", "blur", "inView", "outView", "scroll", "load", "delay", "state", "hash"] as const;
 export type IxEvent = (typeof IX_EVENTS)[number];
-export const IX_ACTION_KINDS = ["setState", "toggleState", "show", "hide", "toggle", "scrollTo", "openModal", "closeModal", "selectTab", "reset"] as const;
+export const IX_ACTION_KINDS = ["setState", "toggleState", "show", "hide", "toggle", "scrollTo", "openModal", "closeModal", "selectTab", "reset", "navigate"] as const;
 export type IxActionKind = (typeof IX_ACTION_KINDS)[number];
 
 export const IX_LIMITS = { rules: 12, actions: 8, reactions: 24, keyLen: 40, valueLen: 60, delayMax: 60000, scrollMax: 100000, depth: 8, runsPerSecond: 60 } as const;
@@ -36,6 +37,9 @@ export interface IxAction {
   index?: number;
   /** selectTab sobre un carrusel: «siguiente» o «anterior» respecto a su diapositiva activa (sustituye a `index`) */
   step?: "next" | "prev";
+  /** navigate (BE-14): dirección (página de la web, ancla, http(s), correo, teléfono) y apertura en pestaña nueva */
+  url?: string;
+  newTab?: true;
   /** Retraso propio en milisegundos (secuencias coordinadas) */
   delay?: number;
 }
@@ -102,6 +106,12 @@ function normalizeAction(r: unknown): IxAction | null {
       if (!IX_KEY_RE.test(key) && !/^(vis|tab):[a-z0-9_-]{1,64}$/i.test(key)) return null;
       a.key = key;
     }
+  } else if (kind === "navigate") {
+    // Misma lista de esquemas que los botones (nunca javascript: ni data:)
+    const to = normalizeNavigateTarget({ url: r.url, newTab: r.newTab });
+    if (!to) return null;
+    a.url = to.url;
+    if (to.newTab) a.newTab = true;
   } else if (kind === "openModal" || kind === "closeModal") {
     const slug = str(r.slug, 64);
     if (kind === "openModal" && !ID_RE.test(slug)) return null;

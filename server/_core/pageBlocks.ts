@@ -8,6 +8,7 @@
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
+import { normalizeBlockLink, safeHref } from "../../shared/studio/blockLink";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
@@ -67,17 +68,8 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T)
 /** Un único enlace a campo de una colección (`{{campo.foto}}`, `{{campo.enlace.url}}`): válido como dirección en una plantilla de ficha. */
 const FIELD_LINK_RE = /^\{\{campo\.[a-z][a-z0-9_]{0,39}(\.(url|alt|label))?\}\}$/;
 export function safeLink(v: unknown): string {
-  const s = str(v, PAGE_LIMITS.url).replace(/\s+/g, "");
-  if (!s) return "";
-  if (FIELD_LINK_RE.test(s)) return s;
-  // Un «#» suelto (o «https://») es un valor provisional, no un destino: no se conserva
-  if (s === "#") return "";
-  if (/^\/(?!\/)/.test(s) || s.startsWith("#")) return s;
-  if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
-  if (/^(mailto|tel):[^\s]+$/i.test(s)) return s;
-  // Escrito sin el protocolo («www.ejemplo.es»): enlace externo seguro
-  if (/^www\.[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(s)) return `https://${s}`;
-  return "";
+  // Una sola lista de esquemas permitidos (BE-14): la misma para botones, menú y enlace de componente
+  return safeHref(v);
 }
 
 /**
@@ -561,6 +553,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   comp: normalizeComp,
   /** ES-045: botones de precisión de todo el bloque */
   bx: normalizeButtonPrecision,
+  /** BE-14: enlace de componente completo (destino y apertura saneados; sin destino válido no se guarda) */
+  link: normalizeBlockLink,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {

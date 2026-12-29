@@ -22,6 +22,7 @@ import { PositionEditor } from "@/components/admin/studio/PositionEditor";
 import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
 import { ButtonPrecisionEditor } from "@/components/admin/studio/ButtonPrecisionEditor";
+import { BlockLinkEditor, supportsBlockLink } from "@/components/admin/studio/BlockLinkEditor";
 import { VectorEditor } from "@/components/admin/studio/VectorEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
@@ -185,6 +186,11 @@ export function BlockInspector({
         <div className="space-y-4">
           {advancedFields.map(control)}
           <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="advanced" />
+          {supportsBlockLink(block) && (
+            <StyleGroup title={tx("Enlace del componente completo")}>
+              <BlockLinkEditor block={block} update={update} targets={targets} />
+            </StyleGroup>
+          )}
         </div>
       ) : current === "behavior" ? (
         <div className="space-y-5">
