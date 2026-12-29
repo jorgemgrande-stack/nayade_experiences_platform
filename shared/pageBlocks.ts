@@ -141,7 +141,7 @@ export interface BlockDataMap {
   };
   /** Galería: en rejilla, mosaico (alturas libres) o carrusel; con visor a pantalla completa opcional */
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
-  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string };
+  button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string; /** ES-045: botón de precisión */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
   columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
@@ -183,7 +183,7 @@ export interface BlockDataMap {
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
-  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }> };
+  button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link" }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
   accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */

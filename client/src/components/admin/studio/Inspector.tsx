@@ -19,6 +19,7 @@ import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
 import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
+import { ButtonPrecisionEditor } from "@/components/admin/studio/ButtonPrecisionEditor";
 import { VectorEditor } from "@/components/admin/studio/VectorEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
@@ -240,6 +241,7 @@ export function BlockInspector({
           <PositionEditor block={block} update={update} />
           <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
+          {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
           <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}
