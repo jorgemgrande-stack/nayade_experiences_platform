@@ -1,6 +1,6 @@
 /**
  * Consultas SQL REALMENTE ejecutadas en la base de la empresa por las llamadas que Admin 3.x añade al panel, contadas por
- * MySQL (performance_schema, por esquema). Laboratorio: dos empresas sintéticas en el MySQL efímero de CI.
+ * MySQL (registro general, por el usuario de esa empresa: incluye las sentencias preparadas). Laboratorio: dos empresas sintéticas en el MySQL efímero de CI.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import mysql from "mysql2/promise";
@@ -13,33 +13,41 @@ describe.skipIf(!URL_)("Admin 3.1 · consultas SQL ejecutadas", () => {
   let admin: string;
   /** Conexión de la prueba (no la de la aplicación): la única que lee performance_schema. */
   let root: mysql.Connection;
-  let schema: string;
+  /** Usuario MySQL de la empresa «a»: propio de esta prueba, así que no se cuela el trabajo de otras. */
+  let tenantUser: string;
+  let previous: { general_log: number; log_output: string };
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "admin31sql");
     admin = await ess.login("a", "admin");
     root = await mysql.createConnection({ uri: URL_! });
-    schema = (await ess.sql<{ d: string }>("a", "SELECT DATABASE() AS d"))[0].d;
+    tenantUser = (await ess.sql<{ u: string }>("a", "SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AS u"))[0].u;
+    const [vars] = await root.query("SELECT @@global.general_log AS general_log, @@global.log_output AS log_output");
+    previous = (vars as Array<typeof previous>)[0];
+    await root.query("SET GLOBAL log_output = 'TABLE'");
+    await root.query("SET GLOBAL general_log = 1");
   }, 240_000);
 
   afterAll(async () => {
+    if (previous) {
+      await root.query("SET GLOBAL general_log = ?", [previous.general_log]);
+      await root.query("SET GLOBAL log_output = ?", [previous.log_output]);
+    }
     await root?.end();
     await ess?.close();
   });
 
-  /** Sentencias ejecutadas en la base de la empresa «a», sin contar las de esta propia lectura. */
-  const statements = async () => {
-    const [rows] = await root.query("SELECT DIGEST_TEXT AS t, COUNT_STAR AS n FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME = ?", [schema]);
-    return new Map((rows as Array<{ t: string | null; n: number | string }>).filter((r) => r.t).map((r) => [r.t!, Number(r.n)]));
-  };
+  /** Sentencias que la empresa «a» envía a MySQL durante una llamada. */
   const measure = async (run: () => Promise<{ status: number; text: string }>) => {
     await run(); // calienta cachés de identidad y sesión
-    const before = await statements();
+    await root.query("TRUNCATE TABLE mysql.general_log");
     const res = await run();
-    const after = await statements();
-    const delta: Array<{ sql: string; n: number }> = [];
-    for (const [t, n] of after) if (n > (before.get(t) ?? 0)) delta.push({ sql: t.slice(0, 140), n: n - (before.get(t) ?? 0) });
-    return { status: res.status, total: delta.reduce((a, b) => a + b.n, 0), delta };
+    const [rows] = await root.query(
+      "SELECT LEFT(CONVERT(argument USING utf8mb4), 140) AS t, COUNT(*) AS n FROM mysql.general_log WHERE user_host LIKE CONCAT(?, '[%') AND command_type IN ('Query', 'Execute') GROUP BY t",
+      [tenantUser],
+    );
+    const delta = (rows as Array<{ t: string; n: number | string }>).map((r) => ({ sql: r.t, n: Number(r.n) }));
+    return { status: res.status, total: delta.reduce((x, d) => x + d.n, 0), delta };
   };
 
   it("mide favoritos y el resumen por canal frente a una llamada que ya existía", async () => {
@@ -54,6 +62,9 @@ describe.skipIf(!URL_)("Admin 3.1 · consultas SQL ejecutadas", () => {
       if (["auth.me", "navFavorites.get", "knowledge.summary", "knowledge.channels"].includes(proc)) expect(r.status, proc).toBe(200);
       for (const d of r.delta) console.log(`[SQL]   ${d.n}× ${d.sql}`);
     }
+    // La medición tiene que ver algo: un cero generalizado significa que no está contando
+    expect(out["knowledge.summary"]).toBeGreaterThan(0);
+    expect(out["learning.admin.courses"]).toBeGreaterThan(0);
     // Favoritos: una lectura propia sobre la sesión; el resumen por canal no multiplica las lecturas del resumen general.
     expect(out["navFavorites.get"] - out["auth.me"]).toBeLessThanOrEqual(1);
     expect(out["knowledge.channels"]).toBeLessThanOrEqual(out["knowledge.summary"] + 1);
