@@ -59,7 +59,10 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
   const setRule = (i: number, p: Partial<IxRule>) => write({ ...cur, on: rules.map((r, j) => (j === i ? { ...r, ...p } : r)) }, `r${i}`);
   const setAction = (i: number, k: number, p: Partial<IxAction>) => setRule(i, { do: rules[i].do.map((a, j) => (j === k ? { ...a, ...p } : a)) });
   const newAction = (kind: IxActionKind): IxAction => ({ kind, ...(kind === "setState" || kind === "toggleState" ? { key: "seleccion", value: "1" } : kind === "show" || kind === "hide" || kind === "toggle" || kind === "scrollTo" || kind === "selectTab" ? { target: all.find((x) => x.id !== block.id)?.id ?? block.id } : {}) });
-  const addRule = () => write({ ...cur, on: [...rules, { id: `r${Date.now().toString(36)}`, on: "click", do: [newAction("setState")] }].slice(0, IX_LIMITS.rules) }, "addRule");
+  const addRule = () => {
+    const fresh: IxRule = { id: `r${Date.now().toString(36)}`, on: "click", do: [newAction("setState")] };
+    write({ ...cur, on: [...rules, fresh].slice(0, IX_LIMITS.rules) }, "addRule");
+  };
   const setReact = (i: number, p: Partial<IxReaction>) => write({ ...cur, react: react.map((r, j) => (j === i ? { ...r, ...p } : r)) }, `x${i}`);
 
   const data = block.data as unknown as Record<string, unknown>;
