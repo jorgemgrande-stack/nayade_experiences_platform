@@ -34,6 +34,7 @@ export default {
     groupProducts: "Tus productos",
     groupPeople: "Personas",
     studioHome: "Editor visual",
+    knowledgeLink: "Conocimiento",
     groupComms: "Comunicaciones",
     groupAi: "Inteligencia artificial",
     groupModules: "Módulos",

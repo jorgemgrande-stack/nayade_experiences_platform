@@ -130,7 +130,7 @@ export function asLeafEntry(child: ResolvedLeaf, parent: ResolvedItem): Resolved
   return { ...child, parentKey: parent.key ?? parent.href };
 }
 
-export function groupNavForReference(sections: readonly ResolvedSection[], opts: { pending: boolean; studioHomeLabel?: string } = { pending: true }): RefNav {
+export function groupNavForReference(sections: readonly ResolvedSection[], opts: { pending: boolean; studioHomeLabel?: string; knowledgeLabel?: string } = { pending: true }): RefNav {
   const studioHomeLabel = opts.studioHomeLabel ?? "Editor visual";
   // Todas las entradas por clave; las que no tienen clave (menú de siempre y extensiones) se tratan aparte
   const pool = new Map<string, ResolvedItem>();
@@ -200,7 +200,7 @@ export function groupNavForReference(sections: readonly ResolvedSection[], opts:
   const knowledge = take(pool, ["t-conocimiento"]);
   const withKnowledge = (items: ResolvedItem[], canal: string): ResolvedItem[] =>
     items.length && knowledge[0]
-      ? [...items, { ...knowledge[0], label: "Conocimiento", href: `/admin/conocimiento?canal=${canal}`, key: `k-${canal}`, children: undefined }]
+      ? [...items, { ...knowledge[0], label: opts.knowledgeLabel ?? "Conocimiento", href: `/admin/conocimiento?canal=${canal}`, key: `k-${canal}`, children: undefined }]
       : items;
   const voiceHasAi = !reception.length && aiCalls.length > 0;
   const comunicaciones: RefEntry[] = compact([
