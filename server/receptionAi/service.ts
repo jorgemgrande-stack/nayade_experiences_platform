@@ -47,6 +47,7 @@ import {
   type SettingsInput,
   type SlotInfo,
 } from "../../shared/receptionAi";
+import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
@@ -92,6 +93,12 @@ export interface ReceptionDeps {
   companyName: () => string;
   /** Números propios de la empresa (Phone, solo lectura) para impedir transferencias que vuelvan a la asistente. Ausente: sin comprobación. */
   ownNumbers?: () => Promise<string[]>;
+  /**
+   * Elephant Knowledge por voz (`consultar_conocimiento`), tras la bandera `voice_tool` de ESTA empresa. `enabled` decide si el asistente
+   * lo publica; `answer` recibe el `assistantId` de la llamada (nunca la empresa, que sale del contexto) y siempre devuelve un texto seguro.
+   * Ausente: la herramienta no existe y el asistente es el histórico.
+   */
+  voiceKnowledge?: { enabled: () => Promise<boolean>; answer: (assistantId: string, args: unknown) => Promise<string> };
   catalog: () => Promise<CatalogEntry[]>;
   slots: (productId: number, date: string) => Promise<{ slots: SlotInfo[]; bookedBySlot: Map<number | null, number> }>;
   createLead: (l: LeadInput) => Promise<number>;
@@ -130,6 +137,8 @@ export interface VoiceStatus {
   toolsUrl: string;
   webhookUrl: string;
   problems: string[];
+  /** Fase del canal de voz (contratado → … → activo/desactivado/con incidencias), igual para cualquier empresa. */
+  phase: ChannelPhase;
 }
 
 export interface ChatView {
@@ -309,7 +318,8 @@ export class ReceptionService {
   }
 
   private async assistantPayload(settings: ReceptionSettings, secret: string) {
-    const base = buildVapiAssistant({ ownNumbers: await this.ownNumbersSafe(), companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
+    const knowledgeTool = await this.d.voiceKnowledge?.enabled().catch(() => false) ?? false;
+    const base = buildVapiAssistant({ knowledgeTool, ownNumbers: await this.ownNumbersSafe(), companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
     let saved: { saved: boolean; profile: ReceptionProfile } | null = null;
     try { saved = this.d.profile ? await this.d.profile() : null; } catch { saved = null; } // sin poder leer el perfil: el asistente no cambia
     return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;
@@ -325,7 +335,11 @@ export class ReceptionService {
     let inSync: boolean | null = null;
     if (settings.vapiSyncedHash && secret) inSync = sha(JSON.stringify(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
     else if (settings.vapiSyncedHash) inSync = false;
+    const credentialsOk = !!creds.apiKey && !!secret;
+    const realCallSeen = ((await this.d.store.conversations({ channel: "voice", days: 3650, limit: 1, offset: 0 }).catch(() => ({ total: 0 }))).total ?? 0) > 0;
+    const phase = channelPhase({ credentialsOk, connected: !!settings.vapiAssistantId && inSync === true, activated: settings.enabled, realCallSeen, incident: !!settings.vapiAssistantId && !credentialsOk });
     return {
+      phase,
       hasApiKey: !!creds.apiKey,
       hasWebhookSecret: !!secret,
       ready: !!creds.apiKey && !!secret && settings.enabled,
@@ -391,7 +405,7 @@ export class ReceptionService {
     for (const c of calls) {
       let result: string;
       try {
-        result = await this.runTool(settings, c.name, c.args, conv);
+        result = await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
       } catch {
         result = "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }
@@ -401,7 +415,13 @@ export class ReceptionService {
     return { results };
   }
 
-  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null): Promise<string> {
+  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null): Promise<string> {
+    if (name === VAPI_TOOL_NAMES.knowledge) {
+      // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
+      const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
+      if (!this.d.voiceKnowledge || !assistantId) return NO_DATA;
+      return (await this.d.voiceKnowledge.answer(assistantId, a).catch(() => NO_DATA)) || NO_DATA;
+    }
     if (name === VAPI_TOOL_NAMES.availability) {
       const service = argStr(a, "servicio", 160);
       const date = argStr(a, "fecha", 20);

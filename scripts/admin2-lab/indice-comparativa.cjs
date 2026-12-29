@@ -1,6 +1,6 @@
 /* Genera docs/zadarma/comparativa-visual-28-12/index.html a partir de las imágenes de la carpeta img/. Uso: node scripts/admin2-lab/indice-comparativa.cjs */
 const fs = require("fs"), path = require("path");
-const OUT = path.join(process.cwd(), "docs", "zadarma", "comparativa-visual-28-12");
+const OUT = process.env.COMPARATIVA_DIR || path.join(process.cwd(), "docs", "zadarma", "comparativa-visual-28-12");
 const imgs = fs.readdirSync(path.join(OUT, "img"));
 const PANT = [
   ["Elephant Voice (laboratorio, datos ficticios)", [
@@ -8,6 +8,7 @@ const PANT = [
     ["voice-historial", "Historial de llamadas y columna «Atendió»", "Cada fila indica quién atendió: persona y extensión, IA (con o sin conversación vinculada), perdida, cancelada, rechazada, desvío fallido, fallo técnico o sin identificar."],
     ["voice-historial-final", "Historial: resto de estados", "Final de la lista: perdida, cancelada, rechazada, desvío fallido, fallo técnico, sin identificar y saliente."],
     ["voice-detalle-ia", "Detalle: atendida por la IA", "Evidencia de la atención, resumen de la conversación de IA vinculada y devolución pendiente."],
+    ["voice-detalle-ia-inferido", "Detalle: IA con vínculo inferido", "La conversación de IA se asocia por evidencia única coincidente (sin identificador común) y se indica como inferida, no confirmada."],
     ["voice-detalle-desvio", "Detalle: desvío fallido a la IA", "Llegó a la extensión 103 y no se completó: se explica el motivo y queda por devolver."],
     ["voice-detalle-perdida", "Detalle: llamada perdida", "Nadie atendió; seguimiento y devolución."],
     ["voice-detalle-sin-identificar", "Detalle: sin identificar", "Evidencia insuficiente: no se inventa quién atendió."],
