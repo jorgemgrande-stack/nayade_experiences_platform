@@ -12,6 +12,7 @@ import { issueRedsysQuoteInvoice, redsysQuoteConfirmationHtml, sendRedsysQuoteCo
 import type { EffectHandler, EffectRow } from "../effects";
 import { recordIncident } from "../ledger";
 import { BLOCKED, confirmMail, madridToday, mailEffect, mailKey, serviceBlock, waitFor } from "../mailPolicy";
+import { reservationProductFromQuoteItems } from "../../reservationUtils";
 import { enqueueQuoteEffects } from "./quotePlan";
 import { payMethodOf } from "./orders";
 
@@ -54,10 +55,17 @@ const invoiced = (run: (l: Invoiced, e: EffectRow) => Promise<void | { skip: str
 };
 const step = (run: (l: Invoiced, e: EffectRow) => Promise<void | { skip: string }>): EffectHandler => ({ mode: "repeatable", run: invoiced(run) });
 
+/**
+ * La reserva de un presupuesto SIN fecha de servicio lleva de relleno el día (UTC) en que se creó: no es una fecha de
+ * servicio y no puede darlo por vencido (entre las 00:00 y las 01:00/02:00 de Madrid ya parecía «pasado»).
+ */
+const serviceRow = <R extends { bookingDate?: string | null }>(l: Loaded, r: R): R =>
+  l.quote.activityDate || l.lead?.preferredDate || reservationProductFromQuoteItems(l.quote.items).mainServiceDate ? r : { ...r, bookingDate: null };
+
 /** ¿Se puede confirmar todavía? El presupuesto anulado o la reserva cancelada lo impiden. */
 const quoteBlock = (l: Loaded) => {
   if (l.quote.status === "rechazado" || l.quote.status === "perdido") return `${BLOCKED}presupuesto anulado`;
-  return l.reservation ? serviceBlock([l.reservation]) : null;
+  return l.reservation ? serviceBlock([serviceRow(l, l.reservation)]) : null;
 };
 
 const planOf = async (l: Loaded) =>
@@ -241,7 +249,7 @@ export function quoteHandlers(): Record<string, EffectHandler> {
       if (!l?.lead?.email) return { skip: "sin correo de cliente" };
       if (l.quote.status !== "aceptado") return { skip: `${BLOCKED}el plan ya no está activo` };
       const [r] = await l.d.select().from(reservations).where(eq(reservations.quoteId, l.quote.id)).orderBy(asc(reservations.id)).limit(1);
-      const blocked = r ? serviceBlock([r]) : null;
+      const blocked = r ? serviceBlock([serviceRow(l, r)]) : null;
       if (blocked) return { skip: blocked };
       const plan = await planOf(l);
       if (plan.some((i) => i.status === "pending" && i.dueDate && i.dueDate < madridToday())) return { skip: `${BLOCKED}instrucciones de pago caducadas (cuota vencida)` };
