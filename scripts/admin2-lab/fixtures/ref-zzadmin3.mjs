@@ -19,10 +19,16 @@ const curso = (id, title, status, verified, pending) => ({
 
 const idioma = () => ({ locale: globalThis.__labLocale ?? "es" });
 
+// Favoritos del menú: se guardan en memoria mientras dura el laboratorio
+const favoritos = {
+  "navFavorites.get": () => ({ hrefs: globalThis.__labFav ?? [] }),
+  "navFavorites.set": (entrada) => { globalThis.__labFav = entrada?.json?.hrefs ?? entrada?.hrefs ?? []; return { persisted: true }; },
+};
+
 export default (esc) => {
-  if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma };
+  if (!PERFILES_ADMIN3.has(esc.id)) return { "uiLocale.get": idioma, ...favoritos };
   const modulos = MODULOS[esc.id] ?? [];
-  const out = { "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
+  const out = { ...favoritos, "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
   if (TELEFONIA.has(esc.id)) out["zadarma.status"] = { enabled: true, configured: false };
   // Contadores de «Pendientes» del Inicio (telefonía); sin ellos la portada no puede pintarse
   out["zadarma.deskOverview"] = { since: 0, timeZone: "Europe/Madrid", counts: { received: 0, made: 0, missed: 0, answeredByAi: 0, answered: 0, pendingCallbacks: 0 }, recent: [], sync: { state: "ok" } };

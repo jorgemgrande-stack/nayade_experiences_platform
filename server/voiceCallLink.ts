@@ -12,7 +12,7 @@
  */
 
 export type LinkState = "not_applicable" | "pending" | "ambiguous" | "linked";
-export type LinkMethod = "pbx_call_id" | "manual";
+export type LinkMethod = "pbx_call_id" | "manual" | "inferred";
 export type CallOrigin = "web" | "phone" | "unknown";
 
 /** Ventana de la evidencia auxiliar (no vinculante). */

@@ -12,7 +12,7 @@ describe("adaptador de Zadarma: solo +NÚMERO@sip.vapi.ai", () => {
     for (const bad of [null, undefined, "", "911234567", "34911234567", "+0123456789", "+34 abc", "+123", "+1234567890123456", "sip:abc@sip.vapi.ai"]) expect(zadarmaDestinationFor(bad as any)).toBeNull();
   });
   it("un URI aleatorio del contrato genérico NO es compatible con Zadarma", () => {
-    expect(RANDOM_SIP_URI_COMPATIBILITY.zadarma).toBe(false);
+    expect(RANDOM_SIP_URI_COMPATIBILITY.zadarma).toBe("unconfirmed");
     expect(isZadarmaCompatibleDestination("sip:recepcion-abc123def456@sip.vapi.ai")).toBe(false);
     expect(isZadarmaCompatibleDestination("recepcion-abc123def456@sip.vapi.ai")).toBe(false);
     expect(isZadarmaCompatibleDestination("+34911234567@sip.vapi.ai")).toBe(true);
@@ -36,5 +36,30 @@ describe("adaptador de Zadarma: solo +NÚMERO@sip.vapi.ai", () => {
     expect(zadarmaVapiReady()).toBe(false);
     expect(ZADARMA_VAPI_CHECKLIST.some((c) => c.state === "unconfirmed_vapi")).toBe(true);
     expect(ZADARMA_VAPI_CHECKLIST.find((c) => c.id === "zadarma_source_ips")?.state).toBe("missing_in_both");
+  });
+});
+
+import { ZADARMA_VAPI_ARCHITECTURES, zadarmaNativeDestinationFor, zadarmaVapiReadiness } from "./voiceZadarmaAdapter";
+describe("Fase A/G: SIP nativo y niveles de preparación", () => {
+  it("destino nativo: sin «sip:», sin «+», solo hosts de Vapi", () => {
+    expect(zadarmaNativeDestinationFor("sip:elea-0123456789abcdef@sip.vapi.ai")).toBe("elea-0123456789abcdef@sip.vapi.ai");
+    expect(zadarmaNativeDestinationFor("elea-0123456789@SIP.EU.VAPI.AI")).toBe("elea-0123456789@sip.eu.vapi.ai");
+    for (const bad of [null, "", "sip:+34910000099@sip.vapi.ai", "sip:corto@sip.vapi.ai", "sip:elea-0123456789@otro.com", "sin-arroba", "sip:a b c d e f g@sip.vapi.ai"]) expect(zadarmaNativeDestinationFor(bad)).toBeNull();
+  });
+  it("el nativo es la primera opción y no crea recursos; las alternativas BYO solo por rechazo", () => {
+    expect(ZADARMA_VAPI_ARCHITECTURES[0]).toMatchObject({ id: "native_sip", newVapiResources: [], state: "recommended_first" });
+    expect(ZADARMA_VAPI_ARCHITECTURES.slice(1).every((a) => a.newVapiResources.length > 0)).toBe(true);
+  });
+  it("niveles: nunca «listo» sin prueba real; activa sin prueba o con incidencias = incidencia", () => {
+    const cfg = { vapiResourceFound: true, vapiAssistantLinked: true, vapiWebhookConfigured: true, zadarmaNumberOwned: true, zadarmaForwardMatches: true };
+    expect(zadarmaVapiReadiness(null)).toBe("development_ready");
+    expect(zadarmaVapiReadiness({ vapiResourceFound: true })).toBe("provider_config_pending");
+    expect(zadarmaVapiReadiness(cfg)).toBe("real_test_pending"); // configurado y validado en lectura, sin llamada real
+    expect(zadarmaVapiReadiness({ ...cfg, realTestPassed: true })).toBe("ready_to_activate");
+    expect(zadarmaVapiReadiness({ ...cfg, realTestPassed: true, activated: true })).toBe("active");
+    expect(zadarmaVapiReadiness({ ...cfg, realTestPassed: true, activated: true, incidents: 2 })).toBe("with_incidents");
+    expect(zadarmaVapiReadiness({ ...cfg, activated: true })).toBe("with_incidents"); // activar sin prueba real superada
+    expect(zadarmaVapiReadiness({ vapiResourceFound: true, realTestPassed: true })).toBe("disabled");
+    expect(zadarmaVapiReady()).toBe(false); // el bloqueo histórico no se fuerza
   });
 });

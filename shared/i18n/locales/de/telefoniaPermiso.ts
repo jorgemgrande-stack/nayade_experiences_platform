@@ -24,7 +24,7 @@ export default {
   },
   no_license: {
     title: "Die Telefonie ist im Unternehmen nicht aktiv",
-    text: "Sie haben die Verwaltungsberechtigung, aber weder Elephant Phone noch Elephant Voice ist aktiv. Berechtigung und Lizenz sind voneinander unabhängig.",
+    text: "Sie haben die Verwaltungsberechtigung, aber Elephant Voice ist nicht aktiv. Berechtigung und Lizenz sind voneinander unabhängig.",
     path: "Aktivieren Sie Phone oder Voice unter Mi Big Elephant → Module (mit der erforderlichen Kostenfreigabe) und kehren Sie hierher zurück.",
   },
 } satisfies Mirror<typeof es>;

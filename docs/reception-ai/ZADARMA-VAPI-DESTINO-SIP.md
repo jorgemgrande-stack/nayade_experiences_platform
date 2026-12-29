@@ -1,3 +1,5 @@
+> **ACTUALIZACIÓN 29/12:** el recurso de Elea en Vapi es un destino SIP NATIVO (sip.vapi.ai), sin credencial BYO. La conclusión de abajo «el URI aleatorio no es compatible con Zadarma» queda como HIPÓTESIS NO CONFIRMADA: Zadarma confirmó el formato con número virtual pero no dijo que rechace otro usuario SIP. Arquitectura recomendada: opción 1 SIP nativo (sin recursos nuevos); alternativas BYO solo si Zadarma o Vapi lo rechazan. Detalle, criterios y pruebas en docs/zadarma/ACEPTACION-DEFINITIVA-29-12.md; código en voiceZadarmaAdapter.ts.
+
 # Zadarma → Vapi: destino del desvío y procedimiento (27/12/2026, revisado tras la 2.ª respuesta de Zadarma)
 
 **Cambio respecto a la versión anterior:** Zadarma confirma que el desvío (`POST /v1/pbx/redirection/`, `type=sip_uri`) NO admite campos ni parámetros adicionales y que «solo debe utilizarse el número virtual». Por tanto el destino SIP aleatorio por empresa **no es compatible con Zadarma**. Se mantiene (contrato genérico, `server/voiceElaPhone.ts`) solo para centralitas que admitan un SIP URI arbitrario. Para Zadarma hay un adaptador separado (`server/voiceZadarmaAdapter.ts`).

@@ -28,7 +28,14 @@ export function ProductsStrip() {
             <li key={p.product} className="min-w-0">
               <Link href={p.href} className="flex h-full items-center gap-2 rounded-xl border border-border bg-card p-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 break-words">{p.name}</span>
+                <span className="min-w-0 break-words">
+                  {p.name}
+                  {p.state && (
+                    <small className="block text-xs font-normal text-muted-foreground" data-testid="product-state">
+                      {t(p.state === "pending_setup" ? "panelStates.module.menuPending" : "shell.menu.readOnly")}
+                    </small>
+                  )}
+                </span>
               </Link>
             </li>
           );
