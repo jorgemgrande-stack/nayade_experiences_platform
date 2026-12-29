@@ -203,6 +203,11 @@ describe("5. cambiar la contraseña revoca las conexiones de IA de la persona", 
     expect(await revokeMcpConnectionsOfUser(7, "password_changed", st, "c1")).toBe(2);
     expect(st.tokens.filter((t) => t.revokedAt == null).map((t) => `${t.companyId}:${t.userId}`).sort()).toEqual(["c1:8", "c2:7"]);
   });
+  it("el restablecer por correo (passwordReset.ts) también revoca las conexiones", () => {
+    const src = read("server/passwordReset.ts");
+    expect(src).toMatch(/revokeMcpConnectionsOfUser\(resetToken\.userId\)/);
+    expect(src.indexOf("revokeMcpConnectionsOfUser")).toBeGreaterThan(src.indexOf("passwordHash, inviteToken"));
+  });
   it("está enganchado en los puntos donde se escribe la contraseña (db.ts)", () => {
     const src = read("server/db.ts");
     expect(src.match(/revokeMcpConnectionsOfUser/g)?.length).toBeGreaterThanOrEqual(2);
