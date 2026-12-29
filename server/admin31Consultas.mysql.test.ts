@@ -2,7 +2,8 @@
  * Consultas SQL REALMENTE ejecutadas en la base de la empresa por las llamadas que Admin 3.x añade al panel, contadas por
  * MySQL (performance_schema, por esquema). Laboratorio: dos empresas sintéticas en el MySQL efímero de CI.
  */
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import mysql from "mysql2/promise";
 import { startEssentialApp, type EssentialApp } from "./essentialApp.testkit";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
@@ -10,17 +11,26 @@ const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 describe.skipIf(!URL_)("Admin 3.1 · consultas SQL ejecutadas", () => {
   let ess: EssentialApp;
   let admin: string;
+  /** Conexión de la prueba (no la de la aplicación): la única que lee performance_schema. */
+  let root: mysql.Connection;
+  let schema: string;
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "admin31sql");
     admin = await ess.login("a", "admin");
+    root = await mysql.createConnection({ uri: URL_! });
+    schema = (await ess.sql<{ d: string }>("a", "SELECT DATABASE() AS d"))[0].d;
   }, 240_000);
+
+  afterAll(async () => {
+    await root?.end();
+    await ess?.close();
+  });
 
   /** Sentencias ejecutadas en la base de la empresa «a», sin contar las de esta propia lectura. */
   const statements = async () => {
-    const rows = await ess.sql<{ t: string; n: number | string }>("a",
-      "SELECT DIGEST_TEXT AS t, COUNT_STAR AS n FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME = DATABASE()");
-    return new Map(rows.filter((r) => r.t && !r.t.includes("events_statements_summary")).map((r) => [r.t, Number(r.n)]));
+    const [rows] = await root.query("SELECT DIGEST_TEXT AS t, COUNT_STAR AS n FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME = ?", [schema]);
+    return new Map((rows as Array<{ t: string | null; n: number | string }>).filter((r) => r.t).map((r) => [r.t!, Number(r.n)]));
   };
   const measure = async (run: () => Promise<{ status: number; text: string }>) => {
     await run(); // calienta cachés de identidad y sesión
