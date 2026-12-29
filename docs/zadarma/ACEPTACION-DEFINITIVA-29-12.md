@@ -62,7 +62,7 @@ Vapi: nada que crear en la opción 1. Asignar el asistente Elea al recurso SIP *
 | R | Sin duplicados/bucles | Contar registros de E–O | Una llamada = un registro y un consumo; sin llamadas circulares | Duplicado | Informar y revertir |
 
 ## Recorrido único: qué fila de la matriz cierra cada paso
-Las 51 filas «pendiente exclusivo de Dirección» de `MATRIZ-PHONE.md` se cierran con **una sola sesión** (A–T, unas 12–15 llamadas). Ninguna requiere una intervención aparte:
+Las 52 filas «pendiente exclusivo de Dirección» de `MATRIZ-PHONE.md` se cierran con **una sola sesión** (A–T, unas 12–15 llamadas). Ninguna requiere una intervención aparte:
 
 | Paso | Cierra las filas |
 |---|---|
