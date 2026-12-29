@@ -21,7 +21,7 @@ const ALLOWED_MODULES = [
   "server/_core/notification", "server/_core/ops/log", "server/_core/productIdentity", "server/_core/tenant", "server/_core/tenantRegistry/scheduler", "server/_core/capi",
   "server/adapters/notification", "server/config", "server/contributionSubscriptionsDb", "server/contributionsDb", "server/db", "server/emailTemplates",
   "server/fiscalIncidents", "server/ghl", "server/inventoryDb", "server/inventoryHoldsDb", "server/loyaltyDb", "server/mail/tenantMail", "server/mailer",
-  "server/onlinePaymentEffects", "server/onlineReservationFiscal", "server/paymentRevival", "server/recurringSessionsDb", "server/reservationEmails",
+  "server/onlinePaymentEffects", "server/onlineReservationFiscal", "server/paymentRevival", "server/recurringSessionsDb", "server/reservationEmails", "server/reservationUtils",
   "server/restaurantsDb", "server/shopOrdersDb", "server/tenantBrand",
   // Módulos grandes con más cosas dentro: solo con los nombres de RESTRICTED
   "server/redsys", "server/redsysRoutes", "server/routers/crm", "server/paymentsConnect/contributionPort", "server/paymentsConnect/contributionSubscriptionPort",
@@ -29,6 +29,8 @@ const ALLOWED_MODULES = [
 
 /** De estos módulos solo se admiten estos nombres (todos de lectura, apunte o correo). */
 const RESTRICTED: Record<string, string[]> = {
+  // Función pura: solo lee las líneas del presupuesto para saber si tiene fecha de servicio
+  "server/reservationUtils": ["reservationProductFromQuoteItems"],
   "server/redsys": ["validateRedsysNotification", "getMerchantCode", "getMerchantTerminal", "RedsysNotification", "RedsysNotificationData"],
   "server/redsysRoutes": ["PaymentResult", "applyPaymentResult", "paymentEffectsPending", "applyRestaurantResult"],
   "server/routers/crm": ["checkAndConfirmInstallmentPlan", "generateInvoicePdf", "confirmQuoteOperation", "createQuoteReavExpedient", "sendConfirmationEmail", "sendInternalNotification"],
