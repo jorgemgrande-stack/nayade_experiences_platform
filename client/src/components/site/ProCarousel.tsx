@@ -363,7 +363,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={T.pages}>
           {thumbs.slice(0, n).map((u, i) => (
             <button key={i} type="button" onClick={() => goTo(Math.min(i, stops - 1))} aria-current={i === idx ? "true" : undefined} aria-label={slideLabel(i, n, T.word, T.of)} className={cn("h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 bg-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary", i === idx ? "border-primary" : "border-transparent opacity-70 hover:opacity-100")}>
-              {u ? <img src={u} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" draggable={false} /> : null}
+              {u ? <img src={u} alt="" aria-hidden="true" className="h-full w-full object-cover" loading="lazy" decoding="async" draggable={false} /> : null}
             </button>
           ))}
         </div>
