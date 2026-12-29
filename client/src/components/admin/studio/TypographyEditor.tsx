@@ -15,7 +15,7 @@ import {
 } from "@shared/studio/typo";
 
 const HELPERS = { isColor: isPartColor, safeUrl: (v: unknown) => (typeof v === "string" ? v : "") };
-const TARGET_LABEL: Record<TypoTarget, string> = { all: "Todo el texto", title: "Títulos", body: "Texto", link: "Enlaces" };
+const TARGET_LABEL: Record<TypoTarget, string> = { all: "Todo el texto", title: "Títulos", body: "Texto", link: "Enlaces", trigger: "Preguntas y pestañas" };
 const DEVICE_LABEL: Record<Device, string> = { desktop: "Escritorio (base)", tablet: "Tableta", mobile: "Móvil" };
 const WRAP_LABEL: Record<string, string> = { balance: "Equilibrar líneas (titulares)", pretty: "Evitar palabra suelta al final", nowrap: "No saltar de línea", wrap: "Salto normal" };
 const HYPHEN_LABEL: Record<string, string> = { auto: "Automáticas", manual: "Solo las escritas", none: "Nunca" };
@@ -134,7 +134,8 @@ function DecoEditor({ label, value, onChange }: { label: string; value: TypoDeco
 
 /** Valor que el navegador pinta de verdad en el lienzo (el mismo motor que la web publicada) para un destino del bloque. */
 const CANVAS_SEL: Record<TypoTarget, string> = {
-  all: "h1,h2,h3,h4,h5,h6,p,li,blockquote",
+  all: "h1,h2,h3,h4,h5,h6,p,li,blockquote,summary,[data-typo-trigger]",
+  trigger: "summary,[data-typo-trigger]",
   title: "h1,h2,h3,h4,h5,h6",
   body: "p,li,blockquote,dt,dd,figcaption",
   link: "p a,li a,blockquote a,h1 a,h2 a,h3 a,h4 a,h5 a,h6 a",

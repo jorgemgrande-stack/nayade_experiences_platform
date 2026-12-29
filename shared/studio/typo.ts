@@ -19,7 +19,7 @@ export interface TypoHelpers { isColor: ColorCheck; safeUrl: (v: unknown) => str
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
-export const TYPO_TARGETS = ["all", "title", "body", "link"] as const;
+export const TYPO_TARGETS = ["all", "title", "body", "link", "trigger"] as const;
 export type TypoTarget = (typeof TYPO_TARGETS)[number];
 
 export const SIZE_UNITS = ["px", "rem", "em", "vw", "%"] as const;
@@ -259,8 +259,12 @@ export function normalizeTypo(raw: unknown, h: TypoHelpers): BlockTypo | undefin
 
 const HEADINGS = "h1,h2,h3,h4,h5,h6";
 const BODY = "p,li,blockquote,dt,dd,figcaption";
+/** Disparadores de los componentes: pregunta de un FAQ/acordeón (`summary`) y pestañas (`data-typo-trigger`). No son títulos ni párrafos, por eso el resto de destinos no los alcanzaba. */
+const TRIGGERS = "summary,[data-typo-trigger]";
+export const TYPO_TRIGGER_SELECTOR = `:is(${TRIGGERS})`;
 const TARGET_SEL: Record<TypoTarget, string> = {
-  all: `:is(${HEADINGS},${BODY})`,
+  all: `:is(${HEADINGS},${BODY},${TRIGGERS})`,
+  trigger: TYPO_TRIGGER_SELECTOR,
   title: `:is(${HEADINGS})`,
   body: `:is(${BODY})`,
   link: `:is(${HEADINGS},${BODY}) a`,
