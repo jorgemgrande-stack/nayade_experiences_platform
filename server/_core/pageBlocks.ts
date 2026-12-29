@@ -513,6 +513,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   box: normalizeBoxModel,
   vec: normalizeVector,
   anim: normalizeAnim,
+  /** ES-037: solo `true` se guarda */
+  locked: (raw) => (raw === true ? true : undefined),
   comp: normalizeComp,
 };
 

@@ -145,11 +145,39 @@ export default function StudioCanvas() {
     };
   }, [selectedId, ready]);
 
+  // ES-037: «Localizar en el lienzo»: a la vista y un destello (una vez por orden)
+  const locateNonce = state?.locate?.nonce;
+  const locateId = state?.locate?.id;
+  useEffect(() => {
+    if (!locateNonce || !locateId) return;
+    const el = blockEl(locateId);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (typeof el.animate === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.animate([{ outline: "4px solid #5b5bf6", outlineOffset: "2px" }, { outline: "4px solid rgba(91,91,246,0)", outlineOffset: "6px" }], { duration: 1400, easing: "ease-out" });
+    }
+  }, [locateNonce, locateId]);
+
+  // ES-037: capas ocultas solo en el editor (siguen en el documento: los índices de arrastre no cambian)
+  const hiddenCss = useMemo(() => (state?.editorHidden ?? []).filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)).map((id) => `[data-studio-block="${id}"]`).join(",") , [state?.editorHidden]);
+
   // Enlaces de la cabecera y el pie: no navegan dentro del lienzo; el editor abre esa página si es de la web
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       // Una parte de la cabecera o del pie: se selecciona (sus ajustes) en vez de abrir su enlace
       const target = e.target as Element | null;
+      // ES-037: Alt+clic no actúa sobre el bloque: avisa de todos los que hay bajo el puntero (superpuestos) para elegir
+      if (e.altKey && target?.closest("[data-studio-block]")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const ids: string[] = [];
+        for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+          const id = el.closest("[data-studio-block]")?.getAttribute("data-studio-block");
+          if (id && !ids.includes(id)) ids.push(id);
+        }
+        post({ kind: "stack", ids });
+        return;
+      }
       const chrome = target && !target.closest("[data-studio-block]") ? chromePartOf(target) : null;
       if (chrome) {
         e.preventDefault();
@@ -361,6 +389,7 @@ export default function StudioCanvas() {
     >
       <style>{EDITABLE_CSS}</style>
       <style data-chrome-live>{chromeStyle}</style>
+      {hiddenCss && <style data-editor-hidden>{`${hiddenCss}{display:none!important}`}</style>}
       {/* Hasta que llega el documento el pie no se pinta: con el marcador de carga el pie quedaba a la vista y, al pintar los bloques, salía de pantalla (CLS 0,16 medido en laboratorio). Un nodo que aparece no cuenta como desplazamiento. */}
       {(!state || !edit) && <style data-canvas-loading>{"footer{display:none!important}"}</style>}
       <button
