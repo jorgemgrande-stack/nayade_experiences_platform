@@ -17,4 +17,8 @@ describe("«Tus productos» del Inicio no presenta como operativo lo que no lo e
   it("solo consulta", () => {
     expect(door([voice(item("/admin/b", { readOnly: true }))])[0].state).toBe("read_only");
   });
+  it("una pantalla que no depende de licencia (dominio propio) no oculta que el producto está en solo consulta", () => {
+    const [d] = door([voice(item("/admin/a", { readOnly: true, capabilities: ["cms-editor"] }), item("/admin/b"))]);
+    expect(d.state).toBe("read_only");
+  });
 });

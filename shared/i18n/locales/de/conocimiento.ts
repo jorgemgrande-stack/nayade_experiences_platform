@@ -39,10 +39,13 @@ export default {
     emptyTitle: "Du hast noch keine Informationen hinzugefügt",
     emptyDescription: "Beginne mit den Fragen, die deine Kunden am häufigsten stellen: Öffnungszeiten, Preise, Bedingungen oder wie man bucht.",
   },
+  notPrepared: {
+    title: "Das Unternehmenswissen ist noch nicht eingerichtet",
+    description: "Diese Funktion kann in Ihrem Unternehmen noch nicht genutzt werden. Wenden Sie sich an den Support von Big Elephant; vorhandene Daten gehen nicht verloren.",
+  },
   schemaIncident: {
     title: "Das Unternehmenswissen ist noch nicht vorbereitet",
-    description: "In der Datenbank deines Unternehmens fehlt ein technisches Update (Update 0111, «Elephant Knowledge»). Solange es nicht eingespielt ist, können keine neuen Informationen gespeichert werden. Dein technisches Team oder der Big-Elephant-Support kann es einspielen; vorhandene Daten gehen nicht verloren.",
-    missing: "Fehlende Teile: {list}",
+    description: "Das Wissen Ihres Unternehmens muss noch eingerichtet werden. Bis dahin können keine neuen Informationen gespeichert werden. Wenden Sie sich an den Support von Big Elephant; vorhandene Daten gehen nicht verloren.",
     historyOk: "Das bisherige Wissen der Rezeption bleibt zur Ansicht verfügbar.",
   },
   entries: {
@@ -354,6 +357,7 @@ export default {
     missing: { nothing_accessible: "Dieser Kanal kann derzeit keine Informationen sehen: Es fehlen veröffentlichte und für ihn klassifizierte Einträge.", no_match: "Für diesen Kanal sind Informationen verfügbar, aber keine beantwortet diese Frage. Sie muss ergänzt werden." },
     sourcesTitle: "Beteiligte Quellen", documentsTitle: "Beteiligte Dokumente",
   },
+  channelSummary: { toggle: "Was er heute erhalten kann", available: "Für diesen Assistenten verfügbare Einträge: {n}", none: "Derzeit gibt es keinen Eintrag, den dieser Assistent nutzen kann.", documents: "Zugrunde liegende Dokumente: {n}", sources: "Quellen: {list}", updated: "Inhalte zuletzt aktualisiert: {date}", external: "Einschränkungen: nur öffentliche Informationen und geschäftliche, die du für diesen Kanal freigibst; nie interne oder eingeschränkte.", internal: "Einschränkungen: öffentliche, geschäftliche und interne Informationen; nie eingeschränkte.", blocked: "Was ihn nicht erreicht", unclassified: "Nicht eingestuft: {n}", channel: "Für diesen Kanal nicht freigegeben: {n}", pending: "Unveröffentlicht oder in Prüfung: {n}", level: "Durch ihre Stufe vorbehalten: {n}", validity: "Außerhalb der Gültigkeit: {n}", excluded: "Von dir ausgeschlossene frühere Inhalte von Reception AI: {n}", incidents: "Störungen", enabledEmpty: "Die Einstellung ist aktiv, aber es gibt keine nutzbaren Inhalte.", enabledUnwired: "Die Einstellung ist aktiv, aber der Assistent ist noch nicht angebunden.", conflicts: "Ungelöste widersprüchliche Informationen: {n}", noIncidents: "Keine Störungen im Wissen erkannt.", legacyOff: "Bei ausgeschalteter Einstellung antwortet er weiterhin mit den früheren Inhalten von Reception AI.", off: "Bei ausgeschalteter Einstellung nutzt er das gemeinsame Wissen nicht.", failed: "Die Übersicht für diesen Kanal konnte nicht berechnet werden." },
   assistants: {
     consumersTitle: "Wissensnutzung je Assistent",
     consumersIntro: "Standardmäßig ist alles ausgeschaltet. Jede Einstellung gilt nur für dein Unternehmen und lässt sich jederzeit zurücknehmen. Ein Assistent nutzt das Wissen nur, wenn die Einstellung aktiv ist UND der Assistent im Code angebunden ist.",

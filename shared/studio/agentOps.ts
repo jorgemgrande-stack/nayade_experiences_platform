@@ -68,6 +68,8 @@ export function patchBlock(b: PageBlock, p: AgentPatch): PageBlock {
   if (p.datos) {
     if ("columns" in p.datos) throw new AgentOpError("El contenido de las columnas no se cambia con «datos.columns»: crea, mueve o elimina los bloques de dentro.");
     next.data = safeAssign(next.data as Record<string, unknown>, p.datos);
+    // BE-05: si se escribe el titular como texto sin dar su versión con formato, la versión con formato anterior deja de valer
+    if ("title" in p.datos && !("titleRich" in p.datos)) delete (next.data as Record<string, unknown>).titleRich;
   }
   if (p.estilo) next.style = safeAssign((isRecord(next.style) ? next.style : {}), p.estilo);
   for (const k of Object.keys(p.propiedades ?? {})) {

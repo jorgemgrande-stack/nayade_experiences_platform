@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SlideItem } from "@shared/pageBlocks";
 import type { PartStyles } from "@shared/studio/parts";
+import { responsiveImage } from "@shared/studio/responsiveImage";
 import { prefersReducedMotion } from "./Carousel";
 
 const HEIGHT: Record<string, string> = {
@@ -55,14 +56,14 @@ export interface SlideshowProps {
  * ES-046: una diapositiva suelta (imagen, velo y contenido) para usarla dentro del carrusel profesional. Alto mínimo como el de la
  * presentación; el contenido se centra con el mismo reparto de siempre.
  */
-export function SlideFrame({ slide: s, index: i, overlay, overlayPct, parts, height, renderContent, zoom, zoomAmount = 9, zoomSeconds = 20, active }: { slide: SlideItem; index: number; overlay: string; overlayPct?: number; zoom?: boolean; zoomAmount?: number; zoomSeconds?: number; active?: boolean; parts?: PartStyles; height: string; renderContent: (slide: SlideItem, index: number) => ReactNode }) {
+export function SlideFrame({ slide: s, index: i, overlay, overlayPct, parts, height, renderContent, zoom, zoomAmount = 9, zoomSeconds = 20, active, sizes }: { /** BE-04: espacio real de la diapositiva; con él la imagen propia ofrece variantes (srcset) */ sizes?: string; slide: SlideItem; index: number; overlay: string; overlayPct?: number; zoom?: boolean; zoomAmount?: number; zoomSeconds?: number; active?: boolean; parts?: PartStyles; height: string; renderContent: (slide: SlideItem, index: number) => ReactNode }) {
   const part = parts?.[`slides.${i}.imageUrl`];
   return (
     <div className={cn("relative flex flex-col overflow-hidden bg-slate-900 text-white", height === "custom" ? "" : HEIGHT[height] ?? HEIGHT.l)} data-qr-height>
       {s.imageUrl && !part?.hidden ? (
         <picture>
           {s.mobileImageUrl && <source media="(max-width: 767px)" srcSet={s.mobileImageUrl} />}
-          <img key={zoom ? (active ? "on" : "off") : undefined} data-qs-frame={i} data-part={part ? `slides.${i}.imageUrl` : undefined} src={s.imageUrl} alt={s.imageAlt} className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && "slide-zoom-active slide-zoom-t0")} style={{ objectPosition: FOCUS[s.focus ?? "center"], ...(zoom ? ({ transformOrigin: FOCUS[s.focus ?? "center"], animationDuration: `${zoomSeconds}s`, "--zoom-to": 1 + zoomAmount / 100 } as CSSProperties) : null) }} loading={i === 0 ? "eager" : "lazy"} decoding="async" draggable={false} />
+          <img key={zoom ? (active ? "on" : "off") : undefined} data-qs-frame={i} data-part={part ? `slides.${i}.imageUrl` : undefined} {...(sizes ? responsiveImage(s.imageUrl, sizes) : { src: s.imageUrl })} alt={s.imageAlt} className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && "slide-zoom-active slide-zoom-t0")} style={{ objectPosition: FOCUS[s.focus ?? "center"], ...(zoom ? ({ transformOrigin: FOCUS[s.focus ?? "center"], animationDuration: `${zoomSeconds}s`, "--zoom-to": 1 + zoomAmount / 100 } as CSSProperties) : null) }} loading={i === 0 ? "eager" : "lazy"} decoding="async" draggable={false} />
         </picture>
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/80 to-slate-900" aria-hidden />

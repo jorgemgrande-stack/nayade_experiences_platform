@@ -70,7 +70,8 @@ describe("aviso informativo de almacenamiento del aula", () => {
   it("con umbral: solo la empresa que lo supera, severidad info, sin cuota ni bloqueo", async () => {
     const r = await run(10 * GB, { a: 15.5 * GB, b: 3 * GB, c: 50 * GB });
     expect(r.res.active).toEqual(["academy.storage_info:a"]);
-    const inc = (await r.store.list({ limit: 10 }))[0];
+    // Por tipo y no por posición: la empresa suspendida abre otro aviso y el orden depende del milisegundo
+    const inc = (await r.store.list({ limit: 10 })).find((i) => i.kind === "academy.storage_info")!;
     expect(inc).toMatchObject({ kind: "academy.storage_info", severity: "info", tenantId: "a" });
     expect(inc.details).toMatchObject({ informationalOnly: true });
     expect(inc.title).toMatch(/15\.5 GB/);

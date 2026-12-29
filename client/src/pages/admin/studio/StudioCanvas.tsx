@@ -368,6 +368,7 @@ export default function StudioCanvas() {
       itemFocus: state.itemFocus,
       selectedPart: state.selectedPart ?? null,
       onPart: (id, key) => post({ kind: "part", id, key }),
+      onUndoKey: (redo) => post({ kind: "key", key: "z", ctrl: true, shift: redo }),
       fx: state.fx,
       onItemFocus: (id, index) => post({ kind: "item", id, index }),
       onVec: (id, vec) => post({ kind: "vec", id, vec }),

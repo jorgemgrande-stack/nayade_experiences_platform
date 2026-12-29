@@ -34,6 +34,9 @@ export interface CarouselPro {
   arrowBg: string;
   dotColor: string;
   dotActiveColor: string;
+  /** BE-02: colores propios del botón de pausa (separados de las flechas, los indicadores y el color general); vacío = hereda */
+  pauseColor: string;
+  pauseBg: string;
   arrowsBy: Record<CarDev, boolean>;
   dotsBy: Record<CarDev, boolean>;
   view: { mobile: number; tablet: number; desktop: number };
@@ -120,6 +123,8 @@ export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPr
     arrowBg: col(g("arrowBg")),
     dotColor: col(g("dotColor")),
     dotActiveColor: col(g("dotActiveColor")),
+    pauseColor: col(g("pauseColor")),
+    pauseBg: col(g("pauseBg")),
     arrowsBy: tri("arrows", g("arrows") !== "off"),
     dotsBy: tri("dots", g("dots") !== "off"),
     view: { mobile: exact("viewMobile", 1), tablet: exact("viewTablet", Math.min(2, per)), desktop: exact("viewDesktop", per) },
@@ -190,3 +195,80 @@ export function externalIndex(raw: string | undefined, stops: number, loop: bool
 
 /** Etiqueta accesible «Diapositiva n de N». */
 export const slideLabel = (i: number, n: number, word: string, of: string): string => `${word} ${i + 1} ${of} ${n}`;
+
+// ─── BE-04: tamaño real de las imágenes (sizes / srcset) ─────────────────────
+
+/** Puntos de ruptura del carrusel (los de `useDevice`): móvil < 768, tableta < 1024, ordenador desde 1024. */
+export const CAROUSEL_BREAKPOINTS = { mobile: 768, tablet: 1024 } as const;
+/** Ancho máximo del contenedor de página (`.container` en index.css) */
+export const PAGE_MAX_WIDTH = 1280;
+
+/** Cortes de pantalla (px) donde empieza tableta y ordenador; por defecto 768 / 1024, o los `site_breakpoints` del sitio cuando se integren. */
+export interface CarBreakpoints { mobile: number; tablet: number }
+export const carDeviceAt = (viewport: number, bp: CarBreakpoints = CAROUSEL_BREAKPOINTS): CarDev => (viewport < bp.mobile ? "mobile" : viewport < bp.tablet ? "tablet" : "desktop");
+/** Margen lateral de `.container` según el ancho de pantalla (16, 24 y 32 px). */
+export const containerPad = (viewport: number): number => (viewport < 640 ? 16 : viewport < 1024 ? 24 : 32);
+
+export interface SizesOpts {
+  /** `true` = dentro del contenedor de página (carrusel de imágenes); `false` = a todo el ancho (presentación) */
+  container?: boolean;
+  /** Posición de la diapositiva (para su anchura propia, si la tiene) */
+  index?: number;
+  /** Cortes del sitio (opcional); sin ellos 768 / 1024 */
+  breakpoints?: CarBreakpoints;
+}
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Ancho en px CSS que ocupa una diapositiva con esa anchura de pantalla. */
+export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: SizesOpts = {}): number {
+  const container = opts.container !== false;
+  const dev = carDeviceAt(viewport, opts.breakpoints);
+  const content = container ? Math.min(viewport, PAGE_MAX_WIDTH) - 2 * containerPad(viewport) : viewport;
+  const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
+  if (own) return r2(Math.min(own, content));
+  const view = pro.fade ? 1 : pro.view[dev];
+  return r2((content - pro.gapBy[dev] * (view - 1)) / view);
+}
+
+/**
+ * Atributo `sizes` según el espacio real: contenedor (o ancho completo), diapositivas a la vista (también fraccionarias),
+ * separación y anchura propia, con un tramo por cada cambio de margen o de dispositivo.
+ */
+export function carouselImageSizes(pro: CarouselPro, opts: SizesOpts = {}): string {
+  const container = opts.container !== false;
+  const bp = opts.breakpoints ?? CAROUSEL_BREAKPOINTS;
+  const slot = (viewport: number, content: string): string => {
+    const dev = carDeviceAt(viewport, bp);
+    const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
+    if (own) return `min(${own}px, ${content})`;
+    const view = pro.fade ? 1 : pro.view[dev];
+    const gaps = r2(pro.gapBy[dev] * (view - 1));
+    if (view === 1) return content.includes(" ") ? `calc(${content})` : content;
+    return `calc((${content}${gaps ? ` - ${gaps}px` : ""}) / ${view})`;
+  };
+  const inner = (pad: number): string => (container ? `100vw - ${2 * pad}px` : "100vw");
+  // Un tramo por cada corte del sitio (móvil, tableta) y, en el contenedor, por el cambio de margen a 640 px
+  const edges = new Set<number>(container ? [639, bp.mobile - 1, bp.tablet - 1] : [bp.mobile - 1, bp.tablet - 1]);
+  const tiers: Array<[number, number, number]> = [];
+  edges.forEach((e) => tiers.push([e, containerPad(e), e]));
+  tiers.sort((a, b) => a[0] - b[0]);
+  const parts = tiers.map(([max, pad, vp]) => `(max-width: ${max}px) ${slot(vp, inner(pad))}`);
+  parts.push(slot(1280, container ? `min(100vw, ${PAGE_MAX_WIDTH}px) - ${2 * containerPad(1024)}px` : "100vw"));
+  return parts.join(", ");
+}
+
+/** Anchura del recurso que el navegador elige: la menor que cubre (ancho × densidad); si ninguna alcanza, la mayor. */
+export function pickVariantWidth(cssWidth: number, dpr: number, available: readonly number[]): number {
+  const need = cssWidth * dpr;
+  const sorted = [...available].sort((a, b) => a - b);
+  return sorted.find((w) => w >= need) ?? sorted[sorted.length - 1];
+}
+
+/** ¿Alcanza el original para mostrarse a ese ancho (1×)? `needed` es lo que haría falta a 2×. */
+export function imageAdequacy(originalPx: number, shownCssPx: number): { enough: boolean; needed2x: number; shown: number } {
+  return { enough: originalPx >= Math.round(shownCssPx), needed2x: Math.round(shownCssPx * 2), shown: Math.round(shownCssPx) };
+}
+
+/** Clave de la parte «Pie de foto» de la imagen `i` (la misma que usa el inspector de partes). */
+export const captionPartKey = (i: number): string => `images.${i}.caption`;

@@ -36,10 +36,13 @@ export default {
     emptyTitle: "Aún no has añadido información",
     emptyDescription: "Empieza con las preguntas que más te hacen tus clientes: horarios, precios, condiciones o cómo reservar.",
   },
+  notPrepared: {
+    title: "El conocimiento de la empresa todavía no está preparado",
+    description: "Todavía no se puede usar en tu empresa. Contacta con el soporte de Big Elephant para prepararlo; no se pierde nada de lo existente.",
+  },
   schemaIncident: {
     title: "El conocimiento de la empresa todavía no está preparado",
-    description: "Falta una actualización técnica en la base de datos de tu empresa (actualización 0111, «Elephant Knowledge»). Mientras no se aplique no se puede guardar información nueva. Tu equipo técnico o el soporte de Big Elephant puede aplicarla; no se pierde nada de lo existente.",
-    missing: "Piezas que faltan: {list}",
+    description: "Falta preparar el conocimiento de tu empresa. Mientras tanto no se puede guardar información nueva. Contacta con el soporte de Big Elephant; no se pierde nada de lo existente.",
     historyOk: "El conocimiento histórico de Recepción sigue disponible para consulta.",
   },
   entries: {
@@ -351,6 +354,7 @@ export default {
     missing: { nothing_accessible: "Este canal no puede ver ninguna información ahora mismo: faltan entradas publicadas y clasificadas para él.", no_match: "Hay información disponible para este canal, pero ninguna responde a esta pregunta. Falta añadirla." },
     sourcesTitle: "Fuentes que intervienen", documentsTitle: "Documentos que intervienen",
   },
+  channelSummary: { toggle: "Qué puede recibir hoy", available: "Entradas disponibles para este asistente: {n}", none: "Ahora mismo no hay ninguna entrada que este asistente pueda usar.", documents: "Documentos de origen: {n}", sources: "Fuentes: {list}", updated: "Contenido actualizado por última vez: {date}", external: "Restricciones: solo información pública y la comercial que autorices para este canal; nunca la interna ni la restringida.", internal: "Restricciones: información pública, comercial e interna; nunca la restringida.", blocked: "Lo que no le llega", unclassified: "Sin clasificar: {n}", channel: "No autorizadas para este canal: {n}", pending: "Sin publicar o pendientes de revisión: {n}", level: "Reservadas por su nivel: {n}", validity: "Fuera de vigencia: {n}", excluded: "Contenido anterior de Reception AI que has excluido: {n}", incidents: "Incidencias", enabledEmpty: "El ajuste está activado, pero no hay contenido que pueda usar.", enabledUnwired: "El ajuste está activado, pero el asistente aún no está conectado.", conflicts: "Información contradictoria sin resolver: {n}", noIncidents: "Sin incidencias detectadas en el conocimiento.", legacyOff: "Con el ajuste desactivado sigue respondiendo con el contenido anterior de Reception AI.", off: "Con el ajuste desactivado no usa el conocimiento común.", failed: "No se ha podido calcular el resumen de este canal." },
   assistants: {
     consumersTitle: "Uso del conocimiento por asistente",
     consumersIntro: "Todo está apagado por defecto. Cada ajuste es solo de tu empresa y puedes revertirlo cuando quieras. Un asistente solo usa el conocimiento si el ajuste está activado Y el asistente está conectado en el código.",
