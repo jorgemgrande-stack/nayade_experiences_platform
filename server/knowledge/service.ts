@@ -10,6 +10,8 @@ import {
 } from "../../shared/knowledge";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
+import { CHANNELS_BY_ASSISTANT, channelOverview, type ChannelOverview } from "./channelOverview";
+import { KNOWLEDGE_CONSUMERS } from "./flags";
 
 export class KnowledgeError extends Error {
   constructor(public readonly code: "invalid_input" | "not_found" | "forbidden", message: string) {
@@ -107,6 +109,16 @@ export class KnowledgeService {
     if (consumer.channel !== "whatsapp" || !this.store.whatsappExcluded) return entries;
     const excluded = new Set(await this.store.whatsappExcluded());
     return excluded.size ? entries.filter((e) => !excluded.has(e.id)) : entries;
+  }
+
+  /** Qué puede recibir cada asistente ahora mismo (cifras y fuentes, sin contenido). */
+  async channels(): Promise<Array<ChannelOverview & { consumer: (typeof KNOWLEDGE_CONSUMERS)[number]; excluded: number }>> {
+    const { entries } = await this.all();
+    const excluded = new Set(this.store.whatsappExcluded ? await this.store.whatsappExcluded() : []);
+    return KNOWLEDGE_CONSUMERS.map((consumer) => {
+      const own = consumer === "whatsapp" && excluded.size ? entries.filter((e) => !excluded.has(e.id)) : entries;
+      return { consumer, excluded: entries.length - own.length, ...channelOverview(own, CHANNELS_BY_ASSISTANT[consumer], this.now()) };
+    });
   }
 
   async list(f: { status?: KnowledgeStatus; kind?: string; level?: KnowledgeLevel | "none"; search?: string; source?: string } = {}) {
