@@ -1,0 +1,106 @@
+# Elephant Studio para agentes de IA (ES-049)
+
+Este manual explica cómo un agente de IA autorizado (por ejemplo ChatGPT u otro cliente compatible con MCP) puede leer y editar las páginas de una empresa en Elephant Studio. No hace falta ser desarrollador para seguirlo.
+
+## Principio: lo que hace la IA, lo puede hacer y corregir una persona
+
+El agente usa el mismo contenido, las mismas validaciones y el mismo renderizador que el editor visual. Todo lo que escribe queda como un **borrador normal**: un diseñador lo abre en Studio, lo edita con el inspector y lo publica como cualquier otro. No hay APIs privadas ni excepciones por cliente.
+
+## Cómo se conecta
+
+- **Dirección (MCP, JSON-RPC sobre HTTP):** `POST https://<web-de-la-empresa>/api/studio/agent/mcp` con `Content-Type: application/json`. Admite `initialize`, `ping`, `tools/list` y `tools/call`. Un mensaje por petición (sin lotes). Solo POST.
+- **Autenticación:** la sesión de una persona autorizada de esa empresa (la misma con la que entra al panel). El agente actúa **con los permisos de esa persona**: no existen claves ni credenciales especiales de agente. Sin sesión la respuesta es 401.
+- **Limitación actual:** la plataforma todavía no ofrece un inicio de sesión OAuth para clientes externos. Mientras no exista, un agente solo puede conectarse si el cliente MCP puede enviar la cookie de sesión de la persona (por ejemplo un cliente local o una extensión del navegador de esa persona). Conectores públicos tipo ChatGPT necesitarán ese OAuth (trabajo pendiente, fuera de este requisito).
+- **Para pruebas internas:** los mismos servicios existen en tRPC: `studioAgent.tools` (catálogo), `studioAgent.read` y `studioAgent.write` (cada uno con `{ name, args }`).
+- **WebMCP (`navigator.modelContext.registerTool`):** no se ha implementado. Exige un contexto de navegador con la API disponible y una pasarela segura entre la página y el editor; queda documentado como limitación. Las mismas herramientas se podrán registrar allí reutilizando este catálogo.
+
+## Permisos
+
+| Nivel | Herramientas | Quién |
+|---|---|---|
+| Lectura | listar, leer, validar, previsualizar… | quien puede usar Studio |
+| Edición | crear, modificar, mover, duplicar, eliminar, lote, interacciones, animación, borrador, deshacer/rehacer | permiso de edición de contenidos |
+| Publicación | `publicar`, `restaurar_version` | permiso de publicar |
+
+Un usuario de solo lectura no puede ejecutar herramientas de escritura. La empresa siempre es la de la sesión: ninguna herramienta acepta un parámetro de empresa (si se envía, se rechaza).
+
+## Flujo recomendado
+
+1. `listar_paginas` y `leer_pagina` (anota la `rev`).
+2. `leer_bloque` de lo que vayas a tocar (propiedades completas y efectivas).
+3. Modifica con `modificar_bloque`, `crear_bloque`, `aplicar_lote`… pasando siempre la `rev` que leíste. Cada respuesta devuelve la `rev` nueva: úsala en la siguiente llamada.
+4. `validar_pagina` (errores que impiden publicar, avisos, problemas de interacciones).
+5. `previsualizar` por dispositivo (`desktop`, `tablet`, `mobile`).
+6. `publicar` (solo con permiso). Queda una versión recuperable.
+
+## Herramientas
+
+Lectura: `listar_paginas`, `listar_tipos_bloque`, `leer_pagina` (`detalle`: `esquema` o `completo`), `leer_bloque`, `leer_publicada`, `listar_versiones`, `listar_medios`, `previsualizar`, `validar_pagina`.
+Edición: `crear_bloque`, `modificar_bloque`, `mover_bloque`, `duplicar_bloque`, `eliminar_bloque`, `aplicar_lote`, `configurar_interacciones`, `configurar_animacion`, `guardar_borrador`, `deshacer`, `rehacer`.
+Publicación: `publicar`, `restaurar_version` (deja la versión como borrador; la web no cambia hasta publicar).
+**No disponibles todavía** (responden `NO_DISPONIBLE` con una explicación): `capturar_pagina`, `comparar_con_referencia` (capturas y diferencias visuales, requisito ES-048) y `subir_medio` (la subida de archivos se hace desde la biblioteca de medios de Studio).
+
+El catálogo completo, con el esquema de cada parámetro, se obtiene con `tools/list`.
+
+### Propiedades de un componente
+
+`datos` (contenido) y `estilo` se fusionan campo a campo. `propiedades` sustituye entera cada propiedad indicada: `responsive`, `space`, `label`, `layers`, `divider`, `group`, `effects`, `parts` y las del registro de Studio `interact`, `typo`, `look`, `pos`, `box`, `vec`, `anim`. `quitar` elimina propiedades. Los valores se sanean con las reglas del editor (textos HTML, enlaces, SVG, colores): si algo se ajusta o se descarta, la respuesta lo indica en `avisos`.
+
+### Ejemplos
+
+Leer una página:
+
+```json
+{ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": { "name": "leer_pagina", "arguments": { "slug": "inicio" } } }
+```
+
+Cambiar varias propiedades a la vez:
+
+```json
+{ "name": "modificar_bloque", "arguments": { "slug": "inicio", "rev": "inicio:12.3", "id": "b1abc",
+  "cambios": { "datos": { "title": "Nuevo titular" }, "estilo": { "background": "soft" }, "propiedades": { "typo": { "size": 28 } } } } }
+```
+
+Varias operaciones atómicas:
+
+```json
+{ "name": "aplicar_lote", "arguments": { "slug": "inicio", "rev": "inicio:12.3", "operaciones": [
+  { "op": "crear", "tipo": "section", "datos": { "layout": "1-1" }, "lugar": { "posicion": 0 } },
+  { "op": "visibilidad", "ids": ["b1abc"], "dispositivo": "mobile", "oculto": true } ] } }
+```
+
+Crear dentro de una columna: `"lugar": { "padre": "<id de la sección>", "columna": 1 }`.
+
+## Respuestas y errores
+
+Cada llamada devuelve `{ "ok": true, "resultado": … }` o `{ "ok": false, "error": { "codigo", "mensaje" } }` (en MCP, dentro del texto del resultado con `isError`).
+
+| Código | Qué significa y qué hacer |
+|---|---|
+| `CONFLICTO` | La página cambió desde que la leíste. No se guardó nada. Vuelve a `leer_pagina` y repite sobre la `rev` nueva (viene en `detalle.revActual`). |
+| `VALIDACION` | El contenido o la operación no es válido (mensaje del editor). Corrige y reintenta; en un lote no se aplicó nada. |
+| `PERMISO_DENEGADO` | La persona no tiene ese nivel (editar o publicar). |
+| `NO_ENCONTRADO` | La página, el bloque o la versión no existe en esta empresa. |
+| `ENTRADA_NO_VALIDA` | Parámetros mal formados o desconocidos. |
+| `LIMITE` | Demasiadas llamadas (120 lecturas y 30 escrituras por minuto y persona) o respuesta/petición demasiado grande. |
+| `NO_DISPONIBLE` | La herramienta aún no existe (ver arriba). |
+
+## Recuperación
+
+- `deshacer` / `rehacer`: sobre los últimos 20 cambios hechos con estas herramientas en esa página. Solo funcionan si nadie más ha tocado la página; el historial vive en la memoria del servidor y se pierde al reiniciarlo.
+- Durable: `listar_versiones` + `restaurar_version` (versiones publicadas) y los puntos de restauración que Studio crea al guardar y publicar.
+- El borrador de una persona nunca se pisa en silencio: toda escritura exige la `rev` vigente.
+
+## Seguridad y auditoría
+
+- Autenticación, permisos, empresa y límites se deciden en el servidor, nunca por parámetros del agente.
+- Cada llamada (también las rechazadas) deja un registro estructurado `StudioAgent` con empresa, persona, herramienta, página y revisiones antes/después, sin el contenido de la página. Lo publicado figura con autor «<nombre> (agente IA)» en el historial de versiones.
+- Las lecturas no devuelven credenciales ni secretos: solo contenido de páginas y datos de la biblioteca de medios.
+- El tamaño de cada llamada está acotado (300 000 caracteres) y también el de cada respuesta (400 000).
+
+## Límites conocidos
+
+- Las dimensiones y posiciones se devuelven como están configuradas (`box`, `pos`, valores efectivos por dispositivo); la geometría medida en pantalla necesita las capturas de ES-048.
+- La detección de errores de representación se limita a las validaciones del editor; no hay renderizado en servidor.
+- No hay panel de gestión de acceso de agentes en Studio: el acceso es el de las sesiones y permisos de las personas.

@@ -236,6 +236,7 @@ import { tpvAdvancedRouter } from "./routers/tpvAdvanced";
 import { discountsRouter } from "./routers/discounts";
 import { legoPacksRouter, calculateLegoPackPrice } from "./routers/legoPacks";
 import { studioCatalogRouter } from "./routers/studioCatalog";
+import { studioAgentRouter } from "./routers/studioAgent";
 import { studioQuoteRouter } from "./routers/studioQuote";
 import { expensesModuleRouter } from "./routers/expenses";
 import { gestoriaRouter } from "./routers/gestoria";
@@ -3720,6 +3721,7 @@ export const appRouter = router({
   settlements: settlementsRouter,
   legoPacks: legoPacksRouter,
   studioCatalog: studioCatalogRouter,
+  studioAgent: studioAgentRouter,
   studioQuote: studioQuoteRouter,
   ticketing: ticketingRouter,
   reav: router({
