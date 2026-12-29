@@ -252,6 +252,7 @@ function AiComplement({ c }: { c: DeskCall }) {
   return (
     <div className="space-y-1 rounded-md border bg-background p-2">
       <h4 className="font-medium">{t("telefoniaPhone.elea.aiSummary")}</h4>
+      {r.inferred ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiInferredNote")}</p> : null}
       {r.summary ? <p>{r.summary}</p> : <p className="text-muted-foreground">{t("telefoniaPhone.elea.aiNoSummary")}</p>}
       {r.reason ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiReason")}: {r.reason}</p> : null}
       {r.needsCallback ? <p className="text-xs text-warning">{t("telefoniaPhone.elea.aiCallback")}</p> : null}
