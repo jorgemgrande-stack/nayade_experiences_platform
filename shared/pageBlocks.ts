@@ -82,7 +82,10 @@ export interface GalleryImage {
 export interface CarouselMedia extends GalleryImage {
   /** CAP-10: segundos que este elemento permanece en pantalla con el avance automático (2-60); vacío = el del bloque */
   seconds?: number;
-  kind?: "video";
+  kind?: "video" | "free";
+  /** ES-046: diapositiva libre: texto con formato (títulos, listas, imágenes, enlaces), fondo de color y/o imagen (`url`) */
+  html?: string;
+  bg?: string;
   videoUrl?: string;
   title?: string;
   /** ES-046: texto breve bajo la diapositiva (opcional) */

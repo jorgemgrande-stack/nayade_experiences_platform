@@ -24,6 +24,12 @@ export const STUDIO_DE_CIERRE_CAPAS_ESTILOS_BOTONES_CARRUSELES: Record<string, s
   "Posición dentro del grupo": "Position innerhalb der Gruppe",
   "Alinear": "Ausrichten",
   "Botones de este bloque": "Schaltflächen dieses Blocks",
+  // ES-046 diapositiva libre del carrusel
+  "Contenido libre de la diapositiva {v}": "Freier Inhalt der Folie {v}",
+  "Color de fondo": "Hintergrundfarbe",
+  "Diapositiva libre {v}": "Freie Folie {v}",
+  "Imagen de fondo (opcional)": "Hintergrundbild (optional)",
+  "Añadir diapositiva libre": "Freie Folie hinzufügen",
   // ES-041 máscara y estados
   "Abierto": "Geöffnet",
   "Cerrado": "Geschlossen",

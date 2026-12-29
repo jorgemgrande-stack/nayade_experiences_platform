@@ -165,3 +165,22 @@ describe("ES-041 cierre: opacidad exacta, máscara de imagen y estados seleccion
 function createBlockCard() {
   return { imageUrl: "", imageAlt: "", title: "T", text: "x", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" };
 }
+
+describe("cierre 2: diapositiva libre en el carrusel de medios y estado propio del bloque", () => {
+  it("el carrusel de medios guarda diapositivas libres (texto con formato saneado, fondo) y hace ida y vuelta", () => {
+    const [c] = normalizeBlocks([{ id: "cm", type: "carousel", data: { title: "", images: [{ url: "", alt: "", kind: "free", html: "<h2>Hola</h2><p onclick=\"x()\">Texto <script>alert(1)</script></p>", bg: "#112233" }, { url: "", alt: "", kind: "free", html: "" }], perView: "3", autoplay: "off", lightbox: "off" } }]);
+    const imgs = (c.data as unknown as { images: Array<{ kind: string; html: string; bg?: string }> }).images;
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].html).toContain("<h2>Hola</h2>");
+    expect(imgs[0].html).not.toContain("script");
+    expect(imgs[0].html).not.toContain("onclick");
+    expect(imgs[0].bg).toBe("#112233");
+    expect(roundTrip(c).data).toEqual(c.data);
+  });
+  it("los estilos abierto, cerrado y seleccionado también tienen selector del propio bloque", () => {
+    const css = lookCss({ open: { opacity: 100 }, closed: { opacity: 50 }, selected: { opacity: 90 } } as never, "b1");
+    expect(css).toContain('[data-lk="b1"][data-lk-state="open"]{opacity:1}');
+    expect(css).toContain('[data-lk="b1"][data-lk-state="closed"]{opacity:0.5}');
+    expect(css).toContain('[data-lk="b1"][data-lk-state="selected"]{opacity:0.9}');
+  });
+});

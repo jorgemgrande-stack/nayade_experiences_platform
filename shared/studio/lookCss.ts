@@ -86,9 +86,9 @@ function declarations(s: LookState, base: LookState | undefined): string[] {
 }
 
 const STATE_SELECTORS: Record<"hover" | "active" | "focus" | "disabled" | "selected" | "open" | "closed", string[]> = {
-  selected: ['[aria-selected="true"]', '[aria-pressed="true"]', '[aria-current="true"]', ':has([aria-selected="true"])', ':has([aria-pressed="true"])', '[data-state="selected"]'],
-  open: ["[open]", '[aria-expanded="true"]', '[data-state="open"]', ":has([aria-expanded=\"true\"])", ":has(details[open])", ":has([data-state=\"open\"])"],
-  closed: ['[aria-expanded="false"]', '[data-state="closed"]', ":has([aria-expanded=\"false\"])", ":has([data-state=\"closed\"])"],
+  selected: ['[data-lk-state="selected"]', '[aria-selected="true"]', '[aria-pressed="true"]', '[aria-current="true"]', ':has([aria-selected="true"])', ':has([aria-pressed="true"])', '[data-state="selected"]'],
+  open: ['[data-lk-state="open"]', "[open]", '[aria-expanded="true"]', '[data-state="open"]', ":has([aria-expanded=\"true\"])", ":has(details[open])", ":has([data-state=\"open\"])"],
+  closed: ['[data-lk-state="closed"]', '[aria-expanded="false"]', '[data-state="closed"]', ":has([aria-expanded=\"false\"])", ":has([data-state=\"closed\"])"],
   hover: [":hover"],
   active: [":active"],
   focus: [":focus-visible", ":has(:focus-visible)"],

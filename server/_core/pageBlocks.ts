@@ -328,6 +328,11 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
           const secs = clampInt(i.seconds, 2, 60, 0);
           const caption = str(i.caption, 200);
           const base = { url: safeImage(i.url), alt: str(i.alt), ...(secs ? { seconds: secs } : {}), ...(caption ? { caption } : {}) };
+          if (i.kind === "free") {
+            const html = richHtml(i.html);
+            const bg = typeof i.bg === "string" && BLOCK_COLOR_RE.test(i.bg) ? i.bg.toLowerCase() : "";
+            return html || base.url || bg ? { ...base, kind: "free", html, ...(bg ? { bg } : {}) } : null;
+          }
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
           const videoUrl = videoEmbedUrl(link) ? link : "";

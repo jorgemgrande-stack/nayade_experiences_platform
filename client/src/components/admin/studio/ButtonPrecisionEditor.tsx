@@ -174,7 +174,7 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         </p>
       )}
 
-      {ownsData && <Sub title={tx("Icono")}>
+      <Sub title={tx("Icono")}>
         <div className="flex items-center gap-1">
           <label htmlFor={`${id}-icon`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Icono")}</label>
           <select id={`${id}-icon`} value={bx?.icon ?? ""} className={fieldCls} onChange={(e) => write((cur) => normalizeButtonPrecision({ ...(cur ?? {}), icon: e.target.value || undefined }), "icon")}>
@@ -195,7 +195,7 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
             <NumField id={`${id}-igp`} label={tx("Separación")} value={own.icon?.gap} min={0} max={64} suffix="px" onChange={(n) => nested("icon", { gap: n }, "igp")} />
           </>
         )}
-      </Sub>}
+      </Sub>
 
       <Sub title={tx("Dimensiones")}>
         <DimField id={`${id}-w`} label={tx("Ancho")} value={own.w} onChange={(d) => (d ? patch({ w: d }, "w") : drop("w"))} />

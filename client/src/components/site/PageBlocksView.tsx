@@ -17,7 +17,7 @@ import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIx } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -58,6 +58,7 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
+import { bxIconCss } from "@/components/site/bxIconCss";
 import { svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow, SlideFrame } from "@/components/site/Slideshow";
@@ -1006,14 +1007,19 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const [playing, setPlaying] = useState<number | null>(null);
   // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
   // Y una foto sin archivo tampoco
-  const items = ed ? d.images : d.images.filter((g) => (g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
+  const items = ed ? d.images : d.images.filter((g) => (g.kind === "free" ? !!(g.html || g.url || g.bg) : g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
   if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
-  const photos = items.filter((g) => g.kind !== "video");
+  const photos = items.filter((g) => g.kind !== "video" && g.kind !== "free");
   const per = Number(d.perView) || 3;
   const pro = carouselPro(d as unknown as Record<string, unknown>);
   const locale = useSiteLocale().locale;
   const slide = (g: CarouselMedia, i: number) => {
+    if (g.kind === "free") {
+      return (
+        <div key={i} data-carousel-free className="flex min-h-[260px] flex-col justify-center rounded-xl bg-cover bg-center p-6 md:p-10 [&_a]:underline [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:text-xl [&_h3]:font-semibold [&_img]:max-w-full [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-3" style={{ ...(g.url ? { backgroundImage: `url("${g.url}")` } : null), ...(g.bg ? { backgroundColor: g.bg } : null) }} role={g.url && g.alt ? "img" : undefined} aria-label={g.url && g.alt ? g.alt : undefined} dangerouslySetInnerHTML={{ __html: g.html ?? "" }} />
+      );
+    }
     const media =
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
@@ -1167,6 +1173,9 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
         slides={d.slides.map((s, i) => (
           <SlideFrame key={i} slide={s} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} />
         ))}
+        renderSlide={(i, active) => (
+          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
+        )}
         label="Presentación de diapositivas"
         pro={pro}
         autoplay={d.autoplay === "on" && !ed}
@@ -3268,12 +3277,43 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
  * Estilos y efectos universales (ES-041): envoltorio del bloque con su aspecto propio (`block.look`). El CSS (incluidos hover, activo,
  * foco, deshabilitado, tableta y móvil) se genera solo para los bloques que lo usan. Sin `look` no se añade nada.
  */
+/**
+ * Estado propio del bloque para los estilos «seleccionado / abierto / cerrado»: se toma del primer control de despliegue o selección
+ * que contiene (aria-expanded, details, aria-selected, aria-pressed) y del estado de visibilidad de ES-038 (`vis:<id>`); se refleja en
+ * `data-lk-state` del envoltorio, que es lo que leen los selectores del bloque. Sin esos estilos no se observa nada.
+ */
+function useOwnLookState(ref: { current: HTMLDivElement | null }, id: string, wanted: boolean): void {
+  const ix = useIx();
+  const vis = ix?.state[`vis:${id}`];
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !wanted) return;
+    const read = () => {
+      let s = vis === "shown" ? "open" : vis === "hidden" ? "closed" : "";
+      const t = el.querySelector<HTMLElement>("[aria-expanded],details,[aria-selected],[aria-pressed]");
+      if (t && !s) {
+        if (t.tagName === "DETAILS") s = (t as HTMLDetailsElement).open ? "open" : "closed";
+        else if (t.getAttribute("aria-expanded") !== null) s = t.getAttribute("aria-expanded") === "true" ? "open" : "closed";
+        else if (t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-pressed") === "true") s = "selected";
+      }
+      if (s) el.setAttribute("data-lk-state", s); else el.removeAttribute("data-lk-state");
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-selected", "aria-pressed", "open"] });
+    el.addEventListener("toggle", read, true);
+    return () => { mo.disconnect(); el.removeEventListener("toggle", read, true); };
+  }, [ref, wanted, vis]);
+}
+
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  const ref = useRef<HTMLDivElement>(null);
+  useOwnLookState(ref, block.id, !!(look?.selected || look?.open || look?.closed));
   if (!look) return <>{children}</>;
   const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
   return (
-    <div data-lk={block.id} className={hidden || undefined}>
+    <div ref={ref} data-lk={block.id} className={hidden || undefined}>
       <style>{lookCss(look, block.id)}</style>
       {look.video && <LookVideoBg video={look.video} edit={edit} />}
       {children}
@@ -3296,7 +3336,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block);
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes

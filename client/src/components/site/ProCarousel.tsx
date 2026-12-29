@@ -51,11 +51,13 @@ export interface ProCarouselProps {
   activeIndex?: number;
   locale?: string;
   className?: string;
+  /** Pinta cada diapositiva sabiendo si es la activa (p. ej. para el acercamiento lento de la imagen) */
+  renderSlide?: (index: number, active: boolean) => ReactNode;
   /** Sin esquinas redondeadas (diapositivas a todo el ancho, como la portada) */
   flat?: boolean;
 }
 
-export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false }: ProCarouselProps) {
+export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide }: ProCarouselProps) {
   const T = textFor(locale);
   const n = slides.length;
   const device = useDevice();
@@ -338,7 +340,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                   className={cn("[grid-area:1/1]", slideCls)}
                   style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale ? { transform: `scale(${i === idx ? 1 : 0.9})` } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
                 >
-                  {s}
+                  {renderSlide ? renderSlide(i, i === idx) : s}
                 </div>
               ))}
             </div>
@@ -358,7 +360,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                       className={cn("min-w-0 shrink-0 grow-0", slideCls)}
                       style={{ ...slideStyle, flexBasis: varW && pro.widths[i] ? `${pro.widths[i]}px` : itemW, ...(varW && pro.widths[i] ? { maxWidth: "100%" } : {}) }}
                     >
-                      {s}
+                      {renderSlide ? renderSlide(i, real && i === idx) : s}
                     </div>
                   );
                 }),
