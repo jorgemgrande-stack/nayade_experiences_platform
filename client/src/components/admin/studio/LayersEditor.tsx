@@ -84,7 +84,7 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
           )}
           <div className="flex items-center gap-2">
             <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-o-${i}`}>{tx("Opacidad (%)")}</label>
-            <input id={`ly-o-${i}`} type="number" min={5} max={100} step="5" value={l.opacity} onChange={(e) => e.target.value !== "" && patch(i, { opacity: Number(e.target.value) })} className={field} />
+            <input id={`ly-o-${i}`} type="number" min={0} max={100} step="0.5" value={l.opacity} onChange={(e) => e.target.value !== "" && patch(i, { opacity: Number(e.target.value) })} className={field} />
           </div>
           <div className="flex items-center gap-2">
             <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`ly-b-${i}`}>{tx("Mezcla")}</label>

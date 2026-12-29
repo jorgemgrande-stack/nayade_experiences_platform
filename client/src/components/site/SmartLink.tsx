@@ -50,7 +50,11 @@ export function SmartLink({ href: rawHref, preview, className, children, ...rest
         className={className}
         onClick={(e) => {
           e.preventDefault();
-          if (window.location.hash !== href) history.pushState(null, "", href);
+          if (window.location.hash !== href) {
+            history.pushState(null, "", href);
+            // pushState no dispara «hashchange»: se emite para que pestañas, acordeones y modales sigan la URL sin recargar
+            window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "", newURL: window.location.href }));
+          }
           // «#solicitud?experiencia=X»: los formularios de la página reciben la elección antes de llegar a ellos
           const q = hashQuery(href);
           if (q) window.dispatchEvent(new CustomEvent("studio:prefill", { detail: q }));
