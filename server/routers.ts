@@ -263,6 +263,7 @@ import { cardTerminalOperationsRouter } from "./routers/cardTerminalOperations";
 import { cardTerminalBatchesRouter } from "./routers/cardTerminalBatches";
 import { notificationsRouter } from "./routers/notifications";
 import { uiLocaleRouter } from "./routers/uiLocale";
+import { navFavoritesRouter } from "./routers/navFavorites";
 import { emailIngestionRouter } from "./routers/emailIngestion";
 import { configRouter } from "./routers/configRouter";
 import { onboardingRouter } from "./routers/onboardingRouter";
@@ -390,6 +391,7 @@ export const appRouter = router({
   cardTerminalBatches: cardTerminalBatchesRouter,
   notifications: notificationsRouter,
   uiLocale: uiLocaleRouter,
+  navFavorites: navFavoritesRouter,
   dailyControl: dailyControlRouter,
   emailIngestion: emailIngestionRouter,
   config: configRouter,

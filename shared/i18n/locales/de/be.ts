@@ -32,6 +32,17 @@ export default {
     banner: "Du testest die neue Oberfläche von Big Elephant.",
     back: "Zur bisherigen zurück",
   },
+  favorites: {
+    title: "Favoriten",
+    edit: "Sortieren",
+    done: "Fertig",
+    add: "„{name}“ zu den Favoriten hinzufügen",
+    remove: "„{name}“ aus den Favoriten entfernen",
+    up: "„{name}“ nach oben",
+    down: "„{name}“ nach unten",
+    full: "Sie können bis zu {max} Favoriten speichern.",
+    saveError: "Die Favoriten konnten nicht gespeichert werden.",
+  },
   nav: {
     groupBusiness: "Unternehmensführung",
     groupProducts: "Ihre Produkte",

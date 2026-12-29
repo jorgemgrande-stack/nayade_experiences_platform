@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import { Link } from "wouter";
 import {
-  ArrowUpRight, BookOpen, Blocks, Building2, ChevronDown, FolderKanban, Headset, Landmark, LayoutDashboard, LifeBuoy, ListChecks, Megaphone,
-  GraduationCap, MessageCircle, PanelsTopLeft, Phone, ReceiptEuro, Settings, Settings2, ShoppingBag, Sparkles, Users, UsersRound, FileText, X, Layers,
+  ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Blocks, Building2, ChevronDown, FolderKanban, Headset, Landmark, LayoutDashboard, LifeBuoy, ListChecks, Megaphone,
+  GraduationCap, MessageCircle, PanelsTopLeft, Phone, ReceiptEuro, Settings, Settings2, ShoppingBag, Sparkles, Star, Users, UsersRound, FileText, X, Layers,
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { ResolvedItem } from "@shared/adminNav";
+import type { FavoriteEntry } from "@shared/adminFavorites";
 import type { RefEntry, RefEntryIcon, RefNav } from "@shared/adminNavGroups";
 
 /**
@@ -24,6 +25,8 @@ const REF_ICONS: Record<string, IconCmp> = {
 
 export interface Admin2SidebarProps {
   nav: RefNav;
+  /** Favoritos ya filtrados por el menú autorizado. */
+  favorites?: { items: FavoriteEntry[]; onMove: (href: string, delta: -1 | 1) => void; onRemove: (href: string) => void };
   /** Iconos del menú de siempre, para las entradas que conservan el suyo. */
   navIcons: Record<string, IconCmp>;
   brand: { name: string; logoUrl: string | null; homeHref: string; homeLabel: string };
@@ -205,6 +208,42 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
     );
   };
 
+  const [editingFav, setEditingFav] = useState(false);
+  const fav = p.favorites;
+  // Sin aria-current: la pantalla actual ya la marca su entrada del menú (nunca dos seleccionadas)
+  const favoritesGroup = fav && fav.items.length > 0 && (
+    <div className="be-group" data-be-group="favoritos">
+      <p className="be-label be-fav-label">
+        <span>{t("be.favorites.title")}</span>
+        <button type="button" className="be-fav-edit" onClick={() => setEditingFav((v) => !v)} aria-pressed={editingFav}>
+          {t(editingFav ? "be.favorites.done" : "be.favorites.edit")}
+        </button>
+      </p>
+      <ul aria-label={t("be.favorites.title")}>
+        {fav.items.map((f, i) => (
+          <li key={f.href} className="be-fav-row">
+            <Link href={f.href} className="be-nav" title={f.context ? `${f.context} › ${f.label}` : f.label} data-be-fav={f.href}>
+              <Star className="be-nav-ico" size={18} strokeWidth={1.85} aria-hidden="true" />
+              <span>
+                <span className="be-nav-main">{f.label}</span>
+                {f.pendingSetup
+                  ? <small className="be-nav-sub"><Settings2 size={12} aria-hidden="true" />{t("panelStates.module.menuPending")}</small>
+                  : f.context && f.context !== f.label && <small className="be-nav-sub">{f.context}</small>}
+              </span>
+            </Link>
+            {editingFav && (
+              <span className="be-fav-tools">
+                <button type="button" onClick={() => fav.onMove(f.href, -1)} disabled={i === 0} aria-label={t("be.favorites.up", { name: f.label })}><ArrowUp size={14} aria-hidden="true" /></button>
+                <button type="button" onClick={() => fav.onMove(f.href, 1)} disabled={i === fav.items.length - 1} aria-label={t("be.favorites.down", { name: f.label })}><ArrowDown size={14} aria-hidden="true" /></button>
+                <button type="button" onClick={() => fav.onRemove(f.href)} aria-label={t("be.favorites.remove", { name: f.label })}><X size={14} aria-hidden="true" /></button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
   const initial = p.brand.name.trim().charAt(0).toUpperCase() || "A";
   return (
     <>
@@ -238,13 +277,17 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
             <button type="button" className="be-btn" onClick={p.error.retry}>{t("shell.menu.retry")}</button>
           </div>
         )}
+        {!p.nav.groups.some((g) => g.id === "inicio") && favoritesGroup}
         {p.nav.groups.map((g) => {
           const gl = g.labelKey ? t(`be.nav.${g.labelKey}`) : null;
           return (
-            <div key={g.id} className="be-group" data-be-group={g.id}>
-              {gl && <p className="be-label">{gl}</p>}
-              <ul aria-label={gl ?? undefined}>{g.entries.map((e) => renderEntry(e, 0))}</ul>
-            </div>
+            <Fragment key={g.id}>
+              <div className="be-group" data-be-group={g.id}>
+                {gl && <p className="be-label">{gl}</p>}
+                <ul aria-label={gl ?? undefined}>{g.entries.map((e) => renderEntry(e, 0))}</ul>
+              </div>
+              {g.id === "inicio" && favoritesGroup}
+            </Fragment>
           );
         })}
         {p.upgrade && (

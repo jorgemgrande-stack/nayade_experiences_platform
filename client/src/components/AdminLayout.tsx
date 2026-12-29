@@ -46,6 +46,7 @@ import { PanelError, PanelLoading } from "@/components/admin/PanelStates";
 import LanguageSelect from "@/i18n/LanguageSelect";
 import { localizeNav } from "@shared/i18n/navLabels";
 import { setAdmin2Preference, useAdmin2 } from "@/components/be-ui/useAdmin2";
+import { useFavorites } from "@/components/be-ui/useFavorites";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/be-ui/CommandPalette";
 import { Breadcrumbs } from "@/components/be-ui/Breadcrumbs";
 import { breadcrumbFor, refSections } from "@shared/adminNavSearch";
@@ -362,6 +363,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   }, [loading, isAuthenticated, userRole, navigate]);
 
   // ── Loading state ──
+  const favoritesStore = useFavorites(isAuthenticated && admin2.active);
+
   if (loading) return <PanelSpinner />;
 
   // ── Sin sesión: al inicio de sesión de la empresa y de vuelta a esta pantalla ──
@@ -701,6 +704,9 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   const viewSections = refNav ? refSections(refNav, (k) => t(`be.nav.${k}`), t("be.nav.pending")) : navSections;
   // La referencia siempre rotula la cabecera con el nombre de la pantalla: si la página no declara título, el de su entrada de menú
   const refTitle = title ?? (admin2.active ? breadcrumbFor(viewSections, location, currentSearch).at(-1)?.label : undefined);
+  // Favoritos: acceso directo a la pantalla actual, solo si está en el menú de esta persona
+  const favorites = favoritesStore.view(viewSections);
+  const favoriteTarget = admin2.active ? breadcrumbFor(viewSections, location, currentSearch).at(-1) : undefined;
   const refInitials = ((user?.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join("")) || "U";
   const refToggleMenu = () => {
     if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1000px)").matches) setMobileMenuOpen((o) => !o);
@@ -748,6 +754,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
         {admin2.active && refNav ? (
           <Admin2Sidebar
             nav={refNav}
+            favorites={{ items: favorites.items, onMove: favorites.move, onRemove: favorites.remove }}
             navIcons={NAV_ICONS as never}
             brand={{ name: brandName, logoUrl: brandLogo, homeHref: userRole === "adminrest" ? "/admin/restaurantes" : "/admin", homeLabel: t("shell.brand.home", { brand: brandName }) }}
             companyNote={roleName}
@@ -951,6 +958,9 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
               onToggleMenu={refToggleMenu}
               title={refTitle}
               titleAsHeading={titleAsHeading && !!title}
+              favorite={favorites.ready && favoriteTarget?.href && favoriteTarget.href !== "/admin"
+                ? { label: favoriteTarget.label, on: favorites.has(favoriteTarget.href), onToggle: () => favorites.toggle(favoriteTarget.href!) }
+                : undefined}
               onOpenSearch={() => setPaletteOpen(true)}
               showPhone={subscription.mode !== "loading" && subscription.can("phone")}
               dark={theme === "dark"}
