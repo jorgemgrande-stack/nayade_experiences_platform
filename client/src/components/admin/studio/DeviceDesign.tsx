@@ -13,8 +13,9 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { siteRelativeFileUrl } from "@shared/imageUpload";
 import { SECTION_LAYOUTS, sectionColumnCount, type Device, type PageBlock, type SectionDeviceConfig, type SectionLayout } from "@shared/pageBlocks";
 import { resolveSectionDevice, setSectionDevice } from "@shared/studio/sectionDevices";
+import { valueOrigin, widthRange, type ValueOrigin } from "@shared/studio/responsiveAv";
 import {
-  applyToAll, effectiveValue, ownValue, propsFor, setDeviceValue, visibleArea, DEVICE_VALUES,
+  applyToAll, effectiveValue, ownValue, propsFor, setDeviceValue, visibleArea, DEVICE_VALUES, isOverflowOk, setOverflowOk,
   type DeviceProp, type Framing, type Point,
 } from "@shared/studio/responsive";
 
@@ -47,6 +48,25 @@ export function ScopeBadge({ device }: { device: Device }) {
 }
 
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
+
+const DEVICE_NAME: Record<Device, string> = { desktop: "escritorio", tablet: "tableta", mobile: "móvil" };
+
+/** ES-047: de dónde viene el valor de la vista activa y en qué otros dispositivos hay ajustes propios. */
+function OriginNote({ origin, device }: { origin: ValueOrigin; device: Device }) {
+  const tx = useStudioText();
+  const dev = tx(DEVICE_NAME[device]);
+  const text = origin.source === "own" ? tx("Valor propio de {dispositivo}", { dispositivo: dev })
+    : origin.source === "legacyMobile" ? tx("Heredado del ajuste móvil anterior de la página")
+    : origin.source === "base" ? tx("Heredado de la base (todos los tamaños)")
+    : tx("De serie: sin ajuste en ningún tamaño");
+  const others = origin.ownIn.filter((d) => d !== device);
+  return (
+    <p className="text-xs text-muted-foreground" data-origin={origin.source}>
+      {text}
+      {others.length > 0 && ` · ${tx("También propio en {lista}", { lista: others.map((d) => tx(DEVICE_NAME[d])).join(", ") })}`}
+    </p>
+  );
+}
 
 function Actions({ custom, onReset, onAll }: { custom: boolean; onReset: () => void; onAll?: () => void }) {
   const tx = useStudioText();
@@ -130,6 +150,7 @@ export function DeviceDesign({ block, update }: { block: PageBlock; update: (fn:
                 ))}
               </SelectContent>
             </Select>
+            <OriginNote origin={valueOrigin(block, prop, device)} device={device} />
             <Actions
               custom={ownValue(block, prop, device) !== undefined}
               onReset={() => update((b) => setDeviceValue(b, prop, device, undefined))}
@@ -138,9 +159,22 @@ export function DeviceDesign({ block, update }: { block: PageBlock; update: (fn:
           </div>
         );
       })}
+      <RangeNote device={device} />
+      <label className="flex items-start gap-2 border-t border-border pt-2 text-xs" data-overflow-ok>
+        <input type="checkbox" className="mt-0.5" checked={isOverflowOk(block)} onChange={(e) => update((b) => setOverflowOk(b, e.target.checked), `${block.id}:overflowOk`)} />
+        <span><span className="font-medium text-foreground">{tx("Desborde intencionado")}</span><br /><span className="text-muted-foreground">{tx("Márcalo si este bloque se sale del ancho a propósito (cinta, carrusel propio…): el aviso de desbordes lo mostrará como intencionado y no como error.")}</span></span>
+      </label>
       <p className="border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground">{tx("Todavía iguales en los tres tamaños: fondo y capa, tipo y color de letra, caja, separación entre bloques, animación, reparto en columnas y las opciones propias de cada módulo.")}</p>
     </section>
   );
+}
+
+/** Qué dispositivo y qué rango de anchos corresponde a la vista activa (los cortes de la web son fijos: 767 y 1023). */
+function RangeNote({ device }: { device: Device }) {
+  const tx = useStudioText();
+  const r = widthRange(device === "mobile" ? 390 : device === "tablet" ? 800 : 1280);
+  const rango = r.to === null ? tx("desde {a} px", { a: r.from }) : r.from === 0 ? tx("hasta {b} px", { b: r.to }) : tx("de {a} a {b} px", { a: r.from, b: r.to });
+  return <p className="text-xs text-muted-foreground" data-device-range>{tx("Los ajustes de {dispositivo} se aplican {rango}.", { dispositivo: tx(DEVICE_NAME[device]), rango })}</p>;
 }
 
 // ─── Encuadre ────────────────────────────────────────────────────────────────

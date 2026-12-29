@@ -29,6 +29,10 @@ const textOf = (b: PageBlock): string => {
   return typeof t === "string" ? t.replace(/<[^>]+>/g, "").trim().slice(0, 28) : "";
 };
 
+/** Nombre legible de un campo de contenido; los desconocidos se muestran tal cual. */
+const FIELD_LABEL: Record<string, string> = { title: "Titular", subtitle: "Subtítulo", eyebrow: "Antetítulo", text: "Texto", html: "Texto con formato", body: "Cuerpo", description: "Descripción", label: "Etiqueta", heading: "Titular", imageUrl: "Imagen", image: "Imagen", src: "Imagen o archivo", url: "Enlace", buttonLabel: "Texto del botón", caption: "Pie de imagen", alt: "Texto alternativo" };
+const fieldLabel = (k: string, t: (s: string) => string): string => (FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k);
+
 export function InteractionsEditor({ block, blocks, update }: { block: PageBlock; blocks: PageBlock[]; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const cur: BlockInteract = block.interact ?? {};
@@ -181,16 +185,16 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
           </div>
           {Object.keys(r.data ?? {}).map((k) => (
             <div key={k} className="space-y-1">
-              <div className="flex items-center justify-between text-xs"><span className="font-medium">{k}</span>
+              <div className="flex items-center justify-between text-xs"><span className="font-medium">{fieldLabel(k, tx)}</span>
                 <button type="button" onClick={() => { const { [k]: _x, ...rest } = r.data ?? {}; setReact(i, { data: Object.keys(rest).length ? rest : undefined }); }} className="text-primary hover:underline">{tx("Quitar")}</button></div>
               {/(url|image|img|src)$/i.test(k)
                 ? <ImageUploader value={String((r.data ?? {})[k] ?? "")} onChange={(url: string) => setReact(i, { data: { ...r.data, [k]: url } })} />
-                : <textarea aria-label={k} rows={2} value={String((r.data ?? {})[k] ?? "")} onChange={(e) => setReact(i, { data: { ...r.data, [k]: e.target.value } })} className="w-full rounded border border-border bg-background px-1.5 py-1 text-sm" />}
+                : <textarea aria-label={fieldLabel(k, tx)} rows={2} value={String((r.data ?? {})[k] ?? "")} onChange={(e) => setReact(i, { data: { ...r.data, [k]: e.target.value } })} className="w-full rounded border border-border bg-background px-1.5 py-1 text-sm" />}
             </div>
           ))}
           <select aria-label={tx("Cambiar un contenido")} value="" onChange={(e) => e.target.value && setReact(i, { data: { ...r.data, [e.target.value]: String(data[e.target.value] ?? "") } })} className={field}>
             <option value="">{tx("+ Cambiar un contenido (texto, imagen, titular…)")}</option>
-            {editable.filter((k) => !(r.data && k in r.data)).map((k) => <option key={k} value={k}>{k}</option>)}
+            {editable.filter((k) => !(r.data && k in r.data)).map((k) => <option key={k} value={k}>{fieldLabel(k, tx)}</option>)}
           </select>
         </fieldset>
       ))}
@@ -199,7 +203,7 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
 
       {problems.length > 0 && (
         <ul className="space-y-1" role="alert" aria-label={tx("Problemas de las interacciones")}>
-          {problems.map((p, i) => <li key={i} className={cn("rounded px-2 py-1 text-xs", p.severity === "error" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900")}>{tx(p.message)}</li>)}
+          {problems.map((p, i) => <li key={i} className={cn("rounded px-2 py-1 text-xs", p.severity === "error" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning")}>{tx(p.message)}</li>)}
         </ul>
       )}
     </section>

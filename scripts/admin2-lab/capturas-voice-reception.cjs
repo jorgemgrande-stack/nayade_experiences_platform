@@ -3,7 +3,8 @@
  * Salida: docs/zadarma/comparativa-visual-28-12/ (imágenes + index.html navegable). */
 const fs = require("fs"), path = require("path");
 const { chromium } = require("@playwright/test");
-const OUT = path.join(process.cwd(), "docs", "zadarma", "comparativa-visual-28-12");
+// COMPARATIVA_DIR: carpeta PRIVADA fuera del repositorio (las capturas pueden incluir datos de LIVE; el repo es público).
+const OUT = process.env.COMPARATIVA_DIR || path.join(process.cwd(), "docs", "zadarma", "comparativa-visual-28-12");
 const IMG = path.join(OUT, "img"); fs.mkdirSync(IMG, { recursive: true });
 const BASES = { es: `http://127.0.0.1:${process.env.PUERTO_ES || 5390}`, de: `http://127.0.0.1:${process.env.PUERTO_DE || 5392}` }; // el idioma lo da el fixture uiLocale.get: un laboratorio con LAB_VOZ_LOCALE=de
 const CENTRALITA = "/admin/atencion-comercial/centralita%3Fbe%3D1";
@@ -21,6 +22,7 @@ const PANTALLAS = [
   { id: "voice-detalle-ia", grupo: "Elephant Voice", titulo: "Detalle de una llamada atendida por la IA (conversación vinculada, resumen y devolución)", esc: "telefonia", ir: CENTRALITA, tab: 1, fila: 1 },
   { id: "voice-detalle-desvio", grupo: "Elephant Voice", titulo: "Detalle de un desvío fallido a la IA", esc: "telefonia", ir: CENTRALITA, tab: 1, fila: 6 },
   { id: "voice-detalle-perdida", grupo: "Elephant Voice", titulo: "Detalle de una llamada perdida", esc: "telefonia", ir: CENTRALITA, tab: 1, fila: 3 },
+  { id: "voice-detalle-ia-inferido", grupo: "Elephant Voice", titulo: "Detalle de una llamada de IA con vínculo INFERIDO (evidencia única coincidente, sin identificador común)", esc: "telefonia", ir: CENTRALITA, tab: 1, fila: 9 },
   { id: "voice-detalle-sin-identificar", grupo: "Elephant Voice", titulo: "Detalle de una llamada sin identificar (evidencia insuficiente)", esc: "telefonia", ir: CENTRALITA, tab: 1, fila: 8 },
   { id: "voice-pendientes", grupo: "Elephant Voice", titulo: "Seguimiento y devolución de llamadas", esc: "telefonia", ir: CENTRALITA, tab: 2 },
   { id: "voice-equipo", grupo: "Elephant Voice", titulo: "Equipo: extensiones 100, 101 y 103 (Elea)", esc: "telefonia", ir: CENTRALITA, tab: 3 },
