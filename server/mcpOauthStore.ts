@@ -41,6 +41,10 @@ export interface McpOauthStore {
   /** Conexiones vivas (sin revocar y sin caducar) de la empresa, opcionalmente de una persona. */
   listActive(companyId: string, now: number, userId?: string): Promise<TokenRow[]>;
   revokeUser(companyId: string, userId: string, reason: string, now: number): Promise<number>;
+  /**
+   * Borra códigos y tokens caducados hace más de `graceMs`. NUNCA borra filas de una familia con alguna fila viva (sin revocar y sin caducar):
+   * el inicio de la familia (`familyStart`, tope absoluto de 90 días y referencia de «cerrar sesiones») es el mínimo de `created_at` de sus filas.
+   */
   purge(now: number, graceMs: number): Promise<number>;
   /** Borra los clientes registrados sin uso: creados antes de `before`, sin uso reciente y SIN ninguna conexión viva. Libera cupo de registro. */
   purgeIdleClients(companyId: string, before: number, now: number): Promise<number>;
@@ -167,7 +171,9 @@ export const sqlOauthStore: McpOauthStore = {
     const db = await exec();
     const cut = now - graceMs;
     const a = affected(await db.delete(mcpOauthCodes).where(lt(mcpOauthCodes.expiresAt, cut)));
-    const b = affected(await db.delete(mcpOauthTokens).where(and(lt(mcpOauthTokens.expiresAt, cut), or(isNull(mcpOauthTokens.revokedAt), lt(mcpOauthTokens.revokedAt, cut)))));
+    // MySQL no admite subconsulta sobre la tabla que se borra (1093): la tabla derivada con DISTINCT se materializa y lo evita.
+    const liveFam = sql`SELECT 1 FROM (SELECT DISTINCT company_id, family_id FROM ${mcpOauthTokens} WHERE revoked_at IS NULL AND expires_at >= ${now}) live WHERE live.company_id = ${mcpOauthTokens.companyId} AND live.family_id = ${mcpOauthTokens.familyId}`;
+    const b = affected(await db.delete(mcpOauthTokens).where(and(lt(mcpOauthTokens.expiresAt, cut), or(isNull(mcpOauthTokens.revokedAt), lt(mcpOauthTokens.revokedAt, cut)), sql`NOT EXISTS (${liveFam})`)));
     return a + b;
   },
 };
@@ -197,7 +203,18 @@ export function createMemoryOauthStore(): McpOauthStore & { clients: ClientRow[]
     async touchToken(c, id, now) { const x = tokens.find((y) => y.companyId === c && y.id === id); if (x) x.lastUsedAt = now; },
     async listActive(c, now, u) { return tokens.filter((x) => x.companyId === c && x.kind === "refresh" && x.revokedAt == null && x.expiresAt > now && (!u || x.userId === u)); },
     async revokeUser(c, u, reason, now) { let n = 0; for (const x of tokens) if (x.companyId === c && x.userId === u && x.revokedAt == null) { x.revokedAt = now; x.revokedReason = reason; n++; } return n; },
-    async purge() { return 0; },
+    async purge(now, graceMs) {
+      const cut = now - graceMs;
+      const nCodes = codes.length;
+      const keepCodes = codes.filter((x) => !(x.expiresAt < cut));
+      codes.length = 0; codes.push(...keepCodes);
+      const liveFam: Record<string, true> = {};
+      for (const t of tokens) if (t.revokedAt == null && t.expiresAt >= now) liveFam[t.companyId + "|" + t.familyId] = true;
+      const nTokens = tokens.length;
+      const keep = tokens.filter((x) => !(x.expiresAt < cut && (x.revokedAt == null || x.revokedAt < cut) && !liveFam[x.companyId + "|" + x.familyId]));
+      tokens.length = 0; tokens.push(...keep);
+      return nCodes - keepCodes.length + nTokens - keep.length;
+    },
     async purgeIdleClients(c, before, now) {
       const keep = (x: ClientRow) => x.companyId !== c || !(x.createdAt < before && (x.lastUsedAt == null || x.lastUsedAt < before)) || tokens.some((t) => t.companyId === c && t.clientId === x.clientId && t.revokedAt == null && t.expiresAt > now);
       const before_ = clients.length;

@@ -404,3 +404,58 @@ describe("bajo: un código ya canjeado que se reutiliza revoca los tokens emitid
     await h.close();
   });
 });
+
+describe("N1: la purga no rompe el tope de 90 días ni «cerrar sesiones» de una conexión viva", () => {
+  const DAY = 86_400_000;
+  const T0 = 1_800_000_000_000;
+  async function conectar(h: Harness) {
+    const g = await getCode(h);
+    const t = (await (await tokenReq(h, { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT })).json()) as { refresh_token: string };
+    const prov = (now: number, sessionValid?: (u: string, s: number) => Promise<boolean>) => new StudioOAuthProvider({ companyId: "emp-a", store: h.store, resource: `${h.base}${MCP_PATH}`, authorizeRequest: async () => {}, now: () => now, env: { NODE_ENV: "test" }, sessionValid });
+    let refresh = t.refresh_token;
+    const client = { client_id: g.clientId, redirect_uris: [REDIRECT] } as never;
+    // se mantiene viva con refrescos cada 29 días (sin pasar de los 30 de caducidad deslizante)
+    for (const d of [29, 58, 87]) refresh = ((await prov(T0 + d * DAY).exchangeRefreshToken(client, refresh)) as { refresh_token: string }).refresh_token;
+    return { prov, client, refresh };
+  }
+
+  it("tras purgar con la lógica real, el inicio de la familia se conserva y el tope de 90 días se sigue aplicando", async () => {
+    const h = await start();
+    const c = await conectar(h);
+    const antes = h.store.tokens.length;
+    await h.store.purge(T0 + 87 * DAY, 30 * DAY); // solo borra el código viejo; la familia está viva: ninguna fila de tokens (antes se borraban las primeras)
+    expect(h.store.tokens.length).toBe(antes);
+    expect(await h.store.familyStart("emp-a", h.store.tokens[0].familyId)).toBe(T0);
+    const out = (await c.prov(T0 + 88 * DAY).exchangeRefreshToken(c.client, c.refresh)) as { refresh_token: string };
+    const ultimo = h.store.tokens.filter((x) => x.kind === "refresh").sort((a, b) => b.id - a.id)[0];
+    expect(ultimo.expiresAt).toBe(T0 + 90 * DAY); // tope absoluto, no 30 días más
+    expect(out.refresh_token).toBeTruthy();
+    await h.close();
+  });
+
+  it("la purga sí borra lo caducado de una familia muerta y los códigos viejos (no es un doble que no hace nada)", async () => {
+    const h = await start();
+    await getCode(h); // deja un código consumible/caducable
+    const g = await getCode(h);
+    await tokenReq(h, { grant_type: "authorization_code", client_id: g.clientId, code: g.code, code_verifier: g.verifier, redirect_uri: REDIRECT });
+    expect(h.store.tokens.length).toBe(2);
+    expect(h.store.codes.length).toBeGreaterThan(0);
+    const n = await h.store.purge(T0 + 200 * DAY, 30 * DAY);
+    expect(n).toBeGreaterThanOrEqual(2);
+    expect(h.store.tokens.length).toBe(0);
+    expect(h.store.codes.length).toBe(0);
+    await h.close();
+  });
+
+  it("tras «cerrar sesiones» (y purgar) el refresh falla y la familia se revoca", async () => {
+    const h = await start();
+    const c = await conectar(h);
+    const sessionsRevokedAt = T0 + 50 * DAY;
+    const valid = async (_u: string, familyStart: number) => !(sessionsRevokedAt > familyStart);
+    await h.store.purge(T0 + 87 * DAY, 30 * DAY);
+    await expect(c.prov(T0 + 88 * DAY, valid).exchangeRefreshToken(c.client, c.refresh)).rejects.toThrow();
+    expect(h.store.tokens.some((x) => x.revokedReason === "sessions_revoked")).toBe(true);
+    await expect(c.prov(T0 + 88 * DAY, valid).exchangeRefreshToken(c.client, c.refresh)).rejects.toThrow();
+    await h.close();
+  });
+});

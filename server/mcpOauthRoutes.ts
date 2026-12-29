@@ -27,6 +27,7 @@ import { opsLog } from "./_core/ops/log";
 import { isMcpGloballyDisabled, isMcpOauthEnabled, sqlSettingsRepo, DEFAULT_SETTINGS, type McpSettingsRepo } from "./mcpAgentConfig";
 import { CODE_TTL_MS, SCOPES, StudioOAuthProvider, normalizeScopes, type ConsentSession } from "./mcpOauthProvider";
 import { newSecret, sha256Hex, sqlOauthStore, type McpOauthStore } from "./mcpOauthStore";
+import { defaultSessionValid } from "./mcpBearerAuth";
 import { defaultConsentSession } from "./mcpOauthSession";
 import { MCP_RESOURCE_PATH as MCP_PATH, issuerFor, resourceFor, protectedResourceMetadataUrl } from "./mcpOauthUrls";
 
@@ -37,6 +38,8 @@ export interface McpOauthRouteDeps {
   companyId?: () => string;
   env?: Record<string, string | undefined>;
   now?: () => number;
+  /** Validez de la persona al refrescar (por defecto, con el almacén SQL, la de producción). */
+  sessionValid?: (userId: string, familyStart: number) => Promise<boolean>;
   /** Límites de tasa del SDK (por defecto los suyos; las pruebas los desactivan). */
   rateLimit?: false;
 }
@@ -135,11 +138,12 @@ export function createMcpOauthRouter(deps: McpOauthRouteDeps = {}): Router {
   const companyIdOf = deps.companyId ?? getTenantIdOrDefault;
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => Date.now());
+  const sessionValid = deps.sessionValid ?? (store === sqlOauthStore ? defaultSessionValid : undefined);
 
   const providerFor = (): StudioOAuthProvider => {
     const c = als.getStore();
     if (!c) throw new Error("contexto OAuth ausente");
-    return new StudioOAuthProvider({ companyId: c.companyId, store, resource: c.resource, now, env, authorizeRequest: showConsent });
+    return new StudioOAuthProvider({ companyId: c.companyId, store, resource: c.resource, now, env, sessionValid, authorizeRequest: showConsent });
   };
   /** Proxy estable para los manejadores del SDK (que se crean una vez): delega en el proveedor de la empresa de la petición. */
   const clientsStore = { getClient: (id: string) => providerFor().clientsStore.getClient(id), registerClient: (i: never) => providerFor().clientsStore.registerClient!(i) };

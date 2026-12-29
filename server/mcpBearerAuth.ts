@@ -126,6 +126,17 @@ export async function authenticateBearer(req: Pick<Request, "headers" | "protoco
   return { ok: true, user: principal.user, corporate: principal.corporate, mcpAuth: { tokenId: row.id, clientId: row.clientId, userId: row.userId, companyId, scopes, adminToolsEnabled: cfg.adminToolsEnabled } };
 }
 
+/** Producción: la persona sigue activa y no cerró sesiones DESPUÉS de iniciarse la conexión. Sin base de datos = false (fail-closed). */
+export async function defaultSessionValid(userId: string, familyStart: number): Promise<boolean> {
+  const [{ getDb }, { users }] = await Promise.all([import("./db"), import("../drizzle/schema")]);
+  const db = await getDb();
+  const id = Number(userId);
+  if (!db || !Number.isInteger(id)) return false;
+  const user = (await db.select().from(users).where(eq(users.id, id)).limit(1))[0];
+  if (!user || !user.isActive) return false;
+  return !(user.sessionsRevokedAt && user.sessionsRevokedAt.getTime() > familyStart);
+}
+
 /**
  * Persona de producción: usuario activo y con sesiones no revocadas DESPUÉS de emitir el token. En una empresa interna (corporativa)
  * las capacidades son las VIGENTES del plano de control (sin cookie): sin respuesta fiable no se publica ni se administra (fail-closed).

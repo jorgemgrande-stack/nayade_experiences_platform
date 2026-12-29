@@ -72,6 +72,11 @@ export interface ProviderDeps {
   authorizeRequest: (client: OAuthClientInformationFull, params: AuthorizationParams, res: Response) => Promise<void>;
   now?: () => number;
   env?: Record<string, string | undefined>;
+  /**
+   * Comprueba, al refrescar, que la persona sigue activa y que no «cerró sesiones» DESPUÉS de iniciarse la conexión (`familyStart`).
+   * Sin esta función no se comprueba (pruebas con almacén en memoria); en producción la rellena la capa HTTP.
+   */
+  sessionValid?: (userId: string, familyStart: number) => Promise<boolean>;
 }
 
 const sameResource = (a: URL | string | undefined, b: string) => (a === undefined ? false : (typeof a === "string" ? a : a.href) === b || (typeof a !== "string" && a.href.replace(/\/$/, "") === b));
@@ -166,12 +171,16 @@ export class StudioOAuthProvider implements OAuthServerProvider {
       if (wanted.some((s) => !row.scopes.includes(s))) throw new InvalidScopeError("No se pueden ampliar los scopes concedidos");
       granted = wanted;
     }
+    const start = (await store.familyStart(companyId, row.familyId)) ?? row.createdAt;
+    if (this.d.sessionValid && !(await this.d.sessionValid(row.userId, start))) {
+      await store.revokeFamily(companyId, row.familyId, "sessions_revoked", now);
+      throw new InvalidGrantError("Refresh token no válido");
+    }
     if (!(await store.rotateRefresh(companyId, row.id, now))) {
       // Carrera: otro canje ganó. Es reutilización.
       await store.revokeFamily(companyId, row.familyId, "reuse_detected", now);
       throw new InvalidGrantError("Refresh token no válido");
     }
-    const start = (await store.familyStart(companyId, row.familyId)) ?? row.createdAt;
     const out = await this.issue({ userId: row.userId, clientId: row.clientId, scopes: granted, resource: row.resource, familyId: row.familyId, familyStart: start, replaces: row.id }, now);
     await store.touchClient(companyId, client.client_id, now);
     return out;
