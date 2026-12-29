@@ -30,7 +30,8 @@ export function readLook(raw: unknown): Look | null {
   if (typeof src.from === "string") out.from = src.from;
   let any = false;
   for (const k of LOOK_KEYS) if (src[k] !== undefined && src[k] !== null) { out[k] = src[k]; any = true; }
-  return any ? out : null;
+  // Un bloque sin aspecto propio también se copia (pegarlo deja el destino «como de fábrica»): basta con saber de qué tipo venía
+  return any || out.from ? out : null;
 }
 
 /** Aplica el aspecto: las claves ausentes en lo copiado se quitan (queda igual que el original) y la visibilidad propia se conserva. */
@@ -43,7 +44,8 @@ export function pasteLook(block: PageBlock, look: Look): PageBlock {
   }
   if (look.style !== undefined || mine.hideOn || mine.showFrom || mine.showUntil) {
     const base = (next.style && typeof next.style === "object" ? next.style : {}) as Record<string, unknown>;
-    next.style = { ...base, ...(mine.hideOn !== undefined ? { hideOn: mine.hideOn } : {}), ...(mine.showFrom !== undefined ? { showFrom: mine.showFrom } : {}), ...(mine.showUntil !== undefined ? { showUntil: mine.showUntil } : {}) };
+    // `hideOn` siempre es una lista (el aspecto copiado no la trae): sin ella el panel de estructura fallaba al leerla
+    next.style = { ...base, hideOn: Array.isArray(mine.hideOn) ? mine.hideOn : Array.isArray(base.hideOn) ? base.hideOn : [], ...(mine.showFrom !== undefined ? { showFrom: mine.showFrom } : {}), ...(mine.showUntil !== undefined ? { showUntil: mine.showUntil } : {}) };
   }
   return next as unknown as PageBlock;
 }

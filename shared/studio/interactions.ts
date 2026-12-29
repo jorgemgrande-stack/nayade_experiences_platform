@@ -306,7 +306,7 @@ export function interactionProblems(blocks: PageBlock[]): IxProblem[] {
         if (a.kind === "openModal" && a.slug && !modals.has(a.slug)) problems.push({ blockId: b.id, ruleId: rule.id, severity: "error", code: "modal-missing", message: `La ventana «${a.slug}» no existe en esta página.` });
         if (a.target && rule.devices) {
           const t = byId.get(a.target);
-          const gone: Device[] = t ? rule.devices.filter((d: Device) => !!t.style?.hideOn.includes(d)) : [];
+          const gone: Device[] = t ? rule.devices.filter((d: Device) => !!t.style?.hideOn?.includes(d)) : [];
           if (gone.length && (a.kind === "show" || a.kind === "scrollTo" || a.kind === "toggle")) problems.push({ blockId: b.id, ruleId: rule.id, severity: "warning", code: "device-hidden", message: `El destino está oculto en ${gone.join(", ")}, donde esta regla sí actúa.` });
         }
       }

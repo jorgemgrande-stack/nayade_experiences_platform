@@ -3214,7 +3214,8 @@ function typographyClasses(s: BlockStyle): string {
 }
 
 function hiddenClasses(s: BlockStyle): string {
-  return cn(s.hideOn.includes("mobile") && "max-md:hidden", s.hideOn.includes("tablet") && "md:max-lg:hidden", s.hideOn.includes("desktop") && "lg:hidden");
+  const h = s.hideOn ?? [];
+  return cn(h.includes("mobile") && "max-md:hidden", h.includes("tablet") && "md:max-lg:hidden", h.includes("desktop") && "lg:hidden");
 }
 
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
@@ -3459,7 +3460,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   }, [selected]);
   // Una sección con contenido se confirma antes de eliminarla (se lleva todo lo que tiene dentro)
   const nestedCount = b.type === "section" || b.type === "modal" ? b.data.columns.reduce((n, c) => n + c.blocks.length, 0) : 0;
-  const hiddenHere = !!b.style?.hideOn.includes(ed.device);
+  const hiddenHere = !!b.style?.hideOn?.includes(ed.device);
   const act = (a: StudioBlockAction) => (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
