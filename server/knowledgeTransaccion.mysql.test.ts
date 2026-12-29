@@ -17,6 +17,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · escrituras atómicas sobre MySQL",
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "knowledge-tx");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     ad = await ess.login("a", "admin");
   }, 300_000);
 

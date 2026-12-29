@@ -23,6 +23,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · consumidores, dos empresas y tres 
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "knowconsum");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     adA = await ess.login("a", "admin");
     adB = await ess.login("b", "admin");
     for (const [co, cookie] of [["a", adA], ["b", adB]] as const) {

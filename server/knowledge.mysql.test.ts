@@ -24,10 +24,20 @@ describe.skipIf(!URL_)("Elephant Knowledge · aplicación real, dos empresas", (
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "knowledge");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     adA = await ess.login("a", "admin");
     agA = await ess.login("a", "agente");
     adB = await ess.login("b", "admin");
   }, 240_000);
+
+  it("sin ningún módulo de IA la API se cierra; al volver a contratar se recupera", async () => {
+    for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability("a", cap, "cancelled");
+    expect((await q("a", "summary", undefined, adA)).status).toBe(403);
+    expect((await q("b", "summary", undefined, adB)).status).toBe(200);
+    for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability("a", cap, "active");
+    expect((await q("a", "summary", undefined, adA)).status).toBe(200);
+  });
 
   it("solo gestionan los administradores de la empresa", async () => {
     const r = await q("a", "summary", undefined, agA);
