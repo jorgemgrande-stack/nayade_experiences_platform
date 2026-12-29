@@ -10,6 +10,7 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
@@ -3828,7 +3829,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
       <div
         data-qr-cols={b.id}
         className={cn(

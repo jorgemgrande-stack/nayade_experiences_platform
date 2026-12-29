@@ -1,0 +1,143 @@
+/**
+ * Capa vectorial de un bloque contenedor (ES-040): formas y conectores como SVG construido solo desde números validados. Los
+ * conectores miden los componentes reales a los que apuntan y se recalculan cuando cambian de tamaño o de posición (también por
+ * interacciones). El estilo cambia con el estado de la página (reacciones) para resaltar la conexión seleccionada.
+ */
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { partColorCss } from "@shared/studio/parts";
+import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, type BlockVector, type Rect, type VecConnector, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { useIx } from "@/lib/interactions/IxRuntime";
+
+const col = (c: string | undefined, fallback: string): string => (!c ? fallback : c === "none" ? "none" : partColorCss(c));
+
+function svgStyleProps(s: VecStyle, gradientId?: string) {
+  const width = s.width ?? 2;
+  return {
+    stroke: col(s.stroke, "currentColor"),
+    strokeWidth: width,
+    strokeDasharray: DASH_ARRAY[s.dash ?? "solid"](width),
+    strokeLinecap: s.cap ?? "butt",
+    fill: gradientId ? `url(#${gradientId})` : col(s.fill, "none"),
+    fillOpacity: s.fillOpacity === undefined ? undefined : s.fillOpacity / 100,
+    opacity: s.opacity === undefined ? undefined : s.opacity / 100,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
+}
+
+function gradientCoords(angle: number) {
+  const a = ((angle - 90) * Math.PI) / 180;
+  return { x1: 50 - Math.cos(a) * 50, y1: 50 - Math.sin(a) * 50, x2: 50 + Math.cos(a) * 50, y2: 50 + Math.sin(a) * 50 };
+}
+
+function ShapeEl({ shape, uid }: { shape: VecShape; uid: string }) {
+  const ix = useIx();
+  const s = effectiveVecStyle(shape.style, shape.react, ix?.state ?? {});
+  const gid = s.gradient ? `${uid}-g-${shape.id}` : undefined;
+  const props = svgStyleProps(s, gid);
+  const tf = shape.rotate ? `rotate(${shape.rotate} ${(shape.x ?? 0) + (shape.w ?? 0) / 2} ${(shape.y ?? 0) + (shape.h ?? 0) / 2})` : undefined;
+  const g = s.gradient && gid ? (() => { const c = gradientCoords(s.gradient.angle); return <linearGradient id={gid} x1={`${c.x1}%`} y1={`${c.y1}%`} x2={`${c.x2}%`} y2={`${c.y2}%`}><stop offset="0" stopColor={col(s.gradient.from, "currentColor")} /><stop offset="1" stopColor={col(s.gradient.to, "currentColor")} /></linearGradient>; })() : null;
+  let el;
+  if (shape.kind === "rect") el = <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} transform={tf} {...props} />;
+  else if (shape.kind === "ellipse") el = <ellipse cx={(shape.x ?? 0) + (shape.w ?? 0) / 2} cy={(shape.y ?? 0) + (shape.h ?? 0) / 2} rx={(shape.w ?? 0) / 2} ry={(shape.h ?? 0) / 2} transform={tf} {...props} />;
+  else if (shape.kind === "path") el = <path d={shape.d} {...props} />;
+  else {
+    const pts = shape.points ?? [];
+    const list = pts.reduce<string[]>((a, n, i) => (i % 2 ? a : [...a, `${n},${pts[i + 1]}`]), []).join(" ");
+    el = shape.kind === "polygon" ? <polygon points={list} {...props} /> : <polyline points={list} markerEnd={shape.kind === "arrow" ? `url(#${uid}-m-${shape.id})` : undefined} {...props} fill="none" />;
+  }
+  return (
+    <>
+      <defs>
+        {g}
+        {shape.kind === "arrow" && <marker id={`${uid}-m-${shape.id}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={col(s.stroke, "currentColor")} /></marker>}
+      </defs>
+      {el}
+    </>
+  );
+}
+
+function Connector({ c, rects, uid }: { c: VecConnector; rects: Record<string, Rect>; uid: string }) {
+  const ix = useIx();
+  const a = rects[c.from];
+  const b = rects[c.to];
+  if (!a || !b) return null;
+  const s = effectiveVecStyle(c.style, c.react, ix?.state ?? {});
+  const geo = connectorGeometry(a, b, c);
+  const props = svgStyleProps({ ...s, fill: "none" });
+  const mid = `${uid}-cm-${c.id}`;
+  const color = col(s.stroke, "currentColor");
+  return (
+    <g data-vec-connector={c.id}>
+      <defs>
+        <marker id={`${mid}-e`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
+        <marker id={`${mid}-s`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
+      </defs>
+      <path d={geo.d} {...props} fill="none" vectorEffect={undefined} markerEnd={c.arrow === "end" || c.arrow === "both" ? `url(#${mid}-e)` : undefined} markerStart={c.arrow === "both" ? `url(#${mid}-s)` : undefined} />
+    </g>
+  );
+}
+
+export function VectorLayer({ vec, blockId }: { vec: BlockVector; blockId: string }) {
+  const uid = `vec-${useId().replace(/[^a-z0-9]/gi, "")}`;
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [rects, setRects] = useState<Record<string, Rect>>({});
+  const conns = vec.connectors ?? [];
+  const key = conns.map((c) => `${c.from}>${c.to}`).join("|");
+
+  const measure = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const base = el.getBoundingClientRect();
+    const next: Record<string, Rect> = {};
+    for (const c of conns) {
+      for (const id of [c.from, c.to]) {
+        const t = document.getElementById(`bloque-${id}`);
+        if (!t || t.closest("[hidden]") || getComputedStyle(t).display === "none") continue;
+        const r = t.getBoundingClientRect();
+        if (r.width || r.height) next[id] = { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+      }
+    }
+    setSize({ w: base.width, h: base.height });
+    setRects((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  useLayoutEffect(() => {
+    if (!conns.length) return;
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (ro && box.current) {
+      ro.observe(box.current);
+      conns.forEach((c) => [c.from, c.to].forEach((id) => { const t = document.getElementById(`bloque-${id}`); if (t) ro.observe(t); }));
+    }
+    window.addEventListener("resize", measure);
+    window.addEventListener("load", measure);
+    // Los cambios de posición por interacciones o transformaciones no cambian el tamaño: se reexamina en cada fotograma de forma ligera
+    let raf = 0;
+    let last = "";
+    const tick = () => {
+      const sig = conns.map((c) => [c.from, c.to].map((id) => { const t = document.getElementById(`bloque-${id}`); const r = t?.getBoundingClientRect(); return r ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}` : "-"; }).join(">")).join("|");
+      if (sig !== last) { last = sig; measure(); }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", measure); window.removeEventListener("load", measure); window.cancelAnimationFrame(raf); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measure]);
+
+  return (
+    <div ref={box} aria-hidden data-vec-layer={blockId} className="pointer-events-none absolute inset-0 text-foreground" style={{ zIndex: vec.layer === "front" ? 5 : -1 }}>
+      {!!vec.shapes?.length && (
+        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+          {vec.shapes.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
+        </svg>
+      )}
+      {conns.length > 0 && size.w > 0 && (
+        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${size.w} ${size.h}`} focusable="false">
+          {conns.map((c) => <Connector key={c.id} c={c} rects={rects} uid={uid} />)}
+        </svg>
+      )}
+    </div>
+  );
+}
