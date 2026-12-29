@@ -7,7 +7,9 @@
 import { setTitleField, titleTextToHtml } from "@shared/studio/titleRuns";
 import { duplicateParams, fieldKey, prefillExample } from "@shared/studio/formPrefill";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { carouselPro, carouselSlotWidth, imageAdequacy } from "@shared/studio/carrusel";
+import { carouselPro, carouselSlotWidth } from "@shared/studio/carrusel";
+import { classifyImageIssue, imageKey } from "@shared/studio/imageResolution";
+import { useMeasuredImages } from "@/lib/studioImageMeasure";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Monitor, Plus, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeImage } from "@shared/studio/imageMeta";
@@ -856,28 +858,35 @@ function PrefillReadout({ item, all }: { item: Record<string, string>; all: Arra
   );
 }
 
-/** BE-04: avisa cuando el original de una foto es más pequeño que el espacio en que se muestra (ordenador de 1440 px). */
-function OriginalSizeNote({ url, shownPx }: { url: string; shownPx: number }) {
+/**
+ * BE-04/BE-12: diagnóstico de la foto con el tamaño REAL con que se pinta en el lienzo (medido en el `<img>` visible; si no hay
+ * medida, una estimación). Distingue recorte de resolución y no pide variantes mayores de lo necesario.
+ */
+function OriginalSizeNote({ url, measured, estimatedPx }: { url: string; measured?: { width: number; height: number; fit: string }; estimatedPx: number }) {
   const tx = useStudioText();
-  const [natural, setNatural] = useState<number | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     setNatural(null);
     if (!url || typeof Image === "undefined") return;
     const im = new Image();
-    im.onload = () => setNatural(im.naturalWidth);
+    im.onload = () => setNatural({ w: im.naturalWidth, h: im.naturalHeight });
     im.src = url;
     return () => { im.onload = null; };
   }, [url]);
   if (natural === null) return null;
-  const a = imageAdequacy(natural, shownPx);
-  if (a.enough) return null;
-  return <p role="status" className="text-xs text-warning">{tx("El original mide {w} px y se muestra a {s} px: se verá borroso en pantallas de alta densidad (hacen falta {n} px).", { w: natural, s: a.shown, n: a.needed2x })}</p>;
+  const issue = classifyImageIssue({ originalWidth: natural.w, originalHeight: natural.h, renderedWidth: measured?.width ?? estimatedPx, renderedHeight: measured?.height, fit: measured?.fit });
+  const est = measured ? "" : " " + tx("(estimado)");
+  if (issue.kind === "low-resolution") return <p role="status" className="text-xs text-warning" data-testid="aviso-resolucion">{tx("Pocos píxeles: el original mide {w} px y se muestra a {s} px; se verá borroso. Sube una foto de unos {n} px.", { w: issue.original, s: issue.shown, n: issue.recommended })}{est}</p>;
+  if (issue.kind === "crop") return <p role="status" className="text-xs text-warning" data-testid="aviso-recorte">{tx("La foto se recorta un {p} % para encajar en su marco de {w}×{h} px. No es un problema de resolución: cambia el encuadre o la proporción.", { p: issue.lostPct, w: issue.boxW, h: issue.boxH })}{est}</p>;
+  if (issue.kind === "hd-optional") return <p role="status" className="text-xs text-muted-foreground" data-testid="aviso-alta-densidad">{tx("Nítida a su tamaño ({s} px). Para pantallas de alta densidad bastarían unos {n} px (opcional).", { s: issue.shown, n: issue.recommended })}{est}</p>;
+  return null;
 }
 
 function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, { kind: "media" }>; value: CarouselMedia[]; set: SetField; blockId?: string }) {
   const tx = useStudioText();
   const blockData = useContext(BlockDataContext);
-  const shownPx = carouselSlotWidth(1440, carouselPro(blockData), { container: true });
+  const shownPx = carouselSlotWidth(1280, carouselPro(blockData), { container: true });
+  const measures = useMeasuredImages(blockId, blockData);
   const { setFocus } = useContext(ItemFocusContext);
   const asMedia = (v: unknown): CarouselMedia[] => (Array.isArray(v) ? (v as CarouselMedia[]) : []);
   const write = (fn: (cur: CarouselMedia[]) => CarouselMedia[], coalesce = false) => set(field.key, (cur: unknown) => fn(asMedia(cur)), coalesce);
@@ -945,7 +954,7 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
               </>
             )}
             <ImageUploader label={video ? tx("Imagen de portada") : free ? tx("Imagen de fondo (opcional)") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
-            {!!g.url && !free && <OriginalSizeNote url={g.url} shownPx={shownPx} />}
+            {!!g.url && !free && <OriginalSizeNote url={g.url} measured={measures?.get(imageKey(g.url))} estimatedPx={shownPx} />}
             {!g.url && !free && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
             <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />
