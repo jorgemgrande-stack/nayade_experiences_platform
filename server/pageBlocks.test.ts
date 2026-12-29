@@ -250,4 +250,15 @@ describe("titular principal de la página (un solo H1)", () => {
     const view = fs.readFileSync(path.join(__dirname, "../client/src/components/site/PageBlocksView.tsx"), "utf8");
     expect(view).toContain("const ownH1 = hasOwnH1(blocks);");
   });
+
+  it("una diapositiva libre sin contenido se conserva al guardar; una foto sin imagen se descarta", () => {
+    const c = createBlock("carousel") as unknown as { id: string; type: "carousel"; data: Record<string, unknown> };
+    const saved = normalizeBlocks([{ ...c, data: { ...c.data, images: [{ kind: "free", url: "", alt: "", html: "<p>Hola</p>" }, { kind: "free", url: "", alt: "", html: "" }, { url: "", alt: "" }] } }]);
+    const imgs = (saved[0].data as unknown as { images: { kind?: string; html?: string }[] }).images;
+    expect(imgs).toHaveLength(2);
+    expect(imgs.every((i) => i.kind === "free")).toBe(true);
+    // ida y vuelta estable
+    const again = normalizeBlocks(JSON.parse(JSON.stringify(saved)));
+    expect((again[0].data as unknown as { images: unknown[] }).images).toHaveLength(2);
+  });
 });

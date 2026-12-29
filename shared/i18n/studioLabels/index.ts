@@ -39,6 +39,7 @@ import { STUDIO_DE_RESPONSIVE_AV } from "./responsiveAv";
 import { STUDIO_DE_COMPARADOR_REF } from "./comparadorRef";
 import { STUDIO_DE_AGENTES } from "./agentes";
 import { STUDIO_DE_COMPOSICION_LIENZO } from "./composicionLienzo";
+import { STUDIO_DE_ESCALADO_COMPOSICION } from "./escaladoComposicion";
 import { STUDIO_DE_FORMATO_PARCIAL } from "./formatoParcial";
 import { STUDIO_DE_VISIBILIDAD_ANCHURA } from "./visibilidadAnchura";
 
@@ -60,6 +61,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_COMPARADOR_REF,
   ...STUDIO_DE_AGENTES,
   ...STUDIO_DE_COMPOSICION_LIENZO,
+  ...STUDIO_DE_ESCALADO_COMPOSICION,
   ...STUDIO_DE_FORMATO_PARCIAL,
   ...STUDIO_DE_VISIBILIDAD_ANCHURA,
 };

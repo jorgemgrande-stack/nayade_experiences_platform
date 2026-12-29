@@ -234,3 +234,20 @@ describe("resumen por asistente (misma política que la recuperación)", () => {
     expect(res.find((r) => r.consumer === "reception")).toMatchObject({ excluded: 0 });
   });
 });
+
+describe("lo antiguo de Reception no pasa a asistentes nuevos", () => {
+  it("Reception y WhatsApp lo siguen recibiendo; Elea, la herramienta de voz y Copilot no", async () => {
+    const store = new MemStore();
+    store.legacyRows = [{ id: 3, kind: "faq", question: "¿Hay aparcamiento?", answer: "Sí, APARCAMIENTO-OK.", archived: 0, updatedAt: new Date(NOW) }];
+    const svc = new KnowledgeService(store, () => NOW);
+    const block = async (c: Parameters<KnowledgeService["forConsumer"]>[0]) => (await svc.forConsumer(c, "aparcamiento")).block ?? "";
+    expect(await block({ channel: "voice", assistant: "reception-ai" })).toContain("APARCAMIENTO-OK");
+    expect(await block({ channel: "whatsapp", assistant: "whatsapp-ai" })).toContain("APARCAMIENTO-OK");
+    expect(await block({ channel: "voice", assistant: "voice-tool" })).not.toContain("APARCAMIENTO-OK");
+    expect(await block({ channel: "voice", assistant: "elea" })).not.toContain("APARCAMIENTO-OK");
+    expect(await block({ channel: "copilot", role: "admin", assistant: "copilot" })).not.toContain("APARCAMIENTO-OK");
+    const res = await svc.channels();
+    expect(res.find((r) => r.consumer === "voice_tool")).toMatchObject({ accessible: 0, withheld: 1 });
+    expect(res.find((r) => r.consumer === "reception")).toMatchObject({ accessible: 1, withheld: 0 });
+  });
+});

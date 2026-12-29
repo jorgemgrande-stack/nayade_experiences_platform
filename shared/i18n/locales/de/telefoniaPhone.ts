@@ -172,6 +172,7 @@ export default {
     aiNoSummary: "Reception AI hat zu diesem Anruf keine Zusammenfassung hinterlassen.",
     aiReason: "Anlass",
     aiCallback: "Die Person bittet um Rückruf.",
+    aiTransferredNote: "Elea hat den Anruf an eine Person weitergeleitet (laut Sprachanbieter). Ob jemand geantwortet hat, ist nicht belegt: bitte in der Telefonanlage prüfen.",
     aiInferredNote: "Gespräch über eine einzige übereinstimmende Evidenz zugeordnet (abgeleitet); manuell korrigierbar.",
     aiPending: "Noch abzugleichen mit dem Gespräch von Reception AI: Es gibt noch keine sichere Zuordnung zu diesem Anruf.",
     status: "Status",

@@ -8,6 +8,7 @@ import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Type, 
 import { toast } from "sonner";
 import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
 import { applyTitleMarks } from "@shared/studio/titleRuns";
+import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { runClass, runStyle, RUN_TOKENS, type RunMarks, type RunMobile } from "@shared/studio/runMarks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,7 +148,6 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
     const box = document.createElement("div");
     box.appendChild(sel.getRangeAt(0).cloneContents());
     if (box.querySelector("p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,table")) return toast.message(tx("Selecciona un trozo dentro de un solo párrafo"));
-    let html = box.innerHTML;
     if (headline) {
       // Titular: el formato se aplica por tramo SIN anidar (un color sobre parte de un degradado lo parte; ver applyTitleMarks)
       const r = sel.getRangeAt(0);
@@ -163,18 +163,10 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
       emit();
       return;
     }
-    if (marks === null) {
-      // Quitar marcas: se desenvuelven los trozos con estilo propio
-      box.querySelectorAll("span[style]").forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
-      html = box.innerHTML;
-    } else {
-      const style = runStyle(marks);
-      if (!style) return;
-      const cls = runClass(marks);
-      html = `<span${cls ? ` class="${cls}"` : ""} style="${style}">${html}</span>`;
-    }
-    document.execCommand("insertHTML", false, html);
-    emit();
+    // BE-15: el formato va en un span pegado al texto, dentro de su enlace (ver shared/studio/richRuns.ts); nunca saca texto de un enlace
+    const style = marks === null ? "" : runStyle(marks);
+    if (marks !== null && !style) return;
+    if (applyMarksToSelection(el, sel.getRangeAt(0), marks === null ? null : { style, mobile: runClass(marks) })) emit();
   };
 
   /** Marcas que se aplican ahora: las campos y, si está activado, el degradado (2 o 3 paradas). */

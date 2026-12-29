@@ -717,7 +717,7 @@ function Structure({ blocks, selectedId, device, onSelect, onMove, onMoveTo, onD
         if (vis && !vis.has(b.id)) return null;
         const Icon = moduleIcon(moduleDef(b.type)?.icon);
         const selected = b.id === selectedId;
-        const hidden = !!b.style?.hideOn.includes(device);
+        const hidden = !!b.style?.hideOn?.includes(device);
         return (
           <li
             key={b.id}
@@ -839,7 +839,7 @@ function SectionRows({ section, selectedId, device, onSelect, onDuplicate, onDel
                         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{blockSummary(b, tx) || tx("Sin texto todavía")}</span>
                       </span>
                     </button>
-                    {b.style?.hideOn.includes(device) && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Oculto en este dispositivo")} />}
+                    {b.style?.hideOn?.includes(device) && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Oculto en este dispositivo")} />}
                     {b.vis && <Settings2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={tx("Con intervalos de anchura")} />}
                     <LayerActions block={b} picked={picked ?? EMPTY_SET} />
                     <span className="flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">

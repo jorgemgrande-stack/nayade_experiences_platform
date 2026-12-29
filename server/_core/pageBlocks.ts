@@ -9,6 +9,7 @@
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
 import { normalizeVis } from "../../shared/studio/widthVisibility";
+import { normalizeFit } from "../../shared/studio/fit";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
@@ -353,7 +354,8 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
           if (i.kind === "free") {
             const html = richHtml(i.html);
             const bg = typeof i.bg === "string" && BLOCK_COLOR_RE.test(i.bg) ? i.bg.toLowerCase() : "";
-            return html || base.url || bg ? { ...base, kind: "free", html, ...(bg ? { bg } : {}) } : null;
+            // Una diapositiva libre recién añadida aún sin contenido sigue siendo una diapositiva: se conserva (solo las fotos sin imagen se descartan)
+            return { ...base, kind: "free", html, ...(bg ? { bg } : {}) };
           }
           if (i.kind !== "video") return base.url ? base : null;
           const link = str(i.videoUrl, 500);
@@ -564,6 +566,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   bx: normalizeButtonPrecision,
   /** BE-13: reglas de visibilidad por intervalos de anchura */
   vis: normalizeVis,
+  /** BE-09: escalado proporcional de composiciones */
+  fit: normalizeFit,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
@@ -592,6 +596,11 @@ function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {
     // Una reacción nunca se salta las reglas de contenido: su cambio pasa por el mismo saneado que el bloque
     data: (p) => (type === "section" || type === "modal" ? {} : pickPatched(p, normalizeData(type, { ...d, ...p }) as Record<string, unknown>, d)),
     style: (p) => pickPatched(p, (normalizeStyle({ ...(isObj(b.style) ? b.style : {}), ...p }) ?? {}) as Record<string, unknown>, isObj(b.style) ? b.style : {}) as Partial<BlockStyle>,
+    // Estilos y efectos, tipografía, posición y dimensiones: cada cambio pasa por el mismo saneado que la propiedad del bloque
+    ext: (k, p) => {
+      const v = EXT_NORMALIZERS[k](p, { isColor: isPartColor, safeUrl: safeImage });
+      return isObj(v) ? v : undefined;
+    },
   });
   // Resto de propiedades del registro `blockExt` (cada una con su saneado; sin valor válido no se guarda)
   const ext: Record<string, unknown> = interact ? { interact } : {};

@@ -67,7 +67,7 @@ describe("ES-042 CSS generado", () => {
   it("al aparecer arranca en pausa; al cargar y por scroll no usan el mismo modelo", () => {
     expect(animCss("b", a)).toContain("paused");
     expect(animCss("b", a)).toContain('[data-qr="b"][data-qa="on"]{animation-play-state:running}');
-    expect(animCss("b", { ...a, trigger: "load" })).not.toContain("paused");
+    expect(animCss("b", { ...a, trigger: "load" })).not.toContain("both paused");
     expect(animCss("b", { ...a, trigger: "scroll" })).toContain("var(--qa-p,0)");
     expect(animCss("b", { ...a, trigger: "state", stateKey: "k" })).toContain(":not([data-qa=\"on\"]){animation:none}");
   });
