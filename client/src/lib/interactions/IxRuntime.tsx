@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
 import { modalHref } from "@shared/studio/modal";
+import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import {
   IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
   type IxAction, type IxEvent, type IxRule, type IxState,
@@ -26,7 +27,7 @@ interface IxApi {
 const IxCtx = createContext<IxApi | null>(null);
 export const useIx = (): IxApi | null => useContext(IxCtx);
 
-const deviceNow = (): Device => (typeof window === "undefined" ? "desktop" : window.innerWidth <= 767 ? "mobile" : window.innerWidth <= 1023 ? "tablet" : "desktop");
+const deviceNow = (): Device => (typeof window === "undefined" ? "desktop" : deviceAtWidth(window.innerWidth, getActiveBreakpoints()));
 
 function emitHash(): void {
   window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "", newURL: window.location.href }));

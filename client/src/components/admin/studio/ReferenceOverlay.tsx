@@ -8,13 +8,13 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RefCompareDialog } from "@/components/admin/studio/RefCompareDialog";
 import { cn } from "@/lib/utils";
-import type { NativeProp } from "@shared/studio/refAnalysis";
+import type { PageBlock } from "@shared/pageBlocks";
 import { clampRefOpacity, parseGuides, refFileProblem } from "@shared/studio/reference";
 
 export interface RefState { url: string | null; opacity: number; offsetY: number; vGuides: string; hGuides: string; show: boolean }
 export const EMPTY_REF: RefState = { url: null, opacity: 0.5, offsetY: 0, vGuides: "", hGuides: "", show: true };
 
-export function ReferenceButton({ value, onChange, onApplyColor }: { value: RefState; onChange: (v: RefState) => void; onApplyColor?: (prop: NativeProp, value: string) => void }) {
+export function ReferenceButton({ value, onChange, selectedBlock, onUpdateBlock }: { value: RefState; onChange: (v: RefState) => void; selectedBlock?: PageBlock | null; onUpdateBlock?: (fn: (b: PageBlock) => PageBlock) => void }) {
   const tx = useStudioText();
   const [problem, setProblem] = useState<string | null>(null);
   const [cmpOpen, setCmpOpen] = useState(false);
@@ -57,7 +57,7 @@ export function ReferenceButton({ value, onChange, onApplyColor }: { value: RefS
         <button type="button" className="rounded-md border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(EMPTY_REF)}>{tx("Quitar la referencia")}</button>
       </PopoverContent>
     </Popover>
-    <RefCompareDialog open={cmpOpen} onOpenChange={setCmpOpen} currentRefUrl={value.url} onApplyColor={onApplyColor} />
+    <RefCompareDialog open={cmpOpen} onOpenChange={setCmpOpen} currentRefUrl={value.url} selectedBlock={selectedBlock ?? null} onUpdateBlock={onUpdateBlock} />
     </>
   );
 }

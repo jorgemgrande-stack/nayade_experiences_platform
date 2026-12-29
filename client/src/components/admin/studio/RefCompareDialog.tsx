@@ -18,10 +18,12 @@ import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { buildReportHtml, clampTolerance, commonWidth, compareImages, diffImage, type CmpResult, type Rgba } from "@shared/studio/refCompare";
 import {
-  HISTORY_MAX, analyzeRegion, compareBySection, cssColorToHex, elementAt, findMissingImages, measureDistance, nativeFromComputed, normalizeHistory, normalizeRefElements, pushHistory,
-  type Finding, type HistoryEntry, type MissingImage, type NativeProp, type RefElement, type RegionAnalysis, type SectionRow,
+  HISTORY_MAX, analyzeRegion, compareBySection, cssColorToHex, elementAt, findMissingImages, measureDistance, normalizeHistory, normalizeRefElements, pushHistory,
+  type Finding, type HistoryEntry, type MissingImage, type RefElement, type RegionAnalysis, type SectionRow,
 } from "@shared/studio/refAnalysis";
 import { refFileProblem } from "@shared/studio/reference";
+import { applyTransfer, transferItems } from "@shared/studio/refTransfer";
+import type { PageBlock } from "@shared/pageBlocks";
 import { PREVIEW_WIDTH_PRESETS } from "@shared/studio/previewWidth";
 
 type Mode = "side" | "overlay" | "diff" | "slider" | "blink";
@@ -72,10 +74,11 @@ function findingText(f: Finding, tx: StudioText): string {
   }
 }
 
-export function RefCompareDialog({ open, onOpenChange, currentRefUrl, onApplyColor }: {
+export function RefCompareDialog({ open, onOpenChange, currentRefUrl, selectedBlock, onUpdateBlock }: {
   open: boolean; onOpenChange: (v: boolean) => void; currentRefUrl: string | null;
-  /** Traslada un color al bloque seleccionado (acción explícita del diseñador); sin bloque, no se ofrece */
-  onApplyColor?: (prop: NativeProp, value: string) => void;
+  /** Bloque seleccionado y forma de cambiarlo: el traslado de propiedades es una acción explícita del diseñador */
+  selectedBlock?: PageBlock | null;
+  onUpdateBlock?: (fn: (b: PageBlock) => PageBlock) => void;
 }) {
   const tx = useStudioText();
   const { locale } = useI18n();
@@ -105,6 +108,9 @@ export function RefCompareDialog({ open, onOpenChange, currentRefUrl, onApplyCol
   const [measures, setMeasures] = useState<Array<{ dx: number; dy: number; length: number }>>([]);
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const [picked, setPicked] = useState<RefElement | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const proposal = useMemo(() => (picked && selectedBlock ? transferItems(picked, selectedBlock, dev) : []), [picked, selectedBlock, dev]);
+  useEffect(() => setChosen([]), [picked, selectedBlock?.id, dev]);
   const [manual, setManual] = useState({ x: 0, y: 0, w: 200, h: 100 });
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [url, setUrl] = useState("");
@@ -456,15 +462,22 @@ export function RefCompareDialog({ open, onOpenChange, currentRefUrl, onApplyCol
                   <>
                     <p>&lt;{picked.tag}&gt; · {Math.round(picked.width)} × {Math.round(picked.height)} px</p>
                     <dl className="grid grid-cols-[max-content_1fr] gap-x-3">{Object.entries(picked.style).map(([k, v]) => <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd>{v}{cssColorToHex(v) ? ` (${cssColorToHex(v)})` : ""}</dd></Fragment>)}</dl>
-                    {onApplyColor ? (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {nativeFromComputed(picked).map((n) => (
-                          <Button key={n.prop} type="button" size="sm" variant="outline" onClick={() => { onApplyColor(n.prop, n.value); toast.success(tx("Color {c} aplicado al bloque seleccionado.", { c: n.value })); }}>
-                            {n.prop === "textColor" ? tx("Usar como color del texto") : n.prop === "accentColor" ? tx("Usar como color de acento") : tx("Usar como fondo")} {n.value}
-                          </Button>
-                        ))}
-                      </div>
-                    ) : <p className="mt-1 text-muted-foreground">{tx("Selecciona un bloque en Studio para poder trasladar sus colores.")}</p>}
+                    {onUpdateBlock && selectedBlock ? (
+                      proposal.length === 0 ? <p className="mt-1 text-muted-foreground">{tx("Este elemento no tiene propiedades compatibles con el bloque seleccionado.")}</p> : (
+                        <fieldset className="mt-2 space-y-1">
+                          <legend className="font-medium">{tx("Trasladar al bloque seleccionado ({d})", { d: dName(dev) })}</legend>
+                          <p className="text-muted-foreground">{tx("Marca lo que quieres trasladar. Se ve el valor actual y el nuevo; no cambia nada hasta que pulses Aplicar (se deshace con Ctrl+Z).")}</p>
+                          <table className="w-full"><thead><tr className="text-left"><th /><th>{tx("Propiedad")}</th><th>{tx("Ahora")}</th><th>{tx("Nuevo")}</th></tr></thead>
+                            <tbody>{proposal.map((it) => (
+                              <tr key={it.id}>
+                                <td><input type="checkbox" aria-label={tx(it.label)} checked={chosen.indexOf(it.id) >= 0} onChange={(e) => setChosen((c) => (e.target.checked ? [...c, it.id] : c.filter((x) => x !== it.id)))} /></td>
+                                <td>{tx(it.label)}</td><td className="text-muted-foreground">{it.before}</td><td><b>{it.after}</b></td>
+                              </tr>
+                            ))}</tbody></table>
+                          <Button type="button" size="sm" disabled={chosen.length === 0} onClick={() => { const items = proposal.filter((it) => chosen.indexOf(it.id) >= 0); onUpdateBlock((blk) => applyTransfer(blk, items)); toast.success(tx("{n} propiedades trasladadas al bloque seleccionado.", { n: items.length })); setChosen([]); }}>{tx("Aplicar los marcados")}</Button>
+                        </fieldset>
+                      )
+                    ) : <p className="mt-1 text-muted-foreground">{tx("Selecciona un bloque en Studio para poder trasladar sus propiedades.")}</p>}
                   </>
                 )}
               </section>

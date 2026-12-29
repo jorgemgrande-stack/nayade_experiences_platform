@@ -8,6 +8,7 @@
  */
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
+import { MobileSource } from "@/components/site/MobileSource";
 import { hideCss, isDefaultBreakpoints, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
@@ -737,7 +738,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
     <section className={cn("relative overflow-hidden", media ? "min-h-[360px] md:min-h-[460px]" : "bg-primary", !d.imageUrl && d.videoUrl && "bg-black")}>
       {d.imageUrl && (
         <picture>
-          {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
+          {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
           <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
@@ -940,7 +941,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : (
             <CaptureFrame d={b.data}>
             <picture>
-              {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
+              {b.data.mobileImageUrl && <MobileSource src={b.data.mobileImageUrl} />}
               <img data-qs-frame="0" {...responsiveImage(b.data.url, IMAGE_SIZES.content)} {...ratioDimensions(b.data.ratio)} alt={b.data.decorative === "on" ? "" : b.data.alt} aria-hidden={b.data.decorative === "on" ? true : undefined} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
             </CaptureFrame>

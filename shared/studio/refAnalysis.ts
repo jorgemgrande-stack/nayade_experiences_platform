@@ -282,7 +282,7 @@ export function measureDistance(p: { x: number; y: number }, q2: { x: number; y:
 // ─── Inspector de referencia (capturas hechas por el servidor) ───────────────
 
 /** Propiedades visuales calculadas que el servidor devuelve de cada elemento de la captura (lista cerrada; sin textos del sitio). */
-export const COMPUTED_KEYS = ["color", "backgroundColor", "fontFamily", "fontSize", "fontWeight", "lineHeight", "textAlign", "borderRadius", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "marginTop", "marginBottom"] as const;
+export const COMPUTED_KEYS = ["color", "backgroundColor", "fontFamily", "fontSize", "fontWeight", "lineHeight", "textAlign", "borderRadius", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "marginTop", "marginBottom", "letterSpacing", "boxShadow"] as const;
 export type ComputedKey = (typeof COMPUTED_KEYS)[number];
 export interface RefElement { tag: string; x: number; y: number; width: number; height: number; style: Partial<Record<ComputedKey, string>> }
 export const REF_ELEMENTS_MAX = 600;

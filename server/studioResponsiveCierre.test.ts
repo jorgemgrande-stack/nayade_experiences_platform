@@ -82,3 +82,17 @@ describe("ES-047 escalado proporcional de conjuntos", () => {
     expect(listGroups([mk("a", g), mk("b", g), mk("c")])).toEqual([{ id: "g1", name: "Cabecera", count: 2 }]);
   });
 });
+
+import { CHROME_MEDIA } from "../shared/studio/chromeAdvanced";
+import { whatsappHidden } from "../shared/whatsappButton";
+describe("ES-047 el resto de CSS y lógica de dispositivo sigue los cortes del sitio", () => {
+  it("cabecera/pie avanzados y botón de WhatsApp", () => {
+    expect(CHROME_MEDIA.mobile).toBe("(max-width:767.98px)");
+    setActiveBreakpoints({ tablet: 430, desktop: 1366 });
+    expect(CHROME_MEDIA.mobile).toBe("(max-width:429.98px)");
+    expect(CHROME_MEDIA.desktop).toBe("(min-width:1366px)");
+    const box = { left: 0, top: 0, right: 10, bottom: 10 } as never;
+    expect(whatsappHidden(box, [box], 500)).toBe(false);
+    expect(whatsappHidden(box, [box], 400)).toBe(true);
+  });
+});

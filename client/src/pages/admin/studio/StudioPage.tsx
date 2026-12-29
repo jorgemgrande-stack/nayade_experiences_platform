@@ -46,7 +46,6 @@ import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
 import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
 import { setOverflowOk } from "@shared/studio/responsive";
-import { applyNativeColor } from "@shared/studio/refAnalysis";
 import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
 import { ResponsiveTools } from "@/components/admin/studio/ResponsiveTools";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
@@ -1376,7 +1375,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           >
             <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
           </button>
-          <ReferenceButton value={reference} onChange={setReference} onApplyColor={selectedId && !viewing ? (prop, value) => doc.updateBlock(selectedId, (b) => applyNativeColor(b, prop, value)) : undefined} />
+          <ReferenceButton value={reference} onChange={setReference} selectedBlock={selectedId && !viewing ? (findBlock(blocks, selectedId)?.block ?? null) : null} onUpdateBlock={selectedId && !viewing ? (fn) => doc.updateBlock(selectedId, fn) : undefined} />
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
               <ZoomOut className="h-4 w-4" />
