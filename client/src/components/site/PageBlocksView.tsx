@@ -10,6 +10,8 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { carouselPro } from "@shared/studio/carrusel";
+import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
@@ -1006,18 +1008,43 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const zoom = d.lightbox === "on" && !ed;
   const photos = items.filter((g) => g.kind !== "video");
   const per = Number(d.perView) || 3;
+  const pro = carouselPro(d as unknown as Record<string, unknown>);
+  const locale = useSiteLocale().locale;
+  const slide = (g: CarouselMedia, i: number) => {
+    const media =
+      g.kind === "video" ? (
+        <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
+      ) : (
+        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+      );
+    // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
+    return g.caption ? (
+      <div key={i}>
+        {media}
+        <p className="mt-2 text-sm text-muted-foreground">{g.caption}</p>
+      </div>
+    ) : media;
+  };
   return (
     <section className="container py-8 md:py-12">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
-      {items.length ? (
+      {items.length && pro.on ? (
+        <ProCarousel
+          slides={items.map(slide)}
+          thumbs={items.map((g) => g.url)}
+          label={d.title || "Carrusel de imágenes"}
+          pro={pro}
+          autoplay={d.autoplay === "on" && !ed && playing === null}
+          intervalMs={(Number(d.interval) || 5) * 1000}
+          itemSeconds={items.map((g) => g.seconds)}
+          blockId={b.id}
+          editing={!!ed}
+          activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
+          locale={locale}
+        />
+      ) : items.length ? (
         <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null} intervalMs={(Number(d.interval) || 5) * 1000} itemSeconds={items.map((g) => g.seconds)}>
-          {items.map((g, i) =>
-            g.kind === "video" ? (
-              <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
-            ) : (
-              <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
-            ),
-          )}
+          {items.map(slide)}
         </Carousel>
       ) : (
         <EmptyMedia>Añade las imágenes en el panel de la derecha</EmptyMedia>

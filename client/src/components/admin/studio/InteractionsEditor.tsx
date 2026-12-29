@@ -132,8 +132,13 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
               {(a.kind === "show" || a.kind === "hide" || a.kind === "toggle" || a.kind === "scrollTo") && targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Componente"))}
               {a.kind === "selectTab" && (
                 <div className="grid grid-cols-[1fr_5rem] gap-1">
-                  {targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Pestañas"))}
-                  <input type="number" min={1} aria-label={tx("Pestaña nº")} value={(a.index ?? 0) + 1} onChange={(e) => setAction(i, k, { index: Math.max(0, Number(e.target.value) - 1) })} className={field} />
+                  {targetSelect(a.target, (v) => setAction(i, k, { target: v }), tx("Pestañas o carrusel"))}
+                  <input type="number" min={1} disabled={!!a.step} aria-label={tx("Pestaña nº")} value={(a.index ?? 0) + 1} onChange={(e) => setAction(i, k, { index: Math.max(0, Number(e.target.value) - 1) })} className={field} />
+                  <select aria-label={tx("Qué elegir")} value={a.step ?? ""} onChange={(e) => setAction(i, k, { step: e.target.value === "next" || e.target.value === "prev" ? e.target.value : undefined })} className={cn(field, "col-span-2")}>
+                    <option value="">{tx("La posición indicada")}</option>
+                    <option value="next">{tx("La siguiente (solo carrusel)")}</option>
+                    <option value="prev">{tx("La anterior (solo carrusel)")}</option>
+                  </select>
                 </div>
               )}
               {a.kind === "openModal" && (

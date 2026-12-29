@@ -34,6 +34,8 @@ export interface IxAction {
   /** openModal: identificador de la ventana; selectTab: posición (0 = primera) */
   slug?: string;
   index?: number;
+  /** selectTab sobre un carrusel: «siguiente» o «anterior» respecto a su diapositiva activa (sustituye a `index`) */
+  step?: "next" | "prev";
   /** Retraso propio en milisegundos (secuencias coordinadas) */
   delay?: number;
 }
@@ -108,7 +110,10 @@ function normalizeAction(r: unknown): IxAction | null {
     const target = str(r.target, 64);
     if (!ID_RE.test(target)) return null;
     a.target = target;
-    if (kind === "selectTab") a.index = int(r.index, 0, 99) ?? 0;
+    if (kind === "selectTab") {
+      a.index = int(r.index, 0, 99) ?? 0;
+      if (r.step === "next" || r.step === "prev") a.step = r.step;
+    }
   }
   return a;
 }
@@ -236,7 +241,10 @@ export function applyAction(state: IxState, a: IxAction, blocks?: ReadonlyMap<st
       }
       break;
     case "selectTab":
-      if (a.target) next[tabKey(a.target)] = String(a.index ?? 0);
+      if (a.target) {
+        const cur = Number(state[tabKey(a.target)] ?? 0);
+        next[tabKey(a.target)] = String(a.step ? (Number.isFinite(cur) ? Math.trunc(cur) : 0) + (a.step === "next" ? 1 : -1) : (a.index ?? 0));
+      }
       break;
     case "reset":
       if (a.key) delete next[a.key];
@@ -294,7 +302,7 @@ export function interactionProblems(blocks: PageBlock[]): IxProblem[] {
       if (rule.on === "state") stateRules.push({ blockId: b.id, rule });
       for (const a of rule.do) {
         if (a.target && !byId.has(a.target)) problems.push({ blockId: b.id, ruleId: rule.id, severity: "error", code: "target-missing", message: `La regla apunta a un componente que ya no existe (${a.target}).` });
-        else if (a.kind === "selectTab" && a.target && byId.get(a.target)?.type !== "tabs") problems.push({ blockId: b.id, ruleId: rule.id, severity: "error", code: "tab-target", message: "«Seleccionar pestaña» debe apuntar a un componente de pestañas." });
+        else if (a.kind === "selectTab" && a.target && byId.get(a.target)?.type !== "tabs" && byId.get(a.target)?.type !== "carousel") problems.push({ blockId: b.id, ruleId: rule.id, severity: "error", code: "tab-target", message: "«Seleccionar pestaña» debe apuntar a un componente de pestañas o a un carrusel." });
         if (a.kind === "openModal" && a.slug && !modals.has(a.slug)) problems.push({ blockId: b.id, ruleId: rule.id, severity: "error", code: "modal-missing", message: `La ventana «${a.slug}» no existe en esta página.` });
         if (a.target && rule.devices) {
           const t = byId.get(a.target);
