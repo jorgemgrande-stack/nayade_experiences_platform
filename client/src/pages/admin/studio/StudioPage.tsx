@@ -50,7 +50,7 @@ import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
-import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
+import { duplicateCost, duplicateMany, effectiveIds, groupMany, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
 import { aliveIds, cleanStack, duplicateGroup, isLocked, moveLockProblem, nextInStack, renameLayer, setLocked, toggleDevice } from "@shared/studio/layerOps";
 import { buildComponentClip, pasteComponents, readComponentClip, COMPONENT_CLIPBOARD_KEY } from "@shared/studio/componentClipboard";
@@ -610,6 +610,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       const r = duplicateMany(blocks, ids);
       doc.change(r.blocks);
       return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    }
+    if (action === "group") {
+      const lockedIds = new Set(ids.filter((id) => isLocked(blocks, id)));
+      const r = groupMany(blocks, ids, tx("Conjunto"), lockedIds);
+      if (!r.grouped.length) return void toast.info(tx("Marca al menos dos bloques sueltos de la página (no bloqueados ni dentro de columnas) para agruparlos."));
+      doc.change(r.blocks);
+      return void toast.success(tx("{n} bloques agrupados en un conjunto.", { n: r.grouped.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
     }
     const free = ids.filter((id) => !isLocked(blocks, id));
     if (free.length < ids.length) toast.info(tx("{n} bloques bloqueados no se han eliminado.", { n: ids.length - free.length }));

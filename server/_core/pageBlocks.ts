@@ -207,8 +207,16 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const P = CONFIGURATOR_DEFAULT_PATHS;
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar", trialLabel: q.trialLabel.trim() || "Probar gratis 15 días", contractPath: normalizeConfiguratorPath(q.contractPath, P.contract), requestPath: normalizeConfiguratorPath(q.requestPath, P.request), trialPath: normalizeConfiguratorPath(q.trialPath, P.trial) };
     }
-    case "button_group":
-      return { ...(normalizeBySchema(type, d) as Record<string, unknown>), ...bxField(d) } as PageBlock["data"];
+    case "button_group": {
+      const g = normalizeBySchema(type, d) as unknown as BlockDataMap["button_group"];
+      // ES-045: cada botón del grupo puede llevar su propio `bx` (mismas capacidades que un botón independiente)
+      const rawItems = Array.isArray(d.items) ? d.items.filter(isObj) : [];
+      const items = g.items.map((it, i) => {
+        const ibx = normalizeButtonPrecision(rawItems[i]?.bx);
+        return ibx ? { ...it, bx: ibx } : it;
+      });
+      return { ...g, items, ...bxField(d) } as PageBlock["data"];
+    }
     case "global_ref": {
       // Solo la clave del global y el acento de este uso: lo expandido (resolved/status/name) vive en el lienzo, nunca se guarda
       const key = typeof d.globalKey === "string" ? d.globalKey.trim() : "";
@@ -525,6 +533,8 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   /** ES-037: solo `true` se guarda */
   locked: (raw) => (raw === true ? true : undefined),
   comp: normalizeComp,
+  /** ES-045: botones de precisión de todo el bloque */
+  bx: normalizeButtonPrecision,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {

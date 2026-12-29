@@ -8,14 +8,14 @@ import { gradientCss, GRADIENT_SHAPES, type GradientShape } from "./layers";
 
 export { gradientCss };
 
-export const LOOK_STATES = ["hover", "active", "focus", "disabled"] as const;
+export const LOOK_STATES = ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const;
 export type LookStateKey = (typeof LOOK_STATES)[number];
 export const LOOK_DEVICES = ["tablet", "mobile"] as const;
 export const LOOK_BORDER_STYLES = ["solid", "dashed", "dotted", "double"] as const;
 export const LOOK_SIDES = ["top", "right", "bottom", "left"] as const;
 export const LOOK_CORNERS = ["tl", "tr", "br", "bl"] as const;
 export const LOOK_BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"] as const;
-export const LOOK_MASKS = ["none", "fade-bottom", "fade-top", "fade-left", "fade-right", "fade-edges", "ellipse", "diagonal"] as const;
+export const LOOK_MASKS = ["none", "fade-bottom", "fade-top", "fade-left", "fade-right", "fade-edges", "ellipse", "diagonal", "image"] as const;
 export const LOOK_FILTERS = ["brightness", "contrast", "saturate", "grayscale", "sepia", "hue", "invert"] as const;
 export const LOOK_EASES = ["ease", "linear", "ease-in", "ease-out", "ease-in-out"] as const;
 export const LOOK_DURATIONS = [0, 100, 150, 200, 300, 500, 800] as const;
@@ -55,7 +55,8 @@ export interface LookState {
   backdrop?: number;
   blend?: LookBlend;
   filters?: Partial<Record<LookFilterKey, number>>;
-  mask?: { kind: LookMaskKind; size: number };
+  /** `image`: máscara propia (PNG o SVG con transparencia, de la biblioteca o por https) que recorta el elemento */
+  mask?: { kind: LookMaskKind; size: number; image?: string };
 }
 
 export interface LookVideo { url: string; poster?: string; mobile: "hide" | "show" }
@@ -69,6 +70,10 @@ export interface BlockLook {
   active?: LookState;
   focus?: LookState;
   disabled?: LookState;
+  /** ES-041: seleccionado (pestaña, opción, conmutador), abierto y cerrado (acordeón, ventana, menú) */
+  selected?: LookState;
+  open?: LookState;
+  closed?: LookState;
   transition?: { ms: (typeof LOOK_DURATIONS)[number]; ease: LookEase };
   /** Vídeo de fondo (archivo mp4/webm propio o por https), sin sonido y en bucle */
   video?: LookVideo;
@@ -166,7 +171,8 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
   }
   if (isObj(raw.mask)) {
     const kind = oneOf(LOOK_MASKS, raw.mask.kind);
-    if (kind) out.mask = { kind, size: rng(raw.mask.size, 0, 100, 0) ?? 30 };
+    const image = kind === "image" ? h.safeUrl(raw.mask.image) : "";
+    if (kind && (kind !== "image" || image)) out.mask = { kind, size: rng(raw.mask.size, 0, 100, 0) ?? 30, ...(image ? { image } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
 }

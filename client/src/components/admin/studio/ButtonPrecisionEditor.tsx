@@ -13,9 +13,9 @@ import { FEATURE_ICONS } from "@shared/studio/modules";
 import type { Dim } from "@shared/studio/boxModel";
 import type { Len } from "@shared/studio/lengths";
 import {
-  BX_BORDER_STYLES, BX_CONTENT_ALIGN, BX_DIRS, BX_DISTRIBUTE, BX_SHADOWS, BX_STATES, BX_WEIGHTS, BX_MIN_TOUCH,
+  BX_BORDER_STYLES, BX_CONTENT_ALIGN, BX_CROSS, BX_DECORATIONS, BX_DIRS, BX_DISTRIBUTE, BX_SHADOWS, BX_STATES, BX_TRANSFORMS, BX_WEIGHTS, BX_MIN_TOUCH,
   copyBxToAll, normalizeButtonPrecision, setBxSpec, setBxState, touchTargetWarnings,
-  type BxSide, type BxSpec, type BxState, type BxState_, type ButtonPrecision,
+  type BxFill, type BxGradient, type BxShadow, type BxSide, type BxSpec, type BxState, type BxState_, type ButtonPrecision,
 } from "@shared/studio/buttonPrecision";
 
 type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
@@ -105,27 +105,48 @@ function StateFields({ st, state, v, onChange }: { st: string; state: BxState; v
   );
 }
 
+const crossLabel = (a: string, tx: (s: string) => string) => (a === "start" ? tx("Inicio") : a === "center" ? tx("Centro") : a === "end" ? tx("Final") : a === "stretch" ? tx("Estirar") : tx("Línea base"));
+const distLabel = (a: string, tx: (s: string) => string) => (a === "space-between" ? tx("Repartido") : a === "space-around" ? tx("Reparto con aire") : a === "space-evenly" ? tx("Reparto uniforme") : crossLabel(a, tx));
+
+/** `scope`: "all" = el bloque entero (en un grupo, común a todos los botones); un número = ese botón del grupo. */
 export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; update: Update }) {
   const tx = useStudioText();
   const device = useContext(StudioDeviceContext);
   const [state, setState] = useState<BxState>("hover");
-  if (block.type !== "button" && block.type !== "button_group") return null;
-  const isGroup = block.type === "button_group";
-  const bx: ButtonPrecision | undefined = (block.data as { bx?: ButtonPrecision }).bx;
+  const [scope, setScope] = useState<"all" | number>("all");
+  const ownsData = block.type === "button" || block.type === "button_group";
+  const items = block.type === "button_group" ? block.data.items : [];
+  const item = typeof scope === "number" && scope < items.length ? scope : undefined;
+  const isGroup = block.type === "button_group" && item === undefined;
+  const bx: ButtonPrecision | undefined = item !== undefined ? items[item]?.bx : ownsData ? (block.data as { bx?: ButtonPrecision }).bx : block.bx;
   const own: BxSpec = bx?.devices?.[device] ?? {};
   const warns = touchTargetWarnings(bx);
 
   const write = (fn: (cur: ButtonPrecision | undefined) => ButtonPrecision | undefined, key: string) =>
     update((b) => {
-      if (b.type !== "button" && b.type !== "button_group") return b;
+      if (item !== undefined) {
+        if (b.type !== "button_group") return b;
+        return { ...b, data: { ...b.data, items: b.data.items.map((it, i) => { if (i !== item) return it; const { bx: _o, ...r } = it; const n = fn(it.bx); return n ? { ...r, bx: n } : r; }) } } as PageBlock;
+      }
+      if (!ownsData) {
+        const { bx: _old, ...rest } = b;
+        const next = fn(b.bx);
+        return (next ? { ...rest, bx: next } : rest) as PageBlock;
+      }
       const { bx: _old, ...rest } = b.data as Record<string, unknown>;
       const next = fn((b.data as { bx?: ButtonPrecision }).bx);
       return { ...b, data: next ? { ...rest, bx: next } : rest } as PageBlock;
-    }, `${block.id}:${device}:bx:${key}`);
+    }, `${block.id}:${device}:bx:${item ?? "all"}:${key}`);
   const patch = (p: Partial<BxSpec>, key: string) => write((cur) => setBxSpec(cur, device, { ...(cur?.devices?.[device] ?? {}), ...p }), key);
   const drop = (k: keyof BxSpec) => write((cur) => { const { [k]: _x, ...rest } = cur?.devices?.[device] ?? {}; return setBxSpec(cur, device, rest); }, `drop-${k}`);
   const nested = <K extends "pad" | "radius" | "border" | "icon" | "group">(k: K, p: NonNullable<BxSpec[K]>, key: string) => patch({ [k]: { ...(own[k] ?? {}), ...p } } as Partial<BxSpec>, key);
-  const id = `bx-${block.id}-${device}`;
+  const id = `bx-${block.id}-${device}-${item ?? "all"}`;
+  const fill: BxFill = own.fill ?? {};
+  const grad: BxGradient | undefined = fill.gradient;
+  const setFill = (p: Partial<BxFill>, key: string) => { const n: BxFill = { ...fill, ...p }; if (!n.color) delete n.color; if (!n.gradient) delete n.gradient; return Object.keys(n).length ? patch({ fill: n }, key) : drop("fill"); };
+  const setGrad = (g: BxGradient | undefined, key: string) => setFill({ gradient: g }, key);
+  const shadow: BxShadow = own.shadow ?? {};
+  const setShadow = (p: Partial<BxShadow>, key: string) => { const n: BxShadow = { ...shadow, ...p }; (Object.keys(n) as Array<keyof BxShadow>).forEach((k) => { if (n[k] === undefined) delete n[k]; }); return Object.keys(n).length ? patch({ shadow: n }, key) : drop("shadow"); };
   const has = Object.keys(own).length > 0;
   const withLen = (l: Len | undefined) => l;
 
@@ -135,7 +156,17 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{isGroup ? tx("Grupo de botones de precisión") : tx("Botón de precisión")}</h3>
         <ScopeBadge device={device} />
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{tx("Medidas exactas para este tamaño. Vacío = el botón de siempre.")}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{ownsData ? tx("Medidas exactas para este tamaño. Vacío = el botón de siempre.") : tx("Se aplica a todos los botones de este bloque. Vacío = los botones de siempre.")}</p>
+      {block.type === "button_group" && items.length > 0 && (
+        <div className="flex items-center gap-1" data-bx-scope>
+          <label htmlFor={`${id}-scope`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Editar")}</label>
+          <select id={`${id}-scope`} value={item ?? "all"} className={fieldCls} onChange={(e) => setScope(e.target.value === "all" ? "all" : Number(e.target.value))}>
+            <option value="all">{tx("Todo el grupo (común)")}</option>
+            {items.map((it, i) => <option key={i} value={i}>{`${i + 1}. ${it.label || tx("Botón")}${it.bx ? " ●" : ""}`}</option>)}
+          </select>
+        </div>
+      )}
+      {item !== undefined && <p className="text-xs text-muted-foreground">{tx("Lo de este botón pisa lo común del grupo, con las mismas opciones que un botón suelto.")}</p>}
 
       {warns.length > 0 && (
         <p role="alert" data-bx-warning className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-foreground">
@@ -143,7 +174,7 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         </p>
       )}
 
-      <Sub title={tx("Icono")}>
+      {ownsData && <Sub title={tx("Icono")}>
         <div className="flex items-center gap-1">
           <label htmlFor={`${id}-icon`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Icono")}</label>
           <select id={`${id}-icon`} value={bx?.icon ?? ""} className={fieldCls} onChange={(e) => write((cur) => normalizeButtonPrecision({ ...(cur ?? {}), icon: e.target.value || undefined }), "icon")}>
@@ -164,7 +195,7 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
             <NumField id={`${id}-igp`} label={tx("Separación")} value={own.icon?.gap} min={0} max={64} suffix="px" onChange={(n) => nested("icon", { gap: n }, "igp")} />
           </>
         )}
-      </Sub>
+      </Sub>}
 
       <Sub title={tx("Dimensiones")}>
         <DimField id={`${id}-w`} label={tx("Ancho")} value={own.w} onChange={(d) => (d ? patch({ w: d }, "w") : drop("w"))} />
@@ -173,6 +204,48 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         <DimField id={`${id}-maxw`} label={tx("Ancho máx.")} value={own.maxW} onChange={(d) => (d ? patch({ maxW: d }, "maxW") : drop("maxW"))} />
         <DimField id={`${id}-minh`} label={tx("Alto mín.")} value={own.minH} onChange={(d) => (d ? patch({ minH: d }, "minH") : drop("minH"))} />
         <DimField id={`${id}-maxh`} label={tx("Alto máx.")} value={own.maxH} onChange={(d) => (d ? patch({ maxH: d }, "maxH") : drop("maxH"))} />
+      </Sub>
+
+      <Sub title={tx("Relleno y degradado")}>
+        <ColorField label={tx("Color")} value={fill.color} onChange={(c) => setFill({ color: c }, "fc")} />
+        <div className="flex items-center gap-1">
+          <label htmlFor={`${id}-gk`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Degradado")}</label>
+          <select id={`${id}-gk`} value={grad?.kind ?? ""} className={fieldCls} onChange={(e) => setGrad(e.target.value ? { kind: e.target.value as "linear", angle: grad?.angle, stops: grad?.stops ?? [{ c: "#000000", at: 0 }, { c: "#ffffff", at: 100 }] } : undefined, "gk")}>
+            <option value="">{tx("Sin degradado")}</option>
+            <option value="linear">{tx("Lineal")}</option>
+            <option value="radial">{tx("Radial")}</option>
+          </select>
+        </div>
+        {grad && (
+          <>
+            {grad.kind === "linear" && <NumField id={`${id}-ga`} label={tx("Ángulo")} value={grad.angle ?? 180} min={0} max={360} suffix="°" onChange={(n) => setGrad({ ...grad, angle: n }, "ga")} />}
+            {grad.stops.map((st, k) => (
+              <div key={k} className="flex items-center gap-1.5" data-bx-stop={k}>
+                <input type="color" aria-label={`${tx("Color de la parada")} ${k + 1}`} value={/^#[0-9a-f]{6}$/i.test(st.c) ? st.c : "#000000"} onChange={(e) => setGrad({ ...grad, stops: grad.stops.map((x, j) => (j === k ? { ...x, c: e.target.value } : x)) }, `gc${k}`)} className="h-7 w-10 cursor-pointer rounded border border-border bg-transparent p-0.5" />
+                <input type="number" min={0} max={100} step={1} aria-label={`${tx("Posición de la parada")} ${k + 1}`} value={st.at} className={fieldCls} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setGrad({ ...grad, stops: grad.stops.map((x, j) => (j === k ? { ...x, at: n } : x)) }, `gp${k}`); }} />
+                <span className="text-xs text-muted-foreground">%</span>
+                {grad.stops.length > 2 && <button type="button" className={linkClass} onClick={() => setGrad({ ...grad, stops: grad.stops.filter((_, j) => j !== k) }, "gdel")}>{tx("Quitar")}</button>}
+              </div>
+            ))}
+            {grad.stops.length < 4 && <button type="button" className={linkClass} onClick={() => setGrad({ ...grad, stops: [...grad.stops, { c: "#808080", at: 50 }] }, "gadd")}>{tx("Añadir parada de color")}</button>}
+          </>
+        )}
+      </Sub>
+
+      <Sub title={tx("Sombra base")}>
+        <div className="flex items-center gap-1">
+          <label htmlFor={`${id}-shp`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Sombra")}</label>
+          <select id={`${id}-shp`} value={shadow.preset ?? ""} className={fieldCls} onChange={(e) => setShadow({ preset: (e.target.value || undefined) as BxShadow["preset"] }, "shp")}>
+            <option value="">{tx("Predeterminado")}</option>
+            {BX_SHADOWS.map((s) => <option key={s} value={s}>{s === "none" ? tx("Sin sombra") : s === "s" ? tx("Suave") : s === "m" ? tx("Media") : tx("Marcada")}</option>)}
+          </select>
+        </div>
+        <NumField id={`${id}-shx`} label={tx("Horizontal")} value={shadow.x} min={-100} max={100} suffix="px" onChange={(n) => setShadow({ x: n }, "shx")} />
+        <NumField id={`${id}-shy`} label={tx("Vertical")} value={shadow.y} min={-100} max={100} suffix="px" onChange={(n) => setShadow({ y: n }, "shy")} />
+        <NumField id={`${id}-shb`} label={tx("Desenfoque")} value={shadow.blur} min={0} max={200} suffix="px" onChange={(n) => setShadow({ blur: n }, "shb")} />
+        <NumField id={`${id}-shs`} label={tx("Extensión")} value={shadow.spread} min={-100} max={100} suffix="px" onChange={(n) => setShadow({ spread: n }, "shs")} />
+        <ColorField label={tx("Color")} value={shadow.color} onChange={(c) => setShadow({ color: c }, "shc")} />
+        <NumField id={`${id}-sha`} label={tx("Opacidad")} value={shadow.alpha} min={0} max={1} step={0.01} onChange={(n) => setShadow({ alpha: n }, "sha")} />
       </Sub>
 
       <Sub title={tx("Relleno interior")}>
@@ -235,10 +308,38 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
           <label htmlFor={`${id}-al`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Alineación")}</label>
           <select id={`${id}-al`} value={own.align ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ align: e.target.value as BxSpec["align"] }, "al") : drop("align"))}>
             <option value="">{tx("Predeterminado")}</option>
-            {BX_CONTENT_ALIGN.map((a) => <option key={a} value={a}>{a === "start" ? tx("Inicio") : a === "center" ? tx("Centro") : a === "end" ? tx("Final") : tx("Repartido")}</option>)}
+            {BX_CONTENT_ALIGN.map((a) => <option key={a} value={a}>{distLabel(a, tx)}</option>)}
+          </select>
+        </div>
+        <NumField id={`${id}-lh`} label={tx("Interlineado")} value={own.lineHeight} min={0.8} max={3} step={0.05} onChange={(n) => (n === undefined ? drop("lineHeight") : patch({ lineHeight: n }, "lh"))} />
+        <div className="flex items-center gap-1">
+          <label htmlFor={`${id}-tf`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Mayúsculas")}</label>
+          <select id={`${id}-tf`} value={own.transform ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ transform: e.target.value as BxSpec["transform"] }, "tf") : drop("transform"))}>
+            <option value="">{tx("Predeterminado")}</option>
+            {BX_TRANSFORMS.map((t) => <option key={t} value={t}>{t === "none" ? tx("Como se escribe") : t === "uppercase" ? tx("MAYÚSCULAS") : t === "lowercase" ? tx("minúsculas") : tx("Primera de cada palabra")}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-1">
+          <label htmlFor={`${id}-dc`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Decoración")}</label>
+          <select id={`${id}-dc`} value={own.decoration ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ decoration: e.target.value as BxSpec["decoration"] }, "dc") : drop("decoration"))}>
+            <option value="">{tx("Predeterminado")}</option>
+            {BX_DECORATIONS.map((t) => <option key={t} value={t}>{t === "none" ? tx("Ninguna") : t === "underline" ? tx("Subrayado") : tx("Tachado")}</option>)}
           </select>
         </div>
       </Sub>
+
+      {item !== undefined && (
+        <Sub title={tx("Posición dentro del grupo")}>
+          <NumField id={`${id}-ord`} label={tx("Orden")} value={own.order} min={-20} max={20} step={1} onChange={(n) => (n === undefined ? drop("order") : patch({ order: n }, "ord"))} />
+          <div className="flex items-center gap-1">
+            <label htmlFor={`${id}-self`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Alineación")}</label>
+            <select id={`${id}-self`} value={own.self ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ self: e.target.value as BxSpec["self"] }, "self") : drop("self"))}>
+              <option value="">{tx("Predeterminado")}</option>
+              {BX_CROSS.map((a) => <option key={a} value={a}>{crossLabel(a, tx)}</option>)}
+            </select>
+          </div>
+        </Sub>
+      )}
 
       {isGroup && (
         <Sub title={tx("Grupo")}>
@@ -255,7 +356,14 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
             <label htmlFor={`${id}-gs`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Distribución")}</label>
             <select id={`${id}-gs`} value={own.group?.distribute ?? ""} className={fieldCls} onChange={(e) => nested("group", { distribute: (e.target.value || undefined) as "start" }, "gs")}>
               <option value="">{tx("Predeterminado")}</option>
-              {BX_DISTRIBUTE.map((a) => <option key={a} value={a}>{a === "start" ? tx("Inicio") : a === "center" ? tx("Centro") : a === "end" ? tx("Final") : tx("Repartido")}</option>)}
+              {BX_DISTRIBUTE.map((a) => <option key={a} value={a}>{distLabel(a, tx)}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-1">
+            <label htmlFor={`${id}-gai`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Alinear")}</label>
+            <select id={`${id}-gai`} value={own.group?.alignItems ?? ""} className={fieldCls} onChange={(e) => nested("group", { alignItems: (e.target.value || undefined) as "start" }, "gai")}>
+              <option value="">{tx("Predeterminado")}</option>
+              {BX_CROSS.map((a) => <option key={a} value={a}>{crossLabel(a, tx)}</option>)}
             </select>
           </div>
           <div className="flex items-center gap-1">

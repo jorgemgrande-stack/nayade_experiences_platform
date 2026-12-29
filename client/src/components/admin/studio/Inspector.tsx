@@ -241,7 +241,12 @@ export function BlockInspector({
           <PositionEditor block={block} update={update} />
           <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
-          {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
+          {(block.type === "button" || block.type === "button_group") ? <ButtonPrecisionEditor block={block} update={update} /> : pro && block.type !== "section" && block.type !== "modal" && (
+            <details data-studio-bx-all className="rounded-lg border border-border">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Botones de este bloque")}</summary>
+              <div className="p-1"><ButtonPrecisionEditor block={block} update={update} /></div>
+            </details>
+          )}
           <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}

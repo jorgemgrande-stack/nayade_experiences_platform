@@ -19,7 +19,7 @@ type Tab = "normal" | (typeof LOOK_STATES)[number];
 type Size = "all" | "tablet" | "mobile";
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
 const BLEND_LABEL: Record<string, string> = { normal: "Normal", multiply: "Multiplicar", screen: "Trama", overlay: "Superponer", darken: "Oscurecer", lighten: "Aclarar", "color-dodge": "Sobreexponer color", "color-burn": "Quemar color", "hard-light": "Luz fuerte", "soft-light": "Luz suave", difference: "Diferencia", exclusion: "Exclusión", hue: "Tono", saturation: "Saturación", color: "Color", luminosity: "Luminosidad" };
-const MASK_LABEL: Record<string, string> = { none: "Sin máscara", "fade-bottom": "Desvanecer abajo", "fade-top": "Desvanecer arriba", "fade-left": "Desvanecer a la izquierda", "fade-right": "Desvanecer a la derecha", "fade-edges": "Desvanecer arriba y abajo", ellipse: "Elipse suave", diagonal: "Diagonal" };
+const MASK_LABEL: Record<string, string> = { none: "Sin máscara", "fade-bottom": "Desvanecer abajo", "fade-top": "Desvanecer arriba", "fade-left": "Desvanecer a la izquierda", "fade-right": "Desvanecer a la derecha", "fade-edges": "Desvanecer arriba y abajo", ellipse: "Elipse suave", diagonal: "Diagonal", image: "Imagen propia (PNG o SVG con transparencia)" };
 const SIDE_LABEL: Record<string, string> = { top: "Arriba", right: "Derecha", bottom: "Abajo", left: "Izquierda" };
 const CORNER_LABEL: Record<string, string> = { tl: "Superior izquierda", tr: "Superior derecha", br: "Inferior derecha", bl: "Inferior izquierda" };
 const BORDER_LABEL: Record<string, string> = { solid: "Continuo", dashed: "Guiones", dotted: "Puntos", double: "Doble" };
@@ -91,6 +91,7 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
   const filters = s.filters ?? {};
   const states: { id: Tab; label: string }[] = [
     { id: "normal", label: tx("Normal") }, { id: "hover", label: tx("Al pasar el ratón") }, { id: "active", label: tx("Al pulsar") }, { id: "focus", label: tx("Con foco") }, { id: "disabled", label: tx("Deshabilitado") },
+    { id: "selected", label: tx("Seleccionado") }, { id: "open", label: tx("Abierto") }, { id: "closed", label: tx("Cerrado") },
   ];
   const previewLook: BlockLook = { ...look };
   return (
@@ -210,8 +211,15 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
       </Group>
 
       <Group title={tx("Máscara")} on={!!s.mask} onToggle={(v) => patch({ mask: v ? { kind: "fade-bottom", size: 40 } : undefined }, "mask")}>
-        <select aria-label={tx("Forma de la máscara")} value={s.mask?.kind ?? "none"} onChange={(e) => patch({ mask: { size: 40, ...(s.mask ?? {}), kind: e.target.value as NonNullable<LookState["mask"]>["kind"] } }, "mask")} className={field}>{LOOK_MASKS.map((m) => <option key={m} value={m}>{tx(MASK_LABEL[m])}</option>)}</select>
-        <Num label={tx("Anchura del desvanecido")} value={s.mask?.size ?? 40} min={0} max={100} unit="%" onChange={(n) => patch({ mask: { kind: s.mask?.kind ?? "fade-bottom", size: n } }, "masksize")} />
+        <select aria-label={tx("Forma de la máscara")} value={s.mask?.kind ?? "none"} onChange={(e) => patch({ mask: { size: e.target.value === "image" ? 100 : 40, ...(s.mask ?? {}), kind: e.target.value as NonNullable<LookState["mask"]>["kind"] } }, "mask")} className={field}>{LOOK_MASKS.map((m) => <option key={m} value={m}>{tx(MASK_LABEL[m])}</option>)}</select>
+        {s.mask?.kind === "image" && (
+          <div className="space-y-1" data-look-mask-image>
+            <label className="text-xs text-muted-foreground" htmlFor={`${block.id}-mask-img`}>{tx("Dirección de la imagen de la máscara")}</label>
+            <input id={`${block.id}-mask-img`} type="url" inputMode="url" placeholder="https://…/mascara.svg" value={s.mask.image ?? ""} onChange={(e) => patch({ mask: { kind: "image", size: s.mask?.size ?? 100, image: e.target.value.trim() || undefined } }, "maskimg")} className={field} />
+            <p className="text-xs text-muted-foreground">{tx("Lo opaco de la imagen se ve; lo transparente se oculta. La anchura indica el tamaño (100 % = ajustada).")}</p>
+          </div>
+        )}
+        <Num label={s.mask?.kind === "image" ? tx("Tamaño de la máscara") : tx("Anchura del desvanecido")} value={s.mask?.size ?? 40} min={0} max={100} unit="%" onChange={(n) => patch({ mask: { kind: s.mask?.kind ?? "fade-bottom", size: n, ...(s.mask?.image ? { image: s.mask.image } : {}) } }, "masksize")} />
       </Group>
 
       {tab !== "normal" && (
