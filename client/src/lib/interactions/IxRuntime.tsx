@@ -7,7 +7,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
+import { vectorEmits } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
+import { openKey, selKey } from "@shared/studio/ixState";
 import {
   IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
   type IxAction, type IxEvent, type IxRule, type IxState,
@@ -17,8 +19,11 @@ interface IxApi {
   state: IxState;
   /** ¿Este bloque tiene interacciones propias o es destino de alguna acción? */
   active: (id: string) => boolean;
-  fire: (blockId: string, event: IxEvent) => void;
-  rulesFor: (blockId: string, event: IxEvent) => IxRule[];
+  /** `value`: en «al cambiar una selección», el valor elegido (casilla: "on" / "off") */
+  fire: (blockId: string, event: IxEvent, value?: string) => void;
+  rulesFor: (blockId: string, event: IxEvent, value?: string) => IxRule[];
+  /** Cambio de estado hecho por la propia página (un apartado abierto a mano, una forma vectorial pulsada…); `null` quita la clave */
+  setKey: (key: string, value: string | null) => void;
   /** Cambio de pestaña hecho por una persona: se publica para que otras reglas reaccionen */
   setTab: (blockId: string, index: number) => void;
 }
@@ -60,7 +65,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
     const involved = new Set<string>();
     walk(blocks, ({ block }) => {
       byId.set(block.id, block);
-      if (hasInteract(block)) involved.add(block.id);
+      if (hasInteract(block) || vectorEmits(block.vec)) involved.add(block.id);
       for (const rule of block.interact?.on ?? []) {
         rules.push({ blockId: block.id, rule });
         for (const a of rule.do) if (a.target) involved.add(a.target);
@@ -85,7 +90,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
     setState(next);
   }, []);
 
-  const execute = useCallback((rule: IxRule) => {
+  const execute = useCallback((rule: IxRule, value?: string) => {
     // Cortafuegos: una configuración que se dispare a sí misma no puede bloquear la página
     const now = Date.now();
     if (now - budget.current.t > 1000) budget.current = { t: now, n: 0 };
@@ -96,6 +101,8 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
       if (onceDone.current.has(k)) return;
       onceDone.current.add(k);
     }
+    // «Al cambiar una selección»: el valor elegido puede quedar guardado en un estado para que lo usen otras reglas
+    if (rule.on === "change" && rule.key && value !== undefined) commit((s) => (s[rule.key as string] === value ? s : { ...s, [rule.key as string]: value }));
     for (const { action, at } of actionSchedule(rule)) {
       const go = () => {
         commit((s) => applyAction(s, action, modelRef.current.byId));
@@ -111,8 +118,12 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
     }
   }, [commit]);
 
-  const rulesFor = useCallback((blockId: string, event: IxEvent) => (modelRef.current.byId.get(blockId)?.interact?.on ?? []).filter((r) => r.on === event), []);
-  const fire = useCallback((blockId: string, event: IxEvent) => { for (const r of rulesFor(blockId, event)) execute(r); }, [rulesFor, execute]);
+  const rulesFor = useCallback((blockId: string, event: IxEvent, value?: string) => (modelRef.current.byId.get(blockId)?.interact?.on ?? []).filter((r) => r.on === event && (event !== "change" || !r.is || r.is === value)), []);
+  const fire = useCallback((blockId: string, event: IxEvent, value?: string) => { for (const r of rulesFor(blockId, event, value)) execute(r, value); }, [rulesFor, execute]);
+  const setKey = useCallback((key: string, value: string | null) => commit((s) => {
+    if (value === null) { if (!(key in s)) return s; const n = { ...s }; delete n[key]; return n; }
+    return s[key] === value ? s : { ...s, [key]: value };
+  }), [commit]);
   const setTab = useCallback((blockId: string, index: number) => commit((s) => applyAction(s, { kind: "selectTab", target: blockId, index })), [commit]);
 
   // Reglas «cuando cambie el estado» (con cortafuegos de profundidad por ráfaga)
@@ -156,7 +167,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
 
-  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), fire, rulesFor, setTab }), [state, model, fire, rulesFor, setTab]);
+  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), fire, rulesFor, setTab, setKey }), [state, model, fire, rulesFor, setTab, setKey]);
   if (!enabled || !model.involved.size) return <>{children}</>;
   return (
     <IxCtx.Provider value={api}>
@@ -201,12 +212,14 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
   const [bare, setBare] = useState(false);
   useEffect(() => { if (click && ref.current) setBare(!ref.current.querySelector("a[href],button,input,select,textarea,[role=button]")); }, [click, eb]);
   const pressedRule = block.interact?.on?.find((r) => r.on === "click" && r.do[0]?.kind === "setState");
-  const pressed = pressedRule ? ix.state[pressedRule.do[0].key as string] === (pressedRule.do[0].value ?? "") : undefined;
+  const selected = ix.state[selKey(block.id)] === "1";
+  const pressed = pressedRule ? ix.state[pressedRule.do[0].key as string] === (pressedRule.do[0].value ?? "") : (block.interact?.react?.some((r) => r.key === selKey(block.id)) || selected) ? selected : undefined;
 
   return (
     <div
       ref={ref}
       data-ix-block={block.id}
+      data-ix-selected={selected ? "true" : undefined}
       hidden={hidden || undefined}
       style={hidden ? { display: "none" } : undefined}
       onClick={click ? () => ix.fire(block.id, "click") : undefined}
@@ -214,6 +227,11 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
       onPointerLeave={has("hoverOut") ? () => ix.fire(block.id, "hoverOut") : undefined}
       onFocus={has("focus") ? () => ix.fire(block.id, "focus") : undefined}
       onBlur={has("blur") ? () => ix.fire(block.id, "blur") : undefined}
+      onChange={has("change") ? (e: React.ChangeEvent<HTMLElement>) => {
+        const t = e.target as HTMLInputElement;
+        if (!t || !("value" in t)) return;
+        ix.fire(block.id, "change", t.type === "checkbox" ? (t.checked ? "on" : "off") : String(t.value ?? "").slice(0, 60));
+      } : undefined}
       {...(click && bare ? {
         role: "button" as const,
         tabIndex: 0,
@@ -225,6 +243,19 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
       {children(eb)}
     </div>
   );
+}
+
+/**
+ * Acordeón (ES-038): sincroniza los apartados abiertos con el estado de la página (`open:<bloque>`), en los dos sentidos. Devuelve los
+ * apartados pedidos por una acción (o null) y una función para anunciar los que ha abierto una persona.
+ */
+export function useIxOpen(blockId: string | undefined): { requested: number[] | null; raw: string | undefined; announce: (open: number[]) => void } {
+  const ix = useIx();
+  const raw = ix && blockId ? ix.state[openKey(blockId)] : undefined;
+  const requested = raw === undefined ? null : raw === "" ? [] : raw.split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+  const setKey = ix?.setKey;
+  const announce = useCallback((open: number[]) => { if (setKey && blockId) setKey(openKey(blockId), Array.from(new Set(open)).sort((a, b) => a - b).join(",")); }, [setKey, blockId]);
+  return { requested, raw, announce };
 }
 
 /**

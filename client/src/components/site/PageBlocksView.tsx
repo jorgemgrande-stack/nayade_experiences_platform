@@ -16,7 +16,7 @@ import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
-import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
+import { IxBlock, IxProvider, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
@@ -2018,6 +2018,18 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   const aw = ACCORDION_WORDS[site.locale.slice(0, 2).toLowerCase()] ?? ACCORDION_WORDS.es;
   const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.firstOpen === "on" ? [0] : []));
   const live = !ed && !preview;
+  // ES-038: las acciones de interacciones abren y cierran apartados; abrirlos a mano también se anuncia a las reglas
+  const ixOpen = useIxOpen(live ? b.id : undefined);
+  const openStr = Array.from(openSet).sort((p, q) => p - q).join(",");
+  useEffect(() => {
+    if (!live || ixOpen.requested === null || ixOpen.raw === openStr) return;
+    setOpenSet(new Set(ixOpen.requested));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ixOpen.raw]);
+  useEffect(() => {
+    if (live && ixOpen.raw !== openStr) ixOpen.announce(Array.from(openSet));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, openStr]);
   // CAP-21: enlace directo por apartado (ancla propia o derivada del nombre); abre el apartado al entrar con #ancla
   const anchors = effectiveAnchors(d.items.map((it) => ({ anchor: it.anchor, name: it.title })), d.deepLink === "on");
   const anchorsKey = anchors.join("|");

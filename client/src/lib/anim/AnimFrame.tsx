@@ -4,27 +4,58 @@
  * hasta que se pide la prueba. IntersectionObserver pone en marcha y pausa fuera de pantalla; con `prefers-reduced-motion` no se
  * observa nada y el CSS ya desactiva el movimiento.
  */
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Pause, Play } from "lucide-react";
 import { animCss, animProgress, animTrigger, parallaxOffset, scrollProgress, type BlockAnim } from "@shared/studio/anim";
+import { pauseKey, playKey } from "@shared/studio/ixState";
 import { useIx } from "@/lib/interactions/IxRuntime";
+import { useSiteLocale } from "@/hooks/useSiteLocale";
 
+interface Preview { id: string | null; /** Cabezal del editor (0-1); `null` = reproducción normal */ scrub: number | null; /** Cada reinicio pedido en el editor suma uno */ tick: number }
 const listeners = new Set<() => void>();
-let previewId: string | null = null;
-/** «Probar en el lienzo»: `null` detiene la prueba. */
-export function setAnimPreview(id: string | null): void {
-  previewId = id;
-  listeners.forEach((l) => l());
+let preview: Preview = { id: null, scrub: null, tick: 0 };
+const SERVER_PREVIEW: Preview = { id: null, scrub: null, tick: 0 };
+const publish = (p: Preview) => { preview = p; listeners.forEach((l) => l()); };
+/** «Probar en el lienzo»: `null` detiene la prueba. `scrub` deja la animación quieta en ese punto (0-1) del recorrido. */
+export function setAnimPreview(id: string | null, opts: { scrub?: number | null } = {}): void {
+  publish({ id, scrub: id ? (opts.scrub ?? null) : null, tick: preview.tick });
+}
+/** «Reiniciar» en el editor: vuelve a empezar la animación en prueba. */
+export function restartAnimPreview(): void {
+  publish({ ...preview, scrub: null, tick: preview.tick + 1 });
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
-const usePreviewId = () => useSyncExternalStore(subscribe, () => previewId, () => null);
+const usePreview = () => useSyncExternalStore(subscribe, () => preview, () => SERVER_PREVIEW);
+
+/** Vuelve a empezar las animaciones de un elemento (y de sus formas SVG) sin tocar el resto de la página. */
+function restartEl(el: HTMLElement): void {
+  const shapes = Array.from(el.querySelectorAll<SVGElement>("svg path,svg line,svg polyline,svg polygon,svg circle,svg ellipse,svg rect"));
+  el.style.animation = "none";
+  shapes.forEach((s) => { s.style.animation = "none"; });
+  void el.offsetWidth;
+  el.style.removeProperty("animation");
+  shapes.forEach((s) => s.style.removeProperty("animation"));
+}
+
+const CONTROL_WORDS: Record<string, { pause: string; play: string }> = {
+  es: { pause: "Pausar la animación", play: "Reanudar la animación" },
+  de: { pause: "Animation anhalten", play: "Animation fortsetzen" },
+  en: { pause: "Pause animation", play: "Resume animation" },
+};
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function AnimFrame({ id, anim, editing, children }: { id: string; anim: BlockAnim; editing: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const ix = useIx();
-  const testing = usePreviewId() === id;
+  const pv = usePreview();
+  const testing = pv.id === id;
+  const scrub = testing ? pv.scrub : null;
   const live = !editing || testing;
+  const [userPaused, setUserPaused] = useState(false);
+  const cw = CONTROL_WORDS[useSiteLocale().locale.slice(0, 2).toLowerCase()] ?? CONTROL_WORDS.es;
+  const paused = userPaused || ix?.state[pauseKey(id)] === "1";
+  const playN = ix?.state[playKey(id)];
   const trig = animTrigger(anim);
   const stateOn = trig === "state" && !!anim.stateKey && (ix?.state[anim.stateKey] ?? "") === (anim.stateIs ?? "");
 
@@ -34,6 +65,23 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
     if (!el || !live || trig !== "state") return;
     if (stateOn) el.setAttribute("data-qa", "on"); else el.removeAttribute("data-qa");
   }, [live, trig, stateOn]);
+
+  // ES-038: «ejecutar una animación» desde una regla de interacciones: la pone en marcha y la reinicia
+  const firstPlay = useRef(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (firstPlay.current) { firstPlay.current = false; if (playN === undefined) return; }
+    if (!el || !live || playN === undefined || reduced()) return;
+    el.setAttribute("data-qa", "on");
+    restartEl(el);
+  }, [playN, live]);
+
+  // Reiniciar desde el editor
+  useEffect(() => {
+    const el = ref.current;
+    if (el && testing && pv.tick > 0) restartEl(el);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pv.tick]);
 
   // Al aparecer / pausa fuera de pantalla (también para al cargar y bucles: no gasta fuera de pantalla)
   useEffect(() => {
@@ -97,11 +145,18 @@ export function AnimFrame({ id, anim, editing, children }: { id: string; anim: B
     };
   }, [live, trig, anim]);
 
-  const css = live ? animCss(id, anim, { force: testing && trig !== "scroll" && trig !== "load" }) : "";
+  const css = live ? animCss(id, anim, { force: testing && trig !== "scroll" && trig !== "load", scrub: scrub ?? undefined }) : "";
+  const showControl = !!anim.control && live && !editing && !!anim.keyframes && !reduced();
   return (
-    <div ref={ref} data-qr={id} data-qa={testing && trig !== "scroll" ? "on" : undefined}>
+    <div ref={ref} data-qr={id} data-qa={testing && trig !== "scroll" ? "on" : undefined} data-qp={paused ? "paused" : undefined} style={showControl ? { position: "relative" } : undefined}>
       {css && <style>{css}</style>}
       {children}
+      {showControl && (
+        <button type="button" aria-pressed={userPaused} aria-label={userPaused ? cw.play : cw.pause} title={userPaused ? cw.play : cw.pause} onClick={() => setUserPaused((v) => !v)}
+          className="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/90 text-foreground shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {userPaused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
+        </button>
+      )}
     </div>
   );
 }
