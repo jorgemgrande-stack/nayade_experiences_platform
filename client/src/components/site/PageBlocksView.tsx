@@ -10,7 +10,7 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
-import { carouselPro, freeNumber } from "@shared/studio/carrusel";
+import { captionPartKey, carouselImageSizes, carouselPro, freeNumber } from "@shared/studio/carrusel";
 import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
@@ -953,8 +953,8 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
 }
 
 /** Imagen de galería: si se puede ampliar, es un botón que abre el visor (en el editor solo se selecciona). */
-function GalleryThumb({ g, className, onOpen }: { g: GalleryImage; className: string; onOpen?: () => void }) {
-  const img = <img {...responsiveImage(g.url, IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
+function GalleryThumb({ g, className, onOpen, sizes }: { g: GalleryImage; className: string; onOpen?: () => void; /** BE-04: espacio real de la imagen (carrusel profesional); vacío = el de la galería */ sizes?: string }) {
+  const img = <img {...responsiveImage(g.url, sizes ?? IMAGE_SIZES.thumb)} alt={g.alt} className={className} loading="lazy" decoding="async" />;
   if (!onOpen) return img;
   return (
     <button type="button" onClick={onOpen} className="group block w-full overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={g.alt ? `Ampliar: ${g.alt}` : "Ampliar imagen"}>
@@ -1024,13 +1024,16 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
       ) : (
-        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} />
+        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} sizes={pro.on ? carouselImageSizes(pro, { container: true, index: i }) : undefined} />
       );
     // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
+    // BE-02: el pie de foto es la parte `images.N.caption` (N = posición en los datos, no en lo publicado): su color propio gana al del bloque
+    const capKey = captionPartKey(d.images.indexOf(g));
+    const capCls = "mt-2 text-sm text-muted-foreground";
     return g.caption ? (
       <div key={i}>
         {media}
-        <p className="mt-2 text-sm text-muted-foreground">{g.caption}</p>
+        {ed || b.parts?.[capKey] ? <Txt k={capKey} value={g.caption} as="p" className={capCls} /> : <p className={capCls}>{g.caption}</p>}
       </div>
     ) : media;
   };
@@ -1174,7 +1177,7 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
           <SlideFrame key={i} slide={s} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} />
         ))}
         renderSlide={(i, active) => (
-          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
+          <SlideFrame slide={d.slides[i]} index={i} overlay={d.overlay} overlayPct={freeNumber((d as unknown as Record<string, unknown>).overlayPct, 0, 100, 2)} parts={b.parts} height={own} renderContent={renderContent} sizes={carouselImageSizes(pro, { container: false })} zoom={d.zoom === "on" && !ed} zoomAmount={Number(d.zoomAmount) || 9} zoomSeconds={Number(d.zoomSeconds) || 20} active={active} />
         )}
         label="Presentación de diapositivas"
         pro={pro}
