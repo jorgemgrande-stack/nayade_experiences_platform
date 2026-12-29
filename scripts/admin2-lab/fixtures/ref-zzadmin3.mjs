@@ -24,6 +24,8 @@ export default (esc) => {
   const modulos = MODULOS[esc.id] ?? [];
   const out = { "uiLocale.get": idioma, "modules.active": { modules: modulos, navigation: [] } };
   if (TELEFONIA.has(esc.id)) out["zadarma.status"] = { enabled: true, configured: false };
+  // Contadores de «Pendientes» del Inicio (telefonía); sin ellos la portada no puede pintarse
+  out["zadarma.deskOverview"] = { since: 0, timeZone: "Europe/Madrid", counts: { received: 0, made: 0, missed: 0, answeredByAi: 0, answered: 0, pendingCallbacks: 0 }, recent: [], sync: { state: "ok" } };
   if (esc.id === "restringido") out["auth.me"] = { id: 2, openId: "lab-agente", name: "Empleada Ejemplo", email: "empleada@ejemplo.invalid", role: "agente", isActive: true, tenantId: "casa-ejemplo" };
   if (modulos.includes("learning")) {
     Object.assign(out, {

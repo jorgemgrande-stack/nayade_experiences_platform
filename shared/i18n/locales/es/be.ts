@@ -39,7 +39,7 @@ export default {
     groupModules: "Módulos",
     pending: "Pendientes",
     billing: "Facturación",
-    web: "Web y Studio",
+    web: "Web",
     voice: "Elephant Voice",
     whatsapp: "WhatsApp AI",
     reception: "Reception AI",

@@ -3,4 +3,6 @@ import { dataFor } from "../../../e2e/fixtures/admin2-inicio-mocks.ts";
 
 const PERFIL = { completa: "completa", web: "web", minima: "vacio" };
 
-export default (esc) => dataFor(PERFIL[esc.id] ?? "completa");
+// Admin 3.0: estos perfiles declaran sus propias licencias; no se les pisan con las de «completa».
+const PROPIOS = new Set(["academia", "solostudio", "solovoz", "solorecepcion", "solowhatsapp", "connect", "ecosistema", "restringido"]);
+export default (esc) => (PROPIOS.has(esc.id) ? {} : dataFor(PERFIL[esc.id] ?? "completa"));
