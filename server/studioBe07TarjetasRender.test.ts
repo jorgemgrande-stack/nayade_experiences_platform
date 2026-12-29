@@ -6,6 +6,8 @@ import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 
 // Sin red ni proveedores: el idioma de la web es el español
+// ES-047 (#2033): PageBlocksView carga los puntos de ruptura con tRPC; sin proveedor se sustituye por una versión inerte
+vi.mock("../client/src/hooks/useSiteBreakpoints", async (orig) => ({ ...(await orig<Record<string, unknown>>()), useApplySiteBreakpoints: () => undefined }));
 vi.mock("../client/src/hooks/useSiteLocale", () => ({ useSiteLocale: () => ({ locale: "es", locales: ["es"], defaultLocale: "es", ready: true }) }));
 
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
