@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, LayoutTemplate, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -78,6 +78,7 @@ import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/c
 import { CreateComponentDialog } from "@/components/admin/studio/ComponentsStudio";
 import { componentIssues } from "@shared/studio/components";
 import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
+import { canCompose, replaceWithComposition } from "@shared/studio/composition";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
@@ -1724,6 +1725,24 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       aria-label={tx("Convertir en bloque global")}
                     >
                       <Link2 className="h-4 w-4" />
+                    </button>
+                  )}
+                  {canCompose(selected) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const r = replaceWithComposition(blocks, selected.id);
+                        if (!r) return;
+                        doc.change(r.blocks);
+                        select(r.created[0] ?? null);
+                        toast.success(tx("Convertido en una composición de bloques: ahora puedes mover, reordenar y estilar cada parte. Puedes deshacerlo."));
+                      }}
+                      disabled={!!viewing}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title={tx("Convertir en composición personalizable: sustituye la estructura de serie por secciones, textos, imágenes y botones libres")}
+                      aria-label={tx("Convertir en composición")}
+                    >
+                      <LayoutTemplate className="h-4 w-4" />
                     </button>
                   )}
                   {selected.type !== "global_ref" && (

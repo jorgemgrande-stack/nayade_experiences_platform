@@ -81,6 +81,12 @@ function GlobalBlocksManager() {
   const list = trpc.studioGlobalBlocks.list.useQuery(undefined, { refetchOnWindowFocus: false });
   const initial = typeof window !== "undefined" ? Number(new URLSearchParams(window.location.search).get("id")) || null : null;
   const [selectedId, setSelectedId] = useState<number | null>(initial);
+  const utils = trpc.useUtils();
+  // ES-039: un componente nace de un contenedor vacío (una sección sin nada dentro) y su estructura se define libremente
+  const createEmpty = trpc.studioGlobalBlocks.create.useMutation({
+    onError: (e) => toast.error(e.message),
+    onSuccess: async (r) => { await utils.studioGlobalBlocks.list.invalidate(); setSelectedId(r.id); },
+  });
   const items = list.data ?? [];
   const current = items.find((i) => i.id === selectedId) ?? null;
   return (
@@ -95,6 +101,9 @@ function GlobalBlocksManager() {
           <p className="mb-3 rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             {tx("Un bloque global vinculado cambia en todas las páginas a la vez. Una copia de «Mis diseños» o una plantilla de página, en cambio, se copia y cada copia es independiente. Para crear uno, abre una página en Studio, selecciona un bloque y pulsa «Convertir en bloque global».")}
           </p>
+          <Button type="button" size="sm" variant="outline" className="mb-3 w-full justify-start" disabled={!perms.canEdit || createEmpty.isPending} onClick={() => createEmpty.mutate({ name: tx("Componente nuevo"), category: "other", blocks: [createBlock("section", { layout: "1", columns: [{ blocks: [] }] })] })}>
+            <Plus className="mr-1.5 h-4 w-4" aria-hidden />{tx("Nuevo componente desde un contenedor vacío")}
+          </Button>
           {list.isLoading && <p className="text-sm text-muted-foreground">{tx("Cargando…")}</p>}
           {list.error && <p className="text-sm text-destructive" role="alert">{list.error.message}</p>}
           {!list.isLoading && !items.length && !list.error && <p className="text-sm text-muted-foreground">{tx("Aún no tienes bloques globales.")}</p>}

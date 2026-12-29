@@ -336,6 +336,14 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
     case "fieldRef":
     case "fieldValue":
       return str(v, 200);
+    case "order": {
+      // Una permutación de las partes conocidas: lo desconocido se descarta, lo que falta se añade al final; el orden de serie no se guarda
+      const all = f.options.map((o) => o.value);
+      const given = typeof v === "string" ? v.split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i) : [];
+      if (!given.length) return "";
+      const full = [...given, ...all.filter((x) => !given.includes(x))].join(",");
+      return full === all.join(",") ? "" : full;
+    }
     case "checks": {
       const picked = typeof v === "string" ? v.split(",") : [];
       const out = f.options.map((o) => o.value).filter((o) => picked.includes(o));

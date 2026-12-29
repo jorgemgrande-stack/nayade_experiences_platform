@@ -174,7 +174,9 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side"; numbered?: OnOff; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
+  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+    /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
+    selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
@@ -421,7 +423,7 @@ export interface SectionColumn {
 /** Una sección puede llevar otra dentro (un nivel): más profundidad no se admite. */
 export const SECTION_MAX_DEPTH = 2;
 /** Módulos que no caben dentro de una columna (ocupan todo el ancho de la página). */
-export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal", "global_ref"];
+export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"];
 
 export interface PricingPlan {
   name: string;
@@ -444,6 +446,11 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** ES-039: orden propio del interior de esta pestaña (lista de partes separada por comas; vacío = el de toda la pestañas) */
+  order?: string;
+  /** ES-039: la imagen al lado del texto, y el estilo del panel de esta pestaña */
+  panelLayout?: "stack" | "side";
+  panelStyle?: "default" | "soft" | "brand" | "dark" | "plain";
   /** CAP-11: ancla propia de la pestaña (shared/studio/anchors.ts) */
   anchor?: string;
   text: string;

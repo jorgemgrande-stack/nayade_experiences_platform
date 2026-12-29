@@ -15,6 +15,8 @@
 import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
+import { TAB_PARTS } from "./tabParts";
+export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
 export type FieldDef = FieldDefBase & {
   /** Dentro de una lista: solo se muestra en los elementos cuyo `kind` es este */
@@ -59,6 +61,7 @@ type FieldDefBase =
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
   | { key: string; label: string; kind: "fieldValue"; refKey: string; advanced?: boolean }
   /** Varias casillas; se guarda como valores separados por comas */
+  | { key: string; label: string; kind: "order"; options: ReadonlyArray<{ value: string; label: string }>; optional?: boolean; sparse?: boolean; hint?: string; advanced?: boolean }
   | { key: string; label: string; kind: "checks"; options: ReadonlyArray<{ value: string; label: string }>; hint?: string; advanced?: boolean };
 
 export const MODULE_FAMILIES = [
@@ -588,7 +591,12 @@ export const MODULES: readonly ModuleDef[] = [
   mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
-    { key: "layout", label: "Disposición", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }] },
+    { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
+    { key: "selector", label: "Selector de pestañas", kind: "select", optional: true, options: [{ value: "show", label: "Mostrar el de este bloque" }, { value: "hide", label: "Ocultarlo (las elige otro elemento de la página)" }], hint: "Con el selector oculto, las pestañas se cambian desde botones o iconos de la página con la acción «Elegir pestaña» (Interacciones)." },
+    { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
+    { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
+    { key: "transition", label: "Transición entre contenidos", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "fade", label: "Fundido" }, { value: "slide", label: "Deslizar" }, { value: "zoom", label: "Zoom suave" }], hint: "Con «reducir movimiento» activado en el dispositivo no se anima." },
+    { key: "transitionMs", label: "Duración de la transición", kind: "select", optional: true, options: [{ value: "300", label: "Normal (0,3 s)" }, { value: "150", label: "Rápida (0,15 s)" }, { value: "600", label: "Lenta (0,6 s)" }, { value: "900", label: "Muy lenta (0,9 s)" }] },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
@@ -597,6 +605,9 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "label", label: "Nombre de la pestaña", kind: "text", max: 80 },
         { key: "anchor", label: "Ancla de la pestaña (opcional)", kind: "text", sparse: true, max: 40, placeholder: "como-funciona", hint: "Minúsculas, números y guiones. El enlace será la página seguida de #ancla. Vacío: se deriva del nombre si activas «Enlace directo a cada pestaña»." },
         { key: "title", label: "Título del panel (opcional)", kind: "text", sparse: true, max: 120 },
+        { key: "panelStyle", label: "Estilo del panel de esta pestaña", kind: "select", sparse: true, options: [{ value: "default", label: "Como las demás" }, { value: "soft", label: "Fondo suave" }, { value: "brand", label: "Color de marca" }, { value: "dark", label: "Fondo oscuro" }, { value: "plain", label: "Sin marco" }] },
+        { key: "panelLayout", label: "Imagen y texto de esta pestaña", kind: "select", sparse: true, options: [{ value: "stack", label: "Uno debajo del otro" }, { value: "side", label: "La imagen al lado del texto" }] },
+        { key: "order", label: "Orden propio de esta pestaña", kind: "order", sparse: true, options: TAB_PARTS, hint: "Vacío: el orden general de las pestañas." },
         { key: "text", label: "Descripción", kind: "text", max: 2000, multiline: true },
         { key: "bullets", label: "Puntos destacados (uno por línea)", kind: "text", sparse: true, max: 600, multiline: true },
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },

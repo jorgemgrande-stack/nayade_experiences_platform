@@ -16,12 +16,12 @@ const entry = (key: string, status: GlobalLookupEntry["status"], published: Page
 const lookupOf = (...e: GlobalLookupEntry[]) => (k: string) => e.find((x) => x.key === k);
 
 describe("global_ref en el modelo de bloques", () => {
-  it("es un tipo de bloque con módulo propio, que no se ofrece en «Elementos» y no cabe dentro de columnas", () => {
+  it("es un tipo de bloque con módulo propio, que no se ofrece en «Elementos» y SÍ cabe dentro de columnas (ES-039)", () => {
     expect(BLOCK_TYPES).toContain("global_ref");
     expect(MODULES.some((m) => m.type === "global_ref")).toBe(true);
     expect(LIBRARY_HIDDEN_TYPES).toContain("global_ref");
     expect(LIBRARY_ELEMENTS.flatMap((g) => g.types)).not.toContain("global_ref");
-    expect(NOT_NESTABLE).toContain("global_ref");
+    expect(NOT_NESTABLE).not.toContain("global_ref");
   });
 
   it("al guardar solo conserva la clave válida y el acento: lo expandido (resolved, status, name) nunca se guarda", () => {

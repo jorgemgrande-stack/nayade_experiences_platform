@@ -12,6 +12,7 @@ import type { BlockDataMap } from "@shared/pageBlocks";
 import { remaining, zonedTime } from "@shared/studio/countdown";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
+import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
@@ -165,7 +166,7 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
   const items = d.items;
-  const side = d.layout === "side";
+  const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
   const [active, setActive] = useState(0);
   const id = useId();
@@ -210,78 +211,142 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const num = (i: number) => String(i + 1).padStart(2, "0");
+  const anim = d.transition && d.transition !== "none" ? d.transition : null;
+  const animMs = Number(d.transitionMs ?? "300") || 300;
+  const hideSelector = d.selector === "hide";
   const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
-    return (
-      <div key={i} role="tabpanel" id={`${id}-p${i}`} aria-labelledby={`${id}-t${i}`} hidden={i !== current} tabIndex={0} className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}>
-        {hasRich ? (
-          <div className="overflow-hidden rounded-2xl border border-border bg-card/60 text-card-foreground shadow-sm">
-            {t.imageUrl && <img src={t.imageUrl} alt={t.imageAlt ?? ""} loading="lazy" decoding="async" className="block h-auto w-full bg-muted object-cover" />}
+    const order = tabPartsOrder(t.order || d.panelOrder);
+    const customInner = order.join(",") !== TAB_PARTS_DEFAULT || t.panelLayout === "side";
+    const inv = t.panelStyle === "brand" || t.panelStyle === "dark";
+    const frame = PANEL_FRAME[t.panelStyle ?? "default"] ?? PANEL_FRAME.default;
+    const parts: Record<string, ReactNode> = {
+      image: t.imageUrl ? <img key="image" src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} /> : null,
+      title: t.title ? <h3 key="title" className={cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")}>{t.title}</h3> : null,
+      text: t.text ? <p key="text" className={cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")}>{t.text}</p> : null,
+      bullets: bullets.length > 0 ? (
+        <ul key="bullets" className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
+          {bullets.map((x, j) => (
+            <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
+          ))}
+        </ul>
+      ) : null,
+      badge: t.badge || parseState(t.badgeState) ? (
+        <div key="badge" className="space-y-3">
+          {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
+          {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
+        </div>
+      ) : null,
+      link: t.linkLabel && t.linkUrl ? <div key="link">{renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
+    };
+    const body = (() => {
+      if (!customInner) {
+        // Orden y diseño de serie: exactamente la estructura de siempre (la imagen a todo el ancho arriba)
+        return (
+          <>
+            {parts.image}
             <div className="space-y-3 p-5 md:p-6">
-              {t.title && <h3 className="font-heading text-xl font-semibold text-foreground md:text-2xl">{t.title}</h3>}
-              {t.text && <p className="whitespace-pre-line text-muted-foreground">{t.text}</p>}
-              {bullets.length > 0 && (
-                <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground">
-                  {bullets.map((x, j) => (
-                    <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
-                  ))}
-                </ul>
-              )}
-              {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
-              {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
-              {t.linkLabel && t.linkUrl && renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}
+              {order.filter((k) => k !== "image").map((k) => parts[k])}
             </div>
+          </>
+        );
+      }
+      if (t.panelLayout === "side" && t.imageUrl) {
+        const imageFirst = order.indexOf("image") <= order.indexOf("text");
+        const rest = order.filter((k) => k !== "image").map((k) => parts[k]);
+        return (
+          <div className="grid items-center gap-5 p-5 md:grid-cols-2 md:p-6">
+            <div className={cn(!imageFirst && "md:order-2")}>{parts.image}</div>
+            <div className="space-y-3">{rest}</div>
           </div>
+        );
+      }
+      return <div className="space-y-3 p-5 md:p-6">{order.map((k) => parts[k])}</div>;
+    })();
+    return (
+      <div
+        key={i}
+        role="tabpanel"
+        id={`${id}-p${i}`}
+        {...(hideSelector ? { "aria-label": t.label || `${words().tab} ${i + 1}` } : { "aria-labelledby": `${id}-t${i}` })}
+        hidden={i !== current}
+        tabIndex={0}
+        data-tab-anim={anim ?? undefined}
+        style={anim ? { animationDuration: `${animMs}ms` } : undefined}
+        className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}
+      >
+        {hasRich ? (
+          <div className={cn("overflow-hidden", frame)}>{body}</div>
         ) : (
           t.text
         )}
       </div>
     );
   };
+  const tablist = hideSelector ? null : (
+    <div
+      ref={list}
+      data-anchors={anchors.filter(Boolean).join(" ") || undefined}
+      role="tablist"
+      aria-orientation={side ? "vertical" : "horizontal"}
+      className={cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
+      onKeyDown={onKey}
+    >
+      {items.map((t, i) => {
+        const on = i === current;
+        return (
+          <button
+            key={i}
+            type="button"
+            role="tab"
+            id={`${id}-t${i}`}
+            aria-controls={`${id}-p${i}`}
+            aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => choose(i)}
+            className={cn(
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              side
+                ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
+                : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+            )}
+          >
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
+            <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
+            {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
     <div className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
-      <div className={cn(side && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10")}>
-        <div
-          ref={list}
-          data-anchors={anchors.filter(Boolean).join(" ") || undefined}
-          role="tablist"
-          aria-orientation={side ? "vertical" : "horizontal"}
-          className={side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border"}
-          onKeyDown={onKey}
-        >
-          {items.map((t, i) => {
-            const on = i === current;
-            return (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                id={`${id}-t${i}`}
-                aria-controls={`${id}-p${i}`}
-                aria-selected={on}
-                tabIndex={on ? 0 : -1}
-                onClick={() => choose(i)}
-                className={cn(
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  side
-                    ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
-                    : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
-                )}
-              >
-                {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
-                <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
-                {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
-              </button>
-            );
-          })}
-        </div>
+      {anim && <style>{TAB_ANIM_CSS}</style>}
+      <div className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+        {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}
         {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
-        <div className="min-w-0">{items.map(panel)}</div>
+        {d.layout === "bottom" ? tablist : <div className={cn("min-w-0", d.layout === "right" && !hideSelector && "md:order-1")}>{items.map(panel)}</div>}
       </div>
     </div>
   );
 }
+
+/** ES-039: partes del interior de una pestaña en el orden pedido (las que falten, al final; nada desconocido). */
+function tabPartsOrder(v: string | undefined): string[] {
+  const all = TAB_PARTS.map((p) => p.value as string);
+  const given = (v ?? "").split(",").filter((x, i, a) => all.includes(x) && a.indexOf(x) === i);
+  return [...given, ...all.filter((x) => !given.includes(x))];
+}
+const PANEL_FRAME: Record<string, string> = {
+  default: "rounded-2xl border border-border bg-card/60 text-card-foreground shadow-sm",
+  soft: "rounded-2xl border border-border bg-muted text-foreground shadow-sm",
+  brand: "rounded-2xl border border-primary bg-primary text-primary-foreground shadow-sm",
+  dark: "rounded-2xl border border-transparent bg-neutral-900 text-white shadow-sm",
+  plain: "text-foreground",
+};
+/** Transición entre contenidos (solo con movimiento permitido): el panel que se muestra entra con el efecto elegido. */
+const TAB_ANIM_CSS = "@media (prefers-reduced-motion:no-preference){@keyframes studio-tab-fade{from{opacity:0}to{opacity:1}}@keyframes studio-tab-slide{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}@keyframes studio-tab-zoom{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}[data-tab-anim=fade]{animation:studio-tab-fade both}[data-tab-anim=slide]{animation:studio-tab-slide both}[data-tab-anim=zoom]{animation:studio-tab-zoom both}}";
 
 export function Timeline({ items }: { items: BlockDataMap["timeline"]["items"] }) {
   return (
