@@ -9,6 +9,9 @@ export interface McpDeps {
   execute: (name: string, args: Record<string, unknown>) => Promise<{ ok: true; resultado: unknown } | { ok: false; error: { codigo: string; mensaje: string; detalle?: Record<string, unknown> } }>;
 }
 
+/** Herramientas que cambian la web en vivo o borran contenido: el cliente MCP puede pedir confirmación antes de llamarlas. */
+const DESTRUCTIVE = new Set(["eliminar_bloque", "publicar", "publicar_global", "retirar_global", "guardar_cabecera_pie", "establecer_menu", "establecer_portada", "restaurar_version"]);
+
 type Id = string | number | null;
 export type McpResponse = { jsonrpc: "2.0"; id: Id; result: unknown } | { jsonrpc: "2.0"; id: Id; error: { code: number; message: string } };
 
@@ -27,7 +30,7 @@ export async function handleMcpMessage(msg: unknown, deps: McpDeps): Promise<Mcp
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
     case "tools/list":
-      return { jsonrpc: "2.0", id, result: { tools: (await deps.catalog()).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.kind === "read", destructiveHint: t.name === "eliminar_bloque" || t.name === "publicar" } })) } };
+      return { jsonrpc: "2.0", id, result: { tools: (await deps.catalog()).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.kind === "read", destructiveHint: DESTRUCTIVE.has(t.name) } })) } };
     case "tools/call": {
       const p = msg.params;
       if (!isObj(p) || typeof p.name !== "string") return err(id, -32602, "Faltan los parámetros `name` y `arguments`.");
