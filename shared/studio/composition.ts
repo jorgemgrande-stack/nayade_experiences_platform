@@ -215,6 +215,22 @@ export type AlignMode = "left" | "hcenter" | "right" | "top" | "vmiddle" | "bott
 export const ALIGN_MODES: readonly AlignMode[] = ["left", "hcenter", "right", "top", "vmiddle", "bottom"];
 export interface Delta { dx: number; dy: number }
 
+/** Anchos de borde y relleno (px) de un contenedor, para obtener su ÁREA ÚTIL (caja de contenido). */
+export interface BoxEdges { top: number; right: number; bottom: number; left: number }
+
+/** Caja de contenido de un contenedor: su rectángulo menos borde y relleno. Nunca devuelve tamaños negativos. */
+export function contentRect(outer: Rect, padding: BoxEdges, border: BoxEdges): Rect {
+  const l = padding.left + border.left, t = padding.top + border.top;
+  return {
+    x: outer.x + l, y: outer.y + t,
+    w: Math.max(0, outer.w - l - padding.right - border.right),
+    h: Math.max(0, outer.h - t - padding.bottom - border.bottom),
+  };
+}
+
+/** Un contenedor medido sin caja propia (p. ej. `display: contents`, 0 × 0) no sirve de referencia. */
+export const isUsableContainer = (c: Rect | undefined): c is Rect => !!c && c.w > 0 && c.h >= 0 && Number.isFinite(c.x + c.w);
+
 export function unionRect(rects: Rect[]): Rect {
   const x1 = Math.min(...rects.map((r) => r.x)), y1 = Math.min(...rects.map((r) => r.y));
   const x2 = Math.max(...rects.map((r) => r.x + r.w)), y2 = Math.max(...rects.map((r) => r.y + r.h));
@@ -225,7 +241,8 @@ export function unionRect(rects: Rect[]): Rect {
 export function alignDeltas(rects: Rect[], mode: AlignMode, container?: Rect): Delta[] {
   if (!rects.length) return [];
   const ref = rects.length > 1 ? unionRect(rects) : container;
-  if (!ref) return rects.map(() => ({ dx: 0, dy: 0 }));
+  // Sin contenedor útil (anchura 0) no se mueve nada: centrar sobre un contenedor sin caja daría -(ancho/2)
+  if (!ref || (rects.length === 1 && !isUsableContainer(ref))) return rects.map(() => ({ dx: 0, dy: 0 }));
   return rects.map((r) => {
     switch (mode) {
       case "left": return { dx: ref.x - r.x, dy: 0 };
