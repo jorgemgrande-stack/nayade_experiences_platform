@@ -13,7 +13,8 @@ import {
 
 export class KnowledgeNotInstalled extends Error {
   constructor(public readonly missing: string[] = ["knowledge_entries"]) {
-    super(`El conocimiento de la empresa aún no está preparado: falta aplicar la actualización 0111_elephant_knowledge en su base de datos (${missing.join(", ")}).`);
+    // El mensaje llega a la pantalla: sin nombres de tablas ni de migraciones (`missing` queda para diagnóstico).
+    super("El conocimiento de esta empresa todavía no está preparado. Contacta con el soporte de Big Elephant.");
     this.name = "KnowledgeNotInstalled";
   }
 }

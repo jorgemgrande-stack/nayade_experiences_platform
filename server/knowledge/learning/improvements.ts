@@ -52,7 +52,7 @@ export interface AuditRow { action: AuditAction; actor: number | null; at: numbe
 
 export class ImprovementsNotInstalled extends Error {
   constructor() {
-    super("Las mejoras sugeridas todavía no están preparadas: falta aplicar la actualización de base de datos «knowledge_suggestions» (pendiente de numerar) en la base de datos de la empresa.");
+    super("Las mejoras sugeridas todavía no están preparadas en esta empresa. Contacta con el soporte de Big Elephant.");
     this.name = "ImprovementsNotInstalled";
   }
 }
