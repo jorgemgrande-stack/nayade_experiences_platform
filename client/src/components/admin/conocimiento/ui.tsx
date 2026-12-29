@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { TONE_SURFACE } from "@/lib/panelTones";
 import { Label } from "@/components/ui/label";
+import { PanelError as BaseError } from "@/components/admin/PanelStates";
+import { useI18n } from "@/i18n/I18nProvider";
 import type { UiTone } from "./logic";
 
 export { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ export { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 export { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 export { PanelPageHeader, PanelDataList, PanelCellMain, PanelRowActions, StatusBadge, type PanelColumn, type PanelRowAction } from "@/components/admin/PanelUi";
-export { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelStates";
+export { PanelEmpty, PanelLoading } from "@/components/admin/PanelStates";
 export { MetricCard } from "@/components/admin/PanelVisual";
 export { confirmAction } from "@/components/admin/ConfirmHost";
 
@@ -42,4 +44,11 @@ export function Notice({ tone = "info", title, children, className }: { tone?: U
       {children && <div className={cn("text-foreground", title && "mt-1")}>{children}</div>}
     </div>
   );
+}
+
+/** Un 412 al leer significa que la empresa no está preparada: aviso claro, sin reintento ni detalle interno. */
+export function PanelError(props: Parameters<typeof BaseError>[0]) {
+  const { t } = useI18n();
+  if ((props.error as { data?: { code?: string } } | null)?.data?.code !== "PRECONDITION_FAILED") return <BaseError {...props} />;
+  return <Notice tone="warning" title={t("conocimiento.notPrepared.title")} className={props.className}>{t("conocimiento.notPrepared.description")}</Notice>;
 }

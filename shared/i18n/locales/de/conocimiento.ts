@@ -39,10 +39,13 @@ export default {
     emptyTitle: "Du hast noch keine Informationen hinzugefügt",
     emptyDescription: "Beginne mit den Fragen, die deine Kunden am häufigsten stellen: Öffnungszeiten, Preise, Bedingungen oder wie man bucht.",
   },
+  notPrepared: {
+    title: "Das Unternehmenswissen ist noch nicht eingerichtet",
+    description: "Diese Funktion kann in Ihrem Unternehmen noch nicht genutzt werden. Wenden Sie sich an den Support von Big Elephant; vorhandene Daten gehen nicht verloren.",
+  },
   schemaIncident: {
     title: "Das Unternehmenswissen ist noch nicht vorbereitet",
-    description: "In der Datenbank deines Unternehmens fehlt ein technisches Update (Update 0111, «Elephant Knowledge»). Solange es nicht eingespielt ist, können keine neuen Informationen gespeichert werden. Dein technisches Team oder der Big-Elephant-Support kann es einspielen; vorhandene Daten gehen nicht verloren.",
-    missing: "Fehlende Teile: {list}",
+    description: "Das Wissen Ihres Unternehmens muss noch eingerichtet werden. Bis dahin können keine neuen Informationen gespeichert werden. Wenden Sie sich an den Support von Big Elephant; vorhandene Daten gehen nicht verloren.",
     historyOk: "Das bisherige Wissen der Rezeption bleibt zur Ansicht verfügbar.",
   },
   entries: {

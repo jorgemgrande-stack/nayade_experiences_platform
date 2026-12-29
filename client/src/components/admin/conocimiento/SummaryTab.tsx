@@ -80,7 +80,6 @@ export function SummaryTab({ onAdd, onTest, onOpenEntries, onOpenSources }: { on
       {state === "missing" && (
         <Notice tone="danger" title={t("conocimiento.schemaIncident.title")}>
           <p>{t("conocimiento.schemaIncident.description")}</p>
-          {s.schema.missing.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{t("conocimiento.schemaIncident.missing", { list: s.schema.missing.join(", ") })}</p>}
           {s.schema.legacyReady && <p className="mt-1 text-xs text-muted-foreground">{t("conocimiento.schemaIncident.historyOk")}</p>}
         </Notice>
       )}

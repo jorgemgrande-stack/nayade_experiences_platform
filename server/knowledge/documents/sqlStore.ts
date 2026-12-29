@@ -15,7 +15,7 @@ const rowsOf = (res: unknown): Row[] => (res as [Row[]])[0];
 const DOC_TABLES = ["knowledge_documents", "knowledge_document_sections"];
 /** Falta la migración 0113 (mismo tipo que KnowledgeNotInstalled para que el router responda PRECONDITION_FAILED). */
 export class DocumentsNotInstalled extends KnowledgeNotInstalled {
-  constructor() { super(DOC_TABLES); this.message = `La biblioteca de documentos aún no está preparada: falta aplicar la actualización 0113_knowledge_documents en la base de datos de la empresa (${DOC_TABLES.join(", ")}).`; }
+  constructor() { super(DOC_TABLES); this.message = "La biblioteca de documentos de esta empresa todavía no está preparada. Contacta con el soporte de Big Elephant."; }
 }
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 
