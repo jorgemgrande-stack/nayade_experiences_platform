@@ -3,11 +3,14 @@
  * conectores entre los módulos de una sección que los siguen cuando cambian de posición, con trazo, relleno, degradado, líneas
  * discontinuas y un estilo distinto cuando se cumple un estado de la página (por ejemplo, el elemento seleccionado).
  */
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS } from "@shared/studio/parts";
+import { SVG_MAX_CHARS, importSvg } from "@shared/studio/svgImport";
+import { radialCopies } from "@shared/studio/vectorEdit";
 import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
 
 const KIND_LABEL: Record<VecKind, string> = { rect: "Rectángulo", ellipse: "Círculo o elipse", polygon: "Polígono", line: "Línea", arrow: "Flecha", path: "Trazado (curva Bézier)" };
@@ -73,6 +76,53 @@ function ReactFields({ id, react, onChange }: { id: string; react: VecReact[] | 
   );
 }
 
+/** Importar un SVG pegado o subido: se convierte en formas editables (solo formas básicas y trazados; sin scripts ni recursos externos). */
+function SvgImport({ room, onImport }: { room: number; onImport: (shapes: VecShape[]) => void }) {
+  const tx = useStudioText();
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ error?: string; notes: string[]; done?: number } | null>(null);
+  const run = (src: string) => {
+    const r = importSvg(src, { idPrefix: `sv${Date.now().toString(36)}`, room });
+    if (r.error) return setMsg({ error: r.error, notes: r.notes });
+    onImport(r.shapes);
+    setMsg({ notes: r.notes, done: r.shapes.length });
+    setText("");
+  };
+  return (
+    <div className="space-y-1.5 rounded-md border border-dashed border-border p-2">
+      <p className="text-xs font-medium">{tx("Importar un SVG")}</p>
+      <p className="text-xs text-muted-foreground">{tx("Se convierte en formas que puedes editar. Se admiten rectángulos, círculos, elipses, líneas, polígonos y trazados; se descartan scripts, imágenes, enlaces y todo lo demás.")}</p>
+      <textarea aria-label={tx("Código SVG")} rows={3} maxLength={SVG_MAX_CHARS} value={text} onChange={(e) => setText(e.target.value)} placeholder="<svg viewBox=&quot;0 0 100 100&quot;>…</svg>" className="w-full rounded border border-border bg-background px-1.5 py-1 font-mono text-xs" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!text.trim() || room <= 0} className={linkClass} onClick={() => run(text)}><Plus className="h-3 w-3" aria-hidden />{tx("Convertir en formas")}</button>
+        <label className="text-xs text-muted-foreground">{tx("o subir un archivo .svg")}
+          <input type="file" accept=".svg,image/svg+xml" className="ml-1 text-xs" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && f.size <= SVG_MAX_CHARS * 2) void f.text().then(run); else if (f) setMsg({ error: tx("El archivo es demasiado grande."), notes: [] }); }} />
+        </label>
+      </div>
+      {msg && (
+        <div role="status" className={`text-xs ${msg.error ? "text-danger" : "text-success"}`}>
+          {msg.error ?? tx("{n} forma(s) importadas.", { n: msg.done ?? 0 })}
+          {msg.notes.length > 0 && <ul className="mt-1 list-disc pl-4 text-muted-foreground">{msg.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Repartir en círculo: sustituye una forma por varias copias a igual distancia alrededor del centro de la sección. */
+function RadialTool({ onRun }: { onRun: (count: number, radius: number) => void }) {
+  const tx = useStudioText();
+  const [count, setCount] = useState(6);
+  const [radius, setRadius] = useState(35);
+  return (
+    <div className="flex flex-wrap items-end gap-2 text-xs text-muted-foreground">
+      <label className="space-y-1">{tx("Copias")}<input type="number" min={2} max={24} value={count} onChange={(e) => setCount(Number(e.target.value))} className={`${fieldCls} w-16`} /></label>
+      <label className="space-y-1">{tx("Radio (%)")}<input type="number" min={5} max={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} className={`${fieldCls} w-16`} /></label>
+      <button type="button" className={linkClass} onClick={() => onRun(count, radius)}>{tx("Repartir en círculo")}</button>
+    </div>
+  );
+}
+
 const pointsText = (p: number[] | undefined): string => (p ?? []).reduce<string[]>((a, n, i) => (i % 2 ? a : [...a, `${n},${p![i + 1]}`]), []).join(" ");
 const parsePoints = (t: string): number[] => t.trim().split(/\s+/).flatMap((pair) => pair.split(",").map(Number)).filter((n) => Number.isFinite(n));
 
@@ -103,6 +153,11 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
       : { id, kind, points: kind === "polygon" ? [50, 10, 90, 90, 10, 90] : [10, 50, 90, 50], style: { stroke: "primary", width: 2 } };
     write({ ...vec, shapes: [...shapes, base].slice(0, VEC_LIMITS.shapes) }, "addShape");
   };
+  const radial = (i: number, count: number, radius: number) => {
+    const s = shapes[i];
+    const copies = radialCopies(s, { count, cx: 50, cy: 50, radius: Math.min(100, Math.max(5, radius)), idPrefix: `r${Date.now().toString(36)}` });
+    write({ ...vec, shapes: [...shapes.slice(0, i), ...copies, ...shapes.slice(i + 1)].slice(0, VEC_LIMITS.shapes) }, "radial");
+  };
   const star = (centerId: string) => {
     const made: VecConnector[] = inner.filter((b) => b.id !== centerId).map((b, i) => ({ id: `k${Date.now().toString(36)}${i}`, from: centerId, to: b.id, curve: "straight" as const, style: { stroke: "muted-foreground", width: 2 } }));
     write({ ...vec, connectors: [...conns, ...made].slice(0, VEC_LIMITS.connectors) }, "star");
@@ -117,6 +172,8 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
           <option value="behind">{tx("Detrás del contenido")}</option><option value="front">{tx("Delante del contenido")}</option>
         </select></label>
 
+      <p className="rounded bg-muted/50 p-1.5 text-xs text-muted-foreground">{tx("También puedes editar sobre la página: con esta sección seleccionada, arrastra los puntos, las esquinas y los manejadores de curva; doble clic sobre una línea añade un punto y doble clic en un punto lo quita; arrastra el extremo verde de un conector hasta otro módulo para reconectarlo.")}</p>
+      <SvgImport room={VEC_LIMITS.shapes - shapes.length} onImport={(made) => write({ ...vec, shapes: [...shapes, ...made].slice(0, VEC_LIMITS.shapes) }, "svg")} />
       <h4 className="text-sm font-medium">{tx("Formas")}</h4>
       {shapes.map((s, i) => (
         <fieldset key={s.id} className="space-y-2 rounded-md border border-border p-2" data-vec-shape={i}>
@@ -135,6 +192,17 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
             <label className="block space-y-1 text-xs text-muted-foreground">{tx("Trazado (órdenes M L C Q A Z sobre una caja de 100×100)")}
               <textarea rows={2} defaultValue={s.d} onBlur={(e) => { const d = safePath(e.target.value); if (d) setShape(i, { d }); }} className="w-full rounded border border-border bg-background px-1.5 py-1 font-mono text-xs" /></label>
           )}
+          {(s.kind === "rect" || s.kind === "ellipse" || s.kind === "polygon") && (
+            <label className="block space-y-1 text-xs text-muted-foreground">{tx("Usar como máscara de un módulo")}
+              <select value={s.maskOf ?? ""} onChange={(e) => setShape(i, { maskOf: e.target.value || undefined })} className={fieldCls}>
+                <option value="">{tx("No: dibujarla")}</option>
+                {s.maskOf && !inner.some((b) => b.id === s.maskOf) && <option value={s.maskOf}>{tx("(módulo que ya no existe)")}</option>}
+                {inner.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
+              </select>
+              {s.maskOf && <span className="block">{tx("La forma recorta ese módulo y no se dibuja; sus medidas son porcentajes del módulo.")}</span>}
+            </label>
+          )}
+          {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
           {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
           <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />
         </fieldset>

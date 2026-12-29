@@ -8,6 +8,7 @@
  */
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
 import { carouselPro } from "@shared/studio/carrusel";
@@ -147,6 +148,8 @@ export interface StudioEdit {
   readDrop: (dt: DataTransfer) => string;
   /** Efectos en el lienzo: en marcha (como en la web) o a petición */
   fx?: { live: boolean; play: FxPlay | null };
+  /** ES-040: edición directa de los gráficos vectoriales de una sección sobre el lienzo (puntos, curvas, extremos de conectores) */
+  onVec?: (id: string, vec: BlockVector) => void;
 }
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
@@ -3900,7 +3903,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
     <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
-      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} edit={ed && !ed.readOnly && ed.selectedId === b.id && ed.onVec ? { onChange: (v) => ed.onVec?.(b.id, v) } : undefined} />}
       <div
         data-qr-cols={b.id}
         className={cn(
