@@ -1,8 +1,9 @@
 /** Elephant Studio: operaciones en lote sobre varios bloques a la vez (ES-028). Puras: devuelven la página nueva, sin tocar la original. */
 import { duplicateBlock, type Device, type PageBlock } from "../pageBlocks";
 import { countBlocks, findBlock, insertBlocks, removeBlock, walk } from "./tree";
+import { asGroup } from "./groups";
 
-export type BatchAction = "hide" | "show" | "duplicate" | "delete";
+export type BatchAction = "hide" | "show" | "duplicate" | "delete" | "group";
 
 /** Ids elegidos que existen aún, sin los que ya van dentro de otro elegido (al tocar el contenedor ya se toca su contenido). */
 export function effectiveIds(blocks: PageBlock[], ids: ReadonlySet<string>): string[] {
@@ -40,6 +41,22 @@ export function setHiddenOn(blocks: PageBlock[], ids: readonly string[], device:
     });
   }
   return out;
+}
+
+/**
+ * Crea un conjunto (ES-037) con los bloques de primer nivel elegidos: se juntan, en su orden, donde está el primero, y comparten
+ * el mismo `group`. Los que van dentro de una columna o ya están bloqueados no se mueven (`skipped`). Menos de dos = no hay conjunto.
+ */
+export function groupMany(blocks: PageBlock[], ids: readonly string[], name: string, locked: ReadonlySet<string> = new Set()): { blocks: PageBlock[]; grouped: string[]; skipped: string[] } {
+  const wanted = new Set(ids);
+  const top = blocks.filter((b) => wanted.has(b.id) && !locked.has(b.id));
+  const skipped = ids.filter((id) => !top.some((b) => b.id === id));
+  if (top.length < 2) return { blocks, grouped: [], skipped };
+  const grouped = asGroup(top, name);
+  const first = blocks.findIndex((b) => b.id === top[0].id);
+  const rest = blocks.filter((b) => !top.some((t) => t.id === b.id));
+  const before = blocks.slice(0, first).filter((b) => !top.some((t) => t.id === b.id)).length;
+  return { blocks: [...rest.slice(0, before), ...grouped, ...rest.slice(before)], grouped: grouped.map((b) => b.id), skipped };
 }
 
 export function removeMany(blocks: PageBlock[], ids: readonly string[]): PageBlock[] {

@@ -78,20 +78,24 @@ function declarations(s: LookState, base: LookState | undefined): string[] {
   }
   if (s.blend) out.push(`mix-blend-mode:${s.blend}`);
   if (s.mask) {
-    const v = maskCss(s.mask.kind, s.mask.size);
+    const v = s.mask.kind === "image" && s.mask.image ? `url("${s.mask.image.replace(/["\\()\s]/g, (c) => encodeURIComponent(c))}")` : maskCss(s.mask.kind, s.mask.size);
     out.push(`-webkit-mask-image:${v}`, `mask-image:${v}`);
+    if (s.mask.kind === "image") out.push("-webkit-mask-repeat:no-repeat", "mask-repeat:no-repeat", "-webkit-mask-position:center", "mask-position:center", `-webkit-mask-size:${s.mask.size >= 100 || s.mask.size <= 0 ? "contain" : `${s.mask.size}% auto`}`, `mask-size:${s.mask.size >= 100 || s.mask.size <= 0 ? "contain" : `${s.mask.size}% auto`}`);
   }
   return out;
 }
 
-const STATE_SELECTORS: Record<"hover" | "active" | "focus" | "disabled", string[]> = {
+const STATE_SELECTORS: Record<"hover" | "active" | "focus" | "disabled" | "selected" | "open" | "closed", string[]> = {
+  selected: ['[data-lk-state="selected"]', '[aria-selected="true"]', '[aria-pressed="true"]', '[aria-current="true"]', ':has([aria-selected="true"])', ':has([aria-pressed="true"])', '[data-state="selected"]'],
+  open: ['[data-lk-state="open"]', "[open]", '[aria-expanded="true"]', '[data-state="open"]', ":has([aria-expanded=\"true\"])", ":has(details[open])", ":has([data-state=\"open\"])"],
+  closed: ['[data-lk-state="closed"]', '[aria-expanded="false"]', '[data-state="closed"]', ":has([aria-expanded=\"false\"])", ":has([data-state=\"closed\"])"],
   hover: [":hover"],
   active: [":active"],
   focus: [":focus-visible", ":has(:focus-visible)"],
   disabled: ['[aria-disabled="true"]', ':has([aria-disabled="true"])', ":has(:disabled)"],
 };
 /** Todo lo que pinta un fondo propio: los fondos de la caja interior se anulan para que se vea. */
-export const lookPaintsBackground = (l: BlockLook): boolean => !!l.video || [l.base, l.tablet, l.mobile, l.hover, l.active, l.focus, l.disabled].some((s) => !!s?.fill);
+export const lookPaintsBackground = (l: BlockLook): boolean => !!l.video || [l.base, l.tablet, l.mobile, l.hover, l.active, l.focus, l.disabled, l.selected, l.open, l.closed].some((s) => !!s?.fill);
 /** Identificador seguro para el selector (los ids de bloque ya lo son; aquí se vuelve a filtrar) */
 const safeId = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/g, "");
 
@@ -104,7 +108,7 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
     const body = `${selector}{${decl.join(";")}}`;
     css.push(media ? `@media ${media}{${body}}` : body);
   };
-  const hasStates = !!(look.hover || look.active || look.focus || look.disabled);
+  const hasStates = !!(look.hover || look.active || look.focus || look.disabled || look.selected || look.open || look.closed);
   const base = look.base;
   const baseDecl = base ? declarations(base, base) : [];
   if (look.video) baseDecl.push("position:relative", "isolation:isolate");
@@ -117,7 +121,7 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
     rule(sel, [`transition:${t.ms === 0 ? "none" : props.map((p) => `${p} ${t.ms}ms ${t.ease}`).join(", ")}`]);
     css.push(`@media (prefers-reduced-motion:reduce){${sel}{transition:none}}`);
   }
-  for (const k of ["hover", "active", "focus", "disabled"] as const) {
+  for (const k of ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const) {
     const st = look[k];
     if (!st) continue;
     const decl = declarations(st, base);
