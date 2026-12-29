@@ -170,12 +170,32 @@ describe("cierre 2: diapositiva libre en el carrusel de medios y estado propio d
   it("el carrusel de medios guarda diapositivas libres (texto con formato saneado, fondo) y hace ida y vuelta", () => {
     const [c] = normalizeBlocks([{ id: "cm", type: "carousel", data: { title: "", images: [{ url: "", alt: "", kind: "free", html: "<h2>Hola</h2><p onclick=\"x()\">Texto <script>alert(1)</script></p>", bg: "#112233" }, { url: "", alt: "", kind: "free", html: "" }], perView: "3", autoplay: "off", lightbox: "off" } }]);
     const imgs = (c.data as unknown as { images: Array<{ kind: string; html: string; bg?: string }> }).images;
-    expect(imgs).toHaveLength(1);
+    // D2 (#2022): la diapositiva libre vacía NO se descarta al guardar; se conservan las dos y en su orden
+    expect(imgs).toHaveLength(2);
+    expect(imgs.map((i) => i.kind)).toEqual(["free", "free"]);
     expect(imgs[0].html).toContain("<h2>Hola</h2>");
+    expect(imgs[0].html).toContain("Texto");
     expect(imgs[0].html).not.toContain("script");
-    expect(imgs[0].html).not.toContain("onclick");
+    expect(imgs[0].html).not.toContain("alert");
+    expect(imgs[0].html).not.toMatch(/\son\w+\s*=/i);
     expect(imgs[0].bg).toBe("#112233");
+    expect(imgs[1].html).toBe("");
+    expect(imgs[1].bg ?? "").toBe("");
+    const back = roundTrip(c).data as unknown as { images: typeof imgs };
+    expect(back.images).toHaveLength(2);
+    expect(back.images.map((i) => i.html)).toEqual(imgs.map((i) => i.html));
+    expect(back.images[0].bg).toBe("#112233");
     expect(roundTrip(c).data).toEqual(c.data);
+  });
+  it("el orden se conserva y los elementos realmente inválidos siguen descartándose", () => {
+    const [c] = normalizeBlocks([{ id: "cm2", type: "carousel", data: { title: "", images: [{ url: "", alt: "", kind: "free", html: "" }, { url: "", alt: "", kind: "free", html: "<p>B</p>", bg: "#abcdef" }, { url: "", alt: "" }, { url: "javascript:alert(1)", alt: "x" }, { url: "https://example.com/a.jpg", alt: "ok" }], perView: "3", autoplay: "off", lightbox: "off" } }]);
+    const imgs = (c.data as unknown as { images: Array<{ kind?: string; url: string; html?: string }> }).images;
+    expect(imgs[0].kind).toBe("free");
+    expect(imgs[0].html).toBe("");
+    expect(imgs[1].html).toContain("<p>B</p>");
+    expect(imgs.some((i) => i.url.startsWith("javascript:"))).toBe(false);
+    expect(imgs.some((i) => i.url === "https://example.com/a.jpg")).toBe(true);
+    expect(imgs.filter((i) => i.kind !== "free" && !i.url)).toHaveLength(0);
   });
   it("los estilos abierto, cerrado y seleccionado también tienen selector del propio bloque", () => {
     const css = lookCss({ open: { opacity: 100 }, closed: { opacity: 50 }, selected: { opacity: 90 } } as never, "b1");
