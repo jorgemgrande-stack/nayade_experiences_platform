@@ -53,6 +53,9 @@ const PERFILES = {
     caps: [...CAP_ADMIN, "crm-contacts", "phone", "reception-ai", "whatsapp-ai"], telefonia: true, clientes: 6, negocio: false, comunicaciones: true, escala: 0.2 },
   ecosistema: { etiqueta: "Ecosistema Ejemplo · todos los productos", empresa: "Ecosistema Ejemplo", razon: "Ecosistema Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
     caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], modulos: ["learning"], telefonia: true, clientes: 48, negocio: true, comunicaciones: true, escala: 1 },
+  // Estados de contratación: Studio en solo lectura, WhatsApp AI pendiente de configurar, Voice suspendida y Reception AI cancelada
+  estados: { etiqueta: "Estados Ejemplo · solo lectura, pendiente, suspendido y cancelado", empresa: "Estados Ejemplo", razon: "Estados Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active",
+    caps: [...CAP_ADMIN, ...CAP_WEB, "whatsapp-ai"], soloLectura: CAP_WEB, pendientes: ["whatsapp-ai"], modulos: ["learning"], clientes: 0, escala: 1 },
   restringido: { etiqueta: "Academia Ejemplo · empleado con permisos limitados", empresa: "Academia Ejemplo", razon: "Academia Ejemplo SL", plan: { key: "business", name: "Business" }, estado: "active", rol: "agente",
     caps: [...CAP_ADMIN, ...CAP_NEGOCIO, ...CAP_WEB, ...CAP_COMMS], modulos: ["learning"], telefonia: true, clientes: 12, negocio: true, comunicaciones: true, escala: 0.4 },
 };
@@ -74,7 +77,7 @@ export function construirEscenario(id) {
     mode: "multi", licensing: "capabilities", plan: p.plan, state: p.estado,
     trial: p.estado === "trial" ? { endsAt: NOW + 9 * DAY, daysLeft: 9 } : null,
     capabilities: caps.map((cid) => ({ id: cid, name: cid, tier: p.plan.key, group: cid.split("-")[0], writable: true })),
-    visible: caps, readOnly: [],
+    visible: caps.filter((c) => !p.pendientes?.includes(c)), readOnly: p.soloLectura ?? [], setupPending: p.pendientes ?? [],
     limits: [{ metric: "users", label: "Usuarios", included: 10, used: 4 }],
     upgradeUrl: "https://elephant.example/planes",
   };
