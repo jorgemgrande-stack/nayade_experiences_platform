@@ -1466,6 +1466,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               <LifeBuoy className="mr-2 h-4 w-4" />{" "}{tx("Ayuda: primeros pasos")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setShortcuts(true)}>
               <Keyboard className="mr-2 h-4 w-4" />{" "}{tx("Atajos de teclado")}</DropdownMenuItem>
+            {/* ES-049: gestión humana de las conexiones de asistentes de IA (sin entrada en el menú lateral) */}
+            <DropdownMenuItem asChild>
+              <Link href="/admin/studio-conexiones-ia">{tx("Conexiones de IA")}</Link>
+            </DropdownMenuItem>
             {canDiscard && (
               <>
                 <DropdownMenuSeparator />
