@@ -27,7 +27,7 @@ const product = (n: RefNav, id: string) => all(n).find((e) => e.product === id);
 const pathsOf = (n: RefNav, id: string) => Array.from(new Set(hrefsOf(product(n, id)!).map((h) => h.split("?")[0])));
 
 const STUDIO = ["cms-pages-forms", "cms-editor"];
-/** Productos contratados además del que se prueba. Elephant Knowledge está en el menú de toda administración, pero no es «contratado». */
+/** Productos contratados además del que se prueba. Elephant Knowledge va incluido con las funciones de IA: nunca cuenta como producto. */
 const ALWAYS: string[] = [];
 
 describe("identidad de producto según lo contratado", () => {
@@ -104,9 +104,10 @@ describe("identidad de producto según lo contratado", () => {
 });
 
 describe("Elephant Knowledge", () => {
-  it("está en el menú con su nombre, sin contarse como producto contratado", () => {
-    const n = nav([]);
-    expect(product(n, "knowledge")?.label).toBe("Elephant Knowledge");
+  it("sin IA no está; con IA es una entrada general, no un producto", () => {
+    expect(refNavHrefs(nav(["shop-catalog"])).some((h) => h.startsWith("/admin/conocimiento"))).toBe(false);
+    const n = nav(["whatsapp-ai"]);
+    expect(n.groups.find((g) => g.id === "ia")!.entries.map((e) => e.item?.href)).toContain("/admin/conocimiento");
     expect(names(n)).not.toContain("Elephant Knowledge");
   });
 });
@@ -121,7 +122,8 @@ describe("agrupar no pierde ni añade accesos", () => {
       const grouped = groupNavForReference(sections);
       const after = new Set(refNavHrefs(grouped));
       // Nada nuevo
-      expect(Array.from(after).filter((h) => !before.has(h))).toEqual([]);
+      // (el acceso contextual `?canal=` es la misma pantalla de Conocimiento, y solo si ya estaba en el menú)
+      expect(Array.from(after).filter((h) => !before.has(h) && !(h.startsWith("/admin/conocimiento?canal=") && before.has("/admin/conocimiento")))).toEqual([]);
       // Nada perdido: cada pantalla del menú resuelto sigue (la entrada padre de una carpeta aplanada la cubre una subentrada)
       const paths = new Set(Array.from(after));
       expect(Array.from(before).filter((h) => !paths.has(h))).toEqual([]);

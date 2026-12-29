@@ -123,7 +123,8 @@ export function breadcrumbFor(sections: readonly ResolvedSection[], location: st
   for (const s of sections) {
     const head: Crumb[] = s.label ? [{ label: s.label, href: null }] : [];
     for (const item of s.items) {
-      if (covers(item.href)) consider(path(item.href).length, [...head, { label: item.label, href: item.href }]);
+      // Una entrada con ?… (acceso de canal) es más específica que la general de la misma ruta
+      if (covers(item.href)) consider(path(item.href).length + (item.href.includes("?") ? 1 : 0), [...head, { label: item.label, href: item.href }]);
       for (const child of item.children ?? []) {
         if (covers(child.href)) consider(path(child.href).length + 1, [...head, { label: item.label, href: item.href }, { label: child.label, href: child.href }]);
       }

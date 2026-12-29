@@ -20,6 +20,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · Studio sobre MySQL", () => {
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "knowledge-studio");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     ad = await ess.login("a", "admin");
     await sql("INSERT INTO static_pages (slug, title, isPublished) VALUES ('servicios','Servicios',1), ('secreta','Secreta',0), ('reservado','Reservado',1)");
     await block("servicios", "text", { title: "Qué hacemos", html: "<p>Alquiler de kayaks SYNTH-VISIBLE-1.</p>" });

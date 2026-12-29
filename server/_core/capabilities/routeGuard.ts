@@ -121,6 +121,8 @@ export const TRPC_ROUTER_CAPABILITIES: Record<string, string> = {
   // esta tabla solo admite una; lo comprueba server/marketingPack.ts bloque a bloque (sin ninguna, 403)
   // Elephant Connect · Reception AI: recepcionista virtual con IA (voz con el Vapi de la empresa y chat web; los procedimientos la comprueban también)
   receptionAi: "reception-ai",
+  // Elephant Knowledge: exige el derecho derivado de cualquier función de IA (shared/knowledgeAccess.ts)
+  knowledge: "knowledge",
   // Elephant Connect · WhatsApp AI: WhatsApp Cloud API con el número de la empresa y respuestas con IA (los procedimientos la comprueban también)
   whatsappCloud: "whatsapp-ai",
   // Elephant Connect · Copilot avanzado: asistente de IA con herramientas de solo lectura del Core (los procedimientos la comprueban también)

@@ -17,6 +17,7 @@
 import { PRODUCTS } from "../../catalog/elephantSourceV1";
 import { CONNECT_ASSISTED } from "../../../shared/connectAssisted";
 import type { Decision } from "./model";
+import { KNOWLEDGE_CAPABILITY } from "../../../shared/knowledgeAccess";
 import { getCapabilityAccess } from "./access";
 
 /** Capacidades de los productos Connect de contratación asistida (los paquetes no tienen capacidades propias). */
@@ -119,6 +120,8 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
 
 /** ¿Se abre este procedimiento con una licencia `pending_setup` de esta capacidad? `type`: query | mutation | subscription. */
 export function setupAllowed(capability: string, procedure: string, type: string): boolean {
+  // Knowledge con el módulo de IA pendiente de configurar: se prepara el conocimiento; encender un asistente exige la licencia activa
+  if (capability === KNOWLEDGE_CAPABILITY) return procedure.startsWith("knowledge.") && procedure !== "knowledge.setConsumer";
   if (!CONNECT_SETUP_CAPABILITIES.has(capability)) return false;
   if (type === "mutation") return SETUP_MUTATIONS.has(procedure);
   return type === "query" && SETUP_QUERIES.has(procedure);

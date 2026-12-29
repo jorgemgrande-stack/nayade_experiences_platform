@@ -4,6 +4,7 @@
  */
 import { getTenantId, getTenantMode } from "../tenant";
 import { decide, type Decision } from "./model";
+import { KNOWLEDGE_CAPABILITY, KNOWLEDGE_GRANTING_CAPABILITIES } from "../../../shared/knowledgeAccess";
 import type { CapabilityReader } from "./store";
 import { MemoryCapabilityStore } from "./store";
 
@@ -20,7 +21,11 @@ export interface CapabilityAccessOptions {
  * 25/12/2026): la IA de voz que hoy protege `voice-ai` es el producto Elephant Reception AI, que no exige Elephant Voice.
  * Es aditivo: quien ya tiene `voice-ai` conserva todo. La inversa NO existe: `reception-ai` no se abre con `voice-ai`.
  */
-export const CAPABILITY_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = { "voice-ai": ["reception-ai"] };
+export const CAPABILITY_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
+  "voice-ai": ["reception-ai"],
+  // Elephant Knowledge: derecho derivado de cualquier capacidad con IA (no existe como licencia propia)
+  [KNOWLEDGE_CAPABILITY]: KNOWLEDGE_GRANTING_CAPABILITIES,
+};
 
 export class CapabilityAccess {
   private cache = new Map<string, { at: number; list: Awaited<ReturnType<CapabilityReader["list"]>> }>();

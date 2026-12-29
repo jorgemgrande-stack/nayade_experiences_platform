@@ -3,7 +3,7 @@ import type es from "../es/conocimiento";
 
 export default {
   title: "Wissen über mein Unternehmen",
-  description: "Alles, was dein Unternehmen weiß und seinen Kunden sagen darf. Du schreibst es einmal hier auf und alle deine Assistenten teilen es, immer entsprechend dem, was du freigegeben hast.",
+  description: "Alles, was dein Unternehmen weiß und seinen Kunden sagen darf. Du schreibst es einmal hier auf und alle deine Assistenten teilen es, immer entsprechend dem, was du freigegeben hast. Elephant Knowledge · in deinen KI-Funktionen enthalten.",
   tab: { improvements: "Verbesserungsvorschläge", summary: "Übersicht", entries: "Fragen und Informationen", sources: "Quellen", test: "Wissen testen", assistants: "Assistenten", documents: "Dokumente" },
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
   summary: {
@@ -359,6 +359,8 @@ export default {
   },
   channelSummary: { toggle: "Was er heute erhalten kann", available: "Für diesen Assistenten verfügbare Einträge: {n}", none: "Derzeit gibt es keinen Eintrag, den dieser Assistent nutzen kann.", documents: "Zugrunde liegende Dokumente: {n}", sources: "Quellen: {list}", updated: "Inhalte zuletzt aktualisiert: {date}", external: "Einschränkungen: nur öffentliche Informationen und geschäftliche, die du für diesen Kanal freigibst; nie interne oder eingeschränkte.", internal: "Einschränkungen: öffentliche, geschäftliche und interne Informationen; nie eingeschränkte.", blocked: "Was ihn nicht erreicht", unclassified: "Nicht eingestuft: {n}", channel: "Für diesen Kanal nicht freigegeben: {n}", pending: "Unveröffentlicht oder in Prüfung: {n}", level: "Durch ihre Stufe vorbehalten: {n}", validity: "Außerhalb der Gültigkeit: {n}", withheld: "Frühere Inhalte von Reception AI, die nicht an neue Assistenten weitergegeben werden: {n}", excluded: "Von dir ausgeschlossene frühere Inhalte von Reception AI: {n}", incidents: "Störungen", enabledEmpty: "Die Einstellung ist aktiv, aber es gibt keine nutzbaren Inhalte.", enabledUnwired: "Die Einstellung ist aktiv, aber der Assistent ist noch nicht angebunden.", conflicts: "Ungelöste widersprüchliche Informationen: {n}", noIncidents: "Keine Störungen im Wissen erkannt.", legacyOff: "Bei ausgeschalteter Einstellung antwortet er weiterhin mit den früheren Inhalten von Reception AI.", off: "Bei ausgeschalteter Einstellung nutzt er das gemeinsame Wissen nicht.", failed: "Die Übersicht für diesen Kanal konnte nicht berechnet werden." },
   assistants: {
+    contracted: "Gebucht",
+    notContracted: "Nicht gebucht",
     consumersTitle: "Wissensnutzung je Assistent",
     consumersIntro: "Standardmäßig ist alles ausgeschaltet. Jede Einstellung gilt nur für dein Unternehmen und lässt sich jederzeit zurücknehmen. Ein Assistent nutzt das Wissen nur, wenn die Einstellung aktiv ist UND der Assistent im Code angebunden ist.",
     elea: "Elea (Assistentin von Big Elephant)",

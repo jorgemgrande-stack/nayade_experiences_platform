@@ -19,6 +19,8 @@ describe.skipIf(!URL_)("Admin 3.1 · consultas SQL ejecutadas", () => {
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "admin31sql");
+    // Knowledge va incluido con las funciones de IA: la empresa de prueba las tiene contratadas
+    for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability("a", cap, "active");
     admin = await ess.login("a", "admin");
     root = await mysql.createConnection({ uri: URL_! });
     tenantUser = (await ess.sql<{ u: string }>("a", "SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AS u"))[0].u;

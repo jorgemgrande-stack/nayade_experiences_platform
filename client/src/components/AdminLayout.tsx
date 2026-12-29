@@ -211,6 +211,8 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
 
   const isActive = (href: string) => {
     if (href === "/admin") return location === "/admin";
+    // La entrada general de Conocimiento no se marca si se entró por el acceso de un canal (nunca dos seleccionadas)
+    if (href === "/admin/conocimiento" && new URLSearchParams(currentSearch).has("canal")) return false;
     return location === href || location.startsWith(href + "/") || location.startsWith(href + "?");
   };
   // Para sub-items con ?tab= en el href: compara pathname + search
@@ -699,7 +701,7 @@ export default function AdminLayout({ children, title, titleAsHeading = false }:
   );
 
   // Admin 2.0 · referencia visual: menú agrupado (solo presentación sobre el menú ya resuelto) y datos de la cabecera
-  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true, studioHomeLabel: t("be.nav.studioHome") }) : null;
+  const refNav = admin2.active ? groupNavForReference(navSections, { pending: true, studioHomeLabel: t("be.nav.studioHome"), knowledgeLabel: t("be.nav.knowledgeLink") }) : null;
   // Buscador, migas y título siguen el mismo agrupado por producto que el menú
   const viewSections = refNav ? refSections(refNav, (k) => t(`be.nav.${k}`), t("be.nav.pending")) : navSections;
   // La referencia siempre rotula la cabecera con el nombre de la pantalla: si la página no declara título, el de su entrada de menú

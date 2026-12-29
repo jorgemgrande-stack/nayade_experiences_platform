@@ -25,6 +25,8 @@ describe.skipIf(!URL_)("Mejoras sugeridas y simulador · aplicación real, dos e
 
   beforeAll(async () => {
     ess = await startEssentialApp(URL_!, "mejoras");
+    // Knowledge va incluido con las funciones de IA: estas empresas de prueba las tienen contratadas
+    for (const co of ["a", "b"] as const) for (const cap of ["whatsapp-ai", "reception-ai"]) await ess.setCapability(co, cap, "active");
     adA = await ess.login("a", "admin"); agA = await ess.login("a", "agente"); adB = await ess.login("b", "admin");
   }, 900_000);
 
