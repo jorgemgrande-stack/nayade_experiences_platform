@@ -11,6 +11,8 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
 import { layoutCss } from "@shared/studio/layoutCss";
+import { hasAnim } from "@shared/studio/anim";
+import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
@@ -3975,7 +3977,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
   return (
     <>
       {blocks.map((b, i) => {
-        const content = (
+        const inner = (
           <BlockCtx.Provider value={b}>
             <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
@@ -3996,6 +3998,8 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             </FxTarget>
           </BlockCtx.Provider>
         );
+        /* ES-042: animaciones del bloque (línea de tiempo, parallax y trazado SVG) */
+        const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
         const run = ed && parent === null ? groupRun(blocks, i) : null;
         const lay = layoutCss(b);
         const framed = (node: ReactNode) => (lay ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);

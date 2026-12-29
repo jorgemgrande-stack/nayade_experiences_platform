@@ -15,6 +15,7 @@ import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesi
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
+import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
@@ -234,6 +235,7 @@ export function BlockInspector({
           <DeviceDesign block={block} update={update} />
           {pro && <SpacingEditor block={block} update={update} />}
           <PositionEditor block={block} update={update} />
+          <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
