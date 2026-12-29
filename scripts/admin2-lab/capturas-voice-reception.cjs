@@ -10,7 +10,7 @@ const BASES = { es: `http://127.0.0.1:${process.env.PUERTO_ES || 5390}`, de: `ht
 const CENTRALITA = "/admin/atencion-comercial/centralita%3Fbe%3D1";
 const RECEPCION = "/admin/atencion-comercial/recepcionista%3Fbe%3D1";
 const VARIANTES = [];
-for (const [w, h, disp] of [[1440, 900, "escritorio"], [390, 844, "movil"]])
+for (const [w, h, disp] of [[1440, 900, "escritorio"], [820, 1180, "tablet"], [390, 844, "movil"]].filter(([, , d]) => !process.env.DISPOSITIVOS || process.env.DISPOSITIVOS.split(",").includes(d)))
   for (const tema of ["light", "dark"])
     for (const idioma of ["es", "de"]) VARIANTES.push({ w, h, disp, tema, idioma });
 
