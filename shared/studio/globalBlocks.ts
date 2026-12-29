@@ -18,6 +18,7 @@
  *     global se use dos veces en una página.
  */
 import { DEFAULT_BLOCK_STYLE, duplicateBlocks, type BlockOf, type PageBlock } from "../pageBlocks";
+import { applyComponent, defOf, remapInteractIds, remapToCopy } from "./components";
 
 export const GLOBAL_KEY_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
 export const GLOBAL_ACCENTS = ["auto", "soft", "brand", "dark", "none"] as const;
@@ -102,6 +103,11 @@ export function applyAccent(blocks: readonly PageBlock[], accent: GlobalAccent):
 /** Prefijo de los identificadores expandidos: nunca chocan con los de la página ni entre dos usos del mismo global. */
 function prefixed(blocks: readonly PageBlock[], prefix: string): PageBlock[] {
   const re = (id: string) => `${prefix}.${id}`;
+  // Las interacciones internas (ES-038: destinos y claves vis:/tab:) siguen apuntando a los bloques de ESTE uso
+  const inner = new Set<string>();
+  const collectIds = (l: readonly PageBlock[]) => l.forEach((b) => { inner.add(b.id); if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => collectIds(c.blocks)); });
+  collectIds(blocks);
+  blocks = remapInteractIds(blocks, (id) => (inner.has(id) ? re(id) : undefined));
   const walk = (b: PageBlock): PageBlock => {
     const copy = { ...b, id: re(b.id) } as PageBlock;
     if (copy.type === "section" || copy.type === "modal") {
@@ -121,6 +127,11 @@ function uniqueModals(blocks: PageBlock[], used: Set<string>, tag: string): Page
     used.add(slug);
     return slug === b.data.slug ? b : ({ ...b, data: { ...b.data, slug } } as PageBlock);
   });
+}
+
+/** ES-039: el contenido del global con los valores y la variante de ESTA instancia (sin definición solo se quitan las marcas). */
+function componentOf(source: readonly PageBlock[], ref: BlockOf<"global_ref">): PageBlock[] {
+  return applyComponent(source, defOf(source), ref.comp?.inst);
 }
 
 export type ExpandMode = "flat" | "annotate";
@@ -151,11 +162,11 @@ export function expandGlobalRefs(blocks: readonly PageBlock[], lookup: GlobalLoo
     const usable = entry && entry.status === "published" && entry.published && entry.published.length ? entry.published : null;
     if (mode === "flat") {
       if (!usable) continue;
-      out.push(...uniqueModals(prefixed(applyAccent(usable, b.data.accent), b.id), modalSlugs, b.id.slice(-4)));
+      out.push(...uniqueModals(prefixed(applyAccent(componentOf(usable, b), b.data.accent), b.id), modalSlugs, b.id.slice(-4)));
       continue;
     }
     const status: "ok" | "missing" | "unpublished" = !entry ? "missing" : usable ? "ok" : "unpublished";
-    const resolved = usable ? prefixed(applyAccent(usable, b.data.accent), b.id) : undefined;
+    const resolved = usable ? prefixed(applyAccent(componentOf(usable, b), b.data.accent), b.id) : undefined;
     out.push({ ...b, data: { ...b.data, name: entry?.name ?? "", status, ...(resolved ? { resolved } : {}) } } as PageBlock);
   }
   return out;
@@ -174,7 +185,8 @@ export function stripGlobalAnnotations<T extends PageBlock>(blocks: readonly T[]
 
 /** Bloques de la copia independiente de un global (contenido publicado, con identificadores nuevos y sin marca de conjunto). */
 export function unlinkedCopy(ref: BlockOf<"global_ref">, source: readonly PageBlock[]): PageBlock[] {
-  return duplicateBlocks(applyAccent(source, ref.data.accent)).map(({ group: _g, ...b }) => b as PageBlock);
+  const applied = applyAccent(componentOf(source, ref), ref.data.accent);
+  return remapToCopy(applied, duplicateBlocks(applied)).map(({ group: _g, ...b }) => b as PageBlock);
 }
 
 /** Sustituye en una lista las referencias a `key` por copias independientes (para «desvincular en todas las páginas»). */

@@ -5,7 +5,7 @@
  *
  *  interact  ES-038 interacciones      typo  ES-043 tipografía     look  ES-041 estilos y efectos universales
  *  pos       ES-035 posicionamiento    box   ES-036 dimensiones    vec   ES-040 vectorial y conectores
- *  anim      ES-042 animaciones
+ *  anim      ES-042 animaciones   comp  ES-039 componentes personalizados y variantes
  */
 import type { BlockInteract } from "./interactions";
 import type { BlockTypo } from "./typo";
@@ -14,6 +14,7 @@ import type { BlockPosition } from "./position";
 import type { BlockBoxModel } from "./boxModel";
 import type { BlockVector } from "./vector";
 import type { BlockAnim } from "./anim";
+import type { BlockComp } from "./components";
 
 export interface BlockExt {
   interact?: BlockInteract;
@@ -23,8 +24,9 @@ export interface BlockExt {
   box?: BlockBoxModel;
   vec?: BlockVector;
   anim?: BlockAnim;
+  comp?: BlockComp;
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];
