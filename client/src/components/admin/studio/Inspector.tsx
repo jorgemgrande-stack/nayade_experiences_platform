@@ -241,7 +241,12 @@ export function BlockInspector({
           <PositionEditor block={block} update={update} />
           <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
-          {(block.type === "button" || block.type === "button_group") && <ButtonPrecisionEditor block={block} update={update} />}
+          {(block.type === "button" || block.type === "button_group") ? <ButtonPrecisionEditor block={block} update={update} /> : pro && block.type !== "section" && block.type !== "modal" && (
+            <details data-studio-bx-all className="rounded-lg border border-border">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Botones de este bloque")}</summary>
+              <div className="p-1"><ButtonPrecisionEditor block={block} update={update} /></div>
+            </details>
+          )}
           <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}
@@ -868,11 +873,12 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
       {value.map((g, i) => {
         const key = itemKey(g);
         const video = g.kind === "video";
+        const free = g.kind === "free";
         const show = () => blockId && setFocus({ blockId, index: i });
         return (
           <div key={key} className="space-y-2 rounded-lg border border-border p-3" onPointerDownCapture={show} onFocusCapture={show}>
             <div className="flex items-center gap-1">
-              <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{video ? tx("Vídeo {v}", { v: i + 1 }) : tx("Imagen {v}", { v: i + 1 })}</span>
+              <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{video ? tx("Vídeo {v}", { v: i + 1 }) : free ? tx("Diapositiva libre {v}", { v: i + 1 }) : tx("Imagen {v}", { v: i + 1 })}</span>
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={tx("Subir")} disabled={i === 0} onClick={() => move(i, -1)}>
                 <ArrowUp className="h-3.5 w-3.5" />
               </Button>
@@ -883,7 +889,17 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
-            <Segmented label={tx("Tipo")} value={video ? "video" : "image"} options={[{ value: "image", label: "Foto" }, { value: "video", label: "Vídeo" }]} onChange={(v) => update(key, { kind: v === "video" ? "video" : undefined })} />
+            <Segmented label={tx("Tipo")} value={video ? "video" : free ? "free" : "image"} options={[{ value: "image", label: "Foto" }, { value: "video", label: "Vídeo" }, { value: "free", label: "Libre" }]} onChange={(v) => update(key, { kind: v === "video" ? "video" : v === "free" ? "free" : undefined })} />
+            {free && (
+              <div className="space-y-2" data-carousel-free-editor>
+                <RichTextEditor key={`${blockId}-${key}`} value={g.html ?? ""} onChange={(html) => update(key, { html })} ariaLabel={tx("Contenido libre de la diapositiva {v}", { v: i + 1 })} />
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="shrink-0">{tx("Color de fondo")}</span>
+                  <input type="color" aria-label={tx("Color de fondo")} value={g.bg && /^#[0-9a-f]{6}$/i.test(g.bg) ? g.bg : "#ffffff"} onChange={(e) => update(key, { bg: e.target.value })} className="h-7 w-10 rounded border border-border p-0.5" />
+                  {g.bg && <button type="button" className="underline" onClick={() => update(key, { bg: undefined })}>{tx("Quitar")}</button>}
+                </div>
+              </div>
+            )}
             {video && (
               <>
                 <PlainInput aria-label={tx("Dirección del vídeo")} placeholder="https://www.youtube.com/watch?v=…" value={g.videoUrl ?? ""} maxLength={500} onChange={(e) => update(key, { videoUrl: e.target.value })} />
@@ -891,8 +907,8 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                 <PlainInput aria-label={tx("Título del vídeo")} placeholder={tx("Título del vídeo")} value={g.title ?? ""} maxLength={200} onChange={(e) => update(key, { title: e.target.value })} />
               </>
             )}
-            <ImageUploader label={video ? tx("Imagen de portada") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
-            {!g.url && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
+            <ImageUploader label={video ? tx("Imagen de portada") : free ? tx("Imagen de fondo (opcional)") : undefined} value={g.url} onChange={(url) => replace(key, siteRelativeFileUrl(url))} />
+            {!g.url && !free && !(video && videoEmbedUrl(g.videoUrl ?? "")) && <p role="status" className="text-xs text-warning">{tx("Falta elegir la foto: hasta que la subas, esta imagen no se guarda ni se verá en tu web.")}</p>}
             <PlainInput aria-label={tx("Descripción de la imagen {v}", { v: i + 1 })} placeholder={tx("Descripción de la imagen")} value={g.alt} maxLength={300} onChange={(e) => update(key, { alt: e.target.value })} />
             <PlainInput aria-label={tx("Texto bajo la diapositiva {v}", { v: i + 1 })} placeholder={tx("Texto bajo la diapositiva (opcional)")} value={g.caption ?? ""} maxLength={200} onChange={(e) => update(key, { caption: e.target.value })} />
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -909,6 +925,9 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => add({ url: "", alt: "", kind: "video", videoUrl: "", title: "" })}>
             <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir vídeo")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="col-span-2" onClick={() => add({ url: "", alt: "", kind: "free", html: "<p></p>" })}>
+            <Plus className="mr-1 h-4 w-4" />{" "}{tx("Añadir diapositiva libre")}
           </Button>
         </div>
       )}

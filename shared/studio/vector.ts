@@ -48,6 +48,11 @@ export interface VecShape {
   /** Trazado en unidades de una caja de 100×100 (curvas Bézier y trazados propios) */
   d?: string;
   rotate?: number;
+  /**
+   * Máscara: id de un módulo de la sección que se recorta con esta forma (rectángulo, elipse o polígono). Sus medidas pasan a ser % del
+   * propio módulo y la forma no se dibuja: solo recorta.
+   */
+  maskOf?: string;
   style?: VecStyle;
   react?: VecReact[];
   emit?: VecEmit;
@@ -154,6 +159,7 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
       if (clean.length < 4 || clean.some((n) => n === undefined)) continue;
       s.points = clean as number[];
     }
+    if ((kind === "rect" || kind === "ellipse" || kind === "polygon") && typeof r.maskOf === "string" && ID_RE.test(r.maskOf)) s.maskOf = r.maskOf;
     const rot = num(r.rotate, -360, 360);
     if (rot) s.rotate = rot;
     const st = style(r.style, h.isColor);
@@ -263,4 +269,7 @@ export function connectorGeometry(a: Rect, b: Rect, o: { fromAnchor?: VecAnchor;
 export const vectorEmits = (v: BlockVector | undefined): boolean => !!v && [...(v.shapes ?? []), ...(v.connectors ?? [])].some((x) => !!x.emit);
 
 /** Identificadores de los componentes a los que apuntan conectores del bloque (necesitan un elemento localizable en la página). */
-export const connectorTargets = (b: Pick<PageBlock, "vec">): string[] => (b.vec?.connectors ?? []).flatMap((c) => [c.from, c.to]);
+export const connectorTargets = (b: Pick<PageBlock, "vec">): string[] => [
+  ...(b.vec?.connectors ?? []).flatMap((c) => [c.from, c.to]),
+  ...(b.vec?.shapes ?? []).flatMap((s) => (s.maskOf ? [s.maskOf] : [])),
+];
