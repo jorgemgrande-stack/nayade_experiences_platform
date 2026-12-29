@@ -199,7 +199,7 @@ export function InteractionsEditor({ block, blocks, update }: { block: PageBlock
 
       {problems.length > 0 && (
         <ul className="space-y-1" role="alert" aria-label={tx("Problemas de las interacciones")}>
-          {problems.map((p, i) => <li key={i} className={cn("rounded px-2 py-1 text-xs", p.severity === "error" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900")}>{tx(p.message)}</li>)}
+          {problems.map((p, i) => <li key={i} className={cn("rounded px-2 py-1 text-xs", p.severity === "error" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning")}>{tx(p.message)}</li>)}
         </ul>
       )}
     </section>
