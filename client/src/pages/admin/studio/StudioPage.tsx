@@ -67,6 +67,7 @@ import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Ins
 import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
+import { InteractionsEditor } from "@/components/admin/studio/InteractionsEditor";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
@@ -1709,6 +1710,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   tab={inspTab}
                   onTab={setInspTab}
                   effects={
+                    <>
                     <EffectsPanel
                       block={selected}
                       blocks={blocks}
@@ -1717,6 +1719,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       onPlay={(p) => setFxPlay({ ...p, nonce: Date.now() })}
                       onChange={(effects) => slugNow.current === slug && doc.updateBlock(selected.id, (b) => { const { effects: _old, ...rest } = b; return (effects.length ? { ...rest, effects } : rest) as PageBlock; })}
                     />
+                    <InteractionsEditor block={selected} blocks={blocks} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                    </>
                   }
                   columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}
                   onAddToColumn={(col, type) => addToColumn(selected.id, col, type)}
