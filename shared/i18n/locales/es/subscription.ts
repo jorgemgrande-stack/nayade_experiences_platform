@@ -72,6 +72,7 @@ export default {
     },
     featuresTitle: "Funcionalidades incluidas",
     featuresText: "Lo que tu empresa tiene contratado o en prueba, y su estado.",
+    plannedCapability: "Prevista: todavía no disponible",
     featuresEmpty: "Todavía no hay funcionalidades asignadas a tu empresa.",
     limitsTitle: "Límites del plan",
     limitsIntro: "Incluidos en {plan}. Las ampliaciones contratadas (por ejemplo, usuarios adicionales) se suman a estos valores.",

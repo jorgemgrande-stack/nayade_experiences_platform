@@ -74,6 +74,7 @@ export default {
     },
     featuresTitle: "Enthaltene Funktionen",
     featuresText: "Was dein Unternehmen gebucht hat oder testet, und der jeweilige Status.",
+    plannedCapability: "Geplant: noch nicht verfügbar",
     featuresEmpty: "Deinem Unternehmen sind noch keine Funktionen zugewiesen.",
     limitsTitle: "Limits des Tarifs",
     limitsIntro: "Enthalten in {plan}. Gebuchte Erweiterungen (zum Beispiel zusätzliche Benutzer) werden zu diesen Werten addiert.",
