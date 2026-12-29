@@ -87,7 +87,7 @@ describe("BE-04: sizes según el espacio real", () => {
     expect(s).not.toContain("360px");
   });
   it("presentación a todo el ancho y fundido: 100vw", () => {
-    expect(carouselImageSizes(carouselPro({ pro: "on", transition: "fade" }), { container: false })).toBe("(max-width: 1023px) 100vw, 100vw");
+    expect(carouselImageSizes(carouselPro({ pro: "on", transition: "fade" }), { container: false })).toBe("(max-width: 767px) 100vw, (max-width: 1023px) 100vw, 100vw");
     expect(carouselImageSizes(carouselPro({ pro: "on", widths: "320-480" }), { index: 0 })).toContain("min(320px,");
   });
   it("si el original no alcanza se indica", () => {
@@ -97,3 +97,19 @@ describe("BE-04: sizes según el espacio real", () => {
   });
 });
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+describe("BE-04: cortes del sitio opcionales y nitidez del texto", () => {
+  it("con cortes propios el sizes y el ancho siguen esos cortes; sin ellos 768/1024", () => {
+    const pro = carouselPro({ pro: "on", perView: "3", gapExact: "16" });
+    const bp = { mobile: 600, tablet: 900 };
+    expect(carouselImageSizes(pro, { breakpoints: bp })).toContain("(max-width: 899px) calc((100vw - 48px - 16px) / 2)");
+    expect(carouselSlotWidth(700, pro, { breakpoints: bp })).toBe((700 - 48 - 16) / 2);
+    expect(carouselSlotWidth(700, pro)).toBe(carouselSlotWidth(700, pro, { breakpoints: { mobile: 768, tablet: 1024 } }));
+  });
+  it("la pista no usa translate3d ni will-change fijo (texto nítido en reposo)", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("client/src/components/site/ProCarousel.tsx", "utf8");
+    expect(src).not.toMatch(/translate3d|will-change-transform/);
+    expect(src).toContain('willChange: "transform"');
+  });
+});

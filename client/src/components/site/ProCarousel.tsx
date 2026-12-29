@@ -243,7 +243,9 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const trackStyle: CSSProperties = pro.fade
     ? {}
     : {
-        transform: varW ? `translate3d(${-shiftPx + dragPx}px, 0, 0)` : `translate3d(calc(${-shown} * (${itemW} + ${gapPx}px) + ${dragPx}px), 0, 0)`,
+        // BE-04: translateX en 2D (sin transformación 3D) y capa promovida solo mientras se arrastra: una capa propia en reposo, con desplazamiento fraccionario, rasteriza el texto con subpíxeles y lo emborrona
+        transform: varW ? `translateX(${Math.round(-shiftPx + dragPx)}px)` : `translateX(calc(${-shown} * (${itemW} + ${gapPx}px) + ${dragPx}px))`,
+        ...(dragging ? { willChange: "transform" } : {}),
         transition: speed ? `transform ${speed}ms ${pro.easing}` : "none",
         gap: gapPx,
         ...(varW ? { position: "relative" as const } : {}),
@@ -341,14 +343,14 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                   aria-hidden={i !== idx || undefined}
                   inert={i !== idx}
                   className={cn("[grid-area:1/1]", slideCls)}
-                  style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale ? { transform: `scale(${i === idx ? 1 : 0.9})` } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
+                  style={{ ...slideStyle, opacity: i === idx ? 1 : 0, ...(pro.scale && i !== idx ? { transform: "scale(0.9)" } : {}), transition: speed ? `opacity ${speed}ms ${pro.easing}${pro.scale ? `, transform ${speed}ms ${pro.easing}` : ""}` : "none", pointerEvents: i === idx ? "auto" : "none" }}
                 >
                   {renderSlide ? renderSlide(i, i === idx) : s}
                 </div>
               ))}
             </div>
           ) : (
-            <div ref={track} className="flex flex-nowrap will-change-transform" style={trackStyle}>
+            <div ref={track} className="flex flex-nowrap" style={trackStyle}>
               {copies.flatMap((c) =>
                 slides.map((s, i) => {
                   const real = copies.length === 1 || c === 1;

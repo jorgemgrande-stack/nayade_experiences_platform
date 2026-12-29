@@ -203,7 +203,9 @@ export const CAROUSEL_BREAKPOINTS = { mobile: 768, tablet: 1024 } as const;
 /** Ancho máximo del contenedor de página (`.container` en index.css) */
 export const PAGE_MAX_WIDTH = 1280;
 
-export const carDeviceAt = (viewport: number): CarDev => (viewport < CAROUSEL_BREAKPOINTS.mobile ? "mobile" : viewport < CAROUSEL_BREAKPOINTS.tablet ? "tablet" : "desktop");
+/** Cortes de pantalla (px) donde empieza tableta y ordenador; por defecto 768 / 1024, o los `site_breakpoints` del sitio cuando se integren. */
+export interface CarBreakpoints { mobile: number; tablet: number }
+export const carDeviceAt = (viewport: number, bp: CarBreakpoints = CAROUSEL_BREAKPOINTS): CarDev => (viewport < bp.mobile ? "mobile" : viewport < bp.tablet ? "tablet" : "desktop");
 /** Margen lateral de `.container` según el ancho de pantalla (16, 24 y 32 px). */
 export const containerPad = (viewport: number): number => (viewport < 640 ? 16 : viewport < 1024 ? 24 : 32);
 
@@ -212,6 +214,8 @@ export interface SizesOpts {
   container?: boolean;
   /** Posición de la diapositiva (para su anchura propia, si la tiene) */
   index?: number;
+  /** Cortes del sitio (opcional); sin ellos 768 / 1024 */
+  breakpoints?: CarBreakpoints;
 }
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
@@ -219,7 +223,7 @@ const r2 = (n: number): number => Math.round(n * 100) / 100;
 /** Ancho en px CSS que ocupa una diapositiva con esa anchura de pantalla. */
 export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: SizesOpts = {}): number {
   const container = opts.container !== false;
-  const dev = carDeviceAt(viewport);
+  const dev = carDeviceAt(viewport, opts.breakpoints);
   const content = container ? Math.min(viewport, PAGE_MAX_WIDTH) - 2 * containerPad(viewport) : viewport;
   const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
   if (own) return r2(Math.min(own, content));
@@ -233,8 +237,9 @@ export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: Size
  */
 export function carouselImageSizes(pro: CarouselPro, opts: SizesOpts = {}): string {
   const container = opts.container !== false;
+  const bp = opts.breakpoints ?? CAROUSEL_BREAKPOINTS;
   const slot = (viewport: number, content: string): string => {
-    const dev = carDeviceAt(viewport);
+    const dev = carDeviceAt(viewport, bp);
     const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
     if (own) return `min(${own}px, ${content})`;
     const view = pro.fade ? 1 : pro.view[dev];
@@ -243,7 +248,11 @@ export function carouselImageSizes(pro: CarouselPro, opts: SizesOpts = {}): stri
     return `calc((${content}${gaps ? ` - ${gaps}px` : ""}) / ${view})`;
   };
   const inner = (pad: number): string => (container ? `100vw - ${2 * pad}px` : "100vw");
-  const tiers: Array<[number, number, number]> = container ? [[639, 16, 600], [767, 24, 700], [1023, 24, 900]] : [[1023, 0, 600]];
+  // Un tramo por cada corte del sitio (móvil, tableta) y, en el contenedor, por el cambio de margen a 640 px
+  const edges = new Set<number>(container ? [639, bp.mobile - 1, bp.tablet - 1] : [bp.mobile - 1, bp.tablet - 1]);
+  const tiers: Array<[number, number, number]> = [];
+  edges.forEach((e) => tiers.push([e, containerPad(e), e]));
+  tiers.sort((a, b) => a[0] - b[0]);
   const parts = tiers.map(([max, pad, vp]) => `(max-width: ${max}px) ${slot(vp, inner(pad))}`);
   parts.push(slot(1280, container ? `min(100vw, ${PAGE_MAX_WIDTH}px) - ${2 * containerPad(1024)}px` : "100vw"));
   return parts.join(", ");
