@@ -10,6 +10,7 @@ import { walk } from "@shared/studio/tree";
 import { tabAltMechanismDevices, type TabDevice } from "@shared/studio/tabResponsive";
 import { vectorEmits } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
+import { safeHref } from "@shared/studio/blockLink";
 import { openKey, selKey } from "@shared/studio/ixState";
 import {
   IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
@@ -53,6 +54,17 @@ function runDom(a: IxAction): void {
       window.history.pushState({ esModal: a.slug }, "", href);
       emitHash();
     }
+  } else if (a.kind === "navigate") {
+    // BE-14 «Ir a una página o dirección»: se vuelve a sanear aquí y en el panel (Vista previa) no sale del editor
+    const url = safeHref(a.url);
+    if (!url || window.location.pathname.startsWith("/admin")) return;
+    if (url.startsWith("#")) {
+      if (window.location.hash !== url) {
+        window.history.pushState(null, "", url);
+        emitHash();
+      }
+    } else if (a.newTab && !/^(mailto|tel):/i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+    else window.location.assign(url);
   } else if (a.kind === "closeModal") {
     if (window.location.hash.startsWith("#modal-")) {
       window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
