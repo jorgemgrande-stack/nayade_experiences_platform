@@ -12,6 +12,6 @@ export default (esc) => {
     "receptionAi.overview": { settings, knowledge, catalog: [], humansNow: false, chatUrl: "https://casa-ejemplo.example/chat", defaultGreeting: "Hola, ¿en qué puedo ayudarte?" },
     "receptionAi.stats": { total: 0, voice: 0, chat: 0, outcomes: { open: 0, lead_created: 0, callback: 0, derived: 0, unresolved: 0, info: 0, other: 0 } },
     "receptionAi.conversations": { rows: [], total: 0 },
-    "receptionAi.voiceStatus": { hasApiKey: listo, hasWebhookSecret: listo, ready: listo, assistantId: listo ? "a30fad460b95f1feb" : null, syncedAt: null, inSync: listo ? false : null, toolsUrl: "https://casa-ejemplo.example/api/reception/tools", webhookUrl: "https://casa-ejemplo.example/api/webhooks/vapi", problems: listo ? [] : ["Falta la clave de acceso de tu cuenta de Vapi."] },
+    "receptionAi.voiceStatus": { phase: listo ? "configured" : "pending_setup", hasApiKey: listo, hasWebhookSecret: listo, ready: listo, assistantId: listo ? "a30fad460b95f1feb" : null, syncedAt: null, inSync: listo ? false : null, toolsUrl: "https://casa-ejemplo.example/api/reception/tools", webhookUrl: "https://casa-ejemplo.example/api/webhooks/vapi", problems: listo ? [] : ["Falta la clave de acceso de tu cuenta de Vapi."] },
   };
 };
