@@ -431,6 +431,8 @@ export const SECTION_MAX_DEPTH = 2;
 export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal", "global_ref"];
 
 export interface PricingPlan {
+  /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
+  app?: import("./studio/itemAppearance").ItemAppearance;
   name: string;
   /** Parámetros dinámicos del botón principal (shared/studio/linkParams.ts) */
   buttonParams?: string;
@@ -465,6 +467,8 @@ export interface TabItem {
   linkUrl?: string;
 }
 export interface StatItem {
+  /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
+  app?: import("./studio/itemAppearance").ItemAppearance;
   value: string;
   suffix: string;
   label: string;
@@ -546,6 +550,8 @@ export interface SlideItem {
   framing?: Framing;
 }
 export interface CardItem {
+  /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
+  app?: import("./studio/itemAppearance").ItemAppearance;
   imageUrl: string;
   imageAlt: string;
   title: string;
@@ -586,6 +592,8 @@ export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
 
 export interface FeatureItem {
+  /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
+  app?: import("./studio/itemAppearance").ItemAppearance;
   /** Enlace opcional de la tarjeta (se pinta solo si hay texto y dirección) */
   linkLabel: string;
   linkUrl: string;
@@ -599,6 +607,8 @@ export interface FeatureItem {
   imageAlt?: string;
 }
 export interface TestimonialItem {
+  /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
+  app?: import("./studio/itemAppearance").ItemAppearance;
   quote: string;
   author: string;
   role: string;

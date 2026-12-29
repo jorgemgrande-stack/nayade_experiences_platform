@@ -16,6 +16,8 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { ItemAppearanceEditor } from "@/components/admin/studio/ItemAppearanceEditor";
+import { cloneAppearance, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
 import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
@@ -1126,6 +1128,14 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                   />
                   )
                 ))}
+                {field.appearance && (
+                  <ItemAppearanceEditor
+                    app={(item as unknown as { app?: ItemAppearance }).app}
+                    canApplyAll={value.length > 1}
+                    onChange={(next, k) => write((cur) => patchByKey(cur, key, () => ({ app: next } as unknown as Partial<Record<string, string>>)), !/^(reset|add)/.test(k))}
+                    onApplyAll={(a) => write((cur) => cur.map((it) => carryKey(it, { ...it, app: cloneAppearance(a) } as unknown as Record<string, string>)))}
+                  />
+                )}
                 {field.key === "fields" && field.fields.some((s) => s.key === "param") && (item.kind === "select" || item.kind === "radio") && <PrefillReadout item={item} all={value} />}
               </div>
             )}

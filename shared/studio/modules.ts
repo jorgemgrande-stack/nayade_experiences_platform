@@ -53,7 +53,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "collection"; advanced?: boolean }
   /** Un campo de selección de la colección elegida en `collectionKey` (se guarda su clave; vacío = ninguno) */
   | { key: string; label: string; kind: "collectionField"; collectionKey: string; hint?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; optional?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
+  | { key: string; label: string; kind: "list"; optional?: boolean; /** BE-07: cada elemento admite apariencia propia (`app`: fondo, degradado, imagen, superposición, borde, radio, sombra, texto) */ appearance?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
@@ -569,7 +569,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     {
-      key: "plans", label: "Planes", kind: "list", max: 6, itemLabel: "Plan",
+      key: "plans", label: "Planes", kind: "list", appearance: true, max: 6, itemLabel: "Plan",
       newItem: { name: "Nuevo plan", price: "0 €", period: "al mes", description: "", features: "Una ventaja", buttonLabel: "Lo quiero", buttonUrl: "/contacto", highlighted: "off" },
       fields: [
         { key: "name", label: "Nombre del plan", kind: "text", max: 80 },
@@ -609,7 +609,7 @@ export const MODULES: readonly ModuleDef[] = [
   mod("stats", "marketing", "stats", "cifras numeros contador estadisticas datos", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     {
-      key: "items", label: "Cifras", kind: "list", max: 6, itemLabel: "Cifra", newItem: { value: "100", suffix: "", label: "Lo que cuenta esta cifra" },
+      key: "items", label: "Cifras", kind: "list", appearance: true, max: 6, itemLabel: "Cifra", newItem: { value: "100", suffix: "", label: "Lo que cuenta esta cifra" },
       fields: [
         { key: "value", label: "Número", kind: "text", max: 15, hint: "Solo cifras (por ejemplo 2500)." },
         { key: "suffix", label: "Detrás del número (opcional)", kind: "text", max: 20, hint: "Por ejemplo «+», «%» o «años»." },
@@ -929,7 +929,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "cardAlign", label: "Alineación del texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "center", label: "Centrado" }], advanced: true },
     { key: "cardLinkAll", label: "Toda la tarjeta es un enlace", kind: "select", optional: true, options: [{ value: "auto", label: "Solo los botones" }, { value: "on", label: "Toda la tarjeta (usa el primer botón)" }], advanced: true },
     {
-      key: "items", label: "Tarjetas", kind: "list", max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
+      key: "items", label: "Tarjetas", kind: "list", appearance: true, max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
         { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
@@ -970,7 +970,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconBg", label: "Fondo del icono", kind: "color", optional: true },
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
-      key: "items", label: "Elementos", kind: "list", max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
+      key: "items", label: "Elementos", kind: "list", appearance: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
@@ -990,7 +990,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Presentación", kind: "select", options: [...LAYOUT_GRID_CAROUSEL, { value: "editorial", label: "Editorial (comillas y autoría)" }] },
     { key: "highlight", label: "Destacar la tarjeta central (editorial)", kind: "select", options: ON_OFF },
     {
-      key: "items", label: "Opiniones", kind: "list", max: 12, itemLabel: "Opinión", newItem: { quote: "Escribe aquí la opinión.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
+      key: "items", label: "Opiniones", kind: "list", appearance: true, max: 12, itemLabel: "Opinión", newItem: { quote: "Escribe aquí la opinión.", author: "Nombre del cliente", role: "", photoUrl: "", rating: "0" },
       fields: [
         { key: "quote", label: "Opinión", kind: "text", max: 600, multiline: true },
         { key: "author", label: "Nombre", kind: "text", max: 120 },

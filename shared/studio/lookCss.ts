@@ -42,7 +42,7 @@ function maskCss(kind: string, size: number): string {
 }
 
 /** Declaraciones de un estado. `base` es el estado normal: lo compuesto (sombras, filtro, bordes) se calcula sobre base+estado. */
-function declarations(s: LookState, base: LookState | undefined): string[] {
+export function lookDeclarations(s: LookState, base: LookState | undefined): string[] {
   const out: string[] = [];
   if (s.opacity !== undefined) out.push(`opacity:${n(s.opacity / 100)}`);
   if (s.fill) out.push(...fillCss(s.fill));
@@ -110,11 +110,11 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   };
   const hasStates = !!(look.hover || look.active || look.focus || look.disabled || look.selected || look.open || look.closed);
   const base = look.base;
-  const baseDecl = base ? declarations(base, base) : [];
+  const baseDecl = base ? lookDeclarations(base, base) : [];
   if (look.video) baseDecl.push("position:relative", "isolation:isolate");
   rule(sel, baseDecl);
-  if (look.tablet) rule(sel, declarations(look.tablet, base), DEVICE_MEDIA.tablet);
-  if (look.mobile) rule(sel, declarations(look.mobile, base), DEVICE_MEDIA.mobile);
+  if (look.tablet) rule(sel, lookDeclarations(look.tablet, base), DEVICE_MEDIA.tablet);
+  if (look.mobile) rule(sel, lookDeclarations(look.mobile, base), DEVICE_MEDIA.mobile);
   if (hasStates || look.transition) {
     const t = look.transition ?? { ms: 200, ease: "ease" as const };
     const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
@@ -124,7 +124,7 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   for (const k of ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const) {
     const st = look[k];
     if (!st) continue;
-    const decl = declarations(st, base);
+    const decl = lookDeclarations(st, base);
     // El efecto de pasar el ratón solo en dispositivos que lo tienen (en táctil se quedaría «pegado»)
     for (const suffix of STATE_SELECTORS[k]) rule(`${sel}${suffix}`, decl, k === "hover" ? "(hover:hover)" : undefined);
   }
