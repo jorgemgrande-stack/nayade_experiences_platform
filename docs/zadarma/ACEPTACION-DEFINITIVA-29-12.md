@@ -53,13 +53,40 @@ Vapi: nada que crear en la opción 1. Asignar el asistente Elea al recurso SIP *
 | I | Devolución | Desde Pendientes llamar al número; anotar | Saliente desde 100; el pendiente conserva el intento; no se cierra solo | Se cierra solo | Reabrir a mano |
 | J | 20 segundos | Llamar y contestar justo en el segundo ~19 y, en otra llamada, a los 22 s | A los 19 s contesta la persona y la 103 no suena; a los 22 s ya está en la 103 | Elea contesta con persona atendiendo; ambos | Ajustar tiempo de la etapa 1 |
 | K | Elea recibe | Con el desvío de la 103 activo y el asistente asignado al recurso: llamar y no contestar 20 s | Elea saluda con el saludo aprobado; la conversación aguanta **más de 70 s** (semántica de los 60 s); Historial: **Atendió: Elea** (vínculo inferido o firme) con resumen y, si procede, transcripción | 401/403/404, silencio, corte a los 60 s, Vapi sin llamada | Opción 2 → 3 (apartado de alternativas) o revertir (T) |
-| L | Knowledge | Preguntar por un dato que SÍ está en el conocimiento y por uno que NO | Responde con lo autorizado; ante lo que no sabe lo dice y ofrece solicitud/humano; no inventa precios | Inventa un dato | Apagar Knowledge de la empresa; revisar fuentes |
-| M | Transferencia | Pedir «hablar con una persona» con alguien disponible (móvil humano configurado) | Elea avisa y transfiere; suena el móvil, **no** vuelve a la 103; Historial muestra el resultado; sin bucle | Vuelve a Elea / silencio | Quitar la transferencia (panel) |
+| L | Knowledge | **Previo (Dirección):** encender el interruptor «voz» de Knowledge de la empresa y actualizar el asistente (Reception AI › Voz › Actualizar) para publicar la herramienta `consultar_conocimiento`. Preguntar por un dato que SÍ está en el conocimiento y por uno que NO; preguntar por algo que solo exista en otro canal o que esté archivado | Responde con lo autorizado; ante lo que no sabe lo dice y ofrece solicitud/humano; no inventa precios | Inventa un dato | Apagar Knowledge de la empresa; revisar fuentes |
+| M | Transferencia | Pedir «hablar con una persona» con alguien disponible (móvil humano configurado) | Elea avisa y transfiere; suena el móvil, **no** vuelve a la 103; en el detalle de la llamada aparece el aviso «Elea transfirió la llamada a una persona» (indica la transferencia, **no** que alguien respondiera: se comprueba que el móvil sonó y que respondió); sin bucle | Vuelve a Elea / silencio | Quitar la transferencia (panel) |
 | N | Sin humano | Pedir una persona sin nadie disponible | Elea lo dice y ofrece dejar una solicitud de devolución; queda registrada y como pendiente | Cuelga o silencia | Revisar plan de respaldo |
 | O | Fallo de IA | Quitar el asistente del recurso (Vapi) y llamar | La llamada no se atiende (Zadarma no tiene ruta alternativa) y el panel muestra «desvío fallido, llegó a la 103»; **sin consumo de Vapi** | Cobro de Vapi | Reasignar asistente |
 | P | Historial | Revisar columna «Atendió» y detalle de las llamadas E–O | Cada una con su identidad correcta; la coincidencia ambigua = «Sin identificar» | Atribución errónea | Corregir a mano (conciliar) |
 | Q | Registro comercial | Revisar contacto, solicitud/oportunidad, resumen, transcripción y consumo | Contacto/solicitud creados sin duplicados; resumen presente; consumo = una llamada | Duplicados | Fusionar a mano |
 | R | Sin duplicados/bucles | Contar registros de E–O | Una llamada = un registro y un consumo; sin llamadas circulares | Duplicado | Informar y revertir |
+
+## Recorrido único: qué fila de la matriz cierra cada paso
+Las 51 filas «pendiente exclusivo de Dirección» de `MATRIZ-PHONE.md` se cierran con **una sola sesión** (A–T, unas 12–15 llamadas). Ninguna requiere una intervención aparte:
+
+| Paso | Cierra las filas |
+|---|---|
+| C.1 (guardar el desvío de la 103) | A-02 |
+| E, F, G | H-01, A-T-E, A-T-F, A-T-G, H-26 |
+| H, I | A-T-H, A-T-I |
+| J | H-02, H-03, A-14 (parte 20 s), A-T-J |
+| K (>70 s) | A-01, A-11, A-12, A-14 (60 s), B-04, B-09, B-10, H-04, A-T-K; A-03 y A-04 solo si K falla (se pasa a las opciones 2 y 3) |
+| L | C-01, C-02, C-03, C-04, C-05, C-06, C-08, C-10, C-11, A-T-L |
+| M | B-16, E-01, E-02, D-05 (aviso), A-T-M |
+| N, O | B-17, E-08, H-05 (con la 103 desconectada), A-T-N, A-T-O |
+| P, Q, R | D-11, B-11, B-12, H-18, A-T-P, A-T-Q, A-T-R |
+| S, T | G-14, A-T-S, A-T-T |
+
+Orden: A → B → C → E…J → K → L → M → N → O → P → Q → R → S (o T en cualquier punto si algo falla).
+
+## Filas con desarrollo terminado cuya prueba real está en este recorrido
+- **D-05 / I-10 (transferida a una persona):** paso M. El aviso solo prueba que Vapi cerró la conversación por transferencia; que una persona respondió se comprueba en el móvil y en el historial de la centralita.
+- **Estado SIP del panel (F-15):** antes de K, la fila «Conexión telefónica» de la tarjeta de Elea debe seguir en «configuración del proveedor pendiente» (no se fuerza); tras K y la decisión de S pasa a «prueba real superada / preparada para activar» según la evidencia. Si pasa antes de tiempo, es un defecto.
+- **Incidencias (F-07/B-14):** si K falla con 401/403/404, el registro de integración de «vapi» anota la incidencia clasificada; se revisa en Configuración › Integraciones.
+- **Empresa con solo Reception AI:** no necesita centralita ni la licencia histórica de voz para L: la ruta de herramientas exige la licencia de Reception AI y Knowledge se concede por ella (#1960, retenida).
+
+## Recuperar la configuración anterior desde el panel
+Reception AI › configurador, bloque «Cómo desactivarlo y volver atrás»: apagar «Recepcionista activa» (nada se borra), conservar textos/horario/destino/conocimiento, recuperar contenidos archivados y, si hay telefonía, apagar el desvío en la centralita. La reversión completa de la sesión real es el apartado T.
 
 ## S. Activación definitiva
 Solo si E–R pasan: Jorge decide. Se activa Reception AI en producción (interruptor de la empresa) y se mantiene el desvío de la 103 + escenario 11. Se anota la fecha y quién lo activó. Las llamadas reales a partir de aquí consumen crédito de Vapi.
