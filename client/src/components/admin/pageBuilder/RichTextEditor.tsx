@@ -4,9 +4,10 @@
  * servidor sanea el resultado con su lista blanca al guardar.
  */
 import { useEffect, useRef, useState } from "react";
-import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Undo2, Unlink } from "lucide-react";
+import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Type, Undo2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
+import { runStyle, type RunMarks } from "@shared/studio/runMarks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,9 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
   const [inLink, setInLink] = useState(false);
   const [inList, setInList] = useState(false);
   const [linkError, setLinkError] = useState(false);
+  // ES-043: marcas dentro del texto (color, tamaño, grosor, espaciado y «no separar» sobre la selección)
+  const [runOpen, setRunOpen] = useState(false);
+  const [marks, setMarks] = useState<RunMarks>({});
   const anchor = useRef<HTMLAnchorElement | null>(null);
   // Solo se devuelve contenido si la persona ha hecho algo: abrir y cerrar un texto sin tocarlo no lo reescribe.
   const dirty = useRef(false);
@@ -131,6 +135,29 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
     toast.success(tx("Formato limpiado. Puedes deshacerlo con Ctrl+Z."));
   };
 
+  /** Aplica marcas de texto a la selección (dentro de un solo párrafo). Va por insertHTML para que Ctrl+Z lo deshaga. */
+  const applyRun = (marks: RunMarks | null) => {
+    const el = ref.current;
+    restore();
+    const sel = window.getSelection();
+    if (!el || !sel || !sel.rangeCount || sel.isCollapsed || !el.contains(sel.anchorNode)) return toast.message(tx("Selecciona primero el texto al que quieres dar formato"));
+    const box = document.createElement("div");
+    box.appendChild(sel.getRangeAt(0).cloneContents());
+    if (box.querySelector("p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,table")) return toast.message(tx("Selecciona un trozo dentro de un solo párrafo"));
+    let html = box.innerHTML;
+    if (marks === null) {
+      // Quitar marcas: se desenvuelven los trozos con estilo propio
+      box.querySelectorAll("span[style]").forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
+      html = box.innerHTML;
+    } else {
+      const style = runStyle(marks);
+      if (!style) return;
+      html = `<span style="${style}">${html}</span>`;
+    }
+    document.execCommand("insertHTML", false, html);
+    emit();
+  };
+
   const openLink = () => {
     const sel = window.getSelection();
     saved.current = sel && sel.rangeCount && ref.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : lastRange.current;
@@ -195,6 +222,9 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={inLink ? tx("Editar enlace") : tx("Enlace")} aria-label={inLink ? tx("Editar enlace") : tx("Enlace")} onMouseDown={(e) => e.preventDefault()} onClick={openLink}>
           <Link2 className="h-4 w-4" />
         </Button>
+        <Button type="button" variant={runOpen ? "secondary" : "ghost"} size="icon" className="h-8 w-8" title={tx("Color, tamaño y grosor del texto seleccionado")} aria-label={tx("Marcas de texto")} aria-pressed={runOpen} onMouseDown={(e) => e.preventDefault()} onClick={() => setRunOpen((o) => !o)}>
+          <Type className="h-4 w-4" />
+        </Button>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tx("Limpiar formato")} aria-label={tx("Limpiar formato")} onMouseDown={(e) => e.preventDefault()} onClick={cleanFormat}>
           <Eraser className="h-4 w-4" />
         </Button>
@@ -202,6 +232,31 @@ export function RichTextEditor({ value, onChange, id, ariaLabel }: { value: stri
           <Unlink className="h-4 w-4" />
         </Button>
       </div>
+      {runOpen && (
+        <div className="space-y-2 border-b border-border bg-muted/40 p-2" role="group" aria-label={tx("Marcas de texto")} data-run-marks>
+          <p className="text-xs text-muted-foreground">{tx("Selecciona unas palabras y aplícales color, tamaño, grosor o espaciado propios (por ejemplo, una palabra más grande o más fina dentro del titular).")}</p>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <label className="flex items-center gap-1.5">{tx("Color")}
+              <input type="color" value={marks.color ?? "#000000"} onChange={(e) => setMarks({ ...marks, color: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent p-0.5" />
+              {marks.color && <button type="button" className="text-primary hover:underline" onClick={() => setMarks({ ...marks, color: undefined })}>{tx("Sin color")}</button>}
+            </label>
+            <label className="flex items-center gap-1.5">{tx("Tamaño (%)")}
+              <input type="number" min={50} max={300} step="0.5" value={marks.size ?? ""} placeholder="100" onChange={(e) => setMarks({ ...marks, size: e.target.value === "" ? undefined : Number(e.target.value) })} className="h-7 w-full min-w-0 rounded border border-border bg-background px-1.5" />
+            </label>
+            <label className="flex items-center gap-1.5">{tx("Grosor (100-900)")}
+              <input type="number" min={100} max={900} step="10" value={marks.weight ?? ""} placeholder="400" onChange={(e) => setMarks({ ...marks, weight: e.target.value === "" ? undefined : Number(e.target.value) })} className="h-7 w-full min-w-0 rounded border border-border bg-background px-1.5" />
+            </label>
+            <label className="flex items-center gap-1.5">{tx("Espaciado entre letras (em)")}
+              <input type="number" min={-0.2} max={1} step="0.01" value={marks.spacing ?? ""} placeholder="0" onChange={(e) => setMarks({ ...marks, spacing: e.target.value === "" ? undefined : Number(e.target.value) })} className="h-7 w-full min-w-0 rounded border border-border bg-background px-1.5" />
+            </label>
+            <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={!!marks.noBreak} onChange={(e) => setMarks({ ...marks, noBreak: e.target.checked || undefined })} />{tx("No separar estas palabras (se quedan juntas en la misma línea)")}</label>
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => applyRun(marks)}>{tx("Aplicar a la selección")}</Button>
+            <Button type="button" size="sm" variant="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => applyRun(null)}>{tx("Quitar marcas")}</Button>
+          </div>
+        </div>
+      )}
       {linkOpen && (
         <div className="flex flex-col gap-2 border-b border-border bg-muted/40 p-2 sm:flex-row sm:items-center">
           <Input
