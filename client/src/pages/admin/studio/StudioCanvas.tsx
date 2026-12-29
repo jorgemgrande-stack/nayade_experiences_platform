@@ -178,6 +178,16 @@ export default function StudioCanvas() {
         post({ kind: "stack", ids });
         return;
       }
+      // ES-035: Mayús o Ctrl + clic sobre un bloque lo añade o quita de la selección múltiple (sin editar texto)
+      if ((e.shiftKey || e.ctrlKey || e.metaKey) && !e.altKey && target?.closest("[data-studio-block]") && !target.closest("[contenteditable='true']")) {
+        const mid = target.closest("[data-studio-block]")?.getAttribute("data-studio-block");
+        if (mid) {
+          e.preventDefault();
+          e.stopPropagation();
+          post({ kind: "multi", id: mid });
+          return;
+        }
+      }
       const chrome = target && !target.closest("[data-studio-block]") ? chromePartOf(target) : null;
       if (chrome) {
         e.preventDefault();

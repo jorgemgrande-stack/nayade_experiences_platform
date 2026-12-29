@@ -75,7 +75,9 @@ export type FromCanvas =
   /** ES-037: Alt+clic: los bloques que hay bajo el puntero, del más interno al más externo */
   | { kind: "stack"; ids: string[] }
   /** ES-040: se han editado sobre el lienzo los gráficos vectoriales de una sección (valor completo de `vec`) */
-  | { kind: "vec"; id: string; vec: BlockVector };
+  | { kind: "vec"; id: string; vec: BlockVector }
+  /** ES-035: Mayús/Ctrl + clic: añade o quita el bloque de la selección múltiple */
+  | { kind: "multi"; id: string };
 
 export function isFromCanvas(v: unknown): v is FromCanvas {
   return !!v && typeof v === "object" && typeof (v as { kind?: unknown }).kind === "string" && (v as { studio?: unknown }).studio === 1;

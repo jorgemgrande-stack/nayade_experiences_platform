@@ -57,6 +57,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.available")}</dt><dd>{yn(s?.available)}</dd></div>
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.serving")}</dt><dd>{yn(s?.servingPublic)}</dd></div>
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.tested")}</dt><dd>{yn(s?.phoneTested)}</dd></div>
+        {s?.sipReadiness && <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.sip")}</dt><dd className="font-medium">{t(`voiceSetup.phone.sipLevel.${s.sipReadiness}`)}</dd></div>}
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.assistant")}</dt><dd className="break-words">{s?.assistantName ?? "—"}</dd></div>
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.state")}</dt><dd className="font-medium">{state}</dd></div>
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.wait")}</dt><dd>{t("voiceSetup.phone.waitValue", { seconds: s?.ringSeconds ?? 20 })}</dd></div>

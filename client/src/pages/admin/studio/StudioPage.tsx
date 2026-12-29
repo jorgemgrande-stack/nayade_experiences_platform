@@ -49,6 +49,8 @@ import { OverflowReport, useCustomWidths } from "@/components/admin/studio/Overf
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
+import { ComposeLayer } from "@/components/admin/studio/ComposeLayer";
+import { CompositionPanel } from "@/components/admin/studio/CompositionPanel";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
@@ -218,6 +220,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const presets = useMemo(() => SECTION_PRESETS.filter((p) => !p.capability || (subReady && subscription.can(p.capability))), [subReady, subscription.mode, subscription.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // ES-035: selección múltiple (solo del editor, no se guarda; el primero es el bloque seleccionado), asas sobre el lienzo y proporción bloqueada
+  const [group, setGroup] = useState<string[]>([]);
+  const [composeOn, setComposeOn] = useState(true);
+  const [keepRatio, setKeepRatio] = useState(false);
   const [itemFocus, setItemFocus] = useState<ItemFocus | null>(null);
   /** Parte del bloque seleccionado (titular, subtítulo, botón…) cuyos controles se ven en el inspector */
   const [selectedPart, setSelectedPart] = useState<{ blockId: string; key: string } | null>(null);
@@ -399,6 +405,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   useEffect(() => {
     if (selectedId && !findBlock(blocks, selectedId)) setSelectedId(null);
   }, [blocks, selectedId]);
+  useEffect(() => {
+    setGroup((g) => (g.length && (g[0] !== selectedId || g.some((id) => !findBlock(blocks, id))) ? [] : g));
+  }, [blocks, selectedId]);
 
   const targets: LinkTarget[] = useMemo(() => {
     // Los enlaces internos se guardan con la dirección principal: la web los lleva a la versión del idioma
@@ -417,6 +426,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   panelsRef.current = { leftOpen, rightOpen };
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
+    setGroup([]);
     setSelectedPart((p) => (p && p.blockId === id ? p : null));
     if (id) setChromeSel(null);
     if (id) {
@@ -770,6 +780,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (ctrl && key === "v") return pasteBlock();
     if ((key === "delete" || key === "backspace") && selectedId) return remove(selectedId);
     // Esc: de un módulo dentro de una sección, a la sección; si no, nada seleccionado
+    if (key === "escape" && group.length > 1) return setGroup([]);
     if (key === "escape") setSelectedId(selectedId ? (findBlock(blocks, selectedId)?.parent ?? null) : null);
   };
 
@@ -865,6 +876,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       case "move":
         if (!viewing) moveTo(m.id, { parent: m.parent ?? null, col: m.col ?? 0, index: m.index });
         break;
+      case "multi": {
+        if (viewing || !doc.loaded) break;
+        const base = group.length > 1 ? group : selectedId ? [selectedId] : [];
+        const next = base.includes(m.id) ? base.filter((x) => x !== m.id) : [...base, m.id];
+        setGroup(next.length > 1 ? next : []);
+        setSelectedId(next[0] ?? null);
+        break;
+      }
       case "stack": {
         const ids = cleanStack(blocks, m.ids);
         setStack(ids);
@@ -1335,6 +1354,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </button>
           <button
             type="button"
+            onClick={() => setComposeOn((v) => !v)}
+            aria-pressed={composeOn}
+            title={tx("Mover y redimensionar en el lienzo: asas, guías de ajuste y selección múltiple")}
+            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", composeOn ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+          >
+            <span className="hidden 2xl:inline">{tx("Mover y redimensionar")}</span><span className="2xl:hidden" aria-hidden>✥</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowSpacing((v) => !v)}
             aria-pressed={showSpacing}
             title={tx("Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde")}
@@ -1593,6 +1621,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   style={{ width: dev.width, height: frameH / scale, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
                 {showSpacing && <SpacingLayer blockId={selectedId} scale={scale} />}
+                {composeOn && !viewing && doc.loaded && canvasReady && selectedId && (
+                  <ComposeLayer ids={group.length > 1 ? group : [selectedId]} scale={scale} device={device} blocks={blocks} keepRatio={keepRatio} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} />
+                )}
                 <span role="separator" aria-orientation="vertical" aria-label={tx("Arrastra para cambiar el ancho del lienzo")} title={tx("Arrastra para cambiar el ancho del lienzo")} onPointerDown={dragWidth} className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize bg-primary/0 transition-colors hover:bg-primary/40 active:bg-primary/60" style={{ touchAction: "none" }} />
                 <ReferenceLayer value={reference} canvasWidth={dev.width} scale={scale} />
                 {(!doc.loaded || !canvasReady) && (
@@ -1828,6 +1859,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   />
                 ) : (<>
                 <HiddenParts block={selected} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                {(inspTab === "design" || group.length > 1) && !selectedPart && (
+                  <CompositionPanel blocks={blocks} selectedId={selected.id} group={group} keepRatio={keepRatio} onKeepRatio={setKeepRatio} onGroup={setGroup} onChange={(next, key) => slugNow.current === slug && doc.change(next, key)} onDuplicate={(ids) => batch("duplicate", ids)} onLock={lockBlocks} />
+                )}
                 <BlockInspector
                   key={selected.id}
                   block={selected}
