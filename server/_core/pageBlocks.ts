@@ -10,6 +10,7 @@ import { normalizeFraming, normalizeResponsive } from "../../shared/studio/respo
 import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
+import { normalizeItemAppearance } from "../../shared/studio/itemAppearance";
 import { normalizeDivider } from "../../shared/studio/divider";
 import { normalizeInteract } from "../../shared/studio/interactions";
 import { normalizeTypo } from "../../shared/studio/typo";
@@ -397,6 +398,11 @@ function normalizeField(f: FieldDef, v: unknown, initial: unknown): unknown {
             continue;
           }
           o[sub.key] = normalizeField(sub, item[sub.key], f.newItem[sub.key]);
+        }
+        // BE-07: apariencia propia del elemento (solo si dice algo; sin ella, hereda la del bloque)
+        if (f.appearance) {
+          const app = normalizeItemAppearance(item.app, { isColor: isPartColor, safeUrl: safeImage });
+          if (app) o.app = app;
         }
         return o;
       });

@@ -29,6 +29,7 @@ import { partColorCss, partCss } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
 import { gradientCss, type BgLayer } from "@shared/studio/layers";
 import { lookCss } from "@shared/studio/lookCss";
+import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
@@ -1307,14 +1308,16 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const link = itemButton(ed, b.id, c.buttonLabel, c.buttonUrl);
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
+  const sk = skinOf(c.app);
   return (
-    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item">
+    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
           <img {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
+      {sk.layers}
       <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
         {c.iconUrl && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl} />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
@@ -1459,8 +1462,10 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const centered = d.cardAlign === "center";
     const linkAll = d.cardLinkAll === "on" && !ed;
     const ratio = CARD_RATIO[d.cardRatio ?? "auto"] ?? CARD_RATIO.auto;
+    const sk = skinOf(c.app);
     return (
-      <article key={i} data-fx="item" className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative")}>
+      <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative", sk.cls)}>
+        {sk.layers}
         <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl}>
           <div className={cn("relative", horizontal && "md:w-2/5 md:shrink-0")}>
             {c.imageUrl ? (
@@ -1912,8 +1917,10 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
         const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
         const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
   const contract = !view || view.canContract;
+  const sk = skinOf(p.app);
   return (
-          <article key={i} data-fx="item" className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border")}>
+          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
+            {sk.layers}
             {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
             <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
             <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
@@ -2009,8 +2016,9 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
     <section className="container py-10 md:py-14">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título (opcional)" />
       <dl className={cn("grid gap-6 text-center", d.items.length > 1 && "sm:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3", d.items.length > 3 && "lg:grid-cols-4")}>
-        {d.items.map((s, i) => (
-          <div key={i} data-fx="item" className="rounded-2xl border border-border bg-card p-6 text-card-foreground">
+        {d.items.map((s, i) => { const sk = skinOf(s.app); return (
+          <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("rounded-2xl border border-border bg-card p-6 text-card-foreground", sk.cls)}>
+            {sk.layers}
             <dt className="sr-only">{s.label}</dt>
             <dd className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-4xl font-bold text-primary md:text-5xl">
               <CountUp value={s.value} animate={d.animate === "on" && !ed} />
@@ -2018,7 +2026,7 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
             </dd>
             <Txt k={`items.${i}.label`} value={s.label} as="dd" className="mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Qué mide esta cifra" />
           </div>
-        ))}
+        ); })}
       </dl>
     </section>
   );
@@ -2350,8 +2358,10 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
       <div className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
         {d.items.map((it, i) => {
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
+          const sk = skinOf(it.app);
           return (
-            <div key={i} data-fx="item" className={rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden")}>
+            <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
+              {sk.layers}
               {it.imageUrl ? (
                 <img {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
@@ -2517,6 +2527,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
     const stars = Number(it.rating) || 0;
     const hasAuthor = !!(it.author || it.role);
     const stripe = editorial && d.highlight === "on" && n >= 3 && i === Math.floor(n / 2) && n % 2 === 1;
+    const sk = skinOf(it.app);
     if (editorial) {
       // Tarjeta editorial: fondo cálido de la marca, comillas grandes decorativas, texto protagonista y autoría discreta.
       // Sin autoría acreditada no se pinta ninguna zona vacía; las estrellas solo si hay una valoración guardada.
@@ -2524,11 +2535,15 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         <figure
           key={i}
           data-fx="item"
+          data-ia={sk.attr}
+          style={sk.style}
           className={cn(
+            sk.cls,
             "relative flex h-full flex-col rounded-2xl border border-primary/15 bg-[color-mix(in_oklab,var(--primary)_7%,var(--card))] p-7 text-card-foreground shadow-[0_10px_30px_-18px_rgba(0,0,0,0.25)] md:p-8",
             stripe && "lg:-translate-y-2 lg:border-primary/30 lg:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.3)]",
           )}
         >
+          {sk.layers}
           <span aria-hidden className="quote-editorial pointer-events-none select-none text-6xl leading-none text-primary/45 [font-family:'Playfair_Display',Georgia,serif] md:text-7xl">&ldquo;</span>
           {stars > 0 && (
             <p className="mt-1 flex gap-0.5 text-primary" role="img" aria-label={`Valoración: ${stars} de 5`}>
@@ -2551,7 +2566,8 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
       );
     }
     return (
-      <figure key={i} data-fx="item" className="flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+      <figure key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", sk.cls)}>
+        {sk.layers}
         {stars > 0 ? (
           <p className="mb-3 flex gap-0.5 text-amber-500" role="img" aria-label={`Valoración: ${stars} de 5`}>
             {Array.from({ length: 5 }, (_, s) => (
@@ -3362,6 +3378,24 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
       })}
     </>
   );
+}
+
+/**
+ * BE-07: apariencia propia de un elemento de lista (tarjeta, plan, opinión, cifra, ventaja). Mismo componente para el editor, la vista
+ * previa y la web publicada. Sin `app` no devuelve nada: ni clases, ni estilo, ni capas (el HTML es el de siempre).
+ * El fondo y la superposición reutilizan las capas multicapa (`ExtraLayers`); borde, radio, sombra, opacidad y tono del texto, el
+ * motor de aspecto de ES-041. Las capas van detrás del contenido (z negativo dentro de un contexto propio) y recortadas al radio.
+ */
+function skinOf(app: ItemAppearance | undefined): { style?: CSSProperties; attr?: string; cls?: string; layers: ReactNode } {
+  if (!app) return { layers: null };
+  const style = itemAppearanceStyle(app) as CSSProperties;
+  const layered = hasItemLayers(app);
+  return {
+    style: Object.keys(style).length ? style : undefined,
+    attr: "on",
+    cls: layered ? "relative isolate" : undefined,
+    layers: layered ? <div aria-hidden data-ia-layers className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ borderRadius: "inherit" }}><ExtraLayers layers={app.layers!} /></div> : null,
+  };
 }
 
 /** Separadores de sección (ES-014): forma predefinida en el borde superior y/o inferior, por encima del fondo y sin capturar clics. */
