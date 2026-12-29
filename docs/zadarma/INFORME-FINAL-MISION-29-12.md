@@ -52,3 +52,10 @@ Un vínculo inferido erróneo (mitigado: solo con pareja única y mutua; se mues
 
 ## 14. La centralita real
 Sin modificaciones: no se ha tocado Zadarma, el escenario 11, las extensiones ni el desvío de la 103.
+
+## 15. Cierre posterior a la orden de cierre (29/12, noche)
+- **Grabaciones y transcripciones:** ya cubiertas por `server/vapiPrivacy.ts` (por defecto no se guardan; las grabaciones nunca; la transcripción solo con la autorización expresa `VAPI_STORE_TRANSCRIPTS=1`); pruebas en `server/vapiPrivacy.test.ts`. Sin cambios.
+- **Registro de incidencias de webhooks:** nuevo `server/vapiIncidents.ts` (clasifica 401/403, 404, 429, 5xx, timeouts, caídas de red y fallos propios; sin datos de llamada). Un fallo al procesar un aviso se anota en `integration_status`/`integration_events` (proveedor «vapi»; solo cambios de estado). El detalle por aviso ya quedaba en el registro de webhooks.
+- **Concurrencia e idempotencia:** `server/vapiIncidents.test.ts` — 20 entregas simultáneas del mismo informe final (se mide una vez), llamadas simultáneas distintas, dos consecutivas del mismo número, liberación del reclamo tras un fallo, caída de la base al reclamar y avisos tardíos. La barrera real es `INSERT IGNORE` sobre una clave única de MySQL; estas pruebas la modelan con una base simulada (la comprobación contra MySQL real queda a cargo de la CI de integración).
+- **Panel:** la tarjeta del teléfono de Elea muestra la «Conexión telefónica» con el nivel de `zadarmaVapiReadiness` (ES/DE). Hoy nunca pasa de «Configuración del proveedor pendiente» sin evidencia real; no se fuerza.
+- **Sigue pendiente solo de Jorge:** llamadas reales, desvío de la 103, escenario 11, credenciales, activación pública.
