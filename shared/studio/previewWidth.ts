@@ -9,7 +9,35 @@ export const PREVIEW_WIDTH_MIN = 280;
 export const PREVIEW_WIDTH_MAX = 2560;
 
 /** Referencias habituales (móvil, tableta, portátil, escritorio). */
-export const PREVIEW_WIDTH_PRESETS = [320, 360, 375, 390, 414, 430, 768, 820, 1024, 1280, 1366, 1440, 1536, 1920] as const;
+export const PREVIEW_WIDTH_PRESETS = [320, 360, 375, 390, 414, 430, 768, 820, 1024, 1280, 1366, 1440, 1536, 1920, 2560] as const;
+
+/** Anchos que recorre el informe de desbordes (ES-047): móvil pequeño a pantalla ancha. */
+export const REPORT_WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1366, 1440, 1920, 2560] as const;
+
+/** Máximo de anchos de referencia propios que se guardan. */
+export const CUSTOM_WIDTHS_MAX = 12;
+
+/**
+ * Anchos de referencia propios (ES-047): lista saneada, sin repetidos ni los que ya son de serie, ordenada.
+ * Solo añaden referencias al lienzo y al informe: los cortes de la web publicada siguen siendo 767 / 1023.
+ */
+export function normalizeCustomWidths(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen: number[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const w = clampPreviewWidth(raw[i]);
+    if (w == null || seen.indexOf(w) >= 0 || (PREVIEW_WIDTH_PRESETS as readonly number[]).indexOf(w) >= 0) continue;
+    seen.push(w);
+  }
+  return seen.sort((a, b) => a - b).slice(0, CUSTOM_WIDTHS_MAX);
+}
+
+/** Anchos del informe: los de serie más los propios, sin repetir. */
+export function reportWidths(custom: number[]): number[] {
+  const all = (REPORT_WIDTHS as readonly number[]).slice();
+  normalizeCustomWidths(custom).forEach((w) => { if (all.indexOf(w) < 0) all.push(w); });
+  return all.sort((a, b) => a - b);
+}
 
 /** Entero dentro de los límites, o null si no es un ancho válido. */
 export function clampPreviewWidth(v: unknown): number | null {
