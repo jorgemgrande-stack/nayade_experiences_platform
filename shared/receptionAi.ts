@@ -390,7 +390,12 @@ export const VAPI_TOOL_NAMES = {
   availability: "consultar_disponibilidad",
   request: "crear_solicitud",
   humans: "comprobar_atencion_humana",
+  /** Elephant Knowledge por voz (solo se publica con la bandera de la empresa encendida). */
+  knowledge: "consultar_conocimiento",
 } as const;
+
+/** Instrucción que acompaña a la herramienta de conocimiento: sin dato, se dice y se ofrece solicitud; nunca se inventa. */
+export const KNOWLEDGE_TOOL_RULE = `Si el cliente pregunta algo que no está en tu información, usa la herramienta ${"consultar_conocimiento"} con su pregunta. Responde solo con lo que devuelva. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
 
 /** Prompt de sistema de la recepcionista para un canal. `humansNow` solo se usa en el chat (la voz lo pregunta con una herramienta). */
 export function buildSystemPrompt(p: {
@@ -474,6 +479,8 @@ export function buildVapiAssistant(p: {
   secret: string;
   /** Números propios de la empresa (Phone, solo lectura): impiden una transferencia que vuelva a la asistente. */
   ownNumbers?: ReadonlyArray<string>;
+  /** Publica la herramienta `consultar_conocimiento` (Elephant Knowledge, bandera de la empresa). Apagado: el asistente no cambia. */
+  knowledgeTool?: boolean;
 }): Record<string, unknown> {
   const s = p.settings;
   const server = { url: p.toolsUrl, secret: p.secret };
@@ -521,11 +528,14 @@ export function buildVapiAssistant(p: {
     tools.push(fn(VAPI_TOOL_NAMES.humans, "Indica si ahora mismo hay alguien del equipo atendiendo para pasarle la llamada.", {}, []));
     tools.push({ type: "transferCall", destinations: [{ type: "number", number: transfer, message: s.language === "es" ? "Te paso con el equipo, un momento." : "One moment, please.", transferPlan: { mode: "blind-transfer", fallbackPlan: { message: s.language === "es" ? "No he podido pasarte con el equipo. Si quieres, dejamos tu solicitud para que te devuelvan la llamada." : "I could not reach the team. If you like, I can take a request so they call you back.", endCallEnabled: false } } }] });
   }
+  if (p.knowledgeTool) {
+    tools.push(fn(VAPI_TOOL_NAMES.knowledge, "Busca en la información autorizada de la empresa la respuesta a una pregunta del cliente.", { pregunta: { type: "string", maxLength: 200, description: "La pregunta del cliente, tal como la ha dicho." } }, ["pregunta"]));
+  }
   return {
     name: `Recepción ${oneLine(p.companyName)}`.slice(0, 40).trim(),
     firstMessage: s.greeting?.trim() || defaultGreeting(s, p.companyName),
     firstMessageMode: "assistant-speaks-first",
-    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.3, messages: [{ role: "system", content: p.systemPrompt }], tools },
+    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.3, messages: [{ role: "system", content: p.knowledgeTool ? `${p.systemPrompt}\n\n${KNOWLEDGE_TOOL_RULE}` : p.systemPrompt }], tools },
     transcriber: { provider: "deepgram", model: "nova-2", language: s.language },
     endCallFunctionEnabled: true,
     server: { url: p.webhookUrl, secret: p.secret },

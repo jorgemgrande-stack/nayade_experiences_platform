@@ -18,6 +18,7 @@ import { normalizeBoxModel } from "../../shared/studio/boxModel";
 import { normalizeVector } from "../../shared/studio/vector";
 import { normalizeAnim } from "../../shared/studio/anim";
 import { isPartColor } from "../../shared/studio/parts";
+import { normalizeComp } from "../../shared/studio/components";
 import { normalizeParts } from "../../shared/studio/parts";
 import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
@@ -411,7 +412,7 @@ export function normalizeStyle(v: unknown): BlockStyle | undefined {
     contentY: oneOf(v.contentY, BLOCK_CONTENT_YS, "center"),
     contentWidth: oneOf(v.contentWidth, BLOCK_CONTENT_WIDTHS, "auto"),
     overlayDir: oneOf(v.overlayDir, BLOCK_OVERLAY_DIRS, "flat"),
-    overlayOpacity: clampInt(v.overlayOpacity, 0, 95, 0),
+    overlayOpacity: clampInt(v.overlayOpacity, 0, 100, 0),
     bgX: clampInt(v.bgX, 0, 100, 50),
     bgY: clampInt(v.bgY, 0, 100, 50),
     bgZoom: clampInt(v.bgZoom, 100, 250, 100),
@@ -513,6 +514,7 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   anim: normalizeAnim,
   /** ES-037: solo `true` se guarda */
   locked: (raw) => (raw === true ? true : undefined),
+  comp: normalizeComp,
 };
 
 function normalizeOne(b: unknown, ctx: NormalizeCtx, depth: number): PageBlock {

@@ -3,6 +3,7 @@
  * `#bloque-<id>`: el identificador no cambia al renombrar ni al mover la sección. Solo llevan ese `id` en la web los
  * bloques a los que de verdad apunta algún enlace (las páginas sin enlaces así se pintan igual que antes).
  */
+import { connectorTargets } from "./vector";
 import { blockLabel, type PageBlock } from "../pageBlocks";
 import { BLOCK_HASH } from "./groups";
 import { walk } from "./tree";
@@ -45,5 +46,7 @@ export function linkedBlockIds(blocks: PageBlock[]): Set<string> {
   const text = JSON.stringify(blocks);
   const re = /#bloque-([a-z0-9_-]{1,64})/gi;
   for (let m = re.exec(text); m; m = re.exec(text)) found.add(m[1]);
+  // ES-040: los conectores localizan sus extremos por el identificador del bloque
+  walk(blocks, ({ block }) => { connectorTargets(block).forEach((id) => found.add(id)); });
   return found;
 }

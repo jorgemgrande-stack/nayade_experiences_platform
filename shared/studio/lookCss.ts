@@ -1,0 +1,129 @@
+/**
+ * Elephant Studio ES-041: CSS de `block.look`. Parte pura y sin JavaScript en el navegador: los estados interactivos salen de los
+ * selectores :hover / :active / :focus-visible / [aria-disabled]. Solo se emite lo que el bloque configura. Todo valor sale de
+ * números ya acotados y de listas cerradas (ver `look.ts`), nunca de texto libre.
+ */
+import { gradientCss, type BlockLook, type LookEdge, type LookFill, type LookGlow, type LookShadow, type LookState, FILTER_RANGE, LOOK_CORNERS, LOOK_FILTERS, LOOK_SIDES } from "./look";
+import { partColorCss } from "./parts";
+import { DEVICE_MEDIA } from "./responsive";
+
+const CORNER_CSS = { tl: "top-left", tr: "top-right", br: "bottom-right", bl: "bottom-left" } as const;
+/** Número para CSS sin ceros sobrantes (0,375 y no 0.3750000001) */
+const n = (v: number): string => String(+v.toFixed(4));
+const color = (c: string, alpha?: number): string => {
+  const css = partColorCss(c);
+  return alpha === undefined || alpha >= 100 ? css : `color-mix(in srgb, ${css} ${n(alpha)}%, transparent)`;
+};
+
+function shadowCss(s: LookShadow): string {
+  return `${s.inset ? "inset " : ""}${n(s.x)}px ${n(s.y)}px ${n(s.blur)}px ${n(s.spread)}px ${color(s.color, s.alpha)}`;
+}
+/** Resplandor: luz ceñida al borde. Halo: luz amplia y difusa que se aleja del elemento. */
+const glowCss = (g: LookGlow): string => `0 0 ${n(g.size)}px ${n(g.size * 0.1)}px ${color(g.color, g.alpha)}`;
+const haloCss = (g: LookGlow): string => `0 0 ${n(g.size * 1.5)}px ${n(g.size * 0.5)}px ${color(g.color, g.alpha)}`;
+const fillCss = (f: LookFill): string[] =>
+  f.kind === "solid"
+    ? [`background-color:${color(f.color, f.alpha)}`, "background-image:none"]
+    : [`background-image:${gradientCss(f.kind, color(f.color, f.alpha), color(f.color2 ?? "background", f.alpha), f.angle, f.cx, f.cy)}`, "background-color:transparent"];
+const edgeCss = (side: string, e: LookEdge): string => (e.w === 0 ? `border-${side}:0 none` : `border-${side}:${n(e.w)}px ${e.style} ${color(e.color, e.alpha)}`);
+
+function maskCss(kind: string, size: number): string {
+  const solid = `#000 ${100 - size}%`;
+  switch (kind) {
+    case "fade-bottom": return `linear-gradient(to bottom, ${solid}, transparent)`;
+    case "fade-top": return `linear-gradient(to top, ${solid}, transparent)`;
+    case "fade-left": return `linear-gradient(to left, ${solid}, transparent)`;
+    case "fade-right": return `linear-gradient(to right, ${solid}, transparent)`;
+    case "fade-edges": return `linear-gradient(to bottom, transparent, #000 ${size / 2}%, #000 ${100 - size / 2}%, transparent)`;
+    case "ellipse": return `radial-gradient(ellipse closest-side, ${solid}, transparent 100%)`;
+    case "diagonal": return `linear-gradient(135deg, ${solid}, transparent)`;
+    default: return "none";
+  }
+}
+
+/** Declaraciones de un estado. `base` es el estado normal: lo compuesto (sombras, filtro, bordes) se calcula sobre base+estado. */
+function declarations(s: LookState, base: LookState | undefined): string[] {
+  const out: string[] = [];
+  if (s.opacity !== undefined) out.push(`opacity:${n(s.opacity / 100)}`);
+  if (s.fill) out.push(...fillCss(s.fill));
+  if (s.border) {
+    for (const side of LOOK_SIDES) {
+      const e = s.border[side];
+      if (e) out.push(edgeCss(side, e));
+    }
+  }
+  if (s.radius) {
+    for (const c of LOOK_CORNERS) if (s.radius[c] !== undefined) out.push(`border-${CORNER_CSS[c]}-radius:${n(s.radius[c]!)}px`);
+    out.push("overflow:hidden");
+  }
+  if (s.shadows || s.glow || s.halo) {
+    const m = { ...(base ?? {}), ...s };
+    const list = [...(m.shadows ?? []).map(shadowCss), ...(m.glow ? [glowCss(m.glow)] : []), ...(m.halo ? [haloCss(m.halo)] : [])];
+    out.push(`box-shadow:${list.length ? list.join(", ") : "none"}`);
+  }
+  if (s.blur !== undefined || s.filters) {
+    const m = { ...(base ?? {}), ...s };
+    const f: string[] = [];
+    if (m.blur) f.push(`blur(${n(m.blur)}px)`);
+    for (const k of LOOK_FILTERS) {
+      const v = m.filters?.[k];
+      if (v === undefined || v === FILTER_RANGE[k][2]) continue;
+      f.push(k === "hue" ? `hue-rotate(${n(v)}deg)` : `${k}(${n(v)}%)`);
+    }
+    out.push(`filter:${f.length ? f.join(" ") : "none"}`);
+  }
+  if (s.backdrop !== undefined) {
+    const v = s.backdrop ? `blur(${n(s.backdrop)}px)` : "none";
+    out.push(`-webkit-backdrop-filter:${v}`, `backdrop-filter:${v}`);
+  }
+  if (s.blend) out.push(`mix-blend-mode:${s.blend}`);
+  if (s.mask) {
+    const v = maskCss(s.mask.kind, s.mask.size);
+    out.push(`-webkit-mask-image:${v}`, `mask-image:${v}`);
+  }
+  return out;
+}
+
+const STATE_SELECTORS: Record<"hover" | "active" | "focus" | "disabled", string[]> = {
+  hover: [":hover"],
+  active: [":active"],
+  focus: [":focus-visible", ":has(:focus-visible)"],
+  disabled: ['[aria-disabled="true"]', ':has([aria-disabled="true"])', ":has(:disabled)"],
+};
+/** Todo lo que pinta un fondo propio: los fondos de la caja interior se anulan para que se vea. */
+export const lookPaintsBackground = (l: BlockLook): boolean => !!l.video || [l.base, l.tablet, l.mobile, l.hover, l.active, l.focus, l.disabled].some((s) => !!s?.fill);
+/** Identificador seguro para el selector (los ids de bloque ya lo son; aquí se vuelve a filtrar) */
+const safeId = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/g, "");
+
+export function lookCss(look: BlockLook | undefined, id: string): string {
+  if (!look) return "";
+  const sel = `[data-lk="${safeId(id)}"]`;
+  const css: string[] = [];
+  const rule = (selector: string, decl: string[], media?: string) => {
+    if (!decl.length) return;
+    const body = `${selector}{${decl.join(";")}}`;
+    css.push(media ? `@media ${media}{${body}}` : body);
+  };
+  const hasStates = !!(look.hover || look.active || look.focus || look.disabled);
+  const base = look.base;
+  const baseDecl = base ? declarations(base, base) : [];
+  if (look.video) baseDecl.push("position:relative", "isolation:isolate");
+  rule(sel, baseDecl);
+  if (look.tablet) rule(sel, declarations(look.tablet, base), DEVICE_MEDIA.tablet);
+  if (look.mobile) rule(sel, declarations(look.mobile, base), DEVICE_MEDIA.mobile);
+  if (hasStates || look.transition) {
+    const t = look.transition ?? { ms: 200, ease: "ease" as const };
+    const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
+    rule(sel, [`transition:${t.ms === 0 ? "none" : props.map((p) => `${p} ${t.ms}ms ${t.ease}`).join(", ")}`]);
+    css.push(`@media (prefers-reduced-motion:reduce){${sel}{transition:none}}`);
+  }
+  for (const k of ["hover", "active", "focus", "disabled"] as const) {
+    const st = look[k];
+    if (!st) continue;
+    const decl = declarations(st, base);
+    // El efecto de pasar el ratón solo en dispositivos que lo tienen (en táctil se quedaría «pegado»)
+    for (const suffix of STATE_SELECTORS[k]) rule(`${sel}${suffix}`, decl, k === "hover" ? "(hover:hover)" : undefined);
+  }
+  if (lookPaintsBackground(look)) css.push(`${sel}>*,${sel}>.container>*{background:none!important}`);
+  return css.join("");
+}

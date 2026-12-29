@@ -169,6 +169,7 @@ export default {
     aiNoSummary: "Reception AI no ha dejado resumen de esta llamada.",
     aiReason: "Motivo",
     aiCallback: "La persona pidió que la llamen.",
+    aiInferredNote: "Conversación asociada por evidencia coincidente y única (inferida); puede corregirse a mano.",
     aiPending: "Pendiente de conciliar con la conversación de Reception AI: todavía no hay un vínculo seguro con esta llamada.",
     status: "Estado",
     ready: "Asistente configurada",

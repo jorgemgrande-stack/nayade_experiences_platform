@@ -10,13 +10,18 @@ import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
+import { VectorLayer } from "@/components/site/VectorLayer";
 import { layoutCss } from "@shared/studio/layoutCss";
+import { hasAnim } from "@shared/studio/anim";
+import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
-import type { BgLayer } from "@shared/studio/layers";
+import { gradientCss, type BgLayer } from "@shared/studio/layers";
+import { lookCss } from "@shared/studio/lookCss";
+import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
@@ -3156,10 +3161,15 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
     <>
       {layers.map((l, i) => {
         const common = { opacity: l.opacity / 100, mixBlendMode: l.blend === "normal" ? undefined : l.blend } as CSSProperties;
-        if (l.kind === "image") {
-          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.position === "center" ? undefined : l.position }} />;
+        if (l.kind === "image" && (l.size !== undefined || l.repeat)) {
+          // Tamaño propio o mosaico: va como fondo CSS (la imagen normal se ajusta con object-fit)
+          const bgStyle: CSSProperties = { ...common, backgroundImage: `url("${l.url}")`, backgroundRepeat: l.repeat ? "repeat" : "no-repeat", backgroundSize: l.size !== undefined ? `${l.size}% auto` : l.fit === "contain" ? "contain" : "cover", backgroundPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position ?? "center" };
+          return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={bgStyle} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: `linear-gradient(${l.angle ?? 180}deg, ${partColorCss(l.color ?? "background")}, ${partColorCss(l.color2 ?? "background")})` } : { backgroundColor: partColorCss(l.color ?? "background") };
+        if (l.kind === "image") {
+          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
+        }
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
@@ -3177,15 +3187,34 @@ function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
   );
 }
 
+/**
+ * Estilos y efectos universales (ES-041): envoltorio del bloque con su aspecto propio (`block.look`). El CSS (incluidos hover, activo,
+ * foco, deshabilitado, tableta y móvil) se genera solo para los bloques que lo usan. Sin `look` no se añade nada.
+ */
+function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
+  const look = block.look;
+  if (!look) return <>{children}</>;
+  const hidden = !edit && block.style ? hiddenClasses({ ...DEFAULT_BLOCK_STYLE, ...block.style }) : "";
+  return (
+    <div data-lk={block.id} className={hidden || undefined}>
+      <style>{lookCss(look, block.id)}</style>
+      {look.video && <LookVideoBg video={look.video} edit={edit} />}
+      {children}
+    </div>
+  );
+}
+
 function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const inner = <StyleFrameInner block={block} edit={edit}>{children}</StyleFrameInner>;
-  if (!block.divider) return inner;
+  if (!block.divider) return <LookFrame block={block} edit={edit}>{inner}</LookFrame>;
   return (
-    <div className="relative">
-      {inner}
-      {block.divider.top && <DividerShapeSvg d={block.divider.top} edge="top" />}
-      {block.divider.bottom && <DividerShapeSvg d={block.divider.bottom} edge="bottom" />}
-    </div>
+    <LookFrame block={block} edit={edit}>
+      <div className="relative">
+        {inner}
+        {block.divider.top && <DividerShapeSvg d={block.divider.top} edge="top" />}
+        {block.divider.bottom && <DividerShapeSvg d={block.divider.bottom} edge="bottom" />}
+      </div>
+    </LookFrame>
   );
 }
 
@@ -3828,7 +3857,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className)} style={overlap.style}>
+    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style}>
+      {b.vec && <VectorLayer vec={b.vec} blockId={b.id} />}
       <div
         data-qr-cols={b.id}
         className={cn(
@@ -3975,7 +4005,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
   return (
     <>
       {blocks.map((b, i) => {
-        const content = (
+        const inner = (
           <BlockCtx.Provider value={b}>
             <FxTarget id={b.id}>
             <LinkedTarget id={b.id}>
@@ -3996,6 +4026,8 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             </FxTarget>
           </BlockCtx.Provider>
         );
+        /* ES-042: animaciones del bloque (línea de tiempo, parallax y trazado SVG) */
+        const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
         const run = ed && parent === null ? groupRun(blocks, i) : null;
         const lay = layoutCss(b);
         const framed = (node: ReactNode) => (lay ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);

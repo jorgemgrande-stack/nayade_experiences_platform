@@ -54,3 +54,11 @@ describe("seguimiento comercial de las llamadas atendidas por la asistente", () 
     for (const structuredData of [{ callbackRequested: false }, {}, null, { callbackRequested: "sí" }]) expect(aiFollowupTarget({ ...base, structuredData })).toBeNull();
   });
 });
+
+describe("vínculo inferido visible en el resultado de IA", () => {
+  it("toAiResult expone el método para que Phone lo marque como inferido", () => {
+    expect(toAiResult(row({ linkMethod: "inferred" } as any)).linkMethod).toBe("inferred");
+    expect(toAiResult(row({ linkMethod: "pbx_call_id" } as any)).linkMethod).toBe("pbx_call_id");
+    expect(toAiResult(row()).linkMethod ?? null).toBeNull();
+  });
+});

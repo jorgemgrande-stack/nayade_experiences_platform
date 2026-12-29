@@ -14,8 +14,11 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { LookEditor } from "@/components/admin/studio/LookEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
+import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
+import { VectorEditor } from "@/components/admin/studio/VectorEditor";
 import { DividerEditor } from "@/components/admin/studio/DividerEditor";
 import { SLIDE_FOCUS, type Framing } from "@shared/studio/responsive";
 import { carryKey, itemKey, markCopy, patchByKey } from "@shared/studio/itemKeys";
@@ -234,8 +237,11 @@ export function BlockInspector({
           <DeviceDesign block={block} update={update} />
           {pro && <SpacingEditor block={block} update={update} />}
           <PositionEditor block={block} update={update} />
+          <AnimationEditor block={block} update={update} />
           <BoxEditor block={block} update={update} />
+          <VectorEditor block={block} update={update} />
           {pro && <LayersEditor block={block} update={update} />}
+          {pro && <LookEditor block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
@@ -1373,7 +1379,7 @@ function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: Blo
             {(style.overlayDir === "left" || style.overlayDir === "right") && (
               <p className="text-xs text-muted-foreground">{tx("En el móvil la capa se degrada desde abajo y el contenido baja, para dejar libre la parte alta de la foto.")}</p>
             )}
-            <RangeField label={tx("Fuerza de la capa")} value={style.overlayOpacity} min={0} max={95} step={5} unit="%" zeroLabel={tx("La de serie")} onChange={(n) => setStyle({ overlayOpacity: n })} />
+            <RangeField label={tx("Fuerza de la capa")} value={style.overlayOpacity} min={0} max={100} step={1} unit="%" zeroLabel={tx("La de serie")} onChange={(n) => setStyle({ overlayOpacity: n })} />
             <div className="space-y-3 rounded-lg border border-border p-3">
               <p className="text-sm font-medium">{tx("Movimiento de la foto")}</p>
               <Segmented

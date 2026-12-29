@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
   LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -44,7 +44,8 @@ import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@
 import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
-import { overflowIssues } from "@shared/studio/overflow";
+import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
@@ -74,6 +75,8 @@ import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import type { GroupSide } from "@/components/admin/studio/LeftPanel";
 import { LeftPanel, revealLibraryGroup, type LeftTab } from "@/components/admin/studio/LeftPanel";
 import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/components/admin/studio/GlobalBlocksStudio";
+import { CreateComponentDialog } from "@/components/admin/studio/ComponentsStudio";
+import { componentIssues } from "@shared/studio/components";
 import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
@@ -254,6 +257,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
+  const [customRefWidths, setCustomRefWidths] = useCustomWidths();
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
   const wide = typeof window !== "undefined" ? window.innerWidth >= 1100 : true;
@@ -310,6 +314,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Bloques globales (CAP-20): vinculados por referencia; el lienzo los pinta con su contenido publicado, de solo lectura
   const globals = useGlobalCatalog();
   const [convertOpen, setConvertOpen] = useState(false);
+  // ES-039: crear un componente personalizado (bloque global con propiedades y variantes) desde la selección
+  const [componentOpen, setComponentOpen] = useState(false);
   // Mis diseños: bloques guardados para reutilizar en cualquier página
   const savedQ = trpc.cms.savedBlocks.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
   const savedBlocks = savedQ.data ?? [];
@@ -964,22 +970,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
   const publishIssues = useMemo((): PublishIssue[] => {
     if (!confirmPublish) return [];
-    const base = prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined);
+    const compIssues: PublishIssue[] = !globals.loaded ? [] : componentIssues(blocks, (k) => { const e = globals.lookup(k); return e ? { key: e.key, name: e.name, status: e.status, published: e.published } : undefined; }).map((i) => ({ blockId: i.blockId, block: blockLabel("global_ref"), message: i.message, params: i.params, ...(i.blocking ? { blocking: true } : {}) }));
+    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined), ...compIssues];
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
-    const dev = device === "mobile" ? tx("móvil") : device === "tablet" ? tx("tableta") : tx("escritorio");
-    const extra: PublishIssue[] = overflowIssues(m.samples, m.viewport, m.pageScrollWidth).map((o) => {
+    const vdev = deviceForWidth(m.viewport);
+    const dev = `${vdev === "mobile" ? tx("móvil") : vdev === "tablet" ? tx("tableta") : tx("escritorio")} · ${m.viewport} px`;
+    // ES-047: solo avisan los desbordes que son errores; los intencionados (desplazamiento propio o marcados) no
+    const extra: PublishIssue[] = classifyOverflow(m.samples, m.viewport, m.pageScrollWidth, intentionalIds(blocks)).filter((o) => o.intent === "error").map((o) => {
       const b = o.blockId ? findBlock(blocks, o.blockId)?.block : undefined;
-      const message = o.kind === "page" ? "La página se desplaza hacia los lados en la vista {device}: algo sobresale {n} px."
-        : o.kind === "outside" ? "Sobresale {n} px por el lado derecho en la vista {device}."
-        : o.kind === "block" ? "Hay contenido más ancho que su caja ({n} px) en la vista {device}: puede verse cortado."
-        : "Una imagen se ve deformada en la vista {device}: revisa su encuadre.";
+      const message = overflowMessage(o.kind, o.cause);
       return { blockId: o.blockId, block: b ? blockLabel(b.type) : "Página", message, params: { n: o.by, device: dev } };
     });
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages]);
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup]);
   // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
   const selForm = formNeeds(selected);
   const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
@@ -1296,8 +1302,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span aria-hidden>px</span>
-            <datalist id="studio-preview-widths">{PREVIEW_WIDTH_PRESETS.map((w) => <option key={w} value={w} />)}</datalist>
+            <datalist id="studio-preview-widths">{[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => <option key={w} value={w} />)}</datalist>
           </label>
+          <OverflowReport
+            blocks={blocks}
+            nameOf={(id) => { const f = findBlock(blocks, id); return f ? nameOf(f.block) : tx("Página"); }}
+            customWidths={customRefWidths}
+            onCustomWidths={setCustomRefWidths}
+            onWidth={applyWidth}
+            onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+          />
           <button
             type="button"
             onClick={toggleProductionView}
@@ -1710,6 +1724,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       aria-label={tx("Convertir en bloque global")}
                     >
                       <Link2 className="h-4 w-4" />
+                    </button>
+                  )}
+                  {selected.type !== "global_ref" && (
+                    <button
+                      type="button"
+                      onClick={() => setComponentOpen(true)}
+                      disabled={!!viewing || found?.parent !== null}
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title={found?.parent !== null ? tx("Solo se pueden convertir en componente los bloques de primer nivel: selecciona la sección entera") : tx("Crear componente: un bloque global con propiedades editables y variantes")}
+                      aria-label={tx("Crear componente")}
+                    >
+                      <Puzzle className="h-4 w-4" />
                     </button>
                   )}
                   <span className="shrink-0 text-xs text-muted-foreground">{tx("{v} de {parentSectionN}", { v: found ? found.index + 1 : 0, parentSectionN: parentSection?.block.type === "section" || parentSection?.block.type === "modal" ? (parentSection.block.data.columns[found!.col]?.blocks.length ?? 0) : blocks.length })}</span>
@@ -2154,6 +2180,19 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         onClose={() => setConvertOpen(false)}
         onConverted={(key) => {
           setConvertOpen(false);
+          const ref = createBlock("global_ref", { globalKey: key });
+          doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
+          select(ref.id);
+        }}
+      />
+
+      <CreateComponentDialog
+        open={componentOpen && !!selected && found?.parent === null}
+        blocks={convertChosen}
+        defaultName={selected ? tx(blockLabel(selected.type)) : ""}
+        onClose={() => setComponentOpen(false)}
+        onCreated={(key) => {
+          setComponentOpen(false);
           const ref = createBlock("global_ref", { globalKey: key });
           doc.change(replaceWithRef(blocks, convertChosen.map((b) => b.id), key, ref.id));
           select(ref.id);
