@@ -23,8 +23,10 @@ export interface BlockExt {
   box?: BlockBoxModel;
   vec?: BlockVector;
   anim?: BlockAnim;
+  /** ES-037 gestor de capas: bloqueado (no se mueve ni se edita desde el lienzo ni desde Estructura). Solo `true`; ausente = libre. */
+  locked?: true;
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "locked"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

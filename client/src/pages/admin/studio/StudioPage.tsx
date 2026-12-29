@@ -51,12 +51,14 @@ import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
 import { formNeeds, formStatus } from "@shared/studio/formStatus";
 import { duplicateCost, duplicateMany, effectiveIds, removeMany, setHiddenOn, type BatchAction } from "@shared/studio/batch";
 import { copyLook, pasteLook, readLook } from "@shared/studio/lookClipboard";
+import { aliveIds, cleanStack, duplicateGroup, isLocked, moveLockProblem, nextInStack, renameLayer, setLocked, toggleDevice } from "@shared/studio/layerOps";
+import { buildComponentClip, pasteComponents, readComponentClip, COMPONENT_CLIPBOARD_KEY } from "@shared/studio/componentClipboard";
 import { ReferenceButton, ReferenceLayer, EMPTY_REF, type RefState } from "@/components/admin/studio/ReferenceOverlay";
 import { usePublishPriceReview } from "@/lib/priceCatalog";
 import { sectionTargets } from "@shared/studio/sectionLinks";
 import { asGroup, copyBlocks, groupRun, joinGroupAt, ungrouped } from "@shared/studio/groups";
 import { destinationOf, type Destination } from "@shared/studio/insertion";
-import { countBlocks, createSection, findBlock, insertBlocks, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
+import { countBlocks, createSection, findBlock, insertBlocks, mapBlock, moveBlock, nestable, placeProblem, removeBlock, walk, type Place } from "@shared/studio/tree";
 import { blockSummary } from "@/components/admin/pageBuilder/BlockEditors";
 import { QuickInsert } from "@/components/admin/studio/QuickInsert";
 import { MediaLibraryDialog } from "@/components/ImageUploader";
@@ -108,7 +110,7 @@ const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: 
   { key: "mobile", label: "Móvil", width: 390, icon: Smartphone },
 ];
 const MODE_KEY = "elephant-studio-modo";
-const CLIPBOARD_KEY = "elephant-studio-portapapeles";
+const CLIPBOARD_KEY = COMPONENT_CLIPBOARD_KEY;
 const LOOK_KEY = "elephant-studio-aspecto";
 /** Pasos del zoom del lienzo */
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
@@ -300,6 +302,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Prueba de efectos en el lienzo
   const [fxLive, setFxLive] = useState(false);
   const [fxPlay, setFxPlay] = useState<FxPlay | null>(null);
+  // ES-037: capas ocultas solo en el editor (no se guardan), orden de localizar y pila de Alt+clic
+  const [editorHidden, setEditorHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [locate, setLocate] = useState<{ nonce: number; id: string } | null>(null);
+  const [stack, setStack] = useState<string[]>([]);
 
   // Bloques globales (CAP-20): vinculados por referencia; el lienzo los pinta con su contenido publicado, de solo lectura
   const globals = useGlobalCatalog();
@@ -558,8 +564,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const moveTo = (id: string, place: Place) => {
     const f = findBlock(blocks, id);
     if (!f) return;
-    const problem = place.parent === null ? null : placeProblem(blocks, place, [f.block]);
-    if (problem) return toast.error(problem);
+    const problem = (place.parent === null ? null : placeProblem(blocks, place, [f.block])) ?? moveLockProblem(blocks, id, place);
+    if (problem) return toast.error(tx(problem));
     const next = moveBlock(blocks, id, place);
     if (next !== blocks) doc.change(next);
   };
@@ -599,14 +605,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       doc.change(r.blocks);
       return void toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
     }
-    doc.change(removeMany(blocks, ids));
-    if (selectedId && ids.includes(selectedId)) setSelectedId(null);
-    toast(tx("{n} bloques eliminados.", { n: ids.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+    const free = ids.filter((id) => !isLocked(blocks, id));
+    if (free.length < ids.length) toast.info(tx("{n} bloques bloqueados no se han eliminado.", { n: ids.length - free.length }));
+    if (!free.length) return;
+    doc.change(removeMany(blocks, free));
+    if (selectedId && free.includes(selectedId)) setSelectedId(null);
+    toast(tx("{n} bloques eliminados.", { n: free.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   const remove = (id: string) => {
     const f = findBlock(blocks, id);
     if (!f) return;
+    if (isLocked(blocks, id)) return void toast.error(tx("Este bloque está bloqueado: desbloquéalo en Estructura para eliminarlo."));
     const host = f.parent ? findBlock(blocks, f.parent) : null;
     const siblings = host?.block.type === "section" || host?.block.type === "modal" ? host.block.data.columns[f.col].blocks : blocks;
     doc.change(removeBlock(blocks, id));
@@ -636,26 +646,88 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   /** Pega el bloque copiado (Ctrl+C), con otro identificador, detrás del seleccionado. */
   const pasteBlock = () => {
     if (!doc.loaded || viewing) return;
-    let copied: PageBlock | null = null;
+    let clip = null;
     try {
-      copied = JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null");
+      clip = readComponentClip(JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null"));
     } catch {
-      copied = null;
+      clip = null;
     }
-    if (!copied || typeof copied !== "object" || !moduleDef(copied.type)) return toast.info(tx("No hay ningún bloque copiado. Selecciona uno y pulsa Ctrl+C."));
-    if (!modules.some((m) => m.type === copied!.type)) return toast.error(tx("Ese módulo no está disponible en tu plan."));
-    const [copy] = withUniqueModalSlugs([duplicateBlock(copied)], blocks);
-    if (tooMany(countBlocks([copy]))) return;
-    const place = placeFor([copy]);
+    if (!clip) return toast.info(tx("No hay ningún bloque copiado. Selecciona uno y pulsa Ctrl+C."));
+    const usable = clip.blocks.filter((b) => !!moduleDef(b.type) && modules.some((m) => m.type === b.type));
+    if (!usable.length) return toast.error(tx("Ese módulo no está disponible en tu plan."));
+    const skipped = clip.blocks.length - usable.length;
+    const copies = pasteComponents({ ...clip, blocks: usable }, blocks).map((c) => (c.locked ? (({ locked: _l, ...rest }) => rest as PageBlock)(c) : c));
+    if (tooMany(countBlocks(copies))) return;
+    const place = placeFor(copies);
     if (!place) return;
-    doc.change(insertBlocks(blocks, place, [copy]));
-    select(copy.id);
-    toast.success(tx("«{type}» pegado.", { type: tx(blockLabel(copy.type)) }));
+    doc.change(insertBlocks(blocks, place, copies));
+    select(copies[0].id);
+    toast.success(copies.length > 1 ? tx("{n} bloques pegados.", { n: copies.length }) : tx("«{type}» pegado.", { type: tx(blockLabel(copies[0].type)) }));
+    if (skipped) toast.info(tx("{n} bloques no se han pegado: su módulo no está en tu plan.", { n: skipped }));
+  };
+
+  /** ES-037: copia varios bloques (o un conjunto entero) al portapapeles de componentes, que sobrevive al cambio de página. */
+  const copyComponents = (ids: string[]) => {
+    const clip = buildComponentClip(blocks, ids, slug ?? undefined);
+    if (!clip) return;
+    try {
+      window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clip));
+      toast.success(clip.blocks.length > 1 ? tx("{n} bloques copiados. Pégalos con Ctrl+V, también en otra página.", { n: clip.blocks.length }) : tx("«{type}» copiado. Pégalo con Ctrl+V, también en otra página.", { type: tx(blockLabel(clip.blocks[0].type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el bloque en este navegador."));
+    }
+  };
+  const canPasteComponents = (): boolean => {
+    try { return !!readComponentClip(JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? "null")); } catch { return false; }
+  };
+  const lockBlocks = (ids: string[], locked: boolean) => {
+    if (!doc.loaded || viewing) return;
+    const eff = ids.filter((id) => !!findBlock(blocks, id));
+    if (!eff.length) return;
+    doc.change(setLocked(blocks, eff, locked));
+    toast.success(locked ? tx("{n} bloques bloqueados.", { n: eff.length }) : tx("{n} bloques desbloqueados.", { n: eff.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+  const toggleEditorHidden = (ids: string[]) => setEditorHidden((cur) => {
+    const n = new Set(cur);
+    const allHidden = ids.every((id) => n.has(id));
+    ids.forEach((id) => (allHidden ? n.delete(id) : n.add(id)));
+    return n;
+  });
+  const duplicateRun = (groupId: string) => {
+    if (!doc.loaded || viewing) return;
+    const members = blocks.filter((b) => b.group?.id === groupId);
+    if (tooMany(members.reduce((n, b) => n + countBlocks([b]), 0))) return;
+    const r = duplicateGroup(blocks, groupId, tx("copia"));
+    if (!r) return;
+    doc.change(r.blocks);
+    select(r.copies[0]);
+    toast.success(tx("{n} bloques duplicados.", { n: r.copies.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+  };
+  const copyLookOf = (id: string) => {
+    const f = findBlock(blocks, id);
+    if (!f) return;
+    try {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify(copyLook(f.block)));
+      toast.success(tx("Estilo de «{type}» copiado. Pégalo con Ctrl+Mayús+V en otro bloque.", { type: tx(blockLabel(f.block.type)) }));
+    } catch {
+      toast.error(tx("No se ha podido copiar el estilo en este navegador."));
+    }
+  };
+  const pasteLookOn = (ids: string[]) => {
+    if (!doc.loaded || viewing) return;
+    let look = null;
+    try { look = readLook(JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? "null")); } catch { look = null; }
+    if (!look) return void toast.info(tx("No hay ningún estilo copiado. Selecciona un bloque y pulsa Ctrl+Mayús+C."));
+    let next = blocks;
+    for (const id of ids) next = mapBlock(next, id, (b) => pasteLook(b, look!));
+    if (next !== blocks) doc.change(next);
+    toast.success(tx("Estilo aplicado."), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
   };
 
   // Texto que se está escribiendo sobre la página y aún no se ha confirmado (el lienzo lo avisa)
   const typingPending = useRef(false);
   const setText = (id: string, key: string, value: string) => {
+    if (isLocked(blocks, id)) return;
     doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
   };
@@ -679,15 +751,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (ctrl && key === "d" && selectedId) return duplicate(selectedId);
     if (ctrl && shift && key === "c") return copyBlockLook();
     if (ctrl && shift && key === "v") return pasteBlockLook();
-    if (ctrl && key === "c" && selected) {
-      try {
-        window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(selected));
-        toast.success(tx("«{type}» copiado. Pégalo con Ctrl+V, también en otra página.", { type: tx(blockLabel(selected.type)) }));
-      } catch {
-        toast.error(tx("No se ha podido copiar el bloque en este navegador."));
-      }
-      return;
-    }
+    if (ctrl && key === "c" && selected) return copyComponents([selected.id]);
     if (ctrl && key === "v") return pasteBlock();
     if ((key === "delete" || key === "backspace") && selectedId) return remove(selectedId);
     // Esc: de un módulo dentro de una sección, a la sección; si no, nada seleccionado
@@ -783,6 +847,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       case "move":
         if (!viewing) moveTo(m.id, { parent: m.parent ?? null, col: m.col ?? 0, index: m.index });
         break;
+      case "stack": {
+        const ids = cleanStack(blocks, m.ids);
+        setStack(ids);
+        const to = nextInStack(ids, selectedId);
+        if (to) select(to);
+        break;
+      }
       case "addAt":
         if (!viewing && doc.loaded) setAddAt({ index: m.index, parent: m.parent ?? null, col: m.col ?? 0 });
         break;
@@ -858,9 +929,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       pagePath,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
+      editorHidden: editorHidden.size ? aliveIds(blocks, editorHidden) : undefined,
+      locate,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView, editorHidden, locate]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1378,6 +1451,22 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               destination={tx("Se añadirá {where}.", { where: clickDestination })}
               groupSide={selectedRun ? { value: groupSide, onChange: setGroupSide } : undefined}
               onBatch={batch}
+              layers={viewing ? undefined : {
+                editorHidden,
+                stack,
+                onClearStack: () => setStack([]),
+                onLock: lockBlocks,
+                onRename: (id, name) => doc.change(renameLayer(blocks, id, name)),
+                onToggleDevice: (id, d) => doc.change(toggleDevice(blocks, id, d)),
+                onToggleEditorHidden: toggleEditorHidden,
+                onLocate: (id) => { select(id); setLocate((l) => ({ nonce: (l?.nonce ?? 0) + 1, id })); },
+                onDuplicateGroup: duplicateRun,
+                onCopy: copyComponents,
+                onPaste: pasteBlock,
+                canPaste: canPasteComponents,
+                onCopyLook: copyLookOf,
+                onPasteLook: pasteLookOn,
+              }}
               onUngroup={(groupId) => doc.change(blocks.map((b) => (b.group?.id === groupId ? ungrouped(b) : b)))}
               onAtEnd={found && !(found.parent === null && found.index === blocks.length - 1) ? () => setSelectedId(null) : undefined}
               savedBlocks={savedBlocks}
