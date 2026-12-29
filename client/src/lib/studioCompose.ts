@@ -9,6 +9,8 @@ export interface Measured {
   container: Rect;
   /** El bloque está girado: se puede mover pero no redimensionar con asas */
   rotated: boolean;
+  /** BE-09: escala de pantalla de la composición que lo contiene (1 = sin escalar): los desplazamientos se dividen por ella */
+  k: { x: number; y: number };
 }
 
 const rectOf = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
@@ -45,8 +47,11 @@ export function measureForCompose(ids: string[]): { items: Measured[]; others: R
         const m = /matrix\(([^)]+)\)/.exec(cs.transform)?.[1].split(",").map(Number) ?? [];
         return Math.abs(m[1] ?? 0) > 0.0001 || Math.abs(m[2] ?? 0) > 0.0001;
       })();
+      const fitEl = wrap.closest<HTMLElement>("[data-fit-inner]");
+      const k = { x: parseFloat(fitEl?.dataset.fitKx ?? "") || 1, y: parseFloat(fitEl?.dataset.fitKy ?? "") || 1 };
       items.push({
         id,
+        k,
         rect: rectOf(el.getBoundingClientRect()),
         rotated,
         container: rectOf(parent.getBoundingClientRect()),

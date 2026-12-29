@@ -94,7 +94,7 @@ export function ComposeLayer({ ids, scale, device, blocks, keepRatio, onChange }
         g = s.guides;
       }
       setGuides(g);
-      for (const i of d.items) patches[i.id] = { dx, dy, ctx: i.ctx };
+      for (const i of d.items) patches[i.id] = { dx: dx / i.k.x, dy: dy / i.k.y, ctx: i.ctx };
       setPreview(d.items.map((i) => ({ ...i.rect, x: i.rect.x + dx, y: i.rect.y + dy })));
     } else if (d.handle) {
       const it = d.items[0];
@@ -105,7 +105,7 @@ export function ComposeLayer({ ids, scale, device, blocks, keepRatio, onChange }
       else { rect = resizeRect(it.rect, d.handle, dx, dy); setGuides([]); }
       const horiz = d.handle.includes("e") || d.handle.includes("w");
       const vert = d.handle.includes("n") || d.handle.includes("s");
-      patches[it.id] = { dx: rect.x - it.rect.x, dy: rect.y - it.rect.y, ...(horiz || ratio ? { w: rect.w } : {}), ...(vert || ratio ? { h: rect.h } : {}), ctx: it.ctx };
+      patches[it.id] = { dx: (rect.x - it.rect.x) / it.k.x, dy: (rect.y - it.rect.y) / it.k.y, ...(horiz || ratio ? { w: rect.w / it.k.x } : {}), ...(vert || ratio ? { h: rect.h / it.k.y } : {}), ctx: it.ctx };
       setPreview([rect]);
     }
     onChange(applyLayoutPatches(d.base, device, patches), d.key);
@@ -129,7 +129,7 @@ export function ComposeLayer({ ids, scale, device, blocks, keepRatio, onChange }
     const m = measureForCompose(ids);
     if (!m) return;
     const patches: Record<string, LayoutPatch> = {};
-    for (const i of m.items) if (!locked(i.id) && isDraggable(posOf(i.id))) patches[i.id] = { dx: k[0], dy: k[1], ctx: i.ctx };
+    for (const i of m.items) if (!locked(i.id) && isDraggable(posOf(i.id))) patches[i.id] = { dx: k[0] / i.k.x, dy: k[1] / i.k.y, ctx: i.ctx };
     onChange(applyLayoutPatches(blocks, device, patches), `nudge:${ids[0]}`);
   };
 
