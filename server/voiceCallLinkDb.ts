@@ -2,11 +2,12 @@
  * voiceCallLinkDb.ts — persistencia del vínculo Elea↔llamada comercial y lectura del historial de Elephant Phone (solo lectura).
  * La lógica de decisión está en `voiceCallLink.ts`; aquí solo se conecta con la base de datos de la empresa.
  */
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { vapiCalls } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TenantDbZadarmaStore } from "./zadarma/store";
 import { DEFAULT_AI_EXTENSION } from "./zadarma/phoneDesk";
+import { inferLink, INFER_WINDOW_SECONDS, type VapiSide } from "./voiceCallInference";
 import { assertManualLink, callOrigin, CANDIDATE_WINDOW_SECONDS, extractPbxCallId, resolveLink, type Candidate, type CommercialCallLookup, type LinkResult } from "./voiceCallLink";
 
 const digits = (v: string | null | undefined) => (v ?? "").replace(/\D+/g, "");
@@ -35,6 +36,28 @@ export function zadarmaCommercialLookup(store: Pick<TenantDbZadarmaStore, "call"
 
 const db = () => legacyDb();
 
+/**
+ * Vínculo INFERIDO (sin identificador común): solo con una pareja única y coincidente (ver `voiceCallInference.ts`). Solo lectura sobre
+ * la centralita; escribe únicamente en la conversación de Reception AI y nunca degrada un vínculo firme.
+ */
+export async function inferForCall(vapiCallId: string, store: Pick<TenantDbZadarmaStore, "calls"> = new TenantDbZadarmaStore(), aiExtension: string = DEFAULT_AI_EXTENSION): Promise<ReturnType<typeof inferLink> | null> {
+  const [r] = await db().select().from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  if (!r || r.linkState === "linked" || r.callOrigin !== "phone" || r.pbxCallId) return null;
+  const t = r.startedAt ? new Date(r.startedAt) : null;
+  const w = (INFER_WINDOW_SECONDS + 60) * 1000;
+  const near = t ? await db().select().from(vapiCalls).where(and(eq(vapiCalls.callOrigin, "phone"), gte(vapiCalls.startedAt, new Date(t.getTime() - w)), lte(vapiCalls.startedAt, new Date(t.getTime() + w)))) : [];
+  const others: VapiSide[] = near.map((o) => ({ vapiCallId: o.vapiCallId, number: o.phoneNumber ?? null, startedAt: o.startedAt ? new Date(o.startedAt) : null }));
+  const taken = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(eq(vapiCalls.linkState, "linked"), ne(vapiCalls.vapiCallId, vapiCallId)));
+  const res = inferLink({ origin: "phone", v: { vapiCallId, number: r.phoneNumber ?? null, startedAt: t }, pbxCalls: await store.calls({ limit: 100 }), otherVapi: others, takenIds: new Set(taken.map((x) => x.id).filter((x): x is string => !!x)), aiExtension });
+  if (res.state === "linked") {
+    await db().update(vapiCalls).set({ pbxCallId: res.pbxCallId, linkState: "linked", linkMethod: "inferred", linkEvidence: { reason: "single_match" }, linkedAt: new Date() }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
+    await syncAiFollowup(vapiCallId).catch(() => undefined);
+  } else if (res.state === "ambiguous") {
+    await db().update(vapiCalls).set({ linkState: "ambiguous", linkEvidence: { reason: res.reason, candidates: res.candidates ?? [] } }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
+  }
+  return res;
+}
+
 /** ¿Ese identificador de llamada comercial ya está vinculado a otra conversación? */
 async function takenByOther(pbxCallId: string, vapiCallId: string): Promise<boolean> {
   const rows = await db().select({ id: vapiCalls.id }).from(vapiCalls)
@@ -60,6 +83,7 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
     linkEvidence: res.evidence ?? null,
     linkedAt: res.state === "linked" ? new Date() : null,
   }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
+  if (res.state !== "linked" && !res.pbxCallId) await inferForCall(vapiCallId).catch(() => undefined);
   return res;
 }
 
@@ -89,7 +113,12 @@ export async function reconcilePending(limit = 50, lookup: CommercialCallLookup 
   const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.linkState, "pending"), eq(vapiCalls.callOrigin, "phone"))).orderBy(desc(vapiCalls.createdAt)).limit(limit);
   let linked = 0;
   for (const r of rows) {
-    if (!r.pbxCallId) continue;
+    if (!r.pbxCallId) {
+      // El aviso de la centralita puede llegar después que el de Vapi: se reintenta la inferencia conservadora.
+      const inf = await inferForCall(r.vapiCallId).catch(() => null);
+      if (inf?.state === "linked") linked++;
+      continue;
+    }
     const res = await resolveLink({ origin: "phone", pbxCallId: r.pbxCallId, number: r.phoneNumber, startedAt: r.startedAt, lookup, takenByOther: (id) => takenByOther(id, r.vapiCallId) });
     if (res.state === "linked") {
       await db().update(vapiCalls).set({ linkState: "linked", linkMethod: "pbx_call_id", linkEvidence: null, linkedAt: new Date() }).where(and(eq(vapiCalls.id, r.id), ne(vapiCalls.linkState, "linked")));
@@ -159,6 +188,14 @@ export async function linkedPbxCallIds(pbxCallIds: string[]): Promise<Set<string
   const ids = Array.from(new Set(pbxCallIds)).slice(0, 500);
   if (!ids.length) return new Set();
   const rows = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(inArray(vapiCalls.pbxCallId, ids), eq(vapiCalls.linkState, "linked")));
+  return new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
+}
+
+/** De los identificadores dados, los vinculados por inferencia (no por identificador común). */
+export async function inferredPbxCallIds(pbxCallIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(pbxCallIds)).slice(0, 500);
+  if (!ids.length) return new Set();
+  const rows = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(inArray(vapiCalls.pbxCallId, ids), eq(vapiCalls.linkState, "linked"), eq(vapiCalls.linkMethod, "inferred")));
   return new Set(rows.map((r) => r.id).filter((x): x is string => !!x));
 }
 

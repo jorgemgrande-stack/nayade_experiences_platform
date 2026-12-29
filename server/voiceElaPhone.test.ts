@@ -74,7 +74,7 @@ import { isAssistantRequest, RANDOM_SIP_URI_COMPATIBILITY } from "./voiceElaPhon
 
 describe("contrato genérico del destino SIP", () => {
   it("el URI aleatorio NO se declara compatible con Zadarma", () => {
-    expect(RANDOM_SIP_URI_COMPATIBILITY.zadarma).toBe(false);
+    expect(RANDOM_SIP_URI_COMPATIBILITY.zadarma).toBe("unconfirmed"); // hipótesis, no hecho: se decide con Zadarma o la llamada de aceptación
   });
   it("assistant-request se reconoce y no es una llamada", () => {
     expect(isAssistantRequest({ message: { type: "assistant-request", call: { id: "c1" } } })).toBe(true);

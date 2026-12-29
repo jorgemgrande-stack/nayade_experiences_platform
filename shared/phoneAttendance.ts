@@ -15,8 +15,9 @@ export type AttendanceKind =
   | "human" | "ai" | "missed" | "cancelled" | "rejected" | "forward_failed" | "technical" | "unidentified"
   | "ringing" | "in_progress" | "outbound" | "internal";
 
-/** Qué respalda la atribución. `provider` = aviso de la centralita; `vapi_linked` = además, conversación de IA vinculada. */
-export type AttendanceConfirmation = "provider" | "vapi_linked" | "extension_only" | "insufficient";
+/** Qué respalda la atribución. `provider` = aviso de la centralita; `vapi_linked` = además, conversación de IA vinculada;
+ *  `vapi_inferred` = vinculada por evidencias coincidentes y únicas (sin identificador común): una persona puede corregirla. */
+export type AttendanceConfirmation = "provider" | "vapi_linked" | "vapi_inferred" | "extension_only" | "insufficient";
 
 export interface Attendance {
   kind: AttendanceKind;
@@ -47,6 +48,8 @@ export interface AttendanceContext {
   extensionNames?: Record<string, string>;
   /** Vínculo firme de la conversación de IA con ESTA llamada (por identificador o confirmación manual). */
   aiLinked?: boolean;
+  /** El vínculo `aiLinked` es inferido (evidencia única y coincidente), no por identificador común. */
+  aiInferred?: boolean;
 }
 
 /** Fallos de la cuenta o de la línea, no de atención (mismo criterio que `isTechnicalFailure` del almacén). */
@@ -65,7 +68,7 @@ export function classifyAttendance(c: AttendanceCall, ctx: AttendanceContext): A
   const answeredAttempt = c.attempts.find((a) => a.outcome === "answered")?.extension ?? null;
   const who = c.answeredBy ?? answeredAttempt;
   if (who) {
-    if (who === ctx.aiExtension) return base("ai", who, ctx.aiLinked ? "vapi_linked" : "extension_only");
+    if (who === ctx.aiExtension) return base("ai", who, ctx.aiLinked ? (ctx.aiInferred ? "vapi_inferred" : "vapi_linked") : "extension_only");
     return base("human", who, "provider");
   }
   if (c.state === "ringing") return base("ringing", null, "provider");

@@ -39,7 +39,7 @@ type DeskCall = {
   key: string; direction: "in" | "out" | "internal"; state: string; from: string | null; to: string | null; did: string | null; extensions: string[];
   startedAt: string | null; durationSeconds: number | null; answeredBy: string | null; attempts: Array<{ extension: string; outcome: string }>;
   contactRef: string | null; hasRecording: boolean; missed: boolean; result: string; noteCount: number;
-  attendance: { kind: string; extension: string | null; extensionName: string | null; ringedExtensions: string[]; confirmation: "provider" | "vapi_linked" | "extension_only" | "insufficient"; detail: string | null };
+  attendance: { kind: string; extension: string | null; extensionName: string | null; ringedExtensions: string[]; confirmation: "provider" | "vapi_linked" | "vapi_inferred" | "extension_only" | "insufficient"; detail: string | null };
   followup: { state: "pending" | "resolved"; attempts: number; reason: string; autoResolved: boolean; resolvedAt: string | null } | null;
 };
 
@@ -48,7 +48,7 @@ function attendanceText(t: ReturnType<typeof useI18n>["t"], a: DeskCall["attenda
   const ext = a.extension ?? "—";
   switch (a.kind) {
     case "human": return a.extensionName ? t("telefoniaPhone.history.att.humanNamed", { name: a.extensionName, ext }) : t("telefoniaPhone.history.att.human", { ext });
-    case "ai": return a.confirmation === "vapi_linked" ? t("telefoniaPhone.history.att.aiLinked") : t("telefoniaPhone.history.att.ai", { ext });
+    case "ai": return a.confirmation === "vapi_inferred" ? t("telefoniaPhone.history.att.aiInferred") : a.confirmation === "vapi_linked" ? t("telefoniaPhone.history.att.aiLinked") : t("telefoniaPhone.history.att.ai", { ext });
     case "forward_failed": return t("telefoniaPhone.history.att.forwardFailed", { ext });
     case "outbound": return t("telefoniaPhone.history.att.outbound", { ext });
     case "missed": case "cancelled": case "rejected": case "technical": case "unidentified": case "ringing": case "internal":
@@ -271,7 +271,7 @@ function CallDetail({ c }: { c: DeskCall }) {
   const when = useWhen();
   return (
     <div className="space-y-2 rounded-lg bg-muted/30 p-3 text-sm">
-      <p className="text-muted-foreground">{attendanceText(t, c.attendance)} <span className="text-xs">· {t("telefoniaPhone.history.att.evidence")}: {t(c.attendance.confirmation === "vapi_linked" ? "telefoniaPhone.history.att.byVapi" : c.attendance.confirmation === "extension_only" ? "telefoniaPhone.history.att.byExtension" : c.attendance.confirmation === "provider" ? "telefoniaPhone.history.att.byProvider" : "telefoniaPhone.history.att.insufficient")}</span></p>
+      <p className="text-muted-foreground">{attendanceText(t, c.attendance)} <span className="text-xs">· {t("telefoniaPhone.history.att.evidence")}: {t(c.attendance.confirmation === "vapi_inferred" ? "telefoniaPhone.history.att.byInferred" : c.attendance.confirmation === "vapi_linked" ? "telefoniaPhone.history.att.byVapi" : c.attendance.confirmation === "extension_only" ? "telefoniaPhone.history.att.byExtension" : c.attendance.confirmation === "provider" ? "telefoniaPhone.history.att.byProvider" : "telefoniaPhone.history.att.insufficient")}</span></p>
       {c.extensions.length > 0 && <p className="text-muted-foreground">{t("telefoniaPhone.history.ringedExtensions", { list: c.extensions.join(", ") })}</p>}
       <AiComplement c={c} />
       <ContactActions c={c} />

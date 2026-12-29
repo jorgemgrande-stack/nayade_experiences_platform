@@ -307,8 +307,18 @@ export function parseHours(v: unknown): HoursRange[] {
 
 export type SettingsInput = Omit<ReceptionSettings, "chatKeyVersion" | "vapiAssistantId" | "vapiSyncedAt" | "vapiSyncedHash" | "updatedAt">;
 
+/**
+ * Un destino de transferencia que sea un número propio de la empresa (el virtual de la centralita, cuyo escenario vuelve a desviar a la
+ * asistente) provoca un BUCLE: la llamada regresaría a Reception AI. Compara solo dígitos. Sin lista de números propios no se puede
+ * comprobar y no se bloquea (la lista la aporta Phone, solo lectura).
+ */
+export function transferLoopsBack(dest: string | null | undefined, ownNumbers: ReadonlyArray<string> | undefined): boolean {
+  const d = (dest ?? "").replace(/\D/g, "");
+  return !!d && !!ownNumbers?.some((n) => n.replace(/\D/g, "") === d);
+}
+
 /** Problema de la configuración (texto para el panel) o null si se puede guardar. */
-export function settingsProblem(s: SettingsInput): string | null {
+export function settingsProblem(s: SettingsInput, ownNumbers?: ReadonlyArray<string>): string | null {
   if (!s.assistantName.trim()) return "Ponle un nombre a la recepcionista (por ejemplo, «Recepción»).";
   if (s.assistantName.length > RECEPTION_LIMITS.assistantNameMax) return `El nombre admite como mucho ${RECEPTION_LIMITS.assistantNameMax} caracteres.`;
   if (!RECEPTION_LANGUAGES.includes(s.language)) return "Idioma no disponible.";
@@ -317,6 +327,7 @@ export function settingsProblem(s: SettingsInput): string | null {
   const h = hoursProblem(s.humanHours);
   if (h) return h;
   if (s.transferEnabled && !normalizePhone(s.transferNumber)) return "Para pasar llamadas al equipo indica un teléfono válido (por ejemplo, +34 600 000 000).";
+  if (s.transferEnabled && transferLoopsBack(normalizePhone(s.transferNumber), ownNumbers)) return "Ese teléfono es un número de tu propia centralita: la llamada volvería a la recepcionista. Indica el teléfono directo de una persona (por ejemplo, un móvil).";
   if (!Number.isInteger(s.chatDailyLimit) || s.chatDailyLimit < RECEPTION_LIMITS.chatDailyMin || s.chatDailyLimit > RECEPTION_LIMITS.chatDailyMax) {
     return `El máximo diario de respuestas del chat va de ${RECEPTION_LIMITS.chatDailyMin} a ${RECEPTION_LIMITS.chatDailyMax}.`;
   }
@@ -461,6 +472,8 @@ export function buildVapiAssistant(p: {
   toolsUrl: string;
   webhookUrl: string;
   secret: string;
+  /** Números propios de la empresa (Phone, solo lectura): impiden una transferencia que vuelva a la asistente. */
+  ownNumbers?: ReadonlyArray<string>;
 }): Record<string, unknown> {
   const s = p.settings;
   const server = { url: p.toolsUrl, secret: p.secret };
@@ -501,10 +514,12 @@ export function buildVapiAssistant(p: {
       ),
     );
   }
-  const transfer = s.transferEnabled ? normalizePhone(s.transferNumber) : null;
+  const transferCandidate = s.transferEnabled ? normalizePhone(s.transferNumber) : null;
+  // Un destino que vuelve a la centralita crearía un bucle con la asistente: sin herramienta de transferencia (queda la solicitud de llamada).
+  const transfer = transferCandidate && !transferLoopsBack(transferCandidate, p.ownNumbers) ? transferCandidate : null;
   if (transfer) {
     tools.push(fn(VAPI_TOOL_NAMES.humans, "Indica si ahora mismo hay alguien del equipo atendiendo para pasarle la llamada.", {}, []));
-    tools.push({ type: "transferCall", destinations: [{ type: "number", number: transfer, message: s.language === "es" ? "Te paso con el equipo, un momento." : "One moment, please." }] });
+    tools.push({ type: "transferCall", destinations: [{ type: "number", number: transfer, message: s.language === "es" ? "Te paso con el equipo, un momento." : "One moment, please.", transferPlan: { mode: "blind-transfer", fallbackPlan: { message: s.language === "es" ? "No he podido pasarte con el equipo. Si quieres, dejamos tu solicitud para que te devuelvan la llamada." : "I could not reach the team. If you like, I can take a request so they call you back.", endCallEnabled: false } } }] });
   }
   return {
     name: `Recepción ${oneLine(p.companyName)}`.slice(0, 40).trim(),

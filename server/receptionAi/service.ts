@@ -90,6 +90,8 @@ export function applyProfileToAssistant(base: Record<string, unknown>, s: Recept
 export interface ReceptionDeps {
   store: ReceptionStore;
   companyName: () => string;
+  /** Números propios de la empresa (Phone, solo lectura) para impedir transferencias que vuelvan a la asistente. Ausente: sin comprobación. */
+  ownNumbers?: () => Promise<string[]>;
   catalog: () => Promise<CatalogEntry[]>;
   slots: (productId: number, date: string) => Promise<{ slots: SlotInfo[]; bookedBySlot: Map<number | null, number> }>;
   createLead: (l: LeadInput) => Promise<number>;
@@ -228,7 +230,7 @@ export class ReceptionService {
       chatEnabled: !!input.chatEnabled,
       chatDailyLimit: Number(input.chatDailyLimit),
     };
-    const problem = settingsProblem(s);
+    const problem = settingsProblem(s, await this.ownNumbersSafe());
     if (problem) throw invalid(problem);
     await this.d.store.saveSettings(s, actor);
     return this.d.store.settings();
@@ -302,8 +304,12 @@ export class ReceptionService {
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────
 
+  private async ownNumbersSafe(): Promise<string[] | undefined> {
+    try { return this.d.ownNumbers ? await this.d.ownNumbers() : undefined; } catch { return undefined; }
+  }
+
   private async assistantPayload(settings: ReceptionSettings, secret: string) {
-    const base = buildVapiAssistant({ companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
+    const base = buildVapiAssistant({ ownNumbers: await this.ownNumbersSafe(), companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
     let saved: { saved: boolean; profile: ReceptionProfile } | null = null;
     try { saved = this.d.profile ? await this.d.profile() : null; } catch { saved = null; } // sin poder leer el perfil: el asistente no cambia
     return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;

@@ -66,9 +66,10 @@ export class PhoneDeskService {
     // Solo se consulta el vínculo de IA de las llamadas que contestó la extensión de la asistente: nada más puede ser «IA confirmada».
     const aiKeys = rows.filter((c) => c.direction === "in" && c.answeredBy === this.aiExtension).map((c) => c.key);
     const linked = aiKeys.length && this.d.aiLinkedCalls ? await this.d.aiLinkedCalls(aiKeys).catch(() => new Set<string>()) : new Set<string>();
+    const inferred = linked.size && this.d.aiInferredCalls ? await this.d.aiInferredCalls(Array.from(linked)).catch(() => new Set<string>()) : new Set<string>();
     const counts = new Map<string, number>();
     for (const n of notes) counts.set(n.callKey, (counts.get(n.callKey) ?? 0) + 1);
-    return rows.map((c) => ({ ...c, missed: isMissedCall(c), result: resultOf(c, this.aiExtension), followup: byKey.get(c.key) ?? null, noteCount: counts.get(c.key) ?? 0, hasRecording: !!c.recordingRef, attendance: classifyAttendance(c, { aiExtension: this.aiExtension, extensionNames, aiLinked: linked.has(c.key) }) }));
+    return rows.map((c) => ({ ...c, missed: isMissedCall(c), result: resultOf(c, this.aiExtension), followup: byKey.get(c.key) ?? null, noteCount: counts.get(c.key) ?? 0, hasRecording: !!c.recordingRef, attendance: classifyAttendance(c, { aiExtension: this.aiExtension, extensionNames, aiLinked: linked.has(c.key), aiInferred: inferred.has(c.key) }) }));
   }
 
   /** Resumen de «hoy» (día natural de la cuenta) y estado de la recepción de avisos. */

@@ -58,6 +58,8 @@ export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
     companyName,
+    // Titularidad de Phone (solo lectura): un destino de transferencia que sea un número propio volvería a la asistente.
+    ownNumbers: async () => { const { TenantDbZadarmaStore } = await import("../zadarma/store"); return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164); },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.

@@ -64,6 +64,8 @@ export interface ZadarmaDeps {
   accountTimeZone?: () => string;
   /** De esas llamadas de empresa, las que tienen una conversación de Reception AI con vínculo FIRME (identificador o confirmación manual). Ausente = sin Reception AI. */
   aiLinkedCalls?: (callKeys: string[]) => Promise<Set<string>>;
+  /** Subconjunto de los vinculados cuyo vínculo es inferido por evidencias (no por identificador común). */
+  aiInferredCalls?: (callKeys: string[]) => Promise<Set<string>>;
 }
 
 /**
