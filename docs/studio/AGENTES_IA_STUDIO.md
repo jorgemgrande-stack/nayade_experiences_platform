@@ -22,7 +22,7 @@ El agente usa el mismo contenido, las mismas validaciones y el mismo renderizado
 | Edición | crear, modificar, mover, duplicar, eliminar, lote, interacciones, animación, borrador, deshacer/rehacer | permiso de edición de contenidos |
 | Publicación | `publicar`, `restaurar_version` | permiso de publicar |
 
-Un usuario de solo lectura no puede ejecutar herramientas de escritura. La empresa siempre es la de la sesión: ninguna herramienta acepta un parámetro de empresa (si se envía, se rechaza).
+Además se aplica la licencia del editor de contenidos (CMS Editor) con las mismas reglas que el panel: sin licencia no se lista ni se lee nada (`SIN_LICENCIA`); en solo lectura se puede leer pero no editar ni publicar (`SOLO_LECTURA`); un módulo desactivado se deniega igual. Esto vale por `/api/trpc` y por el endpoint MCP, que ejecuta los mismos guardianes. Un usuario de solo lectura no puede ejecutar herramientas de escritura. La empresa siempre es la de la sesión: ninguna herramienta acepta un parámetro de empresa (si se envía, se rechaza).
 
 ## Flujo recomendado
 
@@ -84,6 +84,7 @@ Cada llamada devuelve `{ "ok": true, "resultado": … }` o `{ "ok": false, "erro
 | `NO_ENCONTRADO` | La página, el bloque o la versión no existe en esta empresa. |
 | `ENTRADA_NO_VALIDA` | Parámetros mal formados o desconocidos. |
 | `LIMITE` | Demasiadas llamadas (120 lecturas y 30 escrituras por minuto y persona) o respuesta/petición demasiado grande. |
+| `SIN_LICENCIA` / `SOLO_LECTURA` | La empresa no tiene el CMS Editor o está en solo lectura. Lo resuelve la administración de la cuenta, no el agente. |
 | `NO_DISPONIBLE` | La herramienta aún no existe (ver arriba). |
 
 ## Recuperación
@@ -94,6 +95,7 @@ Cada llamada devuelve `{ "ok": true, "resultado": … }` o `{ "ok": false, "erro
 
 ## Seguridad y auditoría
 
+- El endpoint MCP lleva además un tope de 120 peticiones por minuto y dirección IP (429).
 - Autenticación, permisos, empresa y límites se deciden en el servidor, nunca por parámetros del agente.
 - Cada llamada (también las rechazadas) deja un registro estructurado `StudioAgent` con empresa, persona, herramienta, página y revisiones antes/después, sin el contenido de la página. Lo publicado figura con autor «<nombre> (agente IA)» en el historial de versiones.
 - Las lecturas no devuelven credenciales ni secretos: solo contenido de páginas y datos de la biblioteca de medios.
