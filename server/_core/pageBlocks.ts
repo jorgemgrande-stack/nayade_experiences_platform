@@ -7,6 +7,7 @@
  * enlaces e imágenes solo admiten rutas de la propia web, http(s), correo y teléfono.
  */
 import { normalizeFraming, normalizeResponsive } from "../../shared/studio/responsive";
+import { normalizeButtonPrecision, type ButtonPrecision } from "../../shared/studio/buttonPrecision";
 import { normalizeSpace } from "../../shared/studio/spacing";
 import { normalizeLayers } from "../../shared/studio/layers";
 import { normalizeDivider } from "../../shared/studio/divider";
@@ -104,6 +105,12 @@ function blockId(v: unknown): string {
   return typeof v === "string" && /^[a-z0-9-]{1,40}$/i.test(v) ? v : newBlockId();
 }
 
+/** ES-045: botón de precisión; solo se guarda si dice algo. */
+function bxField(d: Record<string, unknown>): { bx?: ButtonPrecision } {
+  const bx = normalizeButtonPrecision(d.bx);
+  return bx ? { bx } : {};
+}
+
 /** Datos de un bloque, completos y saneados. */
 function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["data"] {
   switch (type) {
@@ -137,7 +144,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       };
     }
     case "button":
-      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d) };
+      return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d), ...bxField(d) };
     case "columns":
       return {
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
@@ -199,6 +206,8 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       const P = CONFIGURATOR_DEFAULT_PATHS;
       return { ...q, defaultPlan: normalizeDefaultPlan(q.defaultPlan), visibleKeys: normalizeVisibleKeys(q.visibleKeys), notice: q.notice.trim() || QUOTE_DEFAULT_NOTICE, requestLabel: q.requestLabel.trim() || "Solicitar presupuesto", contractLabel: q.contractLabel.trim() || "Contratar", trialLabel: q.trialLabel.trim() || "Probar gratis 15 días", contractPath: normalizeConfiguratorPath(q.contractPath, P.contract), requestPath: normalizeConfiguratorPath(q.requestPath, P.request), trialPath: normalizeConfiguratorPath(q.trialPath, P.trial) };
     }
+    case "button_group":
+      return { ...(normalizeBySchema(type, d) as Record<string, unknown>), ...bxField(d) } as PageBlock["data"];
     case "global_ref": {
       // Solo la clave del global y el acento de este uso: lo expandido (resolved/status/name) vive en el lienzo, nunca se guarda
       const key = typeof d.globalKey === "string" ? d.globalKey.trim() : "";

@@ -14,6 +14,7 @@ import { layoutCss } from "@shared/studio/layoutCss";
 import { IxBlock, IxProvider } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
+import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import type { BgLayer } from "@shared/studio/layers";
@@ -1404,14 +1405,26 @@ function linkContext(lang: string, extra: LinkParamContext = {}): LinkParamConte
   return { idioma: lang, pagina: page || "inicio", ...extra };
 }
 
+/** ES-045: marcas del botón de precisión (sin `bx`, el botón no lleva ninguna y se ve igual que siempre). */
+function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean): Record<string, unknown> {
+  if (!bx) return {};
+  return { "data-bx-btn": "", ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
+}
+function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
+  const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
+  return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
+}
+
 function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }) {
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
   const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
   if (!show && !ed) return null;
+  const bx = b.data.bx;
   const link = (
-    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(bx, !!ed)}>
       <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
+      <BxIcon bx={bx} />
     </SmartLink>
   );
   return (
@@ -1937,11 +1950,12 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
   if (!shown.length && !ed) return null;
   return (
     <section className="container py-6">
-      <div className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
+      <div {...(d.bx ? { "data-bx-grp": "" } : {})} className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center", d.align === "center" && "sm:justify-center")}>
         {shown.map(({ it, i }) => {
           const link = (
-            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")}>
+            <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(d.bx, !!ed)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
+              <BxIcon bx={d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -3190,7 +3204,7 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block);
+  const css = blockDeviceCss(block) + partCss(block) + buttonPrecisionCss(block);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
