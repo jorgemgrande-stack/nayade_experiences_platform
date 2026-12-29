@@ -1,0 +1,15 @@
+/** CSS de composición de un bloque (ES-035/036): posición y dimensiones. El selector lo fija `LayoutFrame` (`data-lay`). */
+import type { PageBlock } from "../pageBlocks";
+import { boxCss } from "./boxModel";
+import { posCss } from "./position";
+
+const SAFE_ID = /^[a-z0-9_-]{1,64}$/i;
+
+export const hasLayout = (b: Pick<PageBlock, "pos" | "box">): boolean => !!(b.pos || b.box);
+
+/** `""` si el bloque no tiene posición ni dimensiones propias. */
+export function layoutCss(b: Pick<PageBlock, "id" | "pos" | "box">): string {
+  if (!hasLayout(b) || !SAFE_ID.test(b.id)) return "";
+  const item = `[data-lay="${b.id}"]`;
+  return posCss(b.pos, item) + boxCss(b.box, { item, cols: `[data-qr-cols="${b.id}"]`, col: `[data-qr-col="${b.id}"]` });
+}

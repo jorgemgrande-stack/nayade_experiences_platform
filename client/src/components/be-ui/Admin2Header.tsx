@@ -1,6 +1,6 @@
 import { useState, type ReactNode, type RefObject } from "react";
 import { Link } from "wouter";
-import { ChevronDown, ExternalLink, HelpCircle, LogOut, Moon, PanelLeft, Phone, Search, Sun, User } from "lucide-react";
+import { ChevronDown, ExternalLink, HelpCircle, LogOut, Moon, PanelLeft, Phone, Search, Star, Sun, User } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n/I18nProvider";
 import LanguageSelect from "@/i18n/LanguageSelect";
@@ -42,6 +42,8 @@ export interface Admin2HeaderProps {
   title?: string;
   titleAsHeading: boolean;
   onOpenSearch: () => void;
+  /** Marcar o desmarcar la pantalla actual como favorita. */
+  favorite?: { label: string; on: boolean; onToggle: () => void };
   /** Solo con la capacidad `phone`. */
   showPhone: boolean;
   dark: boolean;
@@ -86,6 +88,19 @@ export function Admin2Header(p: Admin2HeaderProps) {
           ? <h1 id="panel-page-title" title={p.title} className={titleCls}><b>{p.title}</b></h1>
           : <p id="panel-page-title" title={p.title} className={titleCls}><b>{p.title}</b></p>
         : <span className="be-grow" />}
+      {p.favorite && (
+        <button
+          type="button"
+          className="be-ico be-fav"
+          onClick={p.favorite.onToggle}
+          aria-pressed={p.favorite.on}
+          aria-label={t(p.favorite.on ? "be.favorites.remove" : "be.favorites.add", { name: p.favorite.label })}
+          title={t(p.favorite.on ? "be.favorites.remove" : "be.favorites.add", { name: p.favorite.label })}
+          data-testid="header-favorite"
+        >
+          <Star size={19} strokeWidth={1.85} fill={p.favorite.on ? "currentColor" : "none"} aria-hidden="true" />
+        </button>
+      )}
       {p.extras}
       <button type="button" data-be="search" className="be-search" onClick={p.onOpenSearch} aria-label={t("be.palette.open")} aria-keyshortcuts="Control+K Meta+K">
         <Search size={17} strokeWidth={1.85} aria-hidden="true" />

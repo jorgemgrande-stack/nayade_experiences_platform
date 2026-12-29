@@ -29,6 +29,17 @@ export default {
     banner: "Estás probando la nueva interfaz de Big Elephant.",
     back: "Volver a la anterior",
   },
+  favorites: {
+    title: "Favoritos",
+    edit: "Ordenar",
+    done: "Listo",
+    add: "Añadir «{name}» a favoritos",
+    remove: "Quitar «{name}» de favoritos",
+    up: "Subir «{name}»",
+    down: "Bajar «{name}»",
+    full: "Puedes tener hasta {max} favoritos.",
+    saveError: "No se han podido guardar los favoritos.",
+  },
   nav: {
     groupBusiness: "Gestión empresarial",
     groupProducts: "Tus productos",
