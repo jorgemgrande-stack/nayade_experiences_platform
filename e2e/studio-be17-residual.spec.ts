@@ -81,7 +81,7 @@ for (const perfil of PERFILES) {
       await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur?.(); document.body.tabIndex = -1; document.body.focus(); window.scrollTo(0, 0); });
       const alcanzados = new Set<string>();
       const ruta: string[] = [];
-      for (let i = 0; i < 120 && alcanzados.size < 3; i++) {
+      for (let i = 0; i < 120 && (!alcanzados.has("vista") || !alcanzados.has("publicar")); i++) {
         await page.keyboard.press("Tab");
         const info = await page.evaluate(() => {
           const el = document.activeElement as HTMLElement | null;
@@ -99,7 +99,8 @@ for (const perfil of PERFILES) {
         if (/vista previa|vorschau/i.test(info.name)) { alcanzados.add("vista"); expect.soft(info.visible, "foco visible en Vista previa").toBe(true); }
         if (/ver[öo]ffentlichen|publicar/i.test(info.name)) { alcanzados.add("publicar"); expect.soft(info.visible, "foco visible en Publicar").toBe(true); }
       }
-      expect(Array.from(alcanzados).sort(), `${perfil.id}: Tab debe alcanzar Guardar, Vista previa y Publicar. Recorrido: ${ruta.join(" > ")}`).toEqual(["guardar", "publicar", "vista"]);
+      // Guardar es un botón solo cuando hay cambios sin guardar (el borrador se guarda solo): aquí se exigen Vista previa y Publicar
+      expect(["publicar", "vista"].filter((k) => alcanzados.has(k)), `${perfil.id}: Tab debe alcanzar Vista previa y Publicar. Recorrido: ${ruta.slice(0, 30).join(" > ")}`).toEqual(["publicar", "vista"]);
     } finally {
       await dispose(page, slug);
       // Se devuelve el administrador efímero al español (el laboratorio se descarta igualmente)
