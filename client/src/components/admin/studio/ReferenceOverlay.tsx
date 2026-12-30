@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Layers2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RefCompareDialog } from "@/components/admin/studio/RefCompareDialog";
 import { cn } from "@/lib/utils";
 import { clampRefOpacity, parseGuides, refFileProblem } from "@shared/studio/reference";
@@ -13,7 +13,15 @@ import { clampRefOpacity, parseGuides, refFileProblem } from "@shared/studio/ref
 export interface RefState { url: string | null; opacity: number; offsetY: number; vGuides: string; hGuides: string; show: boolean }
 export const EMPTY_REF: RefState = { url: null, opacity: 0.5, offsetY: 0, vGuides: "", hGuides: "", show: true };
 
-export function ReferenceButton({ value, onChange }: { value: RefState; onChange: (v: RefState) => void }) {
+export function ReferenceButton({ value, onChange, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
+  value: RefState; onChange: (v: RefState) => void;
+  /** BE-17: con espacio, el botón muestra su nombre; si no, queda como icono con nombre accesible */
+  showLabel?: boolean;
+  /** BE-17: sin botón propio (la acción vive en «Más opciones»); el panel se abre desde fuera */
+  hideTrigger?: boolean;
+  externalOpen?: boolean;
+  onExternalOpen?: (open: boolean) => void;
+}) {
   const tx = useStudioText();
   const [problem, setProblem] = useState<string | null>(null);
   const [cmpOpen, setCmpOpen] = useState(false);
@@ -28,13 +36,17 @@ export function ReferenceButton({ value, onChange }: { value: RefState; onChange
   };
   return (
     <>
-    <Popover>
+    <Popover open={externalOpen} onOpenChange={onExternalOpen}>
+      {hideTrigger ? (
+        <PopoverAnchor asChild><span aria-hidden className="pointer-events-none absolute right-3 top-12 h-0 w-0" /></PopoverAnchor>
+      ) : (
       <PopoverTrigger asChild>
-        <button type="button" aria-pressed={!!value.url && value.show} title={tx("Comparar con una captura de referencia")}
-          className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", value.url && value.show ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
-          <Layers2 className="h-4 w-4" aria-hidden /> <span className="hidden 2xl:inline">{tx("Referencia")}</span>
+        <button type="button" aria-pressed={!!value.url && value.show} title={tx("Comparar con una captura de referencia")} aria-label={showLabel ? undefined : tx("Referencia")}
+          className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", value.url && value.show ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
+          <Layers2 className="h-4 w-4" aria-hidden />{showLabel && <span>{tx("Referencia")}</span>}
         </button>
       </PopoverTrigger>
+      )}
       <PopoverContent className="w-72 space-y-3 text-xs" align="end">
         <p className="text-muted-foreground">{tx("La captura solo se ve en tu editor: no se sube ni se guarda.")}</p>
         <label className="block space-y-1">
