@@ -192,7 +192,7 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     // Aviso suave: las fotos sin archivo se omiten en la web 
     if (block.type === "gallery" || block.type === "carousel") {
-      const empty = list(d.images).filter((i) => i.kind !== "video" && !str(i.url)).length;
+      const empty = list(d.images).filter((i) => i.kind !== "video" && i.kind !== "free" && !str(i.url)).length;
       if (empty) add("{n} imágenes sin archivo no se verán en la web.", { n: empty });
     }
     // ES-034: enlaces y botones que un lector de pantalla no puede distinguir (sin texto, o con «aquí» a secas)

@@ -2,39 +2,13 @@
  * Elephant Studio BE-09: «Escalado responsive» de una sección-composición (pestaña Diseño → panel «Composición entre elementos»).
  * Escribe `block.fit` (registro `blockExt`) pasando siempre por `normalizeFit`.
  */
-import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { toast } from "sonner";
+import { NumInput } from "@/components/admin/studio/NumInput";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import type { PageBlock } from "@shared/pageBlocks";
 import { FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_POINTS, normalizeFit, type BlockFit, type FitMode, type FitPoint } from "@shared/studio/fit";
 import { mapBlock } from "@shared/studio/tree";
-
-/**
- * Campo numérico con borrador: lo que se teclea se muestra tal cual y solo se aplica (y se acota) al salir del campo, con Intro
- * o cuando ya es un valor válido. Antes cada pulsación se acotaba al instante («8» pasaba a 200 y «800» acababa en 4000).
- */
-function NumInput({ value, min, max, onCommit, className }: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & { value: number; min?: number; max?: number; onCommit: (e: { target: { value: string } }) => void }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = (raw: string) => onCommit({ target: { value: raw } });
-  return (
-    <input
-      type="number"
-      min={min}
-      max={max}
-      value={draft}
-      className={className}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        const n = Number(e.target.value);
-        if (e.target.value.trim() !== "" && Number.isFinite(n) && (min == null || n >= min) && (max == null || n <= max)) commit(e.target.value);
-      }}
-      onBlur={() => { if (draft !== String(value)) commit(draft); else setDraft(String(value)); }}
-      onKeyDown={(e) => { if (e.key === "Enter") commit(draft); }}
-    />
-  );
-}
 
 const btn = "rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
 
