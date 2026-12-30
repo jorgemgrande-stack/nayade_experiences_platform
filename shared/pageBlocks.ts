@@ -598,6 +598,10 @@ export interface CardItem {
   backIconUrl?: string;
   backButtonLabel?: string;
   backButtonUrl?: string;
+  /** BE-14b: enlace propio de TODA la tarjeta (independiente por tarjeta; ausente = sin enlace de tarjeta) */
+  linkUrl?: string;
+  linkNew?: string;
+  linkLabel?: string;
 }
 export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as const;
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
