@@ -24,6 +24,8 @@
 import type { Browser, Dialog, HTTPRequest, Page, Target } from "puppeteer-core";
 import { normalizeFeedUrl } from "./hotelIcal";
 import { resolvePublicTarget, systemResolver, type ResolvedAddress, type Resolver } from "./hotelIcalFetch";
+import { DISABLED_PAGE_APIS, disablePageApis, ipv4First, isolationArgs } from "./guardedBrowser";
+export { isolationArgs };
 import { startRefProxy, type Connector, type ProxyLimits, type RefProxy } from "./studioRefProxy";
 import { COMPUTED_KEYS, REF_ELEMENTS_MAX, normalizeRefElements, type RefElement } from "../shared/studio/refAnalysis";
 
@@ -102,41 +104,11 @@ export interface CaptureResult { png: Buffer; width: number; height: number; tru
 
 const PAUSE_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
-/** Argumentos de red del navegador: todo por el proxy de la captura y ninguna otra salida. */
-export function isolationArgs(proxyPort: number): string[] {
-  return [
-    `--proxy-server=http://127.0.0.1:${proxyPort}`,
-    "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
-    "--disable-quic",
-    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-    "--dns-prefetch-disable",
-    "--no-pings",
-    "--disable-component-update",
-    "--disable-domain-reliability",
-    "--disable-breakpad",
-    "--renderer-process-limit=2",
-    "--js-flags=--max-old-space-size=256",
-  ];
-}
-
-/** Se ejecuta en cada documento antes que sus guiones: la captura no necesita ventanas, workers ni conexiones persistentes. */
-const DISABLED_PAGE_APIS = ["Worker", "SharedWorker", "WebSocket", "WebSocketStream", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection"];
-function disablePageApis(names: string[]): void {
-  const w = globalThis as unknown as Record<string, unknown>;
-  for (const n of [...names, "open"]) {
-    try { Object.defineProperty(w, n, { value: n === "open" ? () => null : undefined, configurable: false, writable: false }); } catch { /* ya bloqueado */ }
-  }
-}
-
 export async function captureReference(rawUrl: string, widthRaw: number, deps: CaptureDeps): Promise<CaptureResult> {
   // Antes de nada: sin resolver DNS ni abrir el navegador.
   if (!(deps.serverEnabled ?? captureServerEnabled())) throw new CaptureError(CAPTURE_DISABLED_MESSAGE, "forbidden");
   const now = deps.now ?? Date.now;
-  const systemOrInjected = deps.resolve ?? systemResolver;
-  // Primero IPv4: el contenedor puede no tener salida IPv6. Todas las direcciones se validan igualmente.
-  const resolve: Resolver = async (h) => [...(await systemOrInjected(h))].sort((x, y) => x.family - y.family);
+  const resolve = ipv4First(deps.resolve ?? systemResolver);
   if (!rawUrl.trim()) throw new CaptureError("Escribe la dirección de la página que quieres capturar.");
   const norm = normalizeFeedUrl(rawUrl);
   if (!norm.ok) throw new CaptureError(norm.error);

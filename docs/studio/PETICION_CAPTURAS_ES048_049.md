@@ -2,7 +2,7 @@
 
 ## Qué hay ya (sin infraestructura nueva)
 
-El producto ya incluye un Chromium en su contenedor (`Dockerfile`, instalado para los PDF) y `puppeteer-core` (`server/pdfGenerator.ts`, `server/cookieAudit/runner.ts`). Las herramientas `capturar_pagina` y `comparar_con_referencia` (`server/studioAgentCapture.ts`) reutilizan `launchDisposableBrowser`, el objetivo verificado de la empresa (`auditTarget`) y la comprobación de direcciones públicas (`resolvePublicTarget`). No se pide servicio, contenedor ni dependencia nueva (`sharp` ya es dependencia del proyecto).
+El producto ya incluye un Chromium en su contenedor (`Dockerfile`, instalado para los PDF) y `puppeteer-core` (`server/pdfGenerator.ts`, `server/cookieAudit/runner.ts`). Las herramientas `capturar_pagina` y `comparar_con_referencia` (`server/studioAgentCapture.ts`) usan ese Chromium con la salida de red controlada (`server/guardedBrowser.ts`: proxy propio, entorno limpio y perfil desechable; sin sandbox obligatorio), el objetivo verificado de la empresa (`auditTarget`) y la comprobación de direcciones públicas (`resolvePublicTarget`). No se pide servicio, contenedor ni dependencia nueva (`sharp` ya es dependencia del proyecto).
 
 Alcance: solo la página PUBLICADA de la propia web (el borrador se ve con `previsualizar`), en escritorio 1440 px, tableta 768 px y móvil 390 px, hasta 4000 px de alto, JPEG de hasta 250 KB. La comparación decodifica la imagen de referencia (PNG, JPEG o WebP, ~200 KB) y usa el comparador de ES-048 (`shared/studio/refCompare.ts`); no devuelve imágenes, solo porcentaje y regiones.
 

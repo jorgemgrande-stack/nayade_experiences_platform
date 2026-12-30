@@ -28,6 +28,7 @@ async function fakeBrowser(png: Buffer, status = 200) {
   const page = {
     setViewport: async (v: unknown) => { log.viewport = v; },
     setBypassServiceWorker: async () => {},
+    evaluateOnNewDocument: async () => {},
     setRequestInterception: async (v: boolean) => { log.interception = v; },
     on: () => {},
     mainFrame: () => ({}),

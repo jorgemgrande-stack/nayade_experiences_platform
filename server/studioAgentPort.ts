@@ -58,9 +58,9 @@ export async function pageBuilderPort(): Promise<AgentPagePort> {
     },
     /** Captura de la página PUBLICADA con el Chromium que ya lleva el producto (ver studioAgentCapture.ts). */
     async capturePage(i) {
-      const [cap, { launchDisposableBrowser }, { auditTarget }] = await Promise.all([import("./studioAgentCapture"), import("./pdfGenerator"), import("./cookieAudit/service")]);
+      const [cap, guarded, { auditTarget }] = await Promise.all([import("./studioAgentCapture"), import("./guardedBrowser"), import("./cookieAudit/service")]);
       try {
-        return await cap.captureOwnPage(i.path, i.device, { launch: launchDisposableBrowser, target: auditTarget });
+        return await cap.captureOwnPage(i.path, i.device, { launch: () => guarded.launchGuardedBrowser(guarded.OWN_CAPTURE_PROXY_LIMITS), target: auditTarget });
       } catch (e) {
         if (e instanceof cap.CaptureError) throw new AgentToolError(e.busy ? "LIMITE" : "VALIDACION", e.message);
         throw e;

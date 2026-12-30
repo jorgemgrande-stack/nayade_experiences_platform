@@ -136,6 +136,8 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Bu
   const page = await browser.newPage();
 
   try {
+    // Las plantillas son documentos estáticos: no necesitan ejecutar guiones
+    await page.setJavaScriptEnabled(false);
     await page.setContent(html, { waitUntil: "load" });
     const pdfUint8 = await page.pdf({
       format,
@@ -165,12 +167,20 @@ export function isolatedBrowserEnv(home: string, source: Record<string, string |
   return { ...env, HOME: home, APPDATA: home, LOCALAPPDATA: home, TMPDIR: home, TEMP: home, TMP: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home };
 }
 
+export interface IsolatedLaunchOptions {
+  /** Por defecto `true`. Solo `false` para recorrer la web de la propia empresa (ver `guardedBrowser.ts`). */
+  sandbox?: boolean;
+  timeoutMs?: number;
+  protocolTimeoutMs?: number;
+}
+
 /**
- * Navegador aislado para abrir páginas que no son de la plataforma: CON el sandbox de Chromium (si no puede arrancar así, falla:
- * no hay segundo intento sin él), entorno limpio, perfil y carpeta personal desechables, control por tubería y sin los
+ * Navegador aislado. Por defecto CON el sandbox de Chromium (si no puede arrancar así, falla: no hay segundo intento sin él),
+ * entorno limpio, perfil y carpeta personal desechables, control por tubería y sin los
  * argumentos por defecto que permiten ventanas emergentes. El perfil se borra al cerrar.
  */
-export async function launchIsolatedBrowser(extraArgs: string[] = []): Promise<Browser> {
+export async function launchIsolatedBrowser(extraArgs: string[] = [], options: IsolatedLaunchOptions = {}): Promise<Browser> {
+  const sandbox = options.sandbox ?? true;
   if (extraArgs.some((a) => /sandbox|single-process|no-zygote/i.test(a))) throw new Error("Argumento no admitido en el navegador aislado.");
   const [puppeteer, { mkdtemp, rm }, { tmpdir }, { join }] = await Promise.all([import("puppeteer-core"), import("node:fs/promises"), import("node:os"), import("node:path")]);
   const executablePath = await getChromiumPath();
@@ -179,14 +189,14 @@ export async function launchIsolatedBrowser(extraArgs: string[] = []): Promise<B
   try {
     const browser = await puppeteer.default.launch({
       executablePath,
-      args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--no-first-run", "--mute-audio", ...extraArgs],
+      args: [...(sandbox ? [] : ["--no-sandbox", "--disable-setuid-sandbox"]), "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--no-first-run", "--mute-audio", ...extraArgs],
       ignoreDefaultArgs: ["--disable-popup-blocking"],
       env: isolatedBrowserEnv(home),
       userDataDir: join(home, "profile"),
       pipe: true,
       headless: true,
-      timeout: 15_000,
-      protocolTimeout: 20_000,
+      timeout: options.timeoutMs ?? 15_000,
+      protocolTimeout: options.protocolTimeoutMs ?? 20_000,
     });
     const close = browser.close.bind(browser);
     browser.close = async () => {
