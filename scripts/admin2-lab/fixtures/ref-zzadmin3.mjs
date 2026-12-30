@@ -35,7 +35,7 @@ export default (esc) => {
   if (esc.id === "estados") {
     const ov = esc.fixtures["subscription.overview"];
     const web = ["cms-editor", "cms-domain", "cms-pages-forms", "cms-blog", "cms-seo", "seo-control", "geo-control", "ads-manager"];
-    out["subscription.overview"] = { ...ov, visible: ["admin-panel", "admin-users", ...web], readOnly: web, setupPending: ["whatsapp-ai"] };
+    out["subscription.overview"] = { ...ov, visible: ["admin-panel", "admin-users", ...web], readOnly: web, setupPending: ["whatsapp-ai", "voice-ai", "reception-ai"] };
   }
   if (TELEFONIA.has(esc.id)) out["zadarma.status"] = { enabled: true, configured: false };
   // Contadores de «Pendientes» del Inicio (telefonía); sin ellos la portada no puede pintarse

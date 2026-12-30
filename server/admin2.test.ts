@@ -200,3 +200,12 @@ describe("los datos del laboratorio no entran en la aplicación", () => {
     expect(culpables).toEqual([]);
   });
 });
+
+describe("menú lateral: nombres completos", () => {
+  it("no parte palabras con guiones ni recorta los nombres", () => {
+    const css = fs.readFileSync("client/src/components/be-ui/be-admin.css", "utf8");
+    const menu = (css.match(/[^{}]*#panel-sidebar[^{}]*\{[^}]*\}/g) ?? []).join("\n");
+    expect(menu).toContain("hyphens: manual");
+    expect(menu).not.toMatch(/hyphens: auto|line-clamp|text-overflow: ellipsis/);
+  });
+});
