@@ -6,17 +6,11 @@
 import { useId } from "react";
 import { LayerListEditor, Swatches } from "@/components/admin/studio/LayersEditor";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
-import { LAYERS_MAX, type BgLayer, type LayerKind } from "@shared/studio/layers";
+import { LAYERS_MAX, type BgLayer } from "@shared/studio/layers";
 import { ITEM_TEXT_TONES, itemTextAdvice, type ItemAppearance, type ItemLook, type ItemTextTone } from "@shared/studio/itemAppearance";
 
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
-const NEW_LAYER: Record<LayerKind, BgLayer> = {
-  color: { kind: "color", color: "primary", opacity: 100, blend: "normal" },
-  gradient: { kind: "gradient", color: "primary", color2: "background", angle: 180, opacity: 100, blend: "normal" },
-  image: { kind: "image", url: "", fit: "cover", position: "center", opacity: 100, blend: "normal" },
-};
 const OVERLAY: BgLayer = { kind: "color", color: "#000000", opacity: 45, blend: "normal" };
-const KIND_LABEL: Record<LayerKind, string> = { color: "Color", gradient: "Degradado", image: "Imagen" };
 const SHADOWS = {
   none: undefined,
   s: [{ x: 0, y: 2, blur: 8, spread: 0, color: "#000000", alpha: 15 }],
@@ -79,9 +73,7 @@ export function ItemAppearanceEditor({ app, onChange, onApplyAll, canApplyAll }:
         <LayerListEditor layers={layers} onChange={(next, key) => commit({ layers: next }, `layers${key}`)} idp={`${uid}-ly`} />
         {layers.length < LAYERS_MAX && (
           <div className="flex flex-wrap gap-1" role="group" aria-label={tx("Añadir fondo a esta tarjeta")}>
-            {(Object.keys(NEW_LAYER) as LayerKind[]).map((k) => (
-              <button key={k} type="button" onClick={() => commit({ layers: [...layers, NEW_LAYER[k]] }, `add${k}`)} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">+ {tx(KIND_LABEL[k])}</button>
-            ))}
+            {/* «+ Color / + Degradado / + Imagen» ya los ofrece el editor de capas de arriba: aquí solo la superposición */}
             <button type="button" onClick={() => commit({ layers: [...layers, OVERLAY] }, "addOverlay")} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">+ {tx("Superposición oscura")}</button>
           </div>
         )}
