@@ -46,9 +46,19 @@ export const LEARNING_STUDENT_PROCEDURES: ReadonlySet<string> = new Set([
 ]);
 const LEARNING_STUDENT_RESOURCE_PATH = /^\/resource\/[1-9]\d{0,9}\/?$/;
 
+/**
+ * Procedimientos de una petición de tRPC, leídos igual que su adaptador de Express: último segmento de la ruta,
+ * decodificado y separado por comas. Los guardianes deben ver exactamente lo que se va a ejecutar.
+ */
 export function procedureNames(path: string): string[] {
-  const p = path.split("?")[0].replace(/^\/api\/trpc\//, "").replace(/^\//, "");
-  return p ? p.split(",").map((x) => x.trim()).filter(Boolean) : [];
+  const raw = path.split("?")[0];
+  let p = raw.slice(raw.lastIndexOf("/") + 1);
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    /* ruta mal codificada: tRPC la rechaza */
+  }
+  return p.split(",").map((x) => x.trim()).filter(Boolean);
 }
 
 /**
@@ -83,7 +93,7 @@ export function moduleRouteGuard(getAccess: () => ModuleAccess, map?: Record<str
     // Con un mapa explícito (pruebas) manda ese mapa; si no, `learning` se añade solo si la licencia está exigida
     const learning = !map && learningEnforced() ? { learning: "learning" } : null;
     const needed = new Set<string>();
-    for (const proc of procedureNames(req.url ?? "")) {
+    for (const proc of procedureNames(req.path ?? req.url ?? "")) {
       const ns = proc.split(".")[0];
       const mod = routes[ns] ?? (LEARNING_STUDENT_PROCEDURES.has(proc) ? undefined : learning?.[ns as "learning"]);
       if (mod) needed.add(mod);

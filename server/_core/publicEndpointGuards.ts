@@ -3,6 +3,7 @@
  */
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import rateLimit from "express-rate-limit";
+import { procedureNames } from "./modules/routeGuard";
 
 /*
  * Límite de peticiones por procedimiento tRPC real. Adaptado de Skicenter (server/trpcRateLimit.ts, 7b03841c y
@@ -51,13 +52,7 @@ export const MAX_LOOKUP_CALLS_PER_BATCH = 3;
 
 /** Cuenta cuántas llamadas limitadas lleva una ruta de tRPC (`/proc` o `/proc1,proc2` en lote). */
 export function classifyTrpcPath(path: string): { form: number; upload: number; lookup: number } {
-  let decoded = path.split("?")[0];
-  try {
-    decoded = decodeURIComponent(decoded);
-  } catch {
-    /* ruta mal codificada: se usa tal cual */
-  }
-  const names = decoded.replace(/^\/+/, "").split(",").map((n) => n.trim()).filter(Boolean);
+  const names = procedureNames(path);
   let form = 0, upload = 0, lookup = 0;
   for (const n of names) {
     if (FORM_PROCEDURES.has(n)) form++;
