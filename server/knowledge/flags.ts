@@ -86,10 +86,10 @@ export function makeKnowledgeFlags(deps: FlagsDeps): (tenant: string) => Promise
 export const knowledgeFlags: (tenant: string) => Promise<KnowledgeFlagSet> = makeKnowledgeFlags({
   // El ajuste de la empresa solo cuenta mientras conserve el derecho del asistente (un módulo cancelado deja de leer)
   readSettings: async () => {
-    const [settings, contracted] = await Promise.all([
-      (await import("./consumerFlags")).readConsumerSettings(),
-      (await import("./rights")).contractedConsumers(),
-    ]);
+    // Los módulos se cargan ANTES de lanzar las consultas: con un `await` entre ambas, la primera quedaba sin manejador y su
+    // rechazo (BD caída) tumbaba el proceso como promesa no capturada
+    const [{ readConsumerSettings }, { contractedConsumers }] = await Promise.all([import("./consumerFlags"), import("./rights")]);
+    const [settings, contracted] = await Promise.all([readConsumerSettings(), contractedConsumers()]);
     return Object.fromEntries(Object.entries(settings).map(([c, on]) => [c, on && contracted[c as KnowledgeConsumer]]));
   },
   currentTenant: () => {
