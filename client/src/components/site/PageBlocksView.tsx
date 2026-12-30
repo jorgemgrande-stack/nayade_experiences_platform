@@ -10,6 +10,9 @@ import { inlineTitleHtml } from "@shared/studio/titleRuns";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
+import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
+import { MobileSource } from "@/components/site/MobileSource";
+import { hideCss, isDefaultBreakpoints, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
@@ -26,9 +29,12 @@ import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRunt
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
+import { walk } from "@shared/studio/tree";
+import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
+import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, type BgLayer } from "@shared/studio/layers";
 import { lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
@@ -752,7 +758,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
     <section className={cn("relative overflow-hidden", media ? "min-h-[360px] md:min-h-[460px]" : "bg-primary", !d.imageUrl && d.videoUrl && "bg-black")}>
       {d.imageUrl && (
         <picture>
-          {d.mobileImageUrl && <source media="(max-width: 767px)" srcSet={d.mobileImageUrl} />}
+          {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
           <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
         </picture>
       )}
@@ -1043,7 +1049,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
           ) : (
             <CaptureFrame d={b.data}>
             <picture>
-              {b.data.mobileImageUrl && <source media="(max-width: 767px)" srcSet={b.data.mobileImageUrl} />}
+              {b.data.mobileImageUrl && <MobileSource src={b.data.mobileImageUrl} />}
               <img data-qs-frame="0" {...responsiveImage(b.data.url, IMAGE_SIZES.content)} {...ratioDimensions(b.data.ratio)} alt={b.data.decorative === "on" ? "" : b.data.alt} aria-hidden={b.data.decorative === "on" ? true : undefined} className={cn("h-auto w-full object-cover [object-position:var(--img-x)_var(--img-y)]", cropped(b.data) ? "rounded-md" : "rounded-2xl", RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"], !cropped(b.data) && IMG_RESERVE, b.data.shape === "circle" && "!aspect-square !h-auto !rounded-full")} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} onError={() => setBroken(b.data.url)} />
             </picture>
             </CaptureFrame>
@@ -3346,8 +3352,50 @@ function typographyClasses(s: BlockStyle): string {
 }
 
 function hiddenClasses(s: BlockStyle): string {
+  // Con cortes propios del sitio la visibilidad la da el CSS de Studio (`visibilityCss`), no las clases fijas de Tailwind
+  if (!isDefaultBreakpoints(getActiveBreakpoints())) return "";
   const h = s.hideOn ?? [];
   return cn(h.includes("mobile") && "max-md:hidden", h.includes("tablet") && "md:max-lg:hidden", h.includes("desktop") && "lg:hidden");
+}
+
+/**
+ * BE-13: ¿lo ocultan las reglas de anchura a la anchura ACTUAL de la ventana (en el lienzo, la del iframe emulado)? Usa la misma
+ * media query exacta que la web, así que el lienzo y la publicada coinciden en 559, 560, 561, 767 y 768 px.
+ */
+function useWidthHidden(vis: PageBlock["vis"]): boolean {
+  const q = hiddenQuery(vis);
+  const [hid, setHid] = useState(() => !!q && typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (!q) return setHid(false);
+    const m = window.matchMedia(q);
+    const read = () => setHid(m.matches);
+    read();
+    m.addEventListener("change", read);
+    return () => m.removeEventListener("change", read);
+  }, [q]);
+  return hid;
+}
+
+/**
+ * BE-13: envoltorio de visibilidad por intervalos de anchura. `display:contents` mientras se ve (no altera la maquetación de la
+ * columna, el grid ni el flex que lo contiene) y `display:none` dentro de los intervalos ocultos: no reserva sitio ni deja hueco.
+ * Solo existe en bloques con reglas; la hoja va con el propio bloque, así que sale ya en el primer render (sin parpadeo).
+ */
+function VisFrame({ block, children }: { block: PageBlock; children: ReactNode }) {
+  const css = visCss(block);
+  if (!css) return <>{children}</>;
+  return (
+    <div data-vis={block.id} style={{ display: "contents" }}>
+      <style>{css}</style>
+      {children}
+    </div>
+  );
+}
+
+/** ES-047: visibilidad por dispositivo con los cortes propios del sitio. Vacío con los cortes de siempre (ahí mandan las clases). */
+function visibilityCss(block: PageBlock, edit: boolean): string {
+  if (edit || !block.style?.hideOn?.length || isDefaultBreakpoints(getActiveBreakpoints()) || !/^[a-z0-9-]{1,40}$/i.test(block.id)) return "";
+  return hideCss(block.style.hideOn, [`[data-qr="${block.id}"]`, `[data-lk="${block.id}"]`]);
 }
 
 /** Hoja de estilos de los ajustes por dispositivo del bloque (solo si tiene alguno). */
@@ -3462,6 +3510,7 @@ function useOwnLookState(ref: { current: HTMLDivElement | null }, id: string, wa
 
 function LookFrame({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   const look = block.look;
+  useActiveBreakpoints();
   const ref = useRef<HTMLDivElement>(null);
   useOwnLookState(ref, block.id, !!(look?.selected || look?.open || look?.closed));
   if (!look) return <>{children}</>;
@@ -3490,7 +3539,8 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 }
 
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
-  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block);
+  useActiveBreakpoints();
+  const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
   if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
@@ -3610,7 +3660,8 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
   }, [selected]);
   // Una sección con contenido se confirma antes de eliminarla (se lleva todo lo que tiene dentro)
   const nestedCount = b.type === "section" || b.type === "modal" ? b.data.columns.reduce((n, c) => n + c.blocks.length, 0) : 0;
-  const hiddenHere = !!b.style?.hideOn?.includes(ed.device);
+  const widthHidden = useWidthHidden(b.vis);
+  const hiddenHere = !!b.style?.hideOn?.includes(ed.device) || widthHidden;
   const act = (a: StudioBlockAction) => (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -3698,7 +3749,7 @@ function EditFrame({ ed, b, index, count, parent, col, children }: { ed: StudioE
       )}
       {hiddenHere && !ed.productionView && (
         <span className={cn("pointer-events-none absolute z-40 inline-flex items-center gap-1 rounded-md bg-slate-900/85 px-2 py-0.5 font-sans text-[11px] font-medium text-white", selected ? "left-2 top-2" : "right-2 top-2")}>
-          <EyeOff className="h-3 w-3" aria-hidden /> Oculto en {DEVICE_LABEL[ed.device]}
+          <EyeOff className="h-3 w-3" aria-hidden /> {b.style?.hideOn?.includes(ed.device) ? `Oculto en ${DEVICE_LABEL[ed.device]}` : "Oculto a este ancho"}
         </span>
       )}
       {selected && !ed.readOnly && (
@@ -4013,7 +4064,9 @@ function GlobalContent({ list, preview, pageTitle }: { list: PageBlock[]; previe
     <>
       {list.map((x) => (
         <BlockCtx.Provider key={x.id} value={x}>
+          <VisFrame block={x}>
           {x.type === "modal" ? renderBlock(x, false, preview, pageTitle) : <StyleFrame block={x} edit={false}>{renderBlock(x, false, preview, pageTitle)}</StyleFrame>}
+          </VisFrame>
         </BlockCtx.Provider>
       ))}
     </>
@@ -4305,6 +4358,34 @@ function LayoutFrame({ id, css, children }: { id: string; css: string; children:
   );
 }
 
+/**
+ * BE-14: enlace de componente completo. El `<a>` estirado es el último hijo del bloque (no envuelve el contenido: sin enlaces anidados).
+ * En el lienzo del editor no se pinta nada: el clic selecciona y el doble clic edita. En la Vista previa se comporta como los botones.
+ */
+const BlockLinkDepth = createContext(0);
+function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; children: ReactNode }) {
+  const depth = useContext(BlockLinkDepth);
+  const link = b.link;
+  if (!link) return <>{children}</>;
+  return (
+    <BlockLinkDepth.Provider value={depth + 1}>
+      <div data-blk-link={b.id}>
+        {children}
+        <SmartLink
+          href={link.url}
+          preview={preview}
+          openIn={link.newTab ? "new" : "same"}
+          data-blk-cover=""
+          aria-label={blockLinkName(link, b.data, blockLabel(b.type))}
+          style={{ zIndex: blockLinkZ(depth) }}
+        >
+          {null}
+        </SmartLink>
+      </div>
+    </BlockLinkDepth.Provider>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -4321,9 +4402,17 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                 eb.type === "modal" ? (
                   renderBlock(eb, false, preview || !!ed, pageTitle)
                 ) : (
-                  <StyleFrame block={eb} edit={!!ed}>
-                    {renderBlock(eb, i === firstTitled, preview || !!ed, pageTitle)}
-                  </StyleFrame>
+                  ed ? (
+                    <StyleFrame block={eb} edit>
+                      {renderBlock(eb, i === firstTitled, true, pageTitle)}
+                    </StyleFrame>
+                  ) : (
+                    <LinkFrame b={eb} preview={preview}>
+                      <StyleFrame block={eb} edit={false}>
+                        {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
+                      </StyleFrame>
+                    </LinkFrame>
+                  )
                 )
               }
             </IxBlock>
@@ -4350,7 +4439,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
           </Fragment>
         ) : (
-          <Fragment key={b.id}>{framed(content)}</Fragment>
+          <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
         );
       })}
       {ed && <EndDropZone ed={ed} index={blocks.length} empty={blocks.length === 0} parent={parent} col={col} />}
@@ -4362,6 +4451,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // Vigencia programada: en la web (no en el editor ni en la vista previa) los bloques fuera de fechas no se pintan, aunque la
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
+  useApplySiteBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);
@@ -4370,6 +4460,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
   const pageAccent = useMemo(() => pageAccentOf(blocks), [blocks]);
+  const hasBlockLinks = useMemo(() => { let any = false; walk(blocks, ({ block }) => { if (block.link) any = true; }); return any; }, [blocks]);
   // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
   const rootRef = useRef<HTMLDivElement>(null);
   const ui = siteUiText(useSiteLocale().locale);
@@ -4391,6 +4482,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         onMouseLeave={() => setHoverId(null)}
         onMouseOver={() => hoverId && setHoverId(null)}
       >
+        {!editing && hasBlockLinks && <style>{BLOCK_LINK_CSS}</style>}
         <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
       </div>
     </HoverCtx.Provider>

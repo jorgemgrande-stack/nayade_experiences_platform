@@ -1,0 +1,26 @@
+/** Elephant Studio BE-13: visibilidad por intervalos de anchura (español → alemán). */
+export const STUDIO_DE_VISIBILIDAD_ANCHURA: Record<string, string> = {
+  "Intervalos personalizados de anchura": "Benutzerdefinierte Breitenbereiche",
+  "Muestra u oculta el bloque según la anchura exacta de la pantalla, en píxeles. Se suma a los tres dispositivos de arriba: si el bloque está oculto en un dispositivo, sigue oculto en todo su intervalo. Sin reglas, se comporta como siempre. Ejemplo: «Visible desde una anchura» 561 oculta el bloque solo hasta 560 px.":
+    "Zeigt oder verbirgt den Block je nach exakter Bildschirmbreite in Pixeln. Gilt zusätzlich zu den drei Geräten oben: Ist der Block auf einem Gerät ausgeblendet, bleibt er in dessen gesamtem Bereich ausgeblendet. Ohne Regeln verhält er sich wie bisher. Beispiel: „Sichtbar ab einer Breite“ 561 blendet den Block nur bis 560 px aus.",
+  "Visible desde una anchura": "Sichtbar ab einer Breite",
+  "Visible hasta una anchura": "Sichtbar bis zu einer Breite",
+  "Visible entre dos anchuras": "Sichtbar zwischen zwei Breiten",
+  "Oculto entre dos anchuras": "Ausgeblendet zwischen zwei Breiten",
+  "Regla {n}": "Regel {n}",
+  "Tipo de regla": "Regeltyp",
+  "Quitar la regla {n}": "Regel {n} entfernen",
+  "Desde (px)": "Von (px)",
+  "Hasta (px)": "Bis (px)",
+  "Regla incompleta o no válida: no se guarda.": "Regel unvollständig oder ungültig: Sie wird nicht gespeichert.",
+  "El primer valor no puede ser mayor que el segundo.": "Der erste Wert darf nicht größer sein als der zweite.",
+  "Escribe números enteros entre {min} y {max} px.": "Gib ganze Zahlen zwischen {min} und {max} px ein.",
+  "Añadir regla": "Regel hinzufügen",
+  "Máximo {n} reglas por bloque.": "Höchstens {n} Regeln pro Block.",
+  "hasta {max} px": "bis {max} px",
+  "desde {min} px": "ab {min} px",
+  "de {min} a {max} px": "von {min} bis {max} px",
+  "Con estas reglas se oculta {list}.": "Mit diesen Regeln ist der Block ausgeblendet: {list}.",
+  "Las reglas no ocultan el bloque a ninguna anchura.": "Die Regeln blenden den Block bei keiner Breite aus.",
+  "Con intervalos de anchura": "Mit Breitenbereichen",
+};

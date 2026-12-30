@@ -13,6 +13,7 @@ import type { SlideItem } from "@shared/pageBlocks";
 import type { PartStyles } from "@shared/studio/parts";
 import { responsiveImage } from "@shared/studio/responsiveImage";
 import { prefersReducedMotion } from "./Carousel";
+import { MobileSource } from "./MobileSource";
 
 const HEIGHT: Record<string, string> = {
   s: "min-h-[340px] md:min-h-[420px]",
@@ -161,7 +162,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
             >
               {s.imageUrl && !parts?.[`slides.${i}.imageUrl`]?.hidden ? (
                 <picture>
-                  {s.mobileImageUrl && <source media="(max-width: 767px)" srcSet={s.mobileImageUrl} />}
+                  {s.mobileImageUrl && <MobileSource src={s.mobileImageUrl} />}
                   <img
                     data-qs-frame={i}
                     data-part={parts?.[`slides.${i}.imageUrl`] ? `slides.${i}.imageUrl` : undefined}

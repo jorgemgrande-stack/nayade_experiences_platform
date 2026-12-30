@@ -46,7 +46,9 @@ import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
 import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { setOverflowOk } from "@shared/studio/responsive";
 import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
+import { ResponsiveTools } from "@/components/admin/studio/ResponsiveTools";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
@@ -956,6 +958,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   // El documento al lienzo
   const shownBlocks = viewing ? ((versionPreview.data?.blocks ?? []) as PageBlock[]) : blocks;
+  const canvasBlocks = useMemo(() => globals.forCanvas(shownBlocks), [globals.forCanvas, shownBlocks]);
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!canvasReady || !win || !doc.loaded) return;
@@ -1351,7 +1354,21 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             customWidths={customRefWidths}
             onCustomWidths={setCustomRefWidths}
             onWidth={applyWidth}
+            onSelect={(id) => select(id)}
+            onMarkIntentional={(id, on) => doc.updateBlock(id, (b) => setOverflowOk(b, on), `${id}:overflowOk`)}
             onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+          />
+          <ResponsiveTools
+            blocks={blocks}
+            canvasBlocks={canvasBlocks}
+            tokens={(tokens.data ?? {}) as ToCanvas["tokens"]}
+            pageTitle={pageTitle}
+            pagePath={pagePath}
+            lang={lang ?? undefined}
+            device={device}
+            customWidths={customRefWidths}
+            onBlocks={(next) => doc.change(next)}
+            onBreakpointsSaved={retryCanvas}
           />
           <button
             type="button"
@@ -1380,7 +1397,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           >
             <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
           </button>
-          <ReferenceButton value={reference} onChange={setReference} />
+          <ReferenceButton value={reference} onChange={setReference} selectedBlock={selectedId && !viewing ? (findBlock(blocks, selectedId)?.block ?? null) : null} onUpdateBlock={selectedId && !viewing ? (fn) => doc.updateBlock(selectedId, fn) : undefined} />
           <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
               <ZoomOut className="h-4 w-4" />
@@ -1912,7 +1929,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       onPlay={(p) => setFxPlay({ ...p, nonce: Date.now() })}
                       onChange={(effects) => slugNow.current === slug && doc.updateBlock(selected.id, (b) => { const { effects: _old, ...rest } = b; return (effects.length ? { ...rest, effects } : rest) as PageBlock; })}
                     />
-                    <InteractionsEditor block={selected} blocks={blocks} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                    <InteractionsEditor block={selected} blocks={blocks} targets={targets} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                     </>
                   }
                   columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}

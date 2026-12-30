@@ -324,6 +324,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
             key={i}
             type="button"
             role="tab"
+            data-typo-trigger=""
             id={`${id}-t${i}`}
             aria-controls={`${id}-p${i}`}
             aria-selected={on}
