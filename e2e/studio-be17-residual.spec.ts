@@ -77,26 +77,29 @@ for (const perfil of PERFILES) {
       await page.goto(`/admin/studio/${slug}`);
       await dismissGuide(page);
       await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
-      await page.locator("header").first().locator("button").first().focus();
+      // Como una persona: se parte del principio del documento y se avanza con Tab (hasta 120 pulsaciones)
+      await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur?.(); document.body.tabIndex = -1; document.body.focus(); window.scrollTo(0, 0); });
       const alcanzados = new Set<string>();
-      for (let i = 0; i < 40; i++) {
+      const ruta: string[] = [];
+      for (let i = 0; i < 120 && alcanzados.size < 3; i++) {
+        await page.keyboard.press("Tab");
         const info = await page.evaluate(() => {
           const el = document.activeElement as HTMLElement | null;
-          if (!el || !el.closest("header")) return null;
+          if (!el || el === document.body) return null;
           const r = el.getBoundingClientRect();
           const cs = getComputedStyle(el);
           const visible = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== "none";
-          return { name: el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "", dentro: r.left >= -0.5 && r.right <= window.innerWidth + 0.5, visible };
+          return { enHeader: !!el.closest("header"), name: (el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim().slice(0, 40), dentro: r.left >= -0.5 && r.right <= window.innerWidth + 0.5, visible };
         });
-        if (info?.name) {
-          expect(info.dentro, `${perfil.id}: «${info.name}» enfocado fuera de la ventana`).toBe(true);
-          if (/guardar|speichern/i.test(info.name)) { alcanzados.add("guardar"); expect.soft(info.visible, "foco visible en Guardar").toBe(true); }
-          if (/vista previa|vorschau/i.test(info.name)) { alcanzados.add("vista"); expect.soft(info.visible, "foco visible en Vista previa").toBe(true); }
-          if (/ver[öo]ffentlichen|publicar/i.test(info.name)) { alcanzados.add("publicar"); expect.soft(info.visible, "foco visible en Publicar").toBe(true); }
-        }
-        await page.keyboard.press("Tab");
+        if (!info) continue;
+        ruta.push((info.enHeader ? "H:" : "") + info.name);
+        if (!info.enHeader) continue;
+        expect(info.dentro, `${perfil.id}: «${info.name}» enfocado fuera de la ventana`).toBe(true);
+        if (/guardar|speichern/i.test(info.name)) { alcanzados.add("guardar"); expect.soft(info.visible, "foco visible en Guardar").toBe(true); }
+        if (/vista previa|vorschau/i.test(info.name)) { alcanzados.add("vista"); expect.soft(info.visible, "foco visible en Vista previa").toBe(true); }
+        if (/ver[öo]ffentlichen|publicar/i.test(info.name)) { alcanzados.add("publicar"); expect.soft(info.visible, "foco visible en Publicar").toBe(true); }
       }
-      expect(Array.from(alcanzados).sort(), `${perfil.id}: Tab debe alcanzar Guardar, Vista previa y Publicar`).toEqual(["guardar", "publicar", "vista"]);
+      expect(Array.from(alcanzados).sort(), `${perfil.id}: Tab debe alcanzar Guardar, Vista previa y Publicar. Recorrido: ${ruta.join(" > ")}`).toEqual(["guardar", "publicar", "vista"]);
     } finally {
       await dispose(page, slug);
       // Se devuelve el administrador efímero al español (el laboratorio se descarta igualmente)
