@@ -358,6 +358,7 @@ export default {
   assistants: {
     contracted: "Contratado",
     notContracted: "No contratado",
+    notAvailable: "Todavía no está disponible: no se puede activar.",
     setupPending: "Contratado · falta configurar",
     consumersTitle: "Uso del conocimiento por asistente",
     consumersIntro: "Todo está apagado por defecto. Cada ajuste es solo de tu empresa y puedes revertirlo cuando quieras. Un asistente solo usa el conocimiento si el ajuste está activado Y el asistente está conectado en el código.",

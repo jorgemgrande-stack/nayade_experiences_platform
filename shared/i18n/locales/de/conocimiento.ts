@@ -361,6 +361,7 @@ export default {
   assistants: {
     contracted: "Gebucht",
     setupPending: "Gebucht · Einrichtung offen",
+    notAvailable: "Noch nicht verfügbar: kann nicht aktiviert werden.",
     notContracted: "Nicht gebucht",
     consumersTitle: "Wissensnutzung je Assistent",
     consumersIntro: "Standardmäßig ist alles ausgeschaltet. Jede Einstellung gilt nur für dein Unternehmen und lässt sich jederzeit zurücknehmen. Ein Assistent nutzt das Wissen nur, wenn die Einstellung aktiv ist UND der Assistent im Code angebunden ist.",

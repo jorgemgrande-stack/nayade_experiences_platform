@@ -53,9 +53,9 @@ export function AssistantsTab() {
                     <span className="font-medium">{name}</span>
                     <StatusBadge tone={v.contracted ? "success" : v.setupPending ? "warning" : "neutral"}>{t(v.contracted ? "conocimiento.assistants.contracted" : v.setupPending ? "conocimiento.assistants.setupPending" : "conocimiento.assistants.notContracted")}</StatusBadge>
                     <StatusBadge tone={v.connected ? "success" : "neutral"}>{t(v.connected ? "conocimiento.assistants.connected" : "conocimiento.assistants.pending")}</StatusBadge>
-                    <span className="ml-auto"><Switch checked={v.enabled} disabled={m.isPending || (!v.contracted && !v.enabled)} aria-label={t("conocimiento.assistants.toggleLabel", { name })} onCheckedChange={(on) => m.mutate({ consumer: v.consumer, enabled: on })} /></span>
+                    <span className="ml-auto"><Switch checked={v.enabled} disabled={m.isPending || ((!v.contracted || v.consumer === "copilot") && !v.enabled)} aria-label={t("conocimiento.assistants.toggleLabel", { name })} onCheckedChange={(on) => m.mutate({ consumer: v.consumer, enabled: on })} /></span>
                   </div>
-                  {!v.connected && <p className="mt-1 text-xs text-muted-foreground">{t("conocimiento.assistants.notConnected")}</p>}
+                  {!v.connected && <p className="mt-1 text-xs text-muted-foreground">{t(v.consumer === "copilot" ? "conocimiento.assistants.notAvailable" : "conocimiento.assistants.notConnected")}</p>}
                   {v.emergencyOff && <p className="mt-1 text-xs text-destructive">{t("conocimiento.assistants.emergency")}</p>}
                   <ChannelSummary consumer={v.consumer} enabled={v.enabled} connected={v.connected} view={channels.data?.find((c) => c.consumer === v.consumer)} failed={channels.isError} />
                   <p className="mt-1 text-xs text-muted-foreground">{v.updatedAt ? t("conocimiento.assistants.lastChange", { date: dateTime(v.updatedAt) }) : t("conocimiento.assistants.neverChanged")}</p>
