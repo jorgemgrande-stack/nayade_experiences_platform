@@ -422,6 +422,8 @@ function SubscriptionPageCommercial() {
                                       </Badge>
                                     )}
                                     {cap.status === "active" && <span className="sr-only">{t("subscription.page.cap.active")}</span>}
+                                    {/* Contratado pero sin desarrollo todavía (decisión de Dirección): no se presenta como operativo */}
+                                    {cap.id === "copilot-basic" && <Badge variant="outline" className="text-xs">{t("subscription.page.plannedCapability")}</Badge>}
                                   </li>
                                 );
                               })}
