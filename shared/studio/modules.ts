@@ -460,6 +460,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "align", label: "Texto a la", kind: "select", options: [{ value: "left", label: "Izquierda" }, { value: "center", label: "Centro" }, { value: "right", label: "Derecha" }] },
         { key: "valign", label: "Altura del texto", kind: "select", options: [{ value: "top", label: "Arriba" }, { value: "center", label: "Centro" }, { value: "bottom", label: "Abajo" }], advanced: true },
         { key: "focus", label: "Punto focal de la imagen", kind: "select", options: [{ value: "center", label: "Centro" }, { value: "top", label: "Arriba" }, { value: "bottom", label: "Abajo" }, { value: "left", label: "Izquierda" }, { value: "right", label: "Derecha" }], advanced: true },
+        { key: "keep", label: "Si la diapositiva está vacía", kind: "select", sparse: true, advanced: true, options: [{ value: "auto", label: "No publicarla" }, { value: "on", label: "Publicarla aunque esté vacía" }], hint: "Una diapositiva sin imagen, texto ni botones no se muestra en la web. Aquí puedes conservarla a propósito." },
       ],
     },
     { key: "height", label: "Altura", kind: "select", options: [{ value: "s", label: "Baja" }, { value: "m", label: "Media" }, { value: "l", label: "Alta" }, { value: "full", label: "Pantalla" }] },

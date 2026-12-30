@@ -90,6 +90,8 @@ export interface CarouselMedia extends GalleryImage {
   title?: string;
   /** ES-046: texto breve bajo la diapositiva (opcional) */
   caption?: string;
+  /** Diapositiva libre en blanco: «on» = se publica aunque no tenga nada */
+  keep?: "on";
 }
 
 /** Estilos de botón de los módulos con varios botones (cabecera, planes de precios…) */
@@ -559,6 +561,8 @@ export interface SlideItem {
   focus?: "center" | "top" | "bottom" | "left" | "right";
   /** Punto focal propio por dispositivo (ausente = `focus`) */
   framing?: Framing;
+  /** Diapositivas vacías: «on» = se publica aunque no tenga nada (ausente = si está vacía, no se publica) */
+  keep?: "on";
 }
 export interface CardItem {
   /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */

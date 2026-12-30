@@ -8,4 +8,11 @@ export const STUDIO_DE_ENLACE_COMPONENTE: Record<string, string> = {
   "Lo leen los lectores de pantalla al llegar al enlace con el teclado.": "Wird von Screenreadern vorgelesen, wenn der Link per Tastatur erreicht wird.",
   "Quitar el enlace del componente": "Link der Komponente entfernen",
   "Ir a una página o dirección": "Zu einer Seite oder Adresse gehen",
+  "Publicarla aunque esté vacía": "Auch veröffentlichen, wenn sie leer ist",
+  "Esta diapositiva está vacía: no se publicará salvo que marques «Publicarla aunque esté vacía».": "Diese Folie ist leer: Sie wird nicht veröffentlicht, außer du aktivierst «Auch veröffentlichen, wenn sie leer ist».",
+  "Si la diapositiva está vacía": "Wenn die Folie leer ist",
+  "No publicarla": "Nicht veröffentlichen",
+  "Una diapositiva sin imagen, texto ni botones no se muestra en la web. Aquí puedes conservarla a propósito.": "Eine Folie ohne Bild, Text und Schaltflächen wird auf der Website nicht angezeigt. Hier kannst du sie gezielt behalten.",
+  "La diapositiva {n} está vacía y no se publicará. Añádele contenido o márcala para conservarla.": "Folie {n} ist leer und wird nicht veröffentlicht. Füge Inhalt hinzu oder markiere sie zum Behalten.",
+  "La diapositiva libre {n} del carrusel está vacía y no se publicará. Añádele contenido o márcala para conservarla.": "Die freie Folie {n} des Karussells ist leer und wird nicht veröffentlicht. Füge Inhalt hinzu oder markiere sie zum Behalten.",
 };
