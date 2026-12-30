@@ -393,7 +393,7 @@ export const zadarmaRouter = router({
     try {
       const { getAiComplement } = await import("../voiceCallLinkDb");
       const r = await getAiComplement(input.callKey);
-      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true };
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true, failed: r.failed === true };
     } catch { return null; }
   }),
   deskNotes: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),

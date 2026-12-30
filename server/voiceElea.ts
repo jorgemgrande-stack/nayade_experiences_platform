@@ -47,7 +47,13 @@ const transferCandidate = (x: ToolExtras): string | null => {
   return n && !transferLoopsBack(n, x.ownNumbers) ? n : null;
 };
 
+/** Extensiones de personas a las que la voz puede pasar por SIP; nunca la de la asistente (volvería a ella). */
+export const VOICE_TRANSFER_EXTENSIONS = ["100", "101"] as const;
+export const extensionSipUri = (ext: string): string => `sip:${ext}@pbx.zadarma.com`;
+const sipTarget = (v: string | null | undefined): string | null => VOICE_TRANSFER_EXTENSIONS.map(extensionSipUri).find((u) => u === v) ?? null;
+
 export const transferTarget = (x: ToolExtras): string | null => {
+  if (x.settings.transferEnabled && sipTarget(x.transferConsent)) return sipTarget(x.transferConsent);
   const n = transferCandidate(x);
   return n && x.transferConsent === n ? n : null;
 };
@@ -66,16 +72,20 @@ function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
   if (!x || !p.webhookUrl || !p.webhookSecret) return [];
   const built = buildVapiAssistant({
     companyName: p.company,
-    settings: { ...x.settings, transferEnabled: !!transferTarget(x), leadEnabled: false, callbackEnabled: false },
+    // Con destino SIP la herramienta se monta igual y después se cambia su destino
+    settings: { ...x.settings, transferEnabled: !!transferTarget(x), transferNumber: sipTarget(transferTarget(x)) ? "+10000000000" : x.settings.transferNumber, leadEnabled: false, callbackEnabled: false },
     systemPrompt: "",
     toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
     webhookUrl: p.webhookUrl,
     secret: p.webhookSecret,
-    ownNumbers: x.ownNumbers,
+    ownNumbers: sipTarget(transferTarget(x)) ? [] : x.ownNumbers,
     knowledgeTool: x.knowledgeTool,
   });
   const tools = (built.model as { tools: Array<{ type: string; function?: { name: string } }> }).tools;
-  return tools.filter((t) => t.function?.name !== VAPI_TOOL_NAMES.availability);
+  const sipUri = sipTarget(transferTarget(x));
+  return tools
+    .filter((t) => t.function?.name !== VAPI_TOOL_NAMES.availability)
+    .map((t: any) => (t.type !== "transferCall" || !sipUri ? t : { ...t, destinations: t.destinations.map(({ number: _n, transferPlan, ...d }: any) => ({ ...d, type: "sip", sipUri, transferPlan: { ...transferPlan, sipVerb: "refer" } })) }));
 }
 
 export const ELEA_KNOWLEDGE = `
@@ -282,22 +292,26 @@ export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opt
 }
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean) {
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean | "100" | "101") {
   const strict = { ...opts, strictTools: true };
   // Consentimiento aparte del chat: solo cambia si el administrador lo indica; queda ligado al número concreto
   if (voiceTransfer !== undefined) {
-    const number = voiceTransfer ? (await voiceTransferStatus(deps, strict)).number : null;
-    await deps.vault().save("vapi", { setupVoiceTransfer: number ?? "" }, `user:${actor.id}`);
+    const status = voiceTransfer ? await voiceTransferStatus(deps, strict) : null;
+    const target = voiceTransfer === true ? status!.number : typeof voiceTransfer === "string" && status!.extensions.includes(voiceTransfer) ? extensionSipUri(voiceTransfer) : null;
+    await deps.vault().save("vapi", { setupVoiceTransfer: target ?? "" }, `user:${actor.id}`);
   }
   return applyAssistant(deps, await receptionProfileFor(deps, strict), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
 }
 
 /** Número al que la voz PODRÍA transferir según la recepcionista, y si un administrador ya lo aceptó para la voz. */
-export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean }> {
+export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean; extensions: string[]; extension: string | null }> {
   const x = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   const number = x && x.settings.enabled ? transferCandidate(x) : null;
   const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
-  return { number, consented: !!number && stored === number };
+  // Las extensiones solo se ofrecen con la transferencia activada y centralita propia
+  const extensions = x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length ? [...VOICE_TRANSFER_EXTENSIONS] : [];
+  const extension = extensions.find((e) => extensionSipUri(e) === stored) ?? null;
+  return { number, consented: !!number && stored === number, extensions, extension };
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);

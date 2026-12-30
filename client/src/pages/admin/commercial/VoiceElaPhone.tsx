@@ -26,7 +26,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   const apply = trpc.voiceSetup.eleaApply.useMutation();
   const phone = trpc.zadarma.overview.useQuery(undefined, { enabled: ready, retry: false });
   const transfer = trpc.voiceSetup.voiceTransfer.useQuery(undefined, { enabled: ready, retry: false });
-  const [allowTransfer, setAllowTransfer] = useState<boolean | null>(null);
+  const [choice, setChoice] = useState<"off" | "number" | "100" | "101" | null>(null);
   if (!ready) return null;
   const s = q.data;
   const name = s?.assistantName || t("voiceSetup.phone.defaultName");
@@ -40,7 +40,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   }
   async function update() {
     if (!(await confirmAction({ description: t("voiceSetup.phone.updateConfirm", { name }) }))) return;
-    try { await apply.mutateAsync({ confirm: true, ...(allowTransfer === null ? {} : { voiceTransfer: allowTransfer }) }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); transfer.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
+    try { await apply.mutateAsync({ confirm: true, ...(choice === null ? {} : { voiceTransfer: choice === "off" ? false : choice === "number" ? true : choice }) }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); transfer.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
   async function toggle(enabled: boolean) {
     if (!(await confirmAction({ description: t(enabled ? "voiceSetup.phone.onConfirm" : "voiceSetup.phone.offConfirm", { name }), destructive: !enabled }))) return;
@@ -70,10 +70,15 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.cost")}</dt><dd>{s?.activity?.costUsd != null ? `${s.activity.costUsd.toFixed(2)} USD` : "—"}</dd></div>
         {s?.error && <div className={`${dt} sm:col-span-2 lg:col-span-3`}><dt className={dtCls}>{t("voiceSetup.phone.lastError")}</dt><dd role="alert" className="text-danger">{s.error}</dd></div>}
       </dl>
-      {s?.ready && transfer.data?.number && (
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={allowTransfer ?? transfer.data.consented} onChange={(e) => setAllowTransfer(e.target.checked)} />
-          <span>{t("voiceSetup.phone.voiceTransfer", { name, number: transfer.data.number })}<span className="block text-xs text-muted-foreground">{t("voiceSetup.phone.voiceTransferHelp", { name })}</span></span>
+      {s?.ready && transfer.data && (transfer.data.number || transfer.data.extensions.length > 0) && (
+        <label className="block space-y-1 text-sm">
+          <span>{t("voiceSetup.phone.voiceTransfer", { name })}</span>
+          <select className="block min-h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" value={choice ?? transfer.data.extension ?? (transfer.data.consented ? "number" : "off")} onChange={(e) => setChoice(e.target.value as "off" | "number" | "100" | "101")}>
+            <option value="off">{t("voiceSetup.phone.voiceTransferOff")}</option>
+            {transfer.data.number && <option value="number">{t("voiceSetup.phone.voiceTransferNumber", { number: transfer.data.number })}</option>}
+            {transfer.data.extensions.map((x) => <option key={x} value={x}>{t("voiceSetup.phone.voiceTransferExtension", { extension: x })}</option>)}
+          </select>
+          <span className="block text-xs text-muted-foreground">{t("voiceSetup.phone.voiceTransferHelp", { name })}</span>
         </label>
       )}
       <div className="flex flex-wrap gap-2">

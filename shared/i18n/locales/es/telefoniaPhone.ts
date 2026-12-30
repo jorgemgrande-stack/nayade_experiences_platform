@@ -169,6 +169,7 @@ export default {
     aiNoSummary: "Reception AI no ha dejado resumen de esta llamada.",
     aiReason: "Motivo",
     aiCallback: "La persona pidió que la llamen.",
+    aiFailed: "La asistente no pudo atender bien esta llamada (fallo de la IA o de la línea). Devuélvela.",
     aiTransferredNote: "Elea transfirió la llamada a una persona (según el proveedor de voz). No consta que alguien respondiera: compruébalo en la centralita.",
     aiInferredNote: "Conversación asociada por evidencia coincidente y única (inferida); puede corregirse a mano.",
     aiPending: "Pendiente de conciliar con la conversación de Reception AI: todavía no hay un vínculo seguro con esta llamada.",

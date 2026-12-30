@@ -27,7 +27,7 @@ export function assistantEvidence(a: any, webhookUrl: string, profile: Assistant
   const isElea = !!profile && String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase();
   const prompt = a?.model?.messages?.find?.((m: any) => m?.role === "system")?.content;
   // Cambiar o quitar el número no altera el texto: el destino publicado se compara aparte
-  const published = (a?.model?.tools ?? []).filter((t: any) => t?.type === "transferCall").flatMap((t: any) => t.destinations ?? []).map((d: any) => d?.number).join(",");
+  const published = (a?.model?.tools ?? []).filter((t: any) => t?.type === "transferCall").flatMap((t: any) => t.destinations ?? []).map((d: any) => d?.number ?? d?.sipUri).join(",");
   const expected = (profile?.toolExtras && transferTarget(profile.toolExtras)) || "";
   return {
     webhookOk: target === "core" && messages.includes("end-of-call-report"),

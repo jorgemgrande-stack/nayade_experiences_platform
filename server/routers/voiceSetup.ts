@@ -65,7 +65,7 @@ export const voiceSetupRouter = router({
     }),
   /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
   eleaApply: admin
-    .input(z.object({ confirm: z.literal(true), voiceTransfer: z.boolean().optional() }))
+    .input(z.object({ confirm: z.literal(true), voiceTransfer: z.union([z.boolean(), z.enum(["100", "101"])]).optional() }))
     .mutation(async ({ ctx, input }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }, {}, input.voiceTransfer).catch(mapError)),
   /** Número al que la voz podría pasar llamadas y si ya se aceptó (consentimiento aparte del chat). Solo lectura. */
   voiceTransfer: admin.query(async () => voiceTransferStatus(await defaultVoiceSetupDeps()).catch(mapError)),

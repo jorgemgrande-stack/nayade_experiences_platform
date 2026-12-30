@@ -33,7 +33,7 @@ import {
   knowledgeProblem,
   localClock,
   matchCatalog,
-  normalizePhone,
+  customerNumber, normalizePhone,
   oneLine,
   outcomeFromCallReport,
   settingsProblem,
@@ -528,7 +528,7 @@ export class ReceptionService {
     if (duration == null && call.startedAt && call.endedAt) duration = Math.max(0, Math.round((Date.parse(call.endedAt) - Date.parse(call.startedAt)) / 1000));
     const endedReason = typeof msg.endedReason === "string" ? msg.endedReason.slice(0, 80) : typeof call.endedReason === "string" ? call.endedReason.slice(0, 80) : null;
     const summary = cleanText(msg.analysis?.summary ?? msg.summary, 2000);
-    const phone = typeof call.customer?.number === "string" ? call.customer.number.slice(0, 32) : null;
+    const phone = customerNumber(call.customer?.number, await this.ownNumbersSafe())?.slice(0, 32) ?? null;
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,

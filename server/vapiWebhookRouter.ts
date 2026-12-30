@@ -12,6 +12,7 @@
  * Secreto opcional: variable VAPI_WEBHOOK_SECRET (header x-vapi-secret o ?secret=).
  */
 import express from "express";
+import { customerNumber } from "../shared/receptionAi";
 import { isAssistantRequest } from "./voiceElaPhone";
 import { companyName } from "./tenantBrand";
 import { eq, sql } from "drizzle-orm";
@@ -40,6 +41,16 @@ const _pool = legacyPool();
 const _db = legacyDb();
 
 const VAPI_BASE_URL = "https://api.vapi.ai";
+
+/** Números de la centralita de la empresa en curso (solo lectura); sin centralita, ninguno. */
+async function companyNumbers(): Promise<string[] | undefined> {
+  try {
+    const { TenantDbZadarmaStore } = await import("./zadarma/store");
+    return (await new TenantDbZadarmaStore().numbers()).map((n) => n.e164);
+  } catch {
+    return undefined;
+  }
+}
 
 // Extrae datos de llamada de forma defensiva desde el payload de Vapi
 export function extractCallData(payload: any): {
@@ -191,7 +202,10 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     [firstName, lastName].filter(Boolean).join(" ").trim() ||
     c.name || c.fullName || payload.name || payload.fullName || "Contacto VAPI";
   const email: string      = c.email ?? payload.email ?? "";
-  const phone: string | undefined = c.phone ?? c.phoneNumber ?? payload.phone ?? payload.phoneNumber ?? undefined;
+  // Un número propio (p. ej. el virtual que llega como llamante tras un desvío) u oculto no identifica a ningún cliente
+  const ownNumbers = await companyNumbers();
+  const caller = (n: unknown) => customerNumber(n, ownNumbers) ?? undefined;
+  const phone: string | undefined = caller(c.phone ?? c.phoneNumber ?? payload.phone ?? payload.phoneNumber);
   const company: string | undefined = c.companyName ?? c.company ?? payload.company ?? undefined;
   const message: string = payload.summary ?? payload.message ?? payload.notes ?? `Lead recibido por llamada VAPI.`;
 
@@ -214,7 +228,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     await _db.insert(vapiCalls).values({
       vapiCallId: earlyCallData.vapiCallId,
       assistantId: earlyCallData.assistantId ?? undefined,
-      phoneNumber: earlyCallData.phoneNumber ?? phone ?? undefined,
+      phoneNumber: caller(earlyCallData.phoneNumber) ?? phone,
       customerName: earlyCallData.customerName ?? (name !== "Contacto VAPI" ? name : undefined) ?? undefined,
       customerEmail: (earlyCallData.customerEmail ?? email) || undefined,
       startedAt: earlyCallData.startedAt ?? undefined,
@@ -248,7 +262,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
       if (e.code !== "ER_DUP_ENTRY") console.warn("[VAPI Webhook] Error guardando llamada:", e.message);
     });
     // Vínculo con la llamada comercial de Phone: solo por identificador inequívoco; un fallo aquí nunca rompe el aviso
-    await recordLinkForCall(payload, earlyCallData.vapiCallId, earlyCallData.phoneNumber ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
+    await recordLinkForCall(payload, earlyCallData.vapiCallId, caller(earlyCallData.phoneNumber) ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
     // Seguimiento comercial: si la conversación está vinculada de forma firme y el cliente pidió que le devuelvan la llamada, queda pendiente en Phone
     await syncAiFollowup(earlyCallData.vapiCallId).catch((e: any) => console.warn("[VAPI Webhook] Seguimiento de la llamada no calculado:", e?.message));
   }
@@ -337,7 +351,7 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
       await _db.insert(vapiCalls).values({
         vapiCallId: callData.vapiCallId,
         assistantId: callData.assistantId ?? undefined,
-        phoneNumber: callData.phoneNumber ?? phone ?? undefined,
+        phoneNumber: caller(callData.phoneNumber) ?? phone,
         customerName: callData.customerName ?? name ?? undefined,
         customerEmail: email || undefined,
         startedAt: callData.startedAt ?? undefined,

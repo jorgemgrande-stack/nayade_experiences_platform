@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, type ReceptionSettings } from "../shared/receptionAi";
+import { DEFAULT_SETTINGS, customerNumber, outcomeFromCallReport, type ReceptionSettings } from "../shared/receptionAi";
+import { scrubVapiPayload } from "./vapiPrivacy";
 import { assistantEvidence } from "./voiceReceptionStates";
 import { ELEA_PROFILE, buildEleaAssistant, receptionProfileFor, type ToolExtras } from "./voiceElea";
 
@@ -37,6 +38,25 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
     expect(assistantEvidence(live, url, await profile(x)).instructionsCurrent).toBe(true);
     const changed = { settings: settings({ ...transfer, transferNumber: "+34600333444" }), knowledgeTool: false, transferConsent: "+34600333444" };
     expect(assistantEvidence(live, url, await profile(changed)).instructionsCurrent).toBe(false);
+  });
+  it("puede pasar por SIP a una extensión de personas, nunca a la de la asistente", async () => {
+    const a = await build({ settings: settings(transfer), knowledgeTool: false, transferConsent: "sip:101@pbx.zadarma.com" });
+    const d = a.model.tools.find((t: any) => t.type === "transferCall").destinations[0];
+    expect(d).toMatchObject({ type: "sip", sipUri: "sip:101@pbx.zadarma.com", transferPlan: { mode: "blind-transfer", sipVerb: "refer" } });
+    expect(d.number).toBeUndefined();
+    expect((await build({ settings: settings(transfer), knowledgeTool: false, transferConsent: "sip:103@pbx.zadarma.com" })).model.tools).toBeUndefined();
+  });
+  it("un fallo no consta como derivada ni identifica a un número propio u oculto como cliente", () => {
+    expect(outcomeFromCallReport("open", "call.forwarding.no-answer", 40)).toBe("unresolved");
+    expect(outcomeFromCallReport("open", "call.in-progress.error-transfer-failed", 40)).toBe("unresolved");
+    expect(outcomeFromCallReport("open", "assistant-forwarded-call", 40)).toBe("derived");
+    expect(customerNumber("+34900000000", ["+34 900 000 000"])).toBeNull();
+    for (const n of ["anonymous", "103", ""]) expect(customerNumber(n)).toBeNull();
+    expect(customerNumber("+34600111222", ["+34900000000"])).toBe("+34600111222");
+  });
+  it("no se guardan las cabeceras SIP, solo su identificador", () => {
+    const out: any = scrubVapiPayload({ message: { call: { phoneCallProviderDetails: { sip: { headers: { "X-CID": "abc123-def@sip", From: "<sip:+34600111222@x>" }, invite: "INVITE sip:..." } } } } });
+    expect(out.message.call).toEqual({ sipCid: "abc123-def@sip" });
   });
   it("nunca transfiere a un número propio (bucle)", async () => {
     const a = await build({ settings: settings(transfer), knowledgeTool: false, ownNumbers: ["+34600111222"], ...consent });

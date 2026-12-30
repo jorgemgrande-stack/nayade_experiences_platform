@@ -317,6 +317,24 @@ export function transferLoopsBack(dest: string | null | undefined, ownNumbers: R
   return !!d && !!ownNumbers?.some((n) => n.replace(/\D/g, "") === d);
 }
 
+/**
+ * El número del llamante solo identifica a un cliente si no está oculto, no es una extensión y no es un número PROPIO de la
+ * empresa (un desvío puede presentar el número virtual en lugar del original). Si no, null: mejor sin identificar que mal asociado.
+ */
+export function customerNumber(n: unknown, ownNumbers?: ReadonlyArray<string>): string | null {
+  const v = typeof n === "string" ? n.trim() : "";
+  if (v.replace(/\D/g, "").length < 6 || /^(anonymous|unknown|restricted|private|unavailable|withheld|blocked)$/i.test(v)) return null;
+  return transferLoopsBack(v, ownNumbers) ? null : v;
+}
+
+/**
+ * La IA o la línea fallaron: la centralita puede constar la llamada como contestada (el proveedor de voz la atiende, avisa y
+ * cuelga), pero el cliente no recibió atención efectiva.
+ */
+export function aiCallFailed(endedReason: string | null | undefined): boolean {
+  return /error|failed|no-answer|busy|did-not-answer|silence|closed-websocket|join-timed-out|did-not-receive/.test((endedReason ?? "").toLowerCase());
+}
+
 /** Problema de la configuración (texto para el panel) o null si se puede guardar. */
 export function settingsProblem(s: SettingsInput, ownNumbers?: ReadonlyArray<string>): string | null {
   if (!s.assistantName.trim()) return "Ponle un nombre a la recepcionista (por ejemplo, «Recepción»).";
@@ -553,8 +571,9 @@ export function buildVapiAssistant(p: {
 export function outcomeFromCallReport(current: ReceptionOutcome, endedReason: string | null, durationSeconds: number | null): ReceptionOutcome {
   if (current === "lead_created" || current === "callback") return current;
   const r = (endedReason ?? "").toLowerCase();
+  // El fallo va primero: «call.forwarding.no-answer» o «error-transfer-failed» no son una derivación
+  if (aiCallFailed(r)) return "unresolved";
   if (r.includes("forward") || r.includes("transfer")) return "derived";
-  if (/error|failed|no-answer|busy|did-not-answer|silence/.test(r)) return "unresolved";
   if (durationSeconds != null && durationSeconds < 10) return "unresolved";
   return "resolved";
 }

@@ -3,6 +3,7 @@
  * La lógica de decisión está en `voiceCallLink.ts`; aquí solo se conecta con la base de datos de la empresa.
  */
 import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { aiCallFailed } from "../shared/receptionAi";
 import { vapiCalls } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TenantDbZadarmaStore } from "./zadarma/store";
@@ -92,11 +93,12 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
  * y el análisis dice que el cliente pidió que le devuelvan la llamada, esa llamada debe tener un pendiente de devolución (motivo «ai»).
  * Sin vínculo firme o sin esa petición expresa no se crea nada. Devuelve el identificador de la llamada comercial, o null.
  */
-export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId">): string | null {
+export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId"> & { endedReason?: string | null }): string | null {
   if (r.linkState !== "linked" || !r.pbxCallId) return null;
   const sd: any = (r.structuredData && typeof r.structuredData === "object") ? r.structuredData : {};
   const cb = sd.callbackRequested ?? sd.devolverLlamada ?? sd.callback;
-  return cb === true ? r.pbxCallId : null;
+  // También si la IA falló: la centralita la da por contestada, pero nadie atendió al cliente
+  return cb === true || aiCallFailed(r.endedReason) ? r.pbxCallId : null;
 }
 
 /** Abre (una sola vez) el pendiente de devolución de la llamada comercial vinculada a esta conversación, si procede. Idempotente. */
@@ -233,7 +235,7 @@ export async function eleaActivity(): Promise<EleaActivity> {
   return { webTested: web, phoneCalls, phoneTested: phoneEnded > 0, pendingReconciliation: pending, callbackPending: callbacks, costUsd: costSeen ? Math.round(cost * 10000) / 10000 : null };
 }
 
-export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean; transferred: boolean }
+export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean; transferred: boolean; failed: boolean }
 
 /** La conversación terminó porque Elea la transfirió (motivo de fin «assistant-forwarded-call» de Vapi). Solo indica que se transfirió, no que una persona respondiera. */
 export function endedWithTransfer(endedReason: string | null | undefined): boolean {
@@ -243,6 +245,6 @@ export function endedWithTransfer(endedReason: string | null | undefined): boole
 /** Contrato con Elephant Phone: complemento de IA de una llamada comercial (callKey = pbx_call_id). Sin vínculo firme no devuelve datos. */
 export async function getAiComplement(callKey: string): Promise<AiComplement> {
   const r = await aiResultForCommercialCall(callKey).catch(() => null);
-  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false, transferred: false };
-  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred", transferred: endedWithTransfer(r.endedReason) };
+  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false, transferred: false, failed: false };
+  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: aiCallFailed(r.endedReason) ? true : r.callbackRequested, failed: aiCallFailed(r.endedReason), durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred", transferred: endedWithTransfer(r.endedReason) };
 }
