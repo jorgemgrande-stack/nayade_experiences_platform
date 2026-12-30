@@ -191,7 +191,7 @@ export function BlockInspector({
       {current === "advanced" ? (
         <div className="space-y-4">
           {advancedFields.map(control)}
-          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="advanced" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="advanced" block={block} update={update} />
           {supportsBlockLink(block) && (
             <StyleGroup title={tx("Enlace del componente completo")}>
               <BlockLinkEditor block={block} update={update} targets={targets} />
@@ -211,7 +211,7 @@ export function BlockInspector({
               {behaviorFields.map(control)}
             </StyleGroup>
           )}
-          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="behavior" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="behavior" block={block} update={update} />
           {effects}
         </div>
       ) : current === "content" ? (
@@ -269,7 +269,7 @@ export function BlockInspector({
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
-          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="design" />
+          <StyleEditor cover={block.type === "hero" || block.type === "slideshow"} style={style} setStyle={setStyle} pro={pro} part="design" block={block} update={update} />
         </div>
       )}
     </div>
@@ -1409,7 +1409,7 @@ const DEVICE_OPTIONS: ReadonlyArray<{ value: Device; label: string; icon: typeof
 ];
 
 /** Diseño (fondo, texto, caja, espacios), Comportamiento (animación) o Avanzado (dispositivos y móvil, ancla). */
-function StyleEditor({ style, setStyle, pro, part, cover = false }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced"; cover?: boolean }) {
+function StyleEditor({ style, setStyle, pro, part, cover = false, block, update }: { style: BlockStyle; setStyle: (p: Partial<BlockStyle>) => void; pro: boolean; part: "design" | "behavior" | "advanced"; cover?: boolean; block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const anchorId = useId();
   const [anchor, setAnchor] = useState(style.anchor);

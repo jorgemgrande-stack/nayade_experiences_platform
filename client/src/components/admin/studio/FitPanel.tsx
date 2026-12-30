@@ -2,12 +2,39 @@
  * Elephant Studio BE-09: «Escalado responsive» de una sección-composición (pestaña Diseño → panel «Composición entre elementos»).
  * Escribe `block.fit` (registro `blockExt`) pasando siempre por `normalizeFit`.
  */
+import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { toast } from "sonner";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
 import type { PageBlock } from "@shared/pageBlocks";
 import { FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_POINTS, normalizeFit, type BlockFit, type FitMode, type FitPoint } from "@shared/studio/fit";
 import { mapBlock } from "@shared/studio/tree";
+
+/**
+ * Campo numérico con borrador: lo que se teclea se muestra tal cual y solo se aplica (y se acota) al salir del campo, con Intro
+ * o cuando ya es un valor válido. Antes cada pulsación se acotaba al instante («8» pasaba a 200 y «800» acababa en 4000).
+ */
+function NumInput({ value, min, max, onCommit, className }: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & { value: number; min?: number; max?: number; onCommit: (e: { target: { value: string } }) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = (raw: string) => onCommit({ target: { value: raw } });
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      value={draft}
+      className={className}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value.trim() !== "" && Number.isFinite(n) && (min == null || n >= min) && (max == null || n <= max)) commit(e.target.value);
+      }}
+      onBlur={() => { if (draft !== String(value)) commit(draft); else setDraft(String(value)); }}
+      onKeyDown={(e) => { if (e.key === "Enter") commit(draft); }}
+    />
+  );
+}
 
 const btn = "rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -46,16 +73,16 @@ export function FitPanel({ blocks, block, onChange }: { blocks: PageBlock[]; blo
         <>
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Ancho de diseño (px)")}
-              <input type="number" min={wl} max={wh} value={fit.w} onChange={(e) => patch({ w: num(e.target.value) ?? FIT_DEFAULTS.w }, "w")} className={fieldCls} /></label>
+              <NumInput min={wl} max={wh} value={fit.w} onCommit={(e) => patch({ w: num(e.target.value) ?? FIT_DEFAULTS.w }, "w")} className={fieldCls} /></label>
             <span />
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Escala mínima (%)")}
-              <input type="number" min={FIT_LIMITS.min[0]} max={FIT_LIMITS.min[1]} value={fit.min ?? FIT_DEFAULTS.min} onChange={(e) => patch({ min: num(e.target.value) }, "min")} className={fieldCls} /></label>
+              <NumInput min={FIT_LIMITS.min[0]} max={FIT_LIMITS.min[1]} value={fit.min ?? FIT_DEFAULTS.min} onCommit={(e) => patch({ min: num(e.target.value) }, "min")} className={fieldCls} /></label>
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Escala máxima (%)")}
-              <input type="number" min={FIT_LIMITS.max[0]} max={FIT_LIMITS.max[1]} value={fit.max ?? FIT_DEFAULTS.max} onChange={(e) => patch({ max: num(e.target.value) }, "max")} className={fieldCls} /></label>
+              <NumInput min={FIT_LIMITS.max[0]} max={FIT_LIMITS.max[1]} value={fit.max ?? FIT_DEFAULTS.max} onCommit={(e) => patch({ max: num(e.target.value) }, "max")} className={fieldCls} /></label>
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Tamaño de texto de diseño (px)")}
-              <input type="number" min={FIT_LIMITS.txt[0]} max={FIT_LIMITS.txt[1]} value={fit.txt ?? FIT_DEFAULTS.txt} onChange={(e) => patch({ txt: num(e.target.value) }, "txt")} className={fieldCls} /></label>
+              <NumInput min={FIT_LIMITS.txt[0]} max={FIT_LIMITS.txt[1]} value={fit.txt ?? FIT_DEFAULTS.txt} onCommit={(e) => patch({ txt: num(e.target.value) }, "txt")} className={fieldCls} /></label>
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Texto mínimo legible (px, 0 = sin suelo)")}
-              <input type="number" min={FIT_LIMITS.minTxt[0]} max={FIT_LIMITS.minTxt[1]} value={fit.minTxt ?? 0} onChange={(e) => patch({ minTxt: num(e.target.value) || undefined }, "minTxt")} className={fieldCls} /></label>
+              <NumInput min={FIT_LIMITS.minTxt[0]} max={FIT_LIMITS.minTxt[1]} value={fit.minTxt ?? 0} onCommit={(e) => patch({ minTxt: num(e.target.value) || undefined }, "minTxt")} className={fieldCls} /></label>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={fit.keep !== false} onChange={(e) => patch({ keep: e.target.checked ? undefined : false }, "keep")} />
@@ -67,14 +94,14 @@ export function FitPanel({ blocks, block, onChange }: { blocks: PageBlock[]; blo
               <option value="natural">{tx("Pasar a la disposición natural (apilada en móvil)")}</option>
             </select></label>
           <label className="block space-y-1 text-xs text-muted-foreground">{tx("Apilar por debajo de (px, 0 = nunca)")}
-            <input type="number" min={0} max={FIT_LIMITS.stack[1]} value={fit.stack ?? 0} onChange={(e) => patch({ stack: Number(e.target.value) >= FIT_LIMITS.stack[0] ? Number(e.target.value) : undefined }, "stack")} className={fieldCls} /></label>
+            <NumInput min={0} max={FIT_LIMITS.stack[1]} value={fit.stack ?? 0} onCommit={(e) => patch({ stack: Number(e.target.value) >= FIT_LIMITS.stack[0] ? Number(e.target.value) : undefined }, "stack")} className={fieldCls} /></label>
           <div className="space-y-1.5 rounded-md border border-border p-2">
             <p className="text-xs font-medium">{tx("Puntos de cambio de este componente")}</p>
             <p className="text-xs text-muted-foreground">{tx("Se miden sobre el ancho del propio componente, no de la ventana. Se aplica el primero cuyo ancho es mayor o igual al disponible.")}</p>
             {pts.map((p, i) => (
               <div key={i} className="grid grid-cols-[1fr_1.4fr_1fr_auto] items-end gap-1.5">
                 <label className="space-y-1 text-xs text-muted-foreground">{tx("Hasta (px)")}
-                  <input type="number" min={wl} max={wh} value={p.w} onChange={(e) => setPts(pts.map((q, j) => (j === i ? { ...q, w: num(e.target.value) ?? q.w } : q)))} className={fieldCls} /></label>
+                  <NumInput min={wl} max={wh} value={p.w} onCommit={(e) => setPts(pts.map((q, j) => (j === i ? { ...q, w: num(e.target.value) ?? q.w } : q)))} className={fieldCls} /></label>
                 <label className="space-y-1 text-xs text-muted-foreground">{tx("Modo")}
                   <select value={p.mode} onChange={(e) => setPts(pts.map((q, j) => (j === i ? { ...q, mode: e.target.value as FitMode } : q)))} className={fieldCls}>
                     <option value="fit">{tx("Ajustar proporcionalmente")}</option>
@@ -83,7 +110,7 @@ export function FitPanel({ blocks, block, onChange }: { blocks: PageBlock[]; blo
                   </select></label>
                 {p.mode === "fixed" ? (
                   <label className="space-y-1 text-xs text-muted-foreground">{tx("Escala (%)")}
-                    <input type="number" min={FIT_LIMITS.fixed[0]} max={FIT_LIMITS.fixed[1]} value={p.scale ?? 100} onChange={(e) => setPts(pts.map((q, j) => (j === i ? { ...q, scale: num(e.target.value) ?? 100 } : q)))} className={fieldCls} /></label>
+                    <NumInput min={FIT_LIMITS.fixed[0]} max={FIT_LIMITS.fixed[1]} value={p.scale ?? 100} onCommit={(e) => setPts(pts.map((q, j) => (j === i ? { ...q, scale: num(e.target.value) ?? 100 } : q)))} className={fieldCls} /></label>
                 ) : <span />}
                 <button type="button" className={btn} aria-label={tx("Quitar el punto de cambio")} onClick={() => setPts(pts.filter((_, j) => j !== i))}>×</button>
               </div>
