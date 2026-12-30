@@ -18,6 +18,7 @@ import { ItemFocusContext } from "@/components/admin/studio/itemFocus";
 import { DeviceDesign, FramingField } from "@/components/admin/studio/DeviceDesign";
 import { SpacingEditor } from "@/components/admin/studio/SpacingEditor";
 import { LayersEditor } from "@/components/admin/studio/LayersEditor";
+import { carouselItemEmpty as carouselItemEmptyForUi } from "@shared/studio/emptySlide";
 import { ItemAppearanceEditor } from "@/components/admin/studio/ItemAppearanceEditor";
 import { cloneAppearance, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
@@ -42,6 +43,7 @@ import { openCatalogManager } from "@/components/admin/studio/catalogEvents";
 import { QuoteCatalogPicker } from "@/components/admin/studio/QuoteCatalogPicker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Input as PlainInput } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -988,6 +990,11 @@ function MediaEditor({ field, value, set, blockId }: { field: Extract<FieldDef, 
                   <input type="color" aria-label={tx("Color de fondo")} value={g.bg && /^#[0-9a-f]{6}$/i.test(g.bg) ? g.bg : "#ffffff"} onChange={(e) => update(key, { bg: e.target.value })} className="h-7 w-10 rounded border border-border p-0.5" />
                   {g.bg && <button type="button" className="underline" onClick={() => update(key, { bg: undefined })}>{tx("Quitar")}</button>}
                 </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Checkbox checked={g.keep === "on"} onCheckedChange={(v) => update(key, { keep: v === true ? "on" : undefined })} aria-label={tx("Publicarla aunque esté vacía")} />
+                  <span>{tx("Publicarla aunque esté vacía")}</span>
+                </label>
+                {carouselItemEmptyForUi(g) && <p role="status" className="text-xs text-warning">{tx("Esta diapositiva está vacía: no se publicará salvo que marques «Publicarla aunque esté vacía».")}</p>}
               </div>
             )}
             {video && (

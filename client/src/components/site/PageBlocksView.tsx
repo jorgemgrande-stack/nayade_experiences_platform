@@ -30,6 +30,7 @@ import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime"
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { walk } from "@shared/studio/tree";
+import { carouselItemEmpty, publishedSlides } from "@shared/studio/emptySlide";
 import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ, safeHref } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
@@ -1116,7 +1117,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
   const [playing, setPlaying] = useState<number | null>(null);
   // Un vídeo sin enlace admitido no se publica; en el editor se ve su hueco para completarlo
   // Y una foto sin archivo tampoco
-  const items = ed ? d.images : d.images.filter((g) => (g.kind === "free" ? !!(g.html || g.url || g.bg) : g.kind === "video" ? videoEmbedUrl(g.videoUrl ?? "") : (g.url ?? "").trim()));
+  const items = ed ? d.images : d.images.filter((g) => !carouselItemEmpty(g));
   if (!items.length && !ed) return null;
   const zoom = d.lightbox === "on" && !ed;
   const photos = items.filter((g) => g.kind !== "video" && g.kind !== "free");
@@ -1210,8 +1211,11 @@ function CarouselVideo({ item, playing, disabled, onPlay, onStop }: { item: Caro
 }
 
 /** Presentación de diapositivas: el contenido de cada una se pinta aquí (enlaces seguros como en el resto). */
-function SlideshowBlock({ b, first, preview }: { b: BlockOf<"slideshow">; first: boolean; preview?: boolean }) {
+function SlideshowBlock({ b: block, first, preview }: { b: BlockOf<"slideshow">; first: boolean; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
+  // Diapositivas vacías: en el editor se ven todas; en la web y la vista previa, solo las que tienen algo (o marcadas «conservar»)
+  const pub = ed ? null : publishedSlides(block.data.slides, block.parts);
+  const b = pub && pub.removed.length ? ({ ...block, data: { ...block.data, slides: pub.slides }, parts: pub.parts } as BlockOf<"slideshow">) : block;
   const d = b.data;
   if (!d.slides.length) {
     return ed ? <EmptyMedia>Añade diapositivas en el panel de la derecha</EmptyMedia> : null;

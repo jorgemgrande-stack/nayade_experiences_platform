@@ -4,6 +4,7 @@
  * quien publica decide.
  */
 import { videoEmbedUrl } from "../videoEmbed";
+import { carouselItemEmpty, slideshowSlideEmpty } from "./emptySlide";
 import { safeMapEmbed } from "../mapEmbed";
 import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
@@ -184,7 +185,10 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     // CAP-19: una foto sin descripción no la entienden ni los lectores de pantalla ni los buscadores (solo avisa: puede ser decorativa)
     const noAlt = imagesWithoutAlt(block.type, d);
     if (noAlt) add(noAlt === 1 ? "Una imagen no tiene descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestra. Descríbela o márcala como decorativa." : "{n} imágenes no tienen descripción (texto alternativo): los lectores de pantalla y los buscadores no sabrán qué muestran.", noAlt === 1 ? undefined : { n: noAlt });
-    if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
+    if (block.type === "slideshow") list(d.slides).forEach((s, i) => !str(s.imageUrl) && !slideshowSlideEmpty(s as never) && add("La diapositiva {n} no tiene foto.", { n: i + 1 }));
+    // Diapositivas vacías: no se publican (salvo que se marquen para conservarlas)
+    if (block.type === "slideshow") list(d.slides).forEach((s, i) => slideshowSlideEmpty(s as never) && add("La diapositiva {n} está vacía y no se publicará. Añádele contenido o márcala para conservarla.", { n: i + 1 }));
+    if (block.type === "carousel") list(d.images).forEach((s, i) => s.kind === "free" && carouselItemEmpty(s as never) && add("La diapositiva libre {n} del carrusel está vacía y no se publicará. Añádele contenido o márcala para conservarla.", { n: i + 1 }));
     if (block.type === "gallery" && !list(d.images).some((i) => str(i.url))) add("La galería no tiene ninguna imagen: no se verá.");
     // Aviso suave: las fotos sin archivo se omiten en la web 
     if (block.type === "gallery" || block.type === "carousel") {
