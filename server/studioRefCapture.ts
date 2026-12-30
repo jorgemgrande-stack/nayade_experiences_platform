@@ -1,40 +1,34 @@
 /**
  * Elephant Studio ES-048: captura de una URL pública de referencia para «Comparar con referencia».
  *
- * Reutiliza el Chromium desechable del repositorio (`launchDisposableBrowser`, el mismo de «Comprobar cookies») y la defensa SSRF
- * de `hotelIcalFetch` (`resolvePublicTarget` + `isPublicAddress`). No hay infraestructura nueva.
+ * ESTADO: APAGADA A NIVEL DE SERVIDOR. Sigue apagada hasta autorización expresa de Dirección. Interruptor
+ * `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo "1" o "true" la enciende; sin definir = apagada). Apagada, ni `captureReference` abre
+ * el navegador ni se puede guardar una lista de dominios, aunque haya dominios en `studio_ref_capture_hosts`.
  *
- * ESTADO: APAGADA A NIVEL DE SERVIDOR Y NO DEBE ENCENDERSE. Interruptor `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo "1" o "true" la
- * enciende; sin definir = apagada). Apagado, ni `captureReference` abre el navegador ni se puede guardar una lista de dominios,
- * aunque haya dominios en `studio_ref_capture_hosts`. Es una decisión de seguridad, no un olvido.
+ * Esta función abre SIEMPRE la página como externa (aunque el dominio sea de la empresa). Las capturas de la web propia y la
+ * comprobación de cookies van por otro camino (`studioAgentCapture.ts`, `cookieAudit/`) y no dependen de este interruptor.
  *
- * HALLAZGO DE SEGURIDAD ALTO PENDIENTE DE ARREGLO REAL: la validación de abajo solo cubre la navegación y las subpeticiones
- * enganchadas en la PRIMERA página (interceptación de peticiones de esa `Page`). NO cubre popups ni pestañas nuevas
- * (`window.open`, `<form target=_blank>`; Chromium se lanza con `--disable-popup-blocking`), ni WebSocket ni SharedWorker, que
- * pueden salir a cualquier esquema, puerto o IP interna. Además Chromium corre con `--no-sandbox` dentro del contenedor de la app
- * y los popups no tienen límite (agotan memoria). Arreglo real (otro día): proxy local que valide y fije la IP de TODO el tráfico
- * + sandbox o servicio aislado. Hasta entonces NO encender el interruptor.
- *
- * Seguridad de la primera página (necesaria pero NO suficiente por lo anterior):
- *  - Solo hosts autorizados: los de la lista de la empresa (`system_settings.studio_ref_capture_hosts`, vacía = función apagada) y,
- *    en esos, también sus subdominios. Solo https en el puerto 443, sin usuario ni contraseña, sin nombres internos.
- *  - Se resuelve el DNS UNA vez, se rechaza si alguna dirección no es pública y se FIJA esa IP en Chromium
- *    (`--host-resolver-rules=MAP host ip`): un DNS que cambia después no cuela una IP interna en el documento principal.
- *  - Redirecciones: como mucho 3 y solo al mismo host (la IP fijada sigue valiendo); cualquier otra navegación se corta.
- *  - Cada subpetición de la primera página (imágenes, CSS, fuentes) se valida antes de salir: solo https:443, GET, nombre que resuelve a direcciones
- *    públicas. LÍMITE CONOCIDO: las subpeticiones a OTROS hosts resuelven por su cuenta en Chromium (ventana de rebinding mínima,
- *    solo para recursos, nunca para el documento); la segunda barrera es la red de salida del contenedor.
- *  - Contexto de navegador nuevo y desechable: sin cookies ni sesión; sin descargas ni diálogos.
- *  - Una captura a la vez en todo el proceso, 20 al día por empresa, 25 s de tiempo total, 12 000 px de alto y 8 MB de imagen.
- *  - La imagen no se guarda: va en la respuesta. Se registra empresa, host (sin ruta), resultado y duración; nunca la URL completa.
+ * Protecciones (deniega ante la duda):
+ *  - Solo dominios autorizados por la empresa (`system_settings.studio_ref_capture_hosts`, vacía = apagada) y sus subdominios.
+ *    Solo https en el puerto 443, sin usuario ni contraseña, sin nombres internos.
+ *  - Todo el tráfico del navegador pasa por un proxy local propio de la captura (`studioRefProxy.ts`) que valida destino y puerto,
+ *    resuelve, rechaza direcciones no públicas, conecta a la dirección validada y limita túneles y bytes. El navegador no tiene
+ *    otra salida: sin excepciones para la máquina local, sin resolución DNS propia, sin QUIC ni UDP fuera del proxy.
+ *  - Navegador aislado (`launchIsolatedBrowser`): con sandbox de Chromium o no arranca, sin variables de la aplicación, sin
+ *    cookies ni sesión, perfil desechable, sin descargas ni diálogos.
+ *  - Una sola ventana: las demás se cierran; sin workers ni conexiones persistentes desde la página.
+ *  - En la página: solo GET https:443 a direcciones públicas; la navegación principal no sale de su dominio (máximo 3 redirecciones).
+ *  - Una captura a la vez en el proceso, 20 intentos al día por empresa, 25 s en total, 300 peticiones, 12 000 px y 8 MB de imagen.
+ *  - La imagen no se guarda. Se registra empresa, dominio (sin ruta), resultado, duración y contadores; nunca la URL completa.
  */
-import type { Browser, HTTPRequest, Page } from "puppeteer-core";
+import type { Browser, Dialog, HTTPRequest, Page, Target } from "puppeteer-core";
 import { normalizeFeedUrl } from "./hotelIcal";
-import { resolvePublicTarget, systemResolver, type Resolver } from "./hotelIcalFetch";
+import { resolvePublicTarget, systemResolver, type ResolvedAddress, type Resolver } from "./hotelIcalFetch";
+import { startRefProxy, type Connector, type ProxyLimits, type RefProxy } from "./studioRefProxy";
 import { COMPUTED_KEYS, REF_ELEMENTS_MAX, normalizeRefElements, type RefElement } from "../shared/studio/refAnalysis";
 
 export const CAPTURE_SETTING_KEY = "studio_ref_capture_hosts";
-export const CAPTURE_LIMITS = { timeoutMs: 25_000, settleMs: 1_500, maxHeight: 12_000, maxBytes: 8 * 1024 * 1024, perDay: 20, redirects: 3, widthMin: 320, widthMax: 2560, hostsMax: 20 } as const;
+export const CAPTURE_LIMITS = { timeoutMs: 25_000, settleMs: 1_500, maxHeight: 12_000, maxBytes: 8 * 1024 * 1024, perDay: 20, redirects: 3, requests: 300, widthMin: 320, widthMax: 2560, hostsMax: 20 } as const;
 
 export const CAPTURE_SERVER_ENV = "STUDIO_REF_CAPTURE_SERVER_ENABLED";
 /** Interruptor de servidor: apagado salvo valor explícito "1" o "true". */
@@ -99,16 +93,50 @@ export interface CaptureDeps {
   settleMs?: number;
   /** Solo pruebas: fuerza el interruptor de servidor (por defecto, la variable de entorno). */
   serverEnabled?: boolean;
+  /** Solo pruebas: plazo total, conexión de salida y límites del proxy */
+  timeoutMs?: number;
+  connect?: Connector;
+  proxyLimits?: Partial<ProxyLimits>;
 }
 export interface CaptureResult { png: Buffer; width: number; height: number; truncated: boolean; host: string; elements: RefElement[] }
 
 const PAUSE_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
+/** Argumentos de red del navegador: todo por el proxy de la captura y ninguna otra salida. */
+export function isolationArgs(proxyPort: number): string[] {
+  return [
+    `--proxy-server=http://127.0.0.1:${proxyPort}`,
+    "--proxy-bypass-list=<-loopback>",
+    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+    "--disable-quic",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--dns-prefetch-disable",
+    "--no-pings",
+    "--disable-component-update",
+    "--disable-domain-reliability",
+    "--disable-breakpad",
+    "--renderer-process-limit=2",
+    "--js-flags=--max-old-space-size=256",
+  ];
+}
+
+/** Se ejecuta en cada documento antes que sus guiones: la captura no necesita ventanas, workers ni conexiones persistentes. */
+const DISABLED_PAGE_APIS = ["Worker", "SharedWorker", "WebSocket", "WebSocketStream", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection"];
+function disablePageApis(names: string[]): void {
+  const w = globalThis as unknown as Record<string, unknown>;
+  for (const n of [...names, "open"]) {
+    try { Object.defineProperty(w, n, { value: n === "open" ? () => null : undefined, configurable: false, writable: false }); } catch { /* ya bloqueado */ }
+  }
+}
+
 export async function captureReference(rawUrl: string, widthRaw: number, deps: CaptureDeps): Promise<CaptureResult> {
   // Antes de nada: sin resolver DNS ni abrir el navegador.
   if (!(deps.serverEnabled ?? captureServerEnabled())) throw new CaptureError(CAPTURE_DISABLED_MESSAGE, "forbidden");
   const now = deps.now ?? Date.now;
-  const resolve = deps.resolve ?? systemResolver;
+  const systemOrInjected = deps.resolve ?? systemResolver;
+  // Primero IPv4: el contenedor puede no tener salida IPv6. Todas las direcciones se validan igualmente.
+  const resolve: Resolver = async (h) => [...(await systemOrInjected(h))].sort((x, y) => x.family - y.family);
   if (!rawUrl.trim()) throw new CaptureError("Escribe la dirección de la página que quieres capturar.");
   const norm = normalizeFeedUrl(rawUrl);
   if (!norm.ok) throw new CaptureError(norm.error);
@@ -118,28 +146,44 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
   if (!hostAllowed(url.hostname, deps.allowed)) throw new CaptureError("Ese dominio no está en la lista de dominios autorizados para capturar.", "forbidden");
   const width = Math.round(Number(widthRaw));
   if (!Number.isFinite(width) || width < CAPTURE_LIMITS.widthMin || width > CAPTURE_LIMITS.widthMax) throw new CaptureError(`El ancho debe estar entre ${CAPTURE_LIMITS.widthMin} y ${CAPTURE_LIMITS.widthMax} px.`);
-  let pinned: string;
-  try {
-    pinned = (await resolvePublicTarget(url, resolve)).address;
-  } catch (e) {
-    throw new CaptureError(e instanceof Error ? e.message : "No se puede resolver ese servidor.");
-  }
 
   const tenant = deps.tenant ?? "single";
   const started = now();
   takeTurn(tenant, started);
   const host = url.hostname.toLowerCase();
+  const totalMs = deps.timeoutMs ?? CAPTURE_LIMITS.timeoutMs;
   let browser: Browser | null = null;
+  let proxy: RefProxy | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    browser = await deps.launch([`--host-resolver-rules=MAP ${host} ${pinned.includes(":") ? `[${pinned}]` : pinned}`]);
-    const b = browser;
-    timer = setTimeout(() => void b.close().catch(() => {}), CAPTURE_LIMITS.timeoutMs);
-    const context = await b.createBrowserContext();
+  let expired = false;
+  let requests = 0;
+
+  const run = async (): Promise<Omit<CaptureResult, "host">> => {
+    let pinned: ResolvedAddress;
+    try {
+      pinned = await resolvePublicTarget(url, resolve);
+    } catch (e) {
+      throw new CaptureError(e instanceof Error ? e.message : "No se puede resolver ese servidor.");
+    }
+    if (expired) throw new CaptureError("La captura ha tardado demasiado.", "failed");
+    const p = await startRefProxy({ resolve, pinned: { [host]: pinned }, connect: deps.connect, limits: deps.proxyLimits });
+    if (expired) { await p.close(); throw new CaptureError("La captura ha tardado demasiado.", "failed"); }
+    proxy = p;
+    const b = await deps.launch(isolationArgs(p.port));
+    // Si el plazo venció mientras arrancaba, nadie más lo va a cerrar
+    if (expired) { await b.close().catch(() => {}); throw new CaptureError("La captura ha tardado demasiado.", "failed"); }
+    browser = b;
+    const context = await b.createBrowserContext({ downloadBehavior: { policy: "deny" } });
     const page = await context.newPage();
-    await guard(page, host, resolve);
+    b.on("targetcreated", (t: Target) => {
+      if (t.type() !== "page") return;
+      void t.page().then((other) => (other && other !== page ? other.close() : undefined)).catch(() => {});
+    });
+    page.on("dialog", (d: Dialog) => void d.dismiss().catch(() => {}));
+    await page.evaluateOnNewDocument(disablePageApis, DISABLED_PAGE_APIS);
+    await guard(page, host, resolve, () => ++requests <= CAPTURE_LIMITS.requests);
     await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
-    await page.goto(url.toString(), { waitUntil: "load", timeout: CAPTURE_LIMITS.timeoutMs - 3_000 });
+    await page.goto(url.toString(), { waitUntil: "load", timeout: Math.max(1, totalMs - 3_000) });
     await new Promise((r) => setTimeout(r, deps.settleMs ?? CAPTURE_LIMITS.settleMs));
     await page.addStyleTag({ content: PAUSE_CSS });
     const info = await page.evaluate((keys: string[], max: number) => {
@@ -160,21 +204,37 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
     const shot = await page.screenshot({ type: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height } });
     const png = Buffer.from(shot);
     if (png.length > CAPTURE_LIMITS.maxBytes) throw new CaptureError("La captura pesa más de 8 MB: prueba con un ancho menor.", "failed");
-    console.info(JSON.stringify({ ctx: "StudioRefCapture", event: "ok", tenant, host, ms: now() - started }));
-    return { png, width, height, truncated: info.height > CAPTURE_LIMITS.maxHeight, host, elements: normalizeRefElements(info.elements).filter((e) => e.y < height) };
+    if (p.stats().overBudget) throw new CaptureError("Esa página descarga demasiados datos para capturarla.", "failed");
+    return { png, width, height, truncated: info.height > CAPTURE_LIMITS.maxHeight, elements: normalizeRefElements(info.elements).filter((e) => e.y < height) };
+  };
+  const counters = () => {
+    const s = proxy?.stats();
+    return { requests, connections: s?.connections ?? 0, bytes: s?.bytes ?? 0, rejected: s?.rejected ?? 0 };
+  };
+
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { expired = true; reject(new CaptureError("La captura ha tardado demasiado.", "failed")); }, totalMs);
+    });
+    const result = await Promise.race([run(), deadline]);
+    console.info(JSON.stringify({ ctx: "StudioRefCapture", event: "ok", tenant, host, ms: now() - started, ...counters() }));
+    return { ...result, host };
   } catch (e) {
-    console.warn(JSON.stringify({ ctx: "StudioRefCapture", event: "failed", tenant, host, ms: now() - started, reason: e instanceof CaptureError ? e.code : "error" }));
+    console.warn(JSON.stringify({ ctx: "StudioRefCapture", event: "failed", tenant, host, ms: now() - started, reason: expired ? "timeout" : e instanceof CaptureError ? e.code : browser ? "error" : "launch", ...counters() }));
     if (e instanceof CaptureError) throw e;
     throw new CaptureError("No se ha podido capturar esa página. Comprueba que carga bien y vuelve a intentarlo.", "failed");
   } finally {
     if (timer) clearTimeout(timer);
-    await browser?.close().catch(() => {});
+    // `run` puede seguir vivo tras un plazo vencido: a partir de aquí cierra él mismo lo que cree
+    expired = true;
+    await (browser as Browser | null)?.close().catch(() => {});
+    await (proxy as RefProxy | null)?.close().catch(() => {});
     busy = false;
   }
 }
 
 /** Intercepta todas las peticiones del navegador: https:443 y GET, host público; el documento solo puede quedarse en su host. */
-async function guard(page: Page, host: string, resolve: Resolver): Promise<void> {
+async function guard(page: Page, host: string, resolve: Resolver, withinBudget: () => boolean): Promise<void> {
   await page.setBypassServiceWorker(true);
   await page.setRequestInterception(true);
   const checked = new Map<string, Promise<boolean>>();
@@ -190,7 +250,7 @@ async function guard(page: Page, host: string, resolve: Resolver): Promise<void>
       try { u = new URL(req.url()); } catch { return req.abort(); }
       if (u.protocol === "data:" || u.protocol === "blob:") return req.continue();
       if (u.protocol !== "https:" || (u.port && u.port !== "443") || u.username || u.password) return req.abort();
-      if (req.method() !== "GET") return req.abort();
+      if (req.method() !== "GET" || !withinBudget()) return req.abort();
       if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
         navigations++;
         if (u.hostname.toLowerCase() !== host || navigations > 1 + CAPTURE_LIMITS.redirects) return req.abort();

@@ -1,6 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CAPTURE_LIMITS, CAPTURE_SERVER_ENV, captureServerEnabled, getCaptureStatus, writeAllowedHosts, CaptureError, captureReference, hostAllowed, parseHosts, resetCaptureState } from "./studioRefCapture";
+import net from "node:net";
+import { startRefProxy, parseTarget, type Connector } from "./studioRefProxy";
+import { isolatedBrowserEnv, launchIsolatedBrowser } from "./pdfGenerator";
+import { CAPTURE_LIMITS, isolationArgs, CAPTURE_SERVER_ENV, captureServerEnabled, getCaptureStatus, writeAllowedHosts, CaptureError, captureReference, hostAllowed, parseHosts, resetCaptureState } from "./studioRefCapture";
 import type { Resolver } from "./hotelIcalFetch";
+
+/** Pide un túnel al proxy y devuelve la línea de estado y el socket. */
+function tunnel(port: number, authority: string, line = `CONNECT ${authority} HTTP/1.1`): Promise<{ status: number; socket: net.Socket }> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: "127.0.0.1", port }, () => socket.write(`${line}\r\nHost: ${authority}\r\n\r\n`));
+    socket.once("data", (d) => resolve({ status: Number(d.toString().split(" ")[1]), socket }));
+    socket.once("error", reject);
+    socket.once("close", () => reject(new Error("cerrado")));
+  });
+}
+const closedOf = (s: net.Socket) => new Promise<void>((r) => (s.destroyed ? r() : s.once("close", () => r())));
 
 const PUBLIC: Resolver = async () => [{ address: "93.184.216.34", family: 4 }];
 const resolver = (map: Record<string, string>): Resolver => async (h) => (map[h] ? [{ address: map[h], family: map[h].includes(":") ? 6 : 4 }] : []);
@@ -10,22 +24,27 @@ function fake(opts: { onGoto?: (fire: (r: Partial<Req> & { u: string }) => Promi
   const launched: string[][] = [];
   let handler: ((r: Req) => void) | null = null;
   const main = {};
+  const state: { closed: number; context?: unknown; target?: (t: unknown) => void; dialog?: (d: unknown) => void } = { closed: 0 };
   const fire = (r: Partial<Req> & { u: string }): Promise<string> =>
     new Promise((resolve) => {
       handler?.({ url: () => r.u, method: r.method ?? (() => "GET"), isNavigationRequest: r.isNavigationRequest ?? (() => false), frame: r.frame ?? (() => ({})), abort: async () => resolve("abort"), continue: async () => resolve("continue") });
     });
   const page = {
     mainFrame: () => main,
-    setBypassServiceWorker: async () => {}, setRequestInterception: async () => {},
-    on: (_e: string, h: (r: Req) => void) => { handler = h; },
+    setBypassServiceWorker: async () => {}, setRequestInterception: async () => {}, evaluateOnNewDocument: async () => {},
+    on: (e: string, h: (r: never) => void) => { if (e === "request") handler = h as never; else if (e === "dialog") state.dialog = h as never; },
     setViewport: async () => {},
     goto: async () => { await opts.onGoto?.((r) => fire({ ...r, frame: r.frame ?? (() => main) })); },
     addStyleTag: async () => {},
     evaluate: async () => ({ height: 2000, elements: [{ tag: "H1", x: 0, y: 10, width: 300, height: 40, style: { color: "rgb(10, 20, 30)", evil: "x" } }] }),
     screenshot: async () => opts.png ?? Buffer.from("png"),
   };
-  const browser = { createBrowserContext: async () => ({ newPage: async () => page }), close: async () => {} };
-  return { launched, launch: async (args: string[]) => { launched.push(args); return browser as never; } };
+  const browser = {
+    createBrowserContext: async (o?: unknown) => { state.context = o; return { newPage: async () => page }; },
+    on: (_e: string, h: (t: unknown) => void) => { state.target = h; },
+    close: async () => { state.closed++; },
+  };
+  return { launched, state, page, launch: async (args: string[]) => { launched.push(args); return browser as never; } };
 }
 
 vi.mock("./db", () => ({ getDb: async () => null }));
@@ -100,10 +119,18 @@ describe("ES-048 captura de URL: rechazos antes de abrir el navegador", () => {
 });
 
 describe("ES-048 captura de URL: ejecución", () => {
-  it("fija la IP validada, devuelve imagen y solo las propiedades permitidas; y una a la vez", async () => {
+  it("sale solo por el proxy propio, devuelve imagen y solo las propiedades permitidas, y cierra todo", async () => {
     const f = fake();
     const r = await captureReference("https://www.ejemplo.com/home", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: PUBLIC });
-    expect(f.launched[0]).toEqual(["--host-resolver-rules=MAP www.ejemplo.com 93.184.216.34"]);
+    const port = Number(/^--proxy-server=http:\/\/127\.0\.0\.1:(\d+)$/.exec(f.launched[0][0])?.[1]);
+    expect(f.launched[0]).toEqual(isolationArgs(port));
+    expect(f.launched[0]).toContain("--proxy-bypass-list=<-loopback>");
+    expect(f.launched[0]).toContain("--disable-quic");
+    expect(f.launched[0].join(" ")).not.toMatch(/sandbox/);
+    expect(f.state.context).toEqual({ downloadBehavior: { policy: "deny" } });
+    expect(f.state.closed).toBe(1);
+    // El proxy ya no escucha
+    await expect(tunnel(port, "www.ejemplo.com:443")).rejects.toThrow();
     expect(r.png.length).toBeGreaterThan(0);
     expect(r.height).toBe(2000);
     expect(r.elements[0].style).toEqual({ color: "rgb(10, 20, 30)" });
@@ -144,5 +171,109 @@ describe("ES-048 captura de URL: ejecución", () => {
     const f = fake({ png: Buffer.alloc(CAPTURE_LIMITS.maxBytes + 1) });
     const e = await captureReference("https://ejemplo.com/", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: PUBLIC }).catch((x) => x);
     expect(e).toBeInstanceOf(CaptureError);
+  });
+});
+
+describe("navegador sin descargas, diálogos ni otras ventanas", () => {
+  it("cierra ventanas nuevas y descarta diálogos", async () => {
+    let closedOther = 0, dismissed = 0;
+    const f = fake({ onGoto: async () => {
+      f.state.target?.({ type: () => "page", page: async () => ({ close: async () => { closedOther++; } }) });
+      f.state.target?.({ type: () => "page", page: async () => f.page });
+      f.state.dialog?.({ dismiss: async () => { dismissed++; } });
+    } });
+    await captureReference("https://ejemplo.com/", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: PUBLIC });
+    expect([closedOther, dismissed]).toEqual([1, 1]);
+  });
+  it("tope de peticiones de la página", async () => {
+    const out: string[] = [];
+    const f = fake({ onGoto: async (fire) => { for (let i = 0; i <= CAPTURE_LIMITS.requests; i++) out.push(await fire({ u: `https://ejemplo.com/${i}.png` })); } });
+    await captureReference("https://ejemplo.com/", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: PUBLIC });
+    expect(out.filter((x) => x === "continue")).toHaveLength(CAPTURE_LIMITS.requests);
+    expect(out[out.length - 1]).toBe("abort");
+  });
+  it("plazo total: falla, cierra el navegador y libera el turno, también si el arranque llega tarde", async () => {
+    const hung = fake({ onGoto: () => new Promise<void>(() => {}) });
+    const deps = { allowed: ["ejemplo.com"], settleMs: 0, resolve: PUBLIC, timeoutMs: 100 };
+    await expect(captureReference("https://ejemplo.com/", 390, { ...deps, launch: hung.launch })).rejects.toMatchObject({ code: "failed" });
+    expect(hung.state.closed).toBe(1);
+    const slow = fake();
+    await expect(captureReference("https://ejemplo.com/", 390, { ...deps, launch: async (a) => { await new Promise((r) => setTimeout(r, 250)); return slow.launch(a); } })).rejects.toMatchObject({ code: "failed" });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(slow.state.closed).toBe(1);
+    await captureReference("https://ejemplo.com/", 390, { ...deps, launch: fake().launch });
+  });
+  it("si el navegador no arranca, falla sin segundo intento y libera el turno", async () => {
+    let attempts = 0;
+    const deps = { allowed: ["ejemplo.com"], settleMs: 0, resolve: PUBLIC };
+    await expect(captureReference("https://ejemplo.com/", 390, { ...deps, launch: async () => { attempts++; throw new Error("No usable sandbox"); } })).rejects.toMatchObject({ code: "failed" });
+    expect(attempts).toBe(1);
+    await captureReference("https://ejemplo.com/", 390, { ...deps, launch: fake().launch });
+  });
+  it("entorno del navegador sin variables de la aplicación y sin admitir la desactivación del sandbox", async () => {
+    const env = isolatedBrowserEnv("/tmp/x", { PATH: "/usr/bin", DATABASE_URL: "sintetico", JWT_SECRET: "sintetico", HOME: "/root" });
+    expect(env.PATH).toBe("/usr/bin");
+    expect(env.HOME).toBe("/tmp/x");
+    expect(Object.keys(env)).not.toContain("DATABASE_URL");
+    expect(Object.keys(env)).not.toContain("JWT_SECRET");
+    await expect(launchIsolatedBrowser(["--no-sandbox"])).rejects.toThrow(/no admitido/);
+  });
+});
+
+describe("proxy de salida de la captura", () => {
+  const PUB = "93.184.216.34";
+  const map = resolver({ "a.ejemplo.com": PUB, "b.ejemplo.com": PUB, "interno.ejemplo.com": "10.0.0.7" });
+  /** Servidor local que simula el destino; el conector anota la dirección a la que se habría conectado. */
+  async function upstream() {
+    const server = net.createServer((s) => { s.on("error", () => {}); s.on("data", (d) => s.write(d)); });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const dialed: string[] = [];
+    const connect: Connector = (a) => { dialed.push(a.address); return net.connect({ host: "127.0.0.1", port: (server.address() as net.AddressInfo).port }); };
+    return { server, dialed, connect };
+  }
+
+  it("solo admite nombres de dominio al puerto 443", () => {
+    expect(parseTarget("A.Ejemplo.com:443")).toBe("a.ejemplo.com");
+    for (const bad of ["ejemplo.com:80", "ejemplo.com:8443", "localhost:443", "x.internal:443", "127.0.0.1:443", "93.184.216.34:443", "0x7f.1:443", "2130706433:443", "[::1]:443", "ejemplo:443", "u@ejemplo.com:443", "ejemplo.com"]) expect(parseTarget(bad), bad).toBeNull();
+  });
+  it("conecta a la dirección validada (una sola resolución) y rechaza lo demás", async () => {
+    const u = await upstream();
+    let dns = 0;
+    const p = await startRefProxy({ resolve: (h) => { dns++; return map(h); }, connect: u.connect });
+    try {
+      for (let i = 0; i < 2; i++) {
+        const t = await tunnel(p.port, "a.ejemplo.com:443");
+        expect(t.status).toBe(200);
+        const echo = new Promise<string>((r) => t.socket.once("data", (d) => r(d.toString())));
+        t.socket.write("hola");
+        expect(await echo).toBe("hola");
+        t.socket.destroy();
+      }
+      expect(dns).toBe(1);
+      expect(u.dialed).toEqual([PUB, PUB]);
+      expect((await tunnel(p.port, "interno.ejemplo.com:443")).status).toBe(403);
+      expect((await tunnel(p.port, "127.0.0.1:443")).status).toBe(403);
+      expect((await tunnel(p.port, "a.ejemplo.com:22")).status).toBe(403);
+      expect((await tunnel(p.port, "a.ejemplo.com", "GET http://a.ejemplo.com/ HTTP/1.1")).status).toBe(403);
+      expect(u.dialed).toHaveLength(2);
+    } finally {
+      await p.close();
+      u.server.close();
+    }
+  });
+  it("limita túneles, nombres y bytes", async () => {
+    const u = await upstream();
+    const p = await startRefProxy({ resolve: map, connect: u.connect, limits: { maxConnections: 2, maxHosts: 1, maxBytes: 10 } });
+    try {
+      const t = await tunnel(p.port, "a.ejemplo.com:443");
+      expect((await tunnel(p.port, "b.ejemplo.com:443")).status).toBe(429);
+      t.socket.write("x".repeat(64));
+      await closedOf(t.socket);
+      expect(p.stats().overBudget).toBe(true);
+      expect((await tunnel(p.port, "a.ejemplo.com:443")).status).toBe(403);
+    } finally {
+      await p.close();
+      u.server.close();
+    }
   });
 });
