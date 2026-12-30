@@ -1,21 +1,22 @@
 # ES-048 · captura de URL de referencia y análisis (implementado)
 
-Sustituye al diseño previo (solo papel). No se necesita renderizador nuevo: el repositorio ya trae Chromium desechable (`server/pdfGenerator.ts:launchDisposableBrowser`, el de «Comprobar cookies») y la defensa SSRF de `server/hotelIcalFetch.ts` (`resolvePublicTarget`, `isPublicAddress`). Por eso NO hay petición de infraestructura.
+Sustituye al diseño previo (solo papel). No se necesita renderizador nuevo: usa el Chromium del sistema y la validación de direcciones públicas de `server/hotelIcalFetch.ts`. Por eso NO hay petición de infraestructura.
 
 
-> **AVISO DE SEGURIDAD (hallazgo ALTO sin arreglar): la captura queda APAGADA a nivel de servidor y NO debe encenderse.** La validación solo cubre la navegación y las subpeticiones de la primera página. NO cubre popups ni pestañas nuevas (`window.open`, formularios con `target`), ni WebSocket ni SharedWorker, que pueden salir a cualquier esquema, puerto o IP interna; Chromium corre con `--no-sandbox` dentro del contenedor y los popups no tienen límite. Cualquier administrador que añada su dominio podría explotarlo. Por eso existe el interruptor de servidor `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo `1` o `true` lo enciende; sin definir = apagada): apagado, `captureReferenceUrl` no abre el navegador (error `disabled_by_server`), `setRefCaptureHosts` rechaza guardar una lista no vacía (vaciarla sí se permite) y `getRefCaptureHosts` devuelve `serverEnabled: false` para que la interfaz muestre «Captura desactivada por el servidor» y no ofrezca el botón. Mantenerla apagada es una decisión de seguridad. Arreglo real pendiente: proxy local que valide y fije la IP de TODO el tráfico + sandbox o servicio aislado.
+> **La captura está APAGADA a nivel de servidor y sigue así hasta autorización expresa de Dirección.** Interruptor `STUDIO_REF_CAPTURE_SERVER_ENABLED` (solo `1` o `true` la enciende; sin definir = apagada). Apagada, `captureReferenceUrl` no abre el navegador (error `disabled_by_server`), `setRefCaptureHosts` rechaza guardar una lista no vacía (vaciarla sí se permite) y `getRefCaptureHosts` devuelve `serverEnabled: false` para que la interfaz muestre «Captura desactivada por el servidor».
 
 ## Captura (`server/studioRefCapture.ts`, procedimiento `cms.captureReferenceUrl`)
 - Apagada por defecto: solo captura hosts de `system_settings.studio_ref_capture_hosts` (administración; vacío = apagada). Acepta el host y sus subdominios.
 - Solo `https` puerto 443, sin usuario ni contraseña, sin nombres internos (`localhost`, `.local`, IP privadas en cualquier notación).
-- DNS resuelto una vez; si alguna dirección no es pública se rechaza; la IP validada se FIJA en Chromium (`--host-resolver-rules=MAP host ip`).
-- Redirecciones: máximo 3 y solo al mismo host (la IP fijada sigue valiendo). Cada subpetición: https:443, GET, host que resuelve a direcciones públicas.
-- Contexto de navegador nuevo y desechable: sin cookies ni sesión. Animaciones y transiciones se congelan antes de medir.
-- Una captura a la vez en el proceso; 20 al día por empresa; 25 s; 12 000 px de alto; 8 MB. La imagen no se guarda. Se registra empresa, host (sin ruta), resultado y duración.
+- Todo el tráfico del navegador pasa por un proxy local propio de cada captura (`server/studioRefProxy.ts`): solo túneles al puerto 443 hacia nombres públicos, resolución validada y conexión a la dirección validada, con límites de túneles, nombres y bytes (30 MB).
+- Redirecciones: máximo 3 y solo al mismo host. Cada petición de la página: https:443, GET, host público; 300 como mucho.
+- Navegador aislado (`launchIsolatedBrowser`): con sandbox de Chromium (si no puede usarlo, la captura falla), entorno sin variables de la aplicación, perfil desechable, sin cookies, sesión ni descargas. Una sola ventana y sin workers ni conexiones persistentes. Animaciones y transiciones se congelan antes de medir.
+- Una captura a la vez en el proceso; 20 intentos al día por empresa; 25 s en total; 12 000 px de alto; 8 MB. La imagen no se guarda. Se registra empresa, host (sin ruta), resultado, duración y contadores.
 - Devuelve además hasta 600 elementos con caja y propiedades calculadas de una lista cerrada (color, fondo, tipografía, márgenes…; sin textos del sitio): alimenta el inspector de referencia.
 
 ## Límites que se declaran
-- Subpeticiones a OTROS hosts (CDN, fuentes) resuelven DNS por su cuenta en Chromium: queda una ventana de rebinding mínima para recursos (nunca para el documento). Segunda barrera recomendada: reglas de salida de red del contenedor.
+- El navegador aislado exige un servidor que permita el sandbox de Chromium (usuario sin privilegios y soporte del núcleo). La cuota y el turno viven en la memoria del proceso.
+- Las capturas de la web propia (agentes de IA) y «Comprobar cookies» no usan este camino ni dependen del interruptor.
 - Sin un Chromium instalado en el servidor la captura falla con un mensaje genérico (los PDF y las cookies tienen el mismo requisito).
 - El inspector solo existe para capturas hechas por el servidor; una imagen suelta no lleva propiedades. Se pueden trasladar colores, anchura/altura (`box`), rellenos y márgenes (`space`), radio y sombra (`look`) y tamaño, grosor, interlineado y espaciado de letras (`typo`), siempre con una lista «ahora → nuevo» que el diseñador marca y aplica (Ctrl+Z lo deshace), al dispositivo de la pestaña. Familia tipográfica, bordes y filtros no tienen equivalente exacto y no se trasladan.
 

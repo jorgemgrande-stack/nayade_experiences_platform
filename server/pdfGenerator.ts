@@ -157,6 +157,49 @@ export async function launchDisposableBrowser(extraArgs: string[] = []): Promise
   return puppeteer.default.launch({ executablePath: await getChromiumPath(), args: [...LAUNCH_ARGS, ...extraArgs], headless: true, timeout: 60_000 });
 }
 
+/** Variables que hereda el navegador aislado: solo las imprescindibles para arrancar; ninguna de la aplicación. */
+const ISOLATED_ENV_KEYS = ["PATH", "SystemRoot", "SystemDrive", "windir", "ProgramFiles", "LANG"] as const;
+export function isolatedBrowserEnv(home: string, source: Record<string, string | undefined> = process.env): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const k of ISOLATED_ENV_KEYS) if (source[k]) env[k] = source[k] as string;
+  return { ...env, HOME: home, APPDATA: home, LOCALAPPDATA: home, TMPDIR: home, TEMP: home, TMP: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home };
+}
+
+/**
+ * Navegador aislado para abrir páginas que no son de la plataforma: CON el sandbox de Chromium (si no puede arrancar así, falla:
+ * no hay segundo intento sin él), entorno limpio, perfil y carpeta personal desechables, control por tubería y sin los
+ * argumentos por defecto que permiten ventanas emergentes. El perfil se borra al cerrar.
+ */
+export async function launchIsolatedBrowser(extraArgs: string[] = []): Promise<Browser> {
+  if (extraArgs.some((a) => /sandbox|single-process|no-zygote/i.test(a))) throw new Error("Argumento no admitido en el navegador aislado.");
+  const [puppeteer, { mkdtemp, rm }, { tmpdir }, { join }] = await Promise.all([import("puppeteer-core"), import("node:fs/promises"), import("node:os"), import("node:path")]);
+  const executablePath = await getChromiumPath();
+  const home = await mkdtemp(join(tmpdir(), "be-isolated-"));
+  const remove = () => rm(home, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  try {
+    const browser = await puppeteer.default.launch({
+      executablePath,
+      args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--no-first-run", "--mute-audio", ...extraArgs],
+      ignoreDefaultArgs: ["--disable-popup-blocking"],
+      env: isolatedBrowserEnv(home),
+      userDataDir: join(home, "profile"),
+      pipe: true,
+      headless: true,
+      timeout: 15_000,
+      protocolTimeout: 20_000,
+    });
+    const close = browser.close.bind(browser);
+    browser.close = async () => {
+      try { await close(); } finally { await remove(); }
+    };
+    browser.once("disconnected", () => void remove());
+    return browser;
+  } catch (e) {
+    await remove();
+    throw e;
+  }
+}
+
 export async function closePdfBrowser(): Promise<void> {
   if (_browser) {
     try { await _browser.close(); } catch { /* ignore */ }
