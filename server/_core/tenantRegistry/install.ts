@@ -40,6 +40,7 @@ import { startDbCapacityWatch } from "../dbCapacity";
 import { tenantPoolPolicyFromEnv } from "../dbPoolConfig";
 import { sql } from "drizzle-orm";
 import { bindTenantMiddleware, resolveTenantMiddleware } from "./tenantMiddleware";
+import { apexRedirectMiddleware } from "./apexRedirect";
 import { suspendedPublicReadGuard } from "./suspendedReadGuard";
 import { centralLoginHost, createCentralAuthRouter, tenantUserFinder } from "../centralAuth";
 import { metaSignupCentralFromEnv } from "../../whatsappCloud/metaSignupPage";
@@ -136,6 +137,10 @@ export function installTenantResolution(app: Express, env: NodeJS.ProcessEnv = p
     app.use(createRealConnectWebhookRouter(rt.reader, rt.paymentAccounts));
     // Dominios propios: consulta de la pasarela (¿se sirve sin su contraseña?) y comprobación HTTPS previa a activarlos
     app.use(createDomainCheckRouter({ resolver: rt.resolver, reader: rt.reader }));
+    {
+      const reader = rt.reader;
+      if (reader) app.use(apexRedirectMiddleware({ resolver: rt.resolver, listDomains: (id) => reader.listDomains(id) }));
+    }
     app.use(resolveTenantMiddleware(rt.resolver));
     // Salud (/readyz): BD del registro y, si el host es de una empresa servible, la BD de esa empresa
     const runtime = rt;
