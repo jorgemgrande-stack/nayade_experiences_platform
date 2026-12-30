@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import {
   PageBlocksError, blocksToHtml, normalizeBlocks, readStoredBlocks, renderBlockTokens,
 } from "./_core/pageBlocks";
-import { BLOCK_TYPES, NOT_NESTABLE, createBlock, defaultBlockData, duplicateBlock, templateBlocks, type BlockOf, type PageBlock } from "../shared/pageBlocks";
+import { BLOCK_TYPES, NOT_NESTABLE, PAGE_LIMITS, createBlock, defaultBlockData, duplicateBlock, templateBlocks, type BlockOf, type PageBlock } from "../shared/pageBlocks";
 import { moduleDef } from "../shared/studio/modules";
 import { findBlock, insertBlocks, moveBlock, placeProblem, removeBlock } from "../shared/studio/tree";
 import {
@@ -151,8 +151,8 @@ describe("módulo modal: contenido anidado y recursión", () => {
   });
 
   it("los módulos de dentro cuentan para el límite de bloques de la página y sus identificadores son únicos", () => {
-    const many = Array.from({ length: 60 }, (_, i) => text(`t${i}`));
-    expect(() => normalizeBlocks([modal("m1", "uno", many)])).toThrow(/hasta 60 bloques/);
+    const many = Array.from({ length: PAGE_LIMITS.blocks }, (_, i) => text(`t${i}`));
+    expect(() => normalizeBlocks([modal("m1", "uno", many)])).toThrow(new RegExp(`hasta ${PAGE_LIMITS.blocks} bloques`));
     const [a, b] = normalizeBlocks([modal("m1", "uno", [text("igual")]), modal("m2", "dos", [text("igual")])]);
     expect(inner(a)[0].id).not.toBe(inner(b)[0].id);
   });

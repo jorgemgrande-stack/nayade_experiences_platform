@@ -25,7 +25,7 @@ Sin HTML crudo ni scripts: todos los campos pasan por el esquema (`normalizeBySc
 Todos los textos (título, texto de cerrar, «no volver a mostrar», módulos de dentro) son campos del bloque; ninguna cadena visible está en el código del componente. E-1 puede traducirlos como el resto de campos de texto. El identificador del enlace no se traduce.
 
 ## Límites conocidos
-Las ventanas de otra página no aparecen en el selector (se enlaza con `/pagina#modal-id` a mano). Los módulos de dentro cuentan para el límite de 60 bloques por página. Sin apertura al hacer scroll ni por tiempo de inactividad (a propósito).
+Las ventanas de otra página no aparecen en el selector (se enlaza con `/pagina#modal-id` a mano). Los módulos de dentro cuentan para el límite de bloques (300) por página. Sin apertura al hacer scroll ni por tiempo de inactividad (a propósito).
 
 ## Ficheros
 `shared/studio/modal.ts` (reglas), `shared/pageBlocks.ts` (tipo, plantilla «Fichas en ventana»), `shared/studio/modules.ts` (esquema), `server/_core/pageBlocks.ts` (saneado), `client/src/components/site/ModalBlock.tsx` y `PageBlocksView.tsx` (pintado), `client/src/pages/admin/studio/StudioPage.tsx` (selector del disparador). Pruebas: `server/studioModal.test.ts`, `server/studioModal.render.test.ts`.
