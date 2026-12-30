@@ -224,6 +224,8 @@ export default {
     offOk: "{name} ausgeschaltet.",
     error: "Die Aktion konnte nicht abgeschlossen werden",
     update: "Anweisungen für {name} aktualisieren",
+    voiceTransfer: "{name} darf Anrufe an {number} weiterleiten",
+    voiceTransferHelp: "Gilt für die Sprache, getrennt vom Chat. Wird mit «Anweisungen von {name} aktualisieren» übernommen, auch wenn Sie die Nummer ändern oder entfernen.",
     updating: "Wird aktualisiert…",
     updateConfirm: "In deinem Vapi-Konto werden Anweisungen, Wissen und Benachrichtigungen für {name} aktualisiert (derselbe Assistent, kein neuer; ohne Aufzeichnungen). Ist die telefonische Annahme eingeschaltet, wird ihre Begrüßung beim Aus- und Einschalten neu gesetzt. Fortfahren?",
     updateOk: "Anweisungen für {name} aktualisiert.",

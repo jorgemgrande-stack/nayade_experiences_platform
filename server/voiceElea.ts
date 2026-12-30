@@ -12,7 +12,7 @@
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
-import { KNOWLEDGE_TOOL_RULE, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
+import { KNOWLEDGE_TOOL_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
 
 export interface AssistantProfile {
   name: string;
@@ -37,11 +37,19 @@ export interface ToolExtras {
   knowledgeTool: boolean;
   /** Números propios (Phone, solo lectura): impiden una transferencia que vuelva al asistente. */
   ownNumbers?: string[];
+  /** Número para el que un administrador aceptó, aparte del chat, que la VOZ transfiera. Si no coincide, no se transfiere. */
+  transferConsent?: string | null;
 }
 
-const transferTarget = (x: ToolExtras): string | null => {
+/** Destino válido de la configuración de la recepcionista (sin mirar el consentimiento de voz). */
+const transferCandidate = (x: ToolExtras): string | null => {
   const n = x.settings.transferEnabled ? normalizePhone(x.settings.transferNumber) : null;
   return n && !transferLoopsBack(n, x.ownNumbers) ? n : null;
+};
+
+export const transferTarget = (x: ToolExtras): string | null => {
+  const n = transferCandidate(x);
+  return n && x.transferConsent === n ? n : null;
 };
 
 /** Instrucciones que acompañan a las herramientas activadas (se añaden al final: sin ellas el texto no cambia). */
@@ -58,7 +66,7 @@ function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
   if (!x || !p.webhookUrl || !p.webhookSecret) return [];
   const built = buildVapiAssistant({
     companyName: p.company,
-    settings: { ...x.settings, leadEnabled: false, callbackEnabled: false },
+    settings: { ...x.settings, transferEnabled: !!transferTarget(x), leadEnabled: false, callbackEnabled: false },
     systemPrompt: "",
     toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
     webhookUrl: p.webhookUrl,
@@ -179,6 +187,8 @@ export interface ProfileOptions {
   knowledge?: Partial<Pick<import("./knowledge/adapters/elea").EleaKnowledgeDeps, "flags" | "service" | "timeoutMs">>;
   /** Herramientas activadas por la empresa (pruebas). Por defecto: su configuración de Recepcionista IA. */
   toolExtras?: () => Promise<ToolExtras | null>;
+  /** Al escribir en Vapi: un fallo al leer lo activado detiene la operación en vez de retirar herramientas. */
+  strictTools?: boolean;
   /** Asistente que la recepcionista creó desde su propia pantalla (pruebas). Por defecto: el de la configuración de la empresa. */
   receptionAssistantId?: () => Promise<string | null>;
 }
@@ -192,34 +202,55 @@ async function receptionOwnAssistant(): Promise<string | null> {
   }
 }
 
-export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<AssistantProfile> {
-  return withTools(await baseProfileFor(deps, opts), deps.tenantId(), opts);
+type ProfileDeps = Pick<VoiceSetupDeps, "tenantId"> & Partial<Pick<VoiceSetupDeps, "vault">>;
+
+export async function receptionProfileFor(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<AssistantProfile> {
+  return withTools(await baseProfileFor(deps, opts), deps, opts);
 }
 
-/** Lo que la empresa ha activado; null si no hay nada que añadir (recepcionista desactivada o sin tablas). */
-async function companyToolExtras(tenantId: string): Promise<ToolExtras | null> {
+/**
+ * Lo que la empresa ha activado; null si no hay nada que añadir (sin licencia, recepcionista desactivada o sin tablas).
+ * `strict` (al escribir en Vapi): un fallo de lectura NO equivale a «nada activado» —retiraría herramientas diciendo éxito—.
+ */
+async function companyToolExtras(tenantId: string, strict: boolean): Promise<ToolExtras | null> {
+  let notInstalled: unknown;
   try {
-    const { TenantDbReceptionStore } = await import("./receptionAi/store");
+    const { TenantDbReceptionStore, ReceptionNotInstalled } = await import("./receptionAi/store");
+    notInstalled = ReceptionNotInstalled;
+    // Primero la licencia: sin ella no hay nada que leer ni que publicar
+    const { getCapabilityAccess } = await import("./_core/capabilities/access");
+    if (!(await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write: true })).allowed) return null;
     const settings = await new TenantDbReceptionStore().settings();
     if (!settings.enabled) return null;
-    const { knowledgeFlags } = await import("./knowledge/flags");
-    const knowledgeTool = (await knowledgeFlags(tenantId)).voice_tool === true;
+    const { knowledgeFlags, knowledgeFlagsStrict } = await import("./knowledge/flags");
+    const knowledgeTool = (await (strict ? knowledgeFlagsStrict : knowledgeFlags)(tenantId)).voice_tool === true;
     let ownNumbers: string[] | undefined;
     try {
       const { TenantDbZadarmaStore } = await import("./zadarma/store");
       ownNumbers = (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
-    } catch {
+    } catch (e) {
+      // Sin centralita instalada no hay números propios; cualquier otro fallo dejaría la transferencia sin la guarda anti-bucle
+      if (strict && settings.transferEnabled && !isMissingTable(e)) throw e;
       ownNumbers = undefined;
     }
     return { settings, knowledgeTool, ownNumbers };
-  } catch {
-    return null;
+  } catch (e) {
+    // Sin base de datos configurada no puede haber nada activado
+    if (!strict || (typeof notInstalled === "function" && e instanceof (notInstalled as new () => Error)) || (e as Error)?.message === "Base de datos no disponible") return null;
+    throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer la configuración de la recepcionista: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
   }
 }
 
-async function withTools(profile: AssistantProfile, tenantId: string, opts: ProfileOptions): Promise<AssistantProfile> {
-  const x = await (opts.toolExtras ?? (() => companyToolExtras(tenantId)))();
-  if (!x || !x.settings.enabled || (!transferTarget(x) && !x.knowledgeTool)) return profile;
+const isMissingTable = (err: unknown): boolean => {
+  for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) return true;
+  return false;
+};
+
+async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
+  const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
+  if (!found || !found.settings.enabled) return profile;
+  const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
+  if (!transferTarget(x) && !x.knowledgeTool) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
 }
 
@@ -251,8 +282,22 @@ export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opt
 }
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}) {
-  return applyAssistant(deps, await receptionProfileFor(deps, opts), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean) {
+  const strict = { ...opts, strictTools: true };
+  // Consentimiento aparte del chat: solo cambia si el administrador lo indica; queda ligado al número concreto
+  if (voiceTransfer !== undefined) {
+    const number = voiceTransfer ? (await voiceTransferStatus(deps, strict)).number : null;
+    await deps.vault().save("vapi", { setupVoiceTransfer: number ?? "" }, `user:${actor.id}`);
+  }
+  return applyAssistant(deps, await receptionProfileFor(deps, strict), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+}
+
+/** Número al que la voz PODRÍA transferir según la recepcionista, y si un administrador ya lo aceptó para la voz. */
+export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean }> {
+  const x = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
+  const number = x && x.settings.enabled ? transferCandidate(x) : null;
+  const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
+  return { number, consented: !!number && stored === number };
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);

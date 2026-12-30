@@ -41,7 +41,7 @@ import {
 export const VAPI_PROVIDER = "vapi";
 export const VAPI_API = "https://api.vapi.ai";
 /** Campos de la elección guardada (no secretos, ocultos en «Integraciones y pagos»). */
-export const SETUP_FIELDS = ["setupAssistantId", "setupAssistantName", "setupPhoneNumberId", "setupPhoneNumber", "setupConnectedAt"] as const;
+export const SETUP_FIELDS = ["setupAssistantId", "setupAssistantName", "setupPhoneNumberId", "setupPhoneNumber", "setupConnectedAt", "setupVoiceTransfer"] as const;
 /** Límite de ritmo de las consultas a Vapi por empresa: como mucho 20 cada 10 minutos. */
 export const VAPI_CALL_LIMIT = { max: 20, windowMs: 10 * 60_000 } as const;
 export const VAPI_TIMEOUT_MS = 15_000;

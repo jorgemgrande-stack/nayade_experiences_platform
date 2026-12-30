@@ -59,7 +59,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "voiceSetup.resources",
   "voiceSetup.verify",
   // Elea: vista previa del asistente (no llama a Vapi)
-  "voiceSetup.eleaPreview",
+  "voiceSetup.eleaPreview", "voiceSetup.voiceTransfer",
   "voiceSetup.eleaPhoneStatus", "voiceSetup.eleaOverview",
   "voiceSetup.profileGet", "voiceSetup.receptionStates", "voiceSetup.aiResultForCall", "voiceSetup.unreconciled",
   // Plan del desvío Zadarma→Vapi con titularidad (solo lectura, no envía nada)

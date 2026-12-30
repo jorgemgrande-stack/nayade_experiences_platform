@@ -221,6 +221,8 @@ export default {
     offOk: "{name} apagada.",
     error: "No se ha podido completar la acción",
     update: "Actualizar instrucciones de {name}",
+    voiceTransfer: "Permitir que {name} pase llamadas al {number}",
+    voiceTransferHelp: "Vale para la voz, aparte del chat. Se aplica al pulsar «Actualizar instrucciones de {name}», también si cambias o quitas el número.",
     updating: "Actualizando…",
     updateConfirm: "Se actualizarán en tu cuenta de Vapi las instrucciones, el conocimiento y los avisos de {name} (el mismo asistente, sin crear otro; sin grabaciones). Si la atención telefónica está encendida, se vuelve a aplicar su saludo al apagar y encender. ¿Continuar?",
     updateOk: "Instrucciones de {name} actualizadas.",

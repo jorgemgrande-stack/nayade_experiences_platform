@@ -17,9 +17,10 @@ import type { ProfileOptions } from "./voiceElea";
 /** Cargador simulado: sin configuración (null) o con la configuración propia de la empresa sintética. */
 /** Knowledge simulado y APAGADO (sin base de datos): el comportamiento es el histórico. */
 const KNOWLEDGE_OFF = { flags: { whatsapp: false, reception: false, elea: false, copilot: false, voice_tool: false }, service: () => ({ forConsumer: async () => { throw new Error("no debe consultarse con la bandera apagada"); } }) } as any;
-const noConfig: ProfileOptions = { loader: { load: async () => null }, knowledge: KNOWLEDGE_OFF };
+const noConfig: ProfileOptions = { loader: { load: async () => null }, knowledge: KNOWLEDGE_OFF, toolExtras: async () => null };
 const own = (company: string, name: string, over: Partial<TenantProfileSource["settings"]> = {}, profile: unknown = {}, knowledge = "Horario: de 9 a 18 h."): ProfileOptions => ({
   knowledge: KNOWLEDGE_OFF,
+  toolExtras: async () => null,
   loader: { load: async () => ({ settings: { ...DEFAULT_SETTINGS, assistantName: name, updatedAt: "2026-12-26T10:00:00.000Z", ...over }, profile: sanitizeProfile(profile as any), company, knowledgeBlock: knowledge }) },
 });
 

@@ -9,7 +9,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
-import { applyAssistantForTenant, eleaPreviewFor } from "../voiceElea";
+import { applyAssistantForTenant, eleaPreviewFor, voiceTransferStatus } from "../voiceElea";
 import { readReceptionProfile, saveReceptionProfile, ProfileNotInstalled } from "../receptionProfile";
 import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
@@ -65,8 +65,10 @@ export const voiceSetupRouter = router({
     }),
   /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
   eleaApply: admin
-    .input(z.object({ confirm: z.literal(true) }))
-    .mutation(async ({ ctx }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
+    .input(z.object({ confirm: z.literal(true), voiceTransfer: z.boolean().optional() }))
+    .mutation(async ({ ctx, input }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }, {}, input.voiceTransfer).catch(mapError)),
+  /** Número al que la voz podría pasar llamadas y si ya se aceptó (consentimiento aparte del chat). Solo lectura. */
+  voiceTransfer: admin.query(async () => voiceTransferStatus(await defaultVoiceSetupDeps()).catch(mapError)),
   /** Atención telefónica de Elea (destino SIP de Vapi + interruptor); la centralita la gestiona Elephant Phone. */
   eleaPhoneStatus: admin.query(async () => eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError)),
   /** Estado real de Elea para Phone y para la pantalla: configurada / disponible / atendiendo / probada + actividad. Solo lectura. */

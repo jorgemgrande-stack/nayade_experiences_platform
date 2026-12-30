@@ -4,6 +4,7 @@
  * desconectar Vapi ni borrar nada.
  */
 import { Link } from "wouter";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PhoneIncoming } from "lucide-react";
 import { confirmAction } from "@/components/admin/ConfirmHost";
@@ -24,6 +25,8 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   const setOn = trpc.voiceSetup.eleaPhoneSet.useMutation();
   const apply = trpc.voiceSetup.eleaApply.useMutation();
   const phone = trpc.zadarma.overview.useQuery(undefined, { enabled: ready, retry: false });
+  const transfer = trpc.voiceSetup.voiceTransfer.useQuery(undefined, { enabled: ready, retry: false });
+  const [allowTransfer, setAllowTransfer] = useState<boolean | null>(null);
   if (!ready) return null;
   const s = q.data;
   const name = s?.assistantName || t("voiceSetup.phone.defaultName");
@@ -37,7 +40,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   }
   async function update() {
     if (!(await confirmAction({ description: t("voiceSetup.phone.updateConfirm", { name }) }))) return;
-    try { await apply.mutateAsync({ confirm: true }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
+    try { await apply.mutateAsync({ confirm: true, ...(allowTransfer === null ? {} : { voiceTransfer: allowTransfer }) }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); transfer.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
   async function toggle(enabled: boolean) {
     if (!(await confirmAction({ description: t(enabled ? "voiceSetup.phone.onConfirm" : "voiceSetup.phone.offConfirm", { name }), destructive: !enabled }))) return;
@@ -67,6 +70,12 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.cost")}</dt><dd>{s?.activity?.costUsd != null ? `${s.activity.costUsd.toFixed(2)} USD` : "—"}</dd></div>
         {s?.error && <div className={`${dt} sm:col-span-2 lg:col-span-3`}><dt className={dtCls}>{t("voiceSetup.phone.lastError")}</dt><dd role="alert" className="text-danger">{s.error}</dd></div>}
       </dl>
+      {s?.ready && transfer.data?.number && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={allowTransfer ?? transfer.data.consented} onChange={(e) => setAllowTransfer(e.target.checked)} />
+          <span>{t("voiceSetup.phone.voiceTransfer", { name, number: transfer.data.number })}<span className="block text-xs text-muted-foreground">{t("voiceSetup.phone.voiceTransferHelp", { name })}</span></span>
+        </label>
+      )}
       <div className="flex flex-wrap gap-2">
         {s && !s.provisioned && <Button type="button" disabled={!s.ready || provision.isPending} onClick={create} className="gap-1.5"><PhoneIncoming className="h-4 w-4" aria-hidden="true" />{provision.isPending ? t("voiceSetup.phone.creating") : t("voiceSetup.phone.create", { name })}</Button>}
         {s?.provisioned && !s.enabled && <Button type="button" disabled={setOn.isPending} onClick={() => toggle(true)}>{t("voiceSetup.phone.turnOn", { name })}</Button>}

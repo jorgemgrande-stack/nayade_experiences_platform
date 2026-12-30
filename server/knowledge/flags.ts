@@ -68,7 +68,7 @@ export interface FlagsDeps {
   env?: () => Record<string, string | undefined>;
 }
 
-export function makeKnowledgeFlags(deps: FlagsDeps): (tenant: string) => Promise<KnowledgeFlagSet> {
+export function makeKnowledgeFlags(deps: FlagsDeps, opts: { strict?: boolean } = {}): (tenant: string) => Promise<KnowledgeFlagSet> {
   return async (tenant: string) => {
     try {
       const t = typeof tenant === "string" ? tenant.trim().toLowerCase() : "";
@@ -76,14 +76,15 @@ export function makeKnowledgeFlags(deps: FlagsDeps): (tenant: string) => Promise
       const cur = deps.currentTenant();
       if (!cur || cur.toLowerCase() !== t) return offSet(); // la lectura va a la BD de la operación en curso: solo vale para esa empresa
       return effectiveFlags(await deps.readSettings(), (deps.env ?? (() => process.env))());
-    } catch {
+    } catch (e) {
+      if (opts.strict) throw e;
       return offSet();
     }
   };
 }
 
 /** Lectura real: BD de la empresa en curso. Los módulos pesados se cargan solo al usarla. */
-export const knowledgeFlags: (tenant: string) => Promise<KnowledgeFlagSet> = makeKnowledgeFlags({
+const realDeps: FlagsDeps = {
   // El ajuste de la empresa solo cuenta mientras conserve el derecho del asistente (un módulo cancelado deja de leer)
   readSettings: async () => {
     // Los módulos se cargan ANTES de lanzar las consultas: con un `await` entre ambas, la primera quedaba sin manejador y su
@@ -99,4 +100,7 @@ export const knowledgeFlags: (tenant: string) => Promise<KnowledgeFlagSet> = mak
       return null;
     }
   },
-});
+};
+export const knowledgeFlags: (tenant: string) => Promise<KnowledgeFlagSet> = makeKnowledgeFlags(realDeps);
+/** Igual, pero un fallo de lectura se propaga: para operaciones que escriben fuera según la bandera. */
+export const knowledgeFlagsStrict: (tenant: string) => Promise<KnowledgeFlagSet> = makeKnowledgeFlags(realDeps, { strict: true });
