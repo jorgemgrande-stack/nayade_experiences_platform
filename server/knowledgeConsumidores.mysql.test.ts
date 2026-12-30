@@ -47,6 +47,8 @@ describe.skipIf(!URL_)("Elephant Knowledge · consumidores, dos empresas y tres 
   });
 
   it("cambiar un ajuste en la empresa A no toca a la B, queda auditado y es reversible", async () => {
+    // Copilot no consulta el conocimiento todavía: no se puede encender
+    expect((await m("a", "setConsumer", { consumer: "copilot", enabled: true }, adA)).status).toBe(412);
     const on = await ok(m("a", "setConsumer", { consumer: "reception", enabled: true }, adA));
     expect(on).toMatchObject({ consumer: "reception", enabled: true, effective: true, connected: true });
     expect(on.audit.at(-1)).toMatchObject({ from: false, to: true });

@@ -87,7 +87,11 @@ export const knowledgeRouter = router({
     const [list, contracted, owned] = await Promise.all([listConsumerFlags(), contractedConsumers(tenant), contractedConsumers(tenant, { setup: true })]);
     return list.map((c) => ({ ...c, contracted: contracted[c.consumer], setupPending: !contracted[c.consumer] && owned[c.consumer], effective: c.effective && contracted[c.consumer] }));
   })),
-  setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
+  setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => {
+    // Copilot todavía no consulta el conocimiento (ningún código usa su adaptador): no se puede activar; apagar sí.
+    if (input.consumer === "copilot" && input.enabled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Copilot todavía no está disponible." });
+    return handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id));
+  }),
   improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   channels: adminProcedure.query(() => handle(() => svc().channels())),
