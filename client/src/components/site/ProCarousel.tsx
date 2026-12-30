@@ -9,6 +9,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Pause, Play, StepBack
 import { cn } from "@/lib/utils";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { tabKey } from "@shared/studio/interactions";
+import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, type CarouselPro } from "@shared/studio/carrusel";
 import { bestTextColor } from "@shared/studio/contrast";
 import { prefersReducedMotion } from "./Carousel";
@@ -21,7 +22,7 @@ const TEXT = {
 const textFor = (locale: string | undefined) => (locale?.startsWith("de") ? TEXT.de : locale?.startsWith("en") ? TEXT.en : TEXT.es);
 
 type Dev = "mobile" | "tablet" | "desktop";
-const deviceNow = (): Dev => (typeof window === "undefined" ? "desktop" : window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop");
+const deviceNow = (): Dev => (typeof window === "undefined" ? "desktop" : deviceAtWidth(window.innerWidth, getActiveBreakpoints()));
 function useDevice(): Dev {
   const [d, setD] = useState<Dev>(deviceNow);
   useEffect(() => {

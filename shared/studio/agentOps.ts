@@ -15,7 +15,7 @@ export interface AgentPlace { padre?: string | null; columna?: number; posicion?
 export interface AgentPatch {
   datos?: Record<string, unknown>;
   estilo?: Record<string, unknown>;
-  /** Propiedades de nivel de bloque: responsive, space, label, layers, divider, group, effects, parts, interact, typo, look, pos, box, vec, anim */
+  /** Propiedades de nivel de bloque: responsive, space, label, layers, divider, group, effects, parts, interact, typo, look, pos, box, vec, anim, vis */
   propiedades?: Record<string, unknown>;
   /** Propiedades de nivel de bloque que se eliminan (vuelven a su valor por defecto) */
   quitar?: string[];

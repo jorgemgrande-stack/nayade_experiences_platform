@@ -1,9 +1,10 @@
 /**
  * Ancho de previsualización del lienzo (ES-020). El lienzo es un iframe cuyo ancho real activa las media queries de la web:
  * un ancho libre permite comprobar cualquier tamaño, y el dispositivo cuya configuración se edita se deduce de ese ancho
- * con los mismos cortes que usa la web (767 / 1023).
+ * con los cortes del sitio (por defecto 768 / 1024; ES-047 permite definir otros).
  */
 import type { Device } from "../pageBlocks";
+import { deviceAtWidth, getActiveBreakpoints } from "./siteBreakpoints";
 
 export const PREVIEW_WIDTH_MIN = 280;
 export const PREVIEW_WIDTH_MAX = 2560;
@@ -19,7 +20,7 @@ export const CUSTOM_WIDTHS_MAX = 12;
 
 /**
  * Anchos de referencia propios (ES-047): lista saneada, sin repetidos ni los que ya son de serie, ordenada.
- * Solo añaden referencias al lienzo y al informe: los cortes de la web publicada siguen siendo 767 / 1023.
+ * Solo añaden referencias al lienzo y al informe: los cortes de la web son los del ajuste «Puntos de ruptura del sitio».
  */
 export function normalizeCustomWidths(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
@@ -46,9 +47,9 @@ export function clampPreviewWidth(v: unknown): number | null {
   return Math.min(PREVIEW_WIDTH_MAX, Math.max(PREVIEW_WIDTH_MIN, Math.round(n)));
 }
 
-/** Dispositivo que corresponde a un ancho: los mismos cortes que `useDeviceKind` (≤767 móvil, ≤1023 tableta). */
+/** Dispositivo que corresponde a un ancho: los cortes activos del sitio (por defecto <768 móvil, <1024 tableta). */
 export function deviceForWidth(width: number): Device {
-  return width <= 767 ? "mobile" : width <= 1023 ? "tablet" : "desktop";
+  return deviceAtWidth(width, getActiveBreakpoints());
 }
 
 /**

@@ -1133,6 +1133,11 @@ export const appRouter = router({
         return page && page.isPublished ? page : null;
       }),
 
+    getSiteBreakpoints: publicProcedure.query(async () => {
+      const { getSiteBreakpoints } = await import("./pageBuilderDb");
+      return getSiteBreakpoints();
+    }),
+
     getPublicPageBlocks: publicProcedure
       .input(z.object({ slug: z.string() }))
       .query(async ({ input }) => {
@@ -1892,6 +1897,52 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const { deleteSitePage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => deleteSitePage(input.slug, { confirmLegal: input.confirmLegal }));
+      }),
+
+    /** ES-048: captura de una URL pública autorizada (Chromium desechable, ver server/studioRefCapture.ts). La imagen no se guarda. */
+    captureReferenceUrl: adminProcedure
+      .input(z.object({ url: z.string().max(2000), width: z.number().int().min(320).max(2560) }))
+      .mutation(async ({ input }) => {
+        const { captureReference, readAllowedHosts, CaptureError } = await import("./studioRefCapture");
+        const { launchDisposableBrowser } = await import("./pdfGenerator");
+        const { currentTenantOrNull } = await import("./_core/tenantScope");
+        try {
+          const r = await captureReference(input.url, input.width, { allowed: await readAllowedHosts(), launch: launchDisposableBrowser, tenant: currentTenantOrNull() ?? "single" });
+          return { png: r.png.toString("base64"), width: r.width, height: r.height, truncated: r.truncated, host: r.host, elements: r.elements };
+        } catch (e) {
+          if (e instanceof CaptureError) throw new TRPCError({ code: e.code === "forbidden" ? "FORBIDDEN" : e.code === "busy" || e.code === "quota" ? "TOO_MANY_REQUESTS" : e.code === "failed" ? "INTERNAL_SERVER_ERROR" : "BAD_REQUEST", message: e.message });
+          throw e;
+        }
+      }),
+
+    getRefCaptureHosts: adminProcedure.query(async () => {
+      const { getCaptureStatus } = await import("./studioRefCapture");
+      return getCaptureStatus();
+    }),
+
+    setRefCaptureHosts: adminProcedure
+      .input(z.object({ hosts: z.string().max(2000) }))
+      .mutation(async ({ input }) => {
+        const { writeAllowedHosts } = await import("./studioRefCapture");
+        const { CaptureError } = await import("./studioRefCapture");
+        try {
+          return { hosts: await writeAllowedHosts(input.hosts) };
+        } catch (e) {
+          if (e instanceof CaptureError) throw new TRPCError({ code: e.code === "forbidden" ? "FORBIDDEN" : "BAD_REQUEST", message: e.message });
+          throw e;
+        }
+      }),
+
+    getSiteBreakpoints: adminProcedure.query(async () => {
+      const { getSiteBreakpoints } = await import("./pageBuilderDb");
+      return getSiteBreakpoints();
+    }),
+
+    setSiteBreakpoints: adminProcedure
+      .input(z.object({ tablet: z.number().int(), desktop: z.number().int() }))
+      .mutation(async ({ input }) => {
+        const { setSiteBreakpoints } = await import("./pageBuilderDb");
+        return pageBuilderCall(() => setSiteBreakpoints(input));
       }),
 
     setHomePage: adminProcedure

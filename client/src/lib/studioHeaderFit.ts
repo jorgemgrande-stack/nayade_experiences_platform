@@ -8,7 +8,7 @@
  */
 
 /** Herramientas secundarias del centro de la barra (en orden de prioridad: la primera es la última en irse al menú). */
-export const HEADER_TOOL_ORDER = ["compose", "zoom", "production", "spacing", "width", "overflow", "reference", "focus", "mode"] as const;
+export const HEADER_TOOL_ORDER = ["compose", "zoom", "production", "spacing", "width", "overflow", "responsive", "reference", "focus", "mode"] as const;
 export type HeaderToolId = (typeof HEADER_TOOL_ORDER)[number];
 
 /** Acciones principales: reservadas, jamás van al menú ni quedan fuera. */
@@ -29,6 +29,7 @@ export const HEADER_TOOL_SPECS: Record<HeaderToolId, HeaderToolSpec> = {
   spacing: { icon: 44, label: 70 },
   width: { icon: 118, label: 0 },
   overflow: { icon: 44, label: 80 },
+  responsive: { icon: 44, label: 100 },
   reference: { icon: 44, label: 90 },
   focus: { icon: 44, label: 0 },
   mode: { icon: 196, label: 0 },

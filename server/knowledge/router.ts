@@ -83,8 +83,9 @@ export const knowledgeRouter = router({
   /** Vista previa SOLO LECTURA de la transición del conocimiento histórico de Reception (no escribe nada; aplicar queda sin exponer hasta autorización de Dirección). */
   transitionPreview: adminProcedure.query(async () => handle(async () => (await import("./transition/runtime")).receptionTransitionPreview())),
   consumers: adminProcedure.query(() => handle(async () => {
-    const [list, contracted] = await Promise.all([listConsumerFlags(), contractedConsumers(getTenantIdOrDefault())]);
-    return list.map((c) => ({ ...c, contracted: contracted[c.consumer], effective: c.effective && contracted[c.consumer] }));
+    const tenant = getTenantIdOrDefault();
+    const [list, contracted, owned] = await Promise.all([listConsumerFlags(), contractedConsumers(tenant), contractedConsumers(tenant, { setup: true })]);
+    return list.map((c) => ({ ...c, contracted: contracted[c.consumer], setupPending: !contracted[c.consumer] && owned[c.consumer], effective: c.effective && contracted[c.consumer] }));
   })),
   setConsumer: adminProcedure.input(z.object({ consumer: z.enum(KNOWLEDGE_CONSUMERS), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id))),
   improvements: improvementsRouter,

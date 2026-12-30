@@ -13,7 +13,8 @@ import { campaignSearch } from "@/lib/campaign";
 const isExternal = (u: string) => /^(https?:|mailto:|tel:)/i.test(u);
 
 // `rest`: atributos que añade quien envuelve el enlace (p. ej. el botón marca `data-slot`, que usan los efectos)
-export function SmartLink({ href: rawHref, preview, className, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children"> & { href: string; preview?: boolean; className?: string; children: ReactNode }) {
+/** `openIn` (BE-14, enlace de componente): "new" = pestaña nueva con noopener noreferrer; "same" = la misma pestaña aunque sea externo. Ausente = el comportamiento de siempre. */
+export function SmartLink({ href: rawHref, preview, className, children, openIn, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children"> & { href: string; preview?: boolean; className?: string; children: ReactNode; openIn?: "same" | "new" }) {
   // CAP-24: con «conservar la campaña», el destino recibe los utm_* de la visita (la marca nunca llega a verse)
   const href = keepsCampaign(rawHref) ? resolveCampaignHref(rawHref, campaignSearch()) : rawHref;
   if (preview) {
@@ -29,6 +30,15 @@ export function SmartLink({ href: rawHref, preview, className, children, ...rest
           if (href.startsWith("#") && !href.startsWith("#modal-") && !e.currentTarget.closest("[data-studio-block]")) scrollToHash(href);
         }}
       >
+        {children}
+      </a>
+    );
+  }
+  if (openIn && !href.startsWith("#") && (openIn === "new" || isExternal(href))) {
+    // Pestaña nueva (o externo en la misma): enlace normal del navegador; el correo y el teléfono no abren pestaña
+    const blank = openIn === "new" && !/^(mailto|tel):/i.test(href);
+    return (
+      <a {...rest} href={href} className={className} target={blank ? "_blank" : undefined} rel={blank ? "noopener noreferrer" : undefined}>
         {children}
       </a>
     );

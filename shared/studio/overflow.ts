@@ -21,7 +21,8 @@ export interface OverflowSample {
   hidden?: boolean;
 }
 
-export type OverflowKind = "page" | "block" | "outside" | "distorted";
+/** `overlap` (ES-047): dos bloques que no están uno dentro del otro se pisan (lo detecta el informe del lienzo, no el aviso de publicar). */
+export type OverflowKind = "page" | "block" | "outside" | "distorted" | "overlap";
 export interface OverflowIssue { blockId: string; kind: OverflowKind; by: number }
 
 /** Margen de tolerancia en píxeles: los redondeos del navegador no son un desborde. */

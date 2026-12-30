@@ -10,6 +10,7 @@
  */
 import { DEFAULT_BLOCK_STYLE, DEVICES, type BlockStyle, type Device, type PageBlock } from "../pageBlocks";
 import { spaceCss, type BlockSpace } from "./spacing";
+import { getActiveBreakpoints, mediaFor } from "./siteBreakpoints";
 
 export const DEVICE_PROPS = ["headingSize", "headingLeading", "textSize", "textLeading", "align", "padTop", "padBottom", "height"] as const;
 export type DeviceProp = (typeof DEVICE_PROPS)[number];
@@ -151,11 +152,12 @@ export const SLIDE_FOCUS: Record<string, Point> = { center: { x: 50, y: 50 }, to
 
 // ─── CSS ─────────────────────────────────────────────────────────────────────
 
-export const DEVICE_MEDIA: Record<Device, string> = {
-  desktop: "(min-width:1024px)",
-  tablet: "(min-width:768px) and (max-width:1023.98px)",
-  mobile: "(max-width:767.98px)",
-};
+/** Consultas de medios por dispositivo con los cortes del sitio (por defecto 768 / 1024). Se leen al generar el CSS, no al cargar el módulo. */
+export const DEVICE_MEDIA = {
+  get desktop() { return mediaFor("desktop", getActiveBreakpoints()); },
+  get tablet() { return mediaFor("tablet", getActiveBreakpoints()); },
+  get mobile() { return mediaFor("mobile", getActiveBreakpoints()); },
+} as Record<Device, string>;
 /** Tamaños de título (rem) en móvil y en pantallas mayores; los mismos que los ajustes comunes */
 const HEADING: Record<string, [number, number]> = { s: [1.5, 1.875], m: [1.875, 2.25], l: [2.25, 3], xl: [2.25, 3.75] };
 const TEXT: Record<string, number> = { s: 0.875, l: 1.125 };

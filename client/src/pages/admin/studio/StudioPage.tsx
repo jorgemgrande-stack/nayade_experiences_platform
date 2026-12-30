@@ -19,7 +19,7 @@ import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, LayoutTemplate, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
-  LifeBuoy, Layers2, Maximize2, Minimize2, ScanSearch, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
+  Columns3, LifeBuoy, Layers2, Maximize2, Minimize2, ScanSearch, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useStudioWebMcp } from "@/components/admin/studio/useStudioWebMcp";
@@ -48,7 +48,9 @@ import { moveStep } from "@shared/studio/canvasNav";
 import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
 import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
+import { setOverflowOk } from "@shared/studio/responsive";
 import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
+import { ResponsiveTools } from "@/components/admin/studio/ResponsiveTools";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
 import { MeasuresButton } from "@/components/admin/studio/MeasuresPopover";
 import { SpacingLayer } from "@/components/admin/studio/SpacingOverlay";
@@ -271,6 +273,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [toolsRef, toolsW] = useElementWidth();
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [responsiveOpen, setResponsiveOpen] = useState(false);
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
@@ -963,6 +966,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   // El documento al lienzo
   const shownBlocks = viewing ? ((versionPreview.data?.blocks ?? []) as PageBlock[]) : blocks;
+  const canvasBlocks = useMemo(() => globals.forCanvas(shownBlocks), [globals.forCanvas, shownBlocks]);
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!canvasReady || !win || !doc.loaded) return;
@@ -1366,11 +1370,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             customWidths={customRefWidths}
             onCustomWidths={setCustomRefWidths}
             onWidth={applyWidth}
+            onSelect={(id) => select(id)}
+            onMarkIntentional={(id, on) => doc.updateBlock(id, (b) => setOverflowOk(b, on), `${id}:overflowOk`)}
             onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
             showLabel={lab("overflow")}
             hideTrigger={!inl("overflow")}
             externalOpen={overflowOpen}
             onExternalOpen={setOverflowOpen}
+          />
+          <ResponsiveTools
+            blocks={blocks}
+            canvasBlocks={canvasBlocks}
+            tokens={(tokens.data ?? {}) as ToCanvas["tokens"]}
+            pageTitle={pageTitle}
+            pagePath={pagePath}
+            lang={lang ?? undefined}
+            device={device}
+            customWidths={customRefWidths}
+            onBlocks={(next) => doc.change(next)}
+            onBreakpointsSaved={retryCanvas}
+            showLabel={lab("responsive")}
+            hideTrigger={!inl("responsive")}
+            externalOpen={responsiveOpen}
+            onExternalOpen={setResponsiveOpen}
           />
           {inl("production") && (
             <button
@@ -1408,7 +1430,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               {lab("spacing") ? <span>{tx("Espacios")}</span> : <span aria-hidden>▭</span>}
             </button>
           )}
-          <ReferenceButton value={reference} onChange={setReference} showLabel={lab("reference")} hideTrigger={!inl("reference")} externalOpen={referenceOpen} onExternalOpen={setReferenceOpen} />
+          <ReferenceButton value={reference} onChange={setReference} selectedBlock={selectedId && !viewing ? (findBlock(blocks, selectedId)?.block ?? null) : null} onUpdateBlock={selectedId && !viewing ? (fn) => doc.updateBlock(selectedId, fn) : undefined} showLabel={lab("reference")} hideTrigger={!inl("reference")} externalOpen={referenceOpen} onExternalOpen={setReferenceOpen} />
           {inl("zoom") && (
           <div className="flex shrink-0 items-center rounded-lg bg-muted p-0.5" role="group" aria-label={tx("Zoom del lienzo")}>
               <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
@@ -1506,6 +1528,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   </DropdownMenuSub>
                 )}
                 {inMenu("overflow") && <DropdownMenuItem onSelect={() => setOverflowOpen(true)}><ScanSearch className="mr-2 h-4 w-4" />{" "}{tx("Desbordes")}</DropdownMenuItem>}
+                {inMenu("responsive") && <DropdownMenuItem onSelect={() => setResponsiveOpen(true)}><Columns3 className="mr-2 h-4 w-4" />{" "}{tx("Responsive")}</DropdownMenuItem>}
                 {inMenu("reference") && <DropdownMenuItem onSelect={() => setReferenceOpen(true)}><Layers2 className="mr-2 h-4 w-4" />{" "}{tx("Referencia")}</DropdownMenuItem>}
                 {inMenu("focus") && (
                   <DropdownMenuItem onSelect={toggleFocus}>
@@ -1986,7 +2009,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                       onPlay={(p) => setFxPlay({ ...p, nonce: Date.now() })}
                       onChange={(effects) => slugNow.current === slug && doc.updateBlock(selected.id, (b) => { const { effects: _old, ...rest } = b; return (effects.length ? { ...rest, effects } : rest) as PageBlock; })}
                     />
-                    <InteractionsEditor block={selected} blocks={blocks} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
+                    <InteractionsEditor block={selected} blocks={blocks} targets={targets} update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)} />
                     </>
                   }
                   columnModules={modules.filter((m) => nestable(m.type) && (m.type !== "section" || (found?.depth ?? 0) === 0))}

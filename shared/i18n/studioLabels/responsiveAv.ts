@@ -6,6 +6,7 @@ const DE_BASE: Record<keyof typeof OVERFLOW_BASE, string> = {
   outside: "Ragt in der Ansicht {device} {n} px nach rechts heraus.",
   block: "Inhalt ist breiter als sein Kasten ({n} px) in der Ansicht {device}: Er könnte abgeschnitten wirken.",
   distorted: "Ein Bild wirkt in der Ansicht {device} verzerrt: Prüfe den Bildausschnitt.",
+  overlap: "Zwei Blöcke überlappen sich in der Ansicht {device} um {n} px.",
 };
 const DE_HINT: Record<string, string> = {
   heading: " Wahrscheinliche Ursache: die Größe der Überschriften.",
@@ -39,7 +40,6 @@ export const STUDIO_DE_RESPONSIVE_AV: Record<string, string> = {
   "Informe de desbordes por ancho": "Überlauf-Bericht nach Breite",
   "Recorre los anchos de referencia y avisa de qué se sale de la pantalla, en qué ancho y por qué probablemente. El lienzo cambia de ancho unos segundos y vuelve al que tenías.": "Geht die Referenzbreiten durch und meldet, was über den Bildschirm hinausragt, in welcher Breite und wahrscheinlich warum. Die Leinwand ändert für einige Sekunden ihre Breite und kehrt dann zur vorherigen zurück.",
   "Mis anchos de referencia": "Meine Referenzbreiten",
-  "Se añaden al informe y a la lista de anchos del lienzo. Se guardan en este navegador. Los cortes de la web publicada siguen siendo 767 y 1023 px.": "Sie werden dem Bericht und der Breitenliste der Leinwand hinzugefügt und in diesem Browser gespeichert. Die Umbruchpunkte der veröffentlichten Website bleiben 767 und 1023 px.",
   "Quitar el ancho {w}": "Breite {w} entfernen",
   "Nuevo ancho de referencia en píxeles": "Neue Referenzbreite in Pixeln",
   "Añadir": "Hinzufügen",

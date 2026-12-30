@@ -1,15 +1,31 @@
-import type { TaggedSample } from "@shared/studio/responsiveAv";
-import { classifyOverflow, type WidthReport } from "@shared/studio/responsiveAv";
+import type { RectSample, TaggedSample } from "@shared/studio/responsiveAv";
+import { classifyOverflow, overlapIssues, type WidthReport } from "@shared/studio/responsiveAv";
 import { isVisuallyHidden, type HiddenDescriptor } from "@shared/studio/visuallyHidden";
 import { deviceForWidth } from "@shared/studio/previewWidth";
 
-/** Mide el lienzo activo (el iframe con bloques) y devuelve las muestras para `overflowIssues`. Nunca lanza. */
-export function measureCanvasOverflow(): { samples: TaggedSample[]; viewport: number; pageScrollWidth: number } | null {
+/** CSS que congela animaciones y transiciones del lienzo mientras se mide (ES-048: una animación a medias falsea cajas y posiciones). */
+export const PAUSE_ANIMATIONS_CSS = "*,*::before,*::after{animation-play-state:paused!important;animation-delay:0s!important;animation-duration:0s!important;transition:none!important;scroll-behavior:auto!important}";
+
+/** Pausa las animaciones del documento del lienzo y devuelve la función que las reanuda. Nunca lanza. */
+export function pauseAnimations(doc: Document): () => void {
+  try {
+    const style = doc.createElement("style");
+    style.setAttribute("data-studio-pause", "");
+    style.textContent = PAUSE_ANIMATIONS_CSS;
+    doc.head.appendChild(style);
+    return () => style.remove();
+  } catch { return () => {}; }
+}
+
+/** Mide el lienzo activo (el iframe con bloques) y devuelve las muestras para `overflowIssues`. Nunca lanza. Mientras mide, las animaciones están en pausa. */
+export function measureCanvasOverflow(): { samples: TaggedSample[]; rects: RectSample[]; viewport: number; pageScrollWidth: number } | null {
   try {
     for (const f of Array.from(document.querySelectorAll("iframe"))) {
       const doc = f.contentDocument;
       if (!doc || !doc.querySelector("[data-studio-block]")) continue;
       const win = f.contentWindow!;
+      const resume = pauseAnimations(doc);
+      try {
       const viewport = doc.documentElement.clientWidth;
       const samples: TaggedSample[] = [];
       for (const el of Array.from(doc.querySelectorAll<HTMLElement>("[data-studio-block] *"))) {
@@ -28,7 +44,20 @@ export function measureCanvasOverflow(): { samples: TaggedSample[]; viewport: nu
           && Math.abs(img.naturalWidth / img.naturalHeight - r.width / r.height) > 0.15 * (r.width / r.height));
         samples.push({ blockId: owner, width: el.offsetWidth, left: r.left, right: r.right, scrollWidth: el.scrollWidth, scrolls, distorted, tag: el.tagName.toLowerCase() });
       }
-      return { samples, viewport, pageScrollWidth: doc.documentElement.scrollWidth };
+      // Cajas de los bloques (todos los niveles) para detectar solapamientos; lo oculto, fijo o sin tamaño no cuenta
+      const rects: RectSample[] = [];
+      for (const el of Array.from(doc.querySelectorAll<HTMLElement>("[data-studio-block]"))) {
+        const id = el.getAttribute("data-studio-block");
+        if (!id) continue;
+        const r = el.getBoundingClientRect();
+        const cs = win.getComputedStyle(el);
+        if (!r.width || !r.height || cs.position === "fixed" || cs.visibility === "hidden" || cs.display === "none") continue;
+        const ancestors: string[] = [];
+        for (let p = el.parentElement?.closest("[data-studio-block]") ?? null; p; p = p.parentElement?.closest("[data-studio-block]") ?? null) ancestors.push(p.getAttribute("data-studio-block") ?? "");
+        rects.push({ blockId: id, left: r.left, top: r.top + win.scrollY, right: r.right, bottom: r.bottom + win.scrollY, ancestors });
+      }
+      return { samples, rects, viewport, pageScrollWidth: doc.documentElement.scrollWidth };
+      } finally { resume(); }
     }
   } catch { /* sin acceso al lienzo: no se avisa */ }
   return null;
@@ -69,7 +98,7 @@ export async function sweepOverflow(
     const m = measureCanvasOverflow();
     // El iframe llena el ancho pedido salvo que el contenedor lo recorte: si no coincide, la medida no es de ese ancho.
     const ok = !!m && Math.abs(m.viewport - w) <= 20;
-    out.push({ width: w, device: deviceForWidth(w), measured: ok, issues: ok && m ? classifyOverflow(m.samples, m.viewport, m.pageScrollWidth, intentional, w) : [] });
+    out.push({ width: w, device: deviceForWidth(w), measured: ok, issues: ok && m ? classifyOverflow(m.samples, m.viewport, m.pageScrollWidth, intentional, w).concat(overlapIssues(m.rects, intentional, w)) : [] });
     opts.onProgress?.(i + 1, widths.length);
   }
   return out;

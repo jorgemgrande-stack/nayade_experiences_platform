@@ -8,13 +8,14 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RefCompareDialog } from "@/components/admin/studio/RefCompareDialog";
 import { cn } from "@/lib/utils";
+import type { PageBlock } from "@shared/pageBlocks";
 import { clampRefOpacity, parseGuides, refFileProblem } from "@shared/studio/reference";
 
 export interface RefState { url: string | null; opacity: number; offsetY: number; vGuides: string; hGuides: string; show: boolean }
 export const EMPTY_REF: RefState = { url: null, opacity: 0.5, offsetY: 0, vGuides: "", hGuides: "", show: true };
 
-export function ReferenceButton({ value, onChange, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
-  value: RefState; onChange: (v: RefState) => void;
+export function ReferenceButton({ value, onChange, selectedBlock, onUpdateBlock, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
+  value: RefState; onChange: (v: RefState) => void; selectedBlock?: PageBlock | null; onUpdateBlock?: (fn: (b: PageBlock) => PageBlock) => void;
   /** BE-17: con espacio, el botón muestra su nombre; si no, queda como icono con nombre accesible */
   showLabel?: boolean;
   /** BE-17: sin botón propio (la acción vive en «Más opciones»); el panel se abre desde fuera */
@@ -68,7 +69,7 @@ export function ReferenceButton({ value, onChange, showLabel = false, hideTrigge
         <button type="button" className="rounded-md border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(EMPTY_REF)}>{tx("Quitar la referencia")}</button>
       </PopoverContent>
     </Popover>
-    <RefCompareDialog open={cmpOpen} onOpenChange={setCmpOpen} currentRefUrl={value.url} />
+    <RefCompareDialog open={cmpOpen} onOpenChange={setCmpOpen} currentRefUrl={value.url} selectedBlock={selectedBlock ?? null} onUpdateBlock={onUpdateBlock} />
     </>
   );
 }
