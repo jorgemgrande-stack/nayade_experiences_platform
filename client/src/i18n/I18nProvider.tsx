@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createFormatters, createTranslator, DEFAULT_LOCALE, resolveLocale, type Formatters, type Locale, type Translate } from "@shared/i18n/core";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { FLAT } from "./catalog";
+import { FLAT, isLocaleReady, loadLocale } from "./catalog";
 import { setCurrentLocale } from "./standalone";
 
 /**
@@ -58,15 +58,24 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // Cambia el usuario (otra sesión en el mismo navegador): se descarta la elección en memoria de la persona anterior
   useEffect(() => setChosen(null), [userId]);
 
-  const locale: Locale = useMemo(
+  const wanted: Locale = useMemo(
     () => chosen ?? resolveLocale({ saved: saved.data?.locale, stored: readStored(userId) }),
     [chosen, saved.data?.locale, userId],
   );
 
+  // Mientras llega su diccionario se sigue pintando el idioma anterior (nunca claves sueltas ni mezcla)
+  const [, setLoaded] = useState<Locale | null>(null);
+  const shown = useRef<Locale>(DEFAULT_LOCALE);
+  const locale: Locale = isLocaleReady(wanted) ? wanted : shown.current;
+  shown.current = locale;
+  useEffect(() => {
+    if (!isLocaleReady(wanted)) void loadLocale(wanted).then(() => setLoaded(wanted), () => {});
+  }, [wanted]);
+
   // Con la preferencia del servidor ya leída, se copia al navegador (respaldo para el siguiente primer pintado)
   useEffect(() => {
-    if (saved.data?.locale && userId != null) writeStored(userId, locale);
-  }, [saved.data?.locale, locale, userId]);
+    if (saved.data?.locale && userId != null) writeStored(userId, wanted);
+  }, [saved.data?.locale, wanted, userId]);
 
   // `lang` del documento solo en el panel: la web pública de la empresa gestiona el suyo (idioma del CONTENIDO, no de la interfaz)
   useEffect(() => {
