@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import { Link } from "wouter";
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Blocks, Building2, ChevronDown, FolderKanban, Headset, Landmark, LayoutDashboard, LifeBuoy, ListChecks, Megaphone,
+  ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Blocks, Building2, ChevronDown, Eye, FolderKanban, Headset, Landmark, LayoutDashboard, LifeBuoy, ListChecks, Megaphone,
   GraduationCap, MessageCircle, PanelsTopLeft, Phone, ReceiptEuro, Settings, Settings2, ShoppingBag, Sparkles, Star, Users, UsersRound, FileText, X, Layers,
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -113,6 +113,44 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
     </em>
   );
 
+  // Estado secundario de una entrada. En los submenús se marca con un icono (con su texto accesible) y el texto visible aparece una sola
+  // vez al principio de la carpeta, para no repetir la misma frase fila tras fila ni comprimir los nombres.
+  const STATE = {
+    pending: { Icon: Settings2, key: "panelStates.module.menuPending" },
+    readOnly: { Icon: Eye, key: "shell.menu.readOnly" },
+  } as const;
+  type StateKind = keyof typeof STATE;
+  const readOnlyShown = (ro?: boolean) => !!ro && !p.panelReadOnly;
+  const statesIn = (e: RefEntry): StateKind[] => {
+    const found = new Set<StateKind>();
+    const walk = (x: RefEntry) => {
+      if (x.item?.pendingSetup) found.add("pending");
+      else if (x.item && !x.item.children && readOnlyShown(x.item.readOnly)) found.add("readOnly");
+      if (x.item?.children?.some((c) => readOnlyShown(c.readOnly))) found.add("readOnly");
+      x.entries?.forEach(walk);
+    };
+    walk(e);
+    return (Object.keys(STATE) as StateKind[]).filter((k) => found.has(k));
+  };
+  const stateMark = (kind: StateKind) => {
+    const { Icon, key } = STATE[kind];
+    return (
+      <i className="be-state" title={t(key)}>
+        <Icon size={14} aria-hidden="true" />
+        <span className="sr-only">{t(key)}</span>
+      </i>
+    );
+  };
+  const stateLine = (label: string, kind: StateKind) => {
+    const { Icon, key } = STATE[kind];
+    return (
+      <span>
+        <span className="be-nav-main">{label}</span>
+        <small className="be-nav-sub"><Icon size={12} aria-hidden="true" />{t(key)}</small>
+      </span>
+    );
+  };
+
   const renderEntry = (e: RefEntry, depth: number): React.ReactNode => {
     const label = labelOf(e, t);
     const hasActive = entryHasActive(e);
@@ -137,16 +175,13 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
       const active = itemActive(item);
       const badge = p.badgeFor(item);
       const isNew = p.isNewExtension(item);
-      const readOnly = item.readOnly && !p.panelReadOnly;
+      const readOnly = readOnlyShown(item.readOnly);
       if (item.pendingSetup) {
         return (
           <li key={e.id}>
             <Link href={item.href} className="be-nav" aria-current={active ? "page" : undefined} title={`${label} · ${t("panelStates.module.menuPending")}`} data-testid="nav-pending-setup" data-be-nav={e.id}>
               {iconOf(e)}
-              <span>
-                <span className="be-nav-main">{label}</span>
-                <small className="be-nav-sub"><Settings2 size={12} aria-hidden="true" />{t("panelStates.module.menuPending")}</small>
-              </span>
+              {depth === 0 ? stateLine(label, "pending") : <><span>{label}</span>{stateMark("pending")}</>}
             </Link>
           </li>
         );
@@ -155,8 +190,8 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
         <li key={e.id}>
           <Link href={item.href} className="be-nav" aria-current={active ? "page" : undefined} title={label} data-be-nav={e.id}>
             {iconOf(e)}
-            <span>{label}</span>
-            {readOnly && <small className="be-tag">{t("shell.menu.readOnly")}</small>}
+            {readOnly && depth === 0 ? stateLine(label, "readOnly") : <span>{label}</span>}
+            {readOnly && depth > 0 && stateMark("readOnly")}
             {isNew && <small className="be-tag be-tag-new">{t("shell.menu.new")}</small>}
             {badge && countEl(badge.n, badge.label)}
           </Link>
@@ -189,6 +224,11 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
         </button>
         {expanded && (
           <ul id={panelId} className="be-sub" data-depth={depth + 1}>
+            {depth === 0 && statesIn(e).map((kind) => {
+              const { Icon, key } = STATE[kind];
+              // Clave visual de los iconos; cada fila ya lleva su estado para lectores de pantalla
+              return <li key={kind} className="be-sub-key" aria-hidden="true"><Icon size={12} />{t(key)}</li>;
+            })}
             {children
               ? children.map((c) => {
                   const active = p.isChildActive(c.href);
@@ -196,7 +236,7 @@ export function Admin2Sidebar(p: Admin2SidebarProps) {
                     <li key={c.key ?? c.href}>
                       <Link href={c.href} className="be-nav be-sub-link" aria-current={active ? "page" : undefined}>
                         <span>{c.label}</span>
-                        {c.readOnly && !p.panelReadOnly && <small className="be-tag">{t("shell.menu.readOnly")}</small>}
+                        {readOnlyShown(c.readOnly) && stateMark("readOnly")}
                       </Link>
                     </li>
                   );
