@@ -68,7 +68,7 @@ const de: typeof es = {
       chatOn: "Chat der Rezeption",
       chatSaved: "Eingerichtet und gespeichert. Er erscheint erst auf deiner Website, wenn Modul und Rezeption aktiv sind.",
       external: "«{name}», bereits unter «KI-Anrufe» verbunden, wird wiederverwendet. Seine Anweisungen werden dort aktualisiert; Speichern hier ändert sie nicht.",
-      externalOwn: "«{name}», bereits unter «KI-Anrufe» verbunden, wird wiederverwendet. Er nutzt eigene freigegebene Anweisungen: Begrüßung und Hinweise dieser Seite gelten für den Chat, nicht für seine Stimme.",
+      externalOwn: "«{name}», bereits unter «KI-Anrufe» verbunden, wird wiederverwendet. Er nutzt eigene freigegebene Anweisungen: Begrüßung, Hinweise, Anfragen und Weiterleitungen dieser Seite gelten für den Chat, nicht für seine Stimme.",
       openVoice: "KI-Anrufe öffnen",
       enableChat: "Website-Chat markieren",
       chatClosed: "Der Chat-Link antwortet erst, wenn das Modul aktiv ist.",
