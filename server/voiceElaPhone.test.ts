@@ -61,6 +61,20 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
     expect(h.calls.filter((c) => c.method === "PATCH").pop()!.body).toEqual({ assistantId: null });
     expect(h.calls.some((c) => c.method === "DELETE")).toBe(false);
   });
+  it("con la troncal propia de la empresa, el interruptor gobierna ese número y no el nativo apagado", async () => {
+    const native = { id: NUM, provider: "vapi", name: "Elea · atención telefónica", sipUri: "sip:elea-aa@sip.vapi.ai" };
+    const trunk = { id: "77777777-aaaa-4bbb-8ccc-dddddddddddd", provider: "byo-phone-number", number: "+34910000099", credentialId: "cred-1234", assistantId: null };
+    const own = async () => ["+34 910 000 099"];
+    const h = harness({ setupAssistantId: AST, setupPhoneNumberId: NUM }, [native, trunk]);
+    expect(await eleaPhoneStatus(h.d, own)).toMatchObject({ phoneNumberId: trunk.id, sipUri: "+34910000099@cred-1234.sip.vapi.ai", enabled: false });
+    await eleaPhoneSet(h.d, true, { id: 1 }, own);
+    const patch = h.calls.filter((c) => c.method === "PATCH").pop()!;
+    expect(patch.url.endsWith(trunk.id)).toBe(true);
+    expect(patch.body).toEqual({ assistantId: AST });
+    expect(h.calls.some((c) => c.method === "POST")).toBe(false);
+    // La troncal de un número ajeno no se reconoce
+    expect((await eleaPhoneStatus(h.d, async () => ["+34900000000"])).phoneNumberId).toBe(NUM);
+  });
   it("no cambia un número que no es el destino SIP de Elea", async () => {
     const real = { id: NUM, provider: "byo-phone-number", number: "+34919930267", assistantId: null };
     const h = harness({ setupAssistantId: AST, setupPhoneNumberId: NUM }, [real]);
