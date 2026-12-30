@@ -91,6 +91,11 @@ export function applyProfileToAssistant(base: Record<string, unknown>, s: Recept
 export interface ReceptionDeps {
   store: ReceptionStore;
   companyName: () => string;
+  /**
+   * Asistente de la empresa ya conectado desde «Llamadas IA» (bóveda). Si existe y la recepcionista no tiene uno propio, se
+   * reutiliza ese: aquí no se crea un segundo. `ownInstructions`: sus instrucciones no salen de esta pantalla.
+   */
+  connectedAssistant?: () => Promise<{ id: string; name: string | null; ownInstructions: boolean } | null>;
   /** Números propios de la empresa (Phone, solo lectura) para impedir transferencias que vuelvan a la asistente. Ausente: sin comprobación. */
   ownNumbers?: () => Promise<string[]>;
   /**
@@ -126,6 +131,8 @@ export interface ReceptionDeps {
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
+export type VoiceProblem = "apiKey" | "secret" | "disabled";
+
 export interface VoiceStatus {
   hasApiKey: boolean;
   hasWebhookSecret: boolean;
@@ -137,6 +144,10 @@ export interface VoiceStatus {
   toolsUrl: string;
   webhookUrl: string;
   problems: string[];
+  /** Las mismas incidencias como claves, para que el panel las traduzca. */
+  problemKeys: VoiceProblem[];
+  /** Asistente ya conectado en «Llamadas IA» que se reutiliza (solo si la recepcionista no tiene uno propio). */
+  external: { name: string | null; ownInstructions: boolean } | null;
   /** Fase del canal de voz (contratado → … → activo/desactivado/con incidencias), igual para cualquier empresa. */
   phase: ChannelPhase;
 }
@@ -329,26 +340,33 @@ export class ReceptionService {
     const [settings, creds] = await Promise.all([this.d.store.settings(), this.d.vapi.credentials()]);
     const secret = usableWebhookSecret(creds.webhookSecret);
     const problems: string[] = [];
+    const problemKeys: VoiceProblem[] = [];
+    if (!creds.apiKey) problemKeys.push("apiKey");
+    if (!secret) problemKeys.push("secret");
+    if (!settings.enabled) problemKeys.push("disabled");
+    const external = settings.vapiAssistantId ? null : ((await this.d.connectedAssistant?.().catch(() => null)) ?? null);
     if (!creds.apiKey) problems.push("Falta la clave de acceso de tu cuenta de Vapi (Configuración › Integraciones › Asistente de voz).");
     if (!secret) problems.push("Falta la clave de verificación de llamadas de Vapi (al menos 24 caracteres), en la misma integración.");
-    if (!settings.enabled) problems.push("La recepcionista está desactivada: actívala en «Configuración».");
+    if (!settings.enabled) problems.push("La recepcionista está desactivada: puedes prepararlo todo, pero no atenderá hasta que la actives en «Configuración».");
     let inSync: boolean | null = null;
     if (settings.vapiSyncedHash && secret) inSync = sha(JSON.stringify(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
     else if (settings.vapiSyncedHash) inSync = false;
     const credentialsOk = !!creds.apiKey && !!secret;
     const realCallSeen = ((await this.d.store.conversations({ channel: "voice", days: 3650, limit: 1, offset: 0 }).catch(() => ({ total: 0 }))).total ?? 0) > 0;
-    const phase = channelPhase({ credentialsOk, connected: !!settings.vapiAssistantId && inSync === true, activated: settings.enabled, realCallSeen, incident: !!settings.vapiAssistantId && !credentialsOk });
+    const phase = channelPhase({ credentialsOk, connected: !!external || (!!settings.vapiAssistantId && inSync === true), activated: settings.enabled, realCallSeen, incident: !!(settings.vapiAssistantId || external) && !credentialsOk });
     return {
       phase,
       hasApiKey: !!creds.apiKey,
       hasWebhookSecret: !!secret,
-      ready: !!creds.apiKey && !!secret && settings.enabled,
+      ready: credentialsOk,
       assistantId: settings.vapiAssistantId,
       syncedAt: settings.vapiSyncedAt,
       inSync,
       toolsUrl: this.d.urls.tools(),
       webhookUrl: this.d.urls.webhook(),
       problems,
+      problemKeys,
+      external: external ? { name: external.name, ownInstructions: external.ownInstructions } : null,
     };
   }
 
@@ -357,7 +375,14 @@ export class ReceptionService {
     const [settings, creds] = await Promise.all([this.d.store.settings(), this.d.vapi.credentials()]);
     const secret = usableWebhookSecret(creds.webhookSecret);
     if (!creds.apiKey || !secret) throw new ReceptionError("not_configured", "Configura antes la integración de Vapi de tu empresa: clave de acceso y clave de verificación de llamadas (al menos 24 caracteres).");
-    if (!settings.enabled) throw new ReceptionError("not_configured", "Activa la recepcionista en «Configuración» antes de sincronizar el asistente de voz.");
+    // Preparar el asistente no exige activar la recepcionista (desactivada, sus herramientas responden «no disponible»)
+    if (!settings.vapiAssistantId && this.d.connectedAssistant) {
+      // Si no se puede saber, no se crea: antes ninguno que dos
+      const existing = await this.d.connectedAssistant().catch(() => {
+        throw new ReceptionError("unavailable", "No se ha podido comprobar si tu empresa ya tiene un asistente conectado. Inténtalo de nuevo en unos minutos.");
+      });
+      if (existing) throw new ReceptionError("not_configured", `Tu empresa ya tiene el asistente «${existing.name ?? "sin nombre"}» conectado en «Llamadas IA»: se reutiliza ese y aquí no se crea otro.`);
+    }
     await this.d.vapi.beforeCall?.();
     const payload = await this.assistantPayload(settings, secret);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
@@ -396,16 +421,20 @@ export class ReceptionService {
     const call = (payload?.message ?? payload ?? {}).call ?? payload?.call ?? {};
     const calls = toolCallsOf(payload);
     const settings = await this.d.store.settings();
-    if (!settings.enabled || !this.belongs(settings, call.assistantId)) return unavailableToolResults(payload);
+    const own = this.belongs(settings, call.assistantId);
+    // El asistente conectado en «Llamadas IA» solo consulta (equipo y conocimiento) y su llamada no se registra aquí:
+    // su historial es el de Llamadas IA y duplicarlo contaría dos veces la misma conversación
+    const connected = !own && typeof call.assistantId === "string" && (await this.d.connectedAssistant?.().catch(() => null))?.id === call.assistantId;
+    if (!settings.enabled || (!own && !connected)) return unavailableToolResults(payload);
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
-    const conv = callId ? await this.d.store.ensureConversation("voice", callId) : null;
+    const conv = callId && own ? await this.d.store.ensureConversation("voice", callId) : null;
     if (conv && !conv.customerPhone && typeof call.customer?.number === "string") await this.d.store.updateConversation(conv.id, { customerPhone: call.customer.number.slice(0, 32) });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
     for (const c of calls) {
       let result: string;
       try {
-        result = await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
+        result = connected && c.name !== VAPI_TOOL_NAMES.humans && c.name !== VAPI_TOOL_NAMES.knowledge ? "Herramienta no disponible." : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
       } catch {
         result = "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }

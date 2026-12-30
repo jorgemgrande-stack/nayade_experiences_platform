@@ -2,6 +2,13 @@
 
 Documento ÚNICO y ejecutable paso a paso. Sustituye el bloque 9 de `RECORRIDO-ACEPTACION-REAL-28-12.md` (los bloques 1–8c de ese recorrido siguen valiendo para la centralita). Se ejecuta SOLO con Jorge presente, en big-elephant. Nada de lo siguiente se ha hecho todavía: todo lo marcado «desarrollo» está probado con datos sintéticos; **nada está verificado con una llamada real**.
 
+## Corrección 30/12 · quién es el asistente y dónde se actualiza
+
+- Elea está conectada en **«Llamadas IA» › Puesta en marcha** (asistente y clave de Vapi). Reception AI **reutiliza ese mismo asistente**: no hay que crear otro ni volver a introducir claves.
+- Elea se actualiza con **«Actualizar instrucciones de Elea»** en «Llamadas IA», no desde «Reception AI › Voz».
+- Por defecto Elea no transfiere ni consulta el conocimiento de la empresa. Ambas cosas requieren la **recepcionista activada** y, además, la transferencia activada con un número válido (paso M) o el interruptor **«Herramienta de voz»** en «Conocimiento» › Asistentes (paso L); después, «Actualizar instrucciones de Elea». Son acciones de Jorge y no se han realizado.
+- La licencia de Reception AI de big-elephant figura pendiente de activación: se activa desde «Mi Big Elephant» (CRM).
+
 ## Arquitectura recomendada y alternativas (resumen; detalle en `docs/reception-ai/ZADARMA-VAPI-DESTINO-SIP.md`)
 
 Flujo: cliente → número virtual <número virtual de la empresa> → escenario 11 de Zadarma → 100 y 101 a la vez (20 s) → 103 → desvío SIP → Vapi (recurso «Elea · atención telefónica») → Elea → historial en Big Elephant.
@@ -21,7 +28,7 @@ Semántica de los 60 s: en el escenario 11 el tiempo de la segunda etapa es el d
 ## A. Comprobaciones previas
 1. Ninguna otra persona con la extensión 100 abierta; una sola pestaña de Centralita.
 2. Coordinador confirma que el código de #PR de esta misión está publicado en LIVE y production y que las pantallas de Voice y Reception AI cargan.
-3. Voice activa en LIVE (requiere conector Zadarma real: decisión de Dirección). Reception AI con asistente conectado.
+3. Voice activa en LIVE (requiere conector Zadarma real: decisión de Dirección). Reception AI muestra el asistente ya conectado en «Llamadas IA».
 4. En Vapi: el recurso «Elea · atención telefónica» está activo y el asistente Elea figura asignado al recurso; si el recurso no tiene asistente, Vapi rechaza la llamada (esto es lo esperado con el interruptor apagado). El webhook (informe de fin de llamada) apunta a Big Elephant.
 5. No hay llamadas en curso. Saldo de Zadarma y de Vapi suficientes (ver estimación de coste al final).
 
@@ -53,12 +60,12 @@ Vapi: nada que crear en la opción 1. Asignar el asistente Elea al recurso SIP *
 | I | Devolución | Desde Pendientes llamar al número; anotar | Saliente desde 100; el pendiente conserva el intento; no se cierra solo | Se cierra solo | Reabrir a mano |
 | J | 20 segundos | Llamar y contestar justo en el segundo ~19 y, en otra llamada, a los 22 s | A los 19 s contesta la persona y la 103 no suena; a los 22 s ya está en la 103 | Elea contesta con persona atendiendo; ambos | Ajustar tiempo de la etapa 1 |
 | K | Elea recibe | Con el desvío de la 103 activo y el asistente asignado al recurso: llamar y no contestar 20 s | Elea saluda con el saludo aprobado; la conversación aguanta **más de 70 s** (semántica de los 60 s); Historial: **Atendió: Elea** (vínculo inferido o firme) con resumen y, si procede, transcripción | 401/403/404, silencio, corte a los 60 s, Vapi sin llamada | Opción 2 → 3 (apartado de alternativas) o revertir (T) |
-| L | Knowledge | **Previo (Dirección):** encender el interruptor «voz» de Knowledge de la empresa y actualizar el asistente (Reception AI › Voz › Actualizar) para publicar la herramienta `consultar_conocimiento`. Preguntar por un dato que SÍ está en el conocimiento y por uno que NO; preguntar por algo que solo exista en otro canal o que esté archivado | Responde con lo autorizado; ante lo que no sabe lo dice y ofrece solicitud/humano; no inventa precios | Inventa un dato | Apagar Knowledge de la empresa; revisar fuentes |
-| M | Transferencia | Pedir «hablar con una persona» con alguien disponible (móvil humano configurado) | Elea avisa y transfiere; suena el móvil, **no** vuelve a la 103; en el detalle de la llamada aparece el aviso «Elea transfirió la llamada a una persona» (indica la transferencia, **no** que alguien respondiera: se comprueba que el móvil sonó y que respondió); sin bucle | Vuelve a Elea / silencio | Quitar la transferencia (panel) |
-| N | Sin humano | Pedir una persona sin nadie disponible | Elea lo dice y ofrece dejar una solicitud de devolución; queda registrada y como pendiente | Cuelga o silencia | Revisar plan de respaldo |
+| L | Knowledge | **Previo (Dirección):** activar la recepcionista, encender «Herramienta de voz» en «Conocimiento» › Asistentes y pulsar «Actualizar instrucciones de Elea» en «Llamadas IA» para publicar la herramienta `consultar_conocimiento`. Preguntar por un dato que SÍ está en el conocimiento y por uno que NO; preguntar por algo que solo exista en otro canal o que esté archivado | Responde con lo autorizado; ante lo que no sabe lo dice y ofrece solicitud/humano; no inventa precios | Inventa un dato | Apagar Knowledge de la empresa; revisar fuentes |
+| M | Transferencia | **Previo (Dirección):** recepcionista activada, transferencia activada con un móvil humano y «Actualizar instrucciones de Elea». Pedir «hablar con una persona» con alguien disponible | Elea avisa y transfiere; suena el móvil, **no** vuelve a la 103; en el detalle de la llamada aparece el aviso «Elea transfirió la llamada a una persona» (indica la transferencia, **no** que alguien respondiera: se comprueba que el móvil sonó y que respondió); sin bucle | Vuelve a Elea / silencio | Quitar la transferencia (panel) |
+| N | Sin humano | Pedir una persona sin nadie disponible | Elea lo dice, toma los datos para que la llamen y los deja en el resumen de la llamada (no crea por sí sola una solicitud en el CRM) | Cuelga o silencia | Revisar plan de respaldo |
 | O | Fallo de IA | Quitar el asistente del recurso (Vapi) y llamar | La llamada no se atiende (Zadarma no tiene ruta alternativa) y el panel muestra «desvío fallido, llegó a la 103»; **sin consumo de Vapi** | Cobro de Vapi | Reasignar asistente |
 | P | Historial | Revisar columna «Atendió» y detalle de las llamadas E–O | Cada una con su identidad correcta; la coincidencia ambigua = «Sin identificar» | Atribución errónea | Corregir a mano (conciliar) |
-| Q | Registro comercial | Revisar contacto, solicitud/oportunidad, resumen, transcripción y consumo | Contacto/solicitud creados sin duplicados; resumen presente; consumo = una llamada | Duplicados | Fusionar a mano |
+| Q | Registro comercial | Revisar contacto, solicitud/oportunidad, resumen, transcripción y consumo | Llamada registrada sin duplicados; resumen presente con los datos tomados (la solicitud en el CRM, si se quiere, se crea a mano); consumo = una llamada | Duplicados | Fusionar a mano |
 | R | Sin duplicados/bucles | Contar registros de E–O | Una llamada = un registro y un consumo; sin llamadas circulares | Duplicado | Informar y revertir |
 
 ## Recorrido único: qué fila de la matriz cierra cada paso
@@ -89,7 +96,7 @@ Orden: A → B → C → E…J → K → L → M → N → O → P → Q → R �
 Reception AI › configurador, bloque «Cómo desactivarlo y volver atrás»: apagar «Recepcionista activa» (nada se borra), conservar textos/horario/destino/conocimiento, recuperar contenidos archivados y, si hay telefonía, apagar el desvío en la centralita. La reversión completa de la sesión real es el apartado T.
 
 ## S. Activación definitiva
-Solo si E–R pasan: Jorge decide. Se activa Reception AI en producción (interruptor de la empresa) y se mantiene el desvío de la 103 + escenario 11. Se anota la fecha y quién lo activó. Las llamadas reales a partir de aquí consumen crédito de Vapi.
+Solo si E–R pasan: Jorge decide. Se confirma Reception AI activada en producción (interruptor de la empresa) y se mantiene el desvío de la 103 + escenario 11. Se anota la fecha y quién lo activó. Las llamadas reales a partir de aquí consumen crédito de Vapi.
 
 ## T. Reversión inmediata (si falla cualquier prueba)
 1. Zadarma: desactivar el desvío de la 103 (o desconectar la extensión) → la llamada vuelve a ser solo humana (100+101).

@@ -304,6 +304,43 @@ describe("servicio: configuración, conocimiento y voz", () => {
     await expect(w.svc.addKnowledge({ kind: "faq", question: "Una más", answer: "R" }, 1)).rejects.toThrow(/Como mucho/);
   });
 
+  it("con un asistente ya conectado en Llamadas IA se reutiliza: se reconoce y no se crea otro", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    const st = await w2.svc.voiceStatus();
+    expect(st).toMatchObject({ assistantId: null, external: { name: "Elea", ownInstructions: true }, phase: "connected" });
+    expect(st.problemKeys).toContain("disabled");
+    await expect(w2.svc.syncVoice()).rejects.toThrow(/no se crea otro/);
+    expect(w2.fetches).toHaveLength(0);
+  });
+
+  it("el asistente conectado puede preguntar por el equipo, sin abrir solicitudes ni duplicar el historial", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const humans = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_voz_1" }));
+    expect(humans.results[0].result).not.toMatch(/no está disponible ahora/);
+    const req = await w2.svc.handleToolCalls(toolPayload("crear_solicitud", { nombre: "Ana", telefono: "+34611000000" }, { assistantId: "asst_voz_1" }));
+    expect(req.results[0].result).toBe("Herramienta no disponible.");
+    const other = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_ajeno" }));
+    expect(other.results[0].result).toMatch(/no está disponible/);
+    expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
+  });
+
+  it("si no se puede saber si ya hay un asistente conectado, no se crea ninguno", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => Promise.reject(new Error("bóveda caída")) });
+    await w2.svc.saveSettings(input(), 1);
+    await expect(w2.svc.syncVoice()).rejects.toMatchObject({ code: "unavailable" });
+    expect(w2.fetches).toHaveLength(0);
+  });
+
+  it("sin la recepcionista activada se puede preparar su asistente", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => null });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    expect(await w2.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: true });
+    expect(w2.svc.voiceStatus).toBeDefined();
+    expect((await w2.svc.voiceStatus()).phase).toBe("connected");
+  });
+
   it("sin la credencial de Vapi de la empresa no se sincroniza y el estado lo explica", async () => {
     await w.svc.saveSettings(input(), 1);
     w.creds = { apiKey: null, webhookSecret: "corto" };
@@ -315,8 +352,6 @@ describe("servicio: configuración, conocimiento y voz", () => {
   });
 
   it("sincroniza con la cuenta de Vapi de la empresa: crea, actualiza, recrea si se borró y detecta cambios", async () => {
-    await w.svc.saveSettings(input({ enabled: false }), 1);
-    await expect(w.svc.syncVoice()).rejects.toThrow(/Activa la recepcionista/);
     await w.svc.saveSettings(input(), 1);
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: true });
     expect(w.fetches[0]).toMatchObject({ url: "https://api.vapi.ai/assistant", method: "POST", auth: "Bearer clave-de-pruebas-vapi" });

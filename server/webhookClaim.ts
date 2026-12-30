@@ -10,6 +10,7 @@ import { createHash } from "crypto";
 export type ClaimPool = { execute: (sql: string, params?: any[]) => Promise<any> };
 
 const PENDING = "pending";
+const CLAIM_ATTEMPTS = 5;
 
 export function webhookClaimKey(scope: string, id: string): string {
   return `whclaim:${scope}:${createHash("sha256").update(id).digest("hex").slice(0, 48)}`;
@@ -24,8 +25,17 @@ export function payloadFingerprint(payload: unknown): string {
 
 /** true = este proceso es el primero y debe procesar; false = ya reclamado por otra entrega. */
 export async function claimWebhookEvent(pool: ClaimPool, key: string): Promise<boolean> {
-  const [res]: any = await pool.execute("INSERT IGNORE INTO site_settings (`key`, `value`, `type`) VALUES (?, ?, 'text')", [key, PENDING]);
-  return Number(res?.affectedRows ?? 0) === 1;
+  // Varias entregas simultáneas sobre una clave recién liberada pueden interbloquearse en InnoDB: la víctima reintenta
+  // (ya verá la fila del ganador). Sin esto, el medidor de consumo tomaría el error por «primera vez» y contaría dos veces.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const [res]: any = await pool.execute("INSERT IGNORE INTO site_settings (`key`, `value`, `type`) VALUES (?, ?, 'text')", [key, PENDING]);
+      return Number(res?.affectedRows ?? 0) === 1;
+    } catch (e) {
+      if ((e as { errno?: number }).errno !== 1213 || attempt >= CLAIM_ATTEMPTS) throw e;
+      await new Promise((r) => setTimeout(r, attempt * 15));
+    }
+  }
 }
 
 export async function completeWebhookClaim(pool: ClaimPool, key: string, result: Record<string, unknown>): Promise<void> {
