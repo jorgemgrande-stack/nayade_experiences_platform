@@ -421,16 +421,20 @@ export class ReceptionService {
     const call = (payload?.message ?? payload ?? {}).call ?? payload?.call ?? {};
     const calls = toolCallsOf(payload);
     const settings = await this.d.store.settings();
-    if (!settings.enabled || !this.belongs(settings, call.assistantId)) return unavailableToolResults(payload);
+    const own = this.belongs(settings, call.assistantId);
+    // El asistente conectado en «Llamadas IA» solo consulta (equipo y conocimiento) y su llamada no se registra aquí:
+    // su historial es el de Llamadas IA y duplicarlo contaría dos veces la misma conversación
+    const connected = !own && typeof call.assistantId === "string" && (await this.d.connectedAssistant?.().catch(() => null))?.id === call.assistantId;
+    if (!settings.enabled || (!own && !connected)) return unavailableToolResults(payload);
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
-    const conv = callId ? await this.d.store.ensureConversation("voice", callId) : null;
+    const conv = callId && own ? await this.d.store.ensureConversation("voice", callId) : null;
     if (conv && !conv.customerPhone && typeof call.customer?.number === "string") await this.d.store.updateConversation(conv.id, { customerPhone: call.customer.number.slice(0, 32) });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
     for (const c of calls) {
       let result: string;
       try {
-        result = await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
+        result = connected && c.name !== VAPI_TOOL_NAMES.humans && c.name !== VAPI_TOOL_NAMES.knowledge ? "Herramienta no disponible." : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
       } catch {
         result = "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }

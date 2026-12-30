@@ -314,6 +314,18 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect(w2.fetches).toHaveLength(0);
   });
 
+  it("el asistente conectado puede preguntar por el equipo, sin abrir solicitudes ni duplicar el historial", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const humans = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_voz_1" }));
+    expect(humans.results[0].result).not.toMatch(/no está disponible ahora/);
+    const req = await w2.svc.handleToolCalls(toolPayload("crear_solicitud", { nombre: "Ana", telefono: "+34611000000" }, { assistantId: "asst_voz_1" }));
+    expect(req.results[0].result).toBe("Herramienta no disponible.");
+    const other = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_ajeno" }));
+    expect(other.results[0].result).toMatch(/no está disponible/);
+    expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
+  });
+
   it("si no se puede saber si ya hay un asistente conectado, no se crea ninguno", async () => {
     const w2 = world(undefined, { connectedAssistant: async () => Promise.reject(new Error("bóveda caída")) });
     await w2.svc.saveSettings(input(), 1);

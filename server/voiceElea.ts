@@ -12,6 +12,7 @@
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
+import { KNOWLEDGE_TOOL_RULE, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
 
 export interface AssistantProfile {
   name: string;
@@ -27,6 +28,46 @@ export interface AssistantProfile {
   systemPrompt?: string;
   webhookUrl?: string;
   webhookSecret?: string;
+  /** Herramientas que la empresa ha activado en «Recepcionista IA». Ausente: el asistente no lleva ninguna (el de siempre). */
+  toolExtras?: ToolExtras;
+}
+
+export interface ToolExtras {
+  settings: ReceptionSettings;
+  knowledgeTool: boolean;
+  /** Números propios (Phone, solo lectura): impiden una transferencia que vuelva al asistente. */
+  ownNumbers?: string[];
+}
+
+const transferTarget = (x: ToolExtras): string | null => {
+  const n = x.settings.transferEnabled ? normalizePhone(x.settings.transferNumber) : null;
+  return n && !transferLoopsBack(n, x.ownNumbers) ? n : null;
+};
+
+/** Instrucciones que acompañan a las herramientas activadas (se añaden al final: sin ellas el texto no cambia). */
+export function toolRules(x: ToolExtras): string {
+  const out: string[] = [];
+  if (transferTarget(x)) out.push(`Excepción a lo anterior: si piden hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pasa la llamada con la herramienta de transferencia; si no, toma sus datos para que le llamen.`);
+  if (x.knowledgeTool) out.push(KNOWLEDGE_TOOL_RULE);
+  return out.join("\n");
+}
+
+/** Herramientas del asistente conectado: las de la recepcionista salvo disponibilidad y solicitudes (este asistente las anota en su resumen). */
+function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
+  const x = p.toolExtras;
+  if (!x || !p.webhookUrl || !p.webhookSecret) return [];
+  const built = buildVapiAssistant({
+    companyName: p.company,
+    settings: { ...x.settings, leadEnabled: false, callbackEnabled: false },
+    systemPrompt: "",
+    toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
+    webhookUrl: p.webhookUrl,
+    secret: p.webhookSecret,
+    ownNumbers: x.ownNumbers,
+    knowledgeTool: x.knowledgeTool,
+  });
+  const tools = (built.model as { tools: Array<{ type: string; function?: { name: string } }> }).tools;
+  return tools.filter((t) => t.function?.name !== VAPI_TOOL_NAMES.availability);
 }
 
 export const ELEA_KNOWLEDGE = `
@@ -99,6 +140,7 @@ export const ELEA_RESULT_SCHEMA = {
 
 /** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
 export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
+  const tools = connectedTools(p);
   return {
     name: p.name,
     firstMessage: p.firstMessage,
@@ -106,7 +148,7 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     endCallMessage: p.endCallMessage,
     maxDurationSeconds: 600,
     transcriber: { provider: "deepgram", model: "nova-2", language: p.language.slice(0, 2).toLowerCase() },
-    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }] },
+    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }], ...(tools.length ? { tools } : {}) },
     voice: { provider: "azure", voiceId: p.voiceId },
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
@@ -135,6 +177,8 @@ export interface ProfileOptions {
   loader?: import("./receptionProfile").TenantProfileLoader;
   /** Banderas/servicio de Elephant Knowledge para Elea (pruebas). Por defecto: las de la empresa (apagadas, fail-closed). */
   knowledge?: Partial<Pick<import("./knowledge/adapters/elea").EleaKnowledgeDeps, "flags" | "service" | "timeoutMs">>;
+  /** Herramientas activadas por la empresa (pruebas). Por defecto: su configuración de Recepcionista IA. */
+  toolExtras?: () => Promise<ToolExtras | null>;
   /** Asistente que la recepcionista creó desde su propia pantalla (pruebas). Por defecto: el de la configuración de la empresa. */
   receptionAssistantId?: () => Promise<string | null>;
 }
@@ -149,6 +193,37 @@ async function receptionOwnAssistant(): Promise<string | null> {
 }
 
 export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<AssistantProfile> {
+  return withTools(await baseProfileFor(deps, opts), deps.tenantId(), opts);
+}
+
+/** Lo que la empresa ha activado; null si no hay nada que añadir (recepcionista desactivada o sin tablas). */
+async function companyToolExtras(tenantId: string): Promise<ToolExtras | null> {
+  try {
+    const { TenantDbReceptionStore } = await import("./receptionAi/store");
+    const settings = await new TenantDbReceptionStore().settings();
+    if (!settings.enabled) return null;
+    const { knowledgeFlags } = await import("./knowledge/flags");
+    const knowledgeTool = (await knowledgeFlags(tenantId)).voice_tool === true;
+    let ownNumbers: string[] | undefined;
+    try {
+      const { TenantDbZadarmaStore } = await import("./zadarma/store");
+      ownNumbers = (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+    } catch {
+      ownNumbers = undefined;
+    }
+    return { settings, knowledgeTool, ownNumbers };
+  } catch {
+    return null;
+  }
+}
+
+async function withTools(profile: AssistantProfile, tenantId: string, opts: ProfileOptions): Promise<AssistantProfile> {
+  const x = await (opts.toolExtras ?? (() => companyToolExtras(tenantId)))();
+  if (!x || !x.settings.enabled || (!transferTarget(x) && !x.knowledgeTool)) return profile;
+  return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
+}
+
+async function baseProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions): Promise<AssistantProfile> {
   if (isEleaTenant(deps.tenantId())) return eleaProfileWithKnowledge(opts);
   const m = await import("./receptionProfile");
   const src = await (opts.loader ?? m.defaultTenantProfileLoader).load();
