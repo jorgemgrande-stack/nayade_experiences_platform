@@ -29,6 +29,7 @@ import { getTenantId, getTenantMode, peekTenantContext } from "../tenant";
 import { tenantStoragePrefix } from "../tenantStorage";
 import { sessionSecret } from "../sessionSecret";
 import { getTrustedBaseUrl } from "../publicUrl";
+import { tenantPublicUrl } from "../tenantIdentity";
 import { secureEqual } from "../signedLinks";
 
 export { StorageUnavailableError };
@@ -196,7 +197,10 @@ export function isAcceptableFileUrl(url: unknown): boolean {
 export function urlForRow(row: Pick<StoredObjectRow, "objectId" | "visibility" | "originalName" | "category" | "contentType">): string {
   if (row.visibility === "public") {
     const name = safeDisplayName(row.originalName, `${row.category}.${extensionFor(row.contentType)}`).replace(/\s+/g, "-");
-    return `${trustedBase()}/files/${row.objectId}/${encodeURIComponent(name)}`;
+    // En multiempresa sin dirección pública de la empresa a mano (p. ej. una subida por el agente de IA, sin la identidad precargada),
+    // la dirección de la instalación (host técnico) no sirve a las imágenes de la empresa: se devuelve la ruta de su propia web.
+    const base = getTenantMode() === "multi" ? tenantPublicUrl() ?? "" : trustedBase();
+    return `${base}/files/${row.objectId}/${encodeURIComponent(name)}`;
   }
   return `/api/files/${row.objectId}`;
 }
