@@ -12,6 +12,8 @@ import { trpc } from "@/lib/trpc";
 import { ModuleSetupFlow, SetupNotice, type FlowBadge, type FlowDatum, type FlowStep } from "@/components/admin/connect/ModuleSetupFlow";
 import { StatusBadge, type Tone } from "@/components/admin/PanelUi";
 import { integrationsHref, type ModuleStep } from "@shared/connectModuleState";
+import { setupProgress } from "@shared/receptionSetupState";
+import { usePanelSubscription } from "@/hooks/usePanelSubscription";
 import { KnowledgeTab, SettingsTab, toForm, useSave } from "./ReceptionAiParts";
 
 type Out = inferRouterOutputs<AppRouter>["receptionAi"];
@@ -19,22 +21,18 @@ type Overview = Out["overview"];
 type Voice = Out["voiceStatus"];
 
 /** Lo que ya está hecho, a partir de lo guardado en el servidor. */
-export function receptionProgress(overview: Overview, voice: Voice | undefined) {
-  const s = overview.settings;
-  const assistant = s.enabled && !!s.businessSummary?.trim();
-  const knowledge = overview.knowledge.some((k) => !k.archived);
-  const chat = s.enabled && s.chatEnabled;
-  const call = !!voice?.assistantId && voice.inSync === true;
-  return { assistant, knowledge, chat, call, channel: chat || call, configured: s.enabled && (chat || call) };
+export function receptionProgress(overview: Overview, voice: Voice | undefined, pending: boolean) {
+  return setupProgress(overview.settings, overview.knowledge.filter((k) => !k.archived).length, voice, pending);
 }
 
 export function receptionSteps(t: ReturnType<typeof useI18n>["t"], p: ReturnType<typeof receptionProgress>, pending: boolean): ModuleStep[] {
+  const off = pending || !p.enabled;
   return [
     { id: "asistente", label: t("connectSetup.reception.assistant.label"), state: p.assistant ? "done" : "todo" },
     { id: "conocimiento", label: t("connectSetup.reception.knowledge.label"), state: p.knowledge ? "done" : "later" },
     { id: "canal", label: t("connectSetup.reception.channel.label"), state: p.channel ? "done" : "todo" },
-    ...(pending ? [{ id: "activacion", label: t("connectSetup.activation.label"), state: "todo" as const }] : []),
-    { id: "prueba", label: t("connectSetup.reception.test.label"), state: pending ? "later" : "todo" },
+    ...(off ? [{ id: "activacion", label: t("connectSetup.activation.label"), state: "todo" as const }] : []),
+    { id: "prueba", label: t("connectSetup.reception.test.label"), state: off ? "later" : "todo" },
   ];
 }
 
@@ -44,7 +42,9 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
   const save = useSave();
   const sync = trpc.receptionAi.syncVoice.useMutation({ onSettled: () => utils.receptionAi.voiceStatus.invalidate() });
   const [channel, setChannel] = useState<"chat" | "voice" | null>(null);
-  const p = receptionProgress(overview, voice);
+  const { isCorporate } = usePanelSubscription();
+  const p = receptionProgress(overview, voice, pending);
+  const external = voice?.external ?? null;
   const current = channel ?? (p.call && !p.chat ? "voice" : "chat");
   const ready = p.assistant && p.channel;
 
@@ -54,7 +54,9 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
     ? [
         { icon: <KeyRound />, label: t("connectSetup.reception.channel.apiKey"), badge: badge(voice.hasApiKey, t("connectSetup.badge.saved"), t("connectSetup.badge.notSaved")), where },
         { icon: <ShieldCheck />, label: t("connectSetup.reception.channel.secret"), badge: badge(voice.hasWebhookSecret, t("connectSetup.badge.saved"), t("connectSetup.badge.notSaved")), where },
-        { icon: <PhoneCall />, label: t("connectSetup.reception.channel.synced"), badge: badge(p.call, t("connectSetup.badge.verified"), voice.assistantId ? t("connectSetup.badge.unverified") : t("connectSetup.badge.notSaved")) },
+        external
+          ? { icon: <PhoneCall />, label: t("connectSetup.reception.channel.synced"), badge: { tone: "success", text: t("connectSetup.badge.connected") }, detail: t(external.ownInstructions ? "connectSetup.reception.channel.externalOwn" : "connectSetup.reception.channel.external", { name: external.name ?? "" }) }
+          : { icon: <PhoneCall />, label: t("connectSetup.reception.channel.synced"), badge: badge(p.call, t("connectSetup.badge.verified"), voice.assistantId ? t("connectSetup.badge.unverified") : t("connectSetup.badge.notCreated")) },
       ]
     : [];
   const needsKeys = !!voice && (!voice.hasApiKey || !voice.hasWebhookSecret);
@@ -62,6 +64,8 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
   const steps = receptionSteps(t, p, pending);
   const step = (id: string, rest: Omit<FlowStep, "id" | "label" | "state">): FlowStep => ({ ...steps.find((s) => s.id === id)!, ...rest });
 
+  const chatBadge: FlowBadge =
+    p.chatState === "not_set" ? { tone: "warning", text: t("connectSetup.badge.notSet") } : { tone: "success", text: t(p.chatState === "live" ? "connectSetup.badge.live" : "connectSetup.badge.savedOff") };
   const flow: FlowStep[] = [
     step("asistente", { icon: <Bot />, intro: t("connectSetup.reception.assistant.intro"), check: t("connectSetup.reception.assistant.check"), body: <SettingsTab /> }),
     step("conocimiento", {
@@ -76,7 +80,7 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
       intro: t("connectSetup.reception.channel.intro"),
       check: t("connectSetup.reception.channel.check"),
       error: current === "voice" ? (sync.error?.message ?? null) : (save.error?.message ?? null),
-      data: current === "voice" ? voiceData : [{ icon: <MessageSquare />, label: t("connectSetup.reception.channel.chatOn"), badge: badge(p.chat, t("connectSetup.badge.saved"), t("connectSetup.badge.notSaved")) }],
+      data: current === "voice" ? voiceData : [{ icon: <MessageSquare />, label: t("connectSetup.reception.channel.chatOn"), badge: chatBadge, detail: p.chatState === "saved" ? t("connectSetup.reception.channel.chatSaved") : undefined }],
       body: (
         <>
           <label className="block space-y-1.5 text-sm font-medium text-foreground">
@@ -87,36 +91,41 @@ export function ReceptionSetup({ overview, voice, pending }: { overview: Overvie
             </select>
           </label>
           {current === "chat" && pending && <p className="text-sm text-muted-foreground">{t("connectSetup.reception.channel.chatClosed")}</p>}
-          {current === "voice" && voice?.problems.map((m) => <SetupNotice key={m}>{m}</SetupNotice>)}
-          {current === "voice" && voice?.inSync === false && <SetupNotice>{t("receptionAi.voice.outOfSync")}</SetupNotice>}
+          {current === "voice" && voice?.problemKeys.map((k) => <SetupNotice key={k}>{t(`connectSetup.reception.problem.${k}`)}</SetupNotice>)}
+          {current === "voice" && !external && voice?.inSync === false && <SetupNotice>{t("receptionAi.voice.outOfSync")}</SetupNotice>}
         </>
       ),
       primary:
         current === "chat"
           ? p.chat
             ? null
-            : { label: t("connectSetup.reception.channel.enableChat"), onClick: () => save.mutate({ ...toForm(overview.settings), enabled: true, chatEnabled: true }), busy: save.isPending }
+            : // Solo marca el chat: activar la recepcionista es una decisión aparte, en «El asistente»
+              { label: t("connectSetup.reception.channel.enableChat"), onClick: () => save.mutate({ ...toForm(overview.settings), chatEnabled: true }), busy: save.isPending }
           : needsKeys
             ? { label: t("connectSetup.conn.open"), href: integrationsHref("vapi", "recepcion", "canal") }
+            : external
+              ? { label: t("connectSetup.reception.channel.openVoice"), href: "/admin/atencion-comercial/agente-ia/puesta-en-marcha" }
             : voice && !p.call
               ? { label: voice.assistantId ? t("connectSetup.reception.channel.resync") : t("connectSetup.reception.channel.sync"), onClick: () => sync.mutate(), busy: sync.isPending, disabled: !voice.ready, icon: <RefreshCw className="mr-2 h-4 w-4 shrink-0" /> }
               : null,
       secondary: current === "voice" && !needsKeys ? { label: t("connectSetup.conn.change"), href: integrationsHref("vapi", "recepcion", "canal") } : null,
     }),
-    ...(pending
+    ...(pending || !p.enabled
       ? [
           step("activacion", {
             icon: <Rocket />,
-            intro: ready ? t("connectSetup.activation.ready") : t("connectSetup.activation.notReady"),
-            body: <p className="text-sm text-muted-foreground">{t("connectSetup.activation.blocked")}</p>,
-            primary: ready ? { label: t("connectSetup.activation.ask"), href: "/admin/soporte" } : null,
+            intro: !pending
+              ? t("connectSetup.activation.self")
+              : t(ready ? (isCorporate ? "connectSetup.activation.readyCorporate" : "connectSetup.activation.ready") : isCorporate ? "connectSetup.activation.notReadyCorporate" : "connectSetup.activation.notReady"),
+            body: <p className="text-sm text-muted-foreground">{t(pending ? "connectSetup.activation.blocked" : "connectSetup.activation.selfBlocked")}</p>,
+            primary: !pending || !ready ? null : isCorporate ? { label: t("connectSetup.activation.openSubscription"), href: "/admin/suscripcion" } : { label: t("connectSetup.activation.ask"), href: "/admin/soporte" },
           }),
         ]
       : []),
     step("prueba", {
       icon: <TestTube2 />,
-      intro: pending ? t("connectSetup.reception.test.later") : t("connectSetup.reception.test.now"),
-      primary: !pending && p.chat ? { label: t("receptionAi.chat.open"), onClick: () => window.open(overview.chatUrl, "_blank", "noopener") } : null,
+      intro: pending || !p.enabled ? t("connectSetup.reception.test.later") : t("connectSetup.reception.test.now"),
+      primary: p.chatState === "live" ? { label: t("receptionAi.chat.open"), onClick: () => window.open(overview.chatUrl, "_blank", "noopener") } : null,
     }),
   ];
   const tone: Tone = voice?.phase === "active" ? "success" : voice?.phase === "with_incidents" ? "danger" : "warning";

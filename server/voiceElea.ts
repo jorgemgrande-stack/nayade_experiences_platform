@@ -135,6 +135,17 @@ export interface ProfileOptions {
   loader?: import("./receptionProfile").TenantProfileLoader;
   /** Banderas/servicio de Elephant Knowledge para Elea (pruebas). Por defecto: las de la empresa (apagadas, fail-closed). */
   knowledge?: Partial<Pick<import("./knowledge/adapters/elea").EleaKnowledgeDeps, "flags" | "service" | "timeoutMs">>;
+  /** Asistente que la recepcionista creó desde su propia pantalla (pruebas). Por defecto: el de la configuración de la empresa. */
+  receptionAssistantId?: () => Promise<string | null>;
+}
+
+async function receptionOwnAssistant(): Promise<string | null> {
+  try {
+    const { TenantDbReceptionStore } = await import("./receptionAi/store");
+    return (await new TenantDbReceptionStore().settings()).vapiAssistantId;
+  } catch {
+    return null; // sin las tablas de la recepcionista no hay asistente propio
+  }
 }
 
 export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<AssistantProfile> {
@@ -166,7 +177,7 @@ export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opt
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
 export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}) {
-  return applyAssistant(deps, await receptionProfileFor(deps, opts), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+  return applyAssistant(deps, await receptionProfileFor(deps, opts), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
@@ -182,7 +193,7 @@ const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.resul
  *    24 caracteres), se guarda en su bóveda y se configura el asistente con ella. Así las conversaciones desde el
  *    navegador quedan en el historial sin contratar ningún número.
  */
-export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
+export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }, receptionAssistant?: () => Promise<string | null>): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
   // Defensa en profundidad: ninguna empresa distinta de Big Elephant puede aplicar el perfil de Big Elephant, llegue como llegue
   if (!isEleaTenant(deps.tenantId()) && isEleaOwnProfile(profile)) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese perfil de recepcionista no pertenece a tu empresa.");
@@ -209,6 +220,8 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
   if (found.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha devuelto tus asistentes (HTTP ${found.status}).`);
   const same = listOf(found.json).filter((a) => String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase() && idRe.test(String(a?.id ?? "")));
   const target = same[0] ?? null;
+  // Un solo asistente por empresa: si la recepcionista ya creó el suyo, aquí no se crea un segundo
+  if (!target && (await receptionAssistant?.())) throw new VoiceSetupError("CONFLICT", "Tu empresa ya tiene un asistente creado desde «Recepcionista IA»: actualízalo allí; aquí no se crea otro.");
   if (target) {
     const url = typeof target?.server?.url === "string" ? target.server.url : "";
     const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();

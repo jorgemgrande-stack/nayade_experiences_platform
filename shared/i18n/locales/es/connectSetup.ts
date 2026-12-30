@@ -1,6 +1,6 @@
 /** Textos de las pantallas de configuración de Elephant Connect (Reception AI). */
 export default {
-  badge: { optional: "Opcional", unverified: "Sin verificar", verified: "Verificada", saved: "Guardadas", notSaved: "Sin guardar", failed: "Rechazada" },
+  badge: { optional: "Opcional", unverified: "Sin verificar", verified: "Verificada", saved: "Guardadas", notSaved: "Sin guardar", failed: "Rechazada", notCreated: "Sin crear", connected: "Conectado", notSet: "Sin configurar", savedOff: "Guardado, sin publicar", live: "Activo" },
   rollback: {
     title: "Cómo desactivarlo y volver atrás",
     off: "Para dejar de atender: apaga «Recepcionista activa» en «El asistente» y guarda. El asistente de voz responde que no puede ayudar y el chat de tu web deja de mostrarse; no se borra nada.",
@@ -35,6 +35,11 @@ export default {
     ready: "Todo lo necesario está listo. El equipo de Elephant activa el módulo al iniciar la puesta en marcha.",
     notReady: "El equipo de Elephant activa el módulo al iniciar la puesta en marcha. Termina antes los pasos anteriores.",
     done: "El módulo está activado.",
+    readyCorporate: "Todo lo necesario está listo. Tu empresa tiene licencia corporativa: el módulo se activa desde Mi Big Elephant, en el CRM.",
+    notReadyCorporate: "Con licencia corporativa, el módulo se activa desde Mi Big Elephant, en el CRM. Termina antes los pasos anteriores.",
+    openSubscription: "Ver mi suscripción",
+    self: "La recepcionista está desactivada. Cuando quieras empezar a atender, marca «Recepcionista activa» en «El asistente» y guarda.",
+    selfBlocked: "Mientras tanto no atiende llamadas ni publica el chat.",
     ask: "Pedir la activación",
     blocked: "Hasta entonces el módulo no se puede usar.",
   },
@@ -51,16 +56,20 @@ export default {
   reception: {
     title: "Configura tu recepcionista",
     description: "Prepara lo que sabe y por dónde atiende. No atenderá a nadie hasta la activación.",
-    assistant: { label: "El asistente", intro: "Dile cómo se llama y qué hace tu empresa. Actívalo en el formulario y guarda.", check: "El asistente está activado y la descripción de tu empresa está guardada." },
+    assistant: { label: "El asistente", intro: "Dile cómo se llama y qué hace tu empresa, y guarda. Activarlo para atender es un paso aparte.", check: "El nombre y la descripción de tu empresa están guardados." },
     knowledge: { label: "Lo que sabe", intro: "Preguntas frecuentes, servicios y avisos de tu empresa. Además puede usar tu catálogo publicado.", check: "Hay al menos un contenido guardado." },
     channel: {
       label: "Por dónde atiende",
       intro: "Elige al menos un canal: el chat de tu web o las llamadas con tu cuenta de Vapi.",
-      check: "El chat está activado, o el asistente de voz está creado en Vapi y al día.",
+      check: "El chat está marcado y guardado, o hay un asistente de voz creado o conectado en Vapi.",
       chat: "Chat de la web",
       voice: "Llamadas",
-      chatOn: "Chat activado en «El asistente»",
-      enableChat: "Activar el chat de mi web",
+      chatOn: "Chat de la recepcionista",
+      chatSaved: "Está configurado y guardado. No se muestra en tu web hasta que el módulo y la recepcionista estén activos.",
+      external: "Se reutiliza «{name}», ya conectado en «Llamadas IA». Sus instrucciones se actualizan desde allí; guardar aquí no las cambia.",
+      externalOwn: "Se reutiliza «{name}», ya conectado en «Llamadas IA». Usa sus propias instrucciones aprobadas: el saludo y las indicaciones de esta pantalla se aplican al chat, no a su voz.",
+      openVoice: "Abrir Llamadas IA",
+      enableChat: "Marcar el chat de mi web",
       chatClosed: "El enlace del chat no responde hasta que el módulo esté activo.",
       apiKey: "Clave de acceso de Vapi",
       secret: "Clave de verificación de llamadas",
@@ -69,6 +78,12 @@ export default {
       sync: "Crear el asistente en Vapi",
       resync: "Actualizar el asistente en Vapi",
     },
+    problem: {
+      apiKey: "Falta la clave de acceso de tu cuenta de Vapi (Configuración › Integraciones › Asistente de voz).",
+      secret: "Falta la clave de verificación de llamadas de Vapi (al menos 24 caracteres), en la misma integración.",
+      disabled: "La recepcionista está desactivada: puedes prepararlo todo, pero no atenderá hasta que la actives.",
+    },
+    catalogEmpty: "Tu empresa no tiene productos publicados en Elephant Core, así que la recepcionista no recibe precios de ese catálogo. Si ofreces servicios o planes que no están en él, cuéntalos en «Lo que sabe».",
     test: { label: "Primera prueba", later: "Se prueba con el módulo activo: escribe en el chat o llama a tu número.", now: "Escribe en el chat o llama a tu número y comprueba la conversación en el registro." },
   },
 };

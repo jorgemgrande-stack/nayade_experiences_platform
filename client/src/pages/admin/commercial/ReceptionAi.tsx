@@ -33,7 +33,7 @@ export default function ReceptionAi() {
   const first = (q: { isLoading: boolean; errorUpdateCount: number }) => q.isLoading && q.errorUpdateCount === 0;
   const loading = licence === "loading" || (isAdmin && (first(overview) || first(voice)));
 
-  const progress = isAdmin && overview.data ? receptionProgress(overview.data, voice.data) : null;
+  const progress = isAdmin && overview.data ? receptionProgress(overview.data, voice.data, pending) : null;
   let phase: ModulePhase | null = null;
   if (licence !== "loading" && !loading) {
     if (!isAdmin) phase = pending ? "setup" : null;

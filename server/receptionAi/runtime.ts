@@ -18,6 +18,7 @@ import { RECEPTION_CAPABILITY } from "../../shared/receptionAi";
 import { receptionKnowledgeBlockOrNull } from "../knowledge/adapters/reception";
 import { knowledgeFlags } from "../knowledge/flags";
 import { knowledgeService } from "../knowledge/runtime";
+import { isEleaTenant } from "../voiceElea";
 import { publishedCatalog, slotsAndBookings } from "./catalog";
 import { ReceptionService, type LlmMessage } from "./service";
 import { TenantDbReceptionStore } from "./store";
@@ -58,6 +59,11 @@ export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
     companyName,
+    connectedAssistant: async () => {
+      const v = await getVault().resolve("vapi");
+      if (!v.setupAssistantId) return null;
+      return { id: v.setupAssistantId, name: v.setupAssistantName || null, ownInstructions: isEleaTenant(getTenantIdOrDefault()) };
+    },
     // Titularidad de Phone (solo lectura): un destino de transferencia que sea un número propio volvería a la asistente.
     // Elephant Knowledge por voz: la empresa sale del contexto; el asistente solo se acepta si es de ESTA empresa. Bandera `voice_tool` por empresa (apagada por defecto).
     voiceKnowledge: {
