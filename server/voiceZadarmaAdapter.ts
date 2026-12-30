@@ -50,17 +50,17 @@ export function numberBelongsToTenant(virtualNumber: string | null | undefined, 
   return !!n && ownNumbers.some((o) => digits(o) === digits(n));
 }
 
-export type ZadarmaVapiPoint = "documented_zadarma" | "unconfirmed_vapi" | "unconfirmed_zadarma" | "missing_in_both";
+export type ZadarmaVapiPoint = "documented_zadarma" | "confirmed_vapi" | "unconfirmed_vapi" | "unconfirmed_zadarma" | "missing_in_both";
 /** Puntos del procedimiento y su estado. Mientras haya «sin confirmar», la integración no se presenta como lista. */
 export const ZADARMA_VAPI_CHECKLIST: ReadonlyArray<{ id: string; state: ZadarmaVapiPoint; note: string }> = [
   { id: "destination_format", state: "documented_zadarma", note: "+NÚMERO@sip.vapi.ai, sin sip: (guía de Zadarma y su respuesta)." },
-  { id: "vapi_host_format", state: "unconfirmed_vapi", note: "Vapi documenta {número}@{credentialId}.sip.vapi.ai; +número@sip.vapi.ai sin credencial no figura en su documentación." },
-  { id: "plus_sign", state: "unconfirmed_vapi", note: "Zadarma usa «+»; la plantilla de Vapi muestra {phoneNumber} sin «+»." },
-  { id: "inbound_gateway", state: "unconfirmed_vapi", note: "La guía crea el gateway con inboundEnabled:false; Vapi documenta inboundEnabled como «acepta llamadas entrantes» y exige IPv4 y whitelisting para entrada (401 si faltan)." },
+  { id: "vapi_host_format", state: "confirmed_vapi", note: "Soporte de Vapi (30/12): +NÚMERO@<credentialId>.sip.vapi.ai en la región US." },
+  { id: "plus_sign", state: "confirmed_vapi", note: "Soporte de Vapi (30/12): guardar y enviar el número idéntico, con «+»." },
+  { id: "inbound_gateway", state: "confirmed_vapi", note: "Soporte de Vapi (30/12): cada IP de señalización de Zadarma como gateway con inboundEnabled:true." },
   { id: "gateway_host", state: "unconfirmed_vapi", note: "Guía de Zadarma: pbx.zadarma.com; ejemplo de Vapi: sip.zadarma.com." },
-  { id: "zadarma_source_ips", state: "missing_in_both", note: "Ninguna de las dos documentaciones da las IP de origen de Zadarma." },
+  { id: "zadarma_source_ips", state: "unconfirmed_zadarma", note: "Zadarma da siete subredes para la telefonía en general; no dice cuáles envían el INVITE desviado." },
   { id: "assistant_assignment", state: "unconfirmed_vapi", note: "La guía asigna el asistente en el panel de Vapi; la API de números tiene assistantId pero no se ha ejecutado." },
-  { id: "caller_and_pbx_call_id", state: "unconfirmed_vapi", note: "Zadarma no admite parámetros propios; Vapi no documenta cabeceras de entrada: pbx_call_id no llega a Vapi (conciliación por evidencia, nunca por coincidencia horaria sola)." },
+  { id: "caller_and_pbx_call_id", state: "unconfirmed_zadarma", note: "Zadarma responde que como identificador de llamante se usa el número virtual: el original probablemente no llega. X-CID (Call-ID SIP) no está demostrado que equivalga a pbx_call_id." },
   { id: "native_userpart_in_forward", state: "unconfirmed_zadarma", note: "Con el SIP nativo de Vapi el destino es ID@sip.vapi.ai (ID no numérico). Zadarma confirmó el formato con número virtual; si acepta otro usuario en el desvío de la 103 se resuelve con la respuesta del soporte o en la llamada de aceptación." },
 ];
 export const zadarmaVapiReady = (): boolean => ZADARMA_VAPI_CHECKLIST.every((c) => c.state === "documented_zadarma");
@@ -96,13 +96,25 @@ export interface SipArchitecture {
   choose: string;
 }
 export const ZADARMA_VAPI_ARCHITECTURES: ReadonlyArray<SipArchitecture> = [
-  { id: "native_sip", newVapiResources: [], destinationExample: "<ID-secreto>@sip.vapi.ai", state: "recommended_first",
-    choose: "Primera opción: reutiliza el recurso nativo existente de Elea, sin credenciales ni recursos nuevos y sin tocar el asistente. Se acepta si Zadarma deja guardar el desvío de la 103 con ese destino y la llamada de prueba entra en Vapi sin 401/403/404." },
+  { id: "byo_number_credential_host", newVapiResources: ["credencial byo-sip-trunk", "número byo-phone-number"], destinationExample: "+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai", state: "recommended_first",
+    choose: "Primera opción: es la única que el soporte de Vapi ha confirmado para este recorrido (30/12), con los gateways de Zadarma en entrada." },
   { id: "byo_number", newVapiResources: ["credencial byo-sip-trunk", "número byo-phone-number"], destinationExample: "+<NÚMERO-VIRTUAL>@sip.vapi.ai", state: "documented_alternative",
-    choose: "Solo si Zadarma rechaza un destino que no sea el número virtual (respuesta del soporte o error al guardar). Es la que describen las guías de ambos proveedores; exige crear credencial y número en Vapi y las contraseñas SIP de una extensión." },
-  { id: "byo_number_credential_host", newVapiResources: ["credencial byo-sip-trunk", "número byo-phone-number"], destinationExample: "<NÚMERO>@<ID-CREDENCIAL>.sip.vapi.ai", state: "fallback_if_vapi_rejects",
-    choose: "Solo si con byo_number Vapi responde que no encuentra el número: es la variante del SIP Trunk genérico de Vapi (credencial en el host)." },
+    choose: "Solo si Zadarma no admite el identificador de credencial en el host del desvío. Es el formato de la guía de Zadarma." },
+  { id: "native_sip", newVapiResources: [], destinationExample: "<ID-secreto>@sip.vapi.ai", state: "fallback_if_vapi_rejects",
+    choose: "Último recurso: reutiliza el recurso nativo existente, pero ningún proveedor lo ha confirmado para este desvío." },
 ];
+
+/** Subredes publicadas por Zadarma (respuesta del 30/12). Vapi admite máscaras de 24 a 32 y exige IPv4 numérica para la entrada. */
+export const ZADARMA_SUBNETS = ["185.45.152.0/24", "185.45.154.0/24", "185.45.155.0/24", "195.122.19.0/27", "103.109.103.64/28", "91.203.21.0/27", "31.31.222.192/27"] as const;
+/** Gateways SOLO de entrada para la troncal (cuerpo, sin enviarlo). */
+export const zadarmaInboundGateways = () => ZADARMA_SUBNETS.map((c) => ({ ip: c.split("/")[0], netmask: Number(c.split("/")[1]), inboundEnabled: true, outboundEnabled: false }));
+
+/** Destino confirmado por Vapi: `+NÚMERO@<credentialId>.sip.vapi.ai`. null sin número o sin identificador de credencial. */
+export function zadarmaTrunkDestinationFor(virtualNumber: string | null | undefined, credentialId: string | null | undefined): string | null {
+  const n = zadarmaVirtualNumber(virtualNumber);
+  const c = (credentialId ?? "").trim();
+  return n && /^[A-Za-z0-9-]{8,80}$/.test(c) ? `${n}@${c}.${ELEA_SIP_DOMAIN}` : null;
+}
 
 // ── Fase G: niveles de preparación (sin forzar ningún «true») ────────────────────────────────────────────────────────────────
 export type SipReadinessLevel =
