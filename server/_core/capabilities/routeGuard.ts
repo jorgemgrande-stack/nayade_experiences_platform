@@ -174,7 +174,7 @@ export function capabilityRouteGuard(getAccess: () => CapabilityAccess, map?: Re
     const needed = new Map<string, boolean>();
     // tRPC por HTTP: las consultas van por GET y las mutaciones por POST
     const write = req.method !== "GET" && req.method !== "HEAD";
-    for (const proc of procedureNames(req.url ?? "")) {
+    for (const proc of procedureNames(req.path ?? req.url ?? "")) {
       const cap = capabilityForProcedure(proc, routes);
       if (cap) needed.set(cap, (needed.get(cap) ?? true) && setupAllowed(cap, proc, write ? "mutation" : "query"));
     }

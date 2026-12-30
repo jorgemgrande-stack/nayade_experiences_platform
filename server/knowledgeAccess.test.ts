@@ -32,7 +32,7 @@ const can = async (grants: Record<string, CapabilityStatus>, write = false) => (
 afterEach(() => _resetCapabilityAccessForTests());
 
 describe("sin inteligencia artificial", () => {
-  const sinIa: Record<string, CapabilityStatus>[] = [{}, { "crm-contacts": "active", "cms-editor": "active" }, { phone: "active" }, { "geo-control": "active" }];
+  const sinIa: Record<string, CapabilityStatus>[] = [{}, { "crm-contacts": "active", "cms-editor": "active" }, { phone: "active" }, { "geo-control": "active" }, { "life-net": "active", "admin-users": "active", "comms-email": "active" }];
   it.each(sinIa)("no hay entrada, ni ruta directa, ni API (%o)", async (g) => {
     expect(knowledgeHrefs(panel(g))).toEqual([]);
     expect(routeAccess(URL, (c) => (g[c] === "active" ? "active" : null))).toBe("not_included");
