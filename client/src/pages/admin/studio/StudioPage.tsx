@@ -19,7 +19,7 @@ import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Link2, Puzzle, LayoutTemplate, Check, ChevronDown, CircleAlert, Eye, ExternalLink, History, Keyboard, Loader2, Monitor, MoreHorizontal, PanelLeft, PanelRight, Redo2, Save,
-  LifeBuoy, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
+  Columns3, LifeBuoy, Layers2, Maximize2, Minimize2, ScanSearch, SlidersHorizontal, Smartphone, Tablet, Undo2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useStudioWebMcp } from "@/components/admin/studio/useStudioWebMcp";
@@ -32,8 +32,10 @@ import { useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPerm
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useElementWidth } from "@/hooks/useElementWidth";
+import { headerActionLabels, planHeaderTools, type HeaderToolId } from "@/lib/studioHeaderFit";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -266,6 +268,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Página vigente: un cambio que termina tarde (una subida) no se aplica a otra página
   const slugNow = useRef(slug);
   slugNow.current = slug;
+  // BE-17: la barra superior reparte su ancho REAL (no el de la ventana): qué herramientas quedan en línea y cuáles van a «Más opciones»
+  const [headerRef, headerW] = useElementWidth();
+  const [toolsRef, toolsW] = useElementWidth();
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [referenceOpen, setReferenceOpen] = useState(false);
+  const [responsiveOpen, setResponsiveOpen] = useState(false);
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
@@ -1236,12 +1244,17 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   }
 
   const notFound = !!pagesQ.data && !pagesQ.isFetching && !!routeSlug && !page && doc.editor.data === null;
+  const hl = headerActionLabels(headerW || 1280);
+  const plan = planHeaderTools(toolsW - 8);
+  const inl = (id: HeaderToolId) => plan.inline.includes(id);
+  const lab = (id: HeaderToolId) => plan.labeled.includes(id);
+  const inMenu = (id: HeaderToolId) => plan.menu.includes(id);
   const ModuleIcon = selected ? moduleIcon(moduleDef(selected.type)?.icon) : null;
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
       {/* ── Barra superior ── */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
+      <header ref={headerRef} className="flex min-h-14 w-full min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
         {/* El editor no tiene título visible propio (el nombre de la página va en el selector): un único h1 solo para lectores de pantalla */}
         <h1 className="sr-only">{langName ? `${pageTitle} · ${langName}` : pageTitle}</h1>
         <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" asChild title={tx("Volver a las páginas")}>
@@ -1252,7 +1265,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         <CorporateBackButton />
         <div className="hidden shrink-0 items-center gap-2 pr-1 lg:flex">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg text-[13px] font-bold text-primary-foreground" style={{ background: `linear-gradient(135deg, ${ACCENT}, color-mix(in oklab, ${ACCENT} 60%, white))` }} aria-hidden>S</span>
-          <span className="hidden text-sm font-semibold tracking-tight min-[1800px]:inline">{tx("Elephant Studio")}</span>
+          {hl.studioName && <span className="text-sm font-semibold tracking-tight">{tx("Elephant Studio")}</span>}
         </div>
         <span className="hidden h-6 w-px bg-border lg:block" aria-hidden />
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", leftOpen && "bg-muted")} onClick={() => setLeftOpen((v) => !v)} aria-label={leftOpen ? tx("Ocultar panel izquierdo") : tx("Mostrar panel izquierdo")} title={tx("Panel izquierdo")}>
@@ -1281,7 +1294,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ContentLanguageSelect compact className="lg:[&_select]:max-w-[9rem] 2xl:[&_select]:max-w-[13rem]" languages={content.languages} value={content.locale} onChange={requestLanguage} />
+        <ContentLanguageSelect compact className={hl.studioName || headerW >= 1500 ? "lg:[&_select]:max-w-[13rem]" : "lg:[&_select]:max-w-[8rem]"} languages={content.languages} value={content.locale} onChange={requestLanguage} />
         {status && (
           <span
             className={cn(
@@ -1294,15 +1307,15 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             title={doc.error ?? (doc.savedAt ? tx("Borrador guardado a las {time}", { time: format.time(doc.savedAt) }) : undefined)}
             role={status.tone === "error" ? "alert" : "status"}
           >
-            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : <span className="h-2 w-2 rounded-full bg-current md:hidden lg:inline-block xl:hidden" aria-hidden />}
-            <span className="sr-only md:not-sr-only lg:sr-only xl:not-sr-only">{status.label}</span>
+            {status.icon ? <status.icon className={cn("h-3 w-3", status.icon === Loader2 && "animate-spin")} /> : !hl.status && <span className="h-2 w-2 rounded-full bg-current" aria-hidden />}
+            <span className={hl.status ? "whitespace-nowrap" : "sr-only"}>{status.label}</span>
           </span>
         )}
         {doc.status === "error" && (
           <Button variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado")))} title={doc.error ?? undefined}>{tx("Reintentar")}</Button>
         )}
 
-        <div className="order-last flex basis-full items-center justify-center gap-1 lg:order-none lg:min-w-max lg:basis-auto lg:flex-1">
+        <div ref={toolsRef} className="order-last flex min-w-0 basis-full items-center justify-center gap-1 overflow-hidden px-1 py-1 lg:order-none lg:min-w-[216px] lg:flex-1 lg:basis-[216px]">
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={doc.undo} disabled={!doc.loaded || !doc.canUndo || !!viewing} aria-label={tx("Deshacer")} title={tx("Deshacer (Ctrl+Z)")}>
             <Undo2 className="h-4 w-4" />
           </Button>
@@ -1310,7 +1323,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <Redo2 className="h-4 w-4" />
           </Button>
           <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-          <div className="flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={tx("Dispositivo")}>
+          <div className="flex shrink-0 rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={tx("Dispositivo")}>
             {DEVICES.map((d) => (
               <button
                 key={d.key}
@@ -1330,24 +1343,27 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               </button>
             ))}
           </div>
-          <label className="ml-1 hidden items-center gap-1 rounded-lg bg-muted px-2 py-1 text-xs text-muted-foreground xl:flex">
-            <span className="sr-only">{tx("Ancho del lienzo en píxeles")}</span>
-            <input
-              key={dev.width}
-              type="number"
-              inputMode="numeric"
-              list="studio-preview-widths"
-              min={PREVIEW_WIDTH_MIN}
-              max={PREVIEW_WIDTH_MAX}
-              defaultValue={dev.width}
-              onBlur={(e) => { if (clampPreviewWidth(e.target.value) !== dev.width) applyWidth(e.target.value); }}
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-              title={tx("Ancho del lienzo en píxeles: escribe uno o elige una referencia (320, 390, 768, 1024, 1366, 1440, 1920…)")}
-              className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <span aria-hidden>px</span>
-            <datalist id="studio-preview-widths">{[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => <option key={w} value={w} />)}</datalist>
-          </label>
+
+          {inl("width") && (
+          <label className="flex shrink-0 items-center gap-1 rounded-lg bg-muted px-2 py-1 text-xs text-muted-foreground">
+              <span className="sr-only">{tx("Ancho del lienzo en píxeles")}</span>
+              <input
+                key={dev.width}
+                type="number"
+                inputMode="numeric"
+                list="studio-preview-widths"
+                min={PREVIEW_WIDTH_MIN}
+                max={PREVIEW_WIDTH_MAX}
+                defaultValue={dev.width}
+                onBlur={(e) => { if (clampPreviewWidth(e.target.value) !== dev.width) applyWidth(e.target.value); }}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                title={tx("Ancho del lienzo en píxeles: escribe uno o elige una referencia (320, 390, 768, 1024, 1366, 1440, 1920…)")}
+                className="h-6 w-16 rounded border border-border bg-background px-1 text-center text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <span aria-hidden>px</span>
+              <datalist id="studio-preview-widths">{[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => <option key={w} value={w} />)}</datalist>
+            </label>
+          )}
           <OverflowReport
             blocks={blocks}
             nameOf={(id) => { const f = findBlock(blocks, id); return f ? nameOf(f.block) : tx("Página"); }}
@@ -1357,6 +1373,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             onSelect={(id) => select(id)}
             onMarkIntentional={(id, on) => doc.updateBlock(id, (b) => setOverflowOk(b, on), `${id}:overflowOk`)}
             onRestore={(() => { const w = customWidth, d = device, z = zoom; return () => { setCustomWidth(w); setDevice(d); setZoom(z); }; })()}
+            showLabel={lab("overflow")}
+            hideTrigger={!inl("overflow")}
+            externalOpen={overflowOpen}
+            onExternalOpen={setOverflowOpen}
           />
           <ResponsiveTools
             blocks={blocks}
@@ -1369,98 +1389,160 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             customWidths={customRefWidths}
             onBlocks={(next) => doc.change(next)}
             onBreakpointsSaved={retryCanvas}
+            showLabel={lab("responsive")}
+            hideTrigger={!inl("responsive")}
+            externalOpen={responsiveOpen}
+            onExternalOpen={setResponsiveOpen}
           />
-          <button
-            type="button"
-            onClick={toggleProductionView}
-            aria-pressed={productionView}
-            title={tx("Ver como en producción: oculta del lienzo los bloques que están ocultos en este tamaño")}
-            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", productionView ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
-          >
-            <Eye className="h-4 w-4" aria-hidden /> <span className="hidden xl:inline">{tx("Como en producción")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setComposeOn((v) => !v)}
-            aria-pressed={composeOn}
-            title={tx("Mover y redimensionar en el lienzo: asas, guías de ajuste y selección múltiple")}
-            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", composeOn ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
-          >
-            <span className="hidden 2xl:inline">{tx("Mover y redimensionar")}</span><span className="2xl:hidden" aria-hidden>✥</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSpacing((v) => !v)}
-            aria-pressed={showSpacing}
-            title={tx("Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde")}
-            className={cn("ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", showSpacing ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
-          >
-            <span className="hidden 2xl:inline">{tx("Espacios")}</span><span className="2xl:hidden" aria-hidden>▭</span>
-          </button>
-          <ReferenceButton value={reference} onChange={setReference} selectedBlock={selectedId && !viewing ? (findBlock(blocks, selectedId)?.block ?? null) : null} onUpdateBlock={selectedId && !viewing ? (fn) => doc.updateBlock(selectedId, fn) : undefined} />
-          <div className="ml-1 hidden items-center rounded-lg bg-muted p-0.5 2xl:flex" role="group" aria-label={tx("Zoom del lienzo")}>
-            <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
-              <ZoomOut className="h-4 w-4" />
-            </button>
+          {inl("production") && (
             <button
               type="button"
-              onClick={() => setZoom(null)}
-              className={cn("min-w-[52px] rounded-md px-1.5 py-1 text-xs font-medium tabular-nums", zoom === null ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground")}
-              title={tx("Ajustar al espacio disponible")}
-              aria-label={tx("Zoom {v} %. Pulsa para ajustar", { v: Math.round(scale * 100) })}
+              onClick={toggleProductionView}
+              aria-pressed={productionView}
+              aria-label={lab("production") ? undefined : tx("Como en producción")}
+              title={tx("Ver como en producción: oculta del lienzo los bloques que están ocultos en este tamaño")}
+              className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", productionView ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
             >
-              {zoom === null ? tx("Ajustar") : tx("{v} %", { v: Math.round(scale * 100) })}
+              <Eye className="h-4 w-4" aria-hidden />{lab("production") && <span>{tx("Como en producción")}</span>}
             </button>
-            <button type="button" onClick={() => stepZoom(1)} disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Acercar")} title={tx("Acercar")}>
-              <ZoomIn className="h-4 w-4" />
+          )}
+          {inl("compose") && (
+            <button
+              type="button"
+              onClick={() => setComposeOn((v) => !v)}
+              aria-pressed={composeOn}
+              aria-label={lab("compose") ? undefined : tx("Mover y redimensionar")}
+              title={tx("Mover y redimensionar en el lienzo: asas, guías de ajuste y selección múltiple")}
+              className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", composeOn ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+            >
+              {lab("compose") ? <span>{tx("Mover y redimensionar")}</span> : <span aria-hidden>✥</span>}
             </button>
+          )}
+          {inl("spacing") && (
+            <button
+              type="button"
+              onClick={() => setShowSpacing((v) => !v)}
+              aria-pressed={showSpacing}
+              aria-label={lab("spacing") ? undefined : tx("Espacios")}
+              title={tx("Ver los espacios del bloque seleccionado: márgenes en naranja y rellenos en verde")}
+              className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", showSpacing ? "bg-primary/20 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}
+            >
+              {lab("spacing") ? <span>{tx("Espacios")}</span> : <span aria-hidden>▭</span>}
+            </button>
+          )}
+          <ReferenceButton value={reference} onChange={setReference} selectedBlock={selectedId && !viewing ? (findBlock(blocks, selectedId)?.block ?? null) : null} onUpdateBlock={selectedId && !viewing ? (fn) => doc.updateBlock(selectedId, fn) : undefined} showLabel={lab("reference")} hideTrigger={!inl("reference")} externalOpen={referenceOpen} onExternalOpen={setReferenceOpen} />
+          {inl("zoom") && (
+          <div className="flex shrink-0 items-center rounded-lg bg-muted p-0.5" role="group" aria-label={tx("Zoom del lienzo")}>
+              <button type="button" onClick={() => stepZoom(-1)} disabled={scale <= ZOOM_STEPS[0] + 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Alejar")} title={tx("Alejar")}>
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(null)}
+                className={cn("min-w-[52px] rounded-md px-1.5 py-1 text-xs font-medium tabular-nums", zoom === null ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground")}
+                title={tx("Ajustar al espacio disponible")}
+                aria-label={tx("Zoom {v} %. Pulsa para ajustar", { v: Math.round(scale * 100) })}
+              >
+                {zoom === null ? tx("Ajustar") : tx("{v} %", { v: Math.round(scale * 100) })}
+              </button>
+              <button type="button" onClick={() => stepZoom(1)} disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001} className="rounded-md px-1.5 py-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={tx("Acercar")} title={tx("Acercar")}>
+                <ZoomIn className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {inl("focus") && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 shrink-0"
+              onClick={toggleFocus}
+              aria-pressed={focusMode}
+              aria-label={focusMode ? tx("Salir del modo concentrado y mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: ampliar el lienzo ocultando los paneles (Ctrl + .)")}
+              title={focusMode ? tx("Mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: solo la página (Ctrl + .)")}
+            >
+              {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </Button>
+          )}
+          {inl("mode") && (
+          <div className="flex shrink-0 items-center rounded-lg bg-muted p-0.5" role="radiogroup" aria-label={tx("Modo de edición")}>
+            {[
+              { v: false, label: tx("Sencillo") },
+              { v: true, label: tx("Profesional") },
+            ].map((m) => (
+              <button
+                key={m.label}
+                type="button"
+                role="radio"
+                aria-checked={pro === m.v}
+                title={m.v ? tx("Diseño avanzado, móvil, animaciones, anclas y opciones avanzadas de cada módulo") : tx("Lo esencial: textos, imágenes, botones y diseño básico")}
+                onClick={() => {
+                  if (pro === m.v) return;
+                  setPro(m.v);
+                  toast(m.v ? tx("Modo profesional: diseño avanzado y pestaña «Avanzado» en el inspector.") : tx("Modo sencillo: lo esencial para editar el contenido de tu web."));
+                }}
+                className={cn("rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", pro === m.v ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground")}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden h-9 w-9 md:inline-flex lg:hidden xl:inline-flex"
-            onClick={toggleFocus}
-            aria-pressed={focusMode}
-            aria-label={focusMode ? tx("Salir del modo concentrado y mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: ampliar el lienzo ocultando los paneles (Ctrl + .)")}
-            title={focusMode ? tx("Mostrar los paneles (Ctrl + .)") : tx("Modo concentrado: solo la página (Ctrl + .)")}
-          >
-            {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </Button>
+          )}
         </div>
 
-        <div className="hidden items-center rounded-lg bg-muted p-0.5 min-[1800px]:flex" role="radiogroup" aria-label={tx("Modo de edición")}>
-          {[
-            { v: false, label: tx("Sencillo") },
-            { v: true, label: tx("Profesional") },
-          ].map((m) => (
-            <button
-              key={m.label}
-              type="button"
-              role="radio"
-              aria-checked={pro === m.v}
-              title={m.v ? tx("Diseño avanzado, móvil, animaciones, anclas y opciones avanzadas de cada módulo") : tx("Lo esencial: textos, imágenes, botones y diseño básico")}
-              onClick={() => {
-                if (pro === m.v) return;
-                setPro(m.v);
-                toast(m.v ? tx("Modo profesional: diseño avanzado y pestaña «Avanzado» en el inspector.") : tx("Modo sencillo: lo esencial para editar el contenido de tu web."));
-              }}
-              className={cn("rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", pro === m.v ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-inset ring-primary/50" : "text-muted-foreground hover:text-foreground")}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
         <span className="max-lg:flex-1 lg:hidden" aria-hidden />
-        <Button variant="ghost" size="icon" className="hidden h-9 w-9 lg:inline-flex" onClick={() => setVersionsOpen(true)} aria-label={tx("Historial de versiones")} title={tx("Historial de versiones")}>
+        {/* BE-17: grupo de acciones principales reservado (shrink-0): nunca se corta ni se oculta */}
+        <div className="flex shrink-0 items-center gap-x-1.5 sm:gap-x-2" data-studio-header-actions>
+        <Button variant="ghost" size="icon" className="hidden h-9 w-9 shrink-0 lg:inline-flex" onClick={() => setVersionsOpen(true)} aria-label={tx("Historial de versiones")} title={tx("Historial de versiones")}>
           <History className="h-4 w-4" />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={tx("Más opciones")}>
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={tx("Más opciones")}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuContent align="end" className="max-h-[80vh] w-64 overflow-y-auto">
+            {plan.menu.length > 0 && (
+              <>
+                <DropdownMenuLabel>{tx("Herramientas del lienzo")}</DropdownMenuLabel>
+                {inMenu("compose") && <DropdownMenuCheckboxItem checked={composeOn} onCheckedChange={(v) => setComposeOn(!!v)}>{tx("Mover y redimensionar")}</DropdownMenuCheckboxItem>}
+                {inMenu("production") && <DropdownMenuCheckboxItem checked={productionView} onCheckedChange={() => toggleProductionView()}>{tx("Como en producción")}</DropdownMenuCheckboxItem>}
+                {inMenu("spacing") && <DropdownMenuCheckboxItem checked={showSpacing} onCheckedChange={(v) => setShowSpacing(!!v)}>{tx("Espacios")}</DropdownMenuCheckboxItem>}
+                {inMenu("zoom") && (
+                  <>
+                    <DropdownMenuItem disabled={scale <= ZOOM_STEPS[0] + 0.001} onSelect={() => stepZoom(-1)}><ZoomOut className="mr-2 h-4 w-4" />{" "}{tx("Alejar")}</DropdownMenuItem>
+                    <DropdownMenuItem disabled={scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001} onSelect={() => stepZoom(1)}><ZoomIn className="mr-2 h-4 w-4" />{" "}{tx("Acercar")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setZoom(null)}>{tx("Ajustar")}{zoom === null ? "" : ` (${Math.round(scale * 100)} %)`}</DropdownMenuItem>
+                  </>
+                )}
+                {inMenu("width") && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>{tx("Ancho del lienzo")}</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-[60vh] overflow-y-auto">
+                      {[...PREVIEW_WIDTH_PRESETS, ...customRefWidths].map((w) => (
+                        <DropdownMenuItem key={w} onSelect={() => applyWidth(w)}>
+                          {w} px{w === dev.width && <Check className="ml-auto h-3.5 w-3.5" aria-hidden />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                {inMenu("overflow") && <DropdownMenuItem onSelect={() => setOverflowOpen(true)}><ScanSearch className="mr-2 h-4 w-4" />{" "}{tx("Desbordes")}</DropdownMenuItem>}
+                {inMenu("responsive") && <DropdownMenuItem onSelect={() => setResponsiveOpen(true)}><Columns3 className="mr-2 h-4 w-4" />{" "}{tx("Responsive")}</DropdownMenuItem>}
+                {inMenu("reference") && <DropdownMenuItem onSelect={() => setReferenceOpen(true)}><Layers2 className="mr-2 h-4 w-4" />{" "}{tx("Referencia")}</DropdownMenuItem>}
+                {inMenu("focus") && (
+                  <DropdownMenuItem onSelect={toggleFocus}>
+                    {focusMode ? <Minimize2 className="mr-2 h-4 w-4" /> : <Maximize2 className="mr-2 h-4 w-4" />}{" "}{tx("Modo concentrado")}
+                  </DropdownMenuItem>
+                )}
+                {inMenu("mode") && (
+                  <DropdownMenuItem onSelect={() => setPro(!pro)}>
+                    {pro ? tx("Pasar al modo sencillo") : tx("Pasar al modo profesional")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem className="sm:hidden" disabled={!page || !!viewing || !doc.dirty} onSelect={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))}>
               <Save className="mr-2 h-4 w-4" />{" "}{tx("Guardar el borrador")}</DropdownMenuItem>
             <DropdownMenuItem className="sm:hidden" disabled={!page} onSelect={openPreview}>
@@ -1471,9 +1553,6 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
               <DropdownMenuItem onSelect={() => window.open(publicUrl, "_blank", "noopener")}>
                 <ExternalLink className="mr-2 h-4 w-4" />{" "}{tx("Ver la página publicada")}</DropdownMenuItem>
             )}
-            <DropdownMenuItem className="min-[1800px]:hidden" onSelect={() => setPro(!pro)}>
-              {pro ? tx("Pasar al modo sencillo") : tx("Pasar al modo profesional")}
-            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 reopenGuide();
@@ -1497,28 +1576,29 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="mx-0.5 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-        <Button variant="ghost" size="sm" className="hidden h-9 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!editable || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
-          <Save className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Guardar")}</span>
+        <Button variant="ghost" size="sm" className="hidden h-9 shrink-0 sm:inline-flex" onClick={() => void doc.save().then((ok) => ok && toast.success(tx("Borrador guardado. Tu web no cambia hasta que publiques.")))} disabled={!editable || !!viewing || !doc.dirty || doc.status === "saving"} aria-label={tx("Guardar")} title={tx("Guardar el borrador")}>
+          <Save className={cn("h-4 w-4", hl.saveAndPreview && "mr-1.5")} />{hl.saveAndPreview && <span>{tx("Guardar")}</span>}
         </Button>
-        <Button variant="outline" size="sm" className="hidden h-9 sm:inline-flex" onClick={openPreview} disabled={!editable} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
-          <Eye className="h-4 w-4 min-[1800px]:mr-1.5" /> <span className="hidden min-[1800px]:inline">{tx("Vista previa")}</span>
+        <Button variant="outline" size="sm" className="hidden h-9 shrink-0 sm:inline-flex" onClick={openPreview} disabled={!editable} aria-label={tx("Vista previa")} title={tx("Vista previa del borrador")}>
+          <Eye className={cn("h-4 w-4", hl.saveAndPreview && "mr-1.5")} />{hl.saveAndPreview && <span>{tx("Vista previa")}</span>}
         </Button>
         <Button
           size="sm"
-          className="h-9 text-primary-foreground hover:opacity-90"
+          className="h-9 shrink-0 whitespace-nowrap text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
           disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : isPublished ? tx("Publicar de nuevo los cambios en tu web") : tx("Publicar los cambios en tu web")}
           aria-label={isPublished ? tx("Volver a publicar") : tx("Publicar")}
         >
-          <Upload className="h-4 w-4 sm:mr-1.5 lg:mr-0 xl:mr-1.5" />{" "}<span className="hidden sm:inline lg:hidden xl:inline">{isPublished ? tx("Volver a publicar") : tx("Publicar")}</span></Button>
+          <Upload className={cn("h-4 w-4", hl.publish && "mr-1.5")} />{hl.publish && <span>{isPublished ? tx("Volver a publicar") : tx("Publicar")}</span>}</Button>
         <Button variant="ghost" size="icon" className={cn("h-9 w-9 shrink-0", rightOpen && "bg-muted")} onClick={() => setRightOpen((v) => !v)} aria-label={rightOpen ? tx("Ocultar inspector") : tx("Mostrar inspector")} title={tx("Inspector")}>
           <PanelRight className="h-4 w-4" />
         </Button>
+        </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 w-full min-w-0 flex-1">
         {/* Por debajo de 1024 px los paneles son cajones: un toque fuera los cierra */}
         {(leftOpen || rightOpen) && (
           <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 z-20 cursor-default bg-black/30 lg:hidden" onClick={() => { setLeftOpenRaw(false); setRightOpenRaw(false); }} />
@@ -1836,7 +1916,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <span className="text-sm font-semibold">{tx("Ajustes de la página")}</span>
               )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div data-studio-inspector-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 [overflow-wrap:anywhere] [&_fieldset]:min-w-0 [&_:is(img,video,iframe,select,textarea)]:max-w-full [&_[data-slot=select-trigger]]:max-w-full [&_[data-slot=select-value]]:min-w-0">
               {chromeSel && !selected && !viewing ? (
                 <StudioDeviceContext.Provider value={device}>
                 <ChromePartPanel

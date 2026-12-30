@@ -104,7 +104,7 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
   useEffect(() => () => { if (pendingRef) pendingRef.current = null; }, [pendingRef]);
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 max-w-full space-y-5 break-words">
       <section className="space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Página")}</h3>
         <div className="space-y-1.5">
@@ -113,9 +113,9 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ps-slug">{tx("Dirección de la página")}</Label>
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             <span className="shrink-0 text-xs text-muted-foreground">/</span>
-            <Input id="ps-slug" value={slug} disabled={locked} aria-invalid={!!slugError} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"))} />
+            <Input id="ps-slug" className="min-w-0 flex-1" value={slug} disabled={locked} aria-invalid={!!slugError} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"))} />
           </div>
           {parentOf ? <p className="text-xs text-muted-foreground">{tx("Cuelga de «/{p}»: sus migas de pan la muestran bajo esa página.", { p: parentOf })}</p> : null}
           {slug !== page.slug && kids.length > 0 && !slugError ? <p className="text-xs text-muted-foreground">{tx("También cambian las direcciones de sus {n} subpáginas; las antiguas redirigen a las nuevas (301).", { n: kids.length })}</p> : null}
@@ -144,10 +144,10 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
           <Textarea id="ps-md" rows={3} value={metaDescription} maxLength={300} placeholder={tx("Resume en una o dos frases qué encontrará quien visite esta página.")} onChange={(e) => setMetaDescription(e.target.value)} />
           <Counter value={metaDescription} max={SEO_LIMITS.description} />
         </div>
-        <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">{origin}{page.isHome ? "" : `/${slug}`}</p>
-          <p className="mt-0.5 text-sm font-medium text-info">{(metaTitle || title).slice(0, 70)}</p>
-          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{metaDescription || tx("Sin descripción: los buscadores mostrarán un fragmento de la página.")}</p>
+        <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-background p-3">
+          <p className="break-all text-xs text-muted-foreground">{origin}{page.isHome ? "" : `/${slug}`}</p>
+          <p className="mt-0.5 break-words text-sm font-medium text-info">{(metaTitle || title).slice(0, 70)}</p>
+          <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">{metaDescription || tx("Sin descripción: los buscadores mostrarán un fragmento de la página.")}</p>
         </div>
         <Button
           className="w-full"
@@ -169,11 +169,11 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Menú de tu web")}</h3>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-header" className="font-normal">{tx("En el menú de arriba")}</Label>
-          <Switch id="ps-header" checked={page.inHeader} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "header", inMenu: v })} />
+          <Switch className="shrink-0" id="ps-header" checked={page.inHeader} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "header", inMenu: v })} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-footer" className="font-normal">{tx("En el pie de página")}</Label>
-          <Switch id="ps-footer" checked={page.inFooter} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "footer", inMenu: v })} />
+          <Switch className="shrink-0" id="ps-footer" checked={page.inFooter} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "footer", inMenu: v })} />
         </div>
         {!page.isPublished && <p className="text-xs text-muted-foreground">{tx("Mientras la página no esté publicada, su enlace no aparece en el menú.")}</p>}
       </section>

@@ -70,18 +70,18 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
   const canEdit = perms.canPublish;
 
   return (
-    <section className="space-y-3" aria-labelledby="ps-seo-h">
+    <section className="min-w-0 max-w-full space-y-3 break-words" aria-labelledby="ps-seo-h">
       <div>
         <h3 id="ps-seo-h" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Buscadores y redes: ajustes avanzados")}</h3>
         <p className="text-xs text-muted-foreground">{tx("Controla si esta página aparece en los buscadores, con qué imagen se comparte y qué migas y datos estructurados lleva.")}</p>
       </div>
 
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="ps-noindex" className="font-normal">{tx("No mostrar esta página en los buscadores")}</Label>
           <p className="text-xs text-muted-foreground">{tx("Añade «noindex» y la quita del sitemap. La página sigue visible para quien tenga el enlace.")}</p>
         </div>
-        <Switch id="ps-noindex" checked={entry.noindex === true} disabled={!canEdit} onCheckedChange={(v) => patch({ noindex: v ? true : undefined })} />
+        <Switch className="shrink-0" id="ps-noindex" checked={entry.noindex === true} disabled={!canEdit} onCheckedChange={(v) => patch({ noindex: v ? true : undefined })} />
       </div>
 
       <div className="space-y-1.5">
@@ -89,7 +89,7 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
         <p className="text-xs text-muted-foreground">{tx("Sin imagen propia se usa la de tu empresa. Recomendado: 1200 × 630 píxeles.")}</p>
       </div>
 
-      <fieldset className="space-y-2 rounded-lg border border-border p-3">
+      <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-xs font-medium">{tx("Migas de pan")}</legend>
         <div className="space-y-1.5">
           <Label htmlFor="ps-bc-mode">{tx("Migas en esta página")}</Label>
@@ -124,7 +124,7 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
                 <p className="text-xs font-medium">{tx("Nombre por idioma (opcional)")}</p>
                 {locales.map((l) => (
                   <div key={l} className="flex items-center gap-2">
-                    <Label htmlFor={`ps-bc-${l}`} className="w-24 shrink-0 text-xs font-normal">{LOCALE_NAMES[l] ?? l}</Label>
+                    <Label htmlFor={`ps-bc-${l}`} className="w-20 shrink-0 text-xs font-normal">{LOCALE_NAMES[l] ?? l}</Label>
                     <Input id={`ps-bc-${l}`} value={bc.labels?.[l] ?? ""} maxLength={PAGE_SEO_LIMITS.label} disabled={!canEdit} onChange={(e) => setBc({ labels: { ...(bc.labels ?? {}), [l]: e.target.value } })} />
                   </div>
                 ))}
@@ -134,7 +134,7 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
         )}
       </fieldset>
 
-      <fieldset className="space-y-2 rounded-lg border border-border p-3">
+      <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-xs font-medium">{tx("Datos estructurados para Google")}</legend>
         <p className="text-xs text-muted-foreground">{tx("Se generan solos según lo que hay en la página. Apaga el que no quieras.")}</p>
         {([
@@ -143,8 +143,8 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
           ["product", tx("Producto y precio (si es la ficha de un producto)")],
         ] as Array<[JsonLdKind, string]>).map(([k, label]) => (
           <div key={k} className="flex items-center justify-between gap-3">
-            <Label htmlFor={`ps-ld-${k}`} className="font-normal">{label}</Label>
-            <Switch id={`ps-ld-${k}`} checked={ld[k] !== false} disabled={!canEdit} onCheckedChange={(v) => setLd(k, v)} />
+            <Label htmlFor={`ps-ld-${k}`} className="min-w-0 font-normal">{label}</Label>
+            <Switch className="shrink-0" id={`ps-ld-${k}`} checked={ld[k] !== false} disabled={!canEdit} onCheckedChange={(v) => setLd(k, v)} />
           </div>
         ))}
       </fieldset>
@@ -191,25 +191,25 @@ export function SiteSeoSettings() {
   const invalid = [...lines(disallow), ...lines(allow)].filter((l) => !robotsPath(l));
   const canEdit = perms.canPublish;
   return (
-    <section className="space-y-3" aria-labelledby="ss-seo-h">
+    <section className="min-w-0 max-w-full space-y-3 break-words" aria-labelledby="ss-seo-h">
       <div>
         <h3 id="ss-seo-h" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Buscadores: ajustes de todo el sitio")}</h3>
         <p className="text-xs text-muted-foreground">{tx("Valen para todas las páginas. Si no tocas nada, tu web se comporta como siempre.")}</p>
       </div>
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor="ss-bc-default" className="font-normal">{tx("Mostrar migas de pan en todas las páginas")}</Label>
-        <Switch id="ss-bc-default" checked={site.breadcrumbsDefault === true} disabled={!canEdit} onCheckedChange={(v) => patch({ breadcrumbsDefault: v ? true : undefined })} />
+        <Label htmlFor="ss-bc-default" className="min-w-0 font-normal">{tx("Mostrar migas de pan en todas las páginas")}</Label>
+        <Switch className="shrink-0" id="ss-bc-default" checked={site.breadcrumbsDefault === true} disabled={!canEdit} onCheckedChange={(v) => patch({ breadcrumbsDefault: v ? true : undefined })} />
       </div>
       <div className="space-y-1.5">
         <p className="text-xs font-medium">{tx("Nombre de «Inicio» en las migas")}</p>
         {locales.map((l) => (
           <div key={l} className="flex items-center gap-2">
-            <Label htmlFor={`ss-home-${l}`} className="w-24 shrink-0 text-xs font-normal">{LOCALE_NAMES[l] ?? l}</Label>
+            <Label htmlFor={`ss-home-${l}`} className="w-20 shrink-0 text-xs font-normal">{LOCALE_NAMES[l] ?? l}</Label>
             <Input id={`ss-home-${l}`} value={site.homeLabels?.[l] ?? ""} maxLength={PAGE_SEO_LIMITS.label} placeholder={homeCrumbLabel(l, {})} disabled={!canEdit} onChange={(e) => patch({ homeLabels: { ...(site.homeLabels ?? {}), [l]: e.target.value } })} />
           </div>
         ))}
       </div>
-      <fieldset className="space-y-2 rounded-lg border border-border p-3">
+      <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-xs font-medium">{tx("Reglas para rastreadores (robots.txt)")}</legend>
         <p className="text-xs text-muted-foreground">{tx("El panel y la API siempre quedan protegidos. Escribe una ruta por línea, empezando por «/».")}</p>
         <div className="space-y-1.5">
@@ -222,8 +222,8 @@ export function SiteSeoSettings() {
         </div>
         {invalid.length > 0 && <p role="alert" className="text-xs text-destructive">{tx("Estas rutas no valen y se ignorarán: {rutas}", { rutas: invalid.join(", ") })}</p>}
         <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="ss-robots-ai" className="font-normal">{tx("Pedir a los rastreadores de IA que no usen mi web")}</Label>
-          <Switch id="ss-robots-ai" checked={site.robotsBlockAiBots === true} disabled={!canEdit} onCheckedChange={(v) => patch({ robotsBlockAiBots: v ? true : undefined })} />
+          <Label htmlFor="ss-robots-ai" className="min-w-0 font-normal">{tx("Pedir a los rastreadores de IA que no usen mi web")}</Label>
+          <Switch className="shrink-0" id="ss-robots-ai" checked={site.robotsBlockAiBots === true} disabled={!canEdit} onCheckedChange={(v) => patch({ robotsBlockAiBots: v ? true : undefined })} />
         </div>
       </fieldset>
       <Button

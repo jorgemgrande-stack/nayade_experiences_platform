@@ -32,7 +32,7 @@ const KIND: Record<OverflowKind, string> = { page: "La página se desplaza hacia
 const CAUSE: Record<OverflowCause, string> = { heading: "un título", text: "un texto", image: "una imagen", table: "una tabla", media: "un vídeo o contenido incrustado", box: "una caja o columnas", unknown: "un elemento sin identificar" };
 const INTENT: Record<OverflowIntent, string> = { error: "Error", auto: "Intencionado (desplazamiento propio)", marked: "Intencionado (marcado)" };
 
-export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, onWidth, onRestore, onSelect, onMarkIntentional }: {
+export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, onWidth, onRestore, onSelect, onMarkIntentional, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
   blocks: PageBlock[];
   nameOf: (blockId: string) => string;
   customWidths: number[];
@@ -41,13 +41,21 @@ export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, o
   onWidth: (w: number) => void;
   /** Devuelve el lienzo al ancho y dispositivo que tenía antes del informe */
   onRestore: () => void;
+  /** BE-17: con espacio, el botón muestra su nombre; si no, queda como icono con nombre accesible */
+  showLabel?: boolean;
+  /** BE-17: sin botón propio (la acción vive en «Más opciones»); el diálogo se abre desde fuera */
+  hideTrigger?: boolean;
+  externalOpen?: boolean;
+  onExternalOpen?: (open: boolean) => void;
   /** Selecciona el bloque en el editor (el informe se cierra para verlo) */
   onSelect?: (blockId: string) => void;
   /** Marca o quita «desborde intencionado» en un bloque */
   onMarkIntentional?: (blockId: string, on: boolean) => void;
 }) {
   const tx = useStudioText();
-  const [open, setOpen] = useState(false);
+  const [openOwn, setOpenOwn] = useState(false);
+  const open = externalOpen ?? openOwn;
+  const setOpen = (o: boolean) => { setOpenOwn(o); onExternalOpen?.(o); };
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState("");
   const [reports, setReports] = useState<WidthReport[] | null>(null);
@@ -76,14 +84,17 @@ export function OverflowReport({ blocks, nameOf, customWidths, onCustomWidths, o
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={tx("Informe de desbordes: mide el lienzo en varios anchos a la vez")}
-        className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <ScanSearch className="h-4 w-4" aria-hidden /> <span className="hidden 2xl:inline">{tx("Desbordes")}</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title={tx("Informe de desbordes: mide el lienzo en varios anchos a la vez")}
+          aria-label={showLabel ? undefined : tx("Desbordes")}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-muted px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ScanSearch className="h-4 w-4" aria-hidden />{showLabel && <span>{tx("Desbordes")}</span>}
+        </button>
+      )}
       <Dialog open={open} onOpenChange={(o) => { if (!running) setOpen(o); }}>
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
           <DialogHeader>

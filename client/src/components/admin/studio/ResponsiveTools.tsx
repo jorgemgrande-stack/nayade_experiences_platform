@@ -97,7 +97,7 @@ function MultiDeviceView({ widths, canvasBlocks, tokens, pageTitle, pagePath, la
   );
 }
 
-export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pagePath, lang, device, customWidths, onBlocks, onBreakpointsSaved }: {
+export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pagePath, lang, device, customWidths, onBlocks, onBreakpointsSaved, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
   blocks: PageBlock[];
   canvasBlocks: PageBlock[];
   tokens: ToCanvas["tokens"];
@@ -109,10 +109,18 @@ export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pageP
   onBlocks: (next: PageBlock[]) => void;
   /** Los cortes cambiaron: el lienzo se recarga para pintar con los nuevos */
   onBreakpointsSaved: () => void;
+  /** BE-17: con espacio, el botón muestra su nombre; si no, queda como icono con nombre accesible */
+  showLabel?: boolean;
+  /** BE-17: sin botón propio (la acción vive en «Más opciones»); el diálogo se abre desde fuera */
+  hideTrigger?: boolean;
+  externalOpen?: boolean;
+  onExternalOpen?: (open: boolean) => void;
 }) {
   const tx = useStudioText();
   const utils = trpc.useUtils();
-  const [open, setOpen] = useState(false);
+  const [openOwn, setOpenOwn] = useState(false);
+  const open = externalOpen ?? openOwn;
+  const setOpen = (o: boolean) => { setOpenOwn(o); onExternalOpen?.(o); };
   const saved = trpc.cms.getSiteBreakpoints.useQuery(undefined, { enabled: open, staleTime: 30_000 });
   const [tablet, setTablet] = useState<number>(DEFAULT_BREAKPOINTS.tablet);
   const [desktop, setDesktop] = useState<number>(DEFAULT_BREAKPOINTS.desktop);
@@ -151,14 +159,17 @@ export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pageP
   const dName = (d: Device) => tx(d === "mobile" ? "Móvil" : d === "tablet" ? "Tableta" : "Escritorio");
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={tx("Responsive avanzado: puntos de ruptura, varios dispositivos a la vez y escalado de conjuntos")}
-        className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Columns3 className="h-4 w-4" aria-hidden /> <span className="hidden 2xl:inline">{tx("Responsive")}</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title={tx("Responsive avanzado: puntos de ruptura, varios dispositivos a la vez y escalado de conjuntos")}
+          aria-label={showLabel ? undefined : tx("Responsive")}
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-muted px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Columns3 className="h-4 w-4" aria-hidden />{showLabel && <span>{tx("Responsive")}</span>}
+        </button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
