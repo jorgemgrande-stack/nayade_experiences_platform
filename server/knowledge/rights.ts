@@ -14,11 +14,12 @@ export const CONSUMER_CAPABILITIES: Readonly<Record<KnowledgeConsumer, readonly 
   voice_tool: ["voice-ai"],
 };
 
-export async function contractedConsumers(tenantId?: string): Promise<KnowledgeFlagSet> {
+/** `setup` cuenta también los módulos contratados pendientes de configurar: solo para ETIQUETAR, nunca para dejar leer. */
+export async function contractedConsumers(tenantId?: string, opts: { setup?: boolean } = {}): Promise<KnowledgeFlagSet> {
   const access = getCapabilityAccess();
   const one = async (c: KnowledgeConsumer) => {
     try {
-      for (const cap of CONSUMER_CAPABILITIES[c]) if ((await access.check(cap, { write: false, tenantId })).allowed) return true;
+      for (const cap of CONSUMER_CAPABILITIES[c]) if ((await access.check(cap, { write: false, tenantId, setup: opts.setup })).allowed) return true;
     } catch {
       return false;
     }

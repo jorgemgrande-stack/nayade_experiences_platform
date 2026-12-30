@@ -58,6 +58,12 @@ describe("con inteligencia artificial", () => {
     expect(productDoors(n).map((d) => d.name)).not.toContain("Elephant Knowledge");
     expect(await can(g, true)).toBe(true);
   });
+  it("pendiente de configurar consta como contratado para la etiqueta, pero el asistente no lee", async () => {
+    await server({ "whatsapp-ai": "pending_setup" });
+    expect((await contractedConsumers("empresa-a")).whatsapp).toBe(false);
+    expect((await contractedConsumers("empresa-a", { setup: true })).whatsapp).toBe(true);
+    expect((await contractedConsumers("empresa-a", { setup: true })).reception).toBe(false);
+  });
   it("módulo pendiente de configurar: se prepara el conocimiento, no se enciende el asistente", async () => {
     const access = await server({ "whatsapp-ai": "pending_setup" });
     const d = (proc: string, type: "query" | "mutation") => access.check("knowledge", { write: type === "mutation", setup: setupAllowed("knowledge", proc, type), tenantId: "empresa-a" }).then((x) => x.allowed);
