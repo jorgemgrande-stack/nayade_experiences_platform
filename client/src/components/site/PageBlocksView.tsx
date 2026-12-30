@@ -232,6 +232,9 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
   rawRef.current = raw;
   // Lo que había al empezar a editar: con Esc se vuelve a ello aunque ya se hubiera confirmado una parte
   const startRaw = useRef(raw);
+  // Lo que mostraba el campo al empezar a editar (ya normalizado): salir sin tocar nada no es un cambio (cambios fantasma)
+  const focusBase = useRef<string | null>(null);
+  const focusRaw = useRef<string | null>(null);
   const typedOf = (el: HTMLElement) => {
     const typed = (el.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
     return multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
@@ -269,6 +272,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
       onFocus={(e) => {
         startRaw.current = raw;
         if (raw !== value) e.currentTarget.textContent = raw;
+        if (focusBase.current === null) { focusBase.current = typedOf(e.currentTarget); focusRaw.current = rawRef.current; }
       }}
       onDoubleClick={() => {
         if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
@@ -278,12 +282,17 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         live.cancel();
         if (cancelled.current) {
           cancelled.current = false;
+          focusBase.current = null;
+        focusRaw.current = null;
           if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
           e.currentTarget.textContent = startRaw.current === rawRef.current ? value : startRaw.current;
           return;
         }
         const next = typedOf(e.currentTarget);
-        if (next !== rawRef.current) ed.onText(block.id, k, next);
+        const untouched = next === focusBase.current && rawRef.current === focusRaw.current;
+        focusBase.current = null;
+        focusRaw.current = null;
+        if (!untouched && next !== rawRef.current) ed.onText(block.id, k, next);
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
@@ -387,6 +396,9 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const rawRef = useRef(raw);
   rawRef.current = raw;
   const startRaw = useRef(raw);
+  // HTML que mostraba el campo al empezar a editar, tal como lo serializa el navegador: salir sin tocar nada no es un cambio
+  const focusBase = useRef<string | null>(null);
+  const focusRaw = useRef<string | null>(null);
   const live = useLiveCommit(ed, () => {
     const el = ref.current;
     if (el && el.innerHTML !== rawRef.current) ed.onText(block.id, k, el.innerHTML);
@@ -419,12 +431,17 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
     setLinkDraft(null);
     if (cancelled.current) {
       cancelled.current = false;
+      focusBase.current = null;
+        focusRaw.current = null;
       if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
       el.innerHTML = startRaw.current === rawRef.current ? html : startRaw.current;
       return;
     }
     const next = el.innerHTML;
-    if (next !== rawRef.current) ed.onText(block.id, k, next);
+    const untouched = next === focusBase.current && rawRef.current === focusRaw.current;
+    focusBase.current = null;
+        focusRaw.current = null;
+    if (!untouched && next !== rawRef.current) ed.onText(block.id, k, next);
     else el.innerHTML = html;
   };
   const applyLink = () => {
@@ -561,6 +578,8 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
           setFocused(true);
           startRaw.current = raw;
           if (raw !== html && e.currentTarget.innerHTML === html) e.currentTarget.innerHTML = raw;
+          // Solo al empezar la edición: volver a enfocar (p. ej. tras escribir un enlace) no cambia la línea base
+          if (focusBase.current === null) { focusBase.current = e.currentTarget.innerHTML; focusRaw.current = rawRef.current; }
         }}
         onBlur={(e) => {
           // Al pulsar la barra de formato (o escribir el enlace) se sigue editando
