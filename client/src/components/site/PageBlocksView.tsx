@@ -30,7 +30,7 @@ import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime"
 import { HeroVideo } from "@/components/site/HeroVideo";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { walk } from "@shared/studio/tree";
-import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ } from "@shared/studio/blockLink";
+import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ, safeHref } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
@@ -1311,6 +1311,27 @@ const CARD_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid
 
 const CARD_FOCUS_Y: Record<string, string> = { top: "0%", upper: "25%", center: "50%", lower: "75%", bottom: "100%" };
 
+/**
+ * BE-14b: enlace propio de TODA la tarjeta (independiente por tarjeta). Mismo mecanismo que el enlace de componente (BE-14): un `<a>`
+ * estirado como último hijo de la tarjeta, sin envolver el contenido; los botones y enlaces de dentro siguen funcionando. En el lienzo
+ * del editor no se pinta nada (el clic selecciona); en la Vista previa se comporta como los botones.
+ */
+function itemLinkOf(c: CardItem): { url: string; newTab: boolean } | null {
+  const url = safeHref(c.linkUrl);
+  return url ? { url, newTab: c.linkNew === "new" } : null;
+}
+function ItemCover({ c, preview }: { c: CardItem; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const depth = useContext(BlockLinkDepth);
+  const l = itemLinkOf(c);
+  if (!l || ed) return null;
+  return (
+    <SmartLink href={l.url} preview={preview} openIn={l.newTab ? "new" : "same"} data-blk-cover="" aria-label={(c.linkLabel || c.title || "").trim() || undefined} style={{ zIndex: blockLinkZ(depth) }}>
+      {null}
+    </SmartLink>
+  );
+}
+
 /** Tarjeta con la foto de fondo, una capa de color y el icono, el texto y el botón encima. */
 function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: number; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
@@ -1321,7 +1342,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
   const sk = skinOf(c.app);
   return (
-    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} style={sk.style}>
+    <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
           <img {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
@@ -1348,6 +1369,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
           </div>
         )}
       </div>
+      <ItemCover c={c} preview={preview} />
     </article>
   );
 }
@@ -1440,7 +1462,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
     );
   };
   return (
-    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-fx="item" data-flipped={flipped}>
+    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-sm" data-card="flip" data-fx="item" data-flipped={flipped} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined}>
       <div className="grid flex-1 [perspective:1200px]">
         <div className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
           {face(false)}
@@ -1456,6 +1478,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
         <RotateCw className="h-4 w-4" aria-hidden />
         {flipped ? ui.cardShowFront : ui.cardShowBack}
       </button>
+      <ItemCover c={c} preview={preview} />
     </article>
   );
 }
@@ -1471,11 +1494,12 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const hasPrice = !!c.price?.trim();
     const horizontal = d.cardOrientation === "horizontal";
     const centered = d.cardAlign === "center";
-    const linkAll = d.cardLinkAll === "on" && !ed;
+    const itemLink = !ed && !!itemLinkOf(c);
+    const linkAll = d.cardLinkAll === "on" && !ed && !itemLink;
     const ratio = CARD_RATIO[d.cardRatio ?? "auto"] ?? CARD_RATIO.auto;
     const sk = skinOf(c.app);
     return (
-      <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative", sk.cls)}>
+      <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative", sk.cls)} data-blk-link={itemLink ? "" : undefined}>
         {sk.layers}
         <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl}>
           <div className={cn("relative", horizontal && "md:w-2/5 md:shrink-0")}>
@@ -1529,6 +1553,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             </div>
           )}
         </div>
+        <ItemCover c={c} preview={preview} />
       </article>
     );
   });
@@ -4460,7 +4485,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
   const pageAccent = useMemo(() => pageAccentOf(blocks), [blocks]);
-  const hasBlockLinks = useMemo(() => { let any = false; walk(blocks, ({ block }) => { if (block.link) any = true; }); return any; }, [blocks]);
+  const hasBlockLinks = useMemo(() => { let any = false; walk(blocks, ({ block }) => { if (block.link) any = true; if (block.type === "cards" && (block.data as { items?: CardItem[] }).items?.some((c) => !!itemLinkOf(c))) any = true; }); return any; }, [blocks]);
   // Efectos: en la web y en la vista previa; en el lienzo, al probarlos
   const rootRef = useRef<HTMLDivElement>(null);
   const ui = siteUiText(useSiteLocale().locale);
