@@ -33,7 +33,7 @@ async function fakeBrowser(png: Buffer, status = 200) {
     on: () => {},
     mainFrame: () => ({}),
     goto: async (u: string) => { log.gotoUrl = u; return { status: () => status }; },
-    evaluate: async () => 9000,
+    createCDPSession: async () => ({ send: async (m: string) => (m === "Page.getFrameTree" ? { frameTree: { frame: { id: "f" } } } : m === "Runtime.evaluate" ? { result: { value: 9000 } } : { executionContextId: 1 }), detach: async () => {} }),
     screenshot: async (o: { clip: unknown }) => { log.clip = o.clip; return png; },
   };
   const browser = { createBrowserContext: async () => ({ newPage: async () => page, close: async () => { log.contextClosed++; } }), close: async () => { log.closed++; } };

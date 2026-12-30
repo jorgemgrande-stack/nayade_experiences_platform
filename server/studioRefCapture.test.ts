@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import net from "node:net";
-import { startRefProxy, parseTarget, type Connector } from "./studioRefProxy";
+import { startRefProxy, parseTarget, limitResolver, DNS_CONCURRENCY, type Connector } from "./studioRefProxy";
 import { isolatedBrowserEnv, launchIsolatedBrowser } from "./pdfGenerator";
 import { CAPTURE_LIMITS, isolationArgs, CAPTURE_SERVER_ENV, captureServerEnabled, getCaptureStatus, writeAllowedHosts, CaptureError, captureReference, hostAllowed, parseHosts, resetCaptureState } from "./studioRefCapture";
 import type { Resolver } from "./hotelIcalFetch";
@@ -36,7 +36,14 @@ function fake(opts: { onGoto?: (fire: (r: Partial<Req> & { u: string }) => Promi
     setViewport: async () => {},
     goto: async () => { await opts.onGoto?.((r) => fire({ ...r, frame: r.frame ?? (() => main) })); },
     addStyleTag: async () => {},
-    evaluate: async () => ({ height: 2000, elements: [{ tag: "H1", x: 0, y: 10, width: 300, height: 40, style: { color: "rgb(10, 20, 30)", evil: "x" } }] }),
+    createCDPSession: async () => ({
+      send: async (m: string) => {
+        if (m === "Page.getFrameTree") return { frameTree: { frame: { id: "f" } } };
+        if (m !== "Runtime.evaluate") return { executionContextId: 1 };
+        return { result: { value: { height: 2000, elements: [{ tag: "H1", x: 0, y: 10, width: 300, height: 40, style: { color: "rgb(10, 20, 30)", evil: "x" } }] } } };
+      },
+      detach: async () => {},
+    }),
     screenshot: async () => opts.png ?? Buffer.from("png"),
   };
   const browser = {
@@ -150,7 +157,8 @@ describe("ES-048 captura de URL: ejecución", () => {
       },
     });
     await captureReference("https://www.ejemplo.com/", 390, { allowed: ["ejemplo.com"], launch: f.launch, settleMs: 0, resolve: resolver({ "www.ejemplo.com": "93.184.216.34", "cdn.ejemplo.com": "93.184.216.35", "otro.com": "93.184.216.36", "interno.ejemplo.com": "192.168.1.5" }) });
-    expect(out).toEqual(["continue", "abort", "abort", "abort", "abort", "continue", "abort", "continue"]);
+    // El nombre interno pasa este filtro y lo rechaza el proxy, que es quien resuelve (ver «proxy de salida»)
+    expect(out).toEqual(["continue", "abort", "abort", "abort", "abort", "continue", "continue", "continue"]);
   });
   it("redirecciones: no más de 3", async () => {
     const out: string[] = [];
@@ -199,6 +207,8 @@ describe("navegador sin descargas, diálogos ni otras ventanas", () => {
     expect(hung.state.closed).toBe(1);
     const slow = fake();
     await expect(captureReference("https://ejemplo.com/", 390, { ...deps, launch: async (a) => { await new Promise((r) => setTimeout(r, 250)); return slow.launch(a); } })).rejects.toMatchObject({ code: "failed" });
+    // Mientras el navegador siga arrancando, el turno no se libera
+    await expect(captureReference("https://ejemplo.com/", 390, { ...deps, launch: fake().launch })).rejects.toMatchObject({ code: "busy" });
     await new Promise((r) => setTimeout(r, 300));
     expect(slow.state.closed).toBe(1);
     await captureReference("https://ejemplo.com/", 390, { ...deps, launch: fake().launch });
@@ -275,5 +285,17 @@ describe("proxy de salida de la captura", () => {
       await p.close();
       u.server.close();
     }
+  });
+});
+
+describe("resolución acotada", () => {
+  it("una consulta por nombre, pocas a la vez y con tope de nombres", async () => {
+    let active = 0, peak = 0, calls = 0;
+    const slow: Resolver = async () => { calls++; peak = Math.max(peak, ++active); await new Promise((r) => setTimeout(r, 10)); active--; return [{ address: "93.184.216.34", family: 4 }]; };
+    const r = limitResolver(slow, 8);
+    await Promise.all(Array.from({ length: 16 }, (_, i) => r(`h${i % 8}.ejemplo.com`)));
+    expect([calls, peak]).toEqual([8, DNS_CONCURRENCY]);
+    await expect(r("otro.ejemplo.com")).rejects.toThrow(/Demasiados/);
+    expect(calls).toBe(8);
   });
 });

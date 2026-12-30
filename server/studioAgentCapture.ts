@@ -9,7 +9,8 @@
  */
 import type { Browser, Dialog, HTTPRequest } from "puppeteer-core";
 import type { Device } from "../shared/pageBlocks";
-import { DISABLED_PAGE_APIS, disablePageApis } from "./guardedBrowser";
+import { PAGE_BLOCK_SCRIPT, evaluateIsolated } from "./guardedBrowser";
+import { limitResolver } from "./studioRefProxy";
 import { resolvePublicTarget, systemResolver, type Resolver } from "./hotelIcalFetch";
 import { currentTenantOrNull } from "./_core/tenantScope";
 
@@ -63,7 +64,7 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
     const target = await deps.target();
     if (!target) throw new CaptureError("La web aún no tiene un dominio público verificado: no se puede capturar.");
     const origin = new URL(target.origin);
-    const resolve = deps.resolve ?? systemResolver;
+    const resolve = limitResolver(deps.resolve ?? systemResolver, 120);
     if (!deps.allowPrivate) {
       if (origin.protocol !== "https:") throw new CaptureError("Solo se capturan webs con https.");
       try { await resolvePublicTarget(origin, resolve); } catch { throw new CaptureError("El dominio de la web no resuelve a una dirección pública."); }
@@ -84,7 +85,7 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
       try {
         const page = await context.newPage();
         page.on("dialog", (d: Dialog) => void d.dismiss().catch(() => {}));
-        await page.evaluateOnNewDocument(disablePageApis, DISABLED_PAGE_APIS);
+        await page.evaluateOnNewDocument(PAGE_BLOCK_SCRIPT);
         let requests = 0;
         const width = CAPTURE_WIDTH[device];
         await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
@@ -100,7 +101,7 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
         const resp = await page.goto(url.href, { waitUntil: "networkidle2", timeout: deps.navigationMs ?? 25_000 }).catch(() => null);
         if (!resp) throw new CaptureError("La página no cargó a tiempo.");
         if (resp.status() >= 400) throw new CaptureError(`La web respondió ${resp.status()} para esa página (¿está publicada?).`);
-        const scrollHeight = Number(await page.evaluate(() => document.documentElement.scrollHeight)) || 900;
+        const scrollHeight = Number(await evaluateIsolated(page, "Number(document.documentElement.scrollHeight)")) || 900;
         const height = Math.max(200, Math.min(CAPTURE_MAX_HEIGHT, Math.floor(scrollHeight)));
         const png = Buffer.from(await page.screenshot({ type: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height } }));
         return await toJpeg(png);

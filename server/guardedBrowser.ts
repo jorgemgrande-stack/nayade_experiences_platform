@@ -3,7 +3,7 @@
  * (`studioRefProxy.ts`), con entorno limpio y perfil desechable (`launchIsolatedBrowser`). Lo usan las capturas y la
  * comprobación de cookies de la web de cada empresa; cerrar el navegador cierra también su proxy.
  */
-import type { Browser, Target } from "puppeteer-core";
+import type { Browser, Page, Target } from "puppeteer-core";
 import { systemResolver, type Resolver } from "./hotelIcalFetch";
 import { launchIsolatedBrowser, type IsolatedLaunchOptions } from "./pdfGenerator";
 import { startRefProxy, type Connector, type ProxyLimits } from "./studioRefProxy";
@@ -30,12 +30,37 @@ export function isolationArgs(proxyPort: number): string[] {
 /** Primero IPv4: el contenedor puede no tener salida IPv6. Todas las direcciones se validan igualmente. */
 export const ipv4First = (resolve: Resolver): Resolver => async (h) => [...(await resolve(h))].sort((a, b) => a.family - b.family);
 
-/** Se ejecuta en cada documento antes que sus guiones: una captura no necesita ventanas, workers ni conexiones persistentes. */
+/**
+ * Guion que se ejecuta en cada documento antes que los suyos: una captura no necesita ventanas, workers, service workers,
+ * conexiones persistentes ni precargas especulativas. Va como texto para que ningún empaquetador lo altere. No es la barrera de
+ * red (lo es el proxy): no alcanza a lo que el navegador haga fuera del documento.
+ */
 export const DISABLED_PAGE_APIS = ["Worker", "SharedWorker", "WebSocket", "WebSocketStream", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection"];
-export function disablePageApis(names: string[]): void {
-  const w = globalThis as unknown as Record<string, unknown>;
-  for (const n of [...names, "open"]) {
-    try { Object.defineProperty(w, n, { value: n === "open" ? () => null : undefined, configurable: false, writable: false }); } catch { /* ya bloqueado */ }
+export const PAGE_BLOCK_SCRIPT = `((names) => {
+  const lock = (target, name, value) => { try { Object.defineProperty(target, name, { value, configurable: false, writable: false }); } catch {} };
+  for (const n of names) lock(window, n, undefined);
+  lock(window, "open", () => null);
+  if (window.ServiceWorkerContainer) lock(window.ServiceWorkerContainer.prototype, "register", () => Promise.reject(new Error("bloqueado")));
+  const drop = (node) => {
+    if (node.tagName === "SCRIPT" && String(node.type).toLowerCase() === "speculationrules") { node.type = "bloqueado"; node.textContent = ""; node.remove(); }
+  };
+  new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) drop(n); }).observe(document, { childList: true, subtree: true });
+})(${JSON.stringify(DISABLED_PAGE_APIS)})`;
+
+/**
+ * Evalúa una expresión en un «mundo» aislado del documento: ve el mismo contenido, pero los guiones de la página no pueden
+ * cambiar las funciones con las que se mide ni lo que devuelven.
+ */
+export async function evaluateIsolated<T>(page: Page, expression: string): Promise<T> {
+  const cdp = await page.createCDPSession();
+  try {
+    const { frameTree } = await cdp.send("Page.getFrameTree");
+    const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "be-capture" });
+    const r = await cdp.send("Runtime.evaluate", { contextId: executionContextId, expression, returnByValue: true });
+    if (r.exceptionDetails) throw new Error("No se pudo medir la página.");
+    return r.result.value as T;
+  } finally {
+    await cdp.detach().catch(() => {});
   }
 }
 

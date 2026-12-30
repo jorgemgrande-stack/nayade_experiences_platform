@@ -2,7 +2,7 @@ import dgram from "node:dgram";
 import { existsSync } from "node:fs";
 import net from "node:net";
 import { describe, expect, it } from "vitest";
-import { isolationArgs, launchGuardedBrowser, OWN_CAPTURE_PROXY_LIMITS } from "./guardedBrowser";
+import { isolationArgs, launchGuardedBrowser, OWN_CAPTURE_PROXY_LIMITS, PAGE_BLOCK_SCRIPT } from "./guardedBrowser";
 import type { IsolatedLaunchOptions } from "./pdfGenerator";
 
 const portOf = (args: string[]) => Number(/:(\d+)$/.exec(args[0])?.[1]);
@@ -74,6 +74,11 @@ describe.skipIf(!hasChromium)("navegador con salida controlada (Chromium real, s
         try { const p = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:${datagrams.address().port}" }] }); p.createDataChannel("d"); p.createOffer().then((o) => p.setLocalDescription(o)); } catch {}
       </script>`;
       await page.goto(`data:text/html,${encodeURIComponent(probe)}`);
+      // El bloqueo de APIs se aplica de verdad en el documento
+      const blocked = await (await browser.createBrowserContext()).newPage();
+      await blocked.evaluateOnNewDocument(PAGE_BLOCK_SCRIPT);
+      await blocked.goto(`data:text/html,${encodeURIComponent('<script type="speculationrules">{}</script><p>x</p>')}`);
+      expect(await blocked.evaluate("[typeof Worker, typeof WebSocket, typeof RTCPeerConnection, window.open('about:blank'), document.scripts.length]")).toEqual(["undefined", "undefined", "undefined", null, 0]);
       await new Promise((r) => setTimeout(r, 1_500));
       await page.goto("https://web.example.com/", { timeout: 15_000 }).catch(() => {});
       expect([tcp, udp]).toEqual([0, 0]);

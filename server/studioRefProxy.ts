@@ -18,6 +18,35 @@ export type ProxyLimits = { [K in keyof typeof PROXY_LIMITS]: number };
 export type Connector = (address: ResolvedAddress) => net.Socket;
 const tlsPortConnector: Connector = (a) => net.connect({ host: a.address, port: 443, family: a.family });
 
+/** Consultas DNS simultáneas de los navegadores, en todo el proceso: comparten los hilos con el resto de la aplicación. */
+export const DNS_CONCURRENCY = 2;
+let dnsActive = 0;
+const dnsQueue: Array<() => void> = [];
+async function withDnsSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (dnsActive >= DNS_CONCURRENCY) await new Promise<void>((r) => dnsQueue.push(r));
+  else dnsActive++;
+  try {
+    return await work();
+  } finally {
+    const next = dnsQueue.shift();
+    if (next) next();
+    else dnsActive--;
+  }
+}
+
+/** Resolutor acotado de una navegación: cada nombre una vez, como mucho `maxHosts` nombres y pocas consultas a la vez. */
+export function limitResolver(resolve: Resolver, maxHosts: number): Resolver {
+  const seen = new Map<string, ReturnType<Resolver>>();
+  return (host) => {
+    let p = seen.get(host);
+    if (!p) {
+      if (seen.size >= maxHosts) return Promise.reject(new Error("Demasiados nombres distintos."));
+      seen.set(host, (p = withDnsSlot(() => resolve(host))));
+    }
+    return p;
+  };
+}
+
 export interface RefProxy {
   port: number;
   stats: () => { connections: number; bytes: number; rejected: number; overBudget: boolean };
@@ -49,6 +78,8 @@ export async function startRefProxy(opts: { resolve: Resolver; pinned?: Record<s
   let rejected = 0;
   let overBudget = false;
   let closed = false;
+  // Lo que quede en cola al cerrar ya no se consulta
+  const resolve = limitResolver(async (h) => { if (closed) throw new Error("cerrado"); return opts.resolve(h); }, limits.maxHosts);
 
   const track = (s: Duplex) => {
     sockets.add(s);
@@ -68,7 +99,7 @@ export async function startRefProxy(opts: { resolve: Resolver; pinned?: Record<s
     let p = addresses.get(host);
     if (!p) {
       if (addresses.size >= limits.maxHosts) return null;
-      addresses.set(host, (p = resolvePublicTarget(new URL(`https://${host}/`), opts.resolve)));
+      addresses.set(host, (p = resolvePublicTarget(new URL(`https://${host}/`), resolve)));
     }
     return p;
   };

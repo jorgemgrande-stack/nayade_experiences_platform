@@ -167,6 +167,8 @@ export function isolatedBrowserEnv(home: string, source: Record<string, string |
   return { ...env, HOME: home, APPDATA: home, LOCALAPPDATA: home, TMPDIR: home, TEMP: home, TMP: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home };
 }
 
+const CLOSE_MS = 10_000;
+
 export interface IsolatedLaunchOptions {
   /** Por defecto `true`. Solo `false` para recorrer la web de la propia empresa (ver `guardedBrowser.ts`). */
   sandbox?: boolean;
@@ -199,8 +201,15 @@ export async function launchIsolatedBrowser(extraArgs: string[] = [], options: I
       protocolTimeout: options.protocolTimeoutMs ?? 20_000,
     });
     const close = browser.close.bind(browser);
+    // Cierre acotado: si el navegador no responde se mata su proceso
     browser.close = async () => {
-      try { await close(); } finally { await remove(); }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([close(), new Promise<void>((done) => { timer = setTimeout(() => { browser.process?.()?.kill("SIGKILL"); done(); }, CLOSE_MS); })]);
+      } finally {
+        clearTimeout(timer);
+        await remove();
+      }
     };
     browser.once("disconnected", () => void remove());
     return browser;

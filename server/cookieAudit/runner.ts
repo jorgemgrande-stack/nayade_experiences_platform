@@ -8,6 +8,7 @@
  */
 import type { Browser, BrowserContext, HTTPRequest, Page } from "puppeteer-core";
 import { resolvePublicTarget, systemResolver, type Resolver } from "../hotelIcalFetch";
+import { limitResolver } from "../studioRefProxy";
 import { AUDIT_LIMITS, AUDIT_SCENARIOS, cookieDays, cookieIntegration, isDataSubmission, requestIntegration, sameSite, type AuditCookie, type AuditReport, type AuditRequest, type AuditScenario, type AuditScenarioId } from "../../shared/cookieAudit";
 
 export interface AuditTarget {
@@ -42,7 +43,7 @@ export async function runCookieAudit(target: AuditTarget, opts: AuditOptions): P
   const deadline = startedAt + (opts.totalMs ?? 240_000);
   const settle = opts.settleMs ?? 3500;
   const navigation = opts.navigationMs ?? 20_000;
-  const resolve = opts.resolve ?? systemResolver;
+  const resolve = limitResolver(opts.resolve ?? systemResolver, 300);
   const checked = new Map<string, Promise<boolean>>();
   const isPublic = (url: URL) => {
     let p = checked.get(url.hostname);
