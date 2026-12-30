@@ -9,6 +9,15 @@ Documento ÚNICO y ejecutable paso a paso. Sustituye el bloque 9 de `RECORRIDO-A
 - Por defecto Elea no transfiere ni consulta el conocimiento de la empresa. Ambas cosas requieren la **recepcionista activada** y, además, la transferencia activada con un número válido (paso M) o el interruptor **«Herramienta de voz»** en «Conocimiento» › Asistentes (paso L); después, «Actualizar instrucciones de Elea». Son acciones de Jorge y no se han realizado.
 - La licencia de Reception AI de big-elephant figura pendiente de activación: se activa desde «Mi Big Elephant» (CRM).
 
+## Respuestas oficiales de Vapi y Zadarma (30/12): sustituyen a lo que las contradiga más abajo
+
+- **Destino de la 103:** `+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai` (troncal propia `byo-sip-trunk` + número `byo-phone-number`, región US). El SIP nativo pasa a ser el último recurso: ningún proveedor lo ha confirmado.
+- **Gateways de entrada:** las subredes publicadas por Zadarma (`ZADARMA_SUBNETS`), `inboundEnabled: true`, `outboundEnabled: false`. Está por confirmar cuáles envían realmente el INVITE.
+- **Número del cliente:** Zadarma usa el número virtual como identificador de llamante. No se asocia la conversación a ningún cliente por ese número: queda «pendiente de conciliación».
+- **Transferencia:** `transferCall` al móvil de una persona, o por SIP a la extensión 100/101 con `sipVerb: refer` (nunca la 103). Se elige en «Llamadas IA», aparte del chat, y se aplica con «Actualizar instrucciones de Elea».
+- **Contestada ≠ atendida:** un fallo de la IA puede constar como contestado en la centralita; el panel lo marca y abre devolución.
+- **Interruptor del panel:** reconoce la troncal de un número propio; «Encender» le asigna Elea y «Apagar» se la quita.
+
 ## Arquitectura recomendada y alternativas (resumen; detalle en `docs/reception-ai/ZADARMA-VAPI-DESTINO-SIP.md`)
 
 Flujo: cliente → número virtual <número virtual de la empresa> → escenario 11 de Zadarma → 100 y 101 a la vez (20 s) → 103 → desvío SIP → Vapi (recurso «Elea · atención telefónica») → Elea → historial en Big Elephant.
