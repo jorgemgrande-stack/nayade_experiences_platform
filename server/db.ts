@@ -1,4 +1,5 @@
 import { eq, desc, and, like, sql, isNull, inArray, or, lt } from "drizzle-orm";
+import { mediaUrlForOutput } from "../shared/studio/mediaUrl";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { nanoid } from "nanoid";
@@ -878,7 +879,11 @@ export async function deleteSlideshowItem(id: number) {
 export async function getAllMediaFiles() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(mediaFiles).orderBy(desc(mediaFiles.createdAt));
+  const rows = await db.select().from(mediaFiles).orderBy(desc(mediaFiles.createdAt));
+  // Subidas guardadas con el host técnico de la instalación: se entregan como ruta de la propia web (sin escribir en la base de datos)
+  const origin = process.env.APP_URL;
+  const multi = process.env.TENANT_MODE === "multi";
+  return rows.map((r) => ({ ...r, url: mediaUrlForOutput(r.url, origin, multi) }));
 }
 
 export async function createMediaFile(data: {
