@@ -420,7 +420,10 @@ export const VAPI_TOOL_NAMES = {
 } as const;
 
 /** Instrucción que acompaña a la herramienta de conocimiento: sin dato, se dice y se ofrece solicitud; nunca se inventa. */
-export const KNOWLEDGE_TOOL_RULE = `Si el cliente pregunta algo que no está en tu información, usa la herramienta ${"consultar_conocimiento"} con su pregunta. Responde solo con lo que devuelva. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
+export const KNOWLEDGE_TOOL_RULE = `Para preguntas sobre planes, precios, productos, características, diferencias, condiciones, implantación o contratación, y para cualquier otra cosa que no esté en tu información, usa primero la herramienta ${"consultar_conocimiento"} con la pregunta del cliente. Lo que devuelva es información autorizada: cuéntalo, respetando periodo, IVA, «desde», «bajo solicitud», «en preparación» y «próximamente», sin redondear ni convertir importes. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
+
+/** Cómo se registra una solicitud por voz (la misma regla para todos los asistentes). */
+export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación. Regístrala una sola vez por llamada. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
 
 /** Prompt de sistema de la recepcionista para un canal. `humansNow` solo se usa en el chat (la voz lo pregunta con una herramienta). */
 export function buildSystemPrompt(p: {
@@ -451,7 +454,7 @@ export function buildSystemPrompt(p: {
     );
     if (s.leadEnabled || s.callbackEnabled) {
       const kinds = [s.leadEnabled ? "una solicitud (información o reserva)" : null, s.callbackEnabled ? "que el equipo le devuelva la llamada" : null].filter(Boolean).join(" o ");
-      rules.push(`Si el cliente quiere ${kinds}, pídele su nombre y un teléfono (y el correo si quiere) y usa la herramienta ${VAPI_TOOL_NAMES.request}. Dile que el equipo le contactará; no prometas plazos.`);
+      rules.push(`Si el cliente quiere ${kinds}, usa la herramienta ${VAPI_TOOL_NAMES.request}. ${REQUEST_FLOW_RULE} El correo es opcional; no prometas plazos.`);
     }
     if (s.transferEnabled && normalizePhone(s.transferNumber)) {
       rules.push(`Si el cliente pide hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pásale la llamada con la herramienta de transferencia; si no, ofrece dejar una solicitud.`);
