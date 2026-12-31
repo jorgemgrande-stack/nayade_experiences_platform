@@ -208,6 +208,16 @@ function parseArgs(v: unknown): Record<string, unknown> {
 }
 const argStr = (a: Record<string, unknown>, k: string, max = 300) => cleanText(a[k], max, false);
 /** Qué puede querer quien llama: cada intención distinta es una solicitud propia en el CRM. */
+/**
+ * Resultado de una llamada según su informe final. Si el análisis dice que pidió que le llamen, queda así aunque el
+ * asistente no llegara a registrarlo (salvo que la llamada se pasara al equipo).
+ */
+function reportedOutcome(current: ReceptionOutcome, endedReason: string | null, durationSeconds: number | null, data: any): ReceptionOutcome {
+  const outcome = outcomeFromCallReport(current, endedReason, durationSeconds);
+  const asked = (data?.callbackRequested ?? data?.devolverLlamada ?? data?.callback) === true;
+  return asked && outcome !== "derived" ? "callback" : outcome;
+}
+
 const INTENTS: Record<string, { label: string; callback?: boolean }> = {
   informacion: { label: "Información" },
   presupuesto: { label: "Presupuesto" },
@@ -690,9 +700,15 @@ export class ReceptionService {
       durationSeconds: duration,
       ...(summary ? { summary } : {}),
       ...(!conv.customerPhone && phone ? { customerPhone: phone } : {}),
-      ...(conv.outcomeSource === "manual" ? {} : { outcome: outcomeFromCallReport(conv.outcome, endedReason, duration) }),
+      ...(conv.outcomeSource === "manual" ? {} : { outcome: reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData) }),
     });
     return true;
+  }
+
+  /** Lo que la recepcionista recogió en una llamada, para completar su ficha en «Llamadas IA». */
+  async callContact(callId: string): Promise<{ leadId: number | null; name: string | null; phone: string | null; email: string | null } | null> {
+    const c = await this.d.store.conversationByRef("voice", callId);
+    return c ? { leadId: c.leadId, name: c.customerName, phone: c.customerPhone, email: c.customerEmail } : null;
   }
 
   // ── Texto: chat de la web ──────────────────────────────────────────────────────

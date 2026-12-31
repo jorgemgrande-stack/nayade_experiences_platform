@@ -13,6 +13,7 @@
  */
 import express from "express";
 import { callerNumber, ownNumbersOrNull } from "./voiceOwnNumbers";
+import { fillCallFromReception } from "./receptionAi/callRecord";
 import { isAssistantRequest } from "./voiceElaPhone";
 import { companyName } from "./tenantBrand";
 import { eq, sql } from "drizzle-orm";
@@ -257,6 +258,8 @@ vapiWebhookRouter.post("/api/vapi/webhook", express.json({ limit: "1mb" }), asyn
     await recordLinkForCall(payload, earlyCallData.vapiCallId, caller(earlyCallData.phoneNumber) ?? phone ?? null, earlyCallData.startedAt).catch((e: any) => console.warn("[VAPI Webhook] Vínculo con la llamada comercial no calculado:", e?.message));
     // Seguimiento comercial: si la conversación está vinculada de forma firme y el cliente pidió que le devuelvan la llamada, queda pendiente en Phone
     await syncAiFollowup(earlyCallData.vapiCallId).catch((e: any) => console.warn("[VAPI Webhook] Seguimiento de la llamada no calculado:", e?.message));
+    // Después del vínculo con Phone, que solo debe usar el número de la llamada, no el que el cliente dictó
+    await fillCallFromReception(earlyCallData.vapiCallId);
   }
 
   if (!email && !phone) {

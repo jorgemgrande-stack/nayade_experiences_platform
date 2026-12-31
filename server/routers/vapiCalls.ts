@@ -18,6 +18,7 @@ import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "../_core/webhook
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import { meteredFetch, meterVoiceCall } from "../_core/externalMetering";
 import { callerNumber, ownNumbersOrNull } from "../voiceOwnNumbers";
+import { fillCallFromReception } from "../receptionAi/callRecord";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -366,6 +367,8 @@ export const vapiCallsRouter = router({
           console.error("[VAPI Sync] Error upserting call:", vapiCallId, e.message);
           errors++;
         }
+        // También las llamadas ya guardadas: enlaza la solicitud que registró la recepcionista
+        await fillCallFromReception(vapiCallId);
       }
 
       // Backfill: rellenar nombre/email desde rawPayload para registros sin datos

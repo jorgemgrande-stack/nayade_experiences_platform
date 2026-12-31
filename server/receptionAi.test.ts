@@ -338,6 +338,11 @@ describe("servicio: configuración, conocimiento y voz", () => {
     await w2.svc.recordCallReport(report("asst_voz_1"));
     expect(w2.store.convs).toHaveLength(1);
     expect(w2.store.convs[0]).toMatchObject({ channel: "voice", durationSeconds: 42 });
+    expect(await w2.svc.callContact("llamada-conectada")).toEqual({ leadId: null, name: null, phone: null, email: null });
+    expect(await w2.svc.callContact("desconocida")).toBeNull();
+    // Pidió que le llamaran y el asistente no llegó a registrarlo: el análisis de la llamada basta
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, analysis: { structuredData: { callbackRequested: true } } } });
+    expect(w2.store.convs[0].outcome).toBe("callback");
     await w2.svc.saveSettings(input({ enabled: false }), 1);
     expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
   });
