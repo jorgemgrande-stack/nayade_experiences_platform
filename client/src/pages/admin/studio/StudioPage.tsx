@@ -85,7 +85,7 @@ import { ConvertToGlobalDialog, GlobalRefInspector, useGlobalCatalog } from "@/c
 import { CreateComponentDialog } from "@/components/admin/studio/ComponentsStudio";
 import { componentIssues } from "@shared/studio/components";
 import { replaceRefWithCopy, replaceWithRef } from "@shared/studio/globalBlocks";
-import { canCompose, replaceWithComposition } from "@shared/studio/componentComposition";
+import { canCompose, planConversion, replaceWithComposition } from "@shared/studio/componentComposition";
 import { GuideCard, markGuide, reopenGuide } from "@/components/admin/studio/Guide";
 import { RealPreview } from "@/components/admin/studio/RealPreview";
 import { PageSettings, type SitePage } from "@/components/admin/studio/PageSettings";
@@ -1884,11 +1884,36 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                     <button
                       type="button"
                       onClick={() => {
-                        const r = replaceWithComposition(blocks, selected.id);
-                        if (!r) return;
-                        doc.change(r.blocks);
-                        select(r.created[0] ?? null);
-                        toast.success(tx("Convertido en una composición de bloques: ahora puedes mover, reordenar y estilar cada parte. Puedes deshacerlo."));
+                        // Comprobación previa: límite de bloques y pérdidas, antes de tocar nada (BE-26/BE-32)
+                        const check = planConversion(blocks, selected.id);
+                        if (!check) return;
+                        if (!check.ok) {
+                          const r = check.reason;
+                          toast.error(
+                            r.code === "flip" ? tx("No se ha convertido: las tarjetas «Anverso y reverso» no se pueden convertir sin pérdida (el reverso no tiene un bloque equivalente).")
+                            : r.code === "empty" ? tx("No se ha convertido: el módulo no tiene elementos.")
+                            : r.code === "limit" ? tx("No se ha convertido: la composición necesita {after} bloques y la página pasaría de {current} a {total}, por encima del límite de {limit}. No se ha cambiado nada.", { after: r.after ?? 0, current: r.current ?? 0, total: r.total ?? 0, limit: r.limit ?? 0 })
+                            : tx("No se ha convertido: este tipo de bloque no se puede convertir en composición."),
+                          );
+                          return;
+                        }
+                        const apply = () => {
+                          const r = replaceWithComposition(blocks, selected.id);
+                          if (!r) return;
+                          doc.change(r.blocks);
+                          select(r.created[0] ?? null);
+                          toast.success(tx("Convertido en una composición ({n} bloques). Puedes deshacerlo.", { n: check.blocks.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+                        };
+                        if (!check.losses.length) return apply();
+                        const lines = check.losses.map((l) =>
+                          l.code === "carousel" ? tx("Las tarjetas están en un carrusel: la composición las coloca en una rejilla.")
+                          : l.code === "horizontal" ? tx("Las tarjetas son horizontales (foto a un lado): la composición las apila (foto arriba).")
+                          : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
+                          : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })
+                          : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
+                          : l.code === "parts" ? tx("Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.")
+                          : tx("El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente."));
+                        toast.warning(tx("Convertir hará que se pierda esto:") + " " + lines.join(" · "), { duration: 20000, action: { label: tx("Convertir igualmente"), onClick: apply } });
                       }}
                       disabled={!!viewing}
                       className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"

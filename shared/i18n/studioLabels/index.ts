@@ -43,6 +43,7 @@ import { STUDIO_DE_COMPARADOR_CIERRE } from "./comparadorCierre";
 import { STUDIO_DE_AGENTES } from "./agentes";
 import { STUDIO_DE_CIERRE_039_044 } from "./cierre039044";
 import { STUDIO_DE_ENLACE_COMPONENTE } from "./enlaceComponente";
+import { STUDIO_DE_CONVERSION_COMPOSICION } from "./conversionComposicion";
 import { STUDIO_DE_COMPOSICION_LIENZO } from "./composicionLienzo";
 import { STUDIO_DE_ESCALADO_COMPOSICION } from "./escaladoComposicion";
 import { STUDIO_DE_FORMATO_PARCIAL } from "./formatoParcial";
@@ -72,6 +73,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_AGENTES,
   ...STUDIO_DE_CIERRE_039_044,
   ...STUDIO_DE_ENLACE_COMPONENTE,
+  ...STUDIO_DE_CONVERSION_COMPOSICION,
   ...STUDIO_DE_COMPOSICION_LIENZO,
   ...STUDIO_DE_ESCALADO_COMPOSICION,
   ...STUDIO_DE_FORMATO_PARCIAL,

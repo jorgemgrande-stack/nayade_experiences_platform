@@ -1,0 +1,20 @@
+/** Convertir en composición sin pérdidas (BE-26/BE-32): avisos de la comprobación previa, español → alemán. */
+export const STUDIO_DE_CONVERSION_COMPOSICION: Record<string, string> = {
+  "No se ha convertido: las tarjetas «Anverso y reverso» no se pueden convertir sin pérdida (el reverso no tiene un bloque equivalente).": "Nicht umgewandelt: Karten mit «Vorder- und Rückseite» lassen sich nicht verlustfrei umwandeln (die Rückseite hat keinen entsprechenden Block).",
+  "No se ha convertido: el módulo no tiene elementos.": "Nicht umgewandelt: Das Modul hat keine Elemente.",
+  "No se ha convertido: este tipo de bloque no se puede convertir en composición.": "Nicht umgewandelt: Dieser Blocktyp lässt sich nicht in eine Komposition umwandeln.",
+  "No se ha convertido: la composición necesita {after} bloques y la página pasaría de {current} a {total}, por encima del límite de {limit}. No se ha cambiado nada.": "Nicht umgewandelt: Die Komposition braucht {after} Blöcke und die Seite käme von {current} auf {total}, über dem Limit von {limit}. Es wurde nichts geändert.",
+  "Convertir hará que se pierda esto:": "Beim Umwandeln geht Folgendes verloren:",
+  "Convertir igualmente": "Trotzdem umwandeln",
+  "Las tarjetas están en un carrusel: la composición las coloca en una rejilla.": "Die Karten sind in einem Karussell: Die Komposition legt sie in ein Raster.",
+  "Las tarjetas son horizontales (foto a un lado): la composición las apila (foto arriba).": "Die Karten sind horizontal (Foto seitlich): Die Komposition stapelt sie (Foto oben).",
+  "El ajuste «{field}» del módulo no tiene equivalente.": "Die Einstellung «{field}» des Moduls hat keine Entsprechung.",
+  "Elemento {n}: el campo «{field}» no tiene un bloque equivalente.": "Element {n}: Das Feld «{field}» hat keinen entsprechenden Block.",
+  "Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.": "Karte {n}: Das Statusabzeichen hat keinen entsprechenden Block.",
+  "Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.": "Einstellungen der inneren Teile des Blocks (Typografie und Stil je Teil): Sie werden nicht auf die neuen Blöcke übertragen.",
+  "El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente.": "Der Block ist die Definition einer Komponente: Wandle ihn zuerst in freie Blöcke um, wenn du die Komponente nicht brauchst.",
+  "Convertido en una composición ({n} bloques). Puedes deshacerlo.": "In eine Komposition umgewandelt ({n} Blöcke). Du kannst es rückgängig machen.",
+  "El título y la introducción pasan a un titular propio encima.": "Titel und Einleitung wandern in eine eigene Überschrift darüber.",
+  "Los elementos ocupan varias secciones: los ajustes del módulo (fondo, espacios, animación…) van en la primera.": "Die Elemente belegen mehrere Abschnitte: Die Moduleinstellungen (Hintergrund, Abstände, Animation …) liegen im ersten.",
+  "Deshacer": "Rückgängig",
+};

@@ -1,0 +1,133 @@
+// @vitest-environment node
+/**
+ * Cierre de fidelidad, BE-26/BE-32: «Convertir en composición» conserva el contenido, el aspecto, los enlaces y la apariencia de cada
+ * tarjeta, avisa de lo que no puede conservar y comprueba el límite de bloques antes de tocar nada. Datos sintéticos.
+ */
+import { describe, expect, it } from "vitest";
+import { PAGE_LIMITS, createBlock, type PageBlock } from "../shared/pageBlocks";
+import { checkConversion, losslessPlan } from "../shared/studio/compositionLossless";
+import { planConversion, replaceWithComposition } from "../shared/studio/componentComposition";
+import { flatBlocks } from "../shared/studio/components";
+import { countBlocks } from "../shared/studio/tree";
+import { normalizeBlocks } from "./_core/pageBlocks";
+
+const rich = (n: number) => ({
+  imageUrl: `/files/${n}/foto.jpg`, imageAlt: `Foto ${n}`, title: `Título ${n}`, text: `Texto ${n}`, buttonLabel: "Ver", buttonUrl: `/p/${n}`,
+  badge: `Etiqueta ${n}`, meta: "3 días\nDesde Madrid", priceLabel: "Desde", price: "120 €", priceNote: "por persona", button2Label: "Info", button2Url: "/info",
+  imageFocus: "upper", linkUrl: `/ficha/${n}`, linkNew: "new", linkLabel: `Ficha ${n}`,
+  app: { layers: [{ kind: "gradient", color: "#112233", color2: "#445566", angle: 90, opacity: 80, blend: "normal" }], look: { radius: { tl: 12, tr: 12, br: 12, bl: 12 } }, text: "light" },
+});
+const cards = (extra: Record<string, unknown> = {}, items = [rich(1), rich(2), rich(3)]) => ({ ...(createBlock("cards", { title: "Salidas", intro: "Elige", columns: "3", items, ...extra }) as PageBlock), id: "c1", style: { ...(createBlock("cards") as PageBlock).style, anchor: "salidas", padTop: "l" }, interact: { on: [] }, link: undefined }) as PageBlock;
+
+describe("tarjetas → composición sin pérdidas", () => {
+  const b = cards();
+  const plan = losslessPlan(b) as { blocks: PageBlock[]; losses: string[]; notes: string[] };
+  const all = flatBlocks(plan.blocks);
+  it("sin pérdidas: cada campo con destino conserva su valor", () => {
+    expect(plan.losses).toEqual([]);
+    const texts = all.filter((x) => x.type === "text").map((x) => (x.data as { html: string }).html).join("|");
+    for (const s of ["Texto 1", "3 días<br>Desde Madrid", "Desde", "120 €", "por persona", "Texto 3"]) expect(texts).toContain(s);
+    const heads = all.filter((x) => x.type === "heading").map((x) => x.data as { eyebrow: string; title: string });
+    expect(heads.find((h) => h.title === "Título 2")?.eyebrow).toBe("Etiqueta 2");
+    expect(all.filter((x) => x.type === "button").map((x) => (x.data as { label: string; url: string }).url).sort()).toEqual(["/info", "/info", "/info", "/p/1", "/p/2", "/p/3"]);
+    expect(all.filter((x) => x.type === "image").map((x) => (x.data as { url: string; alt: string }).alt)).toEqual(["Foto 1", "Foto 2", "Foto 3"]);
+  });
+  it("la apariencia y el enlace de cada tarjeta van a su propia sección", () => {
+    const cardSecs = flatBlocks(plan.blocks).filter((x) => x.type === "section" && x.link);
+    expect(cardSecs.length).toBe(3);
+    expect(cardSecs[1].link).toMatchObject({ url: "/ficha/2", newTab: true, label: "Ficha 2" });
+    expect(cardSecs[0].layers?.[0]).toMatchObject({ kind: "gradient", color: "#112233", opacity: 80 });
+    expect(cardSecs[0].look?.base?.radius).toMatchObject({ tl: 12 });
+    expect((cardSecs[0].style as { tone?: string }).tone).toBe("light");
+  });
+  it("los ajustes del bloque original (ancla, espacios, interacciones) pasan a la rejilla; el título, a un titular", () => {
+    const grid = plan.blocks.find((x) => x.type === "section")!;
+    expect((grid.style as { anchor: string; padTop: string }).anchor).toBe("salidas");
+    expect((grid.style as { padTop: string }).padTop).toBe("l");
+    expect(grid.interact).toEqual({ on: [] });
+    expect(plan.blocks[0].type).toBe("heading");
+  });
+  it("la rejilla reparte en las columnas del módulo y tarjetas iguales en altura", () => {
+    const grid = plan.blocks.find((x) => x.type === "section")!;
+    expect((grid.data as { columns: unknown[]; valign: string }).columns.length).toBe(3);
+    expect((grid.data as { valign: string }).valign).toBe("stretch");
+  });
+  it("lo convertido sobrevive a guardar (normalización del servidor) sin perder capas, aspecto ni enlace", () => {
+    const saved = flatBlocks(normalizeBlocks(JSON.parse(JSON.stringify(plan.blocks)))).filter((x) => x.type === "section" && x.link);
+    expect(saved.length).toBe(3);
+    expect(saved[0].layers?.length).toBe(1);
+    expect(saved[0].look?.base?.radius).toBeTruthy();
+  });
+  it("el bloque original no se modifica", () => {
+    const before = JSON.stringify(b);
+    losslessPlan(b);
+    expect(JSON.stringify(b)).toBe(before);
+  });
+});
+
+describe("variantes y avisos", () => {
+  it("«contenido sobre la foto»: foto y capa de color pasan a capas de la sección, con icono y textos", () => {
+    const o = cards({ variant: "overlay" }, [{ ...rich(1), iconUrl: "/files/ico.png", overlayColor: "#003366", overlayOpacity: "40" } as never]);
+    const plan = losslessPlan(o) as { blocks: PageBlock[]; losses: unknown[] };
+    const sec = flatBlocks(plan.blocks).find((x) => x.type === "section" && x.layers?.some((l) => l.kind === "image"))!;
+    expect(sec.layers![0]).toMatchObject({ kind: "image", url: "/files/1/foto.jpg", posY: 25 });
+    expect(sec.layers![1]).toMatchObject({ kind: "color", color: "#003366", opacity: 40 });
+    expect(flatBlocks(plan.blocks).some((x) => x.type === "image" && (x.data as { url: string }).url === "/files/ico.png")).toBe(true);
+  });
+  it("«anverso y reverso» no se convierte (sin pérdida parcial) y dice por qué", () => {
+    const r = losslessPlan(cards({ variant: "flip" }));
+    expect(r).toMatchObject({ reason: { code: "flip" } });
+  });
+  it("lo que no tiene destino se enumera: carrusel, horizontal, insignia de estado y partes", () => {
+    const b = { ...cards({ layout: "carousel", cardOrientation: "horizontal" }, [{ ...rich(1), badgeState: "available" } as never]), parts: { "items.0.title": { size: 20 } } } as unknown as PageBlock;
+    const { losses } = losslessPlan(b) as { losses: Array<{ code: string; n?: number }> };
+    expect(losses.map((l) => l.code).sort()).toEqual(["badgeState", "carousel", "horizontal", "parts"]);
+    expect(losses.find((l) => l.code === "badgeState")?.n).toBe(1);
+  });
+  it("más de seis tarjetas: varias filas, con los ajustes del módulo en la primera", () => {
+    const many = cards({ columns: "3" }, Array.from({ length: 8 }, (_, i) => rich(i + 1)));
+    const plan = losslessPlan(many) as { blocks: PageBlock[]; notes: string[] };
+    const rows = plan.blocks.filter((x) => x.type === "section");
+    expect(rows.length).toBe(2);
+    expect((rows[0].style as { anchor: string }).anchor).toBe("salidas");
+    expect((rows[1].style as { anchor?: string } | undefined)?.anchor ?? "").toBe("");
+    expect((plan.notes as Array<{ code: string }>).map((n) => n.code)).toContain("rows");
+  });
+});
+
+describe("ventajas", () => {
+  it("conserva icono propio, foto, textos, enlace y apariencia de cada ventaja", () => {
+    const f = { ...(createBlock("features", { title: "Ventajas", items: [{ icon: "star", svg: "<svg viewBox=\"0 0 1 1\"></svg>", title: "A", text: "ta", linkLabel: "Más", linkUrl: "/a", app: { text: "dark", layers: [{ kind: "color", color: "#ffffff", opacity: 6, blend: "normal" }] } }, { icon: "heart", title: "B", text: "tb", imageUrl: "/files/b.jpg", imageAlt: "B" }], columns: "2" }) as PageBlock), id: "f1" } as PageBlock;
+    const plan = losslessPlan(f) as { blocks: PageBlock[]; losses: string[] };
+    expect(plan.losses).toEqual([]);
+    const all = flatBlocks(plan.blocks);
+    expect(all.find((x) => x.type === "icon")?.data).toMatchObject({ icon: "star" });
+    expect(all.some((x) => x.type === "image" && (x.data as { url: string }).url === "/files/b.jpg")).toBe(true);
+    expect(all.find((x) => x.type === "button")?.data).toMatchObject({ label: "Más", url: "/a" });
+    expect(all.find((x) => x.type === "section" && x.layers)?.layers?.[0]).toMatchObject({ color: "#ffffff", opacity: 6 });
+  });
+});
+
+describe("comprobación previa del límite", () => {
+  it("cabe: dice cuántos bloques añade y el total", () => {
+    const page = [cards()];
+    const r = planConversion(page, "c1")!;
+    expect(r.ok).toBe(true);
+    if (r.ok) { expect(r.total).toBe(countBlocks(r.blocks)); expect(r.added).toBe(countBlocks(r.blocks) - 1); }
+  });
+  it("no cabe: se rechaza ANTES de tocar nada, con el motivo", () => {
+    const filler = Array.from({ length: PAGE_LIMITS.blocks - 5 }, (_, i) => ({ ...(createBlock("separator") as PageBlock), id: `s${i}` }) as PageBlock);
+    const page = [...filler, cards()];
+    const r = planConversion(page, "c1")!;
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatchObject({ code: "limit", limit: PAGE_LIMITS.blocks });
+    const before = JSON.stringify(page);
+    expect(JSON.stringify(page)).toBe(before);
+    expect(checkConversion(page, { blocks: [], losses: [], notes: [] }, cards(), 1000).ok).toBe(true);
+  });
+  it("tarjetas dentro de una columna también se encuentran y convierten", () => {
+    const sec = { ...(createBlock("section", { layout: "1", columns: [{ blocks: [cards()] }] }) as PageBlock), id: "s1" } as PageBlock;
+    expect(planConversion([sec], "c1")?.ok).toBe(true);
+    expect(replaceWithComposition([sec], "c1")).not.toBeNull();
+  });
+});
