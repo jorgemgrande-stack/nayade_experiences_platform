@@ -124,6 +124,11 @@ function selectors(type: BlockType, id: string, lay: string): Record<GeoRegion, 
   };
 }
 
+/** ¿Tiene el bloque alguna medida interior propia? Sin ellas su HTML es exactamente el de siempre, sin marcas. */
+export const hasGeo = (b: { box?: BlockBoxModel }): boolean => !!b.box && DEVICES.some((d) => !!b.box?.[d]?.geo);
+/** Marca de una parte medible (`data-geo`); solo en bloques con medidas interiores. */
+export const geoAttr = (b: { box?: BlockBoxModel }, part: "content" | "item" | "pad" | "row" | "actions"): { "data-geo"?: string } => (hasGeo(b) ? { "data-geo": part } : {});
+
 /** CSS de las medidas interiores. `id` ya viene validado por quien llama (`layoutCss`). */
 export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel | undefined): string {
   const allowed = GEO_BY_TYPE[type];

@@ -80,7 +80,7 @@ describe("medidas interiores: el lienzo, la vista previa y la web pintan lo mism
       if (type === "hero" || type === "cta") Object.assign(data, { buttonLabel: "Ir", buttonUrl: "/x" });
       if (type === "cards") Object.assign((data.items as object[])[0], { buttonLabel: "Ir", buttonUrl: "/x" });
       let out = "";
-      try { out = render(normalizeBlocks([{ ...b, id: "b1" }]), true); } catch (e) {
+      try { out = render(normalizeBlocks([{ ...b, id: "b1", box: { mobile: { geo: { [keys[0]]: { align: "start", maxW: dim(300) } } } } }]), true); } catch (e) {
         // `newsletter` y `trial_signup` piden el cliente tRPC, que aquí no existe
         if (type === "newsletter" || type === "trial_signup") continue;
         throw e;
@@ -99,6 +99,15 @@ describe("medidas interiores: el lienzo, la vista previa y la web pintan lo mism
     const css = layoutCss(make("section", { desktop: { geo: { page: { pad: { l: px(68) } } } } }));
     expect(css).toContain('[data-geo-page="b1"]{padding-left:68px!important}');
     expect(css).not.toContain("section.container");
+  });
+  it("preguntas frecuentes: solo con medidas propias el relleno vertical pasa a la fila", () => {
+    const rows = render([make("faq", { desktop: { geo: { rows: { minH: dim(61) } } } })], false);
+    expect(rows).toContain('[data-geo="row"]{min-height:61px!important}');
+    expect(rows).toMatch(/<details data-geo="item" class="group px-5 \[&/);
+    expect(rows).toMatch(/<summary data-geo="row" class="[^"]*gap-4 py-4 /);
+    const plain = render([make("faq", { desktop: { w: dim(700) } })], false);
+    expect(plain).toContain('class="group px-5 py-4 [&');
+    expect(plain).not.toContain("data-geo");
   });
   it("sin medidas propias no hay hoja ni marco añadido", () => {
     expect(render([make("accordion", {})], false)).not.toContain("data-lay");
