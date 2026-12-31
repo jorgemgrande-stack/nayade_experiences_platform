@@ -173,7 +173,7 @@ export default {
   },
   wizard: {
     title: "Asistente de telefonía",
-    description: "Diez pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día.",
+    description: "Siete pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día.",
     checkDone: "Comprobación terminada",
     svcPbx: "Configurar la centralita",
     svcCrm: "Extensiones y llamadas",

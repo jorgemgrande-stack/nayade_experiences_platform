@@ -53,6 +53,10 @@ describe("simulador de contratación y compatibilidades (16 escenarios)", () => 
   it("2. WhatsApp AI que necesita numeración: sin número, sin configurar", () => {
     expect(st(base(), "whatsapp_ai")).toBe("not_configured");
   });
+  it("WhatsApp conectado en Meta con número propio: operativo sin asignar un número de Zadarma", () => {
+    expect(st(base({ numbers: [num(["pbx"])], whatsappMeta: true }), "whatsapp_ai")).toBe("operational");
+    expect(st(base({ numbers: [num(["pbx"])], whatsappMeta: false }), "whatsapp_ai")).not.toBe("operational");
+  });
   it("3. Elephant Phone sin IA: la centralita opera y la IA no figura", () => {
     const f = full({ voiceEngine: null, voiceAssistant: null, licensed: { ...base().licensed, voice: false, reception: false, whatsapp: false } });
     expect(st(f, "pbx")).toBe("operational");

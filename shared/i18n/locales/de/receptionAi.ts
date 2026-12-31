@@ -170,6 +170,7 @@ export default {
     showPrompt: "Anweisungen des Assistenten ansehen",
     todoTitle: "Was du in Vapi tun musst",
     todo1: "Weise den Assistenten «Rezeption …» deiner Vapi-Telefonnummer zu (oder leite Anrufe, die dein Team nicht annimmt, auf diese Nummer um).",
+    todo1External: "Weise den Assistenten «{name}» deiner Vapi-Telefonnummer zu (oder leite Anrufe, die dein Team nicht annimmt, auf diese Nummer um).",
     todo2: "Wähle bei Bedarf die Stimme des Assistenten in Vapi: Die Synchronisierung ändert sie nicht.",
     todo3: "Ändere in Vapi weder Anweisungen noch Werkzeuge: Sie werden bei der Synchronisierung überschrieben.",
     addresses: "Adressen, die der Assistent verwendet (die Synchronisierung richtet sie ein):",

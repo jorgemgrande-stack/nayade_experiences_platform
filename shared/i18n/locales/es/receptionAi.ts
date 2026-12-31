@@ -167,6 +167,7 @@ export default {
     showPrompt: "Ver instrucciones del asistente",
     todoTitle: "Qué tienes que hacer en Vapi",
     todo1: "Asigna el asistente «Recepción …» a tu número de teléfono de Vapi (o desvía a ese número las llamadas que tu equipo no coja).",
+    todo1External: "Asigna el asistente «{name}» a tu número de teléfono de Vapi (o desvía a ese número las llamadas que tu equipo no coja).",
     todo2: "Si quieres, elige la voz del asistente en Vapi: sincronizar no la cambia.",
     todo3: "No cambies en Vapi las instrucciones ni las herramientas: se sobrescriben al sincronizar.",
     addresses: "Direcciones que usa el asistente (las configura la sincronización):",

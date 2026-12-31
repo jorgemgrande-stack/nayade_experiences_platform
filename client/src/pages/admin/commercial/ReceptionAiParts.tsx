@@ -513,7 +513,7 @@ export function VoiceTab({ canPreview = true }: { canPreview?: boolean }) {
       </FormSection>
       <FormSection title={t("receptionAi.voice.todoTitle")}>
         <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>{t("receptionAi.voice.todo1")}</li>
+          <li>{s.external?.name ? t("receptionAi.voice.todo1External", { name: s.external.name }) : t("receptionAi.voice.todo1")}</li>
           <li>{t("receptionAi.voice.todo2")}</li>
           <li>{t("receptionAi.voice.todo3")}</li>
         </ol>
