@@ -621,7 +621,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onFocus={(e) => {
           setFocused(true);
           startRaw.current = raw;
-          if (raw !== html && e.currentTarget.innerHTML === html) setEditableHtml(e.currentTarget, raw);
+          if (raw !== html && sameEditableHtml(e.currentTarget, html)) setEditableHtml(e.currentTarget, raw);
           // Solo al empezar la edición: volver a enfocar (p. ej. tras escribir un enlace) no cambia la línea base
           if (focusBase.current === null) { focusBase.current = cleanEditableHtml(e.currentTarget); focusRaw.current = rawRef.current; }
         }}
