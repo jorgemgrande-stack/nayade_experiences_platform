@@ -7,7 +7,7 @@ export const STUDIO_DE_CONVERSION_COMPOSICION: Record<string, string> = {
   "Convertir hará que se pierda esto:": "Beim Umwandeln geht Folgendes verloren:",
   "Tarjeta {n}: el icono superpuesto pasa a ser una imagen en la columna, sin su posición sobre la foto.": "Karte {n}: Das überlagerte Symbol wird zu einem Bild in der Spalte, ohne seine Position über dem Foto.",
   "No se ha convertido: la composición necesita secciones dentro de secciones y este módulo ya está dentro de una columna o ventana; la página no se podría guardar. Sácalo primero a primer nivel.": "Nicht umgewandelt: Die Komposition braucht Abschnitte in Abschnitten, und dieses Modul liegt bereits in einer Spalte oder einem Fenster; die Seite ließe sich nicht speichern. Hole es zuerst auf die oberste Ebene.",
-  "El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el tono y los espacios.": "Hintergrund und Aussehen des Moduls gelten für die erste Zeile; die übrigen Zeilen übernehmen nur Ton und Abstände.",
+  "El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el espaciado lateral y el ancho.": "Hintergrund und Aussehen des Moduls gelten für die erste Zeile; die übrigen Zeilen übernehmen nur den seitlichen Abstand und die Breite.",
   "Se ha repartido en varias filas (una sección por fila).": "Auf mehrere Zeilen verteilt (ein Abschnitt pro Zeile).",
   "Convertir igualmente": "Trotzdem umwandeln",
   "Las tarjetas están en un carrusel: la composición las coloca en una rejilla.": "Die Karten sind in einem Karussell: Die Komposition legt sie in ein Raster.",
