@@ -110,7 +110,7 @@ function Datum({ d }: { d: FlowDatum }) {
     <li className="rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="shrink-0 text-muted-foreground [&>svg]:h-5 [&>svg]:w-5" aria-hidden="true">{d.icon}</span>
-        <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">{d.label}</span>
+        <span className="min-w-[8rem] flex-1 break-words text-sm font-medium text-foreground">{d.label}</span>
         <StepBadge state={d.state} badge={d.badge} />
         {d.where && (
           <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex w-full items-center gap-1 rounded pl-8 text-sm text-success sm:w-auto sm:pl-0 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
