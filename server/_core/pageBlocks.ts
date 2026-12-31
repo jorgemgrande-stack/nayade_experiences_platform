@@ -163,6 +163,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d), ...bxField(d) };
     case "columns":
       return {
+        ...(str(d.eyebrow, 80) ? { eyebrow: str(d.eyebrow, 80) } : {}),
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
         imagePosition: oneOf(d.imagePosition, ["left", "right"] as const, "right"), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl),
       };
@@ -713,7 +714,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(link(b.data.url, b.data.label));
         break;
       case "columns":
-        parts.push(h(2, b.data.title), b.data.html, img(b.data.imageUrl, b.data.imageAlt), link(b.data.buttonUrl, b.data.buttonLabel));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), b.data.html, img(b.data.imageUrl, b.data.imageAlt), link(b.data.buttonUrl, b.data.buttonLabel));
         break;
       case "contact_form":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");

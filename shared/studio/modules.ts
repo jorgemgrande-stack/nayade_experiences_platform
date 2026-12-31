@@ -515,6 +515,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }], advanced: true },
   ]),
   mod("columns", "secciones", "columns", "columnas texto imagen dos", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, independiente de él." },
     { key: "title", label: "Título de la sección", kind: "text", max: 200, inline: true },
     { key: "html", label: "Texto", kind: "rich", inline: true },
     { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
