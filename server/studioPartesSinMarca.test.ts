@@ -77,7 +77,7 @@ if (process.env.STUDIO_FIXTURE) {
       expect(out.match(/<\w+ [^>]*data-part="items\./g)).toHaveLength(1);
       // Fuera de la hoja de estilos y de esa parte, el HTML es el de siempre
       const strip = (h: string) => h.replace(/<style>.*?<\/style>/g, "").replace(/ data-part="items\.2\.title"/, "");
-      expect(strip(out).replace(/ class="([^"]*)"/g, "")).toBe(strip(before.cases.portada.web).replace(/ class="([^"]*)"/g, ""));
+      expect(strip(out)).toBe(strip(before.cases.portada.web));
     });
     it("todas las formas de editar escriben la marca; borrar el último ajuste la retira", () => {
       const k = "items.0.badge";
