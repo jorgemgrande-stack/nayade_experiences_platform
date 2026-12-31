@@ -55,7 +55,14 @@ export const VOICE_TRANSFER_EXTENSIONS = ["100", "101"] as const;
 export const extensionSipUri = (ext: string): string => `sip:${ext}@pbx.zadarma.com`;
 const sipTarget = (v: string | null | undefined): string | null => VOICE_TRANSFER_EXTENSIONS.map(extensionSipUri).find((u) => u === v) ?? null;
 
+/**
+ * Con centralita propia las llamadas entran por SIP, y ahí la transferencia automática no está validada (31/12: no sonó,
+ * quedó en silencio y el asistente no recuperó la llamada). Hasta validarla no se publica y se ofrece devolver la llamada.
+ */
+const sipWithoutTransfer = (x: ToolExtras): boolean => !!x.ownNumbers?.length;
+
 export const transferTarget = (x: ToolExtras): string | null => {
+  if (sipWithoutTransfer(x)) return null;
   if (x.settings.transferEnabled && sipTarget(x.transferConsent)) return sipTarget(x.transferConsent);
   const n = transferCandidate(x);
   return n && x.transferConsent === n ? n : null;
@@ -71,6 +78,7 @@ const requestRule = (s: ReceptionSettings): string => {
 export function toolRules(x: ToolExtras): string {
   const out: string[] = [];
   if (transferTarget(x)) out.push(`Excepción a lo anterior: si piden hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pasa la llamada con la herramienta de transferencia; si no, toma sus datos para que le llamen.`);
+  if (sipWithoutTransfer(x) && x.settings.transferEnabled) out.push(`No puedes pasar la llamada a una persona: si la piden, dilo con naturalidad${x.settings.callbackEnabled ? " y ofrece que le devuelvan la llamada" : ""}.`);
   if (x.settings.leadEnabled || x.settings.callbackEnabled) out.push(requestRule(x.settings));
   if (x.knowledgeTool) out.push(KNOWLEDGE_TOOL_RULE);
   return out.join("\n");
@@ -350,11 +358,11 @@ export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id:
 /** Número al que la voz PODRÍA transferir según la recepcionista, y si un administrador ya lo aceptó para la voz. */
 export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean; extensions: string[]; extension: string | null }> {
   const x = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
-  const number = x && x.settings.enabled ? transferCandidate(x) : null;
+  const number = x && x.settings.enabled && !sipWithoutTransfer(x) ? transferCandidate(x) : null;
   const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
   // Las extensiones solo se ofrecen con la transferencia activada y centralita propia
   // El proveedor solo ha confirmado las extensiones de la centralita de Big Elephant: a otra empresa no se le ofrecen
-  const extensions = isEleaTenant(deps.tenantId()) && x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length ? [...VOICE_TRANSFER_EXTENSIONS] : [];
+  const extensions = isEleaTenant(deps.tenantId()) && x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length && !sipWithoutTransfer(x) ? [...VOICE_TRANSFER_EXTENSIONS] : [];
   const extension = extensions.find((e) => extensionSipUri(e) === stored) ?? null;
   return { number, consented: !!number && stored === number, extensions, extension };
 }
