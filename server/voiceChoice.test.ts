@@ -15,3 +15,12 @@ describe("voz y velocidad elegidas por la empresa", () => {
     expect(sanitizeVoiceChoice({ voiceId: "es-ES-TrianaNeural", speed: 1.214 })).toEqual({ voiceId: "es-ES-TrianaNeural", speed: 1.21 });
   });
 });
+
+describe("idioma y proveedor", () => {
+  it("no aplica una voz de otro idioma ni velocidad a un proveedor distinto de Azure", () => {
+    const de = { voice: { provider: "azure", voiceId: "de-DE-KatjaNeural" }, transcriber: { language: "de" } };
+    expect(applyVoiceChoice(de, { voiceId: "es-ES-TrianaNeural", speed: null })).toEqual(de);
+    const other = { voice: { provider: "11labs", voiceId: "x" } };
+    expect(applyVoiceChoice(other, { voiceId: null, speed: 1.8 })).toBe(other);
+  });
+});

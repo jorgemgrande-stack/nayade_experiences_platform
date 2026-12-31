@@ -464,9 +464,10 @@ const KEEP = "__keep__";
 /** Voz y velocidad propias de la empresa. «La actual» no toca lo que el asistente ya tiene en el proveedor. */
 function VoiceChoiceCard() {
   const { t } = useI18n();
+  const utils = trpc.useUtils();
   const q = trpc.receptionAi.voiceChoice.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const save = trpc.receptionAi.saveVoiceChoice.useMutation({
-    onSuccess: () => { toast.success(t("receptionAi.voice.choice.saved")); void q.refetch(); },
+    onSuccess: () => { toast.success(t("receptionAi.voice.choice.saved")); void q.refetch(); void utils.receptionAi.voiceStatus.invalidate(); },
     onError: (e) => toastError(e),
   });
   const [voiceId, setVoiceId] = useState<string | null>(null);

@@ -365,6 +365,12 @@ export class ReceptionService {
     return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;
   }
 
+  /** Huella de lo sincronizado; la voz elegida cuenta, para avisar de que aún no se ha aplicado. */
+  private async syncHash(payload: unknown): Promise<string> {
+    const c = await this.d.voiceChoice?.().catch(() => null);
+    return sha(JSON.stringify(payload) + (c && (c.voiceId || c.speed != null) ? JSON.stringify(c) : ""));
+  }
+
   async voiceStatus(): Promise<VoiceStatus> {
     const [settings, creds] = await Promise.all([this.d.store.settings(), this.d.vapi.credentials()]);
     const secret = usableWebhookSecret(creds.webhookSecret);
@@ -378,7 +384,7 @@ export class ReceptionService {
     if (!secret) problems.push("Falta la clave de verificación de llamadas de Vapi (al menos 24 caracteres), en la misma integración.");
     if (!settings.enabled) problems.push("La recepcionista está desactivada: puedes prepararlo todo, pero no atenderá hasta que la actives en «Configuración».");
     let inSync: boolean | null = null;
-    if (settings.vapiSyncedHash && secret) inSync = sha(JSON.stringify(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
+    if (settings.vapiSyncedHash && secret) inSync = (await this.syncHash(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
     else if (settings.vapiSyncedHash) inSync = false;
     const credentialsOk = !!creds.apiKey && !!secret;
     const realCallSeen = ((await this.d.store.conversations({ channel: "voice", days: 3650, limit: 1, offset: 0 }).catch(() => ({ total: 0 }))).total ?? 0) > 0;
@@ -454,7 +460,7 @@ export class ReceptionService {
     }
     const assistantId = typeof body?.id === "string" ? body.id.slice(0, 80) : settings.vapiAssistantId;
     if (!assistantId) throw new ReceptionError("unavailable", "Vapi no ha devuelto el identificador del asistente.");
-    await this.d.store.setVapiSync({ assistantId, hash: sha(JSON.stringify(payload)) });
+    await this.d.store.setVapiSync({ assistantId, hash: await this.syncHash(payload) });
     return { assistantId, created: assistantId !== settings.vapiAssistantId };
   }
 

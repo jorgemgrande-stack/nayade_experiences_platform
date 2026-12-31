@@ -155,13 +155,13 @@ export default {
   voice: {
     choice: {
       title: "Stimme und Sprechtempo des Assistenten",
-      help: "Legen Sie fest, wie er klingt. Die Auswahl gilt ab der nächsten Aktualisierung der Anweisungen; was Sie nicht wählen, bleibt unverändert.",
+      help: "Lege fest, wie er klingt. Die Auswahl gilt ab der nächsten Aktualisierung der Anweisungen; was du nicht wählst, bleibt unverändert. Die hier gewählte Stimme hat Vorrang vor der im Profil und muss zur Sprache des Assistenten passen.",
       voice: "Stimme",
       keep: "Die aktuelle Stimme des Assistenten",
       speed: "Sprechtempo",
       speedHint: "Zwischen 0,5 und 2 (1 ist normal). Leer: nicht ändern.",
       save: "Stimme speichern",
-      saved: "Stimme gespeichert. Aktualisieren Sie die Anweisungen, um sie anzuwenden.",
+      saved: "Stimme gespeichert. Aktualisiere die Anweisungen, um sie anzuwenden.",
     },
     syncedCreated: "Assistent in deinem Vapi-Konto erstellt",
     syncedUpdated: "Assistent in deinem Vapi-Konto aktualisiert",

@@ -25,11 +25,15 @@ export function applyVoiceChoice(body: Record<string, unknown>, choice: VoiceCho
   if (!choice || (!choice.voiceId && choice.speed == null)) return body;
   const current = (body.voice && typeof body.voice === "object" ? body.voice : null) as Record<string, unknown> | null;
   const speed = choice.speed == null ? {} : { speed: choice.speed };
-  if (choice.voiceId) {
+  // Una voz de otro idioma no se aplica: si la empresa cambia de idioma, la elección anterior deja de servir
+  const spoken = String((body.transcriber as { language?: unknown } | undefined)?.language ?? "").slice(0, 2);
+  const voiceId = choice.voiceId && (!/^[a-z]{2}$/.test(spoken) || choice.voiceId.startsWith(`${spoken}-`)) ? choice.voiceId : null;
+  if (voiceId) {
     // Los ajustes de otro proveedor no valen para una voz de Azure
-    return { ...body, voice: { ...(current?.provider === "azure" ? current : {}), provider: "azure", voiceId: choice.voiceId, ...speed } };
+    return { ...body, voice: { ...(current?.provider === "azure" ? current : {}), provider: "azure", voiceId, ...speed } };
   }
-  return current ? { ...body, voice: { ...current, ...speed } } : body;
+  // La velocidad solo tiene ese margen en Azure: en otro proveedor podría rechazar la actualización entera
+  return current?.provider === "azure" ? { ...body, voice: { ...current, ...speed } } : body;
 }
 
 export async function readVoiceChoice(): Promise<VoiceChoice> {

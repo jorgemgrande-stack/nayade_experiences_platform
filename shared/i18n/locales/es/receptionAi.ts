@@ -152,7 +152,7 @@ export default {
   voice: {
     choice: {
       title: "Voz y velocidad del asistente",
-      help: "Elige cómo suena. Se aplica la próxima vez que actualices las instrucciones del asistente; lo que no elijas se queda como está.",
+      help: "Elige cómo suena. Se aplica la próxima vez que actualices las instrucciones del asistente; lo que no elijas se queda como está. La voz elegida aquí manda sobre la del perfil y tiene que ser del idioma del asistente.",
       voice: "Voz",
       keep: "La que ya tiene el asistente",
       speed: "Velocidad",
