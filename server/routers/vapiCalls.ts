@@ -18,6 +18,7 @@ import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "../_core/webhook
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import { meteredFetch, meterVoiceCall } from "../_core/externalMetering";
 import { callerNumber, ownNumbersOrNull } from "../voiceOwnNumbers";
+import { linkReceptionLead, withReceptionContact } from "../receptionAi/callRecord";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -163,7 +164,7 @@ export const vapiCallsRouter = router({
       ]);
 
       return {
-        rows,
+        rows: await withReceptionContact(rows),
         total: Number(countRows[0]?.count ?? 0),
       };
     }),
@@ -176,7 +177,7 @@ export const vapiCallsRouter = router({
         .where(eq(vapiCalls.id, input.id))
         .limit(1);
       if (!row) return null;
-      return row;
+      return (await withReceptionContact([row]))[0];
     }),
 
   // ─── Marcar como revisada ─────────────────────────────────────────────────
@@ -199,6 +200,8 @@ export const vapiCallsRouter = router({
 
       if (!call) throw new Error("Llamada no encontrada");
       if (call.linkedLeadId) return { ok: true, leadId: call.linkedLeadId, existing: true };
+      // La solicitud lleva el mismo contacto que muestra la ficha
+      const [contact] = await withReceptionContact([call]);
 
       const notes = [
         call.summary ? `Resumen IA: ${call.summary}` : "",
@@ -206,9 +209,9 @@ export const vapiCallsRouter = router({
       ].filter(Boolean).join("\n");
 
       const { id: leadId } = await createLead({
-        name: call.customerName || "Llamada Vapi",
-        email: call.customerEmail || placeholderEmail("vapi", call.vapiCallId),
-        phone: call.phoneNumber ?? undefined,
+        name: contact.customerName || "Llamada Vapi",
+        email: contact.customerEmail || placeholderEmail("vapi", call.vapiCallId),
+        phone: contact.phoneNumber ?? undefined,
         message: notes || "Lead creado desde llamada del Agente IA Vapi",
         source: "Agente IA Vapi",
         leadSourceCode: "VAPI_CALL",
@@ -366,6 +369,8 @@ export const vapiCallsRouter = router({
           console.error("[VAPI Sync] Error upserting call:", vapiCallId, e.message);
           errors++;
         }
+        // También las llamadas ya guardadas: enlaza la solicitud que registró la recepcionista
+        await linkReceptionLead(vapiCallId);
       }
 
       // Backfill: rellenar nombre/email desde rawPayload para registros sin datos
