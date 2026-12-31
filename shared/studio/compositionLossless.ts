@@ -31,6 +31,18 @@ export function carryBlockProps<T extends PageBlock>(from: PageBlock, to: T): T 
   return out as unknown as T;
 }
 
+/** Visibilidad (dispositivos, fechas programadas, condiciones): se copia a TODA pieza resultante, para que nada oculto o programado quede público. */
+export function carryVisibility<T extends PageBlock>(from: PageBlock, to: T): T {
+  const out = { ...to } as Record<string, unknown>;
+  const f = from as unknown as Record<string, unknown>;
+  for (const k of ["vis", "responsive"]) if (f[k] !== undefined) out[k] = JSON.parse(JSON.stringify(f[k]));
+  const fs = (f.style ?? {}) as Record<string, unknown>;
+  const style = { ...((out.style as Record<string, unknown>) ?? {}) };
+  for (const k of ["hideOn", "showFrom", "showUntil"]) if (fs[k] !== undefined) style[k] = JSON.parse(JSON.stringify(fs[k]));
+  if (Object.keys(style).length) out.style = style;
+  return out as unknown as T;
+}
+
 const FOCUS_Y: Record<string, "0" | "20" | "35" | "50" | "65" | "80" | "100"> = { top: "0", upper: "20", center: "50", lower: "80", bottom: "100" };
 const FOCUS_PCT: Record<string, number> = { top: 0, upper: 25, center: 50, lower: 75, bottom: 100 };
 const RATIO: Record<string, "auto" | "1-1" | "5-4" | "4-3" | "3-2" | "2-1"> = { auto: "4-3", wide: "2-1", square: "1-1", tall: "5-4" };
@@ -49,7 +61,7 @@ const textBlock = (html: string, align: "left" | "center" = "left"): PageBlock =
 const buttonBlock = (label: string, url: string, variant: "primary" | "outline", align: "left" | "center"): PageBlock => createBlock("button", { label, url, variant, align }) as PageBlock;
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
-export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
+export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
 
 /** Motivo por el que no se convierte. */
 export type ConversionReason = { code: "flip" | "empty" | "type" | "limit"; /** Bloques que ocuparía la composición, los que tiene la página, el total resultante y el límite */ after?: number; current?: number; total?: number; limit?: number };
@@ -82,6 +94,7 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
   if (!overlay && has(c.imageUrl)) {
     kids.push(createBlock("image", { url: c.imageUrl, alt: c.imageAlt ?? "", ...(has(c.imageAlt) ? {} : { decorative: "on" as const }), ratio: RATIO[d.cardRatio ?? "auto"], ratioMobile: RATIO[d.cardRatio ?? "auto"], focusY: FOCUS_Y[c.imageFocus ?? "center"] ?? "50" }) as PageBlock);
   }
+  if (overlay && has(c.iconUrl)) losses.push({ code: "overlayIcon", n: i + 1 });
   if (overlay && has(c.iconUrl)) kids.push(createBlock("image", { url: c.iconUrl, alt: "", decorative: "on", shape: "default" }) as PageBlock);
   if (has(c.title) || has(c.badge)) kids.push(heading(c.title ?? "", c.badge ?? "", "h3", align));
   if (has(c.meta)) kids.push(textBlock(paragraphs(c.meta), align));
@@ -133,17 +146,28 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
 const spansFor = (n: number, perRow: number): string => Array.from({ length: n }, () => String(Math.floor(12 / perRow))).join("-");
 const LAYOUT_BY_COLS = (n: number): SectionLayout => (n <= 1 ? "1" : n === 2 ? "1-1" : n === 3 ? "1-1-1" : n === 4 ? "1-1-1-1" : n === 5 ? "1-1-1-1-1" : n === 6 ? "1-1-1-1-1-1" : n === 7 ? "1-1-1-1-1-1-1" : "1-1-1-1-1-1-1-1");
 
-/** Rejilla de tarjetas: una sola sección (hasta 6 columnas con filas automáticas) o varias filas si hay más. */
+/** Rejilla de tarjetas: una sección por fila de `perRow` tarjetas; la última fila conserva el ancho de las demás (huecos o ocupación exacta). */
 function grid(cards: PageBlock[], perRow: number): PageBlock[] {
-  const MAX = 6;
-  const make = (slice: PageBlock[]): PageBlock => section(LAYOUT_BY_COLS(slice.length), slice.map((x) => [x]), { gap: "m", valign: "stretch", ...(slice.length > perRow && perRow >= 1 && perRow <= 6 ? { spans: spansFor(slice.length, perRow) } : {}) });
+  const per = Math.min(8, Math.max(1, Math.floor(perRow) || 1));
   const out: PageBlock[] = [];
-  for (let i = 0; i < cards.length; i += MAX) out.push(make(cards.slice(i, i + MAX)));
+  for (let i = 0; i < cards.length; i += per) {
+    const slice = cards.slice(i, i + per);
+    const cols: PageBlock[][] = slice.map((x) => [x]);
+    const partial = slice.length < per;
+    // Fila incompleta: ocupación exacta de la rejilla de 12 si es entera; si no, columnas vacías hasta completar la fila
+    const exact = partial && per <= 6 && 12 % per === 0;
+    if (partial && !exact) while (cols.length < per) cols.push([]);
+    out.push(section(LAYOUT_BY_COLS(cols.length), cols, { gap: "m", valign: "stretch", ...(exact ? { spans: spansFor(slice.length, per) } : {}) }));
+  }
   return out.length ? out : [section("1", [[]])];
 }
 
+const SUBTITLE_MAX = 300;
 function headerBlocks(title: string, intro: string): PageBlock[] {
-  return has(title) || has(intro) ? [heading(title, "", "h2", "center", intro ?? "")] : [];
+  if (!has(title) && !has(intro)) return [];
+  // El subtítulo del titular admite 300 caracteres: una introducción más larga va ENTERA en un texto propio, sin recortar
+  if (has(intro) && intro.length > SUBTITLE_MAX) return [heading(title, "", "h2", "center", ""), textBlock(paragraphs(intro), "center")];
+  return [heading(title, "", "h2", "center", intro ?? "")];
 }
 
 function nonDefaultParts(b: PageBlock, losses: ConversionNote[]): void {
@@ -171,7 +195,7 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
   rows[0] = carryBlockProps(b, rows[0]);
   if (rows.length > 1) notes.push({ code: "rows" });
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  return { blocks: [...headerBlocks(d.title, d.intro), ...rows], losses, notes };
+  return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losses: ConversionNote[]): PageBlock {
@@ -187,7 +211,8 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   }
   const sec = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
   const layers = f.app?.layers?.length ? (JSON.parse(JSON.stringify(f.app.layers)) as BgLayer[]) : [];
-  sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), ...(f.app?.text ? { tone: f.app.text } : {}), padTop: "s", padBottom: "s", padX: "s" };
+  const cardLike = b.data.variant !== "rows";
+  sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), ...(cardLike ? { border: "thin", radius: "l", shadow: "s" } : {}), ...(f.app?.text ? { tone: f.app.text } : {}), padTop: "s", padBottom: "s", padX: "s" };
   if (layers.length) sec.layers = layers;
   if (f.app?.look) sec.look = { base: JSON.parse(JSON.stringify(f.app.look)) };
   return sec as unknown as PageBlock;
@@ -208,8 +233,9 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   const cards = d.items.map((f, i) => featureSection(b, f, i, losses));
   const rows = grid(cards, Number(d.columns) || 3);
   rows[0] = carryBlockProps(b, rows[0]);
+  if (rows.length > 1) notes.push({ code: "rows" });
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  return { blocks: [...headerBlocks(d.title, d.intro), ...rows], losses, notes };
+  return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 /** Plan de conversión sin pérdidas de tarjetas y ventajas (`null`: ese tipo lo resuelve la conversión de siempre). */

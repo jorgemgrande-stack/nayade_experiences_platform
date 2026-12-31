@@ -84,11 +84,11 @@ describe("variantes y avisos", () => {
     expect(losses.map((l) => l.code).sort()).toEqual(["badgeState", "carousel", "horizontal", "parts"]);
     expect(losses.find((l) => l.code === "badgeState")?.n).toBe(1);
   });
-  it("más de seis tarjetas: varias filas, con los ajustes del módulo en la primera", () => {
+  it("más tarjetas que columnas: varias filas, con los ajustes del módulo en la primera", () => {
     const many = cards({ columns: "3" }, Array.from({ length: 8 }, (_, i) => rich(i + 1)));
     const plan = losslessPlan(many) as { blocks: PageBlock[]; notes: string[] };
     const rows = plan.blocks.filter((x) => x.type === "section");
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(3);
     expect((rows[0].style as { anchor: string }).anchor).toBe("salidas");
     expect((rows[1].style as { anchor?: string } | undefined)?.anchor ?? "").toBe("");
     expect((plan.notes as Array<{ code: string }>).map((n) => n.code)).toContain("rows");
@@ -149,3 +149,42 @@ describe("Revisión: pérdidas declaradas en Ventajas e instancias", () => {
     expect(p.losses.some((l) => l.code === "componentInst")).toBe(true);
   });
 });
+
+describe("Revisión 2: visibilidad, introducción larga, filas y avisos", () => {
+  const cards = (n: number, columns: string, extra: Record<string, unknown> = {}, data: Record<string, unknown> = {}) =>
+    ({ ...(createBlock("cards", { title: "T", intro: "", columns, items: Array.from({ length: n }, (_, i) => ({ title: `C${i}`, text: "x" })), ...data }) as PageBlock), id: "c9", ...extra }) as PageBlock;
+  const secs = (p: unknown) => (p as { blocks: PageBlock[] }).blocks.filter((b) => b.type === "section") as unknown as { data: { layout: string; spans?: string; columns: { blocks: unknown[] }[] } }[];
+  it("8 tarjetas de 4: dos filas de 4, sin trozos de 6+2", () => {
+    const s = secs(losslessPlan(cards(8, "4")));
+    expect(s.map((x) => x.data.columns.length)).toEqual([4, 4]);
+  });
+  it("5 columnas con 7 elementos: la fila incompleta conserva 5 columnas", () => {
+    const s = secs(losslessPlan(feat5(7)));
+    expect(s.map((x) => x.data.columns.length)).toEqual([5, 5]);
+  });
+  it("3 columnas con 4 tarjetas: la última fila ocupa lo mismo (spans 4)", () => {
+    const s = secs(losslessPlan(cards(4, "3")));
+    expect(s[1].data.spans).toBe("4");
+  });
+  it("lo oculto o programado no se hace público en ninguna fila ni en la cabecera", () => {
+    const p = losslessPlan(cards(8, "4", { style: { hideOn: ["mobile"], showFrom: "2030-01-01" }, vis: { x: 1 } })) as { blocks: PageBlock[] };
+    for (const b of p.blocks) {
+      const st = (b as unknown as { style?: { hideOn?: string[]; showFrom?: string } }).style;
+      expect(st?.hideOn).toEqual(["mobile"]);
+      expect(st?.showFrom).toBe("2030-01-01");
+    }
+  });
+  it("una introducción de 500 caracteres no se recorta", () => {
+    const intro = "a".repeat(500);
+    const p = losslessPlan(cards(2, "2", {}, { intro })) as { blocks: PageBlock[] };
+    const all = JSON.stringify(p.blocks);
+    expect(all).toContain(intro);
+  });
+  it("el icono superpuesto de una tarjeta overlay se avisa", () => {
+    const p = losslessPlan(cards(1, "1", {}, { variant: "overlay", items: [{ title: "A", imageUrl: "/files/a.jpg", iconUrl: "/files/i.png" }] })) as { losses: { code: string }[] };
+    expect(p.losses.some((l) => l.code === "overlayIcon")).toBe(true);
+  });
+});
+function feat5(n: number): PageBlock {
+  return { ...(createBlock("features", { title: "", intro: "", columns: "5", items: Array.from({ length: n }, (_, i) => ({ icon: "star", title: `V${i}`, text: "t" })) }) as PageBlock), id: "f5" } as PageBlock;
+}

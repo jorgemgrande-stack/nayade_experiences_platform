@@ -413,6 +413,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   const blocks = doc.blocks;
   // Siempre el documento vigente: las acciones diferidas (avisos con botón) no deben aplicar una copia vieja
+  // El aviso de pérdidas es de ESTA página e idioma: al cambiar, se retira
+  useEffect(() => () => { toast.dismiss("convert-composition"); }, [slug, lang]);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const found = selectedId ? findBlock(blocks, selectedId) : null;
@@ -1919,10 +1921,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
+                          : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono superpuesto pasa a ser una imagen en la columna, sin su posición sobre la foto.", { n: l.n ?? 0 })
                           : l.code === "componentInst" ? tx("Los valores, filas y variante de la instancia del componente no se trasladan a los bloques libres.")
                           : l.code === "parts" ? tx("Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.")
                           : tx("El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente."));
-                        toast.warning(tx("Convertir hará que se pierda esto:") + " " + lines.join(" · "), { duration: 20000, action: { label: tx("Convertir igualmente"), onClick: apply } });
+                        toast.warning(tx("Convertir hará que se pierda esto:") + " " + lines.join(" · "), { id: "convert-composition", duration: 20000, action: { label: tx("Convertir igualmente"), onClick: apply } });
                       }}
                       disabled={!!viewing}
                       className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"

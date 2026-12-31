@@ -5,6 +5,7 @@ export const STUDIO_DE_CONVERSION_COMPOSICION: Record<string, string> = {
   "No se ha convertido: este tipo de bloque no se puede convertir en composición.": "Nicht umgewandelt: Dieser Blocktyp lässt sich nicht in eine Komposition umwandeln.",
   "No se ha convertido: la composición necesita {after} bloques y la página pasaría de {current} a {total}, por encima del límite de {limit}. No se ha cambiado nada.": "Nicht umgewandelt: Die Komposition braucht {after} Blöcke und die Seite käme von {current} auf {total}, über dem Limit von {limit}. Es wurde nichts geändert.",
   "Convertir hará que se pierda esto:": "Beim Umwandeln geht Folgendes verloren:",
+  "Tarjeta {n}: el icono superpuesto pasa a ser una imagen en la columna, sin su posición sobre la foto.": "Karte {n}: Das überlagerte Symbol wird zu einem Bild in der Spalte, ohne seine Position über dem Foto.",
   "Convertir igualmente": "Trotzdem umwandeln",
   "Las tarjetas están en un carrusel: la composición las coloca en una rejilla.": "Die Karten sind in einem Karussell: Die Komposition legt sie in ein Raster.",
   "Las tarjetas son horizontales (foto a un lado): la composición las apila (foto arriba).": "Die Karten sind horizontal (Foto seitlich): Die Komposition stapelt sie (Foto oben).",
