@@ -198,6 +198,26 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
  * directamente (texto simple, sin formato). Si el texto lleva datos de la empresa ({{telefono}}…), al editarlo se ven
  * los marcadores y, al salir, otra vez los datos.
  */
+/**
+ * Escribe el HTML de un campo editable. Con el cursor dentro de un enlace, Chromium puede lanzar NotFoundError
+ * («the node to be removed is no longer a child…») si el vaciado del contenido dispara un foco/desenfoque anidado:
+ * eso tumbaba el lienzo entero. Se reintenta ya fuera de ese evento y, si vuelve a fallar, se deja el contenido como está.
+ */
+function setEditableHtml(el: HTMLElement, html: string) {
+  if (el.innerHTML === html) return;
+  try {
+    el.innerHTML = html;
+  } catch {
+    queueMicrotask(() => {
+      try {
+        if (el.isConnected && el.innerHTML !== html) el.innerHTML = html;
+      } catch {
+        /* el contenido se resincroniza en el siguiente cambio */
+      }
+    });
+  }
+}
+
 function Txt({ k, value, as: Tag = "span", className, style, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
@@ -406,7 +426,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   useLayoutEffect(() => {
     const el = ref.current;
     // El HTML del documento llega saneado del servidor; lo que se escribe aquí se sanea al guardar el borrador
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
   }, [html, editable]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -434,7 +454,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
       focusBase.current = null;
         focusRaw.current = null;
       if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
-      el.innerHTML = startRaw.current === rawRef.current ? html : startRaw.current;
+      setEditableHtml(el, startRaw.current === rawRef.current ? html : startRaw.current);
       return;
     }
     const next = el.innerHTML;
@@ -442,7 +462,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
     focusBase.current = null;
         focusRaw.current = null;
     if (!untouched && next !== rawRef.current) ed.onText(block.id, k, next);
-    else el.innerHTML = html;
+    else setEditableHtml(el, html);
   };
   const applyLink = () => {
     const el = ref.current;
@@ -577,7 +597,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onFocus={(e) => {
           setFocused(true);
           startRaw.current = raw;
-          if (raw !== html && e.currentTarget.innerHTML === html) e.currentTarget.innerHTML = raw;
+          if (raw !== html && e.currentTarget.innerHTML === html) setEditableHtml(e.currentTarget, raw);
           // Solo al empezar la edición: volver a enfocar (p. ej. tras escribir un enlace) no cambia la línea base
           if (focusBase.current === null) { focusBase.current = e.currentTarget.innerHTML; focusRaw.current = rawRef.current; }
         }}
@@ -841,7 +861,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
   });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
   }, [html, editable, Tag]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -851,7 +871,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
     <El
       ref={(el: HTMLElement | null) => {
         ref.current = el;
-        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
       }}
       style={style}
       data-part={k}
@@ -867,12 +887,12 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
         if (cancelled.current) {
           cancelled.current = false;
           if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
-          e.currentTarget.innerHTML = startRaw.current;
+          setEditableHtml(e.currentTarget, startRaw.current);
           return;
         }
         const next = titleHtmlOf(e.currentTarget);
         if (next !== rawRef.current) ed.onText(block.id, k, next);
-        else e.currentTarget.innerHTML = html;
+        else setEditableHtml(e.currentTarget, html);
       }}
       onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
       onKeyDown={(e) => {
