@@ -492,7 +492,35 @@ function unmappedFields(d: object, mapped: Set<string>, defaults: Record<string,
 const TAB_KEYS_MAPPED = new Set(["title", "intro", "items", "layout", "selector"]);
 const TAB_ITEM_MAPPED = new Set(["label", "title", "text", "bullets", "imageUrl", "imageAlt", "linkLabel", "linkUrl"]);
 
-function tabsPlan(b: BlockOf<"tabs">): CompositionPlan | { reason: ConversionReason } {
+/**
+ * Selector de una pestaña: un texto pulsable (el bloque entero es el botón, también con el teclado) con la línea de la pestaña en
+ * «Apariencia» (estado «seleccionado») y el color del texto en sus reacciones. Todo se edita desde el inspector.
+ */
+function tabSelector(label: string, i: number, key: string): PageBlock {
+  const block = textBlock(paragraphs(label)) as unknown as Record<string, unknown>;
+  const piece = block as unknown as PageBlock;
+  typography(piece, "body", { size: 14, line: 20, weight: 600, color: "muted-foreground" });
+  padOf(piece, () => ({ t: px(12), r: px(16), b: px(10), l: px(16) }));
+  trimParagraph(piece);
+  const line = (color: string, alpha?: number) => ({ bottom: { w: 2, style: "solid", color, ...(alpha === undefined ? {} : { alpha }) } });
+  block.look = { base: { border: line("primary", 0) }, selected: { border: line("primary", 100) } };
+  const on = { typo: { body: { color: "foreground" } } };
+  block.interact = {
+    on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key, value: String(i) }] }],
+    react: [...(i === 0 ? [{ key, is: "", ...on }] : []), { key, is: String(i), ...on }],
+  };
+  return piece;
+}
+
+/** Sección de una columna sin márgenes propios, para agrupar y limitar el ancho como el módulo. */
+function frameSection(blocks: PageBlock[], maxWidth: number): PageBlock {
+  const s = section("1", [blocks], { gap: "none", valign: "top", vspace: "none" });
+  const box = boxOf(s);
+  for (const d of DEVS) (box[d] ??= {}).contentMax = { kind: "len", len: px(maxWidth) };
+  return s;
+}
+
+function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): CompositionPlan | { reason: ConversionReason } {
   const d = b.data;
   if (!d.items.length) return { reason: { code: "empty" } };
   const losses: ConversionNote[] = [];
@@ -504,52 +532,71 @@ function tabsPlan(b: BlockOf<"tabs">): CompositionPlan | { reason: ConversionRea
     for (const [k, v] of Object.entries(t)) if (!TAB_ITEM_MAPPED.has(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   });
   const stateKey = `tabs-${b.id.replace(/[^a-z0-9]/gi, "").slice(-8) || "x"}`.toLowerCase();
-  const n = d.items.length;
-  const out: PageBlock[] = [];
-  const selectors = d.items.map((t, i) => ({
-    ...(buttonBlock(t.label || `${i + 1}`, "", "link", "left") as PageBlock),
-    interact: {
-      on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key: stateKey, value: String(i) }] }],
-      react: [
-        ...(i === 0 ? [{ key: stateKey, is: "", data: { variant: "primary" } }] : []),
-        { key: stateKey, is: String(i), data: { variant: "primary" } },
-      ],
-    },
-  }) as unknown as PageBlock);
+  const st = ((b as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
   const rowsOfSelectors: PageBlock[] = [];
   if (d.selector !== "hide") {
-    // Selector a la izquierda, cada pestaña con su ancho natural (columnas de 2/12), como el módulo de serie
-    const per = Math.min(n, 6);
-    for (let i = 0; i < selectors.length; i += per) {
-      const slice = selectors.slice(i, i + per);
-      rowsOfSelectors.push(section(LAYOUT_BY_COLS(slice.length), slice.map((x) => [x]), { gap: "s", valign: "center", ...(slice.length <= 6 ? { spans: slice.map(() => "2").join("-") } : {}) }));
-    }
+    const row = section(LAYOUT_BY_COLS(Math.min(8, d.items.length)), d.items.slice(0, 8).map((t, i) => [tabSelector(t.label || `${i + 1}`, i, stateKey)]), { gap: "none", valign: "stretch", vspace: "none" });
+    // Cada pestaña con su ancho natural y la línea inferior de la lista, como el módulo
+    const box = boxOf(row);
+    for (const dev of DEVS) (box[dev] ??= {}).cols = { display: "flex", wrap: true, gapX: px(4), gapY: px(4) };
+    (row as unknown as { look: unknown }).look = { base: { border: { bottom: { w: 1, style: "solid", color: "border" } } } };
+    // Más de ocho pestañas no caben en una sección: el resto se añade debajo
+    for (let i = 8; i < d.items.length; i++) losses.push({ code: "itemField", n: i + 1, field: "label" });
+    rowsOfSelectors.push(row);
   }
   const panels = d.items.map((t, i) => {
     const kids: PageBlock[] = [];
-    if (has(t.imageUrl)) kids.push(createBlock("image", { url: t.imageUrl, alt: t.imageAlt ?? "", ...(has(t.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
-    if (has(t.title)) kids.push(heading(t.title, "", "h3", "left"));
-    if (has(t.text)) kids.push(textBlock(paragraphs(t.text)));
+    const pieces: { block: PageBlock; gap: number; text?: boolean }[] = [];
+    const add = (block: PageBlock, text = false) => { pieces.push({ block, gap: kids.length ? 12 : 0, text }); kids.push(block); };
+    if (has(t.imageUrl)) add(createBlock("image", { url: t.imageUrl, alt: t.imageAlt ?? "", ...(has(t.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
+    if (has(t.title)) { const h = heading(t.title, "", "h3", "left"); typography(h, "title", { size: 24, mobileSize: 20, line: 1.33, unit: "n", weight: 600 }); add(h); }
+    if (has(t.text)) { const x = textBlock(paragraphs(t.text)); typography(x, "body", { size: 16, line: 24, color: "muted-foreground" }); add(x, true); }
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
-    if (bullets.length) kids.push(textBlock(`<ul>${bullets.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`));
-    if (has(t.linkLabel) && has(t.linkUrl)) kids.push(buttonBlock(t.linkLabel, t.linkUrl, "outline", "left"));
-    const panel = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
-    panel.style = { ...((panel.style as Record<string, unknown>) ?? {}), ...CARD_PANEL_STYLE };
-    panel.interact = { react: [
+    if (bullets.length) { const x = textBlock(`<ul>${bullets.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>`); typography(x, "body", { size: 14, line: 20 }); add(x, true); }
+    if (has(t.linkLabel) && has(t.linkUrl)) {
+      const link = buttonBlock(t.linkLabel, t.linkUrl, "outline", "left") as unknown as { data: Record<string, unknown> };
+      link.data.variant = "link";
+      link.data.bx = { devices: { desktop: { fontSize: px(14), weight: 600, border: { w: { b: 0 } } } } };
+      add(link as unknown as PageBlock);
+    }
+    const card = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "none", valign: "top" }) as unknown as Record<string, unknown>;
+    card.style = { ...((card.style as Record<string, unknown>) ?? {}), border: "thin", radius: "m", shadow: "s" };
+    card.look = { base: { fill: { kind: "solid", color: "card", alpha: 60 } } };
+    const m = measures(b, 24);
+    m.mobile.pad = { t: px(20), r: px(20), b: px(20), l: px(20) };
+    stackCard(card as unknown as PageBlock, pieces, m, false);
+    const react = [
       ...(i > 0 ? [{ key: stateKey, is: "", hidden: true }] : []),
       ...d.items.flatMap((_, j) => (j === i ? [] : [{ key: stateKey, is: String(j), hidden: true }])),
-    ] };
+    ];
+    // Dentro de otra sección no cabe un nivel más: el panel queda sin el marco que limita el ancho
+    const panel = (nested ? card : frameSection([card as unknown as PageBlock], 768)) as unknown as Record<string, unknown>;
+    panel.interact = { react };
+    padOf(panel as unknown as PageBlock, (dev) => ({ t: px(20), b: px(20 + (st.padBottom === undefined ? (dev === "mobile" ? 32 : 40) : 0)) }));
     return panel as unknown as PageBlock;
   });
-  const body = [...rowsOfSelectors, ...panels];
+  const list = rowsOfSelectors.length && !nested ? [frameSection(rowsOfSelectors, 768)] : rowsOfSelectors;
+  const header = headerBlocks(d.title, d.intro ?? "");
+  if (header.length) {
+    moduleFrame(b, header, [], first);
+    const desk = (dev: Dev) => (dev === "mobile" ? 32 : 40);
+    header.forEach((h, k) => {
+      const box = boxOf(h);
+      for (const dev of DEVS) {
+        const pad = (box[dev] as { geo: { page: { pad: Record<string, unknown> } } }).geo.page.pad;
+        if (k === 0 && st.padTop === undefined) pad.t = px(desk(dev));
+        if (k === header.length - 1) pad.b = px(has(d.intro) ? 4 : 0);
+      }
+    });
+  }
+  const body = [...list, ...panels];
   body[0] = carryBlockProps(b, body[0]);
   // Solo el selector y los paneles heredan el espaciado del módulo; el interactuar de los propios paneles se conserva
   const panelInteract = panels.map((p) => (p as unknown as { interact?: unknown }).interact);
   shareRowStyle(b, body);
   panels.forEach((p, i) => { (p as unknown as { interact?: unknown }).interact = panelInteract[i]; });
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  out.push(...headerBlocks(d.title, d.intro), ...body);
-  return { blocks: out.map((x) => (x === body[0] ? x : carryVisibility(b, x))), losses, notes };
+  return { blocks: [...header, ...body].map((x) => (x === body[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 const ACC_KEYS_MAPPED = new Set(["title", "items", "firstOpen"]);
@@ -580,10 +627,10 @@ function accordionPlan(b: BlockOf<"accordion">): CompositionPlan | { reason: Con
 }
 
 /** Plan de conversión sin pérdidas de tarjetas y ventajas (`null`: ese tipo lo resuelve la conversión de siempre). */
-export function losslessPlan(block: PageBlock, opts: { /** El módulo lleva el titular principal de la página (H1) */ first?: boolean } = {}): CompositionPlan | { reason: ConversionReason } | null {
+export function losslessPlan(block: PageBlock, opts: { /** El módulo lleva el titular principal de la página (H1) */ first?: boolean; /** Está dentro de una sección o ventana */ nested?: boolean } = {}): CompositionPlan | { reason: ConversionReason } | null {
   if (block.type === "cards") return cardsPlan(block, !!opts.first);
   if (block.type === "features") return featuresPlan(block, !!opts.first);
-  if (block.type === "tabs") return tabsPlan(block);
+  if (block.type === "tabs") return tabsPlan(block, !!opts.first, !!opts.nested);
   if (block.type === "accordion") return accordionPlan(block);
   return null;
 }

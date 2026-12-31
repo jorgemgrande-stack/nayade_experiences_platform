@@ -1738,10 +1738,18 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
   const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
-  if (!show && !ed) return null;
+  // Sin destino pero con una acción al pulsarlo (pestañas convertidas, interacciones): es un botón de verdad, sin navegar
+  const action = !show && !ed && !!b.data.label && !!b.interact?.on?.some((r) => r.on === "click");
+  if (!show && !ed && !action) return null;
   const bx = b.data.bx;
-  const link = (
-    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(bx, !!ed)}>
+  const linkClass = cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary");
+  const link = action ? (
+    <button type="button" className={linkClass} {...bxLinkProps(bx, false)}>
+      <Txt k="label" value={b.data.label} />
+      <BxIcon bx={bx} />
+    </button>
+  ) : (
+    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={linkClass} {...bxLinkProps(bx, !!ed)}>
       <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
       <BxIcon bx={bx} />
     </SmartLink>

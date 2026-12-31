@@ -164,7 +164,7 @@ export function planConversion(list: readonly PageBlock[], id: string): Conversi
   const t = target as PageBlock;
   // El módulo que aportaba el titular principal de la página lo sigue aportando tras convertirlo
   const titled = list.findIndex((b) => b.type === "slideshow" || (b.type !== "heading" && !!(b.data as { title?: string }).title));
-  const plan = losslessPlan(t, { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === t.id });
+  const plan = losslessPlan(t, { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === t.id, nested: ancestors > 0 });
   if (plan) return checkConversion(list, plan, t, undefined, ancestors);
   const blocks = toComposition(t);
   if (!blocks) return { ok: false, reason: { code: "type" } };
