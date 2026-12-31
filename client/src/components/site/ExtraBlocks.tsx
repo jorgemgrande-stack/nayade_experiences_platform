@@ -276,13 +276,13 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
           ))}
         </ul>
       )) : null,
-      badge: t.badge || parseState(t.badgeState) ? (
-        <div key="badge" {...dp("badge")} className="space-y-3">
+      badge: t.badge || parseState(t.badgeState) ? box("badge", key("badge"), (
+        <div {...own("badge", key("badge"))} className="space-y-3">
           {t.badge && <p>{(inner.plain(key("badge")) ? PLAIN_PARTS : inner).text(key("badge"), t.badge, { as: "span", className: "inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary" })}</p>}
           {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
         </div>
-      ) : null,
-      link: t.linkLabel && t.linkUrl ? <div key="link" {...dp("link")}>{renderLink?.(t.linkUrl, inner.plain(key("linkLabel")) ? t.linkLabel : inner.text(key("linkLabel"), t.linkLabel), "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
+      )) : null,
+      link: t.linkLabel && t.linkUrl ? box("link", key("linkLabel"), <div {...own("link", key("linkLabel"))}>{renderLink?.(t.linkUrl, inner.plain(key("linkLabel")) ? t.linkLabel : inner.text(key("linkLabel"), t.linkLabel), "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div>) : null,
     };
     const body = (() => {
       if (!customInner) {
