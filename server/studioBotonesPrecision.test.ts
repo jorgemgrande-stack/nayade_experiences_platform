@@ -92,3 +92,20 @@ describe("BE-34: grosor preciso en botones", () => {
     expect(setBxSpec(undefined, "mobile", { weight: 1000 })).toBeUndefined();
   });
 });
+
+import { readFileSync as readSrc } from "node:fs";
+describe("BE-34: el campo de grosor se puede teclear carácter a carácter", () => {
+  const src = readSrc("client/src/components/admin/studio/ButtonPrecisionEditor.tsx", "utf8").replace(/\r\n/g, "\n");
+  const body = src.slice(src.indexOf("export function WeightField"), src.indexOf("function StateFields("));
+  it("onChange solo actualiza un borrador local; el valor se confirma en blur/Intro y se acota a 100–900", () => {
+    expect(body).toContain("onChange={(e) => setDraft(e.target.value)}");
+    expect(body).toContain("onBlur={commit}");
+    expect(body).toContain('e.key === "Enter"');
+    expect(body).toContain("Math.min(900, Math.max(100, n))");
+    expect(body).not.toMatch(/onChange=\{[^}]*onCommit/);
+  });
+  it("el editor usa WeightField y no un input controlado directo", () => {
+    expect(src).toContain("<WeightField");
+    expect(src).not.toMatch(/-fw`\} type="number"/);
+  });
+});
