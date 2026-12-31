@@ -578,7 +578,12 @@ export class ReceptionService {
     if (msg.type !== "end-of-call-report") return false;
     const call = msg.call ?? {};
     const settings = await this.d.store.settings();
-    if (!this.belongs(settings, call.assistantId ?? msg.assistantId ?? null) || (call.assistantId == null && msg.assistantId == null)) return false;
+    const assistantId = call.assistantId ?? msg.assistantId ?? null;
+    if (assistantId == null) return false;
+    // También las llamadas reales del asistente conectado en «Llamadas IA» (con la recepcionista activada) entran en sus
+    // conversaciones: sin esto la pantalla decía «0 conversaciones» aunque hubiera habido llamadas
+    const connected = !this.belongs(settings, assistantId) && settings.enabled && (await this.d.connectedAssistant?.().catch(() => null))?.id === assistantId;
+    if (!this.belongs(settings, assistantId) && !connected) return false;
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
     if (!callId) return false;
     const conv = await this.d.store.ensureConversation("voice", callId);

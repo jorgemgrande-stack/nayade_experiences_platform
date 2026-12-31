@@ -326,6 +326,19 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
   });
 
+  it("el informe final de una llamada del asistente conectado aparece en las conversaciones, una vez y sin admitir ajenos", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const report = (assistantId: string) => ({ message: { type: "end-of-call-report", call: { id: "llamada-conectada", assistantId }, durationSeconds: 42, endedReason: "customer-ended-call", summary: "Preguntó por los planes." } });
+    expect(await w2.svc.recordCallReport(report("asst_ajeno"))).toBe(false);
+    expect(await w2.svc.recordCallReport(report("asst_voz_1"))).toBe(true);
+    await w2.svc.recordCallReport(report("asst_voz_1"));
+    expect(w2.store.convs).toHaveLength(1);
+    expect(w2.store.convs[0]).toMatchObject({ channel: "voice", durationSeconds: 42 });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
+  });
+
   describe("solicitudes por voz del asistente conectado", () => {
     const AI = { assistantId: "asst_voz_1" };
     const connected = { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) };
