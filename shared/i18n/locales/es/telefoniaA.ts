@@ -181,7 +181,8 @@ export default {
     summaryLicences: "Licencias de Big Elephant",
     summaryServices: "Estado de cada servicio",
     noServicesChosen: "Aún no has elegido servicios.",
-    railLabel: "Recorrido de la telefonía en diez pasos",
+    railLabel: "Comprobaciones del recorrido de la telefonía",
+    railSummary: "Ver el detalle: diez comprobaciones que se cumplen mientras avanzas por los pasos",
     mark: {
       done: "hecho",
       current: "ahora",

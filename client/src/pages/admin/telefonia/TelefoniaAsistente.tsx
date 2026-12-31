@@ -72,11 +72,13 @@ function Summary({ d }: { d: View }) {
 
 const JOURNEY_MARK: Record<JourneyStepState, string> = { done: "bg-success text-background", current: "bg-primary text-background", todo: "border border-border text-muted-foreground", skipped: "border border-dashed border-border text-muted-foreground", blocked: "bg-danger text-background" };
 
-/** Los diez pasos del recorrido de un vistazo (el estado lo calcula el servidor). */
+/** Comprobaciones que hay dentro de los pasos del asistente (las calcula el servidor). Plegadas: la numeración que manda es la de los pasos. */
 function JourneyRail({ steps }: { steps: View["journey"] }) {
   const { t } = useI18n();
   return (
-    <ol className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-5" aria-label={t("telefoniaA.wizard.railLabel")} data-testid="journey-rail">
+    <details className="rounded-xl border border-border bg-card p-3 text-xs">
+    <summary className="cursor-pointer font-medium text-muted-foreground">{t("telefoniaA.wizard.railSummary")}</summary>
+    <ol className="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5" aria-label={t("telefoniaA.wizard.railLabel")} data-testid="journey-rail">
       {steps.map((s) => (
         <li key={s.id} className="flex items-center gap-2">
           <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-semibold ${JOURNEY_MARK[s.state]}`} aria-hidden="true">{s.n}</span>
@@ -84,6 +86,7 @@ function JourneyRail({ steps }: { steps: View["journey"] }) {
         </li>
       ))}
     </ol>
+    </details>
   );
 }
 
