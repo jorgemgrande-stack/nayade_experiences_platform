@@ -32,6 +32,7 @@ import { STUDIO_DE_VECTORIAL } from "./vectorial";
 import { STUDIO_DE_ANIMACIONES } from "./animaciones";
 import { STUDIO_DE_CAPAS_PANEL } from "./capasPanel";
 import { STUDIO_DE_CABECERAS } from "./cabeceras";
+import { STUDIO_DE_CAPAS_DEGRADADO } from "./capasDegradadoEliptico";
 import { STUDIO_DE_REJILLAS_DISPOSITIVO } from "./rejillasDispositivo";
 import { STUDIO_DE_DESBORDE_EDITOR } from "./desbordeEditor";
 import { STUDIO_DE_BOTONES_PRECISION } from "./botonesPrecision";
@@ -63,6 +64,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_ANIMACIONES,
   ...STUDIO_DE_CAPAS_PANEL,
   ...STUDIO_DE_CABECERAS,
+  ...STUDIO_DE_CAPAS_DEGRADADO,
   ...STUDIO_DE_REJILLAS_DISPOSITIVO,
   ...STUDIO_DE_DESBORDE_EDITOR,
   ...STUDIO_DE_BOTONES_PRECISION,

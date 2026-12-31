@@ -25,6 +25,11 @@ export interface BgLayer {
   shape?: GradientShape;
   cx?: number;
   cy?: number;
+  /** BE-21: radios del radial elíptico en % de la caja (10–300; sin ellos, círculo) y posición de las dos paradas en % (0–100; sin ellas, 0 y 100) */
+  rx?: number;
+  ry?: number;
+  stop1?: number;
+  stop2?: number;
   /** Imagen ya validada por el servidor */
   url?: string;
   alt?: never;
@@ -49,11 +54,18 @@ const int = (v: unknown, min: number, max: number): number | undefined => {
 };
 
 /** CSS de un degradado a partir de colores ya resueltos (nunca texto libre): lineal, radial o cónico. */
-export function gradientCss(shape: GradientShape | undefined, c1: string, c2: string, angle: number | undefined, cx: number | undefined, cy: number | undefined): string {
+export interface GradientExtras { rx?: number; ry?: number; stop1?: number; stop2?: number }
+
+export function gradientCss(shape: GradientShape | undefined, c1: string, c2: string, angle: number | undefined, cx: number | undefined, cy: number | undefined, extras?: GradientExtras): string {
   const at = `${cx ?? 50}% ${cy ?? 50}%`;
-  if (shape === "radial") return `radial-gradient(circle at ${at}, ${c1}, ${c2})`;
-  if (shape === "conic") return `conic-gradient(from ${angle ?? 0}deg at ${at}, ${c1}, ${c2}, ${c1})`;
-  return `linear-gradient(${angle ?? 180}deg, ${c1}, ${c2})`;
+  const p1 = extras?.stop1 !== undefined ? ` ${extras.stop1}%` : "";
+  const p2 = extras?.stop2 !== undefined ? ` ${extras.stop2}%` : "";
+  if (shape === "radial") {
+    const size = extras?.rx !== undefined && extras?.ry !== undefined ? `${extras.rx}% ${extras.ry}%` : "circle";
+    return `radial-gradient(${size} at ${at}, ${c1}${p1}, ${c2}${p2})`;
+  }
+  if (shape === "conic") return `conic-gradient(from ${angle ?? 0}deg at ${at}, ${c1}${p1}, ${c2}${p2}, ${c1})`;
+  return `linear-gradient(${angle ?? 180}deg, ${c1}${p1}, ${c2}${p2})`;
 }
 
 export function normalizeLayers(raw: unknown, isColor: (v: unknown) => v is string, safeUrl: (v: unknown) => string): BgLayer[] | undefined {
@@ -87,6 +99,13 @@ export function normalizeLayers(raw: unknown, isColor: (v: unknown) => v is stri
           layer.cx = int(r.cx, 0, 100) ?? 50;
           layer.cy = int(r.cy, 0, 100) ?? 50;
         }
+        // Radios de la elipse (solo radial: ambos o ninguno) y posición de las paradas (cualquier forma)
+        if (shape === "radial") {
+          const rx = int(r.rx, 10, 300), ry = int(r.ry, 10, 300);
+          if (rx !== undefined && ry !== undefined) { layer.rx = rx; layer.ry = ry; }
+        }
+        const s1 = int(r.stop1, 0, 100), s2 = int(r.stop2, 0, 100);
+        if (s1 !== undefined && s2 !== undefined && s1 <= s2 && (s1 !== 0 || s2 !== 100)) { layer.stop1 = s1; layer.stop2 = s2; }
       }
     }
     out.push(layer);
