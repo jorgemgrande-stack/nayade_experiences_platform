@@ -151,19 +151,20 @@ export function replaceWithComposition(list: readonly PageBlock[], id: string): 
  */
 export function planConversion(list: readonly PageBlock[], id: string): ConversionCheck | null {
   let target: PageBlock | null = null;
-  const find = (l: readonly PageBlock[]) => {
+  let ancestors = 0;
+  const find = (l: readonly PageBlock[], depth: number) => {
     for (const b of l) {
       if (target) return;
-      if (b.id === id) { target = b; return; }
-      if (b.type === "section" || b.type === "modal") for (const c of b.data.columns) find(c.blocks);
+      if (b.id === id) { target = b; ancestors = depth; return; }
+      if (b.type === "section" || b.type === "modal") for (const c of b.data.columns) find(c.blocks, depth + 1);
     }
   };
-  find(list);
+  find(list, 0);
   if (!target) return null;
   const t = target as PageBlock;
   const plan = losslessPlan(t);
-  if (plan) return checkConversion(list, plan, t);
+  if (plan) return checkConversion(list, plan, t, undefined, ancestors);
   const blocks = toComposition(t);
   if (!blocks) return { ok: false, reason: { code: "type" } };
-  return checkConversion(list, { blocks, losses: [], notes: [] }, t);
+  return checkConversion(list, { blocks, losses: [], notes: [] }, t, undefined, ancestors);
 }

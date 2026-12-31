@@ -1896,6 +1896,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           const r = check.reason;
                           toast.error(
                             r.code === "flip" ? tx("No se ha convertido: las tarjetas «Anverso y reverso» no se pueden convertir sin pérdida (el reverso no tiene un bloque equivalente).")
+                            : r.code === "depth" ? tx("No se ha convertido: la composición necesita secciones dentro de secciones y este módulo ya está dentro de una columna o ventana; la página no se podría guardar. Sácalo primero a primer nivel.")
                             : r.code === "empty" ? tx("No se ha convertido: el módulo no tiene elementos.")
                             : r.code === "limit" ? tx("No se ha convertido: la composición necesita {after} bloques y la página pasaría de {current} a {total}, por encima del límite de {limit}. No se ha cambiado nada.", { after: r.after ?? 0, current: r.current ?? 0, total: r.total ?? 0, limit: r.limit ?? 0 })
                             : tx("No se ha convertido: este tipo de bloque no se puede convertir en composición."),
@@ -1912,7 +1913,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           if (!r) return;
                           doc.change(r.blocks);
                           select(r.created[0] ?? null);
-                          toast.success(tx("Convertido en una composición ({n} bloques). Puedes deshacerlo.", { n: check.blocks.length }), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
+                          toast.success(tx("Convertido en una composición ({n} bloques). Puedes deshacerlo.", { n: check.blocks.length }) + (check.notes.some((x) => x.code === "rows") ? " " + tx("Se ha repartido en varias filas (una sección por fila).") : ""), { action: { label: tx("Deshacer"), onClick: () => doc.undo() } });
                         };
                         if (!check.losses.length) return apply();
                         const lines = check.losses.map((l) =>
@@ -1921,6 +1922,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
+                          : l.code === "rowsLook" ? tx("El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el tono y los espacios.")
                           : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono superpuesto pasa a ser una imagen en la columna, sin su posición sobre la foto.", { n: l.n ?? 0 })
                           : l.code === "componentInst" ? tx("Los valores, filas y variante de la instancia del componente no se trasladan a los bloques libres.")
                           : l.code === "parts" ? tx("Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.")

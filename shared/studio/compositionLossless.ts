@@ -9,7 +9,7 @@
  * Todo lo que no tenga destino exacto se enumera en `losses` ANTES de convertir: la conversión no se aplica en silencio con pérdidas.
  * Es una operación pura: el bloque original no se modifica y los identificadores son nuevos.
  */
-import { createBlock, PAGE_LIMITS, type BlockOf, type CardItem, type FeatureItem, type PageBlock, type SectionLayout } from "../pageBlocks";
+import { createBlock, PAGE_LIMITS, SECTION_MAX_DEPTH, type BlockOf, type CardItem, type FeatureItem, type PageBlock, type SectionLayout } from "../pageBlocks";
 import type { BgLayer } from "./layers";
 import type { BlockLink } from "./blockLink";
 import { countBlocks } from "./tree";
@@ -29,6 +29,21 @@ export function carryBlockProps<T extends PageBlock>(from: PageBlock, to: T): T 
     if (v !== undefined) out[k] = JSON.parse(JSON.stringify(v));
   }
   return out as unknown as T;
+}
+
+/** Tono y espaciado lateral del módulo original se repiten en cada fila; el espaciado vertical, arriba solo en la primera y abajo solo en la última. */
+export function shareRowStyle(from: PageBlock, rows: PageBlock[]): void {
+  if (rows.length < 2) return;
+  const fs = ((from as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
+  rows.forEach((r, k) => {
+    const st = { ...(((r as unknown as { style?: Record<string, unknown> }).style) ?? {}) };
+    for (const key of ["tone", "padX", "width"]) if (fs[key] !== undefined) st[key] = fs[key];
+    if (fs.padTop !== undefined && k === 0) st.padTop = fs.padTop;
+    if (fs.padBottom !== undefined && k === rows.length - 1) st.padBottom = fs.padBottom;
+    if (k > 0 && fs.padTop === undefined) delete st.padTop;
+    if (k < rows.length - 1 && fs.padBottom === undefined) delete st.padBottom;
+    (r as unknown as { style: Record<string, unknown> }).style = st;
+  });
 }
 
 /** Visibilidad (dispositivos, fechas programadas, condiciones): se copia a TODA pieza resultante, para que nada oculto o programado quede público. */
@@ -61,10 +76,10 @@ const textBlock = (html: string, align: "left" | "center" = "left"): PageBlock =
 const buttonBlock = (label: string, url: string, variant: "primary" | "outline", align: "left" | "center"): PageBlock => createBlock("button", { label, url, variant, align }) as PageBlock;
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
-export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
+export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "rowsLook" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
 
 /** Motivo por el que no se convierte. */
-export type ConversionReason = { code: "flip" | "empty" | "type" | "limit"; /** Bloques que ocuparía la composición, los que tiene la página, el total resultante y el límite */ after?: number; current?: number; total?: number; limit?: number };
+export type ConversionReason = { code: "flip" | "empty" | "type" | "limit" | "depth"; /** Bloques que ocuparía la composición, los que tiene la página, el total resultante y el límite */ after?: number; current?: number; total?: number; limit?: number };
 
 export interface CompositionPlan {
   /** Bloques que sustituyen al original (nunca vacío si `ok`) */
@@ -193,7 +208,11 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
   const perRow = Number(d.columns) || 3;
   const rows = grid(cards, perRow);
   rows[0] = carryBlockProps(b, rows[0]);
-  if (rows.length > 1) notes.push({ code: "rows" });
+  shareRowStyle(b, rows);
+  if (rows.length > 1) {
+    notes.push({ code: "rows" });
+    if ((b.layers && b.layers.length) || b.look) losses.push({ code: "rowsLook" });
+  }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
   return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
@@ -233,7 +252,11 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   const cards = d.items.map((f, i) => featureSection(b, f, i, losses));
   const rows = grid(cards, Number(d.columns) || 3);
   rows[0] = carryBlockProps(b, rows[0]);
-  if (rows.length > 1) notes.push({ code: "rows" });
+  shareRowStyle(b, rows);
+  if (rows.length > 1) {
+    notes.push({ code: "rows" });
+    if ((b.layers && b.layers.length) || b.look) losses.push({ code: "rowsLook" });
+  }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
   return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
@@ -250,8 +273,22 @@ export type ConversionCheck =
   | { ok: false; reason: ConversionReason };
 
 /** Cuántos bloques ocuparía la página tras la conversión y si cabe (antes de tocar nada). */
-export function checkConversion(pageBlocks: readonly PageBlock[], plan: CompositionPlan | { reason: ConversionReason }, replaced: PageBlock, limit: number = PAGE_LIMITS.blocks): ConversionCheck {
+/** Niveles de secciones anidadas que contiene una lista de bloques (una sección sola = 1). */
+export function sectionNesting(list: readonly PageBlock[]): number {
+  let max = 0;
+  for (const b of list) {
+    if (b.type === "section" || b.type === "modal") {
+      const inner = Math.max(0, ...b.data.columns.map((c) => sectionNesting(c.blocks)));
+      max = Math.max(max, (b.type === "section" ? 1 : 0) + inner);
+    }
+  }
+  return max;
+}
+
+export function checkConversion(pageBlocks: readonly PageBlock[], plan: CompositionPlan | { reason: ConversionReason }, replaced: PageBlock, limit: number = PAGE_LIMITS.blocks, ancestors = 0): ConversionCheck {
   if ("reason" in plan) return { ok: false, reason: plan.reason };
+  // El servidor solo admite SECTION_MAX_DEPTH niveles de secciones/ventanas anidados: una composición que no cabe a esa profundidad no se podría guardar
+  if (ancestors + sectionNesting(plan.blocks) > SECTION_MAX_DEPTH) return { ok: false, reason: { code: "depth" } };
   const current = countBlocks(pageBlocks as PageBlock[]);
   const before = countBlocks([replaced]);
   const after = countBlocks(plan.blocks);

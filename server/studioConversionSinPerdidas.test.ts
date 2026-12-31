@@ -125,10 +125,10 @@ describe("comprobación previa del límite", () => {
     expect(JSON.stringify(page)).toBe(before);
     expect(checkConversion(page, { blocks: [], losses: [], notes: [] }, cards(), 1000).ok).toBe(true);
   });
-  it("tarjetas dentro de una columna también se encuentran y convierten", () => {
+  it("tarjetas dentro de una columna se encuentran pero se rechazan: la composición no cabría en la profundidad guardable", () => {
     const sec = { ...(createBlock("section", { layout: "1", columns: [{ blocks: [cards()] }] }) as PageBlock), id: "s1" } as PageBlock;
-    expect(planConversion([sec], "c1")?.ok).toBe(true);
-    expect(replaceWithComposition([sec], "c1")).not.toBeNull();
+    const c = planConversion([sec], "c1");
+    expect(c && !c.ok && c.reason.code).toBe("depth");
   });
 });
 
@@ -188,3 +188,34 @@ describe("Revisión 2: visibilidad, introducción larga, filas y avisos", () => 
 function feat5(n: number): PageBlock {
   return { ...(createBlock("features", { title: "", intro: "", columns: "5", items: Array.from({ length: n }, (_, i) => ({ icon: "star", title: `V${i}`, text: "t" })) }) as PageBlock), id: "f5" } as PageBlock;
 }
+
+describe("Revisión 3: profundidad guardable y estilo en filas", () => {
+  const cardsB = (n: number, columns: string, extra: Record<string, unknown> = {}) =>
+    ({ ...(createBlock("cards", { title: "", intro: "", columns, items: Array.from({ length: n }, (_, i) => ({ title: `C${i}`, text: "x" })) }) as PageBlock), id: "cc", ...extra }) as PageBlock;
+  const wrap = (inner: PageBlock): PageBlock => {
+    const s = createBlock("section", { layout: "1" }) as PageBlock & { data: { columns: { blocks: PageBlock[] }[] } };
+    return { ...s, id: "outer", data: { ...s.data, columns: [{ blocks: [inner] }] } } as PageBlock;
+  };
+  it("en primer nivel la composición pasa por normalizeBlocks sin error", () => {
+    const list = [cardsB(4, "2")];
+    const r = replaceWithComposition(list, "cc");
+    expect(r).not.toBeNull();
+    expect(() => normalizeBlocks(JSON.parse(JSON.stringify(r!.blocks)))).not.toThrow();
+  });
+  it("dentro de una columna se rechaza (no se podría guardar)", () => {
+    const check = planConversion([wrap(cardsB(4, "2"))], "cc");
+    expect(check && !check.ok && check.reason.code).toBe("depth");
+  });
+  it("tono y espacios laterales se repiten en cada fila; el fondo se avisa", () => {
+    const list = [cardsB(8, "4", { style: { tone: "dark", padX: "l", padTop: "l", padBottom: "s" }, layers: [{ kind: "color", color: "#112233", opacity: 100, blend: "normal" }] })];
+    const check = planConversion(list, "cc");
+    expect(check && check.ok).toBe(true);
+    if (!check || !check.ok) return;
+    const rows = check.blocks.filter((b) => b.type === "section") as unknown as { style: Record<string, string> }[];
+    expect(rows).toHaveLength(2);
+    for (const r of rows) { expect(r.style.tone).toBe("dark"); expect(r.style.padX).toBe("l"); }
+    expect(rows[0].style.padTop).toBe("l");
+    expect(rows[1].style.padBottom).toBe("s");
+    expect(check.losses.some((l) => l.code === "rowsLook")).toBe(true);
+  });
+});
