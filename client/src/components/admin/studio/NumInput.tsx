@@ -22,7 +22,8 @@ export function NumInput({ value, min, max, onCommit, ...rest }: Omit<InputHTMLA
         const n = Number(e.target.value);
         if (e.target.value.trim() !== "" && Number.isFinite(n) && (min == null || n >= min) && (max == null || n <= max)) commit(e.target.value);
       }}
-      onBlur={() => { if (draft !== String(value)) commit(draft); else setDraft(String(value)); }}
+      // Si no se acepta (repetido o fuera de límites) el campo vuelve a enseñar lo guardado; si cambia, lo pone el efecto
+      onBlur={() => { if (draft !== String(value)) commit(draft); setDraft(String(value)); }}
       onKeyDown={(e) => { if (e.key === "Enter") commit(draft); rest.onKeyDown?.(e); }}
     />
   );
