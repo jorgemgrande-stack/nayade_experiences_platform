@@ -76,3 +76,16 @@ describe("importes que no pueden salir mal", () => {
     expect(slow.block).toBe("");
   });
 });
+
+describe("preguntas de aceptación por teléfono (catálogo sintético)", () => {
+  it("planes, precio de uno, anual, IVA y diferencias salen de la tarifa vigente", () => {
+    for (const q of ["¿Qué planes tenéis?", "¿Cuánto cuesta el plan Básico?", "¿Y pagando anual?", "¿El precio lleva IVA?"]) expect(tariffAnswer(CAT, q)).toContain("Básico: 11 € al mes o 110 € al año, más IVA.");
+    const both = tariffAnswer(CAT, "¿Qué diferencia hay entre el plan Básico y el plan Grande?");
+    expect(both).toContain("Básico:");
+    expect(both).toContain("Grande: desde 99 € al mes");
+  });
+  it("un cupo sin número publicado se dice «según contrato», no se omite", () => {
+    const plan = t({ key: "g", name: "Grande", isPlan: true, monthlyCents: 100, quotas: [{ metric: "websites", included: null }] });
+    expect(tariffAnswer([plan], "precios")).toContain("Grande incluye webs según contrato.");
+  });
+});
