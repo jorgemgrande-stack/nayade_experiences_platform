@@ -1065,8 +1065,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     }
     try {
       if (pagePending) {
-        if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
-        else doc.markSaved(false, (await publish.mutateAsync({ slug, blocks, baseToken: doc.token })).token);
+        await doc.exclusive(async () => {
+          const sent = doc.snapshot();
+          if (lang) {
+            await publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks });
+            doc.markSaved(false, undefined, sent.revision);
+          } else doc.markSaved(false, (await publish.mutateAsync({ slug, blocks: sent.blocks, baseToken: sent.token })).token, sent.revision);
+        });
       }
       if (waPending) {
         utils.whatsappButton.get.setData(undefined, await publishWhatsapp.mutateAsync());
@@ -1092,9 +1097,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const doRestore = async (id: number) => {
     if (!slug) return;
     try {
-      const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.token }) });
-      doc.change(r.blocks as PageBlock[]);
-      doc.markSaved(true, (r as { token?: string }).token);
+      await doc.exclusive(async () => {
+        const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) });
+        doc.change(r.blocks as PageBlock[]);
+        doc.markSaved(true, (r as { token?: string }).token);
+      });
       setViewing(null);
       setVersionsOpen(false);
       setConfirmRestore(null);
@@ -1113,8 +1120,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const doDiscard = async () => {
     if (!slug) return;
     try {
-      if (lang) await discardTr.mutateAsync({ slug, locale: lang });
-      else await discard.mutateAsync({ slug });
+      await doc.exclusive(async () => {
+        if (lang) await discardTr.mutateAsync({ slug, locale: lang });
+        else await discard.mutateAsync({ slug });
+        // Un autoguardado que estuviera esperando ya no debe volver a crear el borrador descartado
+        doc.abandon();
+      });
     } catch (e) {
       return void toast.error((e as Error).message);
     }
@@ -2365,14 +2376,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         ]}
         onClose={() => setImportOpen(false)}
         onConfirm={async ({ blocks: added, position }) => {
-          const current = doc.blocks;
-          const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
-          const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
           // Primero se guarda en el servidor: si falla, ni el borrador ni el editor cambian y se puede reintentar sin duplicar
           // Con el token vigente del editor y adoptando el nuevo: si no, el siguiente autoguardado se tomaría por un cambio ajeno
-          const saved = (await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.token })) as { token?: string };
-          doc.change(merged);
-          doc.markSaved(true, saved.token);
+          await doc.exclusive(async () => {
+            const current = doc.snapshot().blocks;
+            const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
+            const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
+            const saved = (await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.snapshot().token })) as { token?: string };
+            doc.change(merged);
+            doc.markSaved(true, saved.token);
+          });
           setImportOpen(false);
           setSelectedId(added[0]?.id ?? null);
           toast.success(tx("Sección importada. Revisa lo señalado y edítala con el inspector."));
