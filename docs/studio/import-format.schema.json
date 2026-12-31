@@ -109,7 +109,7 @@
             "additionalProperties": false
           },
           "blocks": {
-            "maxItems": 60,
+            "maxItems": 300,
             "type": "array",
             "items": {
               "type": "object",
