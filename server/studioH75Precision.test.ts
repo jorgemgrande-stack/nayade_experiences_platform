@@ -33,7 +33,8 @@ describe("H75-04: medidas interiores de las pestañas", () => {
   it("fija el ancho del conjunto y del selector, cada botón y el relleno del panel", () => {
     const css = innerGeometryCss("tabs", "t1", make({ content: { maxW: { kind: "len", len: { v: 1100, u: "px" } } }, actions: { maxW: { kind: "len", len: { v: 320, u: "px" } } }, rows: { minH: { kind: "len", len: { v: 64, u: "px" } } }, items: { pad: { t: { v: 30, u: "px" } } } }).box);
     expect(css).toContain('[data-geo="content"]{max-width:1100px!important}');
-    expect(css).toContain('[data-geo-side="left"]{grid-template-columns:320px minmax(0,1fr)!important}');
+    expect(css).toContain('[data-geo-side="left"]{grid-template-columns:minmax(0,320px) minmax(30%,1fr)!important}');
+    expect(css).toContain('[data-geo-side] [data-geo="actions"]{max-width:none!important}');
     expect(css).toContain('[data-geo="row"]{min-height:64px!important}');
     expect(css).toContain('[data-tab-box] [data-geo="pad"],[data-lay="t1"] [data-tab-box][data-geo="pad"]{padding-top:30px!important}');
   });

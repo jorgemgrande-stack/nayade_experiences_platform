@@ -157,9 +157,11 @@ export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel
         if (g.gapX) d.push(`column-gap:${lenCss(g.gapX)}`);
         if (g.gapY) d.push(`row-gap:${lenCss(g.gapY)}`);
       }
-      if (type === "tabs" && r === "actions" && g.maxW) {
-        const w = dimCss(g.maxW);
-        css += rule(`[data-lay="${id}"] [data-geo-side="left"]`, [`grid-template-columns:${w} minmax(0,1fr)`]) + rule(`[data-lay="${id}"] [data-geo-side="right"]`, [`grid-template-columns:minmax(0,1fr) ${w}`]);
+      // Al lado del panel, la anchura es la de la columna (no se repite en la lista) y el panel conserva al menos un 30 %
+      if (type === "tabs" && r === "actions" && g.maxW && g.maxW.kind !== "kw") {
+        const w = `minmax(0,${dimCss(g.maxW)})`;
+        const side = `[data-lay="${id}"] [data-geo-side`;
+        css += rule(`${side}="left"]`, [`grid-template-columns:${w} minmax(30%,1fr)`]) + rule(`${side}="right"]`, [`grid-template-columns:minmax(30%,1fr) ${w}`]) + rule(`${side}] [data-geo="actions"]`, ["max-width:none"]);
       }
       // En las pestañas el relleno es el del interior del panel: la foto sigue llegando a los bordes
       if (r === "items" && type === "tabs") {

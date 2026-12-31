@@ -614,6 +614,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Borradores (aún no se ven en tu web)": "Entwürfe (noch nicht auf deiner Website sichtbar)",
   "{n} de {max} caracteres": "{n} von {max} Zeichen",
   "No se ha podido publicar la página": "Die Seite konnte nicht veröffentlicht werden",
+  "La página se ha actualizado desde otra sesión: revísala y vuelve a publicar.": "Die Seite wurde in einer anderen Sitzung geändert: Bitte prüfen und erneut veröffentlichen.",
   "No se ha podido recuperar la versión": "Die Version konnte nicht wiederhergestellt werden",
   "Ctrl + Z": "Strg + Z",
   "Ctrl + Mayús + Z": "Strg + Umschalt + Z",

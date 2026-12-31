@@ -314,7 +314,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const importDraft = trpc.cms.savePageDraft.useMutation();
+  const importDraft = trpc.cms.savePageDraft.useMutation({ networkMode: "always" });
   const recoverPoint = trpc.cms.recoverPoint.useMutation();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -374,11 +374,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [showSpacing, setShowSpacing] = useState(false);
   const [reference, setReference] = useState<RefState>(EMPTY_REF);
 
-  const publish = trpc.cms.publishPage.useMutation();
-  const publishTr = trpc.cms.publishPageTranslation.useMutation();
-  const restore = trpc.cms.restorePageVersion.useMutation();
-  const discard = trpc.cms.discardPageDraft.useMutation();
-  const discardTr = trpc.cms.discardPageTranslation.useMutation();
+  const publish = trpc.cms.publishPage.useMutation({ networkMode: "always" });
+  const [queued, setQueued] = useState<"publish" | "restore" | null>(null);
+  const publishTr = trpc.cms.publishPageTranslation.useMutation({ networkMode: "always" });
+  const restore = trpc.cms.restorePageVersion.useMutation({ networkMode: "always" });
+  const discard = trpc.cms.discardPageDraft.useMutation({ networkMode: "always" });
+  const discardTr = trpc.cms.discardPageTranslation.useMutation({ networkMode: "always" });
   const reviewed = trpc.cms.markTranslationReviewed.useMutation({
     onSuccess: () => {
       toast.success(tx("Revisión resuelta"));
@@ -1063,10 +1064,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       setConfirmPublish(false);
       return void toast.error(tx("Guarda o descarta antes los cambios del botón de WhatsApp."));
     }
+    const seen = doc.snapshot().adopted;
+    setQueued("publish");
     try {
       if (pagePending) {
         await doc.exclusive(async () => {
           const sent = doc.snapshot();
+          if (sent.adopted !== seen) throw new Error(tx("La página se ha actualizado desde otra sesión: revísala y vuelve a publicar."));
           if (lang) {
             await publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks });
             doc.markSaved(false, undefined, sent.revision);
@@ -1091,11 +1095,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         return doc.reportConflict();
       }
       toast.error((e as Error).message || tx("No se ha podido publicar la página"));
+    } finally {
+      setQueued(null);
     }
   };
 
   const doRestore = async (id: number) => {
     if (!slug) return;
+    setQueued("restore");
     try {
       await doc.exclusive(async () => {
         const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) });
@@ -1114,6 +1121,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         return doc.reportConflict();
       }
       toast.error((e as Error).message || tx("No se ha podido recuperar la versión"));
+    } finally {
+      setQueued(null);
     }
   };
 
@@ -1607,7 +1616,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           className="h-9 shrink-0 whitespace-nowrap text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
+          disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || queued !== null || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : isPublished ? tx("Publicar de nuevo los cambios en tu web") : tx("Publicar los cambios en tu web")}
           aria-label={isPublished ? tx("Volver a publicar") : tx("Publicar")}
         >
@@ -2223,7 +2232,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
+              disabled={queued !== null || publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {
@@ -2246,7 +2255,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={restore.isPending}
+              disabled={queued !== null || restore.isPending}
               onClick={(e) => {
                 e.preventDefault();
                 if (confirmRestore !== null) void doRestore(confirmRestore);

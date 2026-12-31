@@ -13,6 +13,8 @@ import { docReducer, initialDoc as initial } from "./history";
 const AUTOSAVE_MS = 1500;
 /** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
 const SAVE_TIMEOUT_MS = 20_000;
+/** Tope de las demás operaciones que esperan turno en la cola: una petición colgada no puede dejar el guardado bloqueado. */
+const EXCLUSIVE_TIMEOUT_MS = 30_000;
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -152,8 +154,10 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
    * Publicar, importar, recuperar o descartar también cambian la versión del servidor: pasan por la MISMA cola que el
    * guardado. Dentro de la tarea se lee `snapshot()` (documento y token vigentes) y NO se llama a `save` (se bloquearía).
    */
-  const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(task) as Promise<R>, []);
-  const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: locale ? null : tokenRef.current }), [locale]);
+  const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(() => withTimeout(task(), EXCLUSIVE_TIMEOUT_MS, "El servidor no responde: vuelve a intentarlo")) as Promise<R>, []);
+  // Cuántas veces se ha adoptado aquí la versión de otra sesión: publicar no debe enviar algo que la persona no ha visto
+  const adopted = useRef(0);
+  const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: locale ? null : tokenRef.current, adopted: adopted.current }), [locale]);
 
   // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
   const saveAgain = useRef(save);
@@ -177,6 +181,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (locale || !slug) return;
     const check = async () => {
       if (document.visibilityState !== "visible" || loadedFor.current !== slug || conflictRef.current || tokenRef.current == null) return;
+      if (navigator.onLine === false) return;
       // En la cola: con un guardado propio en vuelo, el token del servidor aún no habría llegado y parecería ajeno
       await exclusive(async () => {
       if (loadedFor.current !== slug || conflictRef.current) return;
@@ -187,6 +192,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
         if (stateRef.current.revision === savedRevision.current) {
           // Sin cambios locales pendientes: se adopta lo que hay en el servidor
           loadedFor.current = null;
+          adopted.current++;
           await utils.cms.pageEditor.invalidate({ slug });
         } else raiseConflict();
       } catch { /* sin red: se comprobará al guardar */ }
