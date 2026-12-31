@@ -98,7 +98,7 @@ export interface CompositionPlan {
   notes: ConversionNote[];
 }
 
-const ITEM_KEYS_MAPPED = new Set(["app", "imageUrl", "imageAlt", "title", "text", "buttonLabel", "buttonUrl", "imageFocus", "badge", "meta", "priceLabel", "price", "priceNote", "button2Label", "button2Url", "iconUrl", "overlayColor", "overlayOpacity", "linkUrl", "linkNew", "linkLabel", "badgeState"]);
+const ITEM_KEYS_MAPPED = new Set(["app", "imageUrl", "imageAlt", "title", "text", "buttonLabel", "buttonUrl", "imageFocus", "badge", "meta", "priceLabel", "price", "priceNote", "button2Label", "button2Url", "iconUrl", "iconSvg", "overlayColor", "overlayOpacity", "linkUrl", "linkNew", "linkLabel", "badgeState"]);
 const BLOCK_DATA_MAPPED = new Set(["title", "intro", "layout", "columns", "variant", "cardRadius", "cardShadow", "cardBorder", "cardRatio", "cardAlign", "cardLinkAll", "cardOrientation", "items"]);
 
 function itemLink(c: CardItem, linkAll: boolean): BlockLink | undefined {
@@ -117,8 +117,9 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
   if (!overlay && has(c.imageUrl)) {
     kids.push(createBlock("image", { url: c.imageUrl, alt: c.imageAlt ?? "", ...(has(c.imageAlt) ? {} : { decorative: "on" as const }), ratio: RATIO[d.cardRatio ?? "auto"], ratioMobile: RATIO[d.cardRatio ?? "auto"], focusY: FOCUS_Y[c.imageFocus ?? "center"] ?? "50" }) as PageBlock);
   }
-  if (overlay && has(c.iconUrl)) losses.push({ code: "overlayIcon", n: i + 1 });
-  if (overlay && has(c.iconUrl)) kids.push(createBlock("image", { url: c.iconUrl, alt: "", decorative: "on", shape: "default" }) as PageBlock);
+  if (overlay && (has(c.iconUrl) || has(c.iconSvg))) losses.push({ code: "overlayIcon", n: i + 1 });
+  if (overlay && has(c.iconSvg)) kids.push(createBlock("icon", { icon: "star", svg: c.iconSvg, label: "", alt: "", size: "m", align: "center", shape: "none", color: "text" }) as PageBlock);
+  else if (overlay && has(c.iconUrl)) kids.push(createBlock("image", { url: c.iconUrl, alt: "", decorative: "on", shape: "default" }) as PageBlock);
   if (has(c.title) || has(c.badge)) kids.push(heading(c.title ?? "", c.badge ?? "", "h3", align));
   if (has(c.meta)) kids.push(textBlock(paragraphs(c.meta), align));
   if (has(c.text)) kids.push(textBlock(paragraphs(c.text), align));

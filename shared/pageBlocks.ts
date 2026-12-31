@@ -592,6 +592,9 @@ export interface CardItem {
   button2Url?: string;
   /** Variante con contenido superpuesto: icono propio y capa de color sobre la foto (vacío = negro) */
   iconUrl?: string;
+  /** Icono dibujado con el editor vectorial (SVG saneado); sustituye a la imagen del icono */
+  iconSvg?: string;
+  backIconSvg?: string;
   overlayColor?: string;
   /** Opacidad de la capa, en tanto por ciento */
   overlayOpacity?: string;

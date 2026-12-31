@@ -34,7 +34,7 @@ import { walk } from "@shared/studio/tree";
 import { carouselItemEmpty, publishedSlides } from "@shared/studio/emptySlide";
 import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ, safeHref } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
-import { partColorCss, partCss } from "@shared/studio/parts";
+import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, type BgLayer } from "@shared/studio/layers";
@@ -73,7 +73,7 @@ import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { bxIconCss } from "@/components/site/bxIconCss";
-import { svgIconComponent } from "@/components/site/CustomSvgIcon";
+import { CustomSvgIcon, svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow, SlideFrame } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
@@ -247,10 +247,26 @@ function Txt({ k, value, as: Tag = "span", className, style, multiline, placehol
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   // Una parte quitada desde el inspector no se pinta (su texto se conserva y se puede recuperar)
-  if (block?.parts?.[k]?.hidden) return null;
+  if (block?.parts?.[k]?.hidden && !partIdle(block, k)) return block.parts[k].v === 2 && partKind(k) === "button" ? <span hidden data-part-gone={k} /> : null;
   if (!ed || !block) return value ? <Tag className={className} style={style} data-part={k}>{value}</Tag> : null;
   return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} style={style} multiline={multiline} placeholder={placeholder} />;
 }
+
+/**
+ * Marca de una parte interior que no se escribe sobre la página (icono, imagen, lista, nombre de una pestaña): en la web solo lleva
+ * su clave, a la que se aplican sus ajustes; en el lienzo, además, pulsarla la selecciona. Sin editar no lleva clave: la página
+ * se publica igual que antes de que la parte existiera.
+ */
+function partAttrs(ed: StudioEdit | null, block: PageBlock, k: string): Record<string, unknown> {
+  return {
+    ...(partIdle(block, k) ? {} : { "data-part": k }),
+    ...(ed && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? { "data-part-selected": "" } : {}),
+    ...(ed && !ed.readOnly ? { onClick: () => ed.onPart?.(block.id, k) } : {}),
+  };
+}
+
+/** Parte interior quitada desde el inspector (lo guardado sin editar sigue viéndose) */
+const partGone = (block: PageBlock, k: string): boolean => !!block.parts?.[k]?.hidden && !partIdle(block, k);
 
 const rawField = (ed: StudioEdit, block: PageBlock, k: string, fallback: string) => {
   return readBlockText(ed.raw.get(block.id)?.data, k) ?? fallback;
@@ -307,7 +323,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
       }}
       style={style}
-      data-part={k}
+      data-part={partIdle(block, k) ? undefined : k}
       data-part-selected={ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
       className={cn(className, editable && "studio-editable")}
       contentEditable={editable || undefined}
@@ -1419,7 +1435,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       {sk.layers}
       <div data-fx="layer" {...geoAttr(b, "pad")} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl} />}
+        {(c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -1443,11 +1459,24 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
 }
 
 /** Icono de una tarjeta: se puede seleccionar y quitar como el resto de partes. */
-function IconPart({ k, src }: { k: string; src: string }) {
+function IconPart({ k, src, svg }: { k: string; src: string; /** Dibujo vectorial propio: sustituye a la imagen */ svg?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   if (block?.parts?.[k]?.hidden) return null;
   const live = !!ed && !!block && !ed.readOnly && ed.selectedId === block.id;
+  if (svg) {
+    return (
+      <span
+        data-fx="icon"
+        data-part={k}
+        data-part-selected={ed && block && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
+        className="block h-14 w-14"
+        onClick={live ? (e) => { e.stopPropagation(); ed!.onPart?.(block!.id, k); } : undefined}
+      >
+        <CustomSvgIcon svg={svg} className="h-full w-full object-contain" />
+      </span>
+    );
+  }
   return (
     <img
       data-fx="icon"
@@ -1476,6 +1505,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
     const image = isBack ? c.backImageUrl : c.imageUrl;
     const imageKey = isBack ? "backImageUrl" : "imageUrl";
     const icon = isBack ? c.backIconUrl : c.iconUrl;
+    const iconSvg = isBack ? c.backIconSvg : c.iconSvg;
     const titleKey = isBack ? "backTitle" : "title";
     const textKey = isBack ? "backText" : "text";
     const hidden = flipped !== isBack;
@@ -1498,7 +1528,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
           </ImageSlot>
         )}
         <div {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon} />}
+          {(icon || iconSvg) && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon ?? ""} svg={iconSvg} />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -2479,10 +2509,10 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           return (
             <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
               {sk.layers}
-              {it.imageUrl ? (
-                <img {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
+                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
-              <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
               </span>
               )}
@@ -2491,7 +2521,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
-                  {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
+                  {!ed && partIdle(b, `items.${i}.linkLabel`) ? it.linkLabel : <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" />}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
                 </SmartLink>
               ) : null}
               </div>
@@ -2545,7 +2575,13 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} parts={{
+    text: (k, value, o) => <Txt k={k} value={value} as={o?.as} className={o?.className} multiline={o?.multiline} />,
+    attrs: (k) => partAttrs(ed, b, k),
+    hidden: (k) => partGone(b, k),
+    idle: (k) => partIdle(b, k),
+    plain: (k) => !ed && partIdle(b, k),
+  }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
