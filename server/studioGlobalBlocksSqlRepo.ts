@@ -211,12 +211,18 @@ export class SqlGlobalsRepo implements GlobalsRepo {
       const live = rowsOf(await d.execute(sql`SELECT DISTINCT pageSlug FROM page_blocks WHERE blockType = 'global_ref' AND pageSlug NOT LIKE '%:%' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.globalKey')) = ${key}`));
       // Cada página se lee y se escribe DENTRO de su cerrojo (el mismo que usan guardar y publicar desde el editor): un guardado
       // simultáneo espera en lugar de perderse. Se toma de una en una y se suelta antes de pasar a la siguiente.
+      // Primera pasada, SIN escribir: el HTML resumido de cada página reescrita debe caber (columna TEXT de 64 KB); si alguna no cabe, no se toca ninguna
+      for (const r of live) {
+        const blocks = await getPublishedBlocks(String(r.pageSlug));
+        if (blocks) assertSummaryFits(blocksToHtml(replace(blocks)));
+      }
       for (const r of live) {
         const slug = String(r.pageSlug);
         const done = await withPageLock(slug, async () => {
           const blocks = await getPublishedBlocks(slug);
           if (!blocks) return false;
           const next = replace(blocks);
+          assertSummaryFits(blocksToHtml(next));
           await savePageBlocks(slug, next.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
           return true;
         });
