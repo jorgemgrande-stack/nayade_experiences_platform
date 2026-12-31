@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/receptionAi";
 import { applyAssistantForTenant, ELEA_PROFILE } from "./voiceElea";
-import { preserveLiveAssistant, redactAssistant } from "./voicePreserve";
+import { markSent, packBackup, preserveLiveAssistant, redactAssistant } from "./voicePreserve";
 
 const WEBHOOK = "https://qa.example/api/vapi/webhook";
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -95,5 +95,40 @@ describe("PHONE-04: actualizar no devuelve el asistente a los valores de serie",
     expect(out.voice).toEqual({ provider: "azure", voiceId: "es-ES-AlvaroNeural", speed: 1.21 });
     expect(out.firstMessage).toBe("Nuevo");
     expect(preserveLiveAssistant({ voice: { provider: "azure", voiceId: "x" } }, null)).toEqual({ voice: { provider: "azure", voiceId: "x" } });
+  });
+});
+
+describe("PHONE-04: casos de la revisión", () => {
+  const sent = { firstMessage: "Saludo de la plataforma", endCallMessage: "Adiós", transcriber: { language: "es" }, voice: { provider: "azure", voiceId: "es-ES-ElviraNeural" } };
+  const german = { ...sent, firstMessage: "Hallo", endCallMessage: "Tschüss", transcriber: { language: "de" }, voice: { provider: "azure", voiceId: "de-DE-KatjaNeural" } };
+  const created = markSent(sent);
+
+  it("un texto escrito por la plataforma se puede cambiar; uno ajustado en Vapi se conserva", () => {
+    expect(preserveLiveAssistant({ ...sent, firstMessage: "Otro" }, created).firstMessage).toBe("Otro");
+    const tunedOnce = preserveLiveAssistant({ ...sent, firstMessage: "Otro" }, { ...created, firstMessage: "A mano" });
+    expect(tunedOnce.firstMessage).toBe("A mano");
+    expect(preserveLiveAssistant({ ...sent, firstMessage: "Otro" }, tunedOnce).firstMessage).toBe("A mano");
+  });
+
+  it("cambiar de idioma cambia voz, escucha y textos; «multi» no es un cambio", () => {
+    expect(preserveLiveAssistant(german, { ...created, firstMessage: "A mano" })).toMatchObject(german);
+    expect(preserveLiveAssistant(sent, { ...created, transcriber: { language: "multi", model: "nova-3" } }).transcriber).toEqual({ language: "multi", model: "nova-3" });
+  });
+
+  it("la transferencia añadida a mano se conserva y la nuestra se retira si se desactiva; nunca hay grabación", () => {
+    const manual = { type: "transferCall", destinations: [{ type: "sip", sipUri: "sip:x@y", message: "Le paso." }] };
+    const platform = { type: "transferCall", destinations: [{ type: "number", number: "+34600111222", message: "Te paso con el equipo, un momento." }] };
+    const out = preserveLiveAssistant({ model: { messages: [] } }, { model: { tools: [manual, platform] }, artifactPlan: { recordingEnabled: true } }) as any;
+    expect(out.model.tools).toEqual([manual]);
+    expect(out.artifactPlan.recordingEnabled).toBe(false);
+  });
+
+  it("la copia conserva maxTokens, oculta teléfonos con espacios y cabe aunque las instrucciones sean enormes", async () => {
+    expect(redactAssistant({ maxTokens: 250, n: "+34 600 111 222", u: "https://a/b?token=1" })).toEqual({ maxTokens: 250, n: "[oculto]", u: "https://a/b" });
+    const noise = Array.from({ length: 9000 }, (_, i) => Math.sin(i).toString(36)).join("");
+    const packed = await packBackup({ voice: { speed: 1.21 }, model: { messages: [{ content: noise }] } });
+    expect(packed.length).toBeLessThan(60_000);
+    const { gunzipSync } = await import("node:zlib");
+    expect(JSON.parse(gunzipSync(Buffer.from(packed.slice(5), "base64")).toString()).assistant.voice.speed).toBe(1.21);
   });
 });

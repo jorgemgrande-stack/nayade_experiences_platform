@@ -14,7 +14,7 @@
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
-import { preserveLiveAssistant } from "../voicePreserve";
+import { markSent, preserveLiveAssistant } from "../voicePreserve";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -423,9 +423,9 @@ export class ReceptionService {
           }
           res = await send("PATCH", url, body);
         } else res = found;
-      } else res = await send("POST", `${VAPI_BASE_URL}/assistant`);
+      } else res = await send("POST", `${VAPI_BASE_URL}/assistant`, markSent(payload));
       // El asistente se borró en Vapi: se crea otro
-      if (settings.vapiAssistantId && res.status === 404) res = await send("POST", `${VAPI_BASE_URL}/assistant`);
+      if (settings.vapiAssistantId && res.status === 404) res = await send("POST", `${VAPI_BASE_URL}/assistant`, markSent(payload));
     } catch (e) {
       if (e instanceof ReceptionError) throw e;
       throw new ReceptionError("unavailable", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
