@@ -214,6 +214,7 @@ export default {
     createConfirm: "Se creará en tu cuenta de Vapi un destino SIP solo de entrada para {name} (sin número telefónico ni coste de numeración) y quedará APAGADO: no contestará hasta que lo enciendas. ¿Continuar?",
     createOk: "Destino SIP de {name} preparado (apagado).",
     turnOn: "Encender a {name}",
+    turnOnNative: "Encender a {name} por el destino SIP alternativo",
     turnOff: "Apagar a {name}",
     onConfirm: "{name} pasará a contestar las llamadas que la centralita le entregue. Cada minuto de conversación lo factura Vapi. ¿Encenderla?",
     offConfirm: "{name} dejará de contestar. No se borra el asistente ni se desconecta Vapi, y la centralita sigue funcionando. ¿Apagarla?",

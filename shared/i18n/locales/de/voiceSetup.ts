@@ -217,6 +217,7 @@ export default {
     createConfirm: "In deinem Vapi-Konto wird ein reines Eingangs-SIP-Ziel für {name} angelegt (ohne Telefonnummer und ohne Nummernkosten) und bleibt AUS: Es nimmt erst ab, wenn du es einschaltest. Fortfahren?",
     createOk: "SIP-Ziel für {name} vorbereitet (aus).",
     turnOn: "{name} einschalten",
+    turnOnNative: "{name} über das alternative SIP-Ziel einschalten",
     turnOff: "{name} ausschalten",
     onConfirm: "{name} nimmt künftig die Anrufe an, die die Telefonanlage weiterleitet. Jede Gesprächsminute berechnet Vapi. Einschalten?",
     offConfirm: "{name} nimmt keine Anrufe mehr an. Der Assistent wird nicht gelöscht, Vapi bleibt verbunden und die Telefonanlage läuft weiter. Ausschalten?",

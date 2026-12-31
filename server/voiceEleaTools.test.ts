@@ -7,7 +7,7 @@ import { assistantEvidence } from "./voiceReceptionStates";
 import { ELEA_PROFILE, buildEleaAssistant, receptionProfileFor, type ToolExtras } from "./voiceElea";
 
 const deps = { tenantId: () => "big-elephant" };
-const settings = (over: Partial<ReceptionSettings> = {}): ReceptionSettings => ({ ...DEFAULT_SETTINGS, enabled: true, assistantName: "Elea", ...over });
+const settings = (over: Partial<ReceptionSettings> = {}): ReceptionSettings => ({ ...DEFAULT_SETTINGS, enabled: true, assistantName: "Elea", leadEnabled: false, callbackEnabled: false, ...over });
 const profile = (x: ToolExtras | null) => receptionProfileFor(deps, { toolExtras: async () => x });
 const build = async (x: ToolExtras | null) => buildEleaAssistant({ ...(await profile(x)), webhookUrl: "https://qa.example/api/vapi/webhook", webhookSecret: "s".repeat(32) }) as any;
 const names = (a: any) => (a.model.tools ?? []).map((t: any) => t.function?.name ?? t.type);
@@ -82,6 +82,16 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
   it("nunca transfiere a un número propio (bucle)", async () => {
     const a = await build({ settings: settings(transfer), knowledgeTool: false, ownNumbers: ["+34600111222"], ...consent });
     expect(a.model.tools).toBeUndefined();
+  });
+  it("con las solicitudes permitidas publica la herramienta y le dice cuándo usarla y que no confirme fallos", async () => {
+    const a = await build({ settings: settings({ leadEnabled: true, callbackEnabled: true }), knowledgeTool: false });
+    expect(names(a)).toEqual(["crear_solicitud"]);
+    expect(a.model.tools[0].server.url).toBe("https://qa.example/api/vapi/reception/tools");
+    expect(a.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["informacion", "reserva", "llamada"]);
+    expect(a.model.messages[0].content).toMatch(/fuera del horario[^]*SOLO si la herramienta lo confirma/);
+    const only = await build({ settings: settings({ callbackEnabled: true }), knowledgeTool: false });
+    expect(only.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["llamada"]);
+    expect(only.model.messages[0].content).not.toContain("de información o de reserva");
   });
   it("con el conocimiento por voz encendido puede consultarlo", async () => {
     expect(names(await build({ settings: settings(), knowledgeTool: true }))).toEqual(["consultar_conocimiento"]);

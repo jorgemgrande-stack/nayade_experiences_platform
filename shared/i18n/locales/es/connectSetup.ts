@@ -67,7 +67,7 @@ export default {
       chatOn: "Chat de la recepcionista",
       chatSaved: "Está configurado y guardado. No se muestra en tu web hasta que el módulo y la recepcionista estén activos.",
       external: "Se reutiliza «{name}», ya conectado en «Llamadas IA». Sus instrucciones se actualizan desde allí; guardar aquí no las cambia.",
-      externalOwn: "Se reutiliza «{name}», ya conectado en «Llamadas IA». Conserva sus propias instrucciones aprobadas: el saludo, las indicaciones y las solicitudes de esta pantalla se aplican al chat y no a su voz. La transferencia y el conocimiento solo le llegan con la recepcionista activada y al actualizar sus instrucciones en «Llamadas IA».",
+      externalOwn: "Se reutiliza «{name}», ya conectado en «Llamadas IA». Conserva sus propias instrucciones aprobadas: el saludo y las indicaciones de esta pantalla se aplican al chat y no a su voz. Las solicitudes, la transferencia y el conocimiento solo le llegan con la recepcionista activada y al actualizar sus instrucciones en «Llamadas IA».",
       openVoice: "Abrir Llamadas IA",
       enableChat: "Marcar el chat de mi web",
       chatClosed: "El enlace del chat no responde hasta que el módulo esté activo.",

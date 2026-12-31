@@ -36,7 +36,7 @@ describe.skipIf(!URL_)("Reception AI · configuración, conocimiento, chat públ
   beforeAll(async () => {
     delete process.env.ES_AI_API_KEY;
     delete process.env.ES_AI_API_URL;
-    ess = await startEssentialApp(URL_!, "reception");
+    ess = await startEssentialApp(URL_!, "reception", { vapiWebhook: true });
     adA = await ess.login("a", "admin");
     agA = await ess.login("a", "agente");
     adB = await ess.login("b", "admin");
@@ -130,5 +130,37 @@ describe.skipIf(!URL_)("Reception AI · configuración, conocimiento, chat públ
     expect((await ok(q("conversations"))).total).toBe(1);
     expect(isLicenseDenied(await m("addKnowledge", { kind: "faq", question: "X", answer: "Y" }), CAP)).toBe(true);
     expect((await ess.call("a", "GET", `/recepcion/${"a".repeat(32)}`)).text).toContain("no está disponible");
+  });
+
+  it("voz: avisos simultáneos o repetidos crean una sola solicitud en el CRM (candado en MySQL)", async () => {
+    const secret = "secreto-de-pruebas-sin-formato-real-000";
+    await ess.setCapability("a", CAP, "active"); // la prueba anterior la deja en solo lectura
+    await ess.setCapability("a", "voice-ai", "active");
+    await ok(m("saveSettings", settings()));
+    // La clave se guarda en la bóveda de la empresa A, como haría la puesta en marcha
+    const { runWithTenant } = await import("./_core/tenant");
+    const { getVault } = await import("./_core/credentials/runtime");
+    await runWithTenant(ess.ids.a, () => getVault().save("vapi", { apiKey: "clave-de-pruebas-000000", webhookSecret: secret }, "prueba")); // gitleaks:allow
+    await ess.sql("a", "UPDATE reception_settings SET vapi_assistant_id = 'asst_qa_voz' WHERE id = 1");
+    const body = { message: { type: "tool-calls", call: { id: "call-mysql-1", assistantId: "asst_qa_voz", customer: { number: "+34611000111" } }, toolCallList: [{ id: "t1", function: { name: "crear_solicitud", arguments: { tipo: "llamada", nombre: "Voz QA", telefono: "+34611000111", motivo: "Demostración" } } }] } };
+    const send = (co: Co) => ess.call(co, "POST", "/api/vapi/reception/tools", { body, headers: { "x-vapi-secret": secret } });
+    const both = await Promise.all([send("a"), send("a")]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    await send("a");
+    expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM leads WHERE source = 'recepcion_ia_voz'")).toEqual([{ n: 1 }]);
+    // El secreto de A no sirve en B, y B no recibe nada
+    expect((await send("b")).status).toBe(401);
+    expect(await ess.sql("b", "SELECT COUNT(*) AS n FROM leads WHERE source = 'recepcion_ia_voz'")).toEqual([{ n: 0 }]);
+  });
+
+  it("voz: la llamada fallida sin vincular sigue visible aunque haya cientos más recientes, y deja de verse al atenderla", async () => {
+    await ess.sql("a", "INSERT INTO vapi_calls (vapiCallId, callOrigin, status, linkState, endedReason, durationSeconds, phoneNumber, createdAt) VALUES ('fallida-qa-1', 'phone', 'ended', 'pending', 'pipeline-error-openai', 30, '+34611000222', NOW() - INTERVAL 45 DAY)");
+    const rows = Array.from({ length: 520 }, (_, i) => `('bien-qa-${i}', 'phone', 'ended', 'pending', 'customer-ended-call', 90)`).join(",");
+    await ess.sql("a", `INSERT INTO vapi_calls (vapiCallId, callOrigin, status, linkState, endedReason, durationSeconds) VALUES ${rows}`);
+    process.env.ZADARMA_MODE = "simulated"; // telefonía encendida sin salir a la red
+    const list = () => ok(ess.q("a", "zadarma.deskAiUnattended", undefined, adA));
+    expect((await list()).map((x: any) => [x.vapiCallId, x.phoneNumber])).toEqual([["fallida-qa-1", "+34611000222"]]);
+    expect(await ok(ess.m("a", "zadarma.deskAiUnattendedDone", { vapiCallId: "fallida-qa-1" }, adA))).toEqual({ ok: true });
+    expect(await list()).toEqual([]);
   });
 });

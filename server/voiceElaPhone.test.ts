@@ -73,6 +73,9 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
     expect(patch.body).toEqual({ assistantId: AST });
     expect(h.calls.some((c) => c.method === "POST")).toBe(false);
     // La troncal de un número ajeno no se reconoce
+    // La troncal de un número ajeno no se reconoce como propia; si tiene a Elea asignada, consta como que está atendiendo
+    expect(await eleaPhoneStatus(h.d, async () => ["+34900000000"])).toMatchObject({ phoneNumberId: trunk.id, enabled: true });
+    await eleaPhoneSet(h.d, false, { id: 1 }, async () => ["+34900000000"]);
     expect((await eleaPhoneStatus(h.d, async () => ["+34900000000"])).phoneNumberId).toBe(NUM);
   });
   it("no cambia un número que no es el destino SIP de Elea", async () => {
@@ -81,6 +84,36 @@ describe("Elea: destino SIP de Vapi y interruptor", () => {
     await expect(eleaPhoneSet(h.d, true, { id: 1 })).rejects.toThrow(/no es el destino SIP/);
     expect(h.calls.some((c) => c.method === "PATCH")).toBe(false);
     expect((await eleaPhoneStatus(h.d)).error).toMatch(/no el destino SIP/);
+  });
+});
+
+describe("apagar Elea apaga todo lo asignado", () => {
+  const native = () => ({ id: NUM, provider: "vapi", name: "Elea · atención telefónica", sipUri: "sip:elea-aa@sip.vapi.ai", assistantId: AST });
+  const trunk = () => ({ id: "77777777-aaaa-4bbb-8ccc-dddddddddddd", provider: "byo-phone-number", number: "+34910000099", credentialId: "cred-1234", assistantId: AST });
+
+  it("nativo y troncal asignados a la vez: se quitan los dos, también sin centralita legible", async () => {
+    const h = harness({ setupAssistantId: AST, setupPhoneNumberId: NUM }, [native(), trunk()]);
+    await eleaPhoneSet(h.d, false, { id: 1 }, async () => []);
+    expect(h.numbers.map((n) => n.assistantId)).toEqual([null, null]);
+  });
+  it("si Vapi no deja listar o rechaza un cambio, dice que ha fallado", async () => {
+    const h = harness({ setupAssistantId: AST, setupPhoneNumberId: NUM }, [native()]);
+    const real = h.d.vapiFetch;
+    h.d.vapiFetch = async (url: string, init: any) => (url.includes("/phone-number?") ? new Response("{}", { status: 500 }) : real(url, init));
+    await expect(eleaPhoneSet(h.d, false, { id: 1 })).rejects.toThrow(/HTTP 500/);
+    h.d.vapiFetch = async (url: string, init: any) => (init.method === "PATCH" ? new Response("{}", { status: 500 }) : real(url, init));
+    await expect(eleaPhoneSet(h.d, false, { id: 1 })).rejects.toThrow(/No se ha podido apagar/);
+  });
+  it("con troncal se puede encender el destino nativo, y no se pisa el asistente de otro", async () => {
+    const h = harness({ setupAssistantId: AST, setupPhoneNumberId: NUM }, [{ ...native(), assistantId: null }, { ...trunk(), assistantId: null }]);
+    const own = async () => ["+34910000099"];
+    expect(await eleaPhoneStatus(h.d, own)).toMatchObject({ nativeAvailable: true, enabled: false });
+    await eleaPhoneSet(h.d, true, { id: 1 }, own, "native");
+    expect(h.numbers[0].assistantId).toBe(AST);
+    expect(await eleaPhoneStatus(h.d, own)).toMatchObject({ phoneNumberId: NUM, enabled: true });
+    h.numbers[1].assistantId = "otro-asistente-ajeno";
+    h.numbers[0].assistantId = null;
+    await expect(eleaPhoneSet(h.d, true, { id: 1 }, own)).rejects.toThrow(/otro asistente/);
   });
 });
 

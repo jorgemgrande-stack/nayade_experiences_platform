@@ -94,7 +94,7 @@ export const voiceSetupRouter = router({
     .input(z.object({ confirm: z.literal(true) }))
     .mutation(async ({ ctx }) => eleaPhoneProvision(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
   eleaPhoneSet: admin
-    .input(z.object({ enabled: z.boolean() }))
-    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }).catch(mapError)),
+    .input(z.object({ enabled: z.boolean(), use: z.literal("native").optional() }))
+    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }, undefined, input.use).catch(mapError)),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });

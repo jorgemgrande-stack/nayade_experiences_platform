@@ -225,10 +225,16 @@ export function unattendedAiCalls(rows: ReadonlyArray<typeof vapiCalls.$inferSel
     .map((r) => { const a = toAiResult(r); return { vapiCallId: r.vapiCallId, startedAt: a.startedAt, durationSeconds: a.durationSeconds, phoneNumber: customerNumber(r.phoneNumber, ownNumbers), summary: a.summary, reason: a.reason }; });
 }
 
+/** Sin caducidad: una llamada no atendida sigue visible hasta que alguien la marca. Se recorre por páginas antes de filtrar. */
 export async function listAiUnattended(ownNumbers: ReadonlyArray<string> | undefined): Promise<UnattendedAiCall[]> {
-  const since = new Date(Date.now() - 30 * 86_400_000);
-  const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.callOrigin, "phone"), ne(vapiCalls.linkState, "linked"), gte(vapiCalls.createdAt, since))).orderBy(desc(vapiCalls.createdAt)).limit(200);
-  return unattendedAiCalls(rows, ownNumbers);
+  const PAGE = 500;
+  const out: UnattendedAiCall[] = [];
+  for (let page = 0; page < 100; page++) {
+    const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.callOrigin, "phone"), eq(vapiCalls.status, "ended"), ne(vapiCalls.linkState, "linked"))).orderBy(desc(vapiCalls.createdAt), desc(vapiCalls.id)).limit(PAGE).offset(page * PAGE);
+    out.push(...unattendedAiCalls(rows, ownNumbers));
+    if (rows.length < PAGE) break;
+  }
+  return out;
 }
 
 export async function markAiAttended(vapiCallId: string, userId: number): Promise<boolean> {

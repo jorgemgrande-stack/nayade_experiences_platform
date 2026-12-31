@@ -53,7 +53,7 @@ Cliente → número virtual → escenario 11 de Zadarma → extensiones 100 y 10
 
 1. «Recepcionista IA»: revisar nombre, saludo, descripción, horarios y conocimiento, y activar la recepcionista. El chat no se publica en ningún sitio por este recorrido.
 2. Opcional, para que Elea consulte el conocimiento: «Conocimiento» › Asistentes → «Herramienta de voz».
-3. Opcional, para que Elea pase llamadas a personas: en «Recepcionista IA», activar «Pasar la llamada a un teléfono del equipo» con el móvil de una persona (nunca el número virtual ni la 103); después, en «Llamadas IA», elegir en «Pasar llamadas de Elea a una persona» el móvil o la extensión 100/101.
+3. Opcional, para que Elea pase llamadas a personas: en «Recepcionista IA», activar «Pasar la llamada a un teléfono del equipo» con el móvil de una persona (nunca el número virtual ni la 103); después, en «Llamadas IA», elegir en «Pasar llamadas de Elea a una persona» el móvil o la extensión 100/101. Las solicitudes en el CRM y las devoluciones de llamada que permita «Recepcionista IA» llegan a la voz de Elea al actualizar sus instrucciones (paso siguiente).
 4. «Llamadas IA»: **«Actualizar instrucciones de Elea»**. Si Vapi lo rechaza, anotar el código y no continuar con la transferencia.
 5. «Llamadas IA»: la tarjeta de atención telefónica muestra `+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai`.
 6. Pulsar **«Encender a Elea»**. Desde aquí cada minuto de conversación se factura.
@@ -71,7 +71,7 @@ Cliente → número virtual → escenario 11 de Zadarma → extensiones 100 y 10
 | K | No contestar; hablar con Elea **más de 70 s** | Elea saluda, la llamada no se corta, queda resumen | 401/403: revisar gateways e ID. Sin llamada en Vapi: Anexo A.1. Corte a los 60 s: ampliar la etapa 2 |
 | L | Preguntar un dato que está en el conocimiento y otro que no | Responde el primero; del segundo dice que no lo sabe | Apagar «Herramienta de voz» |
 | M | Pedir hablar con una persona, con alguien disponible | Suena el destino elegido y **contesta**; sin bucle. El aviso del panel solo acredita que la transferencia se inició | Cambiar el destino por un móvil y actualizar instrucciones |
-| N | Pedir una persona fuera del horario del equipo | Elea toma los datos y los deja en el resumen; no crea la solicitud en el CRM | Revisar horario |
+| N | Pedir una persona fuera del horario del equipo | Elea pide nombre y teléfono, crea **una** solicitud en el CRM y solo entonces la confirma; si falla, lo dice y la llamada queda «Pendiente de revisión» | Comprobar «Solicitudes» activadas, recepcionista activada e instrucciones actualizadas |
 | O | Quitar Elea del número («Apagar a Elea») y llamar | No la atiende la IA; sin consumo de Vapi | Revisar el número en Vapi |
 | P | Revisar historial y detalle de las llamadas | Cada una con su identidad; lo no vinculado queda «pendiente de conciliación» | Conciliar a mano |
 | Q | Telefonía › Pendientes | Las llamadas que la IA no atendió bien aparecen en «Llamadas que la IA no llegó a atender» o como pendiente, una sola vez | Anotar la llamada y revisar |
@@ -110,7 +110,7 @@ Sesión de 60 a 90 minutos y unas 12–15 llamadas. Vapi factura por minuto de c
 
 **A.1 · Zadarma no admite el identificador de credencial en el destino.** Usar `+<NÚMERO-VIRTUAL>@sip.vapi.ai` (formato de la guía de Zadarma). Vapi no lo ha confirmado.
 
-**A.2 · Tampoco entra la llamada.** Destino SIP nativo del recurso «Elea · atención telefónica» (`<ID-secreto>@sip.vapi.ai`). No crea recursos, pero ningún proveedor ha confirmado este desvío. El identificador es un secreto.
+**A.2 · Tampoco entra la llamada.** Destino SIP nativo del recurso «Elea · atención telefónica» (`<ID-secreto>@sip.vapi.ai`). No crea recursos, pero ningún proveedor ha confirmado este desvío. El identificador es un secreto. Con la troncal creada, ese destino se enciende con **«Encender a Elea por el destino SIP alternativo»**; «Apagar» la quita de todos los números.
 
 **A.3 · La transferencia SIP a 100/101 no funciona.** Usar el móvil de una persona. El comportamiento del `refer` y del mensaje de respaldo no está documentado.
 

@@ -169,6 +169,11 @@ export interface ChatView {
 
 const FALLBACK_REPLY = "Ahora mismo no puedo responder a eso. Si nos dejas tus datos en el formulario de abajo, el equipo te contestará.";
 /** Al llegar al máximo diario de solicitudes desde el chat: sin crear nada en el CRM. */
+/** Lo que puede usar el asistente conectado en «Llamadas IA» (la disponibilidad no se le publica). */
+const CONNECTED_TOOLS: readonly string[] = [VAPI_TOOL_NAMES.humans, VAPI_TOOL_NAMES.knowledge, VAPI_TOOL_NAMES.request];
+/** Una gestión fallida nunca se confirma al cliente. */
+export const REQUEST_FAILED = "No se ha podido registrar la solicitud. Dile al cliente que NO ha quedado registrada y que puede volver a llamar o escribir por la web.";
+
 export const LEADS_FULL_MESSAGE = "Hoy hemos recibido muchas solicitudes por el chat y no podemos registrar más. Por favor, contacta con nosotros por teléfono o correo electrónico y te atenderemos encantados.";
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -422,21 +427,31 @@ export class ReceptionService {
     const calls = toolCallsOf(payload);
     const settings = await this.d.store.settings();
     const own = this.belongs(settings, call.assistantId);
-    // El asistente conectado en «Llamadas IA» solo consulta (equipo y conocimiento) y su llamada no se registra aquí:
-    // su historial es el de Llamadas IA y duplicarlo contaría dos veces la misma conversación
+    // El asistente conectado en «Llamadas IA» consulta (equipo y conocimiento) y abre solicitudes. Su historial es el de
+    // Llamadas IA: aquí solo se crea registro cuando pide una solicitud (evita duplicarla y deja rastro si falla)
     const connected = !own && typeof call.assistantId === "string" && (await this.d.connectedAssistant?.().catch(() => null))?.id === call.assistantId;
     if (!settings.enabled || (!own && !connected)) return unavailableToolResults(payload);
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
-    const conv = callId && own ? await this.d.store.ensureConversation("voice", callId) : null;
-    if (conv && !conv.customerPhone && typeof call.customer?.number === "string") await this.d.store.updateConversation(conv.id, { customerPhone: call.customer.number.slice(0, 32) });
+    const wantsRequest = calls.some((c) => c.name === VAPI_TOOL_NAMES.request);
+    let conv: Conversation | null = null;
+    // Sin registro (base caída) la solicitud no se crea: no se podría evitar el duplicado
+    if (callId && (own || wantsRequest)) conv = await this.d.store.ensureConversation("voice", callId).catch(() => null);
+    const ownNumbers = await this.ownNumbersSafe();
+    // Número oculto o de la propia empresa: no se guarda como llamante (no se ofrecería devolver la llamada a la centralita)
+    const caller = customerNumber(call.customer?.number, ownNumbers)?.slice(0, 32) ?? null;
+    if (conv && !conv.customerPhone && caller) await this.d.store.updateConversation(conv.id, { customerPhone: caller });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
     for (const c of calls) {
       let result: string;
       try {
-        result = connected && c.name !== VAPI_TOOL_NAMES.humans && c.name !== VAPI_TOOL_NAMES.knowledge ? "Herramienta no disponible." : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
+        result = connected && !CONNECTED_TOOLS.includes(c.name)
+          ? "Herramienta no disponible."
+          : c.name === VAPI_TOOL_NAMES.request && !conv
+            ? REQUEST_FAILED
+            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers);
       } catch {
-        result = "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
+        result = c.name === VAPI_TOOL_NAMES.request ? REQUEST_FAILED : "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }
       if (conv) await this.d.store.addMessage(conv.id, "tool", "tool", `${c.name}: ${result}`);
       results.push({ toolCallId: c.id, result });
@@ -444,7 +459,7 @@ export class ReceptionService {
     return { results };
   }
 
-  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null): Promise<string> {
+  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[]): Promise<string> {
     if (name === VAPI_TOOL_NAMES.knowledge) {
       // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
       const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
@@ -483,23 +498,43 @@ export class ReceptionService {
       if (conv?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
       const nombre = argStr(a, "nombre", 160);
       const phoneRaw = argStr(a, "telefono", 40);
-      const phone = normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null);
-      if (!nombre || !phone) return "Faltan datos: necesito el nombre y un teléfono de contacto del cliente.";
+      const phone = customerNumber(normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null), ownNumbers);
+      if (!nombre || !phone) {
+        // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto
+        if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", ...(nombre ? { customerName: nombre } : {}) });
+        return "Faltan datos: necesito el nombre y un teléfono de contacto del cliente (que no sea de la propia empresa). La solicitud todavía no está registrada.";
+      }
       const emailRaw = argStr(a, "email", 190);
       const email = emailRaw && EMAIL_RE.test(emailRaw) ? emailRaw.toLowerCase() : null;
       const motivo = argStr(a, "motivo", 600) ?? "Sin detalle";
       const fecha = argStr(a, "fecha_preferida", 20);
       const personas = argInt(a, "personas");
       const label = isCallback ? "Devolver la llamada" : tipo === "reserva" ? "Reserva" : "Información";
-      const leadId = await this.d.createLead({
-        name: nombre,
-        email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
-        phone,
-        message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
-        source: "recepcion_ia_voz",
-        preferredDate: fecha && isDay(fecha) ? fecha : undefined,
-        numberOfPersons: personas ?? undefined,
-      });
+      // Candado atómico por llamada: dos avisos simultáneos o repetidos no crean dos solicitudes
+      const lock = conv ? (`v:${sha(conv.externalRef).slice(0, 14)}` as const) : null;
+      const lockDay = conv ? conv.startedAt.slice(0, 10) : null;
+      if (lock && lockDay && !(await this.d.store.reserveDaily(lock, lockDay, 1))) {
+        return (await this.d.store.conversation(conv!.id))?.leadId
+          ? "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente."
+          : "La solicitud se está registrando: no la repitas ni la des por hecha todavía.";
+      }
+      let leadId: number;
+      try {
+        leadId = await this.d.createLead({
+          name: nombre,
+          email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
+          phone,
+          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
+          source: "recepcion_ia_voz",
+          preferredDate: fecha && isDay(fecha) ? fecha : undefined,
+          numberOfPersons: personas ?? undefined,
+        });
+      } catch (e) {
+        // No se creó nada: se libera el candado y la llamada queda pendiente con los datos recogidos
+        if (lock && lockDay) await this.d.store.releaseDaily(lock, lockDay).catch(() => undefined);
+        if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) }).catch(() => undefined);
+        throw e;
+      }
       if (conv) {
         await this.d.store.updateConversation(conv.id, {
           leadId,

@@ -58,22 +58,29 @@ export const transferTarget = (x: ToolExtras): string | null => {
   return n && x.transferConsent === n ? n : null;
 };
 
+/** Cuándo y cómo abrir una solicitud; solo se añade si la empresa permite alguna. */
+const requestRule = (s: ReceptionSettings): string => {
+  const what = [s.leadEnabled ? "una solicitud de información o de reserva" : "", s.callbackEnabled ? "que le devuelvan la llamada" : ""].filter(Boolean).join(" o ");
+  return `Excepción a lo anterior: puedes registrar ${what} con la herramienta ${VAPI_TOOL_NAMES.request}. Úsala cuando la persona lo pida, cuando no puedas resolverlo, fuera del horario del equipo o si no se le puede pasar con nadie. Pide nombre y teléfono y repítelos antes. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente. Una sola solicitud por llamada.`;
+};
+
 /** Instrucciones que acompañan a las herramientas activadas (se añaden al final: sin ellas el texto no cambia). */
 export function toolRules(x: ToolExtras): string {
   const out: string[] = [];
   if (transferTarget(x)) out.push(`Excepción a lo anterior: si piden hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pasa la llamada con la herramienta de transferencia; si no, toma sus datos para que le llamen.`);
+  if (x.settings.leadEnabled || x.settings.callbackEnabled) out.push(requestRule(x.settings));
   if (x.knowledgeTool) out.push(KNOWLEDGE_TOOL_RULE);
   return out.join("\n");
 }
 
-/** Herramientas del asistente conectado: las de la recepcionista salvo disponibilidad y solicitudes (este asistente las anota en su resumen). */
+/** Herramientas del asistente conectado: las de la recepcionista salvo la disponibilidad del catálogo. */
 function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
   const x = p.toolExtras;
   if (!x || !p.webhookUrl || !p.webhookSecret) return [];
   const built = buildVapiAssistant({
     companyName: p.company,
     // Con destino SIP la herramienta se monta igual y después se cambia su destino
-    settings: { ...x.settings, transferEnabled: !!transferTarget(x), transferNumber: sipTarget(transferTarget(x)) ? "+10000000000" : x.settings.transferNumber, leadEnabled: false, callbackEnabled: false },
+    settings: { ...x.settings, transferEnabled: !!transferTarget(x), transferNumber: sipTarget(transferTarget(x)) ? "+10000000000" : x.settings.transferNumber },
     systemPrompt: "",
     toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
     webhookUrl: p.webhookUrl,
@@ -260,7 +267,7 @@ async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: Pro
   const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   if (!found || !found.settings.enabled) return profile;
   const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
-  if (!transferTarget(x) && !x.knowledgeTool) return profile;
+  if (!transferTarget(x) && !x.knowledgeTool && !x.settings.leadEnabled && !x.settings.callbackEnabled) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
 }
 
@@ -309,7 +316,8 @@ export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOption
   const number = x && x.settings.enabled ? transferCandidate(x) : null;
   const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
   // Las extensiones solo se ofrecen con la transferencia activada y centralita propia
-  const extensions = x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length ? [...VOICE_TRANSFER_EXTENSIONS] : [];
+  // El proveedor solo ha confirmado las extensiones de la centralita de Big Elephant: a otra empresa no se le ofrecen
+  const extensions = isEleaTenant(deps.tenantId()) && x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length ? [...VOICE_TRANSFER_EXTENSIONS] : [];
   const extension = extensions.find((e) => extensionSipUri(e) === stored) ?? null;
   return { number, consented: !!number && stored === number, extensions, extension };
 }
