@@ -85,6 +85,16 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
                       <input id={`${idp}-a-${i}`} type="number" min={0} max={360} step="1" value={l.angle ?? 180} onChange={(e) => e.target.value !== "" && patch(i, { angle: Number(e.target.value) })} className={field} />
                     </div>
                   )}
+                  {l.shape === "radial" && (
+                    <div className="grid grid-cols-2 gap-2" data-layer-radii>
+                      <label className="text-xs text-muted-foreground">{tx("Radio horizontal (%)")}<input type="number" min={10} max={300} step="1" value={l.rx ?? ""} placeholder="círculo" onChange={(e) => patch(i, e.target.value === "" ? { rx: undefined, ry: undefined } : { rx: Number(e.target.value), ry: l.ry ?? Number(e.target.value) })} className={field} /></label>
+                      <label className="text-xs text-muted-foreground">{tx("Radio vertical (%)")}<input type="number" min={10} max={300} step="1" value={l.ry ?? ""} placeholder="círculo" onChange={(e) => patch(i, e.target.value === "" ? { rx: undefined, ry: undefined } : { ry: Number(e.target.value), rx: l.rx ?? Number(e.target.value) })} className={field} /></label>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2" data-layer-stops>
+                    <label className="text-xs text-muted-foreground">{tx("Parada del primer color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop1 ?? 0} onChange={(e) => e.target.value !== "" && patch(i, { stop1: Number(e.target.value), stop2: l.stop2 ?? 100 })} className={field} /></label>
+                    <label className="text-xs text-muted-foreground">{tx("Parada del segundo color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop2 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { stop2: Number(e.target.value), stop1: l.stop1 ?? 0 })} className={field} /></label>
+                  </div>
                   {l.shape && (
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
