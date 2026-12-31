@@ -37,7 +37,6 @@ import {
   matchCatalog,
   customerNumber, normalizePhone,
   oneLine,
-  aiNotAttended,
   outcomeFromCallReport,
   settingsProblem,
   sortHours,
@@ -210,15 +209,14 @@ function parseArgs(v: unknown): Record<string, unknown> {
 const argStr = (a: Record<string, unknown>, k: string, max = 300) => cleanText(a[k], max, false);
 /** Qué puede querer quien llama: cada intención distinta es una solicitud propia en el CRM. */
 /**
- * Resultado de una llamada según su informe final. Si el análisis dice que pidió que le llamen, queda así aunque el
- * asistente no llegara a registrarlo (salvo que la llamada se pasara al equipo).
+ * Resultado de una llamada según su informe final. Si el análisis dice que pidió que le llamen y el asistente no llegó a
+ * registrar nada, queda como «piden que les llamen». Con una solicitud ya creada manda lo que registró la herramienta: el
+ * análisis da verdadero también a quien solo pide que el equipo se ponga en contacto.
  */
 function reportedOutcome(current: ReceptionOutcome, endedReason: string | null, durationSeconds: number | null, data: any): ReceptionOutcome {
   const outcome = outcomeFromCallReport(current, endedReason, durationSeconds);
   const asked = (data?.callbackRequested ?? data?.devolverLlamada ?? data?.callback) === true;
-  // Con una solicitud ya creada el resultado se conserva aunque la llamada se transfiriera: se mira también el motivo de fin
-  const passed = outcome === "derived" || /forward|transfer/i.test(endedReason ?? "") && !aiNotAttended((endedReason ?? "").toLowerCase(), durationSeconds);
-  return asked && !passed ? "callback" : outcome;
+  return asked && outcome !== "derived" && outcome !== "lead_created" ? "callback" : outcome;
 }
 
 const INTENTS: Record<string, { label: string; callback?: boolean }> = {
