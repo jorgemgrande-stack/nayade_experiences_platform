@@ -508,7 +508,8 @@ function tabSelector(label: string, i: number, key: string): PageBlock {
   trimParagraph(piece);
   const line = (color: string, alpha?: number) => ({ bottom: { w: 2, style: "solid", color, ...(alpha === undefined ? {} : { alpha }) } });
   block.look = { base: { border: line("primary", 0) } };
-  const on = { typo: { body: { color: "foreground" } }, look: { base: { border: line("primary", 100) } } };
+  // 99 y no 100: el guardado omite la opacidad de serie (100) y la reacción heredaría la 0 de la base (línea invisible)
+  const on = { typo: { body: { color: "foreground" } }, look: { base: { border: line("primary", 99) } } };
   block.interact = {
     on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key, value: String(i) }] }],
     react: [...(i === 0 ? [{ key, is: "", ...on }] : []), { key, is: String(i), ...on }],

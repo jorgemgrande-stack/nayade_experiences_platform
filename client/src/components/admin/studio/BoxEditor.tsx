@@ -93,6 +93,7 @@ function ContainerFields({ id, c, onChange }: { id: string; c: ContainerSpec; on
 const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", actions: "Fila de botones" };
 const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
 
+const GEO_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, string>>>> = { tabs: { content: "Conjunto de pestañas", items: "Panel de contenido", rows: "Cada botón del selector", actions: "Selector de pestañas" } };
 /** Medidas de las partes de dentro del bloque (BE-24, BE-28, BE-34): solo las que tiene ese tipo de bloque. */
 function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: PageBlock["type"]; geo: BoxSpec["geo"]; onChange: (region: GeoRegion, p: Partial<GeoSpec>, key: string) => void }) {
   const tx = useStudioText();
@@ -110,7 +111,7 @@ function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: Pa
           const rid = `${id}-geo-${r}`;
           return (
             <fieldset key={r} className="space-y-2 rounded-md border border-border p-2" data-geo-region={r}>
-              <legend className="px-1 text-xs font-medium">{tx(GEO_LABEL[r])}</legend>
+              <legend className="px-1 text-xs font-medium">{tx(GEO_LABEL_BY_TYPE[type]?.[r] ?? GEO_LABEL[r])}</legend>
               {fields.includes("maxW") && <DimInput id={`${rid}-maxw`} label={tx("Anchura máx.")} value={g.maxW} onChange={(d) => onChange(r, { maxW: d }, "maxW")} />}
               {fields.includes("minH") && <DimInput id={`${rid}-minh`} label={tx("Altura mín.")} value={g.minH} onChange={(d) => onChange(r, { minH: d }, "minH")} />}
               {fields.includes("align") && (

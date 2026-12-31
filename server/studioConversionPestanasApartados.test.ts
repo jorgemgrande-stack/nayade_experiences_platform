@@ -1,3 +1,4 @@
+import { effectiveBlock } from "../shared/studio/interactions";
 import { describe, expect, it } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
 import { normalizeBlocks } from "./_core/pageBlocks";
@@ -22,7 +23,7 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     const selectors = flat(sections.slice(0, 1)).filter((b) => b.type === "text") as unknown as Array<{ look: any; interact: any; typo: any }>;
     expect(selectors).toHaveLength(2);
     expect(selectors[0].look.base.border.bottom).toMatchObject({ w: 2, alpha: 0 });
-    expect(selectors[1].interact.react).toEqual([{ key: expect.any(String), is: "1", typo: { body: { color: "foreground" } }, look: { base: { border: { bottom: { w: 2, style: "solid", color: "primary", alpha: 100 } } } } }]);
+    expect(selectors[1].interact.react).toEqual([{ key: expect.any(String), is: "1", typo: { body: { color: "foreground" } }, look: { base: { border: { bottom: { w: 2, style: "solid", color: "primary", alpha: 99 } } } } }]);
     const panel = sections[1] as unknown as { interact: { react: unknown[] }; data: any };
     expect(panel.data.columns[0].blocks[0].style).toMatchObject({ border: "thin", radius: "m", shadow: "s" });
     expect(panel.interact.react.length).toBeGreaterThan(0);
@@ -33,6 +34,8 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     expect(kept).toHaveLength(2);
     expect(kept[0].interact.react[0].typo.body.color).toBe("foreground");
     expect(kept[0].interact.react[0].look.base.border.bottom.color).toBe("primary");
+    // tras guardar, la pestaña activa sigue teniendo opacidad propia (si no, hereda la 0 de la base y no se ve)
+    expect(effectiveBlock(kept[0] as never, {}).look).toMatchObject({ base: { border: { bottom: { color: "primary", alpha: 99 } } } });
   });
 
   it("pestañas: avisa de lo que no tiene equivalente en vez de perderlo en silencio", () => {

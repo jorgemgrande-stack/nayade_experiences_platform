@@ -4,7 +4,7 @@ import { normalizeType, normalizeTypeValue, typeCss } from "../shared/studio/typ
 
 describe("ES-002 tipografía exacta", () => {
   it("acota valores y descarta lo inválido", () => {
-    expect(normalizeType({ fontSize: { v: 5000, u: "px" }, lineHeight: 99, letterSpacing: -5, fontWeight: 450 })).toEqual({ fontSize: { v: 400, u: "px" }, lineHeight: 3, letterSpacing: -0.1 });
+    expect(normalizeType({ fontSize: { v: 5000, u: "px" }, lineHeight: 99, letterSpacing: -5, fontWeight: 1450 })).toEqual({ fontSize: { v: 400, u: "px" }, lineHeight: 3, letterSpacing: -0.1 });
     expect(normalizeTypeValue({ v: 12, u: "calc(1px)" })).toBeUndefined();
     expect(normalizeType({ fontSize: "expression(1)", fontFamily: "x" })).toBeUndefined();
   });

@@ -13,6 +13,13 @@ import { docReducer, initialDoc as initial } from "./history";
 const AUTOSAVE_MS = 1500;
 /** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
 const SAVE_TIMEOUT_MS = 20_000;
+/** Tope de las peticiones de las demás operaciones de la cola: una colgada no puede dejar el guardado bloqueado. */
+const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Se pone en la PETICIÓN, no en la tarea entera: si vence, la tarea termina ahí y una respuesta que llegue tarde no toca
+ * el editor (si el servidor sí la aplicó, el siguiente guardado avisa de que la página ha cambiado).
+ */
+export const limitRequest = <R,>(p: Promise<R>): Promise<R> => withTimeout(p, REQUEST_TIMEOUT_MS, "El servidor no responde: vuelve a intentarlo");
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -146,8 +153,16 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   // Los guardados se encadenan: nunca hay dos en vuelo con la misma base. Un segundo autoguardado espera al primero, lee el
   // documento VIGENTE y el token que devolvió el servidor; si ya no hay nada que guardar, no hace nada. Así un guardado
   // propio no choca con el anterior (falso aviso «esta página ha cambiado en otro sitio»).
-  const saveQueue = useRef(createSerialQueue<boolean>());
+  const saveQueue = useRef(createSerialQueue());
   const save = useCallback((force = false): Promise<boolean> => saveQueue.current(() => runSave(force)), [runSave]);
+  /**
+   * Publicar, importar, recuperar o descartar también cambian la versión del servidor: pasan por la MISMA cola que el
+   * guardado. Dentro de la tarea se lee `snapshot()` (documento y token vigentes) y NO se llama a `save` (se bloquearía).
+   */
+  const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(task) as Promise<R>, []);
+  // Cuántas veces se ha adoptado aquí la versión de otra sesión: publicar no debe enviar algo que la persona no ha visto
+  const adopted = useRef(0);
+  const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: locale ? null : tokenRef.current, adopted: adopted.current }), [locale]);
 
   // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
   const saveAgain = useRef(save);
@@ -171,16 +186,22 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (locale || !slug) return;
     const check = async () => {
       if (document.visibilityState !== "visible" || loadedFor.current !== slug || conflictRef.current || tokenRef.current == null) return;
+      if (navigator.onLine === false) return;
+      // En la cola: con un guardado propio en vuelo, el token del servidor aún no habría llegado y parecería ajeno
+      await exclusive(async () => {
+      if (loadedFor.current !== slug || conflictRef.current) return;
       try {
-        const fresh = await utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 });
+        const fresh = await limitRequest(utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 }));
         const token = (fresh as { token?: string } | null)?.token;
         if (!token || token === tokenRef.current || loadedFor.current !== slug) return;
         if (stateRef.current.revision === savedRevision.current) {
           // Sin cambios locales pendientes: se adopta lo que hay en el servidor
           loadedFor.current = null;
+          adopted.current++;
           await utils.cms.pageEditor.invalidate({ slug });
         } else raiseConflict();
       } catch { /* sin red: se comprobará al guardar */ }
+      });
     };
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
@@ -188,7 +209,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [slug, locale, utils, raiseConflict]);
+  }, [slug, locale, utils, raiseConflict, exclusive]);
 
   // Autoguardado del borrador poco después del último cambio
   useEffect(() => {
@@ -223,11 +244,12 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   );
 
   /** Tras publicar (sin borrador) o recuperar una versión (queda como borrador) en el servidor: lo del editor ya está guardado. */
-  const markSaved = useCallback((draftRemains: boolean, token?: string) => {
+  const markSaved = useCallback((draftRemains: boolean, token?: string, revision = stateRef.current.revision) => {
     if (token) tokenRef.current = token;
-    savedRevision.current = stateRef.current.revision;
+    // `revision`: la que se envió. Lo escrito mientras tanto sigue pendiente y lo recoge el autoguardado.
+    savedRevision.current = revision;
     setHasDraft(draftRemains);
-    setStatus("idle");
+    setStatus(stateRef.current.revision === revision ? "idle" : "pending");
     setSavedAt(new Date());
   }, []);
 
@@ -287,6 +309,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       setBackup(null);
     },
     markSaved,
+    exclusive,
+    snapshot,
     reload,
     abandon,
     /** Datos de la versión de idioma (null en la principal o mientras cargan). */

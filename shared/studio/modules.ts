@@ -423,6 +423,10 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "deepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, options: [{ value: "off", label: "Solo los que tengan ancla propia" }, { value: "on", label: "Todos (ancla derivada del nombre)" }], hint: "Abre el apartado al entrar con #ancla y actualiza la dirección al abrirlo." },
     { key: "toggleAll", label: "Botones «Abrir todo» y «Cerrar todo»", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "showCount", label: "Contador de apartados abiertos", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "marker", label: "Indicador de cada apartado", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
+    { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
+    { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por apartado" }] },
+    { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
       fields: [
@@ -947,6 +951,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "layout", label: "Presentación", kind: "select", options: LAYOUT_GRID_CAROUSEL },
     { key: "columns", label: "Tarjetas por fila en ordenador", kind: "select", options: COLUMNS_2_4 },
+    { key: "columnsTablet", label: "Columnas en tableta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
+    { key: "columnsMobile", label: "Columnas en móvil", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }, { value: "flip", label: "Anverso y reverso" }] },
     { key: "cardRadius", label: "Esquinas de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Rectas" }, { value: "s", label: "Suaves" }, { value: "l", label: "Muy redondeadas" }], hint: "Solo en el diseño «Foto arriba».", advanced: true },
     { key: "cardShadow", label: "Sombra de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin sombra" }, { value: "s", label: "Ligera" }, { value: "l", label: "Marcada" }], advanced: true },
@@ -995,6 +1001,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
     { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
+    { key: "columnsTablet", label: "Columnas en tableta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
+    { key: "columnsMobile", label: "Columnas en móvil", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "variant", label: "Diseño", kind: "select", optional: true, options: [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas con icono al lado" }] },
     { key: "iconShape", label: "Forma del fondo del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "circle", label: "Círculo" }, { value: "square", label: "Cuadrado" }, { value: "none", label: "Sin fondo" }] },
     { key: "iconSize", label: "Tamaño del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },

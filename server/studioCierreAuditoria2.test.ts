@@ -26,7 +26,7 @@ describe("auditoría 2 de Studio", () => {
   });
   it("importar una sección usa el token del editor y lo adopta (sin falso conflicto en el siguiente autoguardado)", () => {
     const page = read("client/src/pages/admin/studio/StudioPage.tsx");
-    expect(page).toMatch(/importDraft\.mutateAsync\(\{ slug: slug \?\? "", blocks: merged, baseToken: doc\.token \}\)/);
+    expect(page).toMatch(/importDraft\.mutateAsync\(\{ slug: slug \?\? "", blocks: merged, baseToken: doc\.snapshot\(\)\.token \}\)/);
     expect(page).toContain("doc.markSaved(true, saved.token)");
   });
   it("el botón distingue Publicar de Volver a publicar", () => {

@@ -17,7 +17,8 @@ export interface PartType {
   lineHeight?: number;
   /** Espaciado entre letras en em (-0.1 a 1) */
   letterSpacing?: number;
-  fontWeight?: (typeof TYPE_WEIGHTS)[number];
+  /** 100-900, también intermedios (650…) si la tipografía es variable */
+  fontWeight?: number;
 }
 
 const LIMITS: Record<TypeUnit, [number, number]> = { px: [8, 400], rem: [0.5, 25], em: [0.5, 25], "%": [50, 1000], vw: [0.5, 30] };
@@ -52,7 +53,7 @@ export function normalizeType(raw: unknown): PartType | undefined {
   const ls = num(r.letterSpacing);
   if (ls !== undefined) out.letterSpacing = round(clampTo(ls, -0.1, 1));
   const fw = num(r.fontWeight);
-  if (fw !== undefined && (TYPE_WEIGHTS as readonly number[]).includes(fw)) out.fontWeight = fw as PartType["fontWeight"];
+  if (fw !== undefined && fw >= 100 && fw <= 900) out.fontWeight = Math.round(fw);
   return Object.keys(out).length ? out : undefined;
 }
 

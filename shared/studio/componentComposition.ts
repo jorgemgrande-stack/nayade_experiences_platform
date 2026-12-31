@@ -58,9 +58,9 @@ function rows(columns: PageBlock[][], perRow: number): PageBlock[] {
  * Bloques que sustituyen al módulo, o null si no se puede convertir. El bloque original NO se modifica. Los identificadores son nuevos,
  * y el estado de la composición usa una clave propia (`tabs-…`).
  */
-export function toComposition(block: PageBlock): PageBlock[] | null {
+export function toComposition(block: PageBlock, opts: Parameters<typeof losslessPlan>[1] = {}): PageBlock[] | null {
   // Tarjetas y ventajas: conversión sin pérdidas (ver compositionLossless.ts)
-  const lossless = losslessPlan(block);
+  const lossless = losslessPlan(block, opts);
   if (lossless) return "reason" in lossless ? null : lossless.blocks;
   if (block.type === "tabs") {
     const d = block.data;
@@ -126,22 +126,31 @@ export function toComposition(block: PageBlock): PageBlock[] | null {
   return null;
 }
 
+/**
+ * Contexto de la conversión, el mismo para la comprobación previa y para la sustitución: el módulo que aportaba el titular
+ * principal de la página lo sigue aportando tras convertirlo.
+ */
+function planOptions(list: readonly PageBlock[], target: PageBlock, ancestors: number): { first: boolean; nested: boolean } {
+  const titled = list.findIndex((b) => (b.type === "slideshow" ? !!b.data.slides[0]?.title : b.type !== "heading" && !!(b.data as { title?: string }).title));
+  return { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === target.id, nested: ancestors > 0 };
+}
+
 /** Sustituye en una lista (a cualquier profundidad) el bloque `id` por su composición; devuelve también los identificadores nuevos del primer nivel. */
 export function replaceWithComposition(list: readonly PageBlock[], id: string): { blocks: PageBlock[]; created: string[] } | null {
   let created: string[] = [];
   let done = false;
-  const walk = (l: readonly PageBlock[]): PageBlock[] => l.flatMap((b) => {
+  const walk = (l: readonly PageBlock[], depth: number): PageBlock[] => l.flatMap((b) => {
     if (!done && b.id === id) {
-      const comp = toComposition(b);
+      const comp = toComposition(b, planOptions(list, b, depth));
       if (!comp) return [b];
       done = true;
       created = comp.map((x) => x.id);
       return comp;
     }
-    if (b.type === "section" || b.type === "modal") return [{ ...b, data: { ...b.data, columns: b.data.columns.map((c) => ({ blocks: walk(c.blocks) })) } } as PageBlock];
+    if (b.type === "section" || b.type === "modal") return [{ ...b, data: { ...b.data, columns: b.data.columns.map((c) => ({ blocks: walk(c.blocks, depth + 1) })) } } as PageBlock];
     return [b];
   });
-  const blocks = walk(list);
+  const blocks = walk(list, 0);
   return done ? { blocks, created } : null;
 }
 
@@ -162,9 +171,7 @@ export function planConversion(list: readonly PageBlock[], id: string): Conversi
   find(list, 0);
   if (!target) return null;
   const t = target as PageBlock;
-  // El módulo que aportaba el titular principal de la página lo sigue aportando tras convertirlo
-  const titled = list.findIndex((b) => (b.type === "slideshow" ? !!b.data.slides[0]?.title : b.type !== "heading" && !!(b.data as { title?: string }).title));
-  const plan = losslessPlan(t, { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === t.id, nested: ancestors > 0 });
+  const plan = losslessPlan(t, planOptions(list, t, ancestors));
   if (plan) return checkConversion(list, plan, t, undefined, ancestors);
   const blocks = toComposition(t);
   if (!blocks) return { ok: false, reason: { code: "type" } };

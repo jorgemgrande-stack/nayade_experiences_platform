@@ -1672,7 +1672,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           {cards}
         </Carousel>
       ) : (
-        <div {...geoAttr(b, "content")} className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"])}>{cards}</div>
+        <div {...geoAttr(b, "content")} className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={deviceCols(d.columnsTablet, d.columnsMobile).style}>{cards}</div>
       )}
     </section>
   );
@@ -2362,13 +2362,18 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
             {d.showCount === "on" && <span role="status" aria-live="polite" data-testid="acordeon-contador" className="text-muted-foreground">{openSet.size} {aw.of} {d.items.length} {aw.open}</span>}
           </div>
         )}
-        <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
+        <div className={cn(d.frame === "boxes" ? "space-y-3" : "divide-y divide-border", (d.frame ?? "card") === "card" && "rounded-2xl border border-border bg-card text-card-foreground")} style={d.lineColor && d.frame !== "boxes" ? ({ borderColor: d.lineColor, "--tw-divide-color": d.lineColor } as CSSProperties) : undefined} data-acc-frame={d.lineColor ? b.id : undefined}>
+          {d.lineColor && <style>{`[data-acc-frame="${b.id.replace(/[^a-z0-9_-]/gi, "")}"]>details{border-color:${BLOCK_COLOR_RE.test(d.lineColor) ? d.lineColor : "var(--border)"}!important}`}</style>}
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
-            <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
+            <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className={cn("group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && "rounded-2xl border border-border bg-card text-card-foreground")} open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
               <summary {...geoAttr(b, "row")} className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                {d.marker === "none" ? null : d.marker === "plus" ? (
+                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-45" style={d.markerColor ? { color: d.markerColor } : undefined} aria-hidden />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" style={d.markerColor ? { color: d.markerColor } : undefined} aria-hidden />
+                )}
               </summary>
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
             </details>
@@ -2508,6 +2513,16 @@ const iconMeasures = (box?: string, glyph?: string, radius?: string): { box: CSS
 
 const FEATURE_ICON_BOX: Record<string, { box: string; icon: string }> = { s: { box: "h-9 w-9", icon: "h-4 w-4" }, m: { box: "h-12 w-12", icon: "h-6 w-6" }, l: { box: "h-16 w-16", icon: "h-8 w-8" } };
 
+/** H75-05: columnas propias de tableta y móvil (mismos cortes que las secciones). Sin elegirlas, no se añade nada. */
+function deviceCols(tablet?: string, mobile?: string): { className: string; style: CSSProperties } {
+  const n = (v?: string) => (v && /^[1-6]$/.test(v) ? Number(v) : 0);
+  const t = n(tablet), m = n(mobile);
+  return {
+    className: cn(m > 0 && "max-md:![grid-template-columns:var(--dc-m)]", t > 0 && "md:max-lg:![grid-template-columns:var(--dc-t)]"),
+    style: { ...(m ? { "--dc-m": `repeat(${m}, minmax(0, 1fr))` } : {}), ...(t ? { "--dc-t": `repeat(${t}, minmax(0, 1fr))` } : {}) } as CSSProperties,
+  };
+}
+
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
@@ -2525,7 +2540,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <div {...geoAttr(b, "content")} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
+      <div {...geoAttr(b, "content")} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={rows ? undefined : deviceCols(d.columnsTablet, d.columnsMobile).style}>
         {d.items.map((it, i) => {
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
@@ -2598,7 +2613,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} parts={{
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs geo={(part) => geoAttr(b, part)} d={b.data} renderLink={renderLink} parts={{
     text: (k, value, o) => <Txt k={k} value={value} as={o?.as} className={o?.className} multiline={o?.multiline} />,
     attrs: (k) => partAttrs(ed, b, k),
     hidden: (k) => partGone(b, k),

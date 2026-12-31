@@ -104,7 +104,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
-import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
+import { isConflict, limitRequest, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { normalizeVector, type BlockVector } from "@shared/studio/vector";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { CatalogManager } from "@/components/admin/studio/CatalogManager";
@@ -314,7 +314,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [versionsOpen, setVersionsOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("historial"));
   const [viewing, setViewing] = useState<{ id: number; label: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const importDraft = trpc.cms.savePageDraft.useMutation();
+  const importDraft = trpc.cms.savePageDraft.useMutation({ networkMode: "always" });
   const recoverPoint = trpc.cms.recoverPoint.useMutation();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -374,11 +374,12 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [showSpacing, setShowSpacing] = useState(false);
   const [reference, setReference] = useState<RefState>(EMPTY_REF);
 
-  const publish = trpc.cms.publishPage.useMutation();
-  const publishTr = trpc.cms.publishPageTranslation.useMutation();
-  const restore = trpc.cms.restorePageVersion.useMutation();
-  const discard = trpc.cms.discardPageDraft.useMutation();
-  const discardTr = trpc.cms.discardPageTranslation.useMutation();
+  const publish = trpc.cms.publishPage.useMutation({ networkMode: "always" });
+  const [queued, setQueued] = useState<"publish" | "restore" | null>(null);
+  const publishTr = trpc.cms.publishPageTranslation.useMutation({ networkMode: "always" });
+  const restore = trpc.cms.restorePageVersion.useMutation({ networkMode: "always" });
+  const discard = trpc.cms.discardPageDraft.useMutation({ networkMode: "always" });
+  const discardTr = trpc.cms.discardPageTranslation.useMutation({ networkMode: "always" });
   const reviewed = trpc.cms.markTranslationReviewed.useMutation({
     onSuccess: () => {
       toast.success(tx("Revisión resuelta"));
@@ -1063,10 +1064,18 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       setConfirmPublish(false);
       return void toast.error(tx("Guarda o descarta antes los cambios del botón de WhatsApp."));
     }
+    const seen = doc.snapshot().adopted;
+    setQueued("publish");
     try {
       if (pagePending) {
-        if (lang) await publishTr.mutateAsync({ slug, locale: lang, blocks });
-        else doc.markSaved(false, (await publish.mutateAsync({ slug, blocks, baseToken: doc.token })).token);
+        await doc.exclusive(async () => {
+          const sent = doc.snapshot();
+          if (sent.adopted !== seen) throw new Error(tx("La página se ha actualizado desde otra sesión: revísala y vuelve a publicar."));
+          if (lang) {
+            await limitRequest(publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks }));
+            doc.markSaved(false, undefined, sent.revision);
+          } else doc.markSaved(false, (await limitRequest(publish.mutateAsync({ slug, blocks: sent.blocks, baseToken: sent.token }))).token, sent.revision);
+        });
       }
       if (waPending) {
         utils.whatsappButton.get.setData(undefined, await publishWhatsapp.mutateAsync());
@@ -1086,15 +1095,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         return doc.reportConflict();
       }
       toast.error((e as Error).message || tx("No se ha podido publicar la página"));
+    } finally {
+      setQueued(null);
     }
   };
 
   const doRestore = async (id: number) => {
     if (!slug) return;
+    setQueued("restore");
     try {
-      const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.token }) });
-      doc.change(r.blocks as PageBlock[]);
-      doc.markSaved(true, (r as { token?: string }).token);
+      await doc.exclusive(async () => {
+        const r = await limitRequest(restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) }));
+        doc.change(r.blocks as PageBlock[]);
+        doc.markSaved(true, (r as { token?: string }).token);
+      });
       setViewing(null);
       setVersionsOpen(false);
       setConfirmRestore(null);
@@ -1107,14 +1121,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         return doc.reportConflict();
       }
       toast.error((e as Error).message || tx("No se ha podido recuperar la versión"));
+    } finally {
+      setQueued(null);
     }
   };
 
   const doDiscard = async () => {
     if (!slug) return;
     try {
-      if (lang) await discardTr.mutateAsync({ slug, locale: lang });
-      else await discard.mutateAsync({ slug });
+      await doc.exclusive(async () => {
+        if (lang) await limitRequest(discardTr.mutateAsync({ slug, locale: lang }));
+        else await limitRequest(discard.mutateAsync({ slug }));
+        // Un autoguardado que estuviera esperando ya no debe volver a crear el borrador descartado
+        doc.abandon();
+      });
     } catch (e) {
       return void toast.error((e as Error).message);
     }
@@ -1596,7 +1616,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           className="h-9 shrink-0 whitespace-nowrap text-primary-foreground hover:opacity-90"
           style={{ background: ACCENT }}
           onClick={() => setConfirmPublish(true)}
-          disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
+          disabled={!perms.canPublish || !editable || !!viewing || !pendingPublish || queued !== null || publish.isPending || publishTr.isPending || publishWhatsapp.isPending}
           title={!perms.canPublish ? denied("publish") : viewing ? tx("Vuelve a tu borrador para publicar") : !pendingPublish ? tx("No hay cambios pendientes: tu web ya muestra esta versión") : isPublished ? tx("Publicar de nuevo los cambios en tu web") : tx("Publicar los cambios en tu web")}
           aria-label={isPublished ? tx("Volver a publicar") : tx("Publicar")}
         >
@@ -2212,7 +2232,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Seguir editando")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
+              disabled={queued !== null || publish.isPending || publishWhatsapp.isPending || publishIssues.some((i) => i.blocking)}
               className="text-primary-foreground"
               style={{ background: ACCENT }}
               onClick={(e) => {
@@ -2235,7 +2255,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={restore.isPending}
+              disabled={queued !== null || restore.isPending}
               onClick={(e) => {
                 e.preventDefault();
                 if (confirmRestore !== null) void doRestore(confirmRestore);
@@ -2365,14 +2385,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         ]}
         onClose={() => setImportOpen(false)}
         onConfirm={async ({ blocks: added, position }) => {
-          const current = doc.blocks;
-          const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
-          const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
           // Primero se guarda en el servidor: si falla, ni el borrador ni el editor cambian y se puede reintentar sin duplicar
           // Con el token vigente del editor y adoptando el nuevo: si no, el siguiente autoguardado se tomaría por un cambio ajeno
-          const saved = (await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.token })) as { token?: string };
-          doc.change(merged);
-          doc.markSaved(true, saved.token);
+          await doc.exclusive(async () => {
+            const current = doc.snapshot().blocks;
+            const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
+            const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
+            const saved = (await limitRequest(importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.snapshot().token }))) as { token?: string };
+            doc.change(merged);
+            doc.markSaved(true, saved.token);
+          });
           setImportOpen(false);
           setSelectedId(added[0]?.id ?? null);
           toast.success(tx("Sección importada. Revisa lo señalado y edítala con el inspector."));
