@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { createBlock, type PageBlock } from "../shared/pageBlocks";
+import { normalizeBlocks } from "./_core/pageBlocks";
+import { normalizeTypeValue, normalizeType } from "../shared/studio/typography";
+
+const save = (b: PageBlock) => (normalizeBlocks([{ ...b, id: "h1" }]) as unknown as Array<{ data: Record<string, unknown> }>)[0].data;
+const make = (type: "features" | "cards" | "accordion", data: Record<string, unknown>) => createBlock(type, data as never) as PageBlock;
+
+describe("H75-05/06: columnas por dispositivo, acordeón y peso exacto", () => {
+  it("las columnas de tableta y móvil se guardan y «de serie» no deja rastro", () => {
+    expect(save(make("features", { columns: "5", columnsTablet: "3", columnsMobile: "1" }))).toMatchObject({ columns: "5", columnsTablet: "3", columnsMobile: "1" });
+    expect(save(make("cards", { columns: "3", columnsTablet: "auto" }))).not.toHaveProperty("columnsTablet");
+    expect(save(make("features", { columns: "3" }))).not.toHaveProperty("columnsMobile");
+  });
+
+  it("acordeón: indicador, marco y colores propios; lo de serie no se guarda", () => {
+    expect(save(make("accordion", { marker: "plus", markerColor: "#D0161C", frame: "boxes", lineColor: "#222222" }))).toMatchObject({ marker: "plus", markerColor: "#d0161c", frame: "boxes", lineColor: "#222222" });
+    const plain = save(make("accordion", { marker: "chevron", frame: "card", markerColor: "red" }));
+    for (const k of ["marker", "frame", "markerColor", "lineColor"]) expect(plain).not.toHaveProperty(k);
+  });
+
+  it("peso 650 en una parte", () => {
+    expect(normalizeType({ fontWeight: 650 })).toEqual({ fontWeight: 650 });
+    expect(normalizeType({ fontWeight: 1000 })).toBeUndefined();
+    void normalizeTypeValue;
+  });
+});

@@ -4,6 +4,7 @@
  */
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { ScopeBadge } from "@/components/admin/studio/DeviceDesign";
+import { WeightField } from "@/components/admin/studio/ButtonPrecisionEditor";
 import type { Device } from "@shared/pageBlocks";
 import type { PartStyle } from "@shared/studio/parts";
 import { TYPE_UNITS, TYPE_WEIGHTS, isFluid, normalizeTypeValue, type PartType, type TypeUnit } from "@shared/studio/typography";
@@ -64,10 +65,8 @@ export function ExactTypography({ style, device, where, onChange }: { style: Par
       </div>
       <div className="flex items-center gap-1">
         <label className="w-20 shrink-0 text-xs text-muted-foreground" htmlFor={`xt-fw-${device}`}>{tx("Peso de la letra")}</label>
-        <select id={`xt-fw-${device}`} value={own.fontWeight ?? ""} onChange={(e) => onChange("fontWeight", e.target.value ? (Number(e.target.value) as PartType["fontWeight"]) : undefined)} className={field}>
-          <option value="">—</option>
-          {TYPE_WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-        </select>
+        <WeightField id={`xt-fw-${device}`} value={own.fontWeight} placeholder="—" listId={`xt-fw-${device}-list`} onCommit={(n) => onChange("fontWeight", n)} />
+        <datalist id={`xt-fw-${device}-list`}>{TYPE_WEIGHTS.map((w) => <option key={w} value={w} />)}</datalist>
       </div>
       {has && (
         <button type="button" className="text-xs font-medium text-primary underline-offset-2 hover:underline" aria-label={tx("Restablecer «{p}» de «{v}»", { p: tx("Tipografía exacta"), v: where })}
