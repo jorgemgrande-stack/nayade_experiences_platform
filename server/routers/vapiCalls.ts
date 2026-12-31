@@ -18,7 +18,7 @@ import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "../_core/webhook
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import { meteredFetch, meterVoiceCall } from "../_core/externalMetering";
 import { callerNumber, ownNumbersOrNull } from "../voiceOwnNumbers";
-import { fillCallFromReception } from "../receptionAi/callRecord";
+import { linkReceptionLead, withReceptionContact } from "../receptionAi/callRecord";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -164,7 +164,7 @@ export const vapiCallsRouter = router({
       ]);
 
       return {
-        rows,
+        rows: await withReceptionContact(rows),
         total: Number(countRows[0]?.count ?? 0),
       };
     }),
@@ -177,7 +177,7 @@ export const vapiCallsRouter = router({
         .where(eq(vapiCalls.id, input.id))
         .limit(1);
       if (!row) return null;
-      return row;
+      return (await withReceptionContact([row]))[0];
     }),
 
   // ─── Marcar como revisada ─────────────────────────────────────────────────
@@ -368,7 +368,7 @@ export const vapiCallsRouter = router({
           errors++;
         }
         // También las llamadas ya guardadas: enlaza la solicitud que registró la recepcionista
-        await fillCallFromReception(vapiCallId);
+        await linkReceptionLead(vapiCallId);
       }
 
       // Backfill: rellenar nombre/email desde rawPayload para registros sin datos

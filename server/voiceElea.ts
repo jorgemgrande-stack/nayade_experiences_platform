@@ -175,7 +175,7 @@ export const ELEA_RESULT_SCHEMA = {
   type: "object",
   properties: {
     reason: { type: "string", description: "Motivo del contacto en una frase (consulta comercial, soporte, información, otro)." },
-    callbackRequested: { type: "boolean", description: "Verdadero si la persona pide que el equipo le devuelva la llamada o se ponga en contacto." },
+    callbackRequested: { type: "boolean", description: "Verdadero solo si la persona pide expresamente que la llamen o hablar con alguien del equipo; pedir información o un presupuesto no basta." },
     callbackNumber: { type: "string", description: "Teléfono de contacto indicado por la persona, si lo ha dado." },
     name: { type: "string", description: "Nombre de la persona." },
     company: { type: "string", description: "Empresa de la persona." },

@@ -37,6 +37,7 @@ import {
   matchCatalog,
   customerNumber, normalizePhone,
   oneLine,
+  aiNotAttended,
   outcomeFromCallReport,
   settingsProblem,
   sortHours,
@@ -215,7 +216,9 @@ const argStr = (a: Record<string, unknown>, k: string, max = 300) => cleanText(a
 function reportedOutcome(current: ReceptionOutcome, endedReason: string | null, durationSeconds: number | null, data: any): ReceptionOutcome {
   const outcome = outcomeFromCallReport(current, endedReason, durationSeconds);
   const asked = (data?.callbackRequested ?? data?.devolverLlamada ?? data?.callback) === true;
-  return asked && outcome !== "derived" ? "callback" : outcome;
+  // Con una solicitud ya creada el resultado se conserva aunque la llamada se transfiriera: se mira también el motivo de fin
+  const passed = outcome === "derived" || /forward|transfer/i.test(endedReason ?? "") && !aiNotAttended((endedReason ?? "").toLowerCase(), durationSeconds);
+  return asked && !passed ? "callback" : outcome;
 }
 
 const INTENTS: Record<string, { label: string; callback?: boolean }> = {
