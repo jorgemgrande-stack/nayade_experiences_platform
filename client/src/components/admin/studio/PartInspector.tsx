@@ -18,7 +18,7 @@ import { ExactTypography } from "@/components/admin/studio/ExactTypography";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, readBlockText, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -166,7 +166,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
 
   return (
     <div className="space-y-4" data-part-inspector={partKey}>
-      {style && partIdle(block, partKey) && <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground" data-part-idle>{tx("Esta parte tiene ajustes guardados que hoy no se ven en la web. Se aplicarán todos al cambiar cualquiera; para descartarlos, usa «Restablecer estilo».")}</p>}
+      {custom && partIdle(block, partKey) && <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground" data-part-idle>{tx("Esta parte tiene ajustes guardados que hoy no se ven en la web. Se aplicarán todos al cambiar cualquiera; para descartarlos, usa «Restablecer estilo».")}</p>}
       {kind === "image" && (
         <section className="space-y-2" aria-label={tx("Imagen")} data-part-media>
           <h3 className="text-sm font-medium">{tx("Imagen")}</h3>
@@ -381,7 +381,7 @@ export function PartRows({ block }: { block: PageBlock }) {
     <ul className="ml-6 border-l border-border pl-2" aria-label={tx("Partes del bloque")} data-structure-parts>
       {keys.map((k) => {
         const p = partPath(block.type, k);
-        const gone = !!block.parts?.[k]?.hidden;
+        const gone = partHidden(block, k);
         const active = ctx.part?.blockId === block.id && ctx.part.key === k;
         return (
           <li key={k}>
