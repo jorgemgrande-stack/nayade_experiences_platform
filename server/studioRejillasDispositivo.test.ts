@@ -40,3 +40,17 @@ describe("Rejilla de 12 por dispositivo (BE-22/BE-29)", () => {
     expect((out[1] as never as { data: { columns: string } }).data.columns).toBe("5");
   });
 });
+
+import { readFileSync } from "node:fs";
+describe("Rejilla por dispositivo: contrato del inspector y del lienzo", () => {
+  it("una errata no borra la rejilla guardada", () => {
+    const src = readFileSync("client/src/components/admin/studio/DeviceDesign.tsx", "utf8");
+    expect(src).toContain("setBadSpans(true)");
+    expect(src).not.toMatch(/patch\(\{ spans: v && SPANS_RE/);
+  });
+  it("con rejilla propia el hueco entre columnas se reduce (sin desbordar a 360 px)", () => {
+    const src = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
+    expect(src).toContain('mobileCfg.spans && "max-md:gap-x-1"');
+    expect(src).toContain('tabletCfg.spans && "md:max-lg:gap-x-2"');
+  });
+});
