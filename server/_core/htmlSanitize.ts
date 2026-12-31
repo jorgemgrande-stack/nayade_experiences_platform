@@ -9,7 +9,12 @@ const ALLOWED = new Set([
   "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong", "em", "b", "i", "u", "sup", "sub", "mark",
   "a", "img", "blockquote", "div", "span", "section", "article", "figure", "figcaption",
   "table", "thead", "tbody", "tr", "td", "th",
+  // Cierre de fidelidad: formatos que el navegador y las herramientas escriben y antes se perdían al guardar
+  "s", "del", "small", "code",
 ]);
+/** Etiquetas de bloque que admiten alineación de texto (`style="text-align:…"`; nada más de su estilo). */
+const ALIGNABLE = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote"]);
+const ALIGNS = new Set(["left", "center", "right", "justify"]);
 const VOID = new Set(["br", "hr", "img"]);
 const DROP_WITH_CONTENT = /<(script|style|iframe|object|embed|noscript|template)\b[\s\S]*?<\/\1\s*>/gi;
 
@@ -97,6 +102,20 @@ export function cleanRunStyle(raw: string): string {
     } else if (prop === "letter-spacing") {
       const m = /^(-?\d{1,2}(?:\.\d{1,3})?)em$/.exec(val);
       if (m && Number(m[1]) >= -0.2 && Number(m[1]) <= 1) out.push("letter-spacing:" + m[1] + "em");
+    } else if (prop === "text-transform") {
+      if (val === "uppercase" || val === "lowercase" || val === "capitalize") out.push("text-transform:" + val);
+    } else if (prop === "line-height") {
+      // interlineado sin unidad, de 0,8 a 3
+      const lh = /^(\d(?:\.\d{1,2})?)$/.exec(val);
+      if (lh && Number(lh[1]) >= 0.8 && Number(lh[1]) <= 3) out.push("line-height:" + lh[1]);
+    } else if (prop === "background-color") {
+      // resaltado de texto: color plano (#rgb, #rrggbb o rgb(r,g,b)); se guarda como #rrggbb
+      let hex: string | null = null;
+      const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(val);
+      if (h) hex = h[1].length === 3 ? "#" + h[1].split("").map((c) => c + c).join("") : "#" + h[1];
+      const r = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(val);
+      if (r && [r[1], r[2], r[3]].every((n) => Number(n) <= 255)) hex = "#" + [r[1], r[2], r[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+      if (hex) out.push("background-color:" + hex);
     } else if (prop === "white-space") {
       // ES-043: «no separar» (las palabras marcadas se mantienen unidas en la misma línea)
       if (val === "nowrap") out.push("white-space:nowrap");
@@ -105,6 +124,8 @@ export function cleanRunStyle(raw: string): string {
     }
   }
   // BE-05: con degradado siempre hay un color de respaldo (la primera parada) por si el navegador no recorta el fondo al texto
+  // el resaltado plano y el degradado recortado al texto no conviven (el degradado manda)
+  if (out.some((d) => d.startsWith("background-image:"))) for (let k = out.length - 1; k >= 0; k--) if (out[k].startsWith("background-color:")) out.splice(k, 1);
   const bg = out.find((d) => d.startsWith("background-image:"));
   if (bg && !out.some((d) => d.startsWith("color:"))) out.unshift("color:" + /(#[0-9a-f]{6})/.exec(bg)![1]);
   return out.join(";");
@@ -133,6 +154,10 @@ function cleanAttrs(tag: string, raw: string): string {
     else if (tag === "span" && name === "class") { if (/^[\w -]{1,120}$/.test(val)) spanClass = val.split(/\s+/).filter(Boolean); }
     else if (name === "class" && /^[\w -]{1,120}$/.test(val)) out.push(`class="${val}"`);
     else if (tag === "span" && name === "style") spanStyle = cleanRunStyle(val);
+    else if (ALIGNABLE.has(tag) && name === "style") {
+      const a = /(?:^|;)\s*text-align\s*:\s*([a-z]+)\s*(?:;|$)/i.exec(val);
+      if (a && ALIGNS.has(a[1].toLowerCase())) out.push(`style="text-align:${a[1].toLowerCase()}"`);
+    }
   }
   if (tag === "span") {
     // BE-05: la clase del degradado va si y solo si hay degradado en el estilo (así el recorte al texto nunca deja el texto invisible)
