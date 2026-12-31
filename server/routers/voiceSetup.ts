@@ -10,7 +10,7 @@ import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
-import { applyAssistantForTenant, eleaPreviewFor, voiceTransferStatus } from "../voiceElea";
+import { applyAssistantForTenant, eleaPreviewFor, isEleaTenant, voiceTransferStatus } from "../voiceElea";
 import { readReceptionProfile, saveReceptionProfile, ProfileNotInstalled } from "../receptionProfile";
 import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
@@ -59,7 +59,11 @@ export const voiceSetupRouter = router({
   /** Vista previa del asistente piloto (sin llamar a Vapi). */
   eleaPreview: admin.query(async () => { try { return await eleaPreviewFor(await defaultVoiceSetupDeps()); } catch (e) { return mapError(e); } }),
   /** Perfil de la recepcionista de la empresa (personalización) y voces reales disponibles. Solo lectura. */
-  profileGet: admin.query(async () => ({ ...(await readReceptionProfile()), voices: VOICE_CATALOG })),
+  profileGet: admin.query(async () => ({
+    ...(await readReceptionProfile()), voices: VOICE_CATALOG,
+    // big-elephant: Elea se personaliza en «Recepcionista IA»; este perfil no llega a su voz
+    managedInReception: isEleaTenant((await defaultVoiceSetupDeps()).tenantId()),
+  })),
   /** Guarda el perfil de la empresa en curso (no toca Vapi: aplicar los cambios al asistente es una acción aparte y explícita). */
   profileSave: admin
     .input(z.record(z.string(), z.unknown()))

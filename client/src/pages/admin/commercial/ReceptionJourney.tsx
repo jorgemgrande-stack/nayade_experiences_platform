@@ -27,7 +27,7 @@ export function ReceptionJourney({ keyOk, assistantOk }: { keyOk: boolean; assis
   const byId = new Map<string, "yes" | "no" | "unknown">((states.data?.states ?? []).map((s) => [s.id, s.value as "yes" | "no" | "unknown"]));
   const steps = journeySteps({
     keyOk, assistantOk,
-    profileSaved: prof.data ? prof.data.saved : null,
+    profileSaved: prof.data ? prof.data.managedInReception || prof.data.saved : null,
     state: (id) => byId.get(id) ?? "unknown",
   });
   const availability = assistantAvailability((id) => byId.get(id) ?? "unknown");
@@ -45,7 +45,7 @@ export function ReceptionJourney({ keyOk, assistantOk }: { keyOk: boolean; assis
                   <h3 className="text-sm font-semibold text-foreground">{i + 1}. {t(`voiceSetup.journey.step.${s.id}.title`)}</h3>
                   <StatusBadge tone={l.tone}>{t(`voiceSetup.journey.status.${s.status}`)}</StatusBadge>
                 </div>
-                <p className="text-sm text-muted-foreground">{t(`voiceSetup.journey.step.${s.id}.text`)}</p>
+                <p className="text-sm text-muted-foreground">{s.id === "personalize" && prof.data?.managedInReception ? t("voiceSetup.profile.inReception") : t(`voiceSetup.journey.step.${s.id}.text`)}</p>
                 {s.id === "knowledge" && (
                   <Button asChild variant="outline" size="sm" className="h-auto max-w-full whitespace-normal py-1.5 text-left"><Link href="/admin/conocimiento">{t("voiceSetup.journey.knowledgeLink")}</Link></Button>
                 )}

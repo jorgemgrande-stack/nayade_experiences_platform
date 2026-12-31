@@ -29,7 +29,7 @@ const LANGUAGE_IN_PROMPT: Record<ReceptionLanguage, string> = { es: "español", 
 export const RECEPTION_TONES = ["cercano", "profesional", "formal"] as const;
 export type ReceptionTone = (typeof RECEPTION_TONES)[number];
 export const RECEPTION_TONE_LABELS: Record<ReceptionTone, string> = { cercano: "Cercano", profesional: "Profesional", formal: "Formal" };
-const TONE_IN_PROMPT: Record<ReceptionTone, string> = {
+export const TONE_IN_PROMPT: Record<ReceptionTone, string> = {
   cercano: "cercano y amable, tuteando al cliente salvo que él prefiera el usted",
   profesional: "profesional, claro y amable",
   formal: "formal y cortés, tratando siempre de usted",

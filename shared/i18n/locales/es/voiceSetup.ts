@@ -264,6 +264,8 @@ export default {
     loadError: "No se pudo cargar el perfil de la recepcionista. Recarga la página para intentarlo de nuevo.",
     notInstalled: "La personalización todavía no está disponible en esta instalación.",
     defaults: "Aún no has personalizado nada: se usan valores genéricos razonables.",
+    inReception: "Se personaliza en «Recepcionista IA»: saludo, tono, descripción, horario e indicaciones. La voz los toma con la recepcionista activada, al pulsar «Actualizar instrucciones».",
+    openReception: "Abrir «Recepcionista IA»",
     displayCompany: "Nombre comercial de la empresa",
     displayCompanyHint: "Cómo se muestra tu empresa. Vacío: el nombre de la empresa en la plataforma.",
     spokenCompany: "Cómo se pronuncia tu empresa",
