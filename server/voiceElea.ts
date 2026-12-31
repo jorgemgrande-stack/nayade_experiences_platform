@@ -9,6 +9,7 @@
  * El texto fijo no lleva importes: los precios vigentes los da `consultar_conocimiento` (Elephant Knowledge) cuando la empresa la
  * tiene activada. Lo que el asistente no sepa, lo reconoce y ofrece contacto humano.
  */
+import { markSent, preserveLiveAssistant, type ChosenByCompany } from "./voicePreserve";
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
@@ -30,6 +31,8 @@ export interface AssistantProfile {
   webhookSecret?: string;
   /** Herramientas que la empresa ha activado en «Recepcionista IA». Ausente: el asistente no lleva ninguna (el de siempre). */
   toolExtras?: ToolExtras;
+  /** Lo que la empresa ha elegido en su panel: al actualizar, solo eso sustituye a lo que el asistente ya tiene en Vapi. */
+  chosen?: ChosenByCompany;
 }
 
 export interface ToolExtras {
@@ -302,7 +305,7 @@ function withCompanySettings(profile: AssistantProfile, s: ReceptionSettings): A
     `- Tono: ${TONE_IN_PROMPT[s.tone] ?? TONE_IN_PROMPT.cercano}.`,
     ...lines,
   ].join("\n");
-  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt };
+  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt, chosen: { ...profile.chosen, greeting: !!s.greeting?.trim() } };
 }
 
 async function baseProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions): Promise<AssistantProfile> {
@@ -414,7 +417,14 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
     secretGenerated = true;
   }
 
-  const body = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
+  const built = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
+  // Actualizar no devuelve el asistente a los valores de serie: voz, escucha, modelo y saludo son los que tiene en Vapi
+  const body = target ? preserveLiveAssistant(built, target, profile.chosen) : markSent(built);
+  if (target) {
+    await deps.backup?.(target).catch(() => {
+      throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+    });
+  }
   const res = target ? await call("PATCH", `/assistant/${encodeURIComponent(target.id)}`, body) : await call("POST", "/assistant", body);
   if (res.status >= 400 || typeof res.json?.id !== "string" || !idRe.test(res.json.id)) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
   // Queda elegido para «Probar mi asistente» (el número se conecta después, si se quiere)

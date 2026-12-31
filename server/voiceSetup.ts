@@ -92,6 +92,8 @@ export interface VoiceSetupDeps {
   /** Clave de verificación nueva (al menos 24 caracteres). */
   newSecret: () => string;
   now: () => Date;
+  /** Copia de lo que el asistente tiene antes de actualizarlo; si no se puede guardar, no se actualiza. */
+  backup?: (live: unknown) => Promise<void>;
 }
 
 export interface VoiceSetupView extends VoiceSetup {
@@ -472,6 +474,7 @@ export async function disconnectVoice(deps: VoiceSetupDeps, actor: { id: number 
 let defaultLimiter: ((key: string) => boolean) | null = null;
 
 export async function defaultVoiceSetupDeps(): Promise<VoiceSetupDeps> {
+  const { saveAssistantBackup } = await import("./voicePreserve");
   const [{ isMultiTenant, getTenantId }, { getVault }, health, { testProvider }, { meteredFetch }, { tenantPublicUrl }, { createRateLimiter }, { getDb }, { sql }] = await Promise.all([
     import("./_core/tenant"),
     import("./_core/credentials/runtime"),
@@ -512,6 +515,7 @@ export async function defaultVoiceSetupDeps(): Promise<VoiceSetupDeps> {
     },
     allow: (k) => defaultLimiter!(k),
     newSecret: generateWebhookSecret,
+    backup: saveAssistantBackup,
     now: () => new Date(),
   };
 }

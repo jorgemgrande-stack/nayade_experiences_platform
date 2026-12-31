@@ -112,6 +112,7 @@ export function receptionService(): ReceptionService {
       const res = await invokeLLM({ messages, maxTokens: RECEPTION_MAX_TOKENS });
       return textOf(res.choices?.[0]?.message?.content).trim();
     },
+    backup: async (live) => (await import("../voicePreserve")).saveAssistantBackup(live),
     vapi: {
       credentials: async () => {
         const c = await getVault().resolve("vapi");
