@@ -105,6 +105,7 @@ export default {
     error: "No se pudo guardar la clave",
   },
   connect: {
+    notAssigned: "El número no se ha asignado: el módulo está pendiente de configuración. Márcalo como operativo y vuelve a conectar.",
     title: "Asistente, número y conexión",
     help: "Elige uno de tus asistentes y uno de tus números de Vapi. Al conectar, la plataforma configura en el asistente la dirección de tu panel y una clave de verificación (al menos 24 caracteres; si no tienes una válida, se genera), y le asigna el número.",
     unavailable: "Disponible cuando Vapi acepte tu clave.",

@@ -20,7 +20,7 @@ Cliente → número virtual → escenario 11 de Zadarma → extensiones 100 y 10
 | # | Acción | Correcto si |
 |---|---|---|
 | 0.1 | El Coordinador confirma el SHA servido en production e incluye las correcciones de Voice | Las pantallas «Llamadas IA», «Recepcionista IA» y «Telefonía» cargan |
-| 0.2 | En «Mi Big Elephant» (CRM), marcar **Elephant Reception AI** (y Elephant Voice) como operativos («Completar configuración»). Hoy están concedidos sin cargo, «Pendiente de configuración»: así solo se puede preparar; las herramientas no se ejecutan, «Actualizar instrucciones» se rechaza con la recepcionista activada y Elea no se puede encender. Lo hace un operador con permiso de activación; no enciende la atención | La suscripción los muestra activos |
+| 0.2 | En «Mi Big Elephant» (CRM), marcar **Elephant Reception AI** (y Elephant Voice) como operativos («Completar configuración»). Hoy están concedidos sin cargo, «Pendiente de configuración»: así solo se puede preparar; las herramientas no se ejecutan, «Actualizar instrucciones» se rechaza con la recepcionista activada, Elea no se puede encender y «Conectar» no asigna el número. Lo hace un operador con permiso de activación; no enciende la atención | La suscripción los muestra activos |
 | 0.3 | Elephant Phone: el número virtual figura sincronizado | Aparece en la lista de números |
 | 0.4 | Captura del escenario 11, de las extensiones y de sus desvíos | Guardada fuera del repositorio |
 | 0.5 | Captura en Vapi del asistente Elea y de los números que existan | Guardada; no copiar destinos SIP completos en documentos |

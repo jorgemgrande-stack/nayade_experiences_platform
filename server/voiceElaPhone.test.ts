@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "./voiceElaPhone";
+import { connectVoice } from "./voiceSetup";
 
 const AST = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const NUM = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
@@ -128,5 +129,20 @@ describe("contrato genérico del destino SIP", () => {
     expect(isAssistantRequest({ type: "assistant-request" })).toBe(true);
     expect(isAssistantRequest({ message: { type: "end-of-call-report" } })).toBe(false);
     expect(isAssistantRequest(null)).toBe(false);
+  });
+});
+
+describe("conectar con el módulo pendiente de configuración", () => {
+  it("prepara asistente y avisos sin asignar el número (asignarlo sería encender)", async () => {
+    const sip = { id: NUM, provider: "vapi", name: "Elea · atención telefónica", sipUri: "sip:elea-aa@sip.vapi.ai", assistantId: null };
+    const h = harness({}, [sip]);
+    h.d.recordCheck = async () => undefined;
+    const real = h.d.vapiFetch;
+    h.d.vapiFetch = async (url: string, init: any) => (url.includes("/assistant/") && (init.method ?? "GET") === "GET" ? new Response(JSON.stringify({ id: AST, name: "Elea" }), { status: 200 }) : real(url, init));
+    const r = await connectVoice(h.d, { assistantId: AST, phoneNumberId: NUM, replaceExisting: false }, { id: 1 }, { assignNumber: false });
+    expect(r.numberAssigned).toBe(false);
+    expect(h.calls.some((c) => c.method === "PATCH" && c.url.includes("/phone-number/"))).toBe(false);
+    expect((await connectVoice(h.d, { assistantId: AST, phoneNumberId: NUM, replaceExisting: false }, { id: 1 })).numberAssigned).toBe(true);
+    expect(h.numbers[0].assistantId).toBe(AST);
   });
 });

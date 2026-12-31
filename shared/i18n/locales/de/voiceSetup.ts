@@ -108,6 +108,7 @@ export default {
     error: "Der Schlüssel konnte nicht gespeichert werden",
   },
   connect: {
+    notAssigned: "Die Nummer wurde nicht zugewiesen: Das Modul wartet noch auf die Einrichtung. Setzen Sie es auf betriebsbereit und verbinden Sie erneut.",
     title: "Assistent, Nummer und Verbindung",
     help: "Wähle einen deiner Assistenten und eine deiner Vapi-Nummern. Beim Verbinden richtet die Plattform im Assistenten die Adresse deines Panels und einen Prüfschlüssel ein (mindestens 24 Zeichen; ohne gültigen wird einer erzeugt) und weist ihm die Nummer zu.",
     unavailable: "Verfügbar, sobald Vapi deinen Schlüssel akzeptiert.",

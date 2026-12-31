@@ -46,7 +46,10 @@ export const voiceSetupRouter = router({
     .mutation(async ({ ctx, input }) => saveVoiceKey(await defaultVoiceSetupDeps(), input.apiKey, { id: ctx.user.id }).catch(mapError)),
   connect: admin
     .input(z.object({ assistantId: vapiId, phoneNumberId: vapiId, replaceExisting: z.boolean().default(false) }))
-    .mutation(async ({ ctx, input }) => connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }).catch(mapError)),
+    .mutation(async ({ ctx, input }) => {
+      const assignNumber = (await getCapabilityAccess().check(VOICE_CAPABILITY, { write: true })).allowed;
+      return connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }, { assignNumber }).catch(mapError);
+    }),
   /** «Probar mi asistente»: token de vida corta para el SDK web (la clave privada no sale del servidor). */
   webToken: admin.mutation(async ({ ctx }) => {
     const req: any = ctx.req;
