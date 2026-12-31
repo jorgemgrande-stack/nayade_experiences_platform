@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Link } from "wouter";
 import { Save, UserRound } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -31,6 +32,13 @@ export function ReceptionProfileCard() {
   if (q.isLoading) return <FormSection title={t("voiceSetup.profile.title")} description={t("voiceSetup.profile.loading")}><span /></FormSection>;
   if (q.isError || !q.data || !p) return <FormSection title={t("voiceSetup.profile.title")}><p role="alert" className="text-sm text-danger">{t("voiceSetup.profile.loadError")}</p></FormSection>;
   const d = q.data;
+  if (d.managedInReception) {
+    return (
+      <FormSection title={t("voiceSetup.profile.title")} description={t("voiceSetup.profile.inReception")}>
+        <Button asChild variant="outline" size="sm" className="h-auto max-w-full whitespace-normal py-1.5 text-left"><Link href="/admin/atencion-comercial/recepcionista">{t("voiceSetup.profile.openReception")}</Link></Button>
+      </FormSection>
+    );
+  }
   const voices = Object.entries(d.voices).flatMap(([lang, list]) => list.map((v) => ({ ...v, lang })));
   const L = PROFILE_LIMITS as Record<string, number>;
 

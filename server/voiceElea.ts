@@ -12,7 +12,7 @@
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
-import { KNOWLEDGE_TOOL_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
+import { TONE_IN_PROMPT, KNOWLEDGE_TOOL_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
 
 export interface AssistantProfile {
   name: string;
@@ -272,9 +272,27 @@ const isMissingTable = (err: unknown): boolean => {
 async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
   const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   if (!found || !found.settings.enabled) return profile;
+  // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
+  // en su pantalla (las demás empresas ya lo llevan en su propio perfil)
+  if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(profile, found.settings);
   const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
   if (!transferTarget(x) && !x.knowledgeTool && !x.settings.leadEnabled && !x.settings.callbackEnabled) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
+}
+
+/** Saludo, tono, negocio, horario e indicaciones de «Recepcionista IA» sobre el perfil histórico; sin nada guardado, el mismo perfil. */
+function withCompanySettings(profile: AssistantProfile, s: ReceptionSettings): AssistantProfile {
+  const lines = ([["Negocio", s.businessSummary], ["Dirección", s.address], ["Horario de apertura", s.openingHours], ["Indicaciones", s.extraRules]] as const)
+    .flatMap(([label, value]) => (value?.trim() ? [`- ${label}: ${value.replace(/\s+/g, " ").trim()}`] : []));
+  if (!lines.length && !s.greeting?.trim() && s.tone === "cercano") return profile; // nada propio guardado
+  const systemPrompt = [
+    profile.systemPrompt ?? buildPrompt(profile),
+    "",
+    "Configuración de la empresa (manda sobre el tono y los datos anteriores; las reglas estrictas siguen vigentes):",
+    `- Tono: ${TONE_IN_PROMPT[s.tone] ?? TONE_IN_PROMPT.cercano}.`,
+    ...lines,
+  ].join("\n");
+  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt };
 }
 
 async function baseProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions): Promise<AssistantProfile> {
