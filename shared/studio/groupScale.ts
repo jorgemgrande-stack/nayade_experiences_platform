@@ -2,7 +2,7 @@
  * Elephant Studio ES-047: escalado proporcional de un conjunto de bloques (los bloques seguidos con el mismo `group.id`) en UN
  * dispositivo. Multiplica por el mismo factor las medidas ABSOLUTAS (px, rem, em) que ya tienen en ese dispositivo:
  * márgenes y rellenos exactos (`space`), dimensiones (`box.w/h/minW/maxW/minH/maxH/contentMax`), separaciones y pistas fijas de
- * rejilla (`box.cols/inner`). Las unidades relativas (%, vw, vh, fr, auto) ya escalan solas y no se tocan.
+ * rejilla (`box.cols/inner`) y medidas interiores (`box.geo`). Las unidades relativas (%, vw, vh, fr, auto) ya escalan solas y no se tocan.
  *
  * Límites honestos: solo se escala lo que el bloque ya tiene fijado para ese dispositivo (lo heredado no se inventa) y la
  * tipografía por dispositivo es una lista de tamaños (S/M/L/XL), no una medida: no se escala. Cada valor vuelve a pasar por
@@ -10,6 +10,7 @@
  */
 import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { normalizeBoxSpec, type BoxSpec, type ContainerSpec, type Dim } from "./boxModel";
+import { GEO_REGIONS, GEO_SIDES, type InnerGeometry } from "./innerGeometry";
 import { normalizeSpace, SPACE_SIDES, type BlockSpace, type SpaceSides } from "./spacing";
 import type { Len } from "./lengths";
 
@@ -30,6 +31,21 @@ function sContainer(c: ContainerSpec | undefined, f: number): ContainerSpec | un
   if (c.gapY) out.gapY = sLen(c.gapY, f);
   if (c.columns) out.columns = c.columns.map((t) => (t.u === "px" || t.u === "rem" ? { v: t.v * f, u: t.u } : t));
   if (c.rows) out.rows = c.rows.map((t) => (t.u === "px" || t.u === "rem" ? { v: t.v * f, u: t.u } : t));
+  return out;
+}
+
+function sGeo(geo: InnerGeometry, f: number): InnerGeometry {
+  const out: InnerGeometry = {};
+  for (const r of GEO_REGIONS) {
+    const g = geo[r];
+    if (!g) continue;
+    out[r] = { ...g, maxW: sDim(g.maxW, f), minH: sDim(g.minH, f), gapX: g.gapX && sLen(g.gapX, f), gapY: g.gapY && sLen(g.gapY, f) };
+    if (g.pad) {
+      const pad: typeof g.pad = {};
+      for (const s of GEO_SIDES) if (g.pad[s]) pad[s] = sLen(g.pad[s]!, f);
+      out[r]!.pad = pad;
+    }
+  }
   return out;
 }
 
@@ -90,6 +106,7 @@ export function scaleGroup(blocks: PageBlock[], groupId: string, device: Device,
       }
       if (spec.cols) { raw.cols = sContainer(spec.cols, f); n++; }
       if (spec.inner) { raw.inner = sContainer(spec.inner, f); n++; }
+      if (spec.geo) { raw.geo = sGeo(spec.geo, f); n++; }
       const fixed = normalizeBoxSpec(raw);
       const nextBox = { ...box } as Partial<Record<Device, BoxSpec>>;
       if (fixed) nextBox[device] = fixed; else delete nextBox[device];

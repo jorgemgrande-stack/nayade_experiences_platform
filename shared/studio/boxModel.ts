@@ -10,6 +10,7 @@
 import { DEVICES, type Device } from "../pageBlocks";
 import { DEVICE_MEDIA } from "./responsive";
 import { isObj, lenCss, normalizeLen, num, oneOf, type Len } from "./lengths";
+import { normalizeInnerGeometry, type InnerGeometry } from "./innerGeometry";
 
 export const DIM_KEYWORDS = ["auto", "fit-content", "min-content", "max-content"] as const;
 export type DimKeyword = (typeof DIM_KEYWORDS)[number];
@@ -37,6 +38,8 @@ export interface BoxSpec {
   inner?: ContainerSpec;
   /** Ancho máximo del contenido de una sección, independiente de su fondo */
   contentMax?: Dim;
+  /** Medidas de las partes de dentro del bloque (marco, contenido, tarjetas, filas y botones): `innerGeometry.ts` */
+  geo?: InnerGeometry;
 }
 export interface ContainerSpec {
   display?: (typeof DISPLAYS)[number];
@@ -137,6 +140,8 @@ export function normalizeBoxSpec(raw: unknown): BoxSpec | undefined {
   const inner = normalizeContainer(raw.inner);
   if (cols) b.cols = cols;
   if (inner) b.inner = inner;
+  const geo = normalizeInnerGeometry(raw.geo);
+  if (geo) b.geo = geo;
   return Object.keys(b).length ? b : undefined;
 }
 
