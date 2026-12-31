@@ -4269,6 +4269,9 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         className={cn(
           "grid [grid-template-columns:var(--cols-m)] md:[grid-template-columns:var(--cols-t)] lg:[grid-template-columns:var(--studio-cols)]",
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
+          // Con rejilla de 12 propia, 11 huecos grandes desbordarían el ancho (360 px): el hueco entre columnas se reduce en ese dispositivo
+          mobileCfg.spans && "max-md:gap-x-1",
+          tabletCfg.spans && "md:max-lg:gap-x-2",
           SECTION_VALIGN[b.data.valign],
         )}
         style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": tabletCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(tabletCfg.layout), "--cols-m": mobileCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(mobileCfg.layout) } as CSSProperties}

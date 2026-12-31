@@ -40,3 +40,31 @@ describe("Rejilla de 12 por dispositivo (BE-22/BE-29)", () => {
     expect((out[1] as never as { data: { columns: string } }).data.columns).toBe("5");
   });
 });
+
+import { readFileSync } from "node:fs";
+describe("Rejilla por dispositivo: contrato del inspector y del lienzo", () => {
+  it("una errata no borra la rejilla guardada", () => {
+    const src = readFileSync("client/src/components/admin/studio/DeviceDesign.tsx", "utf8");
+    expect(src).toContain("setBadSpans(true)");
+    expect(src).not.toMatch(/patch\(\{ spans: v && SPANS_RE/);
+  });
+  it("con rejilla propia el hueco entre columnas se reduce (sin desbordar a 360 px)", () => {
+    const src = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
+    expect(src).toContain('mobileCfg.spans && "max-md:gap-x-1"');
+    expect(src).toContain('tabletCfg.spans && "md:max-lg:gap-x-2"');
+  });
+});
+
+describe("SectionDeviceLayout: orden de los hooks", () => {
+  it("ningún hook va después de un return anticipado (cambiar de dispositivo no cambia su número)", () => {
+    const src = readFileSync("client/src/components/admin/studio/DeviceDesign.tsx", "utf8").replace(/\r\n/g, "\n");
+    const start = src.indexOf("function SectionDeviceLayout(");
+    const end = src.indexOf("\nexport function DeviceDesign", start);
+    const body = src.slice(start, end);
+    const firstReturn = body.indexOf("  return ");
+    expect(firstReturn).toBeGreaterThan(0);
+    const hooks = Array.from(body.matchAll(/\buse[A-Z]\w*\(/g)).map((m) => m.index ?? 0);
+    expect(hooks.length).toBeGreaterThan(1);
+    for (const at of hooks) expect(at).toBeLessThan(firstReturn);
+  });
+});

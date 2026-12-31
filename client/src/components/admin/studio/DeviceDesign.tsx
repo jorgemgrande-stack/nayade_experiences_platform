@@ -92,6 +92,8 @@ const ORDER_LABEL = { natural: "En su orden", reverse: "Al revés (la última pr
  */
 function SectionDeviceLayout({ block, update, device }: { block: Extract<PageBlock, { type: "section" }>; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; device: Device }) {
   const tx = useStudioText();
+  // Los hooks van ANTES de cualquier return: cambiar de dispositivo no puede cambiar su número
+  const [badSpans, setBadSpans] = useState(false);
   if (device === "desktop") {
     return <p className="text-xs leading-relaxed text-muted-foreground" data-section-device="desktop">{tx("En el escritorio se usa el reparto base («Columnas», más abajo). Cambia a tableta o móvil para darles el suyo.")}</p>;
   }
@@ -117,8 +119,18 @@ function SectionDeviceLayout({ block, update, device }: { block: Extract<PageBlo
           key={`${block.id}:${device}:${block.data.devices?.[device]?.spans ?? ""}`}
           placeholder={count > 0 ? Array.from({ length: count }, () => Math.max(1, Math.floor(12 / count))).join("-") : "4-4-4"}
           aria-label={`${tx("Rejilla de 12 con filas")} · ${tx(SCOPE[device])}`}
-          onBlur={(e) => { const v = e.target.value.trim(); patch({ spans: v && SPANS_RE.test(v) && v.split("-").length === count ? v : undefined }, "spans"); }}
+          aria-invalid={badSpans || undefined}
+          onChange={() => setBadSpans(false)}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            // Vacío: quita la rejilla propia. Válido: la guarda. Con una errata NO se toca lo guardado: se avisa y se recupera el valor
+            if (!v) { setBadSpans(false); patch({ spans: undefined }, "spans"); return; }
+            if (SPANS_RE.test(v) && v.split("-").length === count) { setBadSpans(false); patch({ spans: v }, "spans"); return; }
+            setBadSpans(true);
+            e.target.value = block.data.devices?.[device]?.spans ?? "";
+          }}
         />
+        {badSpans && <p role="alert" className="text-xs text-destructive">{tx("Rejilla no válida: usa {n} números del 1 al 12 separados por guion. Se ha conservado la anterior.", { n: count })}</p>}
         <Actions custom={r.ownSpans} onReset={() => patch({ spans: undefined }, "spans")} />
         <p className="text-xs text-muted-foreground">{tx("Un número por columna (de 1 a 12), separados por guion: 4-4-4 son tres iguales; 6-6-12 dos arriba y una debajo a todo el ancho. Si la suma pasa de 12, la columna salta de fila. Vacío: se usa el reparto de arriba.")}</p>
       </div>
