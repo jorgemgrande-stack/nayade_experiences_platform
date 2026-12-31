@@ -16,7 +16,7 @@ import { I18nError, getI18nConfig, type I18nRepo } from "./i18nService";
 import { planDefaultLocale } from "./i18nDefaultPlanServer";
 import { invalidateI18nCache } from "./i18nSqlRepo";
 import { invalidateRedirectCache } from "./redirectsDb";
-import { blocksToHtml, htmlToBlocks, readStoredBlocks } from "./_core/pageBlocks";
+import { assertSummaryFits, blocksToHtml, htmlToBlocks, readStoredBlocks } from "./_core/pageBlocks";
 import { plainTextToHtml } from "./_core/templates/starterSite";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 import { swapMenuUrl, swapPageRoles } from "../shared/i18nSwap";
@@ -141,7 +141,7 @@ export async function applyDefaultLocaleChange(repo: I18nRepo, targetRaw: unknow
     }
     for (const w of work) {
       const b = w.swap.base;
-      const content = b.publishedBlocks ? blocksToHtml(b.publishedBlocks) : "";
+      const content = b.publishedBlocks ? assertSummaryFits(blocksToHtml(b.publishedBlocks)) : "";
       await qrun(tx, sql`UPDATE static_pages SET slug = ${b.slug}, title = ${b.title}, metaTitle = ${b.metaTitle}, metaDescription = ${b.metaDescription}, content = ${content}, updatedAt = NOW() WHERE id = ${w.page.id}`);
       if (b.publishedBlocks) {
         for (let i = 0; i < b.publishedBlocks.length; i++) {

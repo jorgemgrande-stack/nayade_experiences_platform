@@ -30,3 +30,16 @@ describe("capacidad de una página", () => {
     expect(() => normalizeBlocks(flat)).toThrow(new RegExp(`hasta ${PAGE_LIMITS.blocks} bloques`));
   });
 });
+
+import { assertSummaryFits, PageBlocksError, SUMMARY_HTML_MAX_BYTES } from "./_core/pageBlocks";
+import { IMPORT_LIMITS } from "../shared/studioImport";
+
+describe("300 bloques: resumen HTML y límites de importación", () => {
+  it("el HTML resumido que no cabe en la columna TEXT se rechaza antes de escribir", () => {
+    expect(assertSummaryFits("a".repeat(100))).toHaveLength(100);
+    expect(() => assertSummaryFits("é".repeat(SUMMARY_HTML_MAX_BYTES))).toThrow(PageBlocksError);
+  });
+  it("la importación admite los mismos bloques por página que el editor", () => {
+    expect(IMPORT_LIMITS.blocksPerPage).toBe(PAGE_LIMITS.blocks);
+  });
+});

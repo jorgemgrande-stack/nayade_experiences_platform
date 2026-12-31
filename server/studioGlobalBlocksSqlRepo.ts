@@ -10,7 +10,7 @@
 import { sql } from "drizzle-orm";
 import { getDb, savePageBlocks } from "./db";
 import { withNamedLock } from "./_core/poolHolders";
-import { blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
+import { assertSummaryFits, blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
 import { blockToRowData, getPublishedBlocks, withPageLock } from "./pageBuilderDb";
 import { collectGlobalRefs, GLOBAL_KEY_RE, type GlobalUsage } from "../shared/studio/globalBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
@@ -190,12 +190,15 @@ export class SqlGlobalsRepo implements GlobalsRepo {
   refreshPublishedPages(slugs: string[], expand: (blocks: PageBlock[]) => Promise<PageBlock[]>) {
     return guarded(async () => {
       const d = await exec();
+      // Se calculan y comprueban todos antes de escribir ninguno (columna TEXT de 64 KB): sin actualizaciones a medias
+      const todo: { slug: string; html: string }[] = [];
       for (const slug of slugs) {
         const blocks = await getPublishedBlocks(slug);
         if (!blocks) continue;
-        // El HTML resumido (buscadores, mapa del sitio, búsqueda del panel) refleja lo que se ve; `updatedAt` mueve la fecha del mapa del sitio
-        await d.execute(sql`UPDATE static_pages SET content = ${blocksToHtml(await expand(blocks))}, updatedAt = NOW() WHERE slug = ${slug} AND isPublished = 1`);
+        todo.push({ slug, html: assertSummaryFits(blocksToHtml(await expand(blocks))) });
       }
+      // El HTML resumido (buscadores, mapa del sitio, búsqueda del panel) refleja lo que se ve; `updatedAt` mueve la fecha del mapa del sitio
+      for (const { slug, html } of todo) await d.execute(sql`UPDATE static_pages SET content = ${html}, updatedAt = NOW() WHERE slug = ${slug} AND isPublished = 1`);
     });
   }
 
