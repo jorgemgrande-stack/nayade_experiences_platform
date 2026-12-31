@@ -144,6 +144,9 @@ describe.skipIf(!URL_)("Reception AI · configuración, conocimiento, chat públ
     await ess.sql("a", "UPDATE reception_settings SET vapi_assistant_id = 'asst_qa_voz' WHERE id = 1");
     const body = { message: { type: "tool-calls", call: { id: "call-mysql-1", assistantId: "asst_qa_voz", customer: { number: "+34611000111" } }, toolCallList: [{ id: "t1", function: { name: "crear_solicitud", arguments: { tipo: "llamada", nombre: "Voz QA", telefono: "+34611000111", motivo: "Demostración" } } }] } };
     const send = (co: Co) => ess.call(co, "POST", "/api/vapi/reception/tools", { body, headers: { "x-vapi-secret": secret } });
+    // Turno previo: el servidor manda leer los datos y todavía no crea nada
+    await ess.call("a", "POST", "/api/vapi/reception/tools", { body: { message: { ...body.message, toolCallList: [{ ...body.message.toolCallList[0], id: "t0" }] } }, headers: { "x-vapi-secret": secret } });
+    expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM leads WHERE source = 'recepcion_ia_voz'")).toEqual([{ n: 0 }]);
     const both = await Promise.all([send("a"), send("a")]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     await send("a");
