@@ -2387,7 +2387,7 @@ export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   );
 }
 
-const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
+const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4", "5": "sm:grid-cols-2 lg:grid-cols-5", "6": "sm:grid-cols-2 lg:grid-cols-6" };
 
 const FEATURE_ICON_BOX: Record<string, { box: string; icon: string }> = { s: { box: "h-9 w-9", icon: "h-4 w-4" }, m: { box: "h-12 w-12", icon: "h-6 w-6" }, l: { box: "h-16 w-16", icon: "h-8 w-8" } };
 
@@ -4252,14 +4252,14 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
           SECTION_VALIGN[b.data.valign],
         )}
-        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
+        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": tabletCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(tabletCfg.layout), "--cols-m": mobileCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(mobileCfg.layout) } as CSSProperties}
       >
         {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
             data-qr-col={b.id}
-            className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
-            style={spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, "--cs": spans[i] } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
+            className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]", tabletCfg.spans && "md:max-lg:[grid-column:span_var(--cst)]", mobileCfg.spans && "max-md:[grid-column:span_var(--csm)]")}
+            style={spans || tabletCfg.spans || mobileCfg.spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, ...(spans ? { "--cs": spans[i] } : {}), ...(tabletCfg.spans ? { "--cst": tabletCfg.spans[i] } : {}), ...(mobileCfg.spans ? { "--csm": mobileCfg.spans[i] } : {}) } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
             data-fx="column"
             role={ed?.a11y ? "group" : undefined}
