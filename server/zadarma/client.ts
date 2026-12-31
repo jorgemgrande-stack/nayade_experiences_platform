@@ -196,6 +196,12 @@ export interface CallStat {
   to: string;
 }
 
+/**
+ * Llamadas del periodo. `billed` son los importes que informa el proveedor (estadísticas generales), aunque no se puedan casar
+ * con una llamada concreta de la centralita; `unpriced`, cuántas filas llegan sin importe o sin moneda. Nunca se inventa una.
+ */
+export type CallStats = CallStat[] & { billed?: Array<{ currency: string; amount: number }>; unpriced?: number };
+
 /** Operaciones que Elephant Connect usa de Zadarma. `asUser` solo lo usa el distribuidor para actuar en nombre de un cliente. */
 export interface ZadarmaApi {
   // Cuenta y saldo
@@ -204,7 +210,7 @@ export interface ZadarmaApi {
   /** `null` si Zadarma no informa de ninguna tarifa. */
   tariff(): Promise<TariffInfo | null>;
   /** Llamadas del periodo (Zadarma recorta a un mes como máximo; hasta 1000 por consulta; 10 peticiones por minuto en la cuenta propia, configurable). */
-  statistics(from: Date, to: Date): Promise<CallStat[]>;
+  statistics(from: Date, to: Date): Promise<CallStats>;
   /** Catálogo de tarifas (solo lectura, GET /v1/info/lists/tariffs/). */
   tariffCatalog(currency: string): Promise<TariffCatalog>;
   // Numeración
@@ -380,7 +386,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
 
   async balance() {
     const r = await this.call("GET", "/v1/info/balance/");
-    return { balance: Number(r.balance), currency: String(r.currency) };
+    return { balance: Number(r.balance), currency: String(r.currency ?? "") };
   }
   async price(number: string) {
     const r = (await this.call("GET", "/v1/info/price/", { number: digits(number) })).info;
@@ -400,7 +406,7 @@ export class HttpZadarmaClient implements ZadarmaApi {
       packages: (r.package_tariffs ?? []).map((p: any): TariffPackage => ({ id: String(p.id), name: String(p.name ?? ""), tariffs: (p.tariffs ?? []).map((t: any) => ({ id: String(t.tariff_id), name: String(t.name ?? ""), monthlyFee: asNum(t.cost), annualFee: asNum(t.cost_annual) })) })),
     };
   }
-  async statistics(from: Date, to: Date): Promise<CallStat[]> {
+  async statistics(from: Date, to: Date): Promise<CallStats> {
     const range = { start: statsDate(from), end: statsDate(to), limit: 1000 };
     // Dos peticiones de las tres por minuto: la centralita da las llamadas; las estadísticas generales, el coste.
     const general: any[] = (await this.call("GET", "/v1/statistics/", range)).stats ?? [];
@@ -413,15 +419,28 @@ export class HttpZadarmaClient implements ZadarmaApi {
       id: String(id ?? ""), startedAt: iso(start), direction: directionOf(String(src ?? ""), String(dst ?? "")), seconds: asNum(secs) ?? 0,
       cost: asNum(cost) ?? 0, currency: currency == null ? "" : String(currency), disposition: dispositionOf(disposition), from: String(src ?? ""), to: String(dst ?? ""),
     });
+    const totals = new Map<string, number>();
+    let unpriced = 0;
+    for (const g of general) {
+      const amount = asNum(g.billcost ?? g.cost);
+      const currency = String(g.currency ?? "");
+      if (amount === null || !currency) unpriced += 1;
+      else totals.set(currency, (totals.get(currency) ?? 0) + amount);
+    }
+    // No enumerables: la lista sigue siendo la lista de llamadas; los totales la acompañan.
+    const withTotals = (rows: CallStat[]): CallStats => Object.defineProperties(rows, {
+      billed: { value: Array.from(totals.entries()).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 10000) / 10000 })) },
+      unpriced: { value: general.length ? unpriced : rows.length },
+    });
     // Sin centralita no hay filas de PBX: se usan las generales (su campo de coste final es `billcost`).
-    if (!pbx.length) return general.map((g) => row(g.id, g.callstart, g.from ?? g.sip, g.to, g.billseconds, g.disposition, g.billcost ?? g.cost, g.currency));
+    if (!pbx.length) return withTotals(general.map((g) => row(g.id, g.callstart, g.from ?? g.sip, g.to, g.billseconds, g.disposition, g.billcost ?? g.cost, g.currency)));
     // No hay identificador común documentado: se casan por hora de inicio y destino. Sin pareja, coste 0 (no informado).
     const key = (start: unknown, dst: unknown) => `${String(start ?? "")}|${digits(String(dst ?? ""))}`;
     const costs = new Map(general.map((g) => [key(g.callstart, g.to), g]));
-    return pbx.map((p) => {
+    return withTotals(pbx.map((p) => {
       const g = costs.get(key(p.callstart, p.destination));
       return row(p.call_id ?? p.pbx_call_id, p.callstart, p.clid || p.sip, p.destination, p.seconds, p.disposition, g?.billcost ?? g?.cost, g?.currency);
-    });
+    }));
   }
   async countries() {
     const r = await this.call("GET", "/v1/direct_numbers/countries/");

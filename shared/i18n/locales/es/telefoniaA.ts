@@ -131,6 +131,8 @@ export default {
     perMonth: "{amount} al mes",
     usageMonth: "Consumo del mes",
     noUsage: "Sin consumo",
+    costNotReported: "Importe no informado",
+    costPartial: "Zadarma no informa del importe de {n} registro(s): el total puede ser mayor.",
     licencesTitle: "Licencias de Big Elephant",
     licencesHelp: "Van en tu suscripción de Big Elephant, aparte de lo que pagas a Zadarma.",
     seeModules: "Ver módulos y ampliaciones",
