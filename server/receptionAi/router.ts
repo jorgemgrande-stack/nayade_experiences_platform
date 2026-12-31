@@ -7,6 +7,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { readVoiceChoice, saveVoiceChoice, VOICE_SPEED } from "../voiceChoice";
+import { VOICE_CATALOG } from "../../shared/receptionProfile";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
 import { isMultiTenant } from "../_core/tenant";
 import {
@@ -101,6 +103,10 @@ export const receptionAiRouter = router({
   // ── Voz (Vapi de la empresa) ─────────────────────────────────────────────────
   voiceStatus: admin.query(() => handle(() => svc().voiceStatus())),
   syncVoice: admin.mutation(() => handle(() => svc().syncVoice())),
+  voiceChoice: admin.query(() => handle(async () => ({ choice: await readVoiceChoice(), voices: VOICE_CATALOG }))),
+  saveVoiceChoice: admin
+    .input(z.object({ voiceId: z.string().max(80).nullable(), speed: z.number().min(VOICE_SPEED.min).max(VOICE_SPEED.max).nullable() }))
+    .mutation(({ input }) => handle(() => saveVoiceChoice(input))),
 
   // ── Chat de la web ───────────────────────────────────────────────────────────
   regenerateChatLink: admin.mutation(() => handle(() => svc().regenerateChatKey())),

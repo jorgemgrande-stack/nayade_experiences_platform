@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
 import { markSent, preserveLiveAssistant } from "../voicePreserve";
+import { applyVoiceChoice, type VoiceChoice } from "../voiceChoice";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -141,6 +142,8 @@ export interface ReceptionDeps {
   profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>;
   /** Copia del asistente antes de actualizarlo; si no se puede guardar, no se actualiza. */
   backup?: (live: unknown) => Promise<void>;
+  /** Voz y velocidad elegidas por la empresa en la pantalla de voz. */
+  voiceChoice?: () => Promise<VoiceChoice>;
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
@@ -380,6 +383,12 @@ export class ReceptionService {
     return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;
   }
 
+  /** Huella de lo sincronizado; la voz elegida cuenta, para avisar de que aún no se ha aplicado. */
+  private async syncHash(payload: unknown): Promise<string> {
+    const c = await this.d.voiceChoice?.().catch(() => null);
+    return sha(JSON.stringify(payload) + (c && (c.voiceId || c.speed != null) ? JSON.stringify(c) : ""));
+  }
+
   async voiceStatus(): Promise<VoiceStatus> {
     const [settings, creds] = await Promise.all([this.d.store.settings(), this.d.vapi.credentials()]);
     const secret = usableWebhookSecret(creds.webhookSecret);
@@ -393,7 +402,7 @@ export class ReceptionService {
     if (!secret) problems.push("Falta la clave de verificación de llamadas de Vapi (al menos 24 caracteres), en la misma integración.");
     if (!settings.enabled) problems.push("La recepcionista está desactivada: puedes prepararlo todo, pero no atenderá hasta que la actives en «Configuración».");
     let inSync: boolean | null = null;
-    if (settings.vapiSyncedHash && secret) inSync = sha(JSON.stringify(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
+    if (settings.vapiSyncedHash && secret) inSync = (await this.syncHash(await this.assistantPayload(settings, secret))) === settings.vapiSyncedHash;
     else if (settings.vapiSyncedHash) inSync = false;
     const credentialsOk = !!creds.apiKey && !!secret;
     const realCallSeen = ((await this.d.store.conversations({ channel: "voice", days: 3650, limit: 1, offset: 0 }).catch(() => ({ total: 0 }))).total ?? 0) > 0;
@@ -430,7 +439,8 @@ export class ReceptionService {
     await this.d.vapi.beforeCall?.();
     const payload = await this.assistantPayload(settings, secret);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
-    const send = (method: "POST" | "PATCH", url: string, body: unknown = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+    const choice = await this.d.voiceChoice?.().catch(() => null);
+    const send = (method: "POST" | "PATCH", url: string, body: Record<string, unknown> = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(applyVoiceChoice(body, choice)), signal: AbortSignal.timeout(15_000) });
     let res: Response;
     try {
       const url = settings.vapiAssistantId ? `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}` : null;
@@ -468,7 +478,7 @@ export class ReceptionService {
     }
     const assistantId = typeof body?.id === "string" ? body.id.slice(0, 80) : settings.vapiAssistantId;
     if (!assistantId) throw new ReceptionError("unavailable", "Vapi no ha devuelto el identificador del asistente.");
-    await this.d.store.setVapiSync({ assistantId, hash: sha(JSON.stringify(payload)) });
+    await this.d.store.setVapiSync({ assistantId, hash: await this.syncHash(payload) });
     return { assistantId, created: assistantId !== settings.vapiAssistantId };
   }
 

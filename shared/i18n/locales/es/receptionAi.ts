@@ -150,6 +150,16 @@ export default {
     tryThinking: "Pensando…",
   },
   voice: {
+    choice: {
+      title: "Voz y velocidad del asistente",
+      help: "Elige cómo suena. Se aplica la próxima vez que actualices las instrucciones del asistente; lo que no elijas se queda como está. La voz elegida aquí manda sobre la del perfil y tiene que ser del idioma del asistente.",
+      voice: "Voz",
+      keep: "La que ya tiene el asistente",
+      speed: "Velocidad",
+      speedHint: "Entre 0,5 y 2 (1 es la normal). Vacío: no cambiar.",
+      save: "Guardar voz",
+      saved: "Voz guardada. Actualiza las instrucciones para aplicarla.",
+    },
     syncedCreated: "Asistente creado en tu cuenta de Vapi",
     syncedUpdated: "Asistente actualizado en tu cuenta de Vapi",
     title: "Asistente de voz en tu cuenta de Vapi",
