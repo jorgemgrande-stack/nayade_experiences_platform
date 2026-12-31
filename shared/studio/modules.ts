@@ -399,6 +399,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
     { key: "shape", label: "Fondo del icono", kind: "select", options: [{ value: "none", label: "Sin fondo" }, { value: "circle", label: "Círculo" }] },
     { key: "color", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "text", label: "Texto" }] },
+    { key: "boxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
   ]),
   mod("spacer", "basicos", "spacer", "espaciador espacio hueco separacion margen aire altura", [
     { key: "size", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
@@ -997,6 +1000,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconSize", label: "Tamaño del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },
     { key: "iconColor", label: "Color del icono", kind: "color", optional: true },
     { key: "iconBg", label: "Fondo del icono", kind: "color", optional: true },
+    { key: "iconBoxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    { key: "iconGlyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    { key: "iconRadiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
       key: "items", label: "Elementos", kind: "list", appearance: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },

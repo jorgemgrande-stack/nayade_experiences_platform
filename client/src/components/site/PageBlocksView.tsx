@@ -2228,10 +2228,11 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
+  const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
   const body = (
     <>
-      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))}>
-        <Icon className={size.icon} aria-hidden />
+      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
+        <Icon className={size.icon} style={own.glyph} aria-hidden />
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
@@ -2487,6 +2488,16 @@ export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
 
 const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4", "5": "sm:grid-cols-2 lg:grid-cols-5", "6": "sm:grid-cols-2 lg:grid-cols-6" };
 
+/** H75-05: medida exacta en px escrita por la persona (0 a 256); vacío o no numérico = la de serie. */
+const pxOwn = (v: string | undefined, min = 0): number | undefined => {
+  const n = v === undefined || v.trim() === "" ? NaN : Number(v.replace(",", "."));
+  return Number.isFinite(n) && n >= min ? Math.min(n, 256) : undefined;
+};
+const iconMeasures = (box?: string, glyph?: string, radius?: string): { box: CSSProperties; glyph: CSSProperties } => {
+  const b = pxOwn(box, 8), g = pxOwn(glyph, 8), r = radius === "999" ? 999 : pxOwn(radius);
+  return { box: { ...(b ? { width: b, height: b } : {}), ...(r !== undefined ? { borderRadius: r } : {}) }, glyph: g ? { width: g, height: g } : {} };
+};
+
 const FEATURE_ICON_BOX: Record<string, { box: string; icon: string }> = { s: { box: "h-9 w-9", icon: "h-4 w-4" }, m: { box: "h-12 w-12", icon: "h-6 w-6" }, l: { box: "h-16 w-16", icon: "h-8 w-8" } };
 
 function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: boolean; preview?: boolean }) {
@@ -2496,7 +2507,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
   const shape = d.iconShape ?? (rows ? "circle" : "auto");
   const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
   const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
-  const badgeStyle: CSSProperties = { ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
+  const own = iconMeasures(d.iconBoxPx, d.iconGlyphPx, d.iconRadiusPx);
+  const badgeStyle: CSSProperties = { ...own.box, ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -2516,7 +2528,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
                 <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
-                <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
+                <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
               </span>
               )}
               <div className="min-w-0">

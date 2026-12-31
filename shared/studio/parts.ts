@@ -17,7 +17,7 @@ import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, 
 export const PART_ALIGN = ["left", "center", "right"] as const;
 export const PART_SIZE = ["s", "m", "l", "xl"] as const;
 /** Colores del tema que una parte puede enlazar (siguen a la paleta del sitio si ésta cambia) */
-export const PART_TOKENS = ["primary", "secondary", "accent", "foreground", "muted-foreground", "background"] as const;
+export const PART_TOKENS = ["primary", "secondary", "accent", "foreground", "muted-foreground", "background", "card", "border"] as const;
 
 export type PartAlign = (typeof PART_ALIGN)[number];
 export type PartSize = (typeof PART_SIZE)[number];
