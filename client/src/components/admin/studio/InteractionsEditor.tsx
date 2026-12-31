@@ -4,6 +4,7 @@
  * renderizador publicado y las herramientas para agentes.
  */
 import { useState } from "react";
+import { NumInput } from "@/components/admin/studio/NumInput";
 import { Plus, Trash2 } from "lucide-react";
 import ImageUploader from "@/components/ImageUploader";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
@@ -139,7 +140,7 @@ export function InteractionsEditor({ block, blocks, update, targets = [] }: { bl
             <button type="button" aria-label={tx("Quitar regla")} onClick={() => write({ ...cur, on: rules.filter((_, j) => j !== i) }, `delRule${i}`)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-4 w-4" aria-hidden /></button>
           </div>
           {r.on === "delay" && <label className="flex items-center gap-2 text-xs">{tx("Milisegundos")}<input type="number" min={0} max={IX_LIMITS.delayMax} step={100} value={r.ms ?? 1000} onChange={(e) => setRule(i, { ms: Number(e.target.value) })} className={field} /></label>}
-          {r.on === "scroll" && <label className="flex items-center gap-2 text-xs">{tx("Píxeles desde arriba")}<input type="number" min={0} step={50} value={r.at ?? 300} onChange={(e) => setRule(i, { at: Number(e.target.value) })} className={field} /></label>}
+          {r.on === "scroll" && <label className="flex items-center gap-2 text-xs">{tx("Píxeles desde arriba")}<NumInput min={0} step={50} value={r.at ?? 300} onCommit={(e) => setRule(i, { at: Number(e.target.value) })} className={field} /></label>}
           {r.on === "hash" && <label className="flex items-center gap-2 text-xs">{tx("Ancla")}<input type="text" value={r.anchor ?? ""} onChange={(e) => setRule(i, { anchor: e.target.value.replace(/^#/, "") })} className={field} /></label>}
           {r.on === "change" && (
             <div className="grid grid-cols-2 gap-1">
@@ -213,7 +214,7 @@ export function InteractionsEditor({ block, blocks, update, targets = [] }: { bl
                   {modals.map((m) => <option key={m.slug} value={m.slug}>{m.title || m.slug}</option>)}
                 </select>
               )}
-              {r.do.length > 1 && <label className="flex items-center gap-2 text-xs">{tx("Retraso (ms)")}<input type="number" min={0} step={100} value={a.delay ?? 0} onChange={(e) => setAction(i, k, { delay: Number(e.target.value) })} className={field} /></label>}
+              {r.do.length > 1 && <label className="flex items-center gap-2 text-xs">{tx("Retraso (ms)")}<NumInput min={0} step={100} value={a.delay ?? 0} onCommit={(e) => setAction(i, k, { delay: Number(e.target.value) })} className={field} /></label>}
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">
@@ -256,7 +257,7 @@ export function InteractionsEditor({ block, blocks, update, targets = [] }: { bl
                 {Object.keys(LOOK_STATE_LABEL).map((k) => <option key={k} value={k}>{tx(LOOK_STATE_LABEL[k])}</option>)}
               </select></label>
             <label className="flex items-center gap-1">{tx("Opacidad (%)")}
-              <input type="number" min={0} max={100} value={(getIn(r.look, [lookState[i] ?? "base", "opacity"]) as number | undefined) ?? ""} onChange={(e) => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "opacity"], e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value)))) })} className={field} /></label>
+              <NumInput min={0} max={100} value={(getIn(r.look, [lookState[i] ?? "base", "opacity"]) as number | undefined) ?? ""} onCommit={(e) => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "opacity"], e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value)))) })} className={field} /></label>
             <label className="flex items-center gap-1">{tx("Relleno")}
               <input type="color" value={(() => { const c = getIn(r.look, [lookState[i] ?? "base", "fill", "color"]); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#ffffff"; })()} onChange={(e) => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "fill"], { kind: "solid", color: e.target.value, alpha: 100 }) })} className="h-6 w-8 rounded border border-border p-0.5" />
               {!!getIn(r.look, [lookState[i] ?? "base", "fill"]) && <button type="button" onClick={() => setReact(i, { look: setIn(r.look, [lookState[i] ?? "base", "fill"], undefined) })} className="text-primary hover:underline">{tx("Quitar")}</button>}</label>
@@ -264,9 +265,9 @@ export function InteractionsEditor({ block, blocks, update, targets = [] }: { bl
               <input type="color" value={(() => { const c = getIn(r.typo, ["all", "color"]); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "#000000"; })()} onChange={(e) => setReact(i, { typo: setIn(r.typo, ["all", "color"], e.target.value) })} className="h-6 w-8 rounded border border-border p-0.5" />
               {!!getIn(r.typo, ["all", "color"]) && <button type="button" onClick={() => setReact(i, { typo: setIn(r.typo, ["all", "color"], undefined) })} className="text-primary hover:underline">{tx("Quitar")}</button>}</label>
             <label className="flex items-center gap-1">{tx("Girar (°)")}
-              <input type="number" min={-360} max={360} value={(getIn(r.pos, ["desktop", "rotate"]) as number | undefined) ?? ""} onChange={(e) => setReact(i, { pos: POS_DEVICES.reduce<Record<string, unknown> | undefined>((acc, d) => setIn(acc, [d, "rotate"], e.target.value === "" ? undefined : Number(e.target.value)), r.pos) })} className={field} /></label>
+              <NumInput min={-360} max={360} value={(getIn(r.pos, ["desktop", "rotate"]) as number | undefined) ?? ""} onCommit={(e) => setReact(i, { pos: POS_DEVICES.reduce<Record<string, unknown> | undefined>((acc, d) => setIn(acc, [d, "rotate"], e.target.value === "" ? undefined : Number(e.target.value)), r.pos) })} className={field} /></label>
             <label className="flex items-center gap-1">{tx("Escala (%)")}
-              <input type="number" min={5} max={2000} value={getIn(r.pos, ["desktop", "scale"]) === undefined ? "" : Math.round(Number(getIn(r.pos, ["desktop", "scale"])) * 100)} onChange={(e) => setReact(i, { pos: POS_DEVICES.reduce<Record<string, unknown> | undefined>((acc, d) => setIn(acc, [d, "scale"], e.target.value === "" ? undefined : Number(e.target.value) / 100), r.pos) })} className={field} /></label>
+              <NumInput min={5} max={2000} value={getIn(r.pos, ["desktop", "scale"]) === undefined ? "" : Math.round(Number(getIn(r.pos, ["desktop", "scale"])) * 100)} onCommit={(e) => setReact(i, { pos: POS_DEVICES.reduce<Record<string, unknown> | undefined>((acc, d) => setIn(acc, [d, "scale"], e.target.value === "" ? undefined : Number(e.target.value) / 100), r.pos) })} className={field} /></label>
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span>{tx("Color de fondo")}</span>
