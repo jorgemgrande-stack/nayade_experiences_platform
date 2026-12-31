@@ -1,19 +1,19 @@
 /**
- * Herramienta de voz `consultar_conocimiento` (Vapi): CONTRATO + función de servidor pura. NO está registrada en ningún
- * asistente vivo ni en ninguna ruta pública; solo existe para que Voz la cablee tras revisión.
+ * Herramienta de voz `consultar_conocimiento` (Vapi): contrato + función de servidor pura. La publica y la atiende Reception AI
+ * (`server/receptionAi`) solo con la bandera `voice_tool` de la empresa.
  *
  * Contrato (lo que se publicaría a Vapi): { name: "consultar_conocimiento", parameters: { pregunta: string(<=200) } }.
  * - El tenant NUNCA lo da el modelo: se resuelve por el `assistantId` de la llamada (campo del servidor, no del modelo).
  *   Cualquier argumento `tenant`/`empresa` que envíe el modelo se ignora.
  * - Se exige assistantId (la guarda `belongs()` de Reception AI acepta peticiones sin él; aquí NO).
- * - Respuesta de 1 a 3 fragmentos y como mucho ~600 caracteres; con timeout y fallback fijo.
+ * - Respuesta de 1 a 3 fragmentos y como mucho ~900 caracteres (las tarifas vigentes van delante); con timeout y fallback fijo.
  */
 import { z } from "zod";
 import { resolveFlags, type FlagsSource } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
-export const VOICE_TOOL_LIMITS = { maxChars: 600, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
+export const VOICE_TOOL_LIMITS = { maxChars: 900, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
 export const VOICE_TOOL_FALLBACK = "No tengo ese dato; el equipo le contactará.";
 
 export const voiceToolContract = {

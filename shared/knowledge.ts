@@ -156,6 +156,9 @@ const STOPWORDS = new Set([
   "the", "and", "of", "to", "is", "are", "what", "how", "do", "does", "can", "i", "a", "an", "in", "on", "for",
 ]);
 
+/** Palabras de relleno de una pregunta hablada o escrita (solo se quitan de la CONSULTA). */
+const QUERY_FILLER = new Set(["teneis", "tienen", "tienes", "tenemos", "ofreceis", "ofrecen", "quiero", "quisiera", "saber", "podeis", "puedes", "podria", "vuestros", "vuestras", "hola", "favor", "gustaria"]);
+
 /** Minúsculas, sin acentos ni signos; conserva ß→ss. */
 export function normalizeText(s: string): string {
   return s
@@ -211,7 +214,7 @@ export interface Retrieved {
 }
 export interface Dropped {
   id: string;
-  reason: DenyReason | "duplicate" | "context_limit" | "low_relevance";
+  reason: DenyReason | "duplicate" | "context_limit" | "low_relevance" | "superseded";
 }
 export interface RetrieveOptions {
   limit?: number;
@@ -288,7 +291,11 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
     else dropped.push({ id: e.id, reason: d.reason });
   }
   const qNorm = normalizeText(query);
-  const qTokens = tokenize(query);
+  // Las fórmulas de cortesía («¿qué … tenéis para …?») no cuentan para puntuar ni para la cobertura: si contaran, una entrada
+  // que responde quedaba descartada por «poco relacionada». Si la consulta es solo eso, se usa entera.
+  const all = tokenize(query);
+  const meaningful = all.filter((t) => !QUERY_FILLER.has(t));
+  const qTokens = meaningful.length ? meaningful : all;
   const scored = allowed
     .map((e) => scoreEntry(e, qTokens, qNorm, opts.lang))
     .filter((r): r is Retrieved => r !== null && r.score >= minScore)
@@ -313,7 +320,7 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   // En un conflicto resoluble, solo sobrevive el ganador; en uno no resoluble se conservan ambos y se marca para revisión.
   const losers = new Set(conflicts.filter((c) => c.winnerId).flatMap((c) => c.entryIds.filter((id) => id !== c.winnerId)));
   const kept = unique.filter((r) => !losers.has(r.entry.id));
-  for (const id of Array.from(losers)) dropped.push({ id, reason: "low_relevance" });
+  for (const id of Array.from(losers)) dropped.push({ id, reason: "superseded" });
 
   const hits: Retrieved[] = [];
   let chars = 0;

@@ -145,7 +145,7 @@ export function schemaState(s: SummaryLike["schema"]): "ready" | "missing" | "un
   return "unknown";
 }
 
-export const SIM_DENY_KEYS = ["unclassified", "level", "channel_not_authorized", "status", "expired", "not_yet_valid", "archived", "dynamic_copy", "duplicate", "context_limit", "low_relevance"] as const;
+export const SIM_DENY_KEYS = ["unclassified", "level", "channel_not_authorized", "status", "expired", "not_yet_valid", "archived", "dynamic_copy", "duplicate", "context_limit", "low_relevance", "superseded"] as const;
 export const isKnownDeny = (r: string): boolean => (SIM_DENY_KEYS as readonly string[]).includes(r);
 
 /** Etiqueta de una fuente: las conocidas se traducen; el resto se muestra tal cual. */

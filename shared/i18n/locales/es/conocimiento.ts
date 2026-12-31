@@ -196,7 +196,7 @@ export default {
     viewEntries: "Ver entradas",
     desc: {
       studio: "Páginas publicadas de tu web (Studio) y datos de empresa de los ajustes públicos. Borradores, versiones y bloques ocultos quedan fuera.",
-      catalog: "Descripciones, servicios incluidos y condiciones de tus productos publicados. El precio y la disponibilidad se consultan siempre en el momento, no se copian.",
+      catalog: "Descripciones, servicios incluidos y condiciones de los productos publicados de tu tienda. Precios, planes y disponibilidad no se copian: los asistentes los consultan en el momento (pruébalo en el simulador).",
       company: "Perfil de la empresa: resumen, direcciones, horarios, contacto, políticas y sedes.",
       studio_collections: "Fichas publicadas de las colecciones de Studio. Los borradores y las fichas despublicadas quedan fuera; los precios no se copian.",
       studio_catalog: "Planes propios publicados de tu empresa: nombre, descripción y qué incluyen. El importe no se copia: se consulta siempre en el catálogo vigente.",
@@ -304,7 +304,8 @@ export default {
       dynamic_copy: "Dato que debe consultarse en vivo",
       duplicate: "Repetida",
       context_limit: "No cabía en el texto máximo",
-      low_relevance: "Prevalece otra entrada sobre el mismo asunto",
+      low_relevance: "Poco relacionada con la pregunta",
+      superseded: "Prevalece otra entrada sobre el mismo asunto",
       other: "Otro motivo",
     },
     rule: { manual_override: "Prevalece tu corrección manual", dynamic_over_documental: "Prevalece el dato en vivo", newer_same_source: "Prevalece la más reciente", unresolved: "Sin criterio automático" },

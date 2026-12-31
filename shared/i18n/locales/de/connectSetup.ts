@@ -84,7 +84,7 @@ const de: typeof es = {
       secret: "Der Vapi-Prüfschlüssel für Anrufe (mindestens 24 Zeichen) fehlt in derselben Integration.",
       disabled: "Die Rezeption ist deaktiviert: Du kannst alles vorbereiten, sie antwortet aber erst nach der Aktivierung.",
     },
-    catalogEmpty: "Dein Unternehmen hat keine veröffentlichten Produkte in Elephant Core, daher erhält die Rezeption keine Preise aus diesem Katalog. Leistungen oder Pläne, die dort fehlen, beschreibst du unter «Was er weiß».",
+    catalogEmpty: "In Ihrem Shop gibt es keine veröffentlichten Produkte. Veröffentlichte Tarife werden vom Chat und von der Wissensabfrage beim Antworten gelesen: Sie müssen hier nicht kopiert werden.",
     test: { label: "Erster Test", later: "Getestet wird mit aktivem Modul: im Chat schreiben oder deine Nummer anrufen.", now: "Schreibe im Chat oder rufe deine Nummer an und prüfe das Gespräch im Verlauf." },
   },
 };

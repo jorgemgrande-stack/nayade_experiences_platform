@@ -326,6 +326,33 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
   });
 
+  it("el informe final de una llamada del asistente conectado aparece en las conversaciones, una vez y sin admitir ajenos", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const report = (assistantId: string) => ({ message: { type: "end-of-call-report", call: { id: "llamada-conectada", assistantId }, durationSeconds: 42, endedReason: "customer-ended-call", summary: "Preguntó por los planes." } });
+    expect(await w2.svc.recordCallReport(report("asst_ajeno"))).toBe(false);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "prueba", assistantId: "asst_voz_1", type: "webCall" } } })).toBe(false);
+    expect(await w2.svc.recordCallReport(report("asst_voz_1"))).toBe(true);
+    await w2.svc.recordCallReport(report("asst_voz_1"));
+    expect(w2.store.convs).toHaveLength(1);
+    expect(w2.store.convs[0]).toMatchObject({ channel: "voice", durationSeconds: 42 });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
+  });
+
+  it("el chat web recibe las tarifas en vivo que pide la pregunta, y no si la empresa no comparte su catálogo", async () => {
+    const asked: string[] = [];
+    const prompts: string[] = [];
+    const w2 = world(undefined, { tariffs: async (q: string) => { asked.push(q); return "Básico: 11 € al mes, más IVA."; }, llm: async (m) => { prompts.push(m[0].content); return "ok"; } });
+    await w2.svc.saveSettings(input({ includeCatalog: true }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(asked).toEqual(["¿Cuánto cuesta?"]);
+    expect(prompts[0]).toContain("Básico: 11 € al mes");
+    await w2.svc.saveSettings(input({ includeCatalog: false }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(prompts[1]).not.toContain("Básico: 11 €");
+  });
+
   describe("solicitudes por voz del asistente conectado", () => {
     const AI = { assistantId: "asst_voz_1" };
     const connected = { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) };
