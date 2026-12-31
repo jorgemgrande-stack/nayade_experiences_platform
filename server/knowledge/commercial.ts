@@ -87,7 +87,11 @@ export function tariffLine(t: Tariff): string {
 
 const QUOTA_TEXT: Record<string, string> = { users: "usuarios", sites: "sedes", websites: "webs", storage_gb: "GB de almacenamiento" };
 const quotaLine = (t: Tariff): string => {
-  const bits = t.quotas.filter((q) => q.included != null && QUOTA_TEXT[q.metric]).map((q) => `${q.included!.toLocaleString("es-ES")} ${q.included === 1 ? QUOTA_TEXT[q.metric].replace(/^(usuario|sede|web)s$/, "$1") : QUOTA_TEXT[q.metric]}`);
+  const known = t.quotas.filter((q) => QUOTA_TEXT[q.metric]);
+  // Un cupo sin número publicado es el que fija el contrato: se dice, no se omite
+  const open = known.filter((q) => q.included == null).map((q) => QUOTA_TEXT[q.metric]);
+  const bits = known.filter((q) => q.included != null).map((q) => `${q.included!.toLocaleString("es-ES")} ${q.included === 1 ? QUOTA_TEXT[q.metric].replace(/^(usuario|sede|web)s$/, "$1") : QUOTA_TEXT[q.metric]}`);
+  if (open.length) bits.push(`${open.join(" y ")} según contrato`);
   return bits.length ? `${t.name} incluye ${bits.join(", ")}.` : "";
 };
 
