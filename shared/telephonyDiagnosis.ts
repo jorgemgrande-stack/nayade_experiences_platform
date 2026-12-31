@@ -145,7 +145,9 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
   }
   // WhatsApp AI: no exige Elephant Phone, solo un número compatible y la conexión con Meta
   {
-    const num = f.numbers.some((n) => n.modules.includes("whatsapp") && eligibleFor("whatsapp", n).ok);
+    // Sin número de Zadarma asignado y con Meta conectado, la empresa usa un número propio: no falta nada que elegir.
+    const assigned = f.numbers.filter((n) => n.modules.includes("whatsapp"));
+    const num = assigned.length ? assigned.some((n) => eligibleFor("whatsapp", n).ok) : f.whatsappMeta === true;
     const checks = [chk("Número compatible asignado", num, "Elige un número que reciba llamadas o SMS de verificación."), chk("Número conectado con Meta", f.whatsappMeta, "Completa la vinculación con WhatsApp Business.")];
     const configured = done(checks);
     const state: DiagState = !f.licensed.whatsapp ? "not_licensed" : configured ? "operational" : !num && f.whatsappMeta !== true ? "not_configured" : checks.some((c) => c.status === "unknown") ? "unknown" : "pending";

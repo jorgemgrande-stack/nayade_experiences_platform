@@ -176,7 +176,7 @@ export default {
   },
   wizard: {
     title: "Telefonie-Assistent",
-    description: "Zehn Schritte, um das Telefon Ihres Unternehmens einzurichten: Sie wählen ein Konto, erkunden den Katalog, registrieren sich und buchen selbst, verknüpfen und konfigurieren. Sie können jederzeit unterbrechen und an einem anderen Tag fortfahren.",
+    description: "Sieben Schritte, um das Telefon Ihres Unternehmens einzurichten: Sie wählen ein Konto, erkunden den Katalog, registrieren sich und buchen selbst, verknüpfen und konfigurieren. Sie können jederzeit unterbrechen und an einem anderen Tag fortfahren.",
     checkDone: "Prüfung abgeschlossen",
     svcPbx: "Telefonanlage konfigurieren",
     svcCrm: "Nebenstellen und Anrufe",
