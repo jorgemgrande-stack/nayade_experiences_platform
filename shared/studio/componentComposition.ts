@@ -8,7 +8,7 @@
  * sustituye por el de los bloques. Las pestañas conservan su comportamiento con el motor de interacciones (ES-038): cada
  * botón elige una pestaña y cada panel solo se ve cuando su pestaña está activa.
  */
-import { createBlock, type BlockDataMap, type PageBlock, type SectionLayout } from "../pageBlocks";
+import { createBlock, type BlockDataMap, type PageBlock, type SectionLayout, hasOwnH1 } from "../pageBlocks";
 import { checkConversion, losslessPlan, type ConversionCheck } from "./compositionLossless";
 
 export const COMPOSABLE_TYPES = ["tabs", "accordion", "features", "cards"] as const;
@@ -162,7 +162,9 @@ export function planConversion(list: readonly PageBlock[], id: string): Conversi
   find(list, 0);
   if (!target) return null;
   const t = target as PageBlock;
-  const plan = losslessPlan(t);
+  // El módulo que aportaba el titular principal de la página lo sigue aportando tras convertirlo
+  const titled = list.findIndex((b) => (b.type === "slideshow" ? !!b.data.slides[0]?.title : b.type !== "heading" && !!(b.data as { title?: string }).title));
+  const plan = losslessPlan(t, { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === t.id, nested: ancestors > 0 });
   if (plan) return checkConversion(list, plan, t, undefined, ancestors);
   const blocks = toComposition(t);
   if (!blocks) return { ok: false, reason: { code: "type" } };

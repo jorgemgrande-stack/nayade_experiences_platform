@@ -28,7 +28,7 @@ let styleClip: { listKey: string; label: string; clip: StyleClip } | null = null
 type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
 
 const TOKEN_LABEL: Record<string, string> = {
-  primary: "Principal", secondary: "Secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto suave", background: "Fondo",
+  primary: "Principal", secondary: "Secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto suave", background: "Fondo", card: "Fondo de tarjeta", border: "Borde",
 };
 const SIZE_LABEL: Record<PartSize, string> = { s: "Pequeño", m: "Mediano", l: "Grande", xl: "Muy grande" };
 const ALIGN_LABEL: Record<PartAlign, string> = { left: "Izquierda", center: "Centro", right: "Derecha" };

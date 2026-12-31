@@ -29,7 +29,7 @@ function setAt(o: Obj, path: string[], v: unknown): Obj {
 }
 
 const DEVICE_LABEL: Record<DeviceKey, string> = { desktop: "Ordenador", tablet: "Tableta", mobile: "Móvil" };
-const TOKEN_LABEL: Record<string, string> = { primary: "Color principal", secondary: "Color secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto atenuado", background: "Fondo" };
+const TOKEN_LABEL: Record<string, string> = { primary: "Color principal", secondary: "Color secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto atenuado", background: "Fondo", card: "Fondo de tarjeta", border: "Borde" };
 const SHADOW_OPTIONS = [{ value: "", label: "De serie" }, { value: "none", label: "Sin sombra" }, { value: "s", label: "Suave" }, { value: "m", label: "Media" }, { value: "l", label: "Marcada" }];
 
 export function ChromeAdvEditor({ value, onChange, targets }: { value: string; onChange: (json: string) => void; targets: LinkTarget[] }) {

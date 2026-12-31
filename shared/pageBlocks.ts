@@ -165,7 +165,7 @@ export interface BlockDataMap {
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
   floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color?: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
+  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
@@ -190,7 +190,7 @@ export interface BlockDataMap {
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */

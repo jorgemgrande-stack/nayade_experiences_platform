@@ -44,7 +44,7 @@ function setAny(o: unknown, path: string[], v: unknown): unknown {
 }
 
 const DEVICE_LABEL: Record<DeviceKey, string> = { desktop: "Ordenador", tablet: "Tableta", mobile: "Móvil" };
-const TOKEN_LABEL: Record<string, string> = { primary: "Color principal", secondary: "Color secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto atenuado", background: "Fondo" };
+const TOKEN_LABEL: Record<string, string> = { primary: "Color principal", secondary: "Color secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto atenuado", background: "Fondo", card: "Fondo de tarjeta", border: "Borde" };
 const VSEP_LABEL: Record<string, string> = { afterLogo: "Tras el logotipo", navItems: "Entre los elementos del menú", beforeActions: "Antes de las acciones", actionItems: "Entre las acciones" };
 const HSEP_LABEL: Record<string, string> = { top: "Filete superior de la cabecera", bottom: "Filete inferior de la cabecera", panelItems: "Entre los elementos del menú móvil" };
 

@@ -138,7 +138,10 @@ describe("Revisión: pérdidas declaradas en Ventajas e instancias", () => {
   it("variante y estilo de iconos de Ventajas se avisan como pérdida", () => {
     const p = losslessPlan(feat({ variant: "rows", iconShape: "circle", iconColor: "#ff0000" })) as { losses: { code: string; field?: string }[] };
     const fields = p.losses.filter((l) => l.code === "blockField").map((l) => l.field);
-    expect(fields).toEqual(expect.arrayContaining(["variant", "iconShape", "iconColor"]));
+    expect(fields).toEqual(expect.arrayContaining(["variant", "iconColor"]));
+    // la forma del icono ya no se pierde: viaja como radio del bloque «Icono»
+    expect(fields).not.toContain("iconShape");
+    expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"radiusPx\":\"999\"");
   });
   it("sin ajustes especiales no hay pérdidas", () => {
     const p = losslessPlan(feat({})) as { losses: unknown[] };

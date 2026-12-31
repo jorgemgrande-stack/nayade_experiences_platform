@@ -69,7 +69,8 @@ export function carryVisibility<T extends PageBlock>(from: PageBlock, to: T): T 
 const FOCUS_Y: Record<string, "0" | "20" | "35" | "50" | "65" | "80" | "100"> = { top: "0", upper: "20", center: "50", lower: "80", bottom: "100" };
 const FOCUS_PCT: Record<string, number> = { top: 0, upper: 25, center: 50, lower: 75, bottom: 100 };
 const RATIO: Record<string, "auto" | "1-1" | "5-4" | "4-3" | "3-2" | "2-1"> = { auto: "4-3", wide: "2-1", square: "1-1", tall: "5-4" };
-const RADIUS: Record<string, "0" | "s" | "m" | "l"> = { auto: "l", none: "0", s: "s", l: "l" };
+// «auto» es el de la tarjeta del módulo (16 px = «m»; «l» son 32 px)
+const RADIUS: Record<string, "0" | "s" | "m" | "l"> = { auto: "m", none: "0", s: "s", l: "l" };
 const SHADOW: Record<string, "none" | "s" | "m" | "l"> = { auto: "s", none: "none", s: "m", l: "l" };
 const BORDER: Record<string, "none" | "thin" | "brand"> = { auto: "thin", none: "none", strong: "brand" };
 
@@ -82,6 +83,95 @@ const heading = (title: string, eyebrow: string, level: "h2" | "h3", align: "lef
   createBlock("heading", { eyebrow, title, subtitle, level, align }) as PageBlock;
 const textBlock = (html: string, align: "left" | "center" = "left"): PageBlock => createBlock("text", { title: "", html, align }) as PageBlock;
 const buttonBlock = (label: string, url: string, variant: "primary" | "outline", align: "left" | "center"): PageBlock => createBlock("button", { label, url, variant, align }) as PageBlock;
+
+/**
+ * Aspecto EFECTIVO de los módulos (Ventajas y Tarjetas), trasladado a propiedades propias y editables de cada bloque:
+ * tipografía (`typo`), relleno de cada pieza (`box.geo.page`), margen (`space`) y fondo y borde de la tarjeta (`look`).
+ */
+type TypoSpec = { size: number; line: number; weight?: number; color?: string; mobileSize?: number; unit?: "n" };
+function typography(block: PageBlock, target: "title" | "body", t: TypoSpec): void {
+  const line = (v: number) => ({ v, u: t.unit ?? "px" });
+  const all = ((block as unknown as { typo?: Record<string, unknown> }).typo ??= {});
+  all[target] = {
+    fontSize: px(t.size),
+    lineHeight: line(t.line),
+    ...(t.weight ? { weight: t.weight } : {}),
+    ...(t.color ? { color: t.color } : {}),
+    ...(t.mobileSize ? { mobile: { fontSize: px(t.mobileSize) } } : {}),
+  };
+}
+type Pads = Partial<Record<(typeof SIDES)[number], AnyLen>>;
+/** Relleno propio de una pieza, sin pisar el que ya tuviera. */
+function padOf(block: PageBlock, pads: (d: Dev) => Pads): void {
+  const box = boxOf(block);
+  for (const d of DEVS) {
+    const spec = (box[d] ??= {}) as { geo?: { page?: { pad?: Record<string, unknown> } } };
+    const pad = (((spec.geo ??= {}).page ??= {}).pad ??= {});
+    for (const [side, v] of Object.entries(pads(d))) if (!pad[side] && v) pad[side] = clone(v);
+  }
+}
+/** El último párrafo de un texto enriquecido deja 16 px debajo; el del módulo no: se compensa con un margen editable. */
+function trimParagraph(block: PageBlock): void {
+  (block as unknown as { space: unknown }).space = { desktop: { mb: px(-16) }, tablet: { mb: px(-16) }, mobile: { mb: px(-16) } };
+}
+const fullPad = (t: AnyLen, x: { l: AnyLen; r: AnyLen }, b: AnyLen = px(0)): Pads => ({ t, r: x.r, b, l: x.l });
+/**
+ * Apila las piezas de una tarjeta como el módulo: la separación entre ellas va en el relleno superior de cada una. Con foto arriba, la
+ * foto llega a los bordes (la sección sin relleno arriba ni a los lados) y son las demás piezas las que llevan el relleno de la tarjeta.
+ */
+function stackCard(sec: PageBlock, pieces: { block: PageBlock; gap: number; text?: boolean }[], m: Measures, bleed: boolean): void {
+  if (bleed) padOf(sec, () => ({ t: px(0), r: px(0), l: px(0) }));
+  cardBox(sec as unknown as Record<string, unknown>, m);
+  pieces.forEach(({ block, gap, text }, k) => {
+    const image = bleed && k === 0;
+    padOf(block, (d) => {
+      if (image) return { t: px(0), r: px(0), b: px(0), l: px(0) };
+      const zero = { l: px(0), r: px(0) };
+      const top = bleed && k === 1 ? m[d].pad.t : px(gap);
+      return fullPad(k === 0 ? px(0) : top, bleed ? m[d].pad : zero);
+    });
+    if (text) trimParagraph(block);
+  });
+}
+/** Fondo y borde de la tarjeta del módulo (colores del tema), editables en «Apariencia». */
+function cardSurface(look: unknown, fill: boolean, strong: boolean, radius: string): Record<string, unknown> | undefined {
+  const own = (look ? clone(look) : {}) as Record<string, unknown>;
+  const r = radius === "l" ? 32 : radius === "s" ? 8 : radius === "0" ? 0 : 16;
+  if (fill && !own.radius && r) own.radius = { tl: r, tr: r, br: r, bl: r };
+  if (fill && !own.fill) own.fill = { kind: "solid", color: "card" };
+  if (strong && !own.border) {
+    const edge = { w: 2, style: "solid", color: "foreground", alpha: 30 };
+    own.border = { top: edge, right: edge, bottom: edge, left: edge };
+  }
+  return Object.keys(own).length ? { base: own } : undefined;
+}
+/** Margen vertical del módulo (56 px, 40 en el móvil) y separación bajo su cabecera (40 / 32). */
+const MODULE_PAD: Record<Dev, number> = { desktop: 56, tablet: 56, mobile: 40 };
+const HEADER_GAP: Record<Dev, number> = { desktop: 40, tablet: 40, mobile: 32 };
+/** Sin margen propio: «0» es el valor de serie que queda al guardar cualquier otro ajuste de «Estilo». */
+const unset = (v: unknown): boolean => v === undefined || v === "0";
+/** La cabecera y las filas conservan el espaciado y la tipografía del módulo (salvo que tuviera márgenes propios en «Estilo»). */
+function moduleFrame(from: PageBlock, header: PageBlock[], rows: PageBlock[], first: boolean): void {
+  const st = ((from as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
+  const head = header[0];
+  if (head) {
+    (head.data as { level: string }).level = first ? "h1" : "h2";
+    typography(head, "title", { size: first ? 36 : 30, mobileSize: first ? 30 : 24, line: 1.25, unit: "n", weight: 700, ...(first ? { color: "primary" } : {}) });
+    const intro = header[1] ?? head;
+    typography(intro, "body", { size: 16, line: 24, color: "muted-foreground" });
+    if (header[1]) trimParagraph(header[1]);
+    header.forEach((h, k) => {
+      const box = boxOf(h);
+      for (const d of DEVS) {
+        const spec = (box[d] ??= {}) as { geo?: { content?: Record<string, unknown> } };
+        ((spec.geo ??= {}).content ??= {}).maxW ??= { kind: "len", len: px(672) };
+      }
+      padOf(h, (d) => ({ t: k === 0 && unset(st.padTop) ? px(MODULE_PAD[d]) : px(k === 0 ? 0 : 12), b: px(k === header.length - 1 ? HEADER_GAP[d] : 0) }));
+    });
+  } else if (rows[0] && unset(st.padTop)) padOf(rows[0], (d) => ({ t: px(MODULE_PAD[d]) }));
+  const last = rows[rows.length - 1];
+  if (last && unset(st.padBottom)) padOf(last, (d) => ({ b: px(MODULE_PAD[d]) }));
+}
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
 export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "rowsLook" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
@@ -146,6 +236,13 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
   }
   if (c.app?.layers?.length) layers.push(...(JSON.parse(JSON.stringify(c.app.layers)) as BgLayer[]));
 
+  const bleed = !overlay && has(c.imageUrl);
+  // Sin foto, el módulo pinta un recuadro de relleno que no tiene bloque equivalente
+  if (!overlay && !has(c.imageUrl)) losses.push({ code: "itemField", n: i + 1, field: "imageUrl" });
+  for (const k of kids) {
+    if (k.type === "heading") typography(k, "title", { size: 18, line: 28, weight: 600 });
+    if (k.type === "text" && !overlay) typography(k, "body", { size: 14, line: 20, color: "muted-foreground" });
+  }
   const base = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" });
   const card = base as unknown as Record<string, unknown>;
   const style: Record<string, unknown> = {
@@ -158,9 +255,11 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
     padTop: "0", padBottom: "0", padX: "0",
   };
   card.style = style;
-  cardBox(card, measures(b, 20));
+  if (overlay) cardBox(card, measures(b, 20));
+  else stackCard(card as unknown as PageBlock, kids.map((block, k) => ({ block, gap: k === 0 ? 0 : block.type === "button" ? 12 : 8, text: block.type === "text" })), measures(b, 20), bleed);
   if (layers.length) card.layers = layers;
-  if (c.app?.look) card.look = { base: JSON.parse(JSON.stringify(c.app.look)) };
+  const look = cardSurface(c.app?.look, !overlay && !layers.length, d.cardBorder === "strong", String(style.radius));
+  if (look) card.look = look;
   const link = itemLink(c, d.cardLinkAll === "on");
   if (link) card.link = link;
   void notes;
@@ -294,7 +393,7 @@ function nonDefaultParts(b: PageBlock, losses: ConversionNote[]): void {
   if (comp?.inst && typeof comp.inst === "object" && Object.keys(comp.inst as object).length) losses.push({ code: "componentInst" });
 }
 
-function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionReason } {
+function cardsPlan(b: BlockOf<"cards">, first: boolean): CompositionPlan | { reason: ConversionReason } {
   const d = b.data;
   const losses: ConversionNote[] = [];
   const notes: ConversionNote[] = [];
@@ -306,6 +405,7 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
   nonDefaultParts(b, losses);
   const cards = d.items.map((c, i) => cardSection(b, c, i, losses, notes));
   const perRow = Number(d.columns) || 3;
+  const header = headerBlocks(d.title, d.intro);
   const rows = grid(cards, perRow, measures(b, 20));
   const mine0 = clone(boxOf(rows[0]));
   rows[0] = reapplyBox(carryBlockProps(b, rows[0]), mine0);
@@ -315,16 +415,28 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
     if (hasOwnBackground(b)) losses.push({ code: "rowsLook" });
   }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
+  moduleFrame(b, header, rows, first);
+  return { blocks: [...header, ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losses: ConversionNote[]): PageBlock {
   const kids: PageBlock[] = [];
-  if (has(f.imageUrl)) kids.push(createBlock("image", { url: f.imageUrl, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
-  else kids.push(createBlock("icon", { icon: f.icon || "star", ...(f.svg ? { svg: f.svg } : {}), label: "", alt: "", size: b.data.iconSize === "s" || b.data.iconSize === "l" ? b.data.iconSize : "m", align: "left", shape: b.data.iconShape === "none" ? "none" : "circle", color: "brand" }) as PageBlock);
-  if (has(f.title)) kids.push(heading(f.title, "", "h3", "left"));
-  if (has(f.text)) kids.push(textBlock(paragraphs(f.text)));
+  const rowsVariant = b.data.variant === "rows";
+  const shape = b.data.iconShape ?? (rowsVariant ? "circle" : "auto");
+  // Medidas del icono del módulo: recuadro, dibujo y esquinas, como campos propios y editables del bloque «Icono»
+  const preset = b.data.iconSize === "s" ? [36, 16] : b.data.iconSize === "m" || (rowsVariant && !b.data.iconSize) ? [48, 24] : b.data.iconSize === "l" ? [64, 32] : [44, 20];
+  const iconData = {
+    icon: f.icon || "star", ...(f.svg ? { svg: f.svg } : {}), label: "", alt: "", size: "m", align: "left", shape: shape === "none" ? "none" : "circle", color: "brand",
+    boxPx: b.data.iconBoxPx || String(preset[0]), glyphPx: b.data.iconGlyphPx || String(preset[1]), radiusPx: b.data.iconRadiusPx || (shape === "circle" ? "999" : shape === "none" ? "0" : "12"),
+  };
+  const image = has(f.imageUrl);
+  if (image) kids.push(createBlock("image", { url: f.imageUrl!, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }), ...(rowsVariant ? {} : { ratio: "4-3" as const, ratioMobile: "4-3" as const }) }) as PageBlock);
+  else kids.push(createBlock("icon", iconData as never) as PageBlock);
+  if (has(f.title)) { const t = heading(f.title, "", "h3", "left"); typography(t, "title", { size: 18, line: 28, weight: 600 }); kids.push(t); }
+  if (has(f.text)) { const t = textBlock(paragraphs(f.text)); typography(t, "body", rowsVariant ? { size: 15, line: 24, color: "muted-foreground" } : { size: 14, line: 20, color: "muted-foreground" }); kids.push(t); }
   if (has(f.linkLabel) && has(f.linkUrl)) kids.push(buttonBlock(f.linkLabel, f.linkUrl, "outline", "left"));
+  const iconGap = b.data.iconGap === "s" ? 8 : b.data.iconGap === "l" ? 24 : 16;
+  const pieces = kids.map((block, k) => ({ block, gap: k === 0 ? 0 : k === 1 ? (image ? 20 : iconGap) : block.type === "button" ? 12 : 8, text: block.type === "text" }));
   for (const [k, v] of Object.entries(f)) {
     if (["app", "icon", "svg", "title", "text", "linkLabel", "linkUrl", "imageUrl", "imageAlt"].includes(k)) continue;
     if (v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
@@ -333,13 +445,16 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   const layers = f.app?.layers?.length ? (JSON.parse(JSON.stringify(f.app.layers)) as BgLayer[]) : [];
   const cardLike = b.data.variant !== "rows";
   sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), ...(cardLike ? { border: "thin", radius: "l", shadow: "s" } : {}), ...(f.app?.text ? { tone: f.app.text } : {}) };
-  cardBox(sec, measures(b, 24));
+  if (cardLike) (sec.style as Record<string, unknown>).radius = "m";
+  // La variante en filas no tiene tarjeta: sin relleno propio
+  stackCard(sec as unknown as PageBlock, pieces, measures(b, cardLike ? 24 : 0), image && cardLike);
   if (layers.length) sec.layers = layers;
-  if (f.app?.look) sec.look = { base: JSON.parse(JSON.stringify(f.app.look)) };
+  const look = cardSurface(f.app?.look, cardLike && !layers.length, false, "m");
+  if (look) sec.look = look;
   return sec as unknown as PageBlock;
 }
 
-function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: ConversionReason } {
+function featuresPlan(b: BlockOf<"features">, first: boolean): CompositionPlan | { reason: ConversionReason } {
   const d = b.data;
   if (!d.items.length) return { reason: { code: "empty" } };
   const losses: ConversionNote[] = [];
@@ -347,7 +462,7 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   nonDefaultParts(b, losses);
   // Ajustes del módulo de Ventajas sin bloque equivalente: se avisan, no se pierden en silencio
   const FEATURE_DEFAULT: Record<string, string> = { variant: "cards", iconShape: "auto", iconSize: "auto", iconGap: "auto" };
-  for (const k of ["variant", "iconShape", "iconSize", "iconColor", "iconBg", "iconGap"] as const) {
+  for (const k of ["variant", "iconColor", "iconBg"] as const) {
     const v = (d as unknown as Record<string, unknown>)[k];
     if (v !== undefined && v !== "" && v !== null && v !== FEATURE_DEFAULT[k]) losses.push({ code: "blockField", field: k });
   }
@@ -361,7 +476,9 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
     if (hasOwnBackground(b)) losses.push({ code: "rowsLook" });
   }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
+  const header = headerBlocks(d.title, d.intro);
+  moduleFrame(b, header, rows, first);
+  return { blocks: [...header, ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 
@@ -379,7 +496,35 @@ function unmappedFields(d: object, mapped: Set<string>, defaults: Record<string,
 const TAB_KEYS_MAPPED = new Set(["title", "intro", "items", "layout", "selector"]);
 const TAB_ITEM_MAPPED = new Set(["label", "title", "text", "bullets", "imageUrl", "imageAlt", "linkLabel", "linkUrl"]);
 
-function tabsPlan(b: BlockOf<"tabs">): CompositionPlan | { reason: ConversionReason } {
+/**
+ * Selector de una pestaña: un texto pulsable (el bloque entero es el botón, también con el teclado) con la línea de la pestaña en
+ * «Apariencia» (estado «seleccionado») y el color del texto en sus reacciones. Todo se edita desde el inspector.
+ */
+function tabSelector(label: string, i: number, key: string): PageBlock {
+  const block = textBlock(paragraphs(label)) as unknown as Record<string, unknown>;
+  const piece = block as unknown as PageBlock;
+  typography(piece, "body", { size: 14, line: 20, weight: 600, color: "muted-foreground" });
+  padOf(piece, () => ({ t: px(12), r: px(16), b: px(10), l: px(16) }));
+  trimParagraph(piece);
+  const line = (color: string, alpha?: number) => ({ bottom: { w: 2, style: "solid", color, ...(alpha === undefined ? {} : { alpha }) } });
+  block.look = { base: { border: line("primary", 0) } };
+  const on = { typo: { body: { color: "foreground" } }, look: { base: { border: line("primary", 100) } } };
+  block.interact = {
+    on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key, value: String(i) }] }],
+    react: [...(i === 0 ? [{ key, is: "", ...on }] : []), { key, is: String(i), ...on }],
+  };
+  return piece;
+}
+
+/** Sección de una columna sin márgenes propios, para agrupar y limitar el ancho como el módulo. */
+function frameSection(blocks: PageBlock[], maxWidth: number): PageBlock {
+  const s = section("1", [blocks], { gap: "none", valign: "top", vspace: "none" });
+  const box = boxOf(s);
+  for (const d of DEVS) (box[d] ??= {}).contentMax = { kind: "len", len: px(maxWidth) };
+  return s;
+}
+
+function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): CompositionPlan | { reason: ConversionReason } {
   const d = b.data;
   if (!d.items.length) return { reason: { code: "empty" } };
   const losses: ConversionNote[] = [];
@@ -391,52 +536,80 @@ function tabsPlan(b: BlockOf<"tabs">): CompositionPlan | { reason: ConversionRea
     for (const [k, v] of Object.entries(t)) if (!TAB_ITEM_MAPPED.has(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   });
   const stateKey = `tabs-${b.id.replace(/[^a-z0-9]/gi, "").slice(-8) || "x"}`.toLowerCase();
-  const n = d.items.length;
-  const out: PageBlock[] = [];
-  const selectors = d.items.map((t, i) => ({
-    ...(buttonBlock(t.label || `${i + 1}`, "", "link", "left") as PageBlock),
-    interact: {
-      on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key: stateKey, value: String(i) }] }],
-      react: [
-        ...(i === 0 ? [{ key: stateKey, is: "", data: { variant: "primary" } }] : []),
-        { key: stateKey, is: String(i), data: { variant: "primary" } },
-      ],
-    },
-  }) as unknown as PageBlock);
+  const st = ((b as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
   const rowsOfSelectors: PageBlock[] = [];
   if (d.selector !== "hide") {
-    // Selector a la izquierda, cada pestaña con su ancho natural (columnas de 2/12), como el módulo de serie
-    const per = Math.min(n, 6);
-    for (let i = 0; i < selectors.length; i += per) {
-      const slice = selectors.slice(i, i + per);
-      rowsOfSelectors.push(section(LAYOUT_BY_COLS(slice.length), slice.map((x) => [x]), { gap: "s", valign: "center", ...(slice.length <= 6 ? { spans: slice.map(() => "2").join("-") } : {}) }));
-    }
+    const row = section(LAYOUT_BY_COLS(Math.min(8, d.items.length)), d.items.slice(0, 8).map((t, i) => [tabSelector(t.label || `${i + 1}`, i, stateKey)]), { gap: "none", valign: "stretch", vspace: "none" });
+    // Cada pestaña con su ancho natural y la línea inferior de la lista, como el módulo
+    const box = boxOf(row);
+    for (const dev of DEVS) (box[dev] ??= {}).cols = { display: "flex", wrap: true, gapX: px(4), gapY: px(4) };
+    if (!nested) padOf(row, () => ({ t: px(0), b: px(0) }));
+    (row as unknown as { look: unknown }).look = { base: { border: { bottom: { w: 1, style: "solid", color: "border" } } } };
+    // Más de ocho pestañas no caben en una sección: el resto se añade debajo
+    for (let i = 8; i < d.items.length; i++) losses.push({ code: "itemField", n: i + 1, field: "label" });
+    rowsOfSelectors.push(row);
   }
   const panels = d.items.map((t, i) => {
     const kids: PageBlock[] = [];
-    if (has(t.imageUrl)) kids.push(createBlock("image", { url: t.imageUrl, alt: t.imageAlt ?? "", ...(has(t.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
-    if (has(t.title)) kids.push(heading(t.title, "", "h3", "left"));
-    if (has(t.text)) kids.push(textBlock(paragraphs(t.text)));
+    const pieces: { block: PageBlock; gap: number; text?: boolean }[] = [];
+    const add = (block: PageBlock, text = false) => { pieces.push({ block, gap: kids.length ? 12 : 0, text }); kids.push(block); };
+    if (has(t.imageUrl)) add(createBlock("image", { url: t.imageUrl, alt: t.imageAlt ?? "", ...(has(t.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
+    if (has(t.title)) { const h = heading(t.title, "", "h3", "left"); typography(h, "title", { size: 24, mobileSize: 20, line: 1.33, unit: "n", weight: 600 }); add(h); }
+    if (has(t.text)) { const x = textBlock(paragraphs(t.text)); typography(x, "body", { size: 16, line: 24, color: "muted-foreground" }); add(x, true); }
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
-    if (bullets.length) kids.push(textBlock(`<ul>${bullets.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`));
-    if (has(t.linkLabel) && has(t.linkUrl)) kids.push(buttonBlock(t.linkLabel, t.linkUrl, "outline", "left"));
-    const panel = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
-    panel.style = { ...((panel.style as Record<string, unknown>) ?? {}), ...CARD_PANEL_STYLE };
-    panel.interact = { react: [
+    if (bullets.length) { const x = textBlock(`<ul>${bullets.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>`); typography(x, "body", { size: 14, line: 20 }); add(x, true); }
+    if (has(t.linkLabel) && has(t.linkUrl)) {
+      const link = buttonBlock(t.linkLabel, t.linkUrl, "outline", "left") as unknown as { data: Record<string, unknown> };
+      link.data.variant = "link";
+      link.data.bx = { devices: { desktop: { fontSize: px(14), weight: 600, border: { w: { b: 0 } } } } };
+      // El enlace no admite relleno vertical propio: su separación va en el margen
+      const piece = link as unknown as PageBlock;
+      const first = kids.length === 0;
+      add(piece);
+      pieces[pieces.length - 1].gap = 0;
+      if (!first) (piece as unknown as { space: unknown }).space = { desktop: { mt: px(8) }, tablet: { mt: px(8) }, mobile: { mt: px(8) } };
+    }
+    const card = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "none", valign: "top" }) as unknown as Record<string, unknown>;
+    card.style = { ...((card.style as Record<string, unknown>) ?? {}), border: "thin", radius: "m", shadow: "s" };
+    card.look = { base: { fill: { kind: "solid", color: "card", alpha: 60 }, radius: { tl: 16, tr: 16, br: 16, bl: 16 } } };
+    const m = measures(b, 24);
+    m.mobile.pad = { t: px(20), r: px(20), b: px(20), l: px(20) };
+    stackCard(card as unknown as PageBlock, pieces, m, false);
+    const react = [
       ...(i > 0 ? [{ key: stateKey, is: "", hidden: true }] : []),
       ...d.items.flatMap((_, j) => (j === i ? [] : [{ key: stateKey, is: String(j), hidden: true }])),
-    ] };
+    ];
+    // Dentro de otra sección no cabe un nivel más: el panel queda sin el marco que limita el ancho
+    const panel = (nested ? card : frameSection([card as unknown as PageBlock], 768)) as unknown as Record<string, unknown>;
+    panel.interact = { react };
+    const below = (dev: Dev) => 20 + (unset(st.padBottom) ? (dev === "mobile" ? 32 : 40) : 0);
+    // Anidado, el panel es la propia tarjeta (su relleno es el del interior): la separación va en el margen
+    if (nested) panel.space = Object.fromEntries(DEVS.map((dev) => [dev, { mt: px(20), mb: px(below(dev)) }]));
+    else padOf(panel as unknown as PageBlock, (dev) => ({ t: px(20), b: px(below(dev)) }));
     return panel as unknown as PageBlock;
   });
-  const body = [...rowsOfSelectors, ...panels];
+  const list = rowsOfSelectors.length && !nested ? [frameSection(rowsOfSelectors, 768)] : rowsOfSelectors;
+  const header = headerBlocks(d.title, d.intro ?? "");
+  if (header.length) {
+    moduleFrame(b, header, [], first);
+    const desk = (dev: Dev) => (dev === "mobile" ? 32 : 40);
+    header.forEach((h, k) => {
+      const box = boxOf(h);
+      for (const dev of DEVS) {
+        const pad = (box[dev] as { geo: { page: { pad: Record<string, unknown> } } }).geo.page.pad;
+        if (k === 0 && unset(st.padTop)) pad.t = px(desk(dev));
+        if (k === header.length - 1) pad.b = px(has(d.intro) ? 4 : 0);
+      }
+    });
+  }
+  const body = [...list, ...panels];
   body[0] = carryBlockProps(b, body[0]);
   // Solo el selector y los paneles heredan el espaciado del módulo; el interactuar de los propios paneles se conserva
   const panelInteract = panels.map((p) => (p as unknown as { interact?: unknown }).interact);
   shareRowStyle(b, body);
   panels.forEach((p, i) => { (p as unknown as { interact?: unknown }).interact = panelInteract[i]; });
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  out.push(...headerBlocks(d.title, d.intro), ...body);
-  return { blocks: out.map((x) => (x === body[0] ? x : carryVisibility(b, x))), losses, notes };
+  return { blocks: [...header, ...body].map((x) => (x === body[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
 const ACC_KEYS_MAPPED = new Set(["title", "items", "firstOpen"]);
@@ -467,10 +640,10 @@ function accordionPlan(b: BlockOf<"accordion">): CompositionPlan | { reason: Con
 }
 
 /** Plan de conversión sin pérdidas de tarjetas y ventajas (`null`: ese tipo lo resuelve la conversión de siempre). */
-export function losslessPlan(block: PageBlock): CompositionPlan | { reason: ConversionReason } | null {
-  if (block.type === "cards") return cardsPlan(block);
-  if (block.type === "features") return featuresPlan(block);
-  if (block.type === "tabs") return tabsPlan(block);
+export function losslessPlan(block: PageBlock, opts: { /** El módulo lleva el titular principal de la página (H1) */ first?: boolean; /** Está dentro de una sección o ventana */ nested?: boolean } = {}): CompositionPlan | { reason: ConversionReason } | null {
+  if (block.type === "cards") return cardsPlan(block, !!opts.first);
+  if (block.type === "features") return featuresPlan(block, !!opts.first);
+  if (block.type === "tabs") return tabsPlan(block, !!opts.first, !!opts.nested);
   if (block.type === "accordion") return accordionPlan(block);
   return null;
 }
