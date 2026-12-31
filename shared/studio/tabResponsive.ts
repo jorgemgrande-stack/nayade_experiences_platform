@@ -29,7 +29,7 @@ const partsOf = (v: string | undefined): string[] => {
   const given = (v ?? "").split(",").filter((x, i, a) => PARTS.includes(x) && a.indexOf(x) === i);
   return [...given, ...PARTS.filter((x) => !given.includes(x))];
 };
-const orderRules = (scope: string, order: string[]) => order.map((k, i) => `${scope} [data-tab-part="${k}"]{order:${i}}`).join("");
+const orderRules = (scope: string, order: string[]) => order.map((k, i) => `${scope} [data-part="${k}"]{order:${i}}`).join("");
 
 /** Selector de respaldo: automático (de serie), siempre o nunca. */
 export const TAB_FALLBACK_MODES = [
@@ -66,7 +66,7 @@ export function fallbackDevices(selector: unknown, hidden: unknown, mode: unknow
 export interface TabOrderInput { panelOrder?: string; panelOrderTablet?: string; panelOrderMobile?: string }
 export interface TabItemOrderInput { order?: string; orderTablet?: string; orderMobile?: string; side?: boolean }
 
-/** ¿Hay orden por dispositivo, global o de alguna pestaña? (entonces cada parte lleva `data-tab-part`) */
+/** ¿Hay orden por dispositivo, global o de alguna pestaña? (entonces cada parte lleva `data-part`) */
 export const hasDeviceOrder = (d: TabOrderInput, items: ReadonlyArray<{ orderTablet?: string; orderMobile?: string }> = []) =>
   !!(d.panelOrderTablet || d.panelOrderMobile || items.some((t) => t.orderTablet || t.orderMobile));
 

@@ -30,12 +30,15 @@ const block = (type: "features" | "tabs" | "cards", items: Array<Record<string, 
   ({ ...createBlock(type, { items, ...extra } as never), id: "b1" }) as PageBlock;
 const saved = (b: PageBlock) => normalizeBlocks([b]);
 
+/** Deja la parte editada (con la marca) sin cambiar nada más que el grosor */
+const touch = (b: PageBlock, ...keys: string[]) => keys.reduce((x, k) => setPartExtra(x, k, "weight", "bold"), b);
+
 const feature = { icon: "check", title: "Uno", text: "Texto", linkLabel: "Ver más", linkUrl: "/uno" };
 const tab = { label: "Ficha", title: "Título", text: "Texto", bullets: "a\nb", badge: "Nuevo", imageUrl: "/uploads/a.jpg", imageAlt: "Foto", linkLabel: "Abrir", linkUrl: "/abrir" };
 
 describe("partes interiores: ventajas", () => {
   it("icono, título, texto y enlace llevan su clave y se listan en Estructura", () => {
-    const b = block("features", [feature, { ...feature, imageUrl: "/uploads/f.jpg" }]);
+    const b = touch(block("features", [feature, { ...feature, imageUrl: "/uploads/f.jpg" }]), "items.0.icon", "items.0.linkLabel", "items.1.imageUrl");
     const out = render(saved(b));
     for (const k of ["items.0.icon", "items.0.title", "items.0.text", "items.0.linkLabel", "items.1.imageUrl"]) {
       expect(out).toContain(`data-part="${k}"`);
@@ -81,14 +84,14 @@ describe("partes interiores: ventajas", () => {
   });
   it("los ajustes siguen al elemento al reordenar", () => {
     const [x, y] = [{ ...feature }, { ...feature, title: "Dos" }];
-    expect(reindexListParts({ "items.0.linkLabel": { upper: true }, "items.0.icon": { color: "primary" } }, "items", [x, y], [y, x])).toEqual({ "items.1.linkLabel": { upper: true }, "items.1.icon": { color: "primary" } });
+    expect(reindexListParts({ "items.0.linkLabel": { upper: true, v: 2 }, "items.0.icon": { color: "primary" } }, "items", [x, y], [y, x])).toEqual({ "items.1.linkLabel": { upper: true, v: 2 }, "items.1.icon": { color: "primary" } });
   });
 });
 
 describe("partes interiores: pestañas", () => {
   const KEYS = ["label", "title", "text", "bullets", "badge", "imageUrl", "linkLabel"].map((f) => `items.0.${f}`);
   it("todas las partes llevan clave en la web y en el lienzo, y se listan", () => {
-    const b = block("tabs", [tab]);
+    const b = touch(block("tabs", [tab]), ...KEYS);
     const web = render(saved(b));
     const ed = { selectedId: "b1", device: "desktop", readOnly: false, raw: new Map([["b1", b]]), selectedPart: { blockId: "b1", key: "items.0.bullets" }, onSelect: () => undefined, onText: () => undefined, onAction: () => undefined, onPickImage: () => undefined, dragTypes: () => false } as unknown as Partial<StudioEdit>;
     const canvas = render([b], ed);
@@ -101,13 +104,12 @@ describe("partes interiores: pestañas", () => {
     expect(web).not.toContain("data-part-selected");
     expect(partPath("tabs", "items.0.label")).toEqual({ item: "Pestaña 1", itemIndex: 0, part: "Nombre de la pestaña" });
   });
-  it("el orden por dispositivo usa su propia marca: el titular del bloque ya no alcanza al de la ficha", () => {
+  it("el orden por dispositivo va en la caja y los ajustes de la parte editada, en su elemento", () => {
     let b = block("tabs", [tab], { panelOrderMobile: "text,image" });
-    b = setPartColor(b, "title", "#ff0000");
+    b = setPartColor(b, "items.0.title", "#ff0000");
     const out = render(saved(b));
-    expect(out).toContain('data-tab-part="title"');
-    expect(out).toContain('data-part="items.0.title"');
-    expect(out).not.toMatch(/<\w[^>]* data-part="title"/);
+    expect(out).toMatch(/<div data-part="title"><h3 [^>]*data-part="items\.0\.title"/);
+    expect(out).toMatch(/<p data-part="text" class/);
   });
   it("quitar partes: el nombre de la pestaña sigue para lectores de pantalla", () => {
     let b = block("tabs", [tab]);

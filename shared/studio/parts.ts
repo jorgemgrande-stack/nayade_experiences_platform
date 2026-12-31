@@ -59,6 +59,11 @@ export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipog
 export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
   hidden?: true;
+  /**
+   * La pone el editor al cambiar esta parte. Activa lo que antes no existía (partes interiores de pestañas y ventajas, color del
+   * icono, botón quitado sin marco, color al pasar el ratón sobre un color propio). Lo guardado sin ella se publica como siempre.
+   */
+  v?: 2;
   tablet?: PartDeviceStyle;
   mobile?: PartDeviceStyle;
 }
@@ -120,7 +125,7 @@ export function normalizeParts(raw: unknown): PartStyles | undefined {
     const mobile = normalizeDevice(r.mobile);
     if (tablet) p.tablet = tablet;
     if (mobile) p.mobile = mobile;
-    if (Object.keys(p).length) out[key] = p;
+    if (Object.keys(p).length) out[key] = r.v === 2 ? { ...p, v: 2 } : p;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -132,6 +137,15 @@ export function partValue(p: PartStyle | undefined, prop: "align" | "size", devi
 }
 
 export type PartKind = "text" | "button" | "image" | "icon" | "logo";
+/** Partes interiores que estos bloques no pintaban como partes: solo cuentan desde que se editan (`PartStyle.v`) */
+const INNER_PARTS: Record<string, RegExp> = {
+  tabs: /^items\.\d{1,2}\.(label|title|text|bullets|badge|imageUrl|linkLabel)$/,
+  features: /^items\.\d{1,2}\.(icon|imageUrl|linkLabel)$/,
+};
+export const isInnerPart = (blockType: string | undefined, key: string): boolean => !!INNER_PARTS[blockType ?? ""]?.test(key);
+/** ¿Parte interior sin editar? Entonces ni lleva clave en la página ni se le aplica lo que hubiera guardado. */
+export const partIdle = (block: { type?: string; parts?: PartStyles }, key: string): boolean => isInnerPart(block.type, key) && block.parts?.[key]?.v !== 2;
+
 /** Qué clase de parte es, por el nombre de su campo: decide los controles y a qué elemento va el CSS. */
 export function partKind(key: string): PartKind {
   const field = key.split(".").pop() ?? key;
@@ -165,14 +179,15 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
     const res = resolve(key);
     if (!res) continue;
     const sel = res.sel;
-    const kind = partKind(key);
+    // Sin la marca de edición, el CSS es exactamente el de antes de que existieran estas partes
+    const kind = p.v !== 2 && /(^|\.)(icon|linkLabel)$/.test(key) ? "text" : partKind(key);
     // Enlace interior (ventaja, pestaña): la tipografía va al propio enlace, para que su flecha y su subrayado acompañen al texto
     const link = kind === "button" && /(^|\.)linkLabel$/.test(key) && !!res.btn;
     const tsel = link ? res.btn! : sel;
     // Un botón quitado no deja su marco vacío (la marca la pinta `Txt` en lugar del texto)
-    if (p.hidden && kind === "button" && res.btn?.includes("[data-part=")) base += `${res.btn.split("[data-part=").join("[data-part-gone=")}{display:none!important}`;
-    if (p.color) base += kind === "text" || kind === "button" || kind === "icon" ? `${tsel}{color:${partColorCss(p.color)}!important}` : "";
-    if (p.bg && kind === "icon") base += `${sel}{background-color:${partColorCss(p.bg)}!important}`;
+    if (p.v === 2 && p.hidden && kind === "button" && res.btn?.includes("[data-part=")) base += `${res.btn.split("[data-part=").join("[data-part-gone=")}{display:none!important}`;
+    if (p.color) base += kind === "text" || kind === "button" || (kind === "icon" && p.v === 2) ? `${tsel}{color:${partColorCss(p.color)}!important}` : "";
+    if (p.v === 2 && p.bg && kind === "icon") base += `${sel}{background-color:${partColorCss(p.bg)}!important}`;
     if (kind === "text" || kind === "button") {
       let t = "";
       if (p.weight) t += `font-weight:${WEIGHT[p.weight]}!important;`;
@@ -197,7 +212,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       if (p.lift) h += "transform:translateY(-2px);box-shadow:0 6px 16px rgb(0 0 0 / .18);";
       if (h) base += `${btn}:is(:hover,:focus-visible){${h}}${btn}{transition:background-color .2s,color .2s,transform .2s,box-shadow .2s}`;
       // Con color propio, el del texto taparía el de «al pasar el ratón»
-      if (p.hoverColor && p.color && res.btn?.includes("[data-part=") && !link) base += `${btn}:is(:hover,:focus-visible)>[data-part="${key}"]{color:${partColorCss(p.hoverColor)}!important}`;
+      if (p.v === 2 && p.hoverColor && p.color && res.btn?.includes("[data-part=") && !link) base += `${btn}:is(:hover,:focus-visible)>[data-part="${key}"]{color:${partColorCss(p.hoverColor)}!important}`;
     } else if (kind === "text" && p.hoverColor) {
       base += `${sel}:is(:hover,:focus-visible){color:${partColorCss(p.hoverColor)}!important}`;
     }
@@ -209,7 +224,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       if (p.veil && res.veil) base += `${res.veil}{background:${VEIL[p.veil]}!important}`;
     }
     // Icono de serie o dibujado (no una imagen): la parte es su marco y el dibujo crece con él
-    const glyph = /(^|\.)icon$/.test(key);
+    const glyph = kind === "icon" && /(^|\.)icon$/.test(key);
     const rule = (d: PartDeviceStyle, big: number) => {
       let css = "";
       if (d.size && kind === "logo") css += `height:${LOGO_SIZE[d.size]}rem!important;width:auto!important;max-height:none!important;`;
@@ -310,7 +325,10 @@ const clean = (p: PartStyle): PartStyle | undefined => {
 
 function withPart<T extends WithParts>(block: T, key: string, next: PartStyle | undefined): T {
   const parts = { ...(block.parts ?? {}) };
-  if (next) parts[key] = next;
+  const { v: _v, ...own } = next ?? {};
+  // Editar una parte la pasa al comportamiento actual; las demás del bloque siguen como estaban
+  const marks = isInnerPart((block as { type?: string }).type, key) || /(Label|icon|iconUrl|IconUrl)$/.test(key);
+  if (Object.keys(own).length) parts[key] = marks ? { ...own, v: 2 } : own;
   else delete parts[key];
   const { parts: _old, ...rest } = block;
   return (Object.keys(parts).length ? { ...rest, parts } : rest) as T;
@@ -377,7 +395,7 @@ export function setPartHidden<T extends WithParts>(block: T, key: string, hidden
 
 /** Devuelve todo el estilo propio de la parte al heredado (no la recupera si estaba quitada). */
 export function resetPartStyle<T extends WithParts>(block: T, key: string): T {
-  return withPart(block, key, clean(block.parts?.[key]?.hidden ? { hidden: true } : {}));
+  return withPart(block, key, clean(block.parts?.[key]?.hidden && !partIdle(block, key) ? { hidden: true } : {}));
 }
 
 export const hiddenParts = (block: WithParts): string[] => Object.entries(block.parts ?? {}).filter(([, p]) => p.hidden).map(([k]) => k);

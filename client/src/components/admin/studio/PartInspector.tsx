@@ -18,7 +18,7 @@ import { ExactTypography } from "@/components/admin/studio/ExactTypography";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, readBlockText, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -120,7 +120,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
   const svgKey = kind === "icon" ? partSvgKey(partKey) : null;
   // Icono de serie (lista cerrada) frente a icono de imagen
   const serial = /(^|\.)icon$/.test(partKey);
-  const custom = !!style && Object.keys(style).some((k) => k !== "hidden");
+  const custom = !!style && Object.keys(style).some((k) => k !== "hidden" && k !== "v");
   const choice = (prop: PartEnumProp, label: string, options: readonly string[], labels: Record<string, string> = ENUM_LABEL) => {
     const cur = style?.[prop] as string | undefined;
     return (
@@ -166,6 +166,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
 
   return (
     <div className="space-y-4" data-part-inspector={partKey}>
+      {style && partIdle(block, partKey) && <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground" data-part-idle>{tx("Esta parte tiene ajustes guardados que hoy no se ven en la web. Se aplicarán todos al cambiar cualquiera; para descartarlos, usa «Restablecer estilo».")}</p>}
       {kind === "image" && (
         <section className="space-y-2" aria-label={tx("Imagen")} data-part-media>
           <h3 className="text-sm font-medium">{tx("Imagen")}</h3>
