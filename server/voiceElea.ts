@@ -236,9 +236,14 @@ async function companyToolExtras(tenantId: string, strict: boolean): Promise<Too
     notInstalled = ReceptionNotInstalled;
     // Primero la licencia: sin ella no hay nada que leer ni que publicar
     const { getCapabilityAccess } = await import("./_core/capabilities/access");
-    if (!(await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write: true })).allowed) return null;
+    const licence = await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write: true });
+    // Sin licencia no se publica nada. «Pendiente de configuración» con la recepcionista activada: al escribir en Vapi se rechaza,
+    // para no publicar en silencio un asistente sin las herramientas que la pantalla tiene marcadas
+    const pending = !licence.allowed && licence.status === "pending_setup";
+    if (!licence.allowed && !(strict && pending)) return null;
     const settings = await new TenantDbReceptionStore().settings();
     if (!settings.enabled) return null;
+    if (pending) throw new VoiceSetupError("PRECONDITION_FAILED", "Elephant Reception AI aún está pendiente de configuración: márcalo como operativo en Mi Big Elephant antes de actualizar las instrucciones. No se ha cambiado nada en Vapi.");
     const { knowledgeFlags, knowledgeFlagsStrict } = await import("./knowledge/flags");
     const knowledgeTool = (await (strict ? knowledgeFlagsStrict : knowledgeFlags)(tenantId)).voice_tool === true;
     let ownNumbers: string[] | undefined;
@@ -252,6 +257,7 @@ async function companyToolExtras(tenantId: string, strict: boolean): Promise<Too
     }
     return { settings, knowledgeTool, ownNumbers };
   } catch (e) {
+    if (e instanceof VoiceSetupError) throw e;
     // Sin base de datos configurada no puede haber nada activado
     if (!strict || (typeof notInstalled === "function" && e instanceof (notInstalled as new () => Error)) || (e as Error)?.message === "Base de datos no disponible") return null;
     throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer la configuración de la recepcionista: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");

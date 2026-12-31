@@ -33,8 +33,7 @@ export type MessageRole = "user" | "assistant" | "tool";
  * Cupos diarios de la IA (migración 0057): respuestas del chat, solicitudes creadas desde el chat y respuestas
  * automáticas de Elephant WhatsApp AI (server/whatsappCloud: mismo contador atómico por día y tipo).
  */
-/** `v:<huella>`: candado de una sola solicitud por llamada de voz (la columna admite 16 caracteres). */
-export type ReceptionQuotaKind = "chat_reply" | "chat_lead" | "whatsapp_auto" | `v:${string}`;
+export type ReceptionQuotaKind = "chat_reply" | "chat_lead" | "whatsapp_auto";
 /** customer: lo escribe o dice el cliente · ai: respuesta de la IA · fallback: respuesta fija sin IA · tool: herramienta de voz. */
 export type MessageOrigin = "customer" | "ai" | "fallback" | "tool";
 

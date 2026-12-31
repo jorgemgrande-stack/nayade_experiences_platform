@@ -163,4 +163,19 @@ describe.skipIf(!URL_)("Reception AI · configuración, conocimiento, chat públ
     expect(await ok(ess.m("a", "zadarma.deskAiUnattendedDone", { vapiCallId: "fallida-qa-1" }, adA))).toEqual({ ok: true });
     expect(await list()).toEqual([]);
   });
+
+  it("una sola solicitud por llamada también frente al webhook, y con el módulo pendiente no se enciende ni se publica sin herramientas", async () => {
+    const secret = "secreto-de-pruebas-sin-formato-real-000";
+    const hook = { contact: { phone: "+34611000333", name: "Voz QA 2" }, message: { type: "end-of-call-report", call: { id: "call-mysql-1" } } };
+    const r = await ess.call("a", "POST", "/api/vapi/webhook", { body: hook, headers: { "x-vapi-secret": secret } });
+    expect(r.status).toBe(200);
+    expect(await ess.sql("a", "SELECT COUNT(*) AS n FROM leads WHERE source = 'vapi_llamada'")).toEqual([{ n: 0 }]);
+    await ess.setCapability("a", CAP, "pending_setup" as never);
+    await ess.setCapability("a", "voice-ai", "pending_setup" as never);
+    const on = await ess.m("a", "voiceSetup.eleaPhoneSet", { enabled: true }, adA);
+    expect(errCode(on)).toBe("PRECONDITION_FAILED");
+    const apply = await ess.m("a", "voiceSetup.eleaApply", { confirm: true }, adA);
+    expect(errCode(apply)).toBe("PRECONDITION_FAILED");
+    expect(apply.text).toMatch(/operativo/);
+  });
 });

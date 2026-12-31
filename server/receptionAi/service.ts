@@ -96,6 +96,10 @@ export interface ReceptionDeps {
    * reutiliza ese: aquí no se crea un segundo. `ownInstructions`: sus instrucciones no salen de esta pantalla.
    */
   connectedAssistant?: () => Promise<{ id: string; name: string | null; ownInstructions: boolean } | null>;
+  /**
+   * Reclamo «una solicitud por llamada», compartido con el webhook de Vapi (ambos crean leads). Sin él, uno en memoria.
+   */
+  callLead?: { claim: (callId: string) => Promise<boolean>; release: (callId: string) => Promise<void>; complete: (callId: string, leadId: number) => Promise<void> };
   /** Números propios de la empresa (Phone, solo lectura) para impedir transferencias que vuelvan a la asistente. Ausente: sin comprobación. */
   ownNumbers?: () => Promise<string[]>;
   /**
@@ -416,6 +420,21 @@ export class ReceptionService {
 
   // ── Voz: herramientas y registro de llamadas ───────────────────────────────────
 
+  /** Número del cliente de la llamada; si los números propios no se pueden consultar, ninguno. */
+  private callerOf(raw: unknown, own: string[] | undefined): string | null {
+    if (this.d.ownNumbers && own === undefined) return null;
+    return customerNumber(raw, own)?.slice(0, 32) ?? null;
+  }
+
+  private readonly claimedCalls = new Set<string>();
+  private get callLead() {
+    return this.d.callLead ?? {
+      claim: async (id: string) => (this.claimedCalls.has(id) ? false : (this.claimedCalls.add(id), true)),
+      release: async (id: string) => void this.claimedCalls.delete(id),
+      complete: async () => undefined,
+    };
+  }
+
   /** ¿Es esta llamada del asistente de la recepcionista de esta empresa? */
   private belongs(settings: ReceptionSettings, assistantId: unknown): boolean {
     return !!settings.vapiAssistantId && (assistantId == null || assistantId === settings.vapiAssistantId);
@@ -438,7 +457,7 @@ export class ReceptionService {
     if (callId && (own || wantsRequest)) conv = await this.d.store.ensureConversation("voice", callId).catch(() => null);
     const ownNumbers = await this.ownNumbersSafe();
     // Número oculto o de la propia empresa: no se guarda como llamante (no se ofrecería devolver la llamada a la centralita)
-    const caller = customerNumber(call.customer?.number, ownNumbers)?.slice(0, 32) ?? null;
+    const caller = this.callerOf(call.customer?.number, ownNumbers);
     if (conv && !conv.customerPhone && caller) await this.d.store.updateConversation(conv.id, { customerPhone: caller });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
@@ -510,13 +529,12 @@ export class ReceptionService {
       const fecha = argStr(a, "fecha_preferida", 20);
       const personas = argInt(a, "personas");
       const label = isCallback ? "Devolver la llamada" : tipo === "reserva" ? "Reserva" : "Información";
-      // Candado atómico por llamada: dos avisos simultáneos o repetidos no crean dos solicitudes
-      const lock = conv ? (`v:${sha(conv.externalRef).slice(0, 14)}` as const) : null;
-      const lockDay = conv ? conv.startedAt.slice(0, 10) : null;
-      if (lock && lockDay && !(await this.d.store.reserveDaily(lock, lockDay, 1))) {
-        return (await this.d.store.conversation(conv!.id))?.leadId
-          ? "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente."
-          : "La solicitud se está registrando: no la repitas ni la des por hecha todavía.";
+      // Una sola solicitud por llamada, también frente al alta que hace el webhook: avisos simultáneos o repetidos no duplican
+      const callRef = conv?.externalRef ?? null;
+      if (callRef && !(await this.callLead.claim(callRef))) {
+        if ((await this.d.store.conversation(conv!.id))?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
+        if (conv!.outcomeSource !== "manual") await this.d.store.updateConversation(conv!.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
+        return "De esta llamada ya hay una solicitud registrada o en curso: no la repitas ni des más por hecho.";
       }
       let leadId: number;
       try {
@@ -531,10 +549,11 @@ export class ReceptionService {
         });
       } catch (e) {
         // No se creó nada: se libera el candado y la llamada queda pendiente con los datos recogidos
-        if (lock && lockDay) await this.d.store.releaseDaily(lock, lockDay).catch(() => undefined);
+        if (callRef) await this.callLead.release(callRef).catch(() => undefined);
         if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) }).catch(() => undefined);
         throw e;
       }
+      if (callRef) await this.callLead.complete(callRef, leadId).catch(() => undefined);
       if (conv) {
         await this.d.store.updateConversation(conv.id, {
           leadId,
@@ -563,7 +582,7 @@ export class ReceptionService {
     if (duration == null && call.startedAt && call.endedAt) duration = Math.max(0, Math.round((Date.parse(call.endedAt) - Date.parse(call.startedAt)) / 1000));
     const endedReason = typeof msg.endedReason === "string" ? msg.endedReason.slice(0, 80) : typeof call.endedReason === "string" ? call.endedReason.slice(0, 80) : null;
     const summary = cleanText(msg.analysis?.summary ?? msg.summary, 2000);
-    const phone = customerNumber(call.customer?.number, await this.ownNumbersSafe())?.slice(0, 32) ?? null;
+    const phone = this.callerOf(call.customer?.number, await this.ownNumbersSafe());
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,

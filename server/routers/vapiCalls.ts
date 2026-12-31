@@ -17,6 +17,7 @@ import { configuredVapiApiKey, configuredVapiWebhookSecret, maskedVapiCredential
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import { meteredFetch, meterVoiceCall } from "../_core/externalMetering";
+import { callerNumber, ownNumbersOrNull } from "../voiceOwnNumbers";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -290,6 +291,7 @@ export const vapiCallsRouter = router({
       let inserted = 0;
       let updated = 0;
       let errors = 0;
+      const ownNumbers = await ownNumbersOrNull();
 
       for (const c of calls) {
         const vapiCallId: string = c.id;
@@ -307,7 +309,8 @@ export const vapiCallsRouter = router({
         const transcript = persistedTranscript(c.transcript ?? c.artifact?.transcript ?? null) ?? undefined;
         const summary = c.analysis?.summary ?? c.summary ?? undefined;
         const structuredData = c.analysis?.structuredData ?? undefined;
-        const phoneNumber = c.customer?.number ?? c.customer?.phoneNumber ?? undefined;
+        // Número propio, oculto o sin poder comprobarlo: no se guarda como el del cliente
+        const phoneNumber = callerNumber(c.customer?.number ?? c.customer?.phoneNumber, ownNumbers) ?? undefined;
         const sd = structuredData ?? {};
         const customerName =
           sd.name ?? sd.customerName ?? sd.nombre ?? sd.fullName ??

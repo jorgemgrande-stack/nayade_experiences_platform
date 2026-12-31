@@ -13,6 +13,8 @@ import { sessionSecret } from "../_core/sessionSecret";
 import { secureEqual } from "../_core/signedLinks";
 import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
 import { createLead } from "../db";
+import { legacyPool } from "../_core/legacyDb";
+import { claimWebhookEvent, completeWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "../webhookClaim";
 import { companyName } from "../tenantBrand";
 import { RECEPTION_CAPABILITY } from "../../shared/receptionAi";
 import { receptionKnowledgeBlockOrNull } from "../knowledge/adapters/reception";
@@ -74,13 +76,27 @@ export function receptionService(): ReceptionService {
         return runVoiceKnowledgeTool({ assistantId, args }, { flags: w.flags, resolveTenant: w.resolveTenant });
       },
     },
-    ownNumbers: async () => { const { TenantDbZadarmaStore } = await import("../zadarma/store"); return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164); },
+    ownNumbers: async () => {
+      try {
+        const { TenantDbZadarmaStore } = await import("../zadarma/store");
+        return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+      } catch (e) {
+        if ((e as Error)?.name === "ZadarmaNotInstalled") return [];
+        throw e; // sin poder comprobarlo, el número entrante no se guarda
+      }
+    },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.
     profile: async () => { const { readReceptionProfile } = await import("../receptionProfile"); const r = await readReceptionProfile(); return { saved: r.saved, profile: r.profile }; },
     catalog: () => publishedCatalog(),
     slots: slotsAndBookings,
+    // La misma clave que usa el webhook de Vapi al crear su solicitud: una sola por llamada
+    callLead: {
+      claim: (id) => claimWebhookEvent(legacyPool(), webhookClaimKey("vapi-lead", id)),
+      release: (id) => releaseWebhookClaim(legacyPool(), webhookClaimKey("vapi-lead", id)),
+      complete: (id, leadId) => completeWebhookClaim(legacyPool(), webhookClaimKey("vapi-lead", id), { leadId }),
+    },
     createLead: async (l) => {
       const r = await createLead({ ...l });
       return typeof r === "number" ? r : r.id;

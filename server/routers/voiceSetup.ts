@@ -7,6 +7,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
+import { getCapabilityAccess } from "../_core/capabilities/access";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
 import { applyAssistantForTenant, eleaPreviewFor, voiceTransferStatus } from "../voiceElea";
@@ -95,6 +96,12 @@ export const voiceSetupRouter = router({
     .mutation(async ({ ctx }) => eleaPhoneProvision(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
   eleaPhoneSet: admin
     .input(z.object({ enabled: z.boolean(), use: z.literal("native").optional() }))
-    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }, undefined, input.use).catch(mapError)),
+    .mutation(async ({ ctx, input }) => {
+      // Encender exige el módulo operativo (no basta «pendiente de configuración»); apagar se puede siempre
+      if (input.enabled && !(await getCapabilityAccess().check(VOICE_CAPABILITY, { write: true })).allowed) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El módulo aún está pendiente de configuración: márcalo como operativo en Mi Big Elephant antes de encender la atención telefónica." });
+      }
+      return eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }, undefined, input.use).catch(mapError);
+    }),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });
