@@ -9,6 +9,7 @@ import { SetupNotice } from "@/components/admin/connect/ModuleSetupFlow";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/lib/errorMessage";
 import { trpc } from "@/lib/trpc";
+import { useI18n } from "@/i18n/I18nProvider";
 import { META_SIGNUP_MESSAGE } from "@shared/whatsappCloud";
 
 function Milestone({ done, label }: { done: boolean; label: string }) {
@@ -22,6 +23,7 @@ function Milestone({ done, label }: { done: boolean; label: string }) {
 }
 
 export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged: () => void; pending?: boolean }) {
+  const { t } = useI18n();
   const utils = trpc.useUtils();
   const q = trpc.whatsappCloud.metaSignup.useQuery(undefined, { retry: false, refetchInterval: 15_000 });
   const [notice, setNotice] = useState<string | null>(null);
@@ -72,6 +74,10 @@ export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged:
 
   const d = q.data;
   if (q.isLoading || q.isError) return null;
+  // Conexión hecha a mano (app de Meta propia): los hitos del alta en un clic no la describen y saldrían «pendientes»
+  // aunque funcione. Su estado real son los pasos comprobados de esta pestaña.
+  if (d?.manualInUse)
+    return <SetupNotice data-testid="meta-manual-connection" title={t("whatsappCloud.manualConnection.title")} children={t("whatsappCloud.manualConnection.text")} />;
   // El servidor no ofrece el alta a esta empresa: o falta configurar la app de Elephant en la plataforma, o la empresa aún
   // no está habilitada. No se atribuye a Meta (sus permisos pueden estar aprobados): se explica, no se esconde.
   if (!d?.available)
@@ -109,9 +115,7 @@ export function WhatsAppMetaConnect({ onChanged, pending = false }: { onChanged:
       )}
       {notice && <p role="status" className="rounded-md bg-muted/40 p-2 text-sm text-foreground">{notice}</p>}
 
-      {d.manualInUse ? (
-        <p className="text-sm text-muted-foreground">Tu número está conectado a mano y sigue funcionando. Para usar este botón, quita antes esos datos en Configuración › Integraciones › WhatsApp Business.</p>
-      ) : d.stage === "connected" && pending ? (
+      {d.stage === "connected" && pending ? (
         <p className="text-sm text-muted-foreground">Tu número está conectado. Los mensajes se reciben y se envían cuando el módulo esté activo.</p>
       ) : d.stage === "connected" ? (
         <p className="text-sm text-muted-foreground">

@@ -3,6 +3,10 @@ import type es from "../es/whatsappCloud";
 
 /** WhatsApp Business mit KI (Elephant Connect · WhatsApp AI): Posteingang, Verbindung mit Meta, KI-Einstellungen und Wissen. */
 export default {
+  manualConnection: {
+    title: "Manuelle Verbindung mit deiner eigenen Meta-App",
+    text: "Dein Unternehmen nutzt seine eigene Meta-App: Das ist eine vollwertige Verbindung, du musst sie weder ändern noch trennen. Den tatsächlichen Stand deiner Nummer, der eingegangenen Nachrichten und der zugestellten Antworten siehst du in den Schritten dieses Reiters. „Mit Meta verbinden“ ist ein anderer Weg für Neueinsteiger.",
+  },
   handoffNotice: {
     one: "Eine WhatsApp-Unterhaltung wartet auf eine Person",
     many: "{count} WhatsApp-Unterhaltungen warten auf eine Person",

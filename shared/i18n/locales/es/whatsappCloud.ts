@@ -1,5 +1,9 @@
 /** WhatsApp Business con IA (Elephant Connect · WhatsApp AI): bandeja, conexión con Meta, configuración de la IA y conocimiento. */
 export default {
+  manualConnection: {
+    title: "Conexión manual con tu propia app de Meta",
+    text: "Tu empresa usa su propia app de Meta: es una forma de conexión completa y no hace falta cambiarla ni desconectarla. El estado real de tu número, de los mensajes recibidos y de las respuestas entregadas está en los pasos de esta pestaña. «Conectar con Meta» es otra forma de alta, para quien empieza de cero.",
+  },
   handoffNotice: {
     one: "Una conversación de WhatsApp espera a una persona",
     many: "{count} conversaciones de WhatsApp esperan a una persona",
