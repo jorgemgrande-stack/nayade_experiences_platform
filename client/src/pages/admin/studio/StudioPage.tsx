@@ -412,6 +412,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   }, [routeSlug, homeSlug, navigate]);
 
   const blocks = doc.blocks;
+  // Siempre el documento vigente: las acciones diferidas (avisos con botón) no deben aplicar una copia vieja
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
   const found = selectedId ? findBlock(blocks, selectedId) : null;
   const selected = found?.block ?? null;
   const parentSection = found?.parent ? findBlock(blocks, found.parent) : null;
@@ -1897,8 +1900,13 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           );
                           return;
                         }
+                        const sig = JSON.stringify(check.losses);
+                        const convertId = selected.id;
+                        // Al confirmar se recalcula sobre el documento ACTUAL (otra edición o una recarga por conflicto pueden haberlo cambiado)
                         const apply = () => {
-                          const r = replaceWithComposition(blocks, selected.id);
+                          const now = planConversion(blocksRef.current, convertId);
+                          if (!now || !now.ok || JSON.stringify(now.losses) !== sig) { toast.error(tx("La página ha cambiado desde que se avisó de las pérdidas: revisa el aviso y vuelve a convertir. No se ha cambiado nada.")); return; }
+                          const r = replaceWithComposition(blocksRef.current, convertId);
                           if (!r) return;
                           doc.change(r.blocks);
                           select(r.created[0] ?? null);
@@ -1911,6 +1919,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
+                          : l.code === "componentInst" ? tx("Los valores, filas y variante de la instancia del componente no se trasladan a los bloques libres.")
                           : l.code === "parts" ? tx("Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.")
                           : tx("El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente."));
                         toast.warning(tx("Convertir hará que se pierda esto:") + " " + lines.join(" · "), { duration: 20000, action: { label: tx("Convertir igualmente"), onClick: apply } });

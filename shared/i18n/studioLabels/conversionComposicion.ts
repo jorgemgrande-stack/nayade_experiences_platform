@@ -12,6 +12,8 @@ export const STUDIO_DE_CONVERSION_COMPOSICION: Record<string, string> = {
   "Elemento {n}: el campo «{field}» no tiene un bloque equivalente.": "Element {n}: Das Feld «{field}» hat keinen entsprechenden Block.",
   "Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.": "Karte {n}: Das Statusabzeichen hat keinen entsprechenden Block.",
   "Ajustes de las partes interiores del bloque (tipografía y estilo por parte): no se trasladan a los bloques nuevos.": "Einstellungen der inneren Teile des Blocks (Typografie und Stil je Teil): Sie werden nicht auf die neuen Blöcke übertragen.",
+  "Los valores, filas y variante de la instancia del componente no se trasladan a los bloques libres.": "Die Werte, Zeilen und Variante der Komponenteninstanz werden nicht in die freien Blöcke übernommen.",
+  "La página ha cambiado desde que se avisó de las pérdidas: revisa el aviso y vuelve a convertir. No se ha cambiado nada.": "Die Seite hat sich seit der Verlust-Warnung geändert: Prüfe die Warnung und konvertiere erneut. Es wurde nichts geändert.",
   "El bloque es la definición de un componente: conviértelo antes en bloques libres si no necesitas el componente.": "Der Block ist die Definition einer Komponente: Wandle ihn zuerst in freie Blöcke um, wenn du die Komponente nicht brauchst.",
   "Convertido en una composición ({n} bloques). Puedes deshacerlo.": "In eine Komposition umgewandelt ({n} Blöcke). Du kannst es rückgängig machen.",
   "El título y la introducción pasan a un titular propio encima.": "Titel und Einleitung wandern in eine eigene Überschrift darüber.",

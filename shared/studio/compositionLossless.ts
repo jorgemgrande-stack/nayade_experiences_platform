@@ -49,7 +49,7 @@ const textBlock = (html: string, align: "left" | "center" = "left"): PageBlock =
 const buttonBlock = (label: string, url: string, variant: "primary" | "outline", align: "left" | "center"): PageBlock => createBlock("button", { label, url, variant, align }) as PageBlock;
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
-export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
+export interface ConversionNote { code: "carousel" | "horizontal" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
 
 /** Motivo por el que no se convierte. */
 export type ConversionReason = { code: "flip" | "empty" | "type" | "limit"; /** Bloques que ocuparía la composición, los que tiene la página, el total resultante y el límite */ after?: number; current?: number; total?: number; limit?: number };
@@ -149,7 +149,10 @@ function headerBlocks(title: string, intro: string): PageBlock[] {
 function nonDefaultParts(b: PageBlock, losses: ConversionNote[]): void {
   const parts = (b as unknown as { parts?: Record<string, unknown> }).parts;
   if (parts && Object.keys(parts).length) losses.push({ code: "parts" });
-  if ((b as unknown as { comp?: { def?: unknown } }).comp?.def) losses.push({ code: "componentDef" });
+  const comp = (b as unknown as { comp?: { def?: unknown; inst?: unknown } }).comp;
+  if (comp?.def) losses.push({ code: "componentDef" });
+  // Valores, filas y variante de una instancia de componente: no existen en los bloques libres
+  if (comp?.inst && typeof comp.inst === "object" && Object.keys(comp.inst as object).length) losses.push({ code: "componentInst" });
 }
 
 function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionReason } {
@@ -196,6 +199,12 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   const losses: ConversionNote[] = [];
   const notes: ConversionNote[] = [];
   nonDefaultParts(b, losses);
+  // Ajustes del módulo de Ventajas sin bloque equivalente: se avisan, no se pierden en silencio
+  const FEATURE_DEFAULT: Record<string, string> = { variant: "cards", iconShape: "auto", iconSize: "auto", iconGap: "auto" };
+  for (const k of ["variant", "iconShape", "iconSize", "iconColor", "iconBg", "iconGap"] as const) {
+    const v = (d as unknown as Record<string, unknown>)[k];
+    if (v !== undefined && v !== "" && v !== null && v !== FEATURE_DEFAULT[k]) losses.push({ code: "blockField", field: k });
+  }
   const cards = d.items.map((f, i) => featureSection(b, f, i, losses));
   const rows = grid(cards, Number(d.columns) || 3);
   rows[0] = carryBlockProps(b, rows[0]);

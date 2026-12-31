@@ -131,3 +131,21 @@ describe("comprobación previa del límite", () => {
     expect(replaceWithComposition([sec], "c1")).not.toBeNull();
   });
 });
+
+describe("Revisión: pérdidas declaradas en Ventajas e instancias", () => {
+  const feat = (data: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ ...(createBlock("features", { title: "", items: [{ icon: "star", title: "A", text: "t" }], columns: "2", ...data }) as PageBlock), id: "f9", ...extra }) as PageBlock;
+  it("variante y estilo de iconos de Ventajas se avisan como pérdida", () => {
+    const p = losslessPlan(feat({ variant: "rows", iconShape: "circle", iconColor: "#ff0000" })) as { losses: { code: string; field?: string }[] };
+    const fields = p.losses.filter((l) => l.code === "blockField").map((l) => l.field);
+    expect(fields).toEqual(expect.arrayContaining(["variant", "iconShape", "iconColor"]));
+  });
+  it("sin ajustes especiales no hay pérdidas", () => {
+    const p = losslessPlan(feat({})) as { losses: unknown[] };
+    expect(p.losses.filter((l) => (l as { code: string }).code === "blockField")).toHaveLength(0);
+  });
+  it("la instancia de un componente con valores se avisa", () => {
+    const p = losslessPlan(feat({}, { comp: { inst: { values: { a: "1" } } } })) as { losses: { code: string }[] };
+    expect(p.losses.some((l) => l.code === "componentInst")).toBe(true);
+  });
+});
