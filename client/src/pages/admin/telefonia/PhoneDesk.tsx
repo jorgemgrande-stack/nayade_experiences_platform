@@ -574,6 +574,12 @@ function RuleSelect({ label, rule, onChange, exts, allowElea }: { label: string;
 }
 
 /** Editor del reparto previsto: borrador interno, validación, comparación y aplicación solo cuando todo es verificable. */
+/** ¿El horario de atención de la recepcionista (si lo hay) cubre otros días u horas que el borrador de la centralita? */
+export function hoursDiffer(schedule: { days: number[]; from: string; to: string }, human: ReadonlyArray<{ day: number; from: string; to: string }>): boolean {
+  if (!human.length) return false;
+  return human.some((r) => !schedule.days.includes(r.day) || r.from < schedule.from || r.to > schedule.to) || schedule.days.some((day) => !human.some((r) => r.day === day));
+}
+
 export function DeskRoutingEditor() {
   const { t } = useI18n();
   const team = trpc.zadarma.deskTeam.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
@@ -591,6 +597,9 @@ export function DeskRoutingEditor() {
   const apply = trpc.zadarma.routingApply.useMutation({ onSuccess: () => { toast.success(t("telefoniaPhone.editor.applied")); done(); }, onError: (e) => toastError(e) });
   const set = (p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); done(); };
   const dayNames = t("telefoniaPhone.editor.dayNames").split(",");
+  // Cada canal tiene su horario: aquí solo se avisa si el de atención de la recepcionista no coincide con este borrador.
+  const reception = trpc.receptionAi.overview.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const differs = hoursDiffer(d.schedule, reception.data?.settings.enabled ? reception.data.settings.humanHours : []);
   return (
     <Section icon={<Clock />} title={t("telefoniaPhone.editor.title")} help={t("telefoniaPhone.editor.help")}>
       <div className="grid gap-4 md:grid-cols-2">
@@ -611,6 +620,8 @@ export function DeskRoutingEditor() {
         <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.schedule")}</legend>
           <div className="flex flex-wrap gap-2">{dayNames.map((nm, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={d.schedule.days.includes(i)} onChange={(e) => set({ schedule: { ...d.schedule, days: e.target.checked ? [...d.schedule.days, i].sort() : d.schedule.days.filter((x) => x !== i) } })} />{nm}</label>)}</div>
           <div className="flex gap-2"><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.from")}<Input type="time" value={d.schedule.from} onChange={(e) => set({ schedule: { ...d.schedule, from: e.target.value } })} /></label><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.to")}<Input type="time" value={d.schedule.to} onChange={(e) => set({ schedule: { ...d.schedule, to: e.target.value } })} /></label></div>
+          <p className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.scheduleScope")}</p>
+          {differs && <p className="text-xs text-warning" data-testid="schedule-differs">{t("telefoniaPhone.editor.scheduleDiffers")}</p>}
         </fieldset>
         <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.holidays")}</legend>
           <div className="flex flex-wrap gap-1">{d.holidays.map((h) => <button key={h} type="button" className="rounded-full border px-2 py-0.5 text-xs" aria-label={`${h} ×`} onClick={() => set({ holidays: d.holidays.filter((x) => x !== h) })}>{h} ×</button>)}</div>
