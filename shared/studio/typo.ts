@@ -70,6 +70,8 @@ export interface TypoDeviceSet {
   boxAlign?: (typeof BOX_ALIGNS)[number];
   wrap?: TypoWrap;
   hyphens?: (typeof HYPHENS)[number];
+  /** Separación entre párrafos seguidos (solo el destino `body`); ausente = la del componente */
+  paragraphGap?: { v: number; u: SpacingUnit };
 }
 export interface TypoSet extends TypoDeviceSet {
   color?: string;
@@ -98,6 +100,7 @@ export const TYPO_LIMITS = {
   letterSpacing: { em: [-0.2, 1], px: [-5, 40] } as Record<SpacingUnit, [number, number]>,
   wordSpacing: { em: [-0.5, 2], px: [-10, 60] } as Record<SpacingUnit, [number, number]>,
   maxWidth: { ch: [10, 200], em: [5, 100], rem: [5, 100], px: [80, 2400], "%": [10, 100] } as Record<WidthUnit, [number, number]>,
+  paragraphGap: { em: [0, 4], px: [0, 96] } as Record<SpacingUnit, [number, number]>,
   strokeW: [0.1, 12] as [number, number],
   shadowOffset: [-50, 50] as [number, number],
   shadowBlur: [0, 100] as [number, number],
@@ -180,6 +183,8 @@ function normalizeDeviceSet(r: Record<string, unknown>): TypoDeviceSet {
   if (wrap) out.wrap = wrap;
   const hy = oneOf(HYPHENS, r.hyphens);
   if (hy) out.hyphens = hy;
+  const pg = lenIn(r.paragraphGap, SPACING_UNITS, TYPO_LIMITS.paragraphGap);
+  if (pg) out.paragraphGap = pg;
   return out;
 }
 
@@ -250,7 +255,12 @@ export function normalizeTypo(raw: unknown, h: TypoHelpers): BlockTypo | undefin
   const out: BlockTypo = {};
   for (const t of TYPO_TARGETS) {
     const s = normalizeStyle(raw[t], h.isColor);
-    if (s) out[t] = s;
+    // La separación entre párrafos solo tiene sentido en el texto corrido
+    if (s && t !== "body") {
+      for (const x of [s, s.tablet, s.mobile]) delete x?.paragraphGap;
+      for (const d of ["tablet", "mobile"] as const) if (s[d] && !Object.keys(s[d]!).length) delete s[d];
+    }
+    if (s && Object.keys(s).length) out[t] = s;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -349,6 +359,10 @@ function baseDecls(s: TypoStyle): string {
   return css;
 }
 
+/** Separación entre dos párrafos seguidos: sustituye a los márgenes del componente solo entre ellos (no antes del primero ni tras el último). */
+const gapRules = (root: string, s: TypoDeviceSet) =>
+  s.paragraphGap ? `${root} p+p{margin-top:${s.paragraphGap.v}${s.paragraphGap.u}!important}${root} p:has(+p){margin-bottom:0!important}` : "";
+
 /** Hoja de estilos de la tipografía de un bloque; `""` si no tiene `typo`. Se acota a `[data-qr="id"]` y gana a los estilos de los componentes. */
 export function typoCss(block: { id: string; typo?: BlockTypo }): string {
   const t = block.typo;
@@ -361,6 +375,7 @@ export function typoCss(block: { id: string; typo?: BlockTypo }): string {
     const sel = `${root} ${TARGET_SEL[target]}`;
     const base = baseDecls(s);
     if (base) css += `${sel}{${base}}`;
+    css += gapRules(root, s);
     // Subrayado de enlaces: lo que no se pide al pasar el ratón se mantiene (un enlace sin subrayado no lo recupera al pasar)
     const hover = s.decoHover ?? (target === "link" && s.deco?.line === "none" ? s.deco : undefined);
     if (hover) css += `${sel}:is(:hover,:focus-visible){${decoCss(hover)}}`;
@@ -368,7 +383,7 @@ export function typoCss(block: { id: string; typo?: BlockTypo }): string {
       let dev = "";
       if (d !== "desktop") dev += deviceDecls(s[d] ?? {}, new Set<string>(s.inherit ?? []));
       const hide = s.hideBr?.includes(d) ? `${root} ${target === "link" ? TARGET_SEL.link : TARGET_SEL[target]} br{display:none!important}` : "";
-      const rules = (dev ? `${sel}{${dev}}` : "") + hide;
+      const rules = (dev ? `${sel}{${dev}}` : "") + (d !== "desktop" ? gapRules(root, s[d] ?? {}) : "") + hide;
       if (rules) css += `@media ${DEVICE_MEDIA[d]}{${rules}}`;
     }
   }
@@ -391,7 +406,7 @@ export function describeLen(v: { v: number; u: string } | undefined): string {
 }
 export const describeSize = (s: TypoSize | undefined): string => (!s ? "" : "min" in s ? `${s.min}–${s.max} px (${s.from}–${s.to} px de pantalla)` : `${s.v}${s.u}`);
 
-const DEVICE_KEYS: ReadonlySet<string> = new Set(["fontSize", "weight", "lineHeight", "letterSpacing", "wordSpacing", "maxWidth", "boxAlign", "wrap", "hyphens"]);
+const DEVICE_KEYS: ReadonlySet<string> = new Set(["fontSize", "weight", "lineHeight", "letterSpacing", "wordSpacing", "maxWidth", "boxAlign", "wrap", "hyphens", "paragraphGap"]);
 /** ¿Esa propiedad admite un valor propio por dispositivo? */
 export const isDeviceKey = (k: string): boolean => DEVICE_KEYS.has(k);
 
