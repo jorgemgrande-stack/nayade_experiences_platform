@@ -13,8 +13,13 @@ import { docReducer, initialDoc as initial } from "./history";
 const AUTOSAVE_MS = 1500;
 /** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
 const SAVE_TIMEOUT_MS = 20_000;
-/** Tope de las demás operaciones que esperan turno en la cola: una petición colgada no puede dejar el guardado bloqueado. */
-const EXCLUSIVE_TIMEOUT_MS = 30_000;
+/** Tope de las peticiones de las demás operaciones de la cola: una colgada no puede dejar el guardado bloqueado. */
+const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Se pone en la PETICIÓN, no en la tarea entera: si vence, la tarea termina ahí y una respuesta que llegue tarde no toca
+ * el editor (si el servidor sí la aplicó, el siguiente guardado avisa de que la página ha cambiado).
+ */
+export const limitRequest = <R,>(p: Promise<R>): Promise<R> => withTimeout(p, REQUEST_TIMEOUT_MS, "El servidor no responde: vuelve a intentarlo");
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -154,7 +159,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
    * Publicar, importar, recuperar o descartar también cambian la versión del servidor: pasan por la MISMA cola que el
    * guardado. Dentro de la tarea se lee `snapshot()` (documento y token vigentes) y NO se llama a `save` (se bloquearía).
    */
-  const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(() => withTimeout(task(), EXCLUSIVE_TIMEOUT_MS, "El servidor no responde: vuelve a intentarlo")) as Promise<R>, []);
+  const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(task) as Promise<R>, []);
   // Cuántas veces se ha adoptado aquí la versión de otra sesión: publicar no debe enviar algo que la persona no ha visto
   const adopted = useRef(0);
   const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: locale ? null : tokenRef.current, adopted: adopted.current }), [locale]);
@@ -186,7 +191,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       await exclusive(async () => {
       if (loadedFor.current !== slug || conflictRef.current) return;
       try {
-        const fresh = await utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 });
+        const fresh = await limitRequest(utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 }));
         const token = (fresh as { token?: string } | null)?.token;
         if (!token || token === tokenRef.current || loadedFor.current !== slug) return;
         if (stateRef.current.revision === savedRevision.current) {

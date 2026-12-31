@@ -35,6 +35,7 @@ describe("H75-04: medidas interiores de las pestañas", () => {
     expect(css).toContain('[data-geo="content"]{max-width:1100px!important}');
     expect(css).toContain('[data-geo-side="left"]{grid-template-columns:minmax(0,320px) minmax(30%,1fr)!important}');
     expect(css).toContain('[data-geo-side] [data-geo="actions"]{max-width:none!important}');
+    expect(css).toContain('@media (min-width:768px){[data-lay="t1"] [data-geo-side="left"]');
     expect(css).toContain('[data-geo="row"]{min-height:64px!important}');
     expect(css).toContain('[data-tab-box] [data-geo="pad"],[data-lay="t1"] [data-tab-box][data-geo="pad"]{padding-top:30px!important}');
   });

@@ -12,14 +12,14 @@ const page = read("../client/src/pages/admin/studio/StudioPage.tsx");
 
 describe("operaciones del servidor en la cola de guardado (H75-07)", () => {
   it("publicar manda el documento y el token vigentes, y marca guardado solo lo enviado", () => {
-    expect(page).toContain("baseToken: sent.token })).token, sent.revision)");
+    expect(page).toContain("baseToken: sent.token }))).token, sent.revision)");
     expect(page).not.toContain("baseToken: doc.token");
   });
   it("publicar, recuperar, descartar e importar esperan su turno", () => {
     expect(page.split("await doc.exclusive(async () => {").length - 1).toBe(4);
   });
   it("una petición colgada o sin red no deja bloqueado el guardado", () => {
-    expect(hook).toContain("withTimeout(task(), EXCLUSIVE_TIMEOUT_MS");
+    expect(page.split("await limitRequest(").length - 1).toBe(6);
     for (const p of ["publishPage", "publishPageTranslation", "restorePageVersion", "discardPageDraft", "discardPageTranslation"]) expect(page).toContain(`trpc.cms.${p}.useMutation({ networkMode: "always" })`);
   });
   it("publicar no envía la versión de otra sesión que la persona no ha visto", () => {

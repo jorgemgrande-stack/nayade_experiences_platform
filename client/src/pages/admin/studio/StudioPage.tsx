@@ -104,7 +104,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moduleIcon } from "@/components/admin/studio/icons";
 import { STUDIO_CANVAS_PATH, isFromCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
-import { isConflict, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
+import { isConflict, limitRequest, useStudioDocument } from "@/components/admin/studio/useStudioDocument";
 import { normalizeVector, type BlockVector } from "@shared/studio/vector";
 import { ImportHtmlDialog } from "@/components/admin/studio/ImportHtmlDialog";
 import { CatalogManager } from "@/components/admin/studio/CatalogManager";
@@ -1072,9 +1072,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           const sent = doc.snapshot();
           if (sent.adopted !== seen) throw new Error(tx("La página se ha actualizado desde otra sesión: revísala y vuelve a publicar."));
           if (lang) {
-            await publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks });
+            await limitRequest(publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks }));
             doc.markSaved(false, undefined, sent.revision);
-          } else doc.markSaved(false, (await publish.mutateAsync({ slug, blocks: sent.blocks, baseToken: sent.token })).token, sent.revision);
+          } else doc.markSaved(false, (await limitRequest(publish.mutateAsync({ slug, blocks: sent.blocks, baseToken: sent.token }))).token, sent.revision);
         });
       }
       if (waPending) {
@@ -1105,7 +1105,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     setQueued("restore");
     try {
       await doc.exclusive(async () => {
-        const r = await restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) });
+        const r = await limitRequest(restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) }));
         doc.change(r.blocks as PageBlock[]);
         doc.markSaved(true, (r as { token?: string }).token);
       });
@@ -1130,8 +1130,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     if (!slug) return;
     try {
       await doc.exclusive(async () => {
-        if (lang) await discardTr.mutateAsync({ slug, locale: lang });
-        else await discard.mutateAsync({ slug });
+        if (lang) await limitRequest(discardTr.mutateAsync({ slug, locale: lang }));
+        else await limitRequest(discard.mutateAsync({ slug }));
         // Un autoguardado que estuviera esperando ya no debe volver a crear el borrador descartado
         doc.abandon();
       });
@@ -2391,7 +2391,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             const current = doc.snapshot().blocks;
             const at = position === "start" ? 0 : position.startsWith("after:") ? Math.min(current.length, Number(position.slice(6)) + 1) : current.length;
             const merged = [...current.slice(0, at), ...added, ...current.slice(at)];
-            const saved = (await importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.snapshot().token })) as { token?: string };
+            const saved = (await limitRequest(importDraft.mutateAsync({ slug: slug ?? "", blocks: merged, baseToken: doc.snapshot().token }))) as { token?: string };
             doc.change(merged);
             doc.markSaved(true, saved.token);
           });

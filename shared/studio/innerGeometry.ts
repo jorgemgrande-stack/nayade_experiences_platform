@@ -161,7 +161,8 @@ export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel
       if (type === "tabs" && r === "actions" && g.maxW && g.maxW.kind !== "kw") {
         const w = `minmax(0,${dimCss(g.maxW)})`;
         const side = `[data-lay="${id}"] [data-geo-side`;
-        css += rule(`${side}="left"]`, [`grid-template-columns:${w} minmax(30%,1fr)`]) + rule(`${side}="right"]`, [`grid-template-columns:minmax(30%,1fr) ${w}`]) + rule(`${side}] [data-geo="actions"]`, ["max-width:none"]);
+        // Solo donde hay dos columnas (desde 768 px): por debajo la anchura sigue limitando la lista
+        css += `@media (min-width:768px){${rule(`${side}="left"]`, [`grid-template-columns:${w} minmax(30%,1fr)`])}${rule(`${side}="right"]`, [`grid-template-columns:minmax(30%,1fr) ${w}`])}${rule(`${side}] [data-geo="actions"]`, ["max-width:none"])}}`;
       }
       // En las pestañas el relleno es el del interior del panel: la foto sigue llegando a los bordes
       if (r === "items" && type === "tabs") {
