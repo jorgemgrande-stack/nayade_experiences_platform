@@ -91,7 +91,7 @@ const quotaLine = (t: Tariff): string => {
   // Un cupo sin número publicado es el que fija el contrato: se dice, no se omite
   const open = known.filter((q) => q.included == null).map((q) => QUOTA_TEXT[q.metric]);
   const bits = known.filter((q) => q.included != null).map((q) => `${q.included!.toLocaleString("es-ES")} ${q.included === 1 ? QUOTA_TEXT[q.metric].replace(/^(usuario|sede|web)s$/, "$1") : QUOTA_TEXT[q.metric]}`);
-  if (open.length) bits.push(`${open.join(" y ")} según contrato`);
+  if (open.length) bits.push(`${open.length > 1 ? `${open.slice(0, -1).join(", ")} y ${open[open.length - 1]}` : open[0]} según contrato`);
   return bits.length ? `${t.name} incluye ${bits.join(", ")}.` : "";
 };
 
