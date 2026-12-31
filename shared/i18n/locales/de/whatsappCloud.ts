@@ -3,6 +3,11 @@ import type es from "../es/whatsappCloud";
 
 /** WhatsApp Business mit KI (Elephant Connect · WhatsApp AI): Posteingang, Verbindung mit Meta, KI-Einstellungen und Wissen. */
 export default {
+  handoffNotice: {
+    one: "Eine WhatsApp-Unterhaltung wartet auf eine Person",
+    many: "{count} WhatsApp-Unterhaltungen warten auf eine Person",
+    open: "Posteingang öffnen",
+  },
   common: {
     save: "Speichern",
     copy: "Kopieren",
