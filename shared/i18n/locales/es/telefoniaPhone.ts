@@ -304,6 +304,8 @@ export default {
     simultaneous: "Llamadas simultáneas: si ya estás en una llamada, el aviso de la siguiente se muestra sin interrumpirla.",
   },
   editor: {
+    scheduleScope: "Este horario solo se guarda para el reparto de tu centralita. No cambia el horario de atención de la recepcionista (llamadas pasadas al equipo) ni el del chat o WhatsApp: cada canal tiene el suyo.",
+    scheduleDiffers: "El horario de atención guardado en «Recepcionista IA» no coincide con este: revisa que sea lo que quieres en cada canal.",
     title: "Reparto previsto (borrador)",
     help: "Diseña cómo debería repartir las llamadas tu centralita. Se guarda como borrador interno: no cambia la configuración vigente.",
     first: "A quién suena primero",

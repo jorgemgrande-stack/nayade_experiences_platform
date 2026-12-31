@@ -197,6 +197,14 @@ export default {
       officialWidget: "Offizielles Wählfeld öffnen",
   },
   pbx: {
+    layers: {
+      title: "Was Sie hier sehen",
+      here: "Dieser Reiter zeigt die in Elephant gespeicherte Konfiguration; sie kann von der heute bei Zadarma laufenden abweichen.",
+      applied: "Zuletzt aus Elephant angewendet: {date}.",
+      neverApplied: "Elephant hat sie nie bei Zadarma angewendet: Die heute laufende Centralita wurde nicht verändert.",
+      provider: "Was Zadarma heute tut, sehen Sie im Reiter „Verteilung“, ohne etwas zu ändern.",
+      unverifiable: "Zadarma erlaubt es nicht, Öffnungszeiten, Feiertage oder Nebenstellennamen auszulesen.",
+    },
     title: "Elephant Voice",
     description: "Ihre Unternehmens-Telefonzentrale: Wer antwortet, wenn Ihr Unternehmen angerufen wird, und der Anrufverlauf.",
     unavailableTitle: "Centralita nicht verfügbar",
@@ -247,7 +255,7 @@ export default {
       noMain: "Die Hauptnummer muss noch gewählt werden: ohne sie geht kein Anruf ein.",
       greeting: "Die Begrüßung Ihres Unternehmens wird abgespielt (das Audio wird bei Zadarma hochgeladen).",
       rings: "Es klingelt in „{group}“: {members} ({strategy}, {seconds} s).",
-      noGroup: "Keine Nebenstelle gehört zu einer Annahmegruppe: es würde bei niemandem klingeln.",
+      noGroup: "In dieser Elephant-Konfiguration gehört keine Nebenstelle zu einer Gruppe: So angewendet würde es bei niemandem klingeln. Das beschreibt nicht, was Ihre Centralita heute tut.",
       noExtensions: "Es gibt keine Nebenstellen: Fügen Sie mindestens eine hinzu.",
       nobody: "Wenn niemand antwortet: {fallback}.",
       alsoUsedBy: "Diese Nummer wird auch verwendet von: {modules}. Ein eingehender Anruf wird jeweils nur von einem Ziel gesteuert; wie er mit echtem Zadarma aufgeteilt wird, bestätigt der Pilotbetrieb.",

@@ -307,6 +307,8 @@ export default {
     simultaneous: "Gleichzeitige Anrufe: Bist du schon im Gespräch, erscheint der Hinweis auf den nächsten, ohne zu unterbrechen.",
   },
   editor: {
+    scheduleScope: "Diese Zeiten werden nur für die Anrufverteilung Ihrer Centralita gespeichert. Sie ändern weder die Teamzeiten der Rezeption (Weiterleitung an Mitarbeiter) noch die von Chat oder WhatsApp: Jeder Kanal hat eigene.",
+    scheduleDiffers: "Die unter „KI-Rezeption“ gespeicherten Teamzeiten weichen ab: Prüfen Sie, ob das für jeden Kanal gewollt ist.",
     title: "Geplante Verteilung (Entwurf)",
     help: "Entwirf, wie deine Telefonzentrale Anrufe verteilen soll. Wird als interner Entwurf gespeichert: die gültige Konfiguration ändert sich nicht.",
     first: "Bei wem es zuerst klingelt",

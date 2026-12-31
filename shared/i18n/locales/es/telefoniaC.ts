@@ -197,6 +197,14 @@ export default {
       officialWidget: "Abrir el marcador oficial",
   },
   pbx: {
+    layers: {
+      title: "Qué estás viendo",
+      here: "Esta pestaña muestra la configuración guardada en Elephant; puede no parecerse a la que hoy funciona en Zadarma.",
+      applied: "Última vez aplicada desde Elephant: {date}.",
+      neverApplied: "Elephant nunca la ha aplicado en Zadarma: la centralita que funcione hoy no se ha tocado.",
+      provider: "Lo que hace hoy Zadarma se consulta en la pestaña «Reparto», sin cambiar nada.",
+      unverifiable: "Zadarma no permite leer horarios, festivos ni nombres de extensión.",
+    },
     title: "Elephant Voice",
     description: "Tu centralita telefónica empresarial: quién contesta cuando llaman a tu empresa y el historial de llamadas.",
     unavailableTitle: "Centralita no disponible",
@@ -247,7 +255,7 @@ export default {
       noMain: "Falta elegir el número principal: sin él no entra ninguna llamada.",
       greeting: "Suena el saludo de tu empresa (el audio se sube en Zadarma).",
       rings: "Suena en «{group}»: {members} ({strategy}, {seconds} s).",
-      noGroup: "Ninguna extensión está en un grupo de atención: no sonaría en nadie.",
+      noGroup: "En esta configuración de Elephant ninguna extensión está en un grupo de atención: aplicada así no sonaría a nadie. No describe lo que hoy hace tu centralita.",
       noExtensions: "No hay extensiones: añade al menos una.",
       nobody: "Si nadie contesta: {fallback}.",
       alsoUsedBy: "Este número también lo usa: {modules}. Una llamada entrante la dirige un solo destino a la vez; cómo se reparte con Zadarma real lo confirma el piloto.",
