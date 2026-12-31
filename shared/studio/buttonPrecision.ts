@@ -123,7 +123,8 @@ function normSpec(raw: unknown): BxSpec | undefined {
   }
   const fs = lenIn(raw.fontSize, ["px", "rem"]);
   if (fs && fs.v > 0 && fs.v <= (fs.u === "px" ? 120 : 7.5)) s.fontSize = fs;
-  if (typeof raw.weight === "number" && (BX_WEIGHTS as readonly number[]).includes(raw.weight)) s.weight = raw.weight;
+  // Grosor preciso (p. ej. 650), como en el texto: cualquier entero de 100 a 900 (BX_WEIGHTS son solo las sugerencias)
+  if (typeof raw.weight === "number" && Number.isFinite(raw.weight) && raw.weight >= 100 && raw.weight <= 900) s.weight = Math.round(raw.weight);
   const tr = num(raw.tracking, -0.1, 0.5, 3);
   if (tr !== undefined) s.tracking = tr;
   const align = oneOf(BX_CONTENT_ALIGN, raw.align);

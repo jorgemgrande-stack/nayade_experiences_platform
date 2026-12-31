@@ -15,7 +15,7 @@ const bxFull = {
 describe("ES-045 botones de precisión", () => {
   it("sanea: listas cerradas, números acotados y sin CSS libre", () => {
     const bx = normalizeButtonPrecision({
-      icon: "star;}", devices: { desktop: { pad: { t: { v: 9999, u: "px" }, r: { v: -4, u: "px" }, b: { v: 3, u: "vw" } }, border: { style: "evil", color: "red;}", w: { t: 99 } }, weight: 450, tracking: 9, fontSize: { v: 4000, u: "px" }, w: { kind: "len", len: { v: 10, u: "px;}" } } } },
+      icon: "star;}", devices: { desktop: { pad: { t: { v: 9999, u: "px" }, r: { v: -4, u: "px" }, b: { v: 3, u: "vw" } }, border: { style: "evil", color: "red;}", w: { t: 99 } }, weight: 1450, tracking: 9, fontSize: { v: 4000, u: "px" }, w: { kind: "len", len: { v: 10, u: "px;}" } } } },
       states: { hover: { bg: "url(x)", color: "#ABCDEF", opacity: 7, scale: 5 }, bogus: { bg: "#000000" } },
     });
     expect(bx).toEqual({ devices: { desktop: { pad: { t: { v: 200, u: "px" }, r: { v: 0, u: "px" } }, border: { w: { t: 20 } }, tracking: 0.5 } }, states: { hover: { color: "#abcdef", opacity: 1, scale: 1.1 } } });
@@ -82,5 +82,30 @@ describe("ES-045 botones de precisión", () => {
       expect(back.data).toEqual(b.data);
       expect(normalizeBlocks([back])[0]).toEqual(b);
     }
+  });
+});
+
+describe("BE-34: grosor preciso en botones", () => {
+  it("admite 650 y redondea; fuera de 100–900 se descarta", () => {
+    expect(setBxSpec(undefined, "mobile", { weight: 650 })).toEqual({ devices: { mobile: { weight: 650 } } });
+    expect(setBxSpec(undefined, "mobile", { weight: 649.6 })).toEqual({ devices: { mobile: { weight: 650 } } });
+    expect(setBxSpec(undefined, "mobile", { weight: 1000 })).toBeUndefined();
+  });
+});
+
+import { readFileSync as readSrc } from "node:fs";
+describe("BE-34: el campo de grosor se puede teclear carácter a carácter", () => {
+  const src = readSrc("client/src/components/admin/studio/ButtonPrecisionEditor.tsx", "utf8").replace(/\r\n/g, "\n");
+  const body = src.slice(src.indexOf("export function WeightField"), src.indexOf("function StateFields("));
+  it("onChange solo actualiza un borrador local; el valor se confirma en blur/Intro y se acota a 100–900", () => {
+    expect(body).toContain("onChange={(e) => setDraft(e.target.value)}");
+    expect(body).toContain("onBlur={commit}");
+    expect(body).toContain('e.key === "Enter"');
+    expect(body).toContain("Math.min(900, Math.max(100, n))");
+    expect(body).not.toMatch(/onChange=\{[^}]*onCommit/);
+  });
+  it("el editor usa WeightField y no un input controlado directo", () => {
+    expect(src).toContain("<WeightField");
+    expect(src).not.toMatch(/-fw`\} type="number"/);
   });
 });

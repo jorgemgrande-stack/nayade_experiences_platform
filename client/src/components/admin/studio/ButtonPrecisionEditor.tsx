@@ -78,6 +78,26 @@ function NumField({ id, label, value, onChange, min, max, step = 1, suffix }: { 
   );
 }
 
+/** Grosor preciso: se escribe con libertad (el «6» de «650» no es válido por sí solo) y se confirma al salir o con Intro; Esc descarta. */
+export function WeightField({ id, value, placeholder, listId, onCommit }: { id: string; value: number | undefined; placeholder: string; listId: string; onCommit: (n: number | undefined) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const t = draft.trim();
+    setDraft(null);
+    if (t === "") { onCommit(undefined); return; }
+    const n = Number(t);
+    if (Number.isFinite(n)) onCommit(Math.round(Math.min(900, Math.max(100, n))));
+  };
+  return (
+    <input id={id} type="number" min={100} max={900} step={10} list={listId} placeholder={placeholder} className={fieldCls}
+      value={draft ?? value ?? ""}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") setDraft(null); }} />
+  );
+}
+
 function StateFields({ st, state, v, onChange }: { st: string; state: BxState; v: BxState_; onChange: (v: BxState_) => void }) {
   const tx = useStudioText();
   const set = <K extends keyof BxState_>(k: K, val: BxState_[K] | undefined) => { const n = { ...v }; if (val === undefined) delete n[k]; else n[k] = val; onChange(n); };
@@ -298,10 +318,8 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         <LenInput id={`${id}-fs`} label={tx("Tamaño")} value={own.fontSize} units={["px", "rem"]} onChange={(v) => (v ? patch({ fontSize: v }, "fs") : drop("fontSize"))} />
         <div className="flex items-center gap-1">
           <label htmlFor={`${id}-fw`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Grosor")}</label>
-          <select id={`${id}-fw`} value={own.weight ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ weight: Number(e.target.value) }, "fw") : drop("weight"))}>
-            <option value="">{tx("Predeterminado")}</option>
-            {BX_WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-          </select>
+          <WeightField id={`${id}-fw`} value={own.weight} placeholder={tx("Predeterminado")} listId={`${id}-fw-list`} onCommit={(n) => (n === undefined ? drop("weight") : patch({ weight: n }, "fw"))} />
+          <datalist id={`${id}-fw-list`}>{BX_WEIGHTS.map((w) => <option key={w} value={w} />)}</datalist>
         </div>
         <NumField id={`${id}-tr`} label={tx("Espaciado")} value={own.tracking} min={-0.1} max={0.5} step={0.01} suffix="em" onChange={(n) => (n === undefined ? drop("tracking") : patch({ tracking: n }, "tr"))} />
         <div className="flex items-center gap-1">
