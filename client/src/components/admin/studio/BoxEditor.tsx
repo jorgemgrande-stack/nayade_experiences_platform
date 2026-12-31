@@ -9,6 +9,7 @@ import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/Devic
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
 import type { PageBlock } from "@shared/pageBlocks";
 import type { Len } from "@shared/studio/lengths";
+import { GEO_ALIGNS, GEO_BY_TYPE, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
 import { ALIGNS, DISPLAYS, FLEX_DIRS, JUSTIFIES, TRACK_UNITS, copyBoxToAll, normalizeBoxModel, setBoxSpec, type BoxSpec, type ContainerSpec, type Dim, type Track } from "@shared/studio/boxModel";
 
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
@@ -89,6 +90,53 @@ function ContainerFields({ id, c, onChange }: { id: string; c: ContainerSpec; on
   );
 }
 
+const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", actions: "Fila de botones" };
+const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
+
+/** Medidas de las partes de dentro del bloque (BE-24, BE-28, BE-34): solo las que tiene ese tipo de bloque. */
+function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: PageBlock["type"]; geo: BoxSpec["geo"]; onChange: (region: GeoRegion, p: Partial<GeoSpec>, key: string) => void }) {
+  const tx = useStudioText();
+  const regions = GEO_BY_TYPE[type];
+  if (!regions) return null;
+  return (
+    <details className="rounded-md border border-border p-2" data-studio-geo>
+      <summary className="cursor-pointer text-xs font-medium">{tx("Medidas interiores")}</summary>
+      <div className="mt-2 space-y-3">
+        <p className="text-xs leading-relaxed text-muted-foreground">{tx("Medidas exactas de lo que hay dentro del bloque, solo para este tamaño. Vacío = la medida de siempre.")} {regions.page && tx("La anchura máxima incluye el relleno. Para que el contenido sea más ancho que el marco, amplía primero el marco.")}</p>
+        {GEO_REGIONS.map((r) => {
+          const fields = regions[r];
+          if (!fields) return null;
+          const g = geo?.[r] ?? {};
+          const rid = `${id}-geo-${r}`;
+          return (
+            <fieldset key={r} className="space-y-2 rounded-md border border-border p-2" data-geo-region={r}>
+              <legend className="px-1 text-xs font-medium">{tx(GEO_LABEL[r])}</legend>
+              {fields.includes("maxW") && <DimInput id={`${rid}-maxw`} label={tx("Anchura máx.")} value={g.maxW} onChange={(d) => onChange(r, { maxW: d }, "maxW")} />}
+              {fields.includes("minH") && <DimInput id={`${rid}-minh`} label={tx("Altura mín.")} value={g.minH} onChange={(d) => onChange(r, { minH: d }, "minH")} />}
+              {fields.includes("align") && (
+                <label className="block space-y-1 text-xs text-muted-foreground">{tx("Colocación")}
+                  <select id={`${rid}-align`} value={g.align ?? ""} onChange={(e) => onChange(r, { align: (e.target.value || undefined) as GeoAlign | undefined }, "align")} className={fieldCls}>
+                    <option value="">{tx("Predeterminado")}</option>
+                    {GEO_ALIGNS.map((a) => <option key={a} value={a}>{tx(ALIGN_LABEL[a])}</option>)}
+                  </select></label>
+              )}
+              {fields.includes("pad") && GEO_SIDES.map((s) => (
+                <LenInput key={s} id={`${rid}-pad-${s}`} label={tx(GEO_SIDE_LABEL[s])} units={GEO_PAD_UNITS} value={g.pad?.[s]} onChange={(l) => onChange(r, { pad: { ...g.pad, [s]: l } }, `pad-${s}`)} />
+              ))}
+              {fields.includes("gap") && (
+                <>
+                  <LenInput id={`${rid}-gx`} label={tx("Separación horizontal")} value={g.gapX} onChange={(l) => onChange(r, { gapX: l }, "gapX")} />
+                  <LenInput id={`${rid}-gy`} label={tx("Separación vertical")} value={g.gapY} onChange={(l) => onChange(r, { gapY: l }, "gapY")} />
+                </>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const device = useContext(StudioDeviceContext);
@@ -124,6 +172,8 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
           <DimInput id={`${block.id}-${device}-maxh`} label={tx("Altura máx.")} value={own.maxH} onChange={setDim("maxH")} />
         </div>
       </details>
+      <InnerGeometryFields key={`${block.id}-${device}`} id={`${block.id}-${device}`} type={block.type} geo={own.geo}
+        onChange={(r, p, key) => write((box) => setBoxSpec(box, device, { ...(box?.[device] ?? {}), geo: { ...box?.[device]?.geo, [r]: { ...box?.[device]?.geo?.[r], ...p } } }), `geo-${r}-${key}`)} />
       <fieldset className="space-y-1 rounded-md border border-border p-2">
         <legend className="px-1 text-xs font-medium">{tx("Relación de aspecto")}</legend>
         <div className="flex items-center gap-1">
