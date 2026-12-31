@@ -4567,6 +4567,9 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
   useApplySiteBreakpoints();
+  // BE-19: la página entera se repinta al llegar los cortes del sitio. El CSS por dispositivo que se genera en `BlockList` (dimensiones y
+  // posición) se quedaba con los cortes de serie, con los valores de otro tamaño, hasta el siguiente repintado (p. ej. al seleccionar)
+  useActiveBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);

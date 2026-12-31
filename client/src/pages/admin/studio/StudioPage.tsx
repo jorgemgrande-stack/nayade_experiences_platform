@@ -49,6 +49,7 @@ import { CANVAS_STALL_MS } from "@shared/studio/panelStates";
 import { collectPriceRefs, prePublishIssues, type PublishIssue } from "@shared/studio/prePublish";
 import { classifyOverflow, intentionalIds, overflowMessage } from "@shared/studio/responsiveAv";
 import { setOverflowOk } from "@shared/studio/responsive";
+import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
 import { OverflowReport, useCustomWidths } from "@/components/admin/studio/OverflowReport";
 import { ResponsiveTools } from "@/components/admin/studio/ResponsiveTools";
 import { measureCanvasOverflow } from "@/lib/studioOverflow";
@@ -114,7 +115,7 @@ import { localeAutonym } from "@/hooks/useSiteLocale";
 import { ContentLanguageSelect } from "@/components/admin/content/ContentLanguageSelect";
 import { TranslationSettings, type PendingSettings } from "@/components/admin/content/TranslationSettings";
 import { useI18n } from "@/i18n/I18nProvider";
-import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, clampPreviewWidth, deviceForWidth, widthFromDrag } from "@shared/studio/previewWidth";
+import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_PRESETS, canvasWidthFor, clampPreviewWidth, deviceForWidth, widthFromDrag } from "@shared/studio/previewWidth";
 
 const DEVICES: ReadonlyArray<{ key: Device; label: string; width: number; icon: typeof Monitor }> = [
   { key: "desktop", label: "Ordenador", width: 1280, icon: Monitor },
@@ -277,6 +278,9 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // En un móvil el lienzo arranca en la vista de móvil: el de ordenador no cabría sin desbordar
   // Ancho libre del lienzo (null = el del dispositivo elegido)
   const [customWidth, setCustomWidth] = useState<number | null>(null);
+  // BE-19: el editor usa los mismos cortes del sitio que el lienzo (que es otra ventana): el dispositivo que se edita es el que se ve
+  useApplySiteBreakpoints();
+  const breakpoints = useActiveBreakpoints();
   const [customRefWidths, setCustomRefWidths] = useCustomWidths();
   const [device, setDevice] = useState<Device>(() => (typeof window !== "undefined" && window.innerWidth < 640 ? "mobile" : "desktop"));
   const [pro, setProState] = useState(readMode);
@@ -1190,7 +1194,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     return () => ro.disconnect();
   }, []);
   const baseDev = DEVICES.find((d) => d.key === device)!;
-  const dev = customWidth ? { ...baseDev, width: customWidth } : baseDev;
+  const dev = { ...baseDev, width: customWidth ?? canvasWidthFor(device, baseDev.width, breakpoints) };
   /** Aplica un ancho libre y edita la configuración del dispositivo que le corresponde en la web */
   const applyWidth = (raw: unknown) => {
     const w = clampPreviewWidth(raw);
@@ -1336,7 +1340,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 role="radio"
                 aria-checked={device === d.key}
                 aria-label={tx(d.label)}
-                title={tx("{label} ({width} px)", { label: tx(d.label), width: d.width })}
+                title={tx("{label} ({width} px)", { label: tx(d.label), width: canvasWidthFor(d.key, d.width, breakpoints) })}
                 onClick={() => {
                   setCustomWidth(null);
                   setDevice(d.key);
