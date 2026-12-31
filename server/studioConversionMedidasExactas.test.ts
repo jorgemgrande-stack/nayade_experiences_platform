@@ -106,4 +106,11 @@ describe("conversión conserva la APARIENCIA del módulo", () => {
     expect(img.box.desktop.geo.page.pad.l).toEqual(L(0));
     expect(title.box.desktop.geo.page.pad).toMatchObject({ t: L(20), l: L(20), r: L(20) });
   });
+
+  it("un módulo con otros ajustes de «Estilo» (márgenes a 0 de serie) conserva su espaciado vertical", () => {
+    const b = { ...withId(createBlock("features", { title: "T", intro: "", columns: "3", items: feat(3) } as never) as PageBlock, "f5"), style: { padTop: "0", padBottom: "0", anchor: "a" } } as unknown as PageBlock;
+    const out = convert(b, false);
+    expect(out[0].box.desktop.geo.page.pad.t).toEqual(L(56));
+    expect(out[1].box.desktop.geo.page.pad.b).toEqual(L(56));
+  });
 });

@@ -134,8 +134,10 @@ function stackCard(sec: PageBlock, pieces: { block: PageBlock; gap: number; text
   });
 }
 /** Fondo y borde de la tarjeta del módulo (colores del tema), editables en «Apariencia». */
-function cardSurface(look: unknown, fill: boolean, strong: boolean): Record<string, unknown> | undefined {
+function cardSurface(look: unknown, fill: boolean, strong: boolean, radius: string): Record<string, unknown> | undefined {
   const own = (look ? clone(look) : {}) as Record<string, unknown>;
+  const r = radius === "l" ? 32 : radius === "s" ? 8 : radius === "0" ? 0 : 16;
+  if (fill && !own.radius && r) own.radius = { tl: r, tr: r, br: r, bl: r };
   if (fill && !own.fill) own.fill = { kind: "solid", color: "card" };
   if (strong && !own.border) {
     const edge = { w: 2, style: "solid", color: "foreground", alpha: 30 };
@@ -146,6 +148,8 @@ function cardSurface(look: unknown, fill: boolean, strong: boolean): Record<stri
 /** Margen vertical del módulo (56 px, 40 en el móvil) y separación bajo su cabecera (40 / 32). */
 const MODULE_PAD: Record<Dev, number> = { desktop: 56, tablet: 56, mobile: 40 };
 const HEADER_GAP: Record<Dev, number> = { desktop: 40, tablet: 40, mobile: 32 };
+/** Sin margen propio: «0» es el valor de serie que queda al guardar cualquier otro ajuste de «Estilo». */
+const unset = (v: unknown): boolean => v === undefined || v === "0";
 /** La cabecera y las filas conservan el espaciado y la tipografía del módulo (salvo que tuviera márgenes propios en «Estilo»). */
 function moduleFrame(from: PageBlock, header: PageBlock[], rows: PageBlock[], first: boolean): void {
   const st = ((from as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
@@ -162,11 +166,11 @@ function moduleFrame(from: PageBlock, header: PageBlock[], rows: PageBlock[], fi
         const spec = (box[d] ??= {}) as { geo?: { content?: Record<string, unknown> } };
         ((spec.geo ??= {}).content ??= {}).maxW ??= { kind: "len", len: px(672) };
       }
-      padOf(h, (d) => ({ t: k === 0 && st.padTop === undefined ? px(MODULE_PAD[d]) : px(k === 0 ? 0 : 12), b: px(k === header.length - 1 ? HEADER_GAP[d] : 0) }));
+      padOf(h, (d) => ({ t: k === 0 && unset(st.padTop) ? px(MODULE_PAD[d]) : px(k === 0 ? 0 : 12), b: px(k === header.length - 1 ? HEADER_GAP[d] : 0) }));
     });
-  } else if (rows[0] && st.padTop === undefined) padOf(rows[0], (d) => ({ t: px(MODULE_PAD[d]) }));
+  } else if (rows[0] && unset(st.padTop)) padOf(rows[0], (d) => ({ t: px(MODULE_PAD[d]) }));
   const last = rows[rows.length - 1];
-  if (last && st.padBottom === undefined) padOf(last, (d) => ({ b: px(MODULE_PAD[d]) }));
+  if (last && unset(st.padBottom)) padOf(last, (d) => ({ b: px(MODULE_PAD[d]) }));
 }
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
@@ -254,7 +258,7 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
   if (overlay) cardBox(card, measures(b, 20));
   else stackCard(card as unknown as PageBlock, kids.map((block, k) => ({ block, gap: k === 0 ? 0 : block.type === "button" ? 12 : 8, text: block.type === "text" })), measures(b, 20), bleed);
   if (layers.length) card.layers = layers;
-  const look = cardSurface(c.app?.look, !overlay && !layers.length, d.cardBorder === "strong");
+  const look = cardSurface(c.app?.look, !overlay && !layers.length, d.cardBorder === "strong", String(style.radius));
   if (look) card.look = look;
   const link = itemLink(c, d.cardLinkAll === "on");
   if (link) card.link = link;
@@ -426,7 +430,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
     boxPx: b.data.iconBoxPx || String(preset[0]), glyphPx: b.data.iconGlyphPx || String(preset[1]), radiusPx: b.data.iconRadiusPx || (shape === "circle" ? "999" : shape === "none" ? "0" : "12"),
   };
   const image = has(f.imageUrl);
-  if (image) kids.push(createBlock("image", { url: f.imageUrl!, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
+  if (image) kids.push(createBlock("image", { url: f.imageUrl!, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }), ...(rowsVariant ? {} : { ratio: "4-3" as const, ratioMobile: "4-3" as const }) }) as PageBlock);
   else kids.push(createBlock("icon", iconData as never) as PageBlock);
   if (has(f.title)) { const t = heading(f.title, "", "h3", "left"); typography(t, "title", { size: 18, line: 28, weight: 600 }); kids.push(t); }
   if (has(f.text)) { const t = textBlock(paragraphs(f.text)); typography(t, "body", rowsVariant ? { size: 15, line: 24, color: "muted-foreground" } : { size: 14, line: 20, color: "muted-foreground" }); kids.push(t); }
@@ -445,7 +449,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   // La variante en filas no tiene tarjeta: sin relleno propio
   stackCard(sec as unknown as PageBlock, pieces, measures(b, cardLike ? 24 : 0), image && cardLike);
   if (layers.length) sec.layers = layers;
-  const look = cardSurface(f.app?.look, cardLike && !layers.length, false);
+  const look = cardSurface(f.app?.look, cardLike && !layers.length, false, "m");
   if (look) sec.look = look;
   return sec as unknown as PageBlock;
 }
@@ -458,7 +462,7 @@ function featuresPlan(b: BlockOf<"features">, first: boolean): CompositionPlan |
   nonDefaultParts(b, losses);
   // Ajustes del módulo de Ventajas sin bloque equivalente: se avisan, no se pierden en silencio
   const FEATURE_DEFAULT: Record<string, string> = { variant: "cards", iconShape: "auto", iconSize: "auto", iconGap: "auto" };
-  for (const k of ["variant", "iconShape", "iconSize", "iconColor", "iconBg", "iconGap"] as const) {
+  for (const k of ["variant", "iconColor", "iconBg"] as const) {
     const v = (d as unknown as Record<string, unknown>)[k];
     if (v !== undefined && v !== "" && v !== null && v !== FEATURE_DEFAULT[k]) losses.push({ code: "blockField", field: k });
   }
@@ -503,8 +507,8 @@ function tabSelector(label: string, i: number, key: string): PageBlock {
   padOf(piece, () => ({ t: px(12), r: px(16), b: px(10), l: px(16) }));
   trimParagraph(piece);
   const line = (color: string, alpha?: number) => ({ bottom: { w: 2, style: "solid", color, ...(alpha === undefined ? {} : { alpha }) } });
-  block.look = { base: { border: line("primary", 0) }, selected: { border: line("primary", 100) } };
-  const on = { typo: { body: { color: "foreground" } } };
+  block.look = { base: { border: line("primary", 0) } };
+  const on = { typo: { body: { color: "foreground" } }, look: { base: { border: line("primary", 100) } } };
   block.interact = {
     on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key, value: String(i) }] }],
     react: [...(i === 0 ? [{ key, is: "", ...on }] : []), { key, is: String(i), ...on }],
@@ -539,6 +543,7 @@ function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): Composit
     // Cada pestaña con su ancho natural y la línea inferior de la lista, como el módulo
     const box = boxOf(row);
     for (const dev of DEVS) (box[dev] ??= {}).cols = { display: "flex", wrap: true, gapX: px(4), gapY: px(4) };
+    if (!nested) padOf(row, () => ({ t: px(0), b: px(0) }));
     (row as unknown as { look: unknown }).look = { base: { border: { bottom: { w: 1, style: "solid", color: "border" } } } };
     // Más de ocho pestañas no caben en una sección: el resto se añade debajo
     for (let i = 8; i < d.items.length; i++) losses.push({ code: "itemField", n: i + 1, field: "label" });
@@ -557,11 +562,16 @@ function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): Composit
       const link = buttonBlock(t.linkLabel, t.linkUrl, "outline", "left") as unknown as { data: Record<string, unknown> };
       link.data.variant = "link";
       link.data.bx = { devices: { desktop: { fontSize: px(14), weight: 600, border: { w: { b: 0 } } } } };
-      add(link as unknown as PageBlock);
+      // El enlace no admite relleno vertical propio: su separación va en el margen
+      const piece = link as unknown as PageBlock;
+      const first = kids.length === 0;
+      add(piece);
+      pieces[pieces.length - 1].gap = 0;
+      if (!first) (piece as unknown as { space: unknown }).space = { desktop: { mt: px(8) }, tablet: { mt: px(8) }, mobile: { mt: px(8) } };
     }
     const card = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "none", valign: "top" }) as unknown as Record<string, unknown>;
     card.style = { ...((card.style as Record<string, unknown>) ?? {}), border: "thin", radius: "m", shadow: "s" };
-    card.look = { base: { fill: { kind: "solid", color: "card", alpha: 60 } } };
+    card.look = { base: { fill: { kind: "solid", color: "card", alpha: 60 }, radius: { tl: 16, tr: 16, br: 16, bl: 16 } } };
     const m = measures(b, 24);
     m.mobile.pad = { t: px(20), r: px(20), b: px(20), l: px(20) };
     stackCard(card as unknown as PageBlock, pieces, m, false);
@@ -572,7 +582,10 @@ function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): Composit
     // Dentro de otra sección no cabe un nivel más: el panel queda sin el marco que limita el ancho
     const panel = (nested ? card : frameSection([card as unknown as PageBlock], 768)) as unknown as Record<string, unknown>;
     panel.interact = { react };
-    padOf(panel as unknown as PageBlock, (dev) => ({ t: px(20), b: px(20 + (st.padBottom === undefined ? (dev === "mobile" ? 32 : 40) : 0)) }));
+    const below = (dev: Dev) => 20 + (unset(st.padBottom) ? (dev === "mobile" ? 32 : 40) : 0);
+    // Anidado, el panel es la propia tarjeta (su relleno es el del interior): la separación va en el margen
+    if (nested) panel.space = Object.fromEntries(DEVS.map((dev) => [dev, { mt: px(20), mb: px(below(dev)) }]));
+    else padOf(panel as unknown as PageBlock, (dev) => ({ t: px(20), b: px(below(dev)) }));
     return panel as unknown as PageBlock;
   });
   const list = rowsOfSelectors.length && !nested ? [frameSection(rowsOfSelectors, 768)] : rowsOfSelectors;
@@ -584,7 +597,7 @@ function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): Composit
       const box = boxOf(h);
       for (const dev of DEVS) {
         const pad = (box[dev] as { geo: { page: { pad: Record<string, unknown> } } }).geo.page.pad;
-        if (k === 0 && st.padTop === undefined) pad.t = px(desk(dev));
+        if (k === 0 && unset(st.padTop)) pad.t = px(desk(dev));
         if (k === header.length - 1) pad.b = px(has(d.intro) ? 4 : 0);
       }
     });

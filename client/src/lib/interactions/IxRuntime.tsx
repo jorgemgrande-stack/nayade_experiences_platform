@@ -236,7 +236,10 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
   useEffect(() => { if (click && ref.current) setBare(!ref.current.querySelector("a[href],button,input,select,textarea,[role=button]")); }, [click, eb]);
   const pressedRule = block.interact?.on?.find((r) => r.on === "click" && r.do[0]?.kind === "setState");
   const selected = ix.state[selKey(block.id)] === "1";
-  const pressed = pressedRule ? ix.state[pressedRule.do[0].key as string] === (pressedRule.do[0].value ?? "") : (block.interact?.react?.some((r) => r.key === selKey(block.id)) || selected) ? selected : undefined;
+  // Sin elegir nada todavía, la que reacciona al estado vacío es la seleccionada de serie (primera pestaña)
+  const chosen = pressedRule ? ix.state[pressedRule.do[0].key as string] : undefined;
+  const byDefault = !!pressedRule && !chosen && !!block.interact?.react?.some((r) => r.key === pressedRule.do[0].key && r.is === "");
+  const pressed = pressedRule ? byDefault || chosen === (pressedRule.do[0].value ?? "") : (block.interact?.react?.some((r) => r.key === selKey(block.id)) || selected) ? selected : undefined;
 
   return (
     <div
