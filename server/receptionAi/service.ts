@@ -117,6 +117,8 @@ export interface ReceptionDeps {
   crmAvailable?: () => Promise<boolean>;
   /** IA central del Core (consumo medido y limitado por empresa). Lanza si no está disponible o se agotó la cuota. */
   llm: (messages: LlmMessage[]) => Promise<string>;
+  /** Tarifas vigentes que responden a lo que se pregunta en el chat (dato en vivo); "" si la pregunta no va de eso. */
+  tariffs?: (query: string) => Promise<string>;
   vapi: {
     /** Credencial `vapi` de la bóveda de la empresa. */
     credentials: () => Promise<{ apiKey: string | null; webhookSecret: string | null }>;
@@ -304,6 +306,14 @@ export class ReceptionService {
     }
   }
 
+  /** Prompt del chat: el de siempre más las tarifas que pida la pregunta, si la empresa comparte su catálogo. */
+  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<string> {
+    const s = settings ?? (await this.d.store.settings());
+    const prompt = await this.promptFor("chat", s);
+    const live = s.includeCatalog && this.d.tariffs ? await this.d.tariffs(question).catch(() => "") : "";
+    return live ? `${prompt}\n\n# Tarifas (dato en vivo; manda sobre cualquier importe anterior)\n${live}` : prompt;
+  }
+
   private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
@@ -328,7 +338,7 @@ export class ReceptionService {
     const q = cleanText(question, RECEPTION_LIMITS.chatMessageMax, true);
     if (!q) throw invalid("Escribe una pregunta.");
     try {
-      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.promptFor("chat") }, { role: "user", content: q }]), 2000);
+      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.chatPrompt(q) }, { role: "user", content: q }]), 2000);
       return reply ? { reply, ai: true } : { reply: FALLBACK_REPLY, ai: false };
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
@@ -662,7 +672,7 @@ export class ReceptionService {
     if (await this.d.store.reserveDaily("chat_reply", day, settings.chatDailyLimit)) {
       try {
         const past = history.filter((m): m is StoredMessage & { role: "user" | "assistant" } => m.role !== "tool").slice(-RECEPTION_LIMITS.chatHistoryMax);
-        const messages: LlmMessage[] = [{ role: "system", content: await this.promptFor("chat", settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
+        const messages: LlmMessage[] = [{ role: "system", content: await this.chatPrompt(content, settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
         reply = cleanText(await this.d.llm(messages), 2000);
         if (reply) origin = "ai";
       } catch {

@@ -85,6 +85,10 @@ export function receptionService(): ReceptionService {
         throw e; // sin poder comprobarlo, el número entrante no se guarda
       }
     },
+    tariffs: async (query) => {
+      const { liveTariffs, tariffAnswer } = await import("../knowledge/commercial");
+      return tariffAnswer(await liveTariffs(), query, 1200);
+    },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.

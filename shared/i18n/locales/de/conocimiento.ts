@@ -199,7 +199,7 @@ export default {
     viewEntries: "Einträge ansehen",
     desc: {
       studio: "Veröffentlichte Seiten Ihrer Website (Studio) und Unternehmensdaten aus den öffentlichen Einstellungen. Entwürfe, Versionen und ausgeblendete Blöcke bleiben außen vor.",
-      catalog: "Beschreibungen, enthaltene Leistungen und Bedingungen Ihrer veröffentlichten Produkte. Preis und Verfügbarkeit werden immer im Moment abgefragt und nicht kopiert.",
+      catalog: "Beschreibungen, enthaltene Leistungen und Bedingungen der veröffentlichten Produkte Ihres Shops. Preise, Tarife und Verfügbarkeit werden nicht kopiert: Die Assistenten fragen sie beim Antworten ab (im Simulator ausprobieren).",
       company: "Unternehmensprofil: Zusammenfassung, Adressen, Öffnungszeiten, Kontakt, Richtlinien und Standorte.",
       studio_collections: "Veröffentlichte Einträge der Studio-Sammlungen. Entwürfe und zurückgezogene Einträge bleiben außen vor; Preise werden nicht kopiert.",
       studio_catalog: "Veröffentlichte eigene Tarife deines Unternehmens: Name, Beschreibung und Leistungsumfang. Der Betrag wird nicht kopiert, sondern immer im aktuellen Katalog nachgeschlagen.",

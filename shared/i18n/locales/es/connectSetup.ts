@@ -83,7 +83,7 @@ export default {
       secret: "Falta la clave de verificación de llamadas de Vapi (al menos 24 caracteres), en la misma integración.",
       disabled: "La recepcionista está desactivada: puedes prepararlo todo, pero no atenderá hasta que la actives.",
     },
-    catalogEmpty: "Tu empresa no tiene productos publicados en Elephant Core, así que la recepcionista no recibe precios de ese catálogo. Si ofreces servicios o planes que no están en él, cuéntalos en «Lo que sabe».",
+    catalogEmpty: "Tu tienda no tiene productos publicados. Si tienes planes y tarifas publicados, el chat y la consulta de conocimiento los leen en el momento de responder: no hace falta copiarlos aquí.",
     test: { label: "Primera prueba", later: "Se prueba con el módulo activo: escribe en el chat o llama a tu número.", now: "Escribe en el chat o llama a tu número y comprueba la conversación en el registro." },
   },
 };
