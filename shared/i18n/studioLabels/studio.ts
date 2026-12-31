@@ -856,6 +856,8 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Solo hace falta si el icono no lleva texto y significa algo o enlaza a algún sitio.": "Nur nötig, wenn das Symbol keinen Text hat und etwas bedeutet oder verlinkt ist.",
   "Fondo del icono": "Symbolhintergrund",
   "Segundo color del fondo (degradado)": "Zweite Hintergrundfarbe (Verlauf)",
+  "Indicador de cada pregunta": "Anzeige je Frage",
+  "Una caja por pregunta": "Ein Kasten je Frage",
   "Espaciador": "Abstandhalter",
   "Un hueco entre bloques con la altura que elijas": "Ein Abstand zwischen Blöcken in der gewünschten Höhe",
   "Pequeña": "Klein",

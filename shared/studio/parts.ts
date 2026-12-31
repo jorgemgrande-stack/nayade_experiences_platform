@@ -397,7 +397,10 @@ export function setPartLogo<T extends WithParts>(block: T, key: string, device: 
 /** Cambia un ajuste de tipografía, forma o fondo de la parte (`undefined` lo devuelve al heredado). */
 export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg" | "bg2" | "hoverBg" | "hoverColor", value: string | boolean | undefined): T {
   const v = value === false ? undefined : value;
-  return withPart(block, key, clean({ ...currentPart(block, key), [prop]: v === true ? true : v }));
+  const next = { ...currentPart(block, key), [prop]: v === true ? true : v };
+  // Sin fondo no hay degradado: el segundo color no queda guardado para reaparecer después
+  if (prop === "bg" && v === undefined) delete next.bg2;
+  return withPart(block, key, clean(next));
 }
 
 /** Quita la parte (oculta, conservando su texto) o la recupera. */
