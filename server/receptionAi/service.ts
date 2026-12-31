@@ -14,6 +14,7 @@
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
+import { markSent, preserveLiveAssistant } from "../voicePreserve";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -117,6 +118,8 @@ export interface ReceptionDeps {
   crmAvailable?: () => Promise<boolean>;
   /** IA central del Core (consumo medido y limitado por empresa). Lanza si no está disponible o se agotó la cuota. */
   llm: (messages: LlmMessage[]) => Promise<string>;
+  /** Tarifas vigentes que responden a lo que se pregunta en el chat (dato en vivo); "" si la pregunta no va de eso. */
+  tariffs?: (query: string) => Promise<string>;
   vapi: {
     /** Credencial `vapi` de la bóveda de la empresa. */
     credentials: () => Promise<{ apiKey: string | null; webhookSecret: string | null }>;
@@ -136,6 +139,8 @@ export interface ReceptionDeps {
    * asistente que se sincroniza es EXACTAMENTE el histórico (mismo cuerpo y mismo hash).
    */
   profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>;
+  /** Copia del asistente antes de actualizarlo; si no se puede guardar, no se actualiza. */
+  backup?: (live: unknown) => Promise<void>;
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
@@ -320,6 +325,14 @@ export class ReceptionService {
     }
   }
 
+  /** Prompt del chat: el de siempre más las tarifas que pida la pregunta, si la empresa comparte su catálogo. */
+  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<string> {
+    const s = settings ?? (await this.d.store.settings());
+    const prompt = await this.promptFor("chat", s);
+    const live = s.includeCatalog && this.d.tariffs ? await this.d.tariffs(question).catch(() => "") : "";
+    return live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt;
+  }
+
   private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
@@ -344,7 +357,7 @@ export class ReceptionService {
     const q = cleanText(question, RECEPTION_LIMITS.chatMessageMax, true);
     if (!q) throw invalid("Escribe una pregunta.");
     try {
-      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.promptFor("chat") }, { role: "user", content: q }]), 2000);
+      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.chatPrompt(q) }, { role: "user", content: q }]), 2000);
       return reply ? { reply, ai: true } : { reply: FALLBACK_REPLY, ai: false };
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
@@ -415,13 +428,32 @@ export class ReceptionService {
     await this.d.vapi.beforeCall?.();
     const payload = await this.assistantPayload(settings, secret);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
-    const send = (method: "POST" | "PATCH", url: string) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000) });
+    const send = (method: "POST" | "PATCH", url: string, body: unknown = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
     let res: Response;
     try {
-      res = settings.vapiAssistantId ? await send("PATCH", `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}`) : await send("POST", `${VAPI_BASE_URL}/assistant`);
+      const url = settings.vapiAssistantId ? `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}` : null;
+      if (url) {
+        // Sin leer lo que hay no se escribe: se perderían la voz y los ajustes del asistente
+        const found = await this.d.vapi.fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(15_000) });
+        if (found.ok || found.status === 404) {
+          const saved = await this.d.profile?.().catch(() => null);
+          const p = saved?.saved ? saved.profile : null;
+          const chosen = { voice: !!p?.voiceId, greeting: !!settings.greeting?.trim(), farewell: !!p?.farewell };
+          let body: Record<string, unknown> = payload;
+          if (found.ok) {
+            const live = await found.json();
+            body = preserveLiveAssistant(payload, live, chosen);
+            await this.d.backup?.(live).catch(() => {
+              throw new ReceptionError("unavailable", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+            });
+          }
+          res = await send("PATCH", url, body);
+        } else res = found;
+      } else res = await send("POST", `${VAPI_BASE_URL}/assistant`, markSent(payload));
       // El asistente se borró en Vapi: se crea otro
-      if (settings.vapiAssistantId && res.status === 404) res = await send("POST", `${VAPI_BASE_URL}/assistant`);
-    } catch {
+      if (settings.vapiAssistantId && res.status === 404) res = await send("POST", `${VAPI_BASE_URL}/assistant`, markSent(payload));
+    } catch (e) {
+      if (e instanceof ReceptionError) throw e;
       throw new ReceptionError("unavailable", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
     }
     if (res.status === 401 || res.status === 403) throw new ReceptionError("not_configured", "Vapi ha rechazado la clave de acceso de tu empresa: revísala en la integración de Vapi.");
@@ -611,7 +643,14 @@ export class ReceptionService {
     if (msg.type !== "end-of-call-report") return false;
     const call = msg.call ?? {};
     const settings = await this.d.store.settings();
-    if (!this.belongs(settings, call.assistantId ?? msg.assistantId ?? null) || (call.assistantId == null && msg.assistantId == null)) return false;
+    const assistantId = call.assistantId ?? msg.assistantId ?? null;
+    if (assistantId == null) return false;
+    // También las llamadas reales del asistente conectado en «Llamadas IA» (con la recepcionista activada) entran en sus
+    // conversaciones: sin esto la pantalla decía «0 conversaciones» aunque hubiera habido llamadas
+    const connected = !this.belongs(settings, assistantId) && settings.enabled && (await this.d.connectedAssistant?.().catch(() => null))?.id === assistantId;
+    if (!this.belongs(settings, assistantId) && !connected) return false;
+    // Las pruebas desde el navegador («Probar mi asistente») no son llamadas de clientes
+    if (connected && call.type === "webCall") return false;
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
     if (!callId) return false;
     const conv = await this.d.store.ensureConversation("voice", callId);
@@ -690,7 +729,7 @@ export class ReceptionService {
     if (await this.d.store.reserveDaily("chat_reply", day, settings.chatDailyLimit)) {
       try {
         const past = history.filter((m): m is StoredMessage & { role: "user" | "assistant" } => m.role !== "tool").slice(-RECEPTION_LIMITS.chatHistoryMax);
-        const messages: LlmMessage[] = [{ role: "system", content: await this.promptFor("chat", settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
+        const messages: LlmMessage[] = [{ role: "system", content: await this.chatPrompt(content, settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
         reply = cleanText(await this.d.llm(messages), 2000);
         if (reply) origin = "ai";
       } catch {

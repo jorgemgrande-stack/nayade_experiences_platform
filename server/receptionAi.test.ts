@@ -193,7 +193,7 @@ function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfi
     vapi: {
       credentials: async () => w.creds,
       fetch: async (url, init) => {
-        w.fetches.push({ url, method: String(init.method), body: JSON.parse(String(init.body)), auth: String((init.headers as any).Authorization) });
+        w.fetches.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : undefined, auth: String((init.headers as any).Authorization) });
         const r = w.responses.shift() ?? { status: 201, body: { id: "asst_qa_1" } };
         return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
       },
@@ -326,6 +326,33 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
   });
 
+  it("el informe final de una llamada del asistente conectado aparece en las conversaciones, una vez y sin admitir ajenos", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const report = (assistantId: string) => ({ message: { type: "end-of-call-report", call: { id: "llamada-conectada", assistantId }, durationSeconds: 42, endedReason: "customer-ended-call", summary: "Preguntó por los planes." } });
+    expect(await w2.svc.recordCallReport(report("asst_ajeno"))).toBe(false);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "prueba", assistantId: "asst_voz_1", type: "webCall" } } })).toBe(false);
+    expect(await w2.svc.recordCallReport(report("asst_voz_1"))).toBe(true);
+    await w2.svc.recordCallReport(report("asst_voz_1"));
+    expect(w2.store.convs).toHaveLength(1);
+    expect(w2.store.convs[0]).toMatchObject({ channel: "voice", durationSeconds: 42 });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
+  });
+
+  it("el chat web recibe las tarifas en vivo que pide la pregunta, y no si la empresa no comparte su catálogo", async () => {
+    const asked: string[] = [];
+    const prompts: string[] = [];
+    const w2 = world(undefined, { tariffs: async (q: string) => { asked.push(q); return "Básico: 11 € al mes, más IVA."; }, llm: async (m) => { prompts.push(m[0].content); return "ok"; } });
+    await w2.svc.saveSettings(input({ includeCatalog: true }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(asked).toEqual(["¿Cuánto cuesta?"]);
+    expect(prompts[0]).toContain("Básico: 11 € al mes");
+    await w2.svc.saveSettings(input({ includeCatalog: false }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(prompts[1]).not.toContain("Básico: 11 €");
+  });
+
   describe("solicitudes por voz del asistente conectado", () => {
     const AI = { assistantId: "asst_voz_1" };
     const connected = { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) };
@@ -433,14 +460,17 @@ describe("servicio: configuración, conocimiento y voz", () => {
 
     await w.svc.addKnowledge({ kind: "info", question: "Nuevo", answer: "Dato" }, 1);
     expect((await w.svc.voiceStatus())).toMatchObject({ inSync: false, phase: "configured" }); // cambios sin sincronizar: aún no coincide con Vapi
-    w.responses.push({ status: 200, body: { id: "asst_qa_1" } });
+    // Antes de modificar se lee lo que hay en Vapi, para no devolver la voz a los valores de serie
+    w.responses.push({ status: 200, body: { id: "asst_qa_1", voice: { provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 } } }, { status: 200, body: { id: "asst_qa_1" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: false });
-    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
-    expect(JSON.stringify(w.fetches[1].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "GET" });
+    expect(w.fetches[2]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
+    expect(JSON.stringify(w.fetches[2].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[2].body.voice).toEqual({ provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 });
 
-    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
+    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_2", created: true });
-    expect(w.fetches.slice(2).map((f) => f.method)).toEqual(["PATCH", "POST"]);
+    expect(w.fetches.slice(3).map((f) => f.method)).toEqual(["GET", "PATCH", "POST"]);
 
     w.responses.push({ status: 401, body: {} });
     await expect(w.svc.syncVoice()).rejects.toThrow(/rechazado la clave/);

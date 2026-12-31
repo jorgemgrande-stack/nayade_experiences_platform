@@ -177,6 +177,7 @@ export function buildTenantAssistantProfile(src: TenantProfileSource): TenantAss
     company,
     language: localeFor(s.language),
     voiceId: effectiveVoice(s.language, p.voiceId),
+    chosen: { voice: !!p.voiceId, greeting: !!s.greeting?.trim(), farewell: !!p.farewell },
     firstMessage: s.greeting?.trim() || defaultGreeting(s, company, "voice"),
     endCallMessage: p.farewell ?? (FAREWELL[s.language] ?? FAREWELL.es)(company),
     personality: p.personality,

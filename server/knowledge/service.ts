@@ -6,8 +6,9 @@
 import {
   KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, EXTERNAL_CHANNELS, channelModeOf, type KnowledgeChannelMode, SOURCE_CHANGED_TAG, accessDecision, allowedLevels, isExternal, contentHash, deriveState, detectConflicts,
   renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
-  type KnowledgeStatus, type RetrieveResult,
+  type KnowledgeStatus, type RetrieveResult, type Retrieved,
 } from "../../shared/knowledge";
+import { tariffAnswer, tariffEntry, type Tariff } from "./commercial";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
 import { CHANNELS_BY_ASSISTANT, channelOverview, type ChannelOverview } from "./channelOverview";
@@ -100,8 +101,35 @@ const LEGACY = "reception_legacy";
 const NEW_ASSISTANTS: ReadonlySet<string> = new Set(["elea", "voice-tool", "copilot"]);
 const NEW_CONSUMERS: ReadonlySet<string> = new Set(["elea", "voice_tool", "copilot"]);
 
+/** Tope del texto de tarifas dentro de una respuesta. */
+const TARIFF_MAX_CHARS = 700;
+/** Lo que se espera por las tarifas: la voz dispone de 1,5 s en total y sin ellas la respuesta documental sigue valiendo. */
+const TARIFF_WAIT_MS = 700;
+
 export class KnowledgeService {
-  constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now) {}
+  constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now, private readonly tariffs?: () => Promise<Tariff[]>) {}
+
+  /** Tarifas vigentes que responden a la consulta (dato en vivo, no una entrada guardada). Cualquier fallo: ninguna. */
+  private async liveHit(query: string, maxChars: number): Promise<Retrieved | null> {
+    if (!this.tariffs) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const late = new Promise<Tariff[]>((resolve) => { timer = setTimeout(() => resolve([]), TARIFF_WAIT_MS); });
+      const text = tariffAnswer(await Promise.race([this.tariffs(), late]), query, Math.min(maxChars, TARIFF_MAX_CHARS));
+      return text ? { entry: tariffEntry(text, this.now()), score: 100, reasons: ["tarifas vigentes"] } : null;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /** La recuperación de siempre con las tarifas en vivo por delante, cuando la pregunta va de eso. */
+  private async retrieve(entries: readonly KnowledgeEntry[], query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null; limit?: number; maxChars?: number; live?: boolean }): Promise<RetrieveResult> {
+    const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
+    const live = opts.live === false ? null : await this.liveHit(query, opts.maxChars ?? 3000);
+    return live ? { ...r, hits: [live, ...r.hits].slice(0, Math.max(1, opts.limit ?? 6)), insufficient: false } : r;
+  }
 
   /** Todo lo conocido de la empresa: entradas nuevas más el conocimiento histórico de Reception (solo lectura). */
   private async all(): Promise<{ entries: KnowledgeEntry[]; installed: boolean }> {
@@ -250,7 +278,7 @@ export class KnowledgeService {
   /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
   async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {
     const entries = await this.forChannel(consumer);
-    const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), lang: opts.lang });
+    const r = await this.retrieve(entries, query, consumer, { lang: opts.lang });
     const byId = new Map(entries.map((e) => [e.id, e]));
     return {
       insufficient: r.insufficient,
@@ -275,15 +303,16 @@ export class KnowledgeService {
   }
 
   /** Lo que recibe un asistente: estado explícito + bloque ya filtrado. Un fallo técnico NUNCA se convierte en texto improvisado. */
-  async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
+  async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number; live?: boolean } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
     try {
       const schema = await this.store.schema();
       const entries = await this.forChannel(consumer);
-      const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
+      const r = await this.retrieve(entries, query, consumer, opts);
       const published = entries.filter((e) => e.status === "published");
       const usableTotal = published.filter((e) => accessDecision(e, consumer, this.now()).allowed).length;
       const stale = published.filter((e) => e.validUntil != null && e.validUntil < this.now()).length;
-      const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: entries.length, usable: usableTotal, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
+      const live = r.hits.some((h) => h.entry.source === "live_tariffs") ? 1 : 0;
+      const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: entries.length + live, usable: usableTotal + live, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
       const notes: string[] = [];
       if (r.insufficient) notes.push("sin evidencia suficiente para la consulta");
       return { state, block: r.hits.length ? renderKnowledgeBlock(r.hits) : "", notes, sources: Array.from(new Set(r.hits.map((h) => h.entry.source))), retrieval: r };

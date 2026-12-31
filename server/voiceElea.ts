@@ -6,13 +6,14 @@
  * conectado) y solo se invoca desde una acción explícita del administrador. Nada de esto toca la clave privada fuera del
  * servidor ni activa grabaciones (`artifactPlan.recordingEnabled: false`).
  *
- * El conocimiento es SOLO información comercial aprobada: sin precios, descuentos ni condiciones. Lo que el asistente no
- * sepa, lo reconoce y ofrece contacto humano.
+ * El texto fijo no lleva importes: los precios vigentes los da `consultar_conocimiento` (Elephant Knowledge) cuando la empresa la
+ * tiene activada. Lo que el asistente no sepa, lo reconoce y ofrece contacto humano.
  */
+import { markSent, preserveLiveAssistant, type ChosenByCompany } from "./voicePreserve";
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
-import { TONE_IN_PROMPT, KNOWLEDGE_TOOL_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
+import { TONE_IN_PROMPT, KNOWLEDGE_TOOL_RULE, REQUEST_FLOW_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
 
 export interface AssistantProfile {
   name: string;
@@ -30,6 +31,8 @@ export interface AssistantProfile {
   webhookSecret?: string;
   /** Herramientas que la empresa ha activado en «Recepcionista IA». Ausente: el asistente no lleva ninguna (el de siempre). */
   toolExtras?: ToolExtras;
+  /** Lo que la empresa ha elegido en su panel: al actualizar, solo eso sustituye a lo que el asistente ya tiene en Vapi. */
+  chosen?: ChosenByCompany;
 }
 
 export interface ToolExtras {
@@ -61,7 +64,7 @@ export const transferTarget = (x: ToolExtras): string | null => {
 /** Cuándo y cómo abrir una solicitud; solo se añade si la empresa permite alguna. */
 const requestRule = (s: ReceptionSettings): string => {
   const what = [s.leadEnabled ? "una solicitud de información o de reserva" : "", s.callbackEnabled ? "que le devuelvan la llamada" : ""].filter(Boolean).join(" o ");
-  return `Excepción a lo anterior: puedes registrar ${what} con la herramienta ${VAPI_TOOL_NAMES.request}. Úsala cuando la persona lo pida, cuando no puedas resolverlo, fuera del horario del equipo o si no se le puede pasar con nadie. Pide nombre y teléfono y repítelos antes. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente. Una sola solicitud por llamada.`;
+  return `Excepción a lo anterior: puedes registrar ${what} con la herramienta ${VAPI_TOOL_NAMES.request}. Úsala cuando la persona lo pida, cuando no puedas resolverlo, fuera del horario del equipo o si no se le puede pasar con nadie. ${REQUEST_FLOW_RULE}`;
 };
 
 /** Instrucciones que acompañan a las herramientas activadas (se añaden al final: sin ellas el texto no cambia). */
@@ -101,12 +104,12 @@ Familias de producto:
 - Elephant Core: la base de la plataforma (administración, reservas, ventas, facturación y cobros de la empresa). Incluye la gestión de reservas y la facturación, también para alojamientos y hoteles.
 - Elephant Studio: constructor de páginas web y contenidos, integrado con el resto de la plataforma.
 - Elephant CRM: gestión de clientes, oportunidades comerciales y seguimiento.
-- Elephant Connect: comunicaciones con el cliente. Incluye Elephant Phone (telefonía y centralita), WhatsApp Business con WhatsApp IA (un asistente de IA que ayuda a atender y responder los mensajes) y Elephant Voice IA (atención telefónica con asistentes de IA, como yo).
+- Elephant Connect: comunicaciones con el cliente. Incluye Elephant Voice (telefonía y centralita), Elephant WhatsApp AI (un asistente de IA que ayuda a atender y responder los mensajes) y Elephant Reception AI (atención telefónica con asistentes de IA, como yo).
 - Elephant Net: red de conexiones entre empresas de la plataforma.
 - Soluciones sectoriales: configuraciones adaptadas a cada tipo de negocio.
 Implantación y migración: la implantación se acompaña desde Big Elephant; sobre cómo se migran los datos desde otro proveedor, en concreto, lo explica el equipo en una demostración.
-Cómo se contrata: se puede solicitar una demostración con el equipo comercial. Los planes, precios, costes mensuales y periodos de prueba concretos los confirma el equipo comercial: tú no los das ni los estimas.
-Estado de las funciones: Voice y Phone pueden estar en fase piloto; no prometas disponibilidad que no te hayan confirmado.
+Cómo se contrata: se puede solicitar una demostración con el equipo comercial. Los planes, precios, condiciones y periodos de prueba se comunican con la información vigente de la empresa, nunca de memoria.
+Estado de las funciones: no prometas disponibilidad que no te conste.
 `.trim();
 
 /**
@@ -130,15 +133,24 @@ export const ELEA_PROFILE: AssistantProfile = {
 };
 
 export function buildPrompt(p: AssistantProfile): string {
+  const x = p.toolExtras;
+  const canRequest = !!x && (x.settings.leadEnabled || x.settings.callbackEnabled);
+  const canAsk = !!x?.knowledgeTool;
   return [
     `Eres ${p.name}, la asistente virtual de ${p.company}. Atiendes consultas comerciales por voz, en español de España.`,
     `Personalidad: ${p.personality}. Frases cortas y naturales, un solo tema por turno, sin listas largas ni leer símbolos.`,
     "Objetivo: entender qué necesita la persona, informar con claridad y, si hay interés, recoger una solicitud de demostración o de llamada.",
-    "Para dejar una solicitud pide, de una en una y solo si encaja, nombre, empresa, correo y teléfono (confirma el teléfono si ya lo tienes), sector, producto de interés y si quiere demostración o que le devuelvan la llamada. No hagas un interrogatorio.",
-    "No tienes herramientas para agendar citas ni enviar nada: no prometas una demostración, una llamada ni un envío como confirmados. Di que queda anotado en el resumen de esta conversación para que el equipo lo revise y se ponga en contacto.",
+    ...(canRequest
+      ? ["No puedes agendar citas ni enviar nada: registrar una solicitud no confirma ninguna demostración, llamada ni envío."]
+      : [
+          "Para dejar una solicitud pide, de una en una y solo si encaja, nombre, empresa, correo y teléfono (confirma el teléfono si ya lo tienes), sector, producto de interés y si quiere demostración o que le devuelvan la llamada. No hagas un interrogatorio.",
+          "No tienes herramientas para agendar citas ni enviar nada: no prometas una demostración, una llamada ni un envío como confirmados. Di que queda anotado en el resumen de esta conversación para que el equipo lo revise y se ponga en contacto.",
+        ]),
     "Si te llaman por teléfono, sé breve; si no entiendes, pide que lo repita; si no hay respuesta o hay silencio, despídete con amabilidad.",
     "Reglas estrictas:",
-    "- Usa SOLO la información de la sección «Conocimiento». No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.",
+    canAsk
+      ? `- Usa SOLO la sección «Conocimiento» y lo que devuelva ${VAPI_TOOL_NAMES.knowledge}. No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.`
+      : "- Usa SOLO la información de la sección «Conocimiento». No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.",
     "- Si no sabes algo, dilo con naturalidad y ofrece que una persona del equipo contacte con él o ella.",
     "- Si piden hablar con una persona, ofrece tomar sus datos para que el equipo les llame.",
     "- No insistas ni presiones. Si la persona no quiere dejar datos, despídete con amabilidad.",
@@ -272,11 +284,12 @@ const isMissingTable = (err: unknown): boolean => {
 async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
   const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   if (!found || !found.settings.enabled) return profile;
-  // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
-  // en su pantalla (las demás empresas ya lo llevan en su propio perfil)
-  if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(profile, found.settings);
   const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
-  if (!transferTarget(x) && !x.knowledgeTool && !x.settings.leadEnabled && !x.settings.callbackEnabled) return profile;
+  const active = !!transferTarget(x) || x.knowledgeTool || x.settings.leadEnabled || x.settings.callbackEnabled;
+  // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
+  // en su pantalla (las demás empresas ya lo llevan en su propio perfil). El texto base sabe qué herramientas habrá.
+  if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(active ? { ...profile, toolExtras: x } : profile, found.settings);
+  if (!active) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
 }
 
@@ -292,7 +305,7 @@ function withCompanySettings(profile: AssistantProfile, s: ReceptionSettings): A
     `- Tono: ${TONE_IN_PROMPT[s.tone] ?? TONE_IN_PROMPT.cercano}.`,
     ...lines,
   ].join("\n");
-  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt };
+  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt, chosen: { ...profile.chosen, greeting: !!s.greeting?.trim() } };
 }
 
 async function baseProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions): Promise<AssistantProfile> {
@@ -404,7 +417,14 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
     secretGenerated = true;
   }
 
-  const body = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
+  const built = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
+  // Actualizar no devuelve el asistente a los valores de serie: voz, escucha, modelo y saludo son los que tiene en Vapi
+  const body = target ? preserveLiveAssistant(built, target, profile.chosen) : markSent(built);
+  if (target) {
+    await deps.backup?.(target).catch(() => {
+      throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+    });
+  }
   const res = target ? await call("PATCH", `/assistant/${encodeURIComponent(target.id)}`, body) : await call("POST", "/assistant", body);
   if (res.status >= 400 || typeof res.json?.id !== "string" || !idRe.test(res.json.id)) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
   // Queda elegido para «Probar mi asistente» (el número se conecta después, si se quiere)
