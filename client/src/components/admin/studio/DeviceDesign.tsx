@@ -92,10 +92,11 @@ const ORDER_LABEL = { natural: "En su orden", reverse: "Al revés (la última pr
  */
 function SectionDeviceLayout({ block, update, device }: { block: Extract<PageBlock, { type: "section" }>; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; device: Device }) {
   const tx = useStudioText();
+  // Los hooks van ANTES de cualquier return: cambiar de dispositivo no puede cambiar su número
+  const [badSpans, setBadSpans] = useState(false);
   if (device === "desktop") {
     return <p className="text-xs leading-relaxed text-muted-foreground" data-section-device="desktop">{tx("En el escritorio se usa el reparto base («Columnas», más abajo). Cambia a tableta o móvil para darles el suyo.")}</p>;
   }
-  const [badSpans, setBadSpans] = useState(false);
   const r = resolveSectionDevice(block.data, device);
   const count = block.data.columns.length;
   const layouts = SECTION_LAYOUTS.filter((l) => sectionColumnCount(l) <= count || l === r.layout);
