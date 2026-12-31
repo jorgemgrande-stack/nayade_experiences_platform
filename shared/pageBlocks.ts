@@ -165,7 +165,7 @@ export interface BlockDataMap {
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
   floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color?: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
+  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
@@ -401,14 +401,15 @@ export interface BlockDataMap {
 export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1", "1-1-1-1-1-1-1", "1-1-1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
-export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
+/** `spans`: rejilla de 12 propia de este dispositivo (ocupación de cada columna; filas automáticas); sustituye al reparto en ese dispositivo. */
+export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse"; spans?: string }
 export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceConfig>>;
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 
 /** Proporciones propias de las columnas (ES-004): de 1 a 4 pesos de 1 a 9 separados por guiones, p. ej. «3-2-1». */
 export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,5}$/;
 /** ES-004: ocupación de cada columna en una rejilla de 12 (de 1 a 12); si la suma pasa de 12, las columnas siguientes bajan a otra fila. */
-export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,5}$/;
+export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,7}$/;
 /** Ocupaciones válidas (una por columna) o null: sin ellas, la sección se reparte como siempre. */
 export function effectiveSpans(layout: string, spans: unknown): number[] | null {
   if (typeof spans !== "string" || !SPANS_RE.test(spans) || sectionColumnCount(spans) !== sectionColumnCount(layout)) return null;

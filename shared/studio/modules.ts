@@ -988,7 +988,7 @@ export const MODULES: readonly ModuleDef[] = [
   mod("features", "contenido", "features", "ventajas servicios iconos rejilla caracteristicas lista con iconos beneficios", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", max: 500, multiline: true, inline: true },
-    { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }] },
+    { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "variant", label: "Diseño", kind: "select", optional: true, options: [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas con icono al lado" }] },
     { key: "iconShape", label: "Forma del fondo del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "circle", label: "Círculo" }, { value: "square", label: "Cuadrado" }, { value: "none", label: "Sin fondo" }] },
     { key: "iconSize", label: "Tamaño del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },
