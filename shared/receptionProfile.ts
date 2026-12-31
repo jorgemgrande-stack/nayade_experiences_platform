@@ -61,7 +61,7 @@ export const DEFAULT_PROFILE: ReceptionProfile = {
  * único origen de las voces seleccionables: una voz fuera de esta lista se rechaza. Si el proveedor cambia, se sustituye aquí.
  */
 export const VOICE_CATALOG: Readonly<Record<ReceptionLanguage, ReadonlyArray<{ id: string; label: string; locale: string }>>> = {
-  es: [{ id: "es-ES-ElviraNeural", label: "Elvira (femenina)", locale: "es-ES" }, { id: "es-ES-AlvaroNeural", label: "Álvaro (masculina)", locale: "es-ES" }],
+  es: [{ id: "es-ES-ElviraNeural", label: "Elvira (femenina)", locale: "es-ES" }, { id: "es-ES-AlvaroNeural", label: "Álvaro (masculina)", locale: "es-ES" }, { id: "es-ES-TrianaNeural", label: "Triana (femenina)", locale: "es-ES" }],
   de: [{ id: "de-DE-KatjaNeural", label: "Katja (weiblich)", locale: "de-DE" }, { id: "de-DE-ConradNeural", label: "Conrad (männlich)", locale: "de-DE" }],
   en: [{ id: "en-GB-SoniaNeural", label: "Sonia (female)", locale: "en-GB" }, { id: "en-GB-RyanNeural", label: "Ryan (male)", locale: "en-GB" }],
   fr: [{ id: "fr-FR-DeniseNeural", label: "Denise (féminine)", locale: "fr-FR" }, { id: "fr-FR-HenriNeural", label: "Henri (masculine)", locale: "fr-FR" }],

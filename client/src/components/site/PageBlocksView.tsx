@@ -4592,11 +4592,13 @@ function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; 
   );
 }
 
+const withReactCss = (css: string, node: ReactNode): ReactNode => (css ? <><style>{css}</style>{node}</> : node);
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
     <>
       {blocks.map((b, i) => {
+        const reactLay = !!(b.interact?.react ?? []).some((r) => r.pos || r.box);
         const inner = (
           <BlockCtx.Provider value={b}>
             <FxTarget id={b.id}>
@@ -4613,11 +4615,16 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                       {renderBlock(eb, i === firstTitled, true, pageTitle)}
                     </StyleFrame>
                   ) : (
-                    <LinkFrame b={eb} preview={preview}>
-                      <StyleFrame block={eb} edit={false}>
-                        {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
-                      </StyleFrame>
-                    </LinkFrame>
+                    // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
+                    // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
+                    withReactCss(
+                      reactLay && eb !== b ? layoutCss(eb) : "",
+                      <LinkFrame b={eb} preview={preview}>
+                        <StyleFrame block={eb} edit={false}>
+                          {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
+                        </StyleFrame>
+                      </LinkFrame>,
+                    )
                   )
                 )
               }
@@ -4630,7 +4637,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
         const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
         const run = ed && parent === null ? groupRun(blocks, i) : null;
         const lay = layoutCss(b);
-        const framed = (node: ReactNode) => (lay ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);
+        const framed = (node: ReactNode) => (lay || (reactLay && !ed) ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);
         return ed ? (
           <Fragment key={b.id}>
             {/* Límites de un conjunto (solo en el editor) */}

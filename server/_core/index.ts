@@ -1912,6 +1912,8 @@ const SCHEDULED_JOBS: Array<{ name: string; flag: string; start: () => void; lab
   { name: "care-net-reminders", flag: "care_net_reminders_enabled", start: () => void import("../careNetReminders").then((m) => m.startCareRemindersJob(), (e) => console.error("[Jobs] Care Net Reminders:", e?.message ?? e)), label: "Care Net Reminders", def: true },
   // Recuperación de pagos: solo se registra con PAYMENT_RECOVERY_TENANTS; sin él no hace nada
   { name: "payment-recovery", flag: "payment_recovery_sweep_enabled", start: () => void import("../paymentRecovery/sweepJob").then((m) => m.startPaymentRecoveryJob(), (e) => console.error("[Jobs] 'Recuperación de pagos' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "Payment Recovery", def: true },
+  // Solicitudes de la recepcionista de la empresa operadora → CRM central (las demás empresas ni se leen)
+  { name: "central-leads-sync", flag: "central_leads_sync_enabled", start: () => void import("../centralLeads/job").then((m) => m.startCentralLeadsJob(), (e) => console.error("[Jobs] 'CRM central' no se ha podido registrar:", e instanceof Error ? e.message : e)), label: "Central CRM Leads", def: true },
   {
     name: "onboarding-reminder",
     flag: "onboarding_reminder_job_enabled",

@@ -92,14 +92,21 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
     const a = await build({ settings: settings(transfer), knowledgeTool: false, ownNumbers: ["+34600111222"], ...consent });
     expect(a.model.tools).toBeUndefined();
   });
+  it("con centralita propia (entrada SIP) no publica la transferencia aunque estuviera aceptada: ofrece devolver la llamada", async () => {
+    for (const transferConsent of ["+34600111222", "sip:101@pbx.zadarma.com"]) {
+      const a = await build({ settings: settings({ ...transfer, callbackEnabled: true }), knowledgeTool: false, ownNumbers: ["+34900000000"], transferConsent });
+      expect(names(a)).toEqual(["crear_solicitud"]);
+      expect(a.model.messages[0].content).toContain("ofrece que le devuelvan la llamada");
+    }
+  });
   it("con las solicitudes permitidas publica la herramienta y le dice cuándo usarla y que no confirme fallos", async () => {
     const a = await build({ settings: settings({ leadEnabled: true, callbackEnabled: true }), knowledgeTool: false });
     expect(names(a)).toEqual(["crear_solicitud"]);
     expect(a.model.tools[0].server.url).toBe("https://qa.example/api/vapi/reception/tools");
-    expect(a.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["informacion", "reserva", "llamada"]);
+    expect(a.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["informacion", "presupuesto", "demo", "reserva", "llamada", "persona"]);
     expect(a.model.messages[0].content).toMatch(/fuera del horario[^]*SOLO si la herramienta lo confirma/);
     const only = await build({ settings: settings({ callbackEnabled: true }), knowledgeTool: false });
-    expect(only.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["llamada"]);
+    expect(only.model.tools[0].function.parameters.properties.tipo.enum).toEqual(["llamada", "persona"]);
     expect(only.model.messages[0].content).not.toContain("de información o de reserva");
   });
   it("con el conocimiento por voz encendido puede consultarlo", async () => {

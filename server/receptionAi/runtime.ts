@@ -85,6 +85,10 @@ export function receptionService(): ReceptionService {
         throw e; // sin poder comprobarlo, el número entrante no se guarda
       }
     },
+    tariffs: async (query) => {
+      const { liveTariffs, tariffAnswer } = await import("../knowledge/commercial");
+      return tariffAnswer(await liveTariffs(), query, 1200);
+    },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.
@@ -108,6 +112,8 @@ export function receptionService(): ReceptionService {
       const res = await invokeLLM({ messages, maxTokens: RECEPTION_MAX_TOKENS });
       return textOf(res.choices?.[0]?.message?.content).trim();
     },
+    backup: async (live) => (await import("../voicePreserve")).saveAssistantBackup(live),
+    voiceChoice: async () => (await import("../voiceChoice")).readVoiceChoice(),
     vapi: {
       credentials: async () => {
         const c = await getVault().resolve("vapi");

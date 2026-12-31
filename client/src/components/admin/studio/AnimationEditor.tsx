@@ -4,6 +4,7 @@
  * repeticiones, dirección, disparador, parallax y trazado de formas SVG. Amplía los efectos de entrada de siempre; no los sustituye.
  */
 import { useContext, useEffect, useState } from "react";
+import { NumInput } from "@/components/admin/studio/NumInput";
 import { StudioEditContext } from "@/components/site/PageBlocksView";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
@@ -145,14 +146,14 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
                 {!others.some((o) => o.id === anim.after?.id) && <option value={anim.after?.id ?? ""}>{tx("(elige un componente con animación)")}</option>}
                 {others.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select></div>
-            <div><label className={lbl} htmlFor={`an-ad-${block.id}`}>{tx("Retardo extra (ms)")}</label><input id={`an-ad-${block.id}`} type="number" min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={anim.after?.delay ?? 0} onChange={(e) => anim.after && patch({ after: { ...anim.after, delay: Number(e.target.value) } }, "ad")} /></div>
+            <div><label className={lbl} htmlFor={`an-ad-${block.id}`}>{tx("Retardo extra (ms)")}</label><NumInput id={`an-ad-${block.id}`} min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={anim.after?.delay ?? 0} onCommit={(e) => anim.after && patch({ after: { ...anim.after, delay: Number(e.target.value) } }, "ad")} /></div>
             {!others.length && <p className="col-span-2 text-xs text-muted-foreground">{tx("Ningún otro componente de la página tiene animación todavía.")}</p>}
           </div>
         )}
         {trig === "scroll" && (
           <div className="grid grid-cols-2 gap-2">
-            <div><label className={lbl} htmlFor={`an-sf-${block.id}`}>{tx("Empieza al (%)")}</label><input id={`an-sf-${block.id}`} type="number" min={0} max={100} className={fieldCls} value={anim.scrollFrom ?? 0} onChange={(e) => patch({ scrollFrom: Number(e.target.value) }, "sf")} /></div>
-            <div><label className={lbl} htmlFor={`an-st-${block.id}`}>{tx("Termina al (%)")}</label><input id={`an-st-${block.id}`} type="number" min={0} max={100} className={fieldCls} value={anim.scrollTo ?? 100} onChange={(e) => patch({ scrollTo: Number(e.target.value) }, "st")} /></div>
+            <div><label className={lbl} htmlFor={`an-sf-${block.id}`}>{tx("Empieza al (%)")}</label><NumInput id={`an-sf-${block.id}`} min={0} max={100} className={fieldCls} value={anim.scrollFrom ?? 0} onCommit={(e) => patch({ scrollFrom: Number(e.target.value) }, "sf")} /></div>
+            <div><label className={lbl} htmlFor={`an-st-${block.id}`}>{tx("Termina al (%)")}</label><NumInput id={`an-st-${block.id}`} min={0} max={100} className={fieldCls} value={anim.scrollTo ?? 100} onCommit={(e) => patch({ scrollTo: Number(e.target.value) }, "st")} /></div>
           </div>
         )}
       </div>
@@ -176,8 +177,8 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
           <div className="space-y-1.5 rounded border border-border p-2">
             <div className="flex items-center gap-2">
               <label className={lbl} htmlFor={`an-at-${block.id}`}>{tx("Posición (%)")}</label>
-              <input id={`an-at-${block.id}`} type="number" min={0} max={100} className={cn(fieldCls, "w-20")} value={cur.at}
-                onChange={(e) => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && !frames.some((f) => f !== cur && f.at === n)) setFrame(frames.indexOf(cur), { ...cur, at: Math.min(100, Math.max(0, n)) }, "at"); }} />
+              <NumInput id={`an-at-${block.id}`} min={0} max={100} className={cn(fieldCls, "w-20")} value={cur.at}
+                onCommit={(e) => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && !frames.some((f) => f !== cur && f.at === n)) setFrame(frames.indexOf(cur), { ...cur, at: Math.min(100, Math.max(0, n)) }, "at"); }} />
             </div>
             {PROPS.filter((p) => p !== "along" || !!anim.path).map((p) => {
               const on = cur[p] !== undefined;
@@ -192,7 +193,7 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
                   ) : p === "shadow" ? (
                     <div className="grid w-full grid-cols-5 gap-1" role="group" aria-label={tx("Sombra")}>
                       {(["x", "y", "blur", "alpha"] as const).map((f) => (
-                        <input key={f} type="number" disabled={!on} aria-label={{ x: tx("Sombra: desplazamiento X (px)"), y: tx("Sombra: desplazamiento Y (px)"), blur: tx("Sombra: desenfoque (px)"), alpha: tx("Sombra: opacidad (%)") }[f]} title={{ x: "X", y: "Y", blur: "px", alpha: "%" }[f]} min={f === "alpha" || f === "blur" ? 0 : -200} max={f === "alpha" ? 100 : 200} className={fieldCls} value={on ? (cur.shadow?.[f] ?? 0) : ""} onChange={(e) => cur.shadow && setFrame(frames.indexOf(cur), { ...cur, shadow: { ...cur.shadow, [f]: Number(e.target.value) } }, `sh-${f}`)} />
+                        <NumInput key={f} disabled={!on} aria-label={{ x: tx("Sombra: desplazamiento X (px)"), y: tx("Sombra: desplazamiento Y (px)"), blur: tx("Sombra: desenfoque (px)"), alpha: tx("Sombra: opacidad (%)") }[f]} title={{ x: "X", y: "Y", blur: "px", alpha: "%" }[f]} min={f === "alpha" || f === "blur" ? 0 : -200} max={f === "alpha" ? 100 : 200} className={fieldCls} value={on ? (cur.shadow?.[f] ?? 0) : ""} onCommit={(e) => cur.shadow && setFrame(frames.indexOf(cur), { ...cur, shadow: { ...cur.shadow, [f]: Number(e.target.value) } }, `sh-${f}`)} />
                       ))}
                       <input type="color" disabled={!on} aria-label={tx("Sombra: color")} value={hex6(cur.shadow?.color, "#000000")} onChange={(e) => cur.shadow && setFrame(frames.indexOf(cur), { ...cur, shadow: { ...cur.shadow, color: e.target.value } }, "sh-c")} className="h-8 w-full rounded border border-border" />
                     </div>
@@ -200,10 +201,10 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
                     <div className="grid w-full grid-cols-3 gap-1" role="group" aria-label={tx("Degradado de fondo")}>
                       <input type="color" disabled={!on} aria-label={tx("Degradado: color inicial")} value={hex6(cur.gradient?.from, "#ffffff")} onChange={(e) => cur.gradient && setFrame(frames.indexOf(cur), { ...cur, gradient: { ...cur.gradient, from: e.target.value } }, "gr-f")} className="h-8 w-full rounded border border-border" />
                       <input type="color" disabled={!on} aria-label={tx("Degradado: color final")} value={hex6(cur.gradient?.to, "#999999")} onChange={(e) => cur.gradient && setFrame(frames.indexOf(cur), { ...cur, gradient: { ...cur.gradient, to: e.target.value } }, "gr-t")} className="h-8 w-full rounded border border-border" />
-                      <input type="number" disabled={!on} aria-label={tx("Degradado: ángulo (°)")} min={0} max={360} className={fieldCls} value={on ? (cur.gradient?.angle ?? 90) : ""} onChange={(e) => cur.gradient && setFrame(frames.indexOf(cur), { ...cur, gradient: { ...cur.gradient, angle: Number(e.target.value) } }, "gr-a")} />
+                      <NumInput disabled={!on} aria-label={tx("Degradado: ángulo (°)")} min={0} max={360} className={fieldCls} value={on ? (cur.gradient?.angle ?? 90) : ""} onCommit={(e) => cur.gradient && setFrame(frames.indexOf(cur), { ...cur, gradient: { ...cur.gradient, angle: Number(e.target.value) } }, "gr-a")} />
                     </div>
                   ) : (
-                    <input id={id} type="number" disabled={!on} min={range?.[0]} max={range?.[1]} step={range?.[2]} className={fieldCls} value={on ? shown(p, cur[p] as number) : ""} onChange={(e) => setNum(p, e.target.value)} />
+                    <NumInput id={id} disabled={!on} min={range?.[0]} max={range?.[1]} step={range?.[2]} className={fieldCls} value={on ? shown(p, cur[p] as number) : ""} onCommit={(e) => setNum(p, e.target.value)} />
                   )}
                 </div>
               );
@@ -213,14 +214,14 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
 
         {frames.length >= 2 && (
           <div className="grid grid-cols-2 gap-2">
-            <div><label className={lbl} htmlFor={`an-du-${block.id}`}>{tx("Duración (ms)")}</label><input id={`an-du-${block.id}`} type="number" min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={timing.duration} onChange={(e) => patch({ timing: { ...timing, duration: Number(e.target.value) } }, "du")} /></div>
-            <div><label className={lbl} htmlFor={`an-de-${block.id}`}>{tx("Retardo (ms)")}</label><input id={`an-de-${block.id}`} type="number" min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={timing.delay} onChange={(e) => patch({ timing: { ...timing, delay: Number(e.target.value) } }, "de")} /></div>
+            <div><label className={lbl} htmlFor={`an-du-${block.id}`}>{tx("Duración (ms)")}</label><NumInput id={`an-du-${block.id}`} min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={timing.duration} onCommit={(e) => patch({ timing: { ...timing, duration: Number(e.target.value) } }, "du")} /></div>
+            <div><label className={lbl} htmlFor={`an-de-${block.id}`}>{tx("Retardo (ms)")}</label><NumInput id={`an-de-${block.id}`} min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={timing.delay} onCommit={(e) => patch({ timing: { ...timing, delay: Number(e.target.value) } }, "de")} /></div>
             <div><label className={lbl} htmlFor={`an-ea-${block.id}`}>{tx("Curva")}</label>
               <select id={`an-ea-${block.id}`} className={fieldCls} value={timing.easing} onChange={(e) => patch({ timing: { ...timing, easing: e.target.value as typeof timing.easing } }, "ea")}>{FX_EASINGS.map((x) => <option key={x} value={x}>{tx(EASE_LABEL[x])}</option>)}</select></div>
             <div><label className={lbl} htmlFor={`an-di-${block.id}`}>{tx("Dirección")}</label>
               <select id={`an-di-${block.id}`} className={fieldCls} value={anim.direction ?? "normal"} onChange={(e) => patch({ direction: e.target.value as BlockAnim["direction"] }, "di")}>{ANIM_DIRECTIONS.map((x) => <option key={x} value={x}>{tx(DIR_LABEL[x])}</option>)}</select></div>
             <div><label className={lbl} htmlFor={`an-it-${block.id}`}>{tx("Repeticiones")}</label>
-              <input id={`an-it-${block.id}`} type="number" min={1} max={ANIM_LIMITS.iterations} disabled={anim.iterations === 0} className={fieldCls} value={anim.iterations === 0 ? "" : anim.iterations ?? 1} onChange={(e) => patch({ iterations: Number(e.target.value) }, "it")} /></div>
+              <NumInput id={`an-it-${block.id}`} min={1} max={ANIM_LIMITS.iterations} disabled={anim.iterations === 0} className={fieldCls} value={anim.iterations === 0 ? "" : anim.iterations ?? 1} onCommit={(e) => patch({ iterations: Number(e.target.value) }, "it")} /></div>
             <label className="flex items-end gap-1.5 pb-1.5 text-xs"><input type="checkbox" checked={anim.iterations === 0} onChange={(e) => patch({ iterations: e.target.checked ? 0 : 1 }, "inf")} />{tx("Sin fin")}</label>
           </div>
         )}
@@ -264,8 +265,8 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
           <datalist id={`an-groups-${block.id}`}>{Array.from(groups).map((g) => <option key={g} value={g} />)}</datalist>
           <div className="grid grid-cols-3 gap-2">
             <div><label className={lbl} htmlFor={`an-sg-${block.id}`}>{tx("Grupo")}</label><input id={`an-sg-${block.id}`} list={`an-groups-${block.id}`} className={fieldCls} maxLength={40} placeholder={tx("Sin grupo")} value={anim.seq?.group ?? ""} onChange={(e) => patch({ seq: e.target.value.trim() ? { order: 0, stagger: 200, ...anim.seq, group: e.target.value.trim() } : undefined }, "sg")} /></div>
-            <div><label className={lbl} htmlFor={`an-so-${block.id}`}>{tx("Orden")}</label><input id={`an-so-${block.id}`} type="number" min={0} max={99} disabled={!anim.seq} className={fieldCls} value={anim.seq?.order ?? 0} onChange={(e) => anim.seq && patch({ seq: { ...anim.seq, order: Number(e.target.value) } }, "so")} /></div>
-            <div><label className={lbl} htmlFor={`an-ss-${block.id}`}>{tx("Escalonado (ms)")}</label><input id={`an-ss-${block.id}`} type="number" min={0} max={5000} step={50} disabled={!anim.seq} className={fieldCls} value={anim.seq?.stagger ?? 0} onChange={(e) => anim.seq && patch({ seq: { ...anim.seq, stagger: Number(e.target.value) } }, "ss")} /></div>
+            <div><label className={lbl} htmlFor={`an-so-${block.id}`}>{tx("Orden")}</label><NumInput id={`an-so-${block.id}`} min={0} max={99} disabled={!anim.seq} className={fieldCls} value={anim.seq?.order ?? 0} onCommit={(e) => anim.seq && patch({ seq: { ...anim.seq, order: Number(e.target.value) } }, "so")} /></div>
+            <div><label className={lbl} htmlFor={`an-ss-${block.id}`}>{tx("Escalonado (ms)")}</label><NumInput id={`an-ss-${block.id}`} min={0} max={5000} step={50} disabled={!anim.seq} className={fieldCls} value={anim.seq?.stagger ?? 0} onCommit={(e) => anim.seq && patch({ seq: { ...anim.seq, stagger: Number(e.target.value) } }, "ss")} /></div>
           </div>
           <p className="text-xs text-muted-foreground">{tx("Los componentes del mismo grupo (con «Al aparecer en pantalla») empiezan a la vez; cada uno espera su orden × el escalonado.")}</p>
         </div>
@@ -286,8 +287,8 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
               </div>
               {mode === "custom" && (
                 <div className="grid grid-cols-2 gap-2 pl-[4.5rem]">
-                  <input type="number" aria-label={`${tx(DEVICE_NAME[d])}: ${tx("Duración (ms)")}`} min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={o?.duration ?? timing.duration} onChange={(e) => setDev(d, { ...o, duration: Number(e.target.value) })} />
-                  <input type="number" aria-label={`${tx(DEVICE_NAME[d])}: ${tx("Retardo (ms)")}`} min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={o?.delay ?? timing.delay} onChange={(e) => setDev(d, { ...o, delay: Number(e.target.value) })} />
+                  <NumInput aria-label={`${tx(DEVICE_NAME[d])}: ${tx("Duración (ms)")}`} min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={o?.duration ?? timing.duration} onCommit={(e) => setDev(d, { ...o, duration: Number(e.target.value) })} />
+                  <NumInput aria-label={`${tx(DEVICE_NAME[d])}: ${tx("Retardo (ms)")}`} min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={o?.delay ?? timing.delay} onCommit={(e) => setDev(d, { ...o, delay: Number(e.target.value) })} />
                 </div>
               )}
             </div>
@@ -305,8 +306,8 @@ export function AnimationEditor({ block, update }: { block: PageBlock; update: (
         <label className="flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" checked={!!anim.draw} onChange={(e) => patch({ draw: e.target.checked ? { duration: 1600, delay: 0, easing: "ease-in-out" } : undefined }, "draw")} />{tx("Dibujar las formas SVG del bloque (trazado)")}</label>
         {anim.draw && (
           <div className="grid grid-cols-2 gap-2">
-            <div><label className={lbl} htmlFor={`an-dd-${block.id}`}>{tx("Duración (ms)")}</label><input id={`an-dd-${block.id}`} type="number" min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={anim.draw.duration} onChange={(e) => patch({ draw: { ...anim.draw!, duration: Number(e.target.value) } }, "dd")} /></div>
-            <div><label className={lbl} htmlFor={`an-dl-${block.id}`}>{tx("Retardo (ms)")}</label><input id={`an-dl-${block.id}`} type="number" min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={anim.draw.delay} onChange={(e) => patch({ draw: { ...anim.draw!, delay: Number(e.target.value) } }, "dl")} /></div>
+            <div><label className={lbl} htmlFor={`an-dd-${block.id}`}>{tx("Duración (ms)")}</label><NumInput id={`an-dd-${block.id}`} min={ANIM_LIMITS.durationMin} max={ANIM_LIMITS.durationMax} step={50} className={fieldCls} value={anim.draw.duration} onCommit={(e) => patch({ draw: { ...anim.draw!, duration: Number(e.target.value) } }, "dd")} /></div>
+            <div><label className={lbl} htmlFor={`an-dl-${block.id}`}>{tx("Retardo (ms)")}</label><NumInput id={`an-dl-${block.id}`} min={0} max={ANIM_LIMITS.delayMax} step={50} className={fieldCls} value={anim.draw.delay} onCommit={(e) => patch({ draw: { ...anim.draw!, delay: Number(e.target.value) } }, "dl")} /></div>
           </div>
         )}
       </div>

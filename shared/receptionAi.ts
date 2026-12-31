@@ -420,7 +420,10 @@ export const VAPI_TOOL_NAMES = {
 } as const;
 
 /** Instrucción que acompaña a la herramienta de conocimiento: sin dato, se dice y se ofrece solicitud; nunca se inventa. */
-export const KNOWLEDGE_TOOL_RULE = `Si el cliente pregunta algo que no está en tu información, usa la herramienta ${"consultar_conocimiento"} con su pregunta. Responde solo con lo que devuelva. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
+export const KNOWLEDGE_TOOL_RULE = `Para preguntas sobre planes, precios, productos, características, diferencias, condiciones, implantación o contratación, y para cualquier otra cosa que no esté en tu información, usa primero la herramienta ${"consultar_conocimiento"} con la pregunta del cliente. Lo que devuelva es información autorizada, igual que la sección «Conocimiento»: cuéntalo, respetando periodo, IVA, «desde», «bajo solicitud», «en preparación» y «próximamente», sin redondear ni convertir importes. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios. En una pregunta encadenada («¿y ese?», «¿y al año?») incluye en la consulta el producto del que venís hablando. Que algo no aparezca en una respuesta no significa que no esté incluido: vuelve a consultar de forma más concreta o ofrece que el equipo lo confirme. Al decirlo en voz alta, di los importes en palabras, con su moneda, periodo e IVA, y las unidades como se dicen al hablar, sin leer símbolos ni listas; los teléfonos cifra a cifra y los correos letra a letra.`;
+
+/** Cómo se registra una solicitud por voz (la misma regla para todos los asistentes). */
+export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación (entonces envía confirmado=true). Registra una solicitud por cada cosa distinta que pida, sin repetir ninguna. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
 
 /** Prompt de sistema de la recepcionista para un canal. `humansNow` solo se usa en el chat (la voz lo pregunta con una herramienta). */
 export function buildSystemPrompt(p: {
@@ -451,7 +454,7 @@ export function buildSystemPrompt(p: {
     );
     if (s.leadEnabled || s.callbackEnabled) {
       const kinds = [s.leadEnabled ? "una solicitud (información o reserva)" : null, s.callbackEnabled ? "que el equipo le devuelva la llamada" : null].filter(Boolean).join(" o ");
-      rules.push(`Si el cliente quiere ${kinds}, pídele su nombre y un teléfono (y el correo si quiere) y usa la herramienta ${VAPI_TOOL_NAMES.request}. Dile que el equipo le contactará; no prometas plazos.`);
+      rules.push(`Si el cliente quiere ${kinds}, usa la herramienta ${VAPI_TOOL_NAMES.request}. ${REQUEST_FLOW_RULE} El correo es opcional; no prometas plazos.`);
     }
     if (s.transferEnabled && normalizePhone(s.transferNumber)) {
       rules.push(`Si el cliente pide hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pásale la llamada con la herramienta de transferencia; si no, ofrece dejar una solicitud.`);
@@ -528,16 +531,18 @@ export function buildVapiAssistant(p: {
     ),
   ];
   if (s.leadEnabled || s.callbackEnabled) {
-    const tipos = [...(s.leadEnabled ? ["informacion", "reserva"] : []), ...(s.callbackEnabled ? ["llamada"] : [])];
+    const tipos = [...(s.leadEnabled ? ["informacion", "presupuesto", "demo", "reserva"] : []), ...(s.callbackEnabled ? ["llamada", "persona"] : [])];
     tools.push(
       fn(
         VAPI_TOOL_NAMES.request,
-        "Registra una solicitud del cliente para que el equipo le conteste (información, reserva o devolver la llamada).",
+        "Registra una solicitud del cliente para que el equipo le conteste. Una llamada por cada cosa que pida. No digas que está registrada hasta que la respuesta lo confirme.",
         {
           tipo: { type: "string", enum: tipos, description: "Qué quiere el cliente." },
           nombre: { type: "string", description: "Nombre del cliente." },
           telefono: { type: "string", description: "Teléfono de contacto." },
-          email: { type: "string", description: "Correo electrónico (opcional)." },
+          email: { type: "string", description: "Correo electrónico, deletreado por el cliente; nunca lo inventes." },
+          sin_correo: { type: "boolean", description: "Solo si el cliente no quiere dar correo." },
+          confirmado: { type: "boolean", description: "Solo cuando el cliente haya confirmado nombre, teléfono y correo repetidos por ti." },
           motivo: { type: "string", description: "Resumen breve de lo que necesita." },
           fecha_preferida: { type: "string", description: "Fecha que le interesa, AAAA-MM-DD (opcional)." },
           personas: { type: "integer", description: "Número de personas (opcional)." },

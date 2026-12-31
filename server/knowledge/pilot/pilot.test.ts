@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ELEA_KNOWLEDGE } from "../../voiceElea";
 import { ACCEPTANCE_QUESTIONS, analyzeDifferences, runAcceptance, type AuthorizedCatalog } from "./pilot";
 
 /** DATOS DE PRUEBA: no son constantes del producto; el catálogo real lo autoriza Dirección. */
@@ -11,6 +10,21 @@ const TEST_CATALOG: AuthorizedCatalog = {
     { key: "connect", name: "Connect", priceNet: 99, currency: "EUR", period: "month" },
   ],
 };
+
+/** Texto de Elea anterior al 31/12: fija el comportamiento del analizador ante denominaciones antiguas y precios remitidos. */
+const ELEA_KNOWLEDGE = `
+Big Elephant es una plataforma SaaS multiempresa para gestionar un negocio: web, clientes, ventas, comunicaciones y operaciones, en un solo sitio.
+Familias de producto:
+- Elephant Core: la base de la plataforma (administración, reservas, ventas, facturación y cobros de la empresa). Incluye la gestión de reservas y la facturación, también para alojamientos y hoteles.
+- Elephant Studio: constructor de páginas web y contenidos, integrado con el resto de la plataforma.
+- Elephant CRM: gestión de clientes, oportunidades comerciales y seguimiento.
+- Elephant Connect: comunicaciones con el cliente. Incluye Elephant Phone (telefonía y centralita), WhatsApp Business con WhatsApp IA (un asistente de IA que ayuda a atender y responder los mensajes) y Elephant Voice IA (atención telefónica con asistentes de IA, como yo).
+- Elephant Net: red de conexiones entre empresas de la plataforma.
+- Soluciones sectoriales: configuraciones adaptadas a cada tipo de negocio.
+Implantación y migración: la implantación se acompaña desde Big Elephant; sobre cómo se migran los datos desde otro proveedor, en concreto, lo explica el equipo en una demostración.
+Cómo se contrata: se puede solicitar una demostración con el equipo comercial. Los planes, precios, costes mensuales y periodos de prueba concretos los confirma el equipo comercial: tú no los das ni los estimas.
+Estado de las funciones: Voice y Phone pueden estar en fase piloto; no prometas disponibilidad que no te hayan confirmado.
+`.trim();
 
 describe("informe de diferencias con el conocimiento histórico de Elea", () => {
   const rep = analyzeDifferences(ELEA_KNOWLEDGE, TEST_CATALOG);

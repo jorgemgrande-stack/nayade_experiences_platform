@@ -419,7 +419,7 @@ export class OnboardingService {
     const viaExtension = !num && (sipSaved || !!central);
     const route = viaExtension
       ? [
-          { label: "Extensión SIP del agente guardada", ok: sipSaved, detail: sipSaved ? null : "Guárdala en «Llamadas IA»: es la extensión de tu centralita que contestará." },
+          { label: "Extensión SIP del agente guardada", ok: sipSaved, detail: sipSaved ? null : "Solo hace falta si el agente usa una extensión propia (guárdala en «Llamadas IA»). Si tu extensión desvía directamente a la dirección SIP del agente, no se guarda nada aquí y esta pantalla no puede comprobarlo." },
           { label: "El número sigue en la centralita", ok: true, detail: central ? `${central.e164}: el agente atiende como extensión, sin quitarle el número.` : null },
         ]
       : [
@@ -434,7 +434,7 @@ export class OnboardingService {
         { label: "Motor de voz conectado", ok: engine, detail: engine ? null : "Complétalo en «Llamadas IA» › Puesta en marcha." },
         { label: "Transferencia a una persona", ok: validTransfer, detail: validTransfer ? null : "Indica una extensión de tu centralita o un teléfono con prefijo." },
       ],
-      realCalls: { blocked: true, reason: "Las llamadas reales están bloqueadas: falta la prueba con audio real entre Zadarma y el motor de voz." },
+      realCalls: { blocked: true, reason: "Esta comprobación no llama a nadie: el enlace con audio real entre la telefonía y el motor de voz solo lo confirma una llamada." },
     };
   }
 

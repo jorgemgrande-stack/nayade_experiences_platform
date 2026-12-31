@@ -193,7 +193,7 @@ function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfi
     vapi: {
       credentials: async () => w.creds,
       fetch: async (url, init) => {
-        w.fetches.push({ url, method: String(init.method), body: JSON.parse(String(init.body)), auth: String((init.headers as any).Authorization) });
+        w.fetches.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : undefined, auth: String((init.headers as any).Authorization) });
         const r = w.responses.shift() ?? { status: 201, body: { id: "asst_qa_1" } };
         return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
       },
@@ -207,8 +207,10 @@ function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfi
   return w;
 }
 
+// Cada petición de solicitud es un turno distinto de la conversación: identificador propio, como en Vapi
+let turns = 1;
 const toolPayload = (name: string, args: unknown, over: Record<string, unknown> = {}) => ({
-  message: { type: "tool-calls", call: { id: "call-qa-1", assistantId: "asst_qa_1", customer: { number: "+34611000000" }, ...over }, toolCallList: [{ id: "tc1", type: "function", function: { name, arguments: args } }] },
+  message: { type: "tool-calls", call: { id: "call-qa-1", assistantId: "asst_qa_1", customer: { number: "+34611000000" }, ...over }, toolCallList: [{ id: name === VAPI_TOOL_NAMES.request ? `tc${++turns}` : "tc1", type: "function", function: { name, arguments: args } }] },
 });
 
 describe("herramienta de voz consultar_conocimiento (Elephant Knowledge)", () => {
@@ -326,12 +328,44 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
   });
 
+  it("el informe final de una llamada del asistente conectado aparece en las conversaciones, una vez y sin admitir ajenos", async () => {
+    const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
+    await w2.svc.saveSettings(input(), 1);
+    const report = (assistantId: string) => ({ message: { type: "end-of-call-report", call: { id: "llamada-conectada", assistantId }, durationSeconds: 42, endedReason: "customer-ended-call", summary: "Preguntó por los planes." } });
+    expect(await w2.svc.recordCallReport(report("asst_ajeno"))).toBe(false);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "prueba", assistantId: "asst_voz_1", type: "webCall" } } })).toBe(false);
+    expect(await w2.svc.recordCallReport(report("asst_voz_1"))).toBe(true);
+    await w2.svc.recordCallReport(report("asst_voz_1"));
+    expect(w2.store.convs).toHaveLength(1);
+    expect(w2.store.convs[0]).toMatchObject({ channel: "voice", durationSeconds: 42 });
+    await w2.svc.saveSettings(input({ enabled: false }), 1);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
+  });
+
+  it("el chat web recibe las tarifas en vivo que pide la pregunta, y no si la empresa no comparte su catálogo", async () => {
+    const asked: string[] = [];
+    const prompts: string[] = [];
+    const w2 = world(undefined, { tariffs: async (q: string) => { asked.push(q); return "Básico: 11 € al mes, más IVA."; }, llm: async (m) => { prompts.push(m[0].content); return "ok"; } });
+    await w2.svc.saveSettings(input({ includeCatalog: true }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(asked).toEqual(["¿Cuánto cuesta?"]);
+    expect(prompts[0]).toContain("Básico: 11 € al mes");
+    await w2.svc.saveSettings(input({ includeCatalog: false }), 1);
+    await w2.svc.tryChat("¿Cuánto cuesta?");
+    expect(prompts[1]).not.toContain("Básico: 11 €");
+  });
+
   describe("solicitudes por voz del asistente conectado", () => {
     const AI = { assistantId: "asst_voz_1" };
     const connected = { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) };
-    const ask = (svc: ReceptionService, args: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    const turn = (svc: ReceptionService, args: Record<string, unknown>, over: Record<string, unknown> = {}) =>
       svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, args, { ...AI, ...over }));
-    const DATA = { tipo: "llamada", nombre: "Ana Prueba", telefono: "+34611000000", motivo: "Quiere una demostración" };
+    /** Con «confirmado» hubo antes un turno en el que el servidor mandó leer los datos. */
+    const ask = async (svc: ReceptionService, args: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+      if (args.confirmado) await turn(svc, args, over);
+      return turn(svc, args, over);
+    };
+    const DATA = { confirmado: true, tipo: "llamada", nombre: "Ana Prueba", telefono: "+34611000000", motivo: "Quiere una demostración" };
 
     it("crea la solicitud en el CRM y una sola, aunque el aviso llegue repetido o a la vez", async () => {
       const w2 = world(undefined, connected);
@@ -353,7 +387,7 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(fail.results[0].result).toMatch(/NO ha quedado registrada/);
       expect(w2.store.convs[0]).toMatchObject({ outcome: "review", customerName: "Ana Prueba", customerPhone: "+34611000000", leadId: null });
       broken = false;
-      expect((await ask(w2.svc, DATA)).results[0].result).toMatch(/^Solicitud registrada/);
+      expect((await turn(w2.svc, DATA)).results[0].result).toMatch(/^Solicitud registrada/);
       expect(made).toHaveLength(1);
     });
 
@@ -361,10 +395,36 @@ describe("servicio: configuración, conocimiento y voz", () => {
       const own = "+34910000099";
       const w2 = world(undefined, { ...connected, ownNumbers: async () => [own] });
       await w2.svc.saveSettings(input(), 1);
-      const r = await ask(w2.svc, { nombre: "Ana Prueba", telefono: own }, { customer: { number: own } });
+      const r = await ask(w2.svc, { tipo: "llamada", nombre: "Ana Prueba", telefono: own }, { customer: { number: own } });
       expect(r.results[0].result).toMatch(/todavía no está registrada/);
       expect(w2.leads).toHaveLength(0);
       expect(w2.store.convs[0]).toMatchObject({ outcome: "review", customerPhone: null, customerName: "Ana Prueba" });
+    });
+
+    it("exige tipo, correo en un presupuesto y confirmación de lo leído; una corrección se vuelve a leer", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const say = async (args: Record<string, unknown>) => (await ask(w2.svc, args)).results[0].result;
+      const base = { nombre: "Ana Prueba", telefono: "611000000", motivo: "Precio" };
+      expect(await say(base)).toMatch(/Falta el tipo/);
+      // «confirmado» a la primera no salta la lectura
+      const forced = { ...base, tipo: "informacion", confirmado: true };
+      expect((await turn(w2.svc, forced)).results[0].result).toMatch(/^Antes de registrar/);
+      expect(w2.leads).toHaveLength(0);
+      expect(await say({ ...base, tipo: "presupuesto" })).toMatch(/pide el correo/);
+      expect(await say({ ...base, tipo: "presupuesto", email: "ana arroba ejemplo" })).toMatch(/no es válido/);
+      expect(await say({ ...base, tipo: "presupuesto", email: "ana@ejemplo.es" })).toMatch(/a n a arroba e j e m p l o punto e s/);
+      expect(await say({ ...base, tipo: "presupuesto", email: "anna@ejemplo.es" })).toMatch(/a n n a arroba/);
+      expect(w2.leads).toHaveLength(0);
+      expect(await say({ ...base, tipo: "presupuesto", email: "anna@ejemplo.es" })).toMatch(/^Solicitud registrada/);
+      expect(w2.leads.map((l) => l.email)).toEqual(["anna@ejemplo.es"]);
+    });
+
+    it("varias intenciones en una llamada: una solicitud por cada una, sin duplicar", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      for (const tipo of ["informacion", "llamada", "llamada", "presupuesto"]) await ask(w2.svc, { tipo, nombre: "Ana Prueba", telefono: "611000000", motivo: tipo, sin_correo: true, confirmado: true });
+      expect(w2.leads.map((l) => l.message.split(": ")[0])).toEqual(["[Recepcionista IA · llamada] Información", "[Recepcionista IA · llamada] Devolver la llamada", "[Recepcionista IA · llamada] Presupuesto"]);
     });
 
     it("respeta las opciones de la empresa y la recepcionista apagada", async () => {
@@ -411,14 +471,17 @@ describe("servicio: configuración, conocimiento y voz", () => {
 
     await w.svc.addKnowledge({ kind: "info", question: "Nuevo", answer: "Dato" }, 1);
     expect((await w.svc.voiceStatus())).toMatchObject({ inSync: false, phase: "configured" }); // cambios sin sincronizar: aún no coincide con Vapi
-    w.responses.push({ status: 200, body: { id: "asst_qa_1" } });
+    // Antes de modificar se lee lo que hay en Vapi, para no devolver la voz a los valores de serie
+    w.responses.push({ status: 200, body: { id: "asst_qa_1", voice: { provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 } } }, { status: 200, body: { id: "asst_qa_1" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: false });
-    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
-    expect(JSON.stringify(w.fetches[1].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "GET" });
+    expect(w.fetches[2]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
+    expect(JSON.stringify(w.fetches[2].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[2].body.voice).toEqual({ provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 });
 
-    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
+    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_2", created: true });
-    expect(w.fetches.slice(2).map((f) => f.method)).toEqual(["PATCH", "POST"]);
+    expect(w.fetches.slice(3).map((f) => f.method)).toEqual(["GET", "PATCH", "POST"]);
 
     w.responses.push({ status: 401, body: {} });
     await expect(w.svc.syncVoice()).rejects.toThrow(/rechazado la clave/);
@@ -446,13 +509,15 @@ describe("servicio: configuración, conocimiento y voz", () => {
 
     const miss = await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, { tipo: "reserva", nombre: "Ana" }));
     expect(miss.results[0].result).toMatch(/Faltan datos/);
-    const req = await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, { tipo: "llamada", nombre: "Ana Prueba", telefono: "611 00 00 00", motivo: "Grupo de 8 el sábado", personas: 8 }));
+    await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, { tipo: "llamada", nombre: "Ana Prueba", telefono: "611 00 00 00" }));
+    const req = await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, { tipo: "llamada", nombre: "Ana Prueba", telefono: "611 00 00 00", motivo: "Grupo de 8 el sábado", personas: 8, confirmado: true }));
     expect(req.results[0].result).toContain("Solicitud registrada");
     expect(w.leads).toHaveLength(1);
     expect(w.leads[0]).toMatchObject({ name: "Ana Prueba", phone: "+34611000000", source: "recepcion_ia_voz", numberOfPersons: 8 });
     expect(w.leads[0].email).toMatch(/@sin-email\.invalid$/);
     expect(w.leads[0].message).toContain("Devolver la llamada: Grupo de 8 el sábado");
-    expect((await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, { tipo: "reserva", nombre: "Ana", telefono: "611000000", motivo: "otra" }))).results[0].result).toMatch(/ya está registrada/);
+    const again = { tipo: "llamada", nombre: "Ana Prueba", telefono: "611000000", motivo: "otra", confirmado: true };
+    expect((await w.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, again))).results[0].result).toMatch(/ya está registrada/);
     expect(w.leads).toHaveLength(1);
     const conv = w.store.convs[0];
     expect(conv).toMatchObject({ channel: "voice", externalRef: "call-qa-1", outcome: "callback", leadId: 101, customerName: "Ana Prueba" });

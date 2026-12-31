@@ -70,6 +70,7 @@ export const SETUP_QUERIES: ReadonlySet<string> = new Set([
   "vapiCalls.getCall",
   "receptionAi.overview",
   "receptionAi.voiceStatus",
+  "receptionAi.voiceChoice",
   "adsManager.connections",
   "adsManager.settings",
   "seoControl.connectors",
@@ -113,6 +114,7 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
   "receptionAi.updateKnowledge",
   "receptionAi.archiveKnowledge",
   "receptionAi.syncVoice",
+  "receptionAi.saveVoiceChoice",
   "receptionAi.regenerateChatLink",
   // Elephant Ads Manager: ajustes
   "adsManager.saveSettings",
