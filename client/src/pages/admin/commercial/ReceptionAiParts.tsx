@@ -12,6 +12,7 @@ import { panelTextNow } from "@/i18n/usePanelText";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge, type PanelColumn, type Tone } from "@/components/admin/PanelUi";
@@ -458,6 +459,50 @@ function TryChat() {
 
 // ─── Voz (Vapi) ───────────────────────────────────────────────────────────────
 
+const KEEP = "__keep__";
+
+/** Voz y velocidad propias de la empresa. «La actual» no toca lo que el asistente ya tiene en el proveedor. */
+function VoiceChoiceCard() {
+  const { t } = useI18n();
+  const q = trpc.receptionAi.voiceChoice.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const save = trpc.receptionAi.saveVoiceChoice.useMutation({
+    onSuccess: () => { toast.success(t("receptionAi.voice.choice.saved")); void q.refetch(); },
+    onError: (e) => toastError(e),
+  });
+  const [voiceId, setVoiceId] = useState<string | null>(null);
+  const [speed, setSpeed] = useState("");
+  useEffect(() => {
+    if (!q.data) return;
+    setVoiceId(q.data.choice.voiceId);
+    setSpeed(q.data.choice.speed == null ? "" : String(q.data.choice.speed));
+  }, [q.data]);
+  if (!q.data) return null;
+  const voices = Object.entries(q.data.voices).flatMap(([lang, list]) => list.map((v) => ({ ...v, lang })));
+  const value = speed.trim() === "" ? null : Number(speed.replace(",", "."));
+  const invalid = value != null && !(value >= 0.5 && value <= 2);
+  return (
+    <FormSection title={t("receptionAi.voice.choice.title")} description={t("receptionAi.voice.choice.help")}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <EcoField label={t("receptionAi.voice.choice.voice")}>
+          <Select value={voiceId ?? KEEP} onValueChange={(v) => setVoiceId(v === KEEP ? null : v)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={KEEP}>{t("receptionAi.voice.choice.keep")}</SelectItem>
+              {voices.map((v) => <SelectItem key={v.id} value={v.id}>{v.label} · {v.lang.toUpperCase()}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </EcoField>
+        <EcoField label={t("receptionAi.voice.choice.speed")} hint={t("receptionAi.voice.choice.speedHint")}>
+          <Input inputMode="decimal" value={speed} aria-invalid={invalid} onChange={(e) => setSpeed(e.target.value)} />
+        </EcoField>
+      </div>
+      <Button type="button" className="gap-1.5" disabled={invalid || save.isPending} onClick={() => save.mutate({ voiceId, speed: value })}>
+        <Save className="h-4 w-4" aria-hidden="true" />{t("receptionAi.voice.choice.save")}
+      </Button>
+    </FormSection>
+  );
+}
+
 export function VoiceTab({ canPreview = true }: { canPreview?: boolean }) {
   const { t } = useI18n();
   const fmtDate = useDate();
@@ -483,6 +528,7 @@ export function VoiceTab({ canPreview = true }: { canPreview?: boolean }) {
   );
   return (
     <div className="space-y-4">
+      <VoiceChoiceCard />
       <FormSection title={t("receptionAi.voice.title")} description={t("receptionAi.voice.help")}>
         <ul className="space-y-1 text-sm">
           {line(s.hasApiKey, t("receptionAi.voice.apiKey"))}

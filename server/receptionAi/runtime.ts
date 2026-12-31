@@ -113,6 +113,7 @@ export function receptionService(): ReceptionService {
       return textOf(res.choices?.[0]?.message?.content).trim();
     },
     backup: async (live) => (await import("../voicePreserve")).saveAssistantBackup(live),
+    voiceChoice: async () => (await import("../voiceChoice")).readVoiceChoice(),
     vapi: {
       credentials: async () => {
         const c = await getVault().resolve("vapi");

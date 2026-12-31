@@ -20,6 +20,7 @@
  *
  * Todo pasa por dependencias inyectables para probarlo sin base de datos y con Vapi simulado.
  */
+import type { VoiceChoice } from "./voiceChoice";
 import crypto from "node:crypto";
 import { getProvider } from "./_core/credentials/catalog";
 import { fieldProblems } from "./_core/credentials/presentation";
@@ -94,6 +95,8 @@ export interface VoiceSetupDeps {
   now: () => Date;
   /** Copia de lo que el asistente tiene antes de actualizarlo; si no se puede guardar, no se actualiza. */
   backup?: (live: unknown) => Promise<void>;
+  /** Voz y velocidad elegidas por la empresa (nada elegido: se conserva lo que el asistente tiene). */
+  voiceChoice?: () => Promise<VoiceChoice>;
 }
 
 export interface VoiceSetupView extends VoiceSetup {
@@ -516,6 +519,7 @@ export async function defaultVoiceSetupDeps(): Promise<VoiceSetupDeps> {
     allow: (k) => defaultLimiter!(k),
     newSecret: generateWebhookSecret,
     backup: saveAssistantBackup,
+    voiceChoice: async () => (await import("./voiceChoice")).readVoiceChoice(),
     now: () => new Date(),
   };
 }

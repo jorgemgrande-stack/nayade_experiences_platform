@@ -10,6 +10,7 @@
  * tiene activada. Lo que el asistente no sepa, lo reconoce y ofrece contacto humano.
  */
 import { markSent, preserveLiveAssistant, type ChosenByCompany } from "./voicePreserve";
+import { applyVoiceChoice } from "./voiceChoice";
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
@@ -419,7 +420,8 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
 
   const built = { ...buildEleaAssistant({ ...profile, webhookUrl, webhookSecret: secret }), serverMessages: [...VOICE_SERVER_MESSAGES] };
   // Actualizar no devuelve el asistente a los valores de serie: voz, escucha, modelo y saludo son los que tiene en Vapi
-  const body = target ? preserveLiveAssistant(built, target, profile.chosen) : markSent(built);
+  const kept = target ? preserveLiveAssistant(built, target, profile.chosen) : markSent(built);
+  const body = applyVoiceChoice(kept, await deps.voiceChoice?.().catch(() => null));
   if (target) {
     await deps.backup?.(target).catch(() => {
       throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");

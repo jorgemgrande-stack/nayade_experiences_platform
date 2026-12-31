@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { applyVoiceChoice, sanitizeVoiceChoice } from "./voiceChoice";
+
+const live = { voice: { provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 } };
+
+describe("voz y velocidad elegidas por la empresa", () => {
+  it("sin elección no se toca nada; con ella cambia solo lo elegido", () => {
+    expect(applyVoiceChoice(live, { voiceId: null, speed: null })).toBe(live);
+    expect(applyVoiceChoice(live, { voiceId: null, speed: 1.1 }).voice).toEqual({ provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.1 });
+    expect(applyVoiceChoice(live, { voiceId: "es-ES-ElviraNeural", speed: null }).voice).toEqual({ provider: "azure", voiceId: "es-ES-ElviraNeural", speed: 1.21 });
+    expect(applyVoiceChoice({ voice: { provider: "11labs", voiceId: "x", stability: 1 } }, { voiceId: "es-ES-TrianaNeural", speed: 1.21 }).voice).toEqual(live.voice);
+  });
+  it("una voz fuera del catálogo o una velocidad fuera de margen se descartan", () => {
+    expect(sanitizeVoiceChoice({ voiceId: "otra", speed: 9 })).toEqual({ voiceId: null, speed: null });
+    expect(sanitizeVoiceChoice({ voiceId: "es-ES-TrianaNeural", speed: 1.214 })).toEqual({ voiceId: "es-ES-TrianaNeural", speed: 1.21 });
+  });
+});

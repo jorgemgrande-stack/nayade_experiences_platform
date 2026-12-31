@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
 import { markSent, preserveLiveAssistant } from "../voicePreserve";
+import { applyVoiceChoice, type VoiceChoice } from "../voiceChoice";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -141,6 +142,8 @@ export interface ReceptionDeps {
   profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>;
   /** Copia del asistente antes de actualizarlo; si no se puede guardar, no se actualiza. */
   backup?: (live: unknown) => Promise<void>;
+  /** Voz y velocidad elegidas por la empresa en la pantalla de voz. */
+  voiceChoice?: () => Promise<VoiceChoice>;
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
@@ -412,7 +415,8 @@ export class ReceptionService {
     await this.d.vapi.beforeCall?.();
     const payload = await this.assistantPayload(settings, secret);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
-    const send = (method: "POST" | "PATCH", url: string, body: unknown = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+    const choice = await this.d.voiceChoice?.().catch(() => null);
+    const send = (method: "POST" | "PATCH", url: string, body: Record<string, unknown> = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(applyVoiceChoice(body, choice)), signal: AbortSignal.timeout(15_000) });
     let res: Response;
     try {
       const url = settings.vapiAssistantId ? `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}` : null;
