@@ -4563,6 +4563,7 @@ function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; 
   );
 }
 
+const withReactCss = (css: string, node: ReactNode): ReactNode => (css ? <><style>{css}</style>{node}</> : node);
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   return (
@@ -4585,15 +4586,16 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                       {renderBlock(eb, i === firstTitled, true, pageTitle)}
                     </StyleFrame>
                   ) : (
-                    <>
-                      {/* ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay` */}
-                      {reactLay && eb !== b && <style>{layoutCss(eb)}</style>}
+                    // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
+                    // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
+                    withReactCss(
+                      reactLay && eb !== b ? layoutCss(eb) : "",
                       <LinkFrame b={eb} preview={preview}>
                         <StyleFrame block={eb} edit={false}>
                           {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
                         </StyleFrame>
-                      </LinkFrame>
-                    </>
+                      </LinkFrame>,
+                    )
                   )
                 )
               }
