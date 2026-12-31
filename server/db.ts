@@ -272,6 +272,14 @@ type CreateLeadInput = {
 };
 
 // Los orígenes que ya sincronizan con GHL por su cuenta devuelven solo el id; el resto, { id, success }.
+/** Texto de una solicitud (lo que pidió el cliente). */
+export async function getLeadMessage(id: number): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db.select({ message: leads.message }).from(leads).where(eq(leads.id, id)).limit(1);
+  return row?.message ?? null;
+}
+
 export async function createLead(data: CreateLeadInput & { source: "ghl_webhook" | "vapi_llamada" }): Promise<number>;
 export async function createLead(data: CreateLeadInput): Promise<{ id: number; success: boolean }>;
 export async function createLead(data: CreateLeadInput): Promise<number | { id: number; success: boolean }> {

@@ -17,7 +17,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { MODULE_LABELS, MODULE_LIMITS, NUMBERS_PATH } from "@shared/zadarma";
 import { WebPhoneTab } from "./WebPhoneTab";
 import { PbxAuthorizationCard } from "./PbxAuthorizationCard";
-import { Field, Section, SimulatedBanner, selectClass } from "./telefoniaUi";
+import { Field, Section, SimulatedBanner, selectClass, when } from "./telefoniaUi";
 import { DeskElea, DeskHistory, DeskHome, DeskPending, DeskRouting, DeskRoutingEditor, DeskTeam, DeskCapabilities, PhoneSchemaPending, usePhoneSchemaGate } from "./PhoneDesk";
 
 type Cfg = {
@@ -75,6 +75,14 @@ function ConfigTab({ mode, numbers }: { mode: "simulated" | "live"; numbers: Arr
   };
   return (
     <div className="space-y-4">
+      <Section title={t("telefoniaC.pbx.layers.title")}>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground" data-testid="pbx-layers">
+          <li>{t("telefoniaC.pbx.layers.here")}</li>
+          <li>{q.data.appliedAt ? t("telefoniaC.pbx.layers.applied", { date: when(q.data.appliedAt) }) : t("telefoniaC.pbx.layers.neverApplied")}</li>
+          <li>{t("telefoniaC.pbx.layers.provider")}</li>
+          <li>{t("telefoniaC.pbx.layers.unverifiable")}</li>
+        </ul>
+      </Section>
       <PbxAuthorizationCard />
       <Section icon={<PhoneIncoming />} title={t("telefoniaC.pbx.mainTitle")} help={t("telefoniaC.pbx.mainHelp")}>
         {q.data.mainNumberOptions.length === 0 ? (

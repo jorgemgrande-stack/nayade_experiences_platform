@@ -29,7 +29,7 @@ import { NumberStatusBadge, SimulatedBanner, selectClass } from "./telefoniaUi";
 type View = inferRouterOutputs<AppRouter>["zadarma"]["onboarding"];
 type Service = View["services"][number];
 
-const TONES: Record<ServiceState, Tone> = { not_licensed: "neutral", unavailable: "neutral", not_configured: "warning", needs_action: "warning", operational: "success", simulated_ok: "info" };
+const TONES: Record<ServiceState, Tone> = { not_licensed: "neutral", pending_setup: "warning", unavailable: "neutral", not_configured: "warning", needs_action: "warning", operational: "success", simulated_ok: "info" };
 const SERVICE_PAGES: Record<Service["service"], { href: string; label: string }> = {
   pbx: { href: PBX_PATH, label: "svcPbx" },
   crm: { href: PBX_PATH, label: "svcCrm" },
@@ -72,11 +72,13 @@ function Summary({ d }: { d: View }) {
 
 const JOURNEY_MARK: Record<JourneyStepState, string> = { done: "bg-success text-background", current: "bg-primary text-background", todo: "border border-border text-muted-foreground", skipped: "border border-dashed border-border text-muted-foreground", blocked: "bg-danger text-background" };
 
-/** Los diez pasos del recorrido de un vistazo (el estado lo calcula el servidor). */
+/** Comprobaciones que hay dentro de los pasos del asistente (las calcula el servidor). Plegadas: la numeración que manda es la de los pasos. */
 function JourneyRail({ steps }: { steps: View["journey"] }) {
   const { t } = useI18n();
   return (
-    <ol className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-5" aria-label={t("telefoniaA.wizard.railLabel")} data-testid="journey-rail">
+    <details className="rounded-xl border border-border bg-card p-3 text-xs">
+    <summary className="cursor-pointer font-medium text-muted-foreground">{t("telefoniaA.wizard.railSummary")}</summary>
+    <ol className="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5" aria-label={t("telefoniaA.wizard.railLabel")} data-testid="journey-rail">
       {steps.map((s) => (
         <li key={s.id} className="flex items-center gap-2">
           <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-semibold ${JOURNEY_MARK[s.state]}`} aria-hidden="true">{s.n}</span>
@@ -84,6 +86,7 @@ function JourneyRail({ steps }: { steps: View["journey"] }) {
         </li>
       ))}
     </ol>
+    </details>
   );
 }
 
@@ -220,7 +223,8 @@ export default function TelefoniaAsistente() {
                 <StatusBadge tone={TONES[s.state]}>{t(`telefoniaA.serviceState.${s.state}`)}</StatusBadge>
               </label>
               {!s.available && s.pending[0] && <p className="text-muted-foreground">{s.pending[0]}</p>}
-              {s.selected && s.candidates.length > 0 && (
+              {s.selected && s.viaExtension && <p className="rounded-md bg-muted p-2 text-muted-foreground" data-testid="via-extension">{t("telefoniaA.wizard.viaExtension")}</p>}
+              {s.selected && s.candidates.length > 0 && !(s.viaExtension && s.candidates.every((c) => c.conflicts.some((x) => x.severity === "blocking"))) && (
                 <label className="block space-y-1">
                   <span className="text-muted-foreground">{t("telefoniaA.wizard.numberFor", { service: t(`telefoniaA.serviceName.${s.service}`) })}</span>
                   <select className={selectClass} value={s.number?.id ?? ""} disabled={assign.isPending || unassign.isPending} onChange={(e) => void pickNumber(s, e.target.value)}>

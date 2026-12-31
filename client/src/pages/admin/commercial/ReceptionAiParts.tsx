@@ -206,7 +206,7 @@ function ConversationDialog({ id, onClose }: { id: number; onClose: () => void }
                 </select>
               </Field>
               {c.outcomeSource === "manual" && <span className="text-xs text-muted-foreground">{t("receptionAi.conv.manual")}</span>}
-              {c.leadId && <a className="text-primary underline" href="/admin/crm/leads">{t("receptionAi.conv.leadLink", { id: c.leadId })}</a>}
+              {c.leadId && q.data!.crm && <a className="text-primary underline" href="/admin/crm/leads">{t("receptionAi.conv.leadLink", { id: c.leadId })}</a>}
             </div>
             {c.channel === "voice" && (
               <p className="text-muted-foreground">
@@ -215,6 +215,7 @@ function ConversationDialog({ id, onClose }: { id: number; onClose: () => void }
                 {t("receptionAi.conv.recordingNote")}
               </p>
             )}
+            {q.data!.request && <div className="rounded-lg border border-border p-3" data-testid="conversation-request"><p className="text-xs font-medium text-muted-foreground">{t("receptionAi.conv.request")}</p><p className="whitespace-pre-wrap">{q.data!.request}</p></div>}
             {c.summary && <div className="rounded-lg bg-muted/50 p-3"><p className="text-xs font-medium text-muted-foreground">{t("receptionAi.conv.summary")}</p><p className="whitespace-pre-wrap">{c.summary}</p></div>}
             <div className="space-y-2">
               {q.data!.messages.map((m) => (
