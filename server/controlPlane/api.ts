@@ -310,6 +310,8 @@ import { createSaleTraceRouter } from "../commerce/saleTraceApi";
 import { createTelephonyRouter } from "./telephonyApi";
 import { ConnectRequestError, ConnectRequestService, createConnectRequestsRouter, type ConnectRequestStore } from "./connectRequests";
 import { CONNECT_REQUEST_PATH, verifyConnectOp } from "../zadarma/connectChannel";
+import { CENTRAL_LEADS_PATH, centralLeadsTenant, isCaptureOrigin, verifyCapturedLead } from "../centralLeads/channel";
+import { CapturedRequestService } from "../crm/capturedRequests";
 import { connectNoticesEnabled } from "../notifications/connectNotices";
 import { issuePartnerLink } from "./telephonyPartner";
 import { PARTNER_LINK_PATH, verifyPartnerLinkRequest } from "../zadarma/partnerLink";
@@ -994,7 +996,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
       key: `lead-request:${r.id}`,
       occurredAt: r.createdAt,
       company: lead?.companyName ?? null,
-      summary: `${LEAD_REQUEST_LABEL[r.type]} desde la web${r.sourcePage ? ` (${r.sourcePage.slice(0, 80)})` : ""}.`,
+      summary: isCaptureOrigin(r.sourcePage) ? `${LEAD_REQUEST_LABEL[r.type]} captado por ${r.sourcePage}.` : `${LEAD_REQUEST_LABEL[r.type]} desde la web${r.sourcePage ? ` (${r.sourcePage.slice(0, 80)})` : ""}.`,
       status: { label: "Pendiente de atender", tone: "info" },
       reference: r.reference,
       link: `#/comercial/leads/${r.leadId}`,
@@ -1021,6 +1023,36 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
             : undefined,
       })
     : undefined;
+  // Oportunidades que capta la recepcionista de la empresa operadora: las envía su Core, firmadas (ver centralLeads/channel.ts)
+  if (d.crm && d.supportSecret) {
+    const secret = d.supportSecret;
+    const captured = new CapturedRequestService({
+      store: d.crm.store,
+      crm: d.crm.service,
+      onCreated: async (r) => {
+        if (leadNotices) await leadNotices.onCreated(r);
+        await leadAlert(r).catch(() => undefined);
+      },
+    });
+    app.post(
+      CENTRAL_LEADS_PATH,
+      rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? "")}` }),
+      wrap(async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        const c = await verifyCapturedLead(String((req.body as { token?: unknown } | undefined)?.token ?? ""), secret);
+        if (!c) return void res.status(401).json({ error: "unauthorized" });
+        // Aislamiento: solo la empresa operadora alimenta el CRM central. Repetir el envío no crea nada (idempotente)
+        if (c.tenantId !== centralLeadsTenant()) return void res.status(403).json({ error: "forbidden" });
+        try {
+          const r = await captured.receive(c);
+          res.status(r.outcome === "created" ? 201 : 200).json({ reference: r.request.reference, leadId: r.request.leadId });
+        } catch (e) {
+          if (e instanceof CrmError && e.code === "invalid_input") return void res.status(422).json({ error: e.code });
+          throw e;
+        }
+      }),
+    );
+  }
   // Catálogo y contenidos de la web comercial (las referencias técnicas se leen del Core, no se copian)
   const webAdmin = d.web
     ? new WebAdminService({
