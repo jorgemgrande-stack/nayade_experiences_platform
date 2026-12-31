@@ -200,6 +200,8 @@ export const vapiCallsRouter = router({
 
       if (!call) throw new Error("Llamada no encontrada");
       if (call.linkedLeadId) return { ok: true, leadId: call.linkedLeadId, existing: true };
+      // La solicitud lleva el mismo contacto que muestra la ficha
+      const [contact] = await withReceptionContact([call]);
 
       const notes = [
         call.summary ? `Resumen IA: ${call.summary}` : "",
@@ -207,9 +209,9 @@ export const vapiCallsRouter = router({
       ].filter(Boolean).join("\n");
 
       const { id: leadId } = await createLead({
-        name: call.customerName || "Llamada Vapi",
-        email: call.customerEmail || placeholderEmail("vapi", call.vapiCallId),
-        phone: call.phoneNumber ?? undefined,
+        name: contact.customerName || "Llamada Vapi",
+        email: contact.customerEmail || placeholderEmail("vapi", call.vapiCallId),
+        phone: contact.phoneNumber ?? undefined,
         message: notes || "Lead creado desde llamada del Agente IA Vapi",
         source: "Agente IA Vapi",
         leadSourceCode: "VAPI_CALL",
