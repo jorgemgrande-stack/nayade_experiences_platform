@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
+import { partCss } from "../shared/studio/parts";
 import { innerGeometryCss } from "../shared/studio/innerGeometry";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { normalizeTypeValue, normalizeType } from "../shared/studio/typography";
@@ -41,5 +42,23 @@ describe("H75-04: medidas interiores de las pestañas", () => {
   });
   it("sin medidas propias el HTML no cambia", () => {
     expect(innerGeometryCss("tabs", "t1", make().box)).toBe("");
+  });
+});
+
+describe("H75-05: degradado en el fondo de un icono de ventaja", () => {
+  const block = (parts: object) => normalizeBlocks([{ ...createBlock("features"), id: "g1", parts } as unknown as PageBlock])[0];
+  const css = (parts: object) => partCss(block(parts) as never);
+  it("con dos colores pinta un degradado y con uno solo, como siempre", () => {
+    expect(css({ "items.0.icon": { v: 2, bg: "#111111", bg2: "#d0161c" } })).toContain("background-image:linear-gradient(135deg,#111111,#d0161c)!important");
+    expect(css({ "items.0.icon": { v: 2, bg: "#111111" } })).not.toContain("linear-gradient");
+    expect(block({ "items.0.icon": { v: 2, bg: "#111111", bg2: "red" } }).parts!["items.0.icon"]).not.toHaveProperty("bg2");
+  });
+});
+
+describe("H75-06: preguntas frecuentes con el mismo indicador y marco que el acordeón", () => {
+  it("se guardan los propios y lo de serie no deja rastro", () => {
+    const faq = (data: object) => save(createBlock("faq", data as never) as PageBlock);
+    expect(faq({ marker: "plus", markerColor: "#D0161C", frame: "boxes", lineColor: "#222222" })).toMatchObject({ marker: "plus", markerColor: "#d0161c", frame: "boxes", lineColor: "#222222" });
+    for (const k of ["marker", "markerColor", "frame", "lineColor"]) expect(faq({ marker: "chevron", frame: "card" })).not.toHaveProperty(k);
   });
 });

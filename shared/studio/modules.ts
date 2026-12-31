@@ -1048,6 +1048,10 @@ export const MODULES: readonly ModuleDef[] = [
   ]),
   mod("faq", "contenido", "faq", "preguntas frecuentes faq acordeon dudas", [
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
+    { key: "marker", label: "Indicador de cada pregunta", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
+    { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
+    { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por pregunta" }] },
+    { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Preguntas", kind: "list", max: 30, itemLabel: "Pregunta", newItem: { question: "Nueva pregunta", answer: "Su respuesta." },
       fields: [

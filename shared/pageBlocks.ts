@@ -168,7 +168,7 @@ export interface BlockDataMap {
   features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
-  faq: { title: string; items: FaqItem[] };
+  faq: { title: string; items: FaqItem[]; /** H75-06: indicador y marco propios, como en el acordeón */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
   /** Llamada a la acción: título, texto y uno o dos botones */
   cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
   /** Vídeo de YouTube o Vimeo */

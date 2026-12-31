@@ -48,6 +48,8 @@ export interface PartExtras {
   underline?: true;
   /** Efecto al pasar el ratón o enfocar: el botón se eleva un poco */
   lift?: true;
+  /** Segundo color del fondo de un icono: con él, el fondo es un degradado del primero a este */
+  bg2?: string;
   /** Fondo de un botón: `#rrggbb` o un color del tema */
   bg?: string;
   /** Estados al pasar el ratón o enfocar con el teclado (mismo criterio de color que el base) */
@@ -113,6 +115,7 @@ export function normalizeParts(raw: unknown): PartStyles | undefined {
     const p: PartStyle = { ...(normalizeDevice(r) ?? {}) };
     if (isPartColor(r.color)) p.color = r.color;
     if (isPartColor(r.bg)) p.bg = r.bg;
+    if (isPartColor(r.bg2)) p.bg2 = r.bg2;
     if (isPartColor(r.hoverBg)) p.hoverBg = r.hoverBg;
     if (isPartColor(r.hoverColor)) p.hoverColor = r.hoverColor;
     if (r.hidden === true) p.hidden = true;
@@ -187,7 +190,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
     // Un botón quitado no deja su marco vacío (la marca la pinta `Txt` en lugar del texto)
     if (p.v === 2 && p.hidden && kind === "button" && res.btn?.includes("[data-part=")) base += `${res.btn.split("[data-part=").join("[data-part-gone=")}{display:none!important}`;
     if (p.color) base += kind === "text" || kind === "button" || (kind === "icon" && p.v === 2) ? `${tsel}{color:${partColorCss(p.color)}!important}` : "";
-    if (p.v === 2 && p.bg && kind === "icon") base += `${sel}{background-color:${partColorCss(p.bg)}!important}`;
+    if (p.v === 2 && p.bg && kind === "icon") base += `${sel}{background-color:${partColorCss(p.bg)}!important${p.bg2 ? `;background-image:linear-gradient(135deg,${partColorCss(p.bg)},${partColorCss(p.bg2)})!important` : ""}}`;
     if (kind === "text" || kind === "button") {
       let t = "";
       if (p.weight) t += `font-weight:${WEIGHT[p.weight]}!important;`;
@@ -392,9 +395,12 @@ export function setPartLogo<T extends WithParts>(block: T, key: string, device: 
 }
 
 /** Cambia un ajuste de tipografía, forma o fondo de la parte (`undefined` lo devuelve al heredado). */
-export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg" | "hoverBg" | "hoverColor", value: string | boolean | undefined): T {
+export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg" | "bg2" | "hoverBg" | "hoverColor", value: string | boolean | undefined): T {
   const v = value === false ? undefined : value;
-  return withPart(block, key, clean({ ...currentPart(block, key), [prop]: v === true ? true : v }));
+  const next = { ...currentPart(block, key), [prop]: v === true ? true : v };
+  // Sin fondo no hay degradado: el segundo color no queda guardado para reaparecer después
+  if (prop === "bg" && v === undefined) delete next.bg2;
+  return withPart(block, key, clean(next));
 }
 
 /** Quita la parte (oculta, conservando su texto) o la recupera. */
