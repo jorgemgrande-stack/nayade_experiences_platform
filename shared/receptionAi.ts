@@ -528,16 +528,18 @@ export function buildVapiAssistant(p: {
     ),
   ];
   if (s.leadEnabled || s.callbackEnabled) {
-    const tipos = [...(s.leadEnabled ? ["informacion", "reserva"] : []), ...(s.callbackEnabled ? ["llamada"] : [])];
+    const tipos = [...(s.leadEnabled ? ["informacion", "presupuesto", "demo", "reserva"] : []), ...(s.callbackEnabled ? ["llamada", "persona"] : [])];
     tools.push(
       fn(
         VAPI_TOOL_NAMES.request,
-        "Registra una solicitud del cliente para que el equipo le conteste (información, reserva o devolver la llamada).",
+        "Registra una solicitud del cliente para que el equipo le conteste. Una llamada por cada cosa que pida. No digas que está registrada hasta que la respuesta lo confirme.",
         {
           tipo: { type: "string", enum: tipos, description: "Qué quiere el cliente." },
           nombre: { type: "string", description: "Nombre del cliente." },
           telefono: { type: "string", description: "Teléfono de contacto." },
-          email: { type: "string", description: "Correo electrónico (opcional)." },
+          email: { type: "string", description: "Correo electrónico, deletreado por el cliente; nunca lo inventes." },
+          sin_correo: { type: "boolean", description: "Solo si el cliente no quiere dar correo." },
+          confirmado: { type: "boolean", description: "Solo cuando el cliente haya confirmado nombre, teléfono y correo repetidos por ti." },
           motivo: { type: "string", description: "Resumen breve de lo que necesita." },
           fecha_preferida: { type: "string", description: "Fecha que le interesa, AAAA-MM-DD (opcional)." },
           personas: { type: "integer", description: "Número de personas (opcional)." },

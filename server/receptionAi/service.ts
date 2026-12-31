@@ -199,6 +199,22 @@ function parseArgs(v: unknown): Record<string, unknown> {
   return {};
 }
 const argStr = (a: Record<string, unknown>, k: string, max = 300) => cleanText(a[k], max, false);
+/** Qué puede querer quien llama: cada intención distinta es una solicitud propia en el CRM. */
+const INTENTS: Record<string, { label: string; callback?: boolean }> = {
+  informacion: { label: "Información" },
+  presupuesto: { label: "Presupuesto" },
+  demo: { label: "Demostración" },
+  reserva: { label: "Reserva" },
+  llamada: { label: "Devolver la llamada", callback: true },
+  persona: { label: "Hablar con una persona", callback: true },
+};
+
+/** Lo que hay que repetir al cliente antes de registrar: el teléfono cifra a cifra y el correo letra a letra. */
+const readback = (nombre: string, phone: string, email: string | null): string => {
+  const spell = (s: string) => [...s].map((c) => ({ "@": "arroba", ".": "punto", "-": "guion", _: "guion bajo" })[c] ?? c).join(" ");
+  return `Antes de registrar, repite y pide que confirme: nombre ${nombre}; teléfono ${spell(phone.replace(/^\+/, ""))}${email ? `; correo ${spell(email)}` : ""}.`;
+};
+
 const argInt = (a: Record<string, unknown>, k: string) => {
   const n = Number(a[k]);
   return Number.isInteger(n) && n > 0 && n < 10_000 ? n : null;
@@ -515,10 +531,12 @@ export class ReceptionService {
       return `No: ahora no hay nadie del equipo atendiendo${h ? ` (horario: ${h})` : ""}. Ofrece dejar una solicitud para que le llamen.`;
     }
     if (name === VAPI_TOOL_NAMES.request) {
-      const tipo = argStr(a, "tipo", 20) ?? "informacion";
-      const isCallback = tipo === "llamada";
+      // Sin «tipo» no se adivina: «que me llamen» acababa registrado como información
+      const tipo = (argStr(a, "tipo", 20) ?? "").toLowerCase();
+      const intent = Object.prototype.hasOwnProperty.call(INTENTS, tipo) ? INTENTS[tipo] : null;
+      if (!intent) return `Falta el tipo de solicitud (${Object.keys(INTENTS).join(", ")}). Aclara qué quiere el cliente y vuelve a llamar a la herramienta. Todavía no está registrada.`;
+      const isCallback = !!intent.callback;
       if (isCallback ? !settings.callbackEnabled : !settings.leadEnabled) return "Ese tipo de solicitud no está disponible. Indica al cliente el horario del equipo.";
-      if (conv?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
       const nombre = argStr(a, "nombre", 160);
       const phoneRaw = argStr(a, "telefono", 40);
       const phone = customerNumber(normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null), ownNumbers);
@@ -529,14 +547,27 @@ export class ReceptionService {
       }
       const emailRaw = argStr(a, "email", 190);
       const email = emailRaw && EMAIL_RE.test(emailRaw) ? emailRaw.toLowerCase() : null;
+      // Un correo mal dictado no se descarta en silencio
+      if (emailRaw && !email && a.sin_correo !== true) return "El correo no es válido: pide que lo deletree y vuelve a llamar. Si prefiere no darlo, envía sin_correo=true. Todavía no está registrada.";
+      if (!email && tipo === "presupuesto" && a.sin_correo !== true) return "Para el presupuesto pide el correo y que lo deletree. Si prefiere no darlo, vuelve a llamar con sin_correo=true. Todavía no está registrada.";
+      // Confirmación exigida por el servidor: se registra con confirmado=true o al repetir los mismos datos ya leídos
+      const check = readback(nombre, phone, email);
+      if (a.confirmado !== true && conv && !(await this.d.store.messages(conv.id, 20)).some((m) => m.role === "tool" && m.content.includes(check))) {
+        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
+        return `${check} Cuando confirme, vuelve a llamar con confirmado=true; si corrige algo, envía el dato corregido. La solicitud todavía no está registrada.`;
+      }
       const motivo = argStr(a, "motivo", 600) ?? "Sin detalle";
       const fecha = argStr(a, "fecha_preferida", 20);
       const personas = argInt(a, "personas");
-      const label = isCallback ? "Devolver la llamada" : tipo === "reserva" ? "Reserva" : "Información";
-      // Una sola solicitud por llamada, también frente al alta que hace el webhook: avisos simultáneos o repetidos no duplican
+      const label = intent.label;
+      // Una solicitud por intención y llamada: avisos simultáneos o repetidos no duplican. El reclamo de la llamada entera,
+      // compartido con el webhook, impide además que este añada una genérica encima
       const callRef = conv?.externalRef ?? null;
-      if (callRef && !(await this.callLead.claim(callRef))) {
-        if ((await this.d.store.conversation(conv!.id))?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
+      const intentRef = callRef ? `${callRef}:${tipo}` : null;
+      if (intentRef && !(await this.callLead.claim(intentRef))) return "Esa solicitud de esta llamada ya está registrada o en curso: no la repitas. Los cambios posteriores no se le añaden: díselo al cliente si ha corregido algo.";
+      const claimedCall = callRef ? await this.callLead.claim(callRef) : false;
+      if (callRef && !claimedCall && !(await this.d.store.conversation(conv!.id))?.leadId) {
+        await this.callLead.release(intentRef!).catch(() => undefined);
         if (conv!.outcomeSource !== "manual") await this.d.store.updateConversation(conv!.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
         return "De esta llamada ya hay una solicitud registrada o en curso: no la repitas ni des más por hecho.";
       }
@@ -553,14 +584,16 @@ export class ReceptionService {
         });
       } catch (e) {
         // No se creó nada: se libera el candado y la llamada queda pendiente con los datos recogidos
-        if (callRef) await this.callLead.release(callRef).catch(() => undefined);
+        if (intentRef) await this.callLead.release(intentRef).catch(() => undefined);
+        if (claimedCall) await this.callLead.release(callRef!).catch(() => undefined);
         if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) }).catch(() => undefined);
         throw e;
       }
-      if (callRef) await this.callLead.complete(callRef, leadId).catch(() => undefined);
+      if (intentRef) await this.callLead.complete(intentRef, leadId).catch(() => undefined);
+      if (claimedCall) await this.callLead.complete(callRef!, leadId).catch(() => undefined);
       if (conv) {
         await this.d.store.updateConversation(conv.id, {
-          leadId,
+          leadId: conv.leadId ?? leadId,
           customerName: nombre,
           customerPhone: phone.slice(0, 32),
           customerEmail: email,
