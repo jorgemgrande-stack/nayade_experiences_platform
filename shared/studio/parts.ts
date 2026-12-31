@@ -334,21 +334,30 @@ function withPart<T extends WithParts>(block: T, key: string, next: PartStyle | 
   return (Object.keys(parts).length ? { ...rest, parts } : rest) as T;
 }
 
+/** ¿Está quitada de verdad? Un «quitada» guardado en una parte interior sin editar no se aplica: en la página se ve. */
+export const partHidden = (block: WithParts & { type?: string }, key: string): boolean => !!block.parts?.[key]?.hidden && !partIdle(block, key);
+
+/** Ajustes de los que parte una edición: cambiar el color de una parte que se ve no puede hacerla desaparecer por un «quitada» dormido. */
+function currentPart(block: WithParts, key: string): PartStyle {
+  const { hidden, ...style } = block.parts?.[key] ?? {};
+  return hidden && partHidden(block, key) ? { ...style, hidden } : style;
+}
+
 /** Cambia el color de la parte (`undefined` la devuelve al heredado). */
 export function setPartColor<T extends WithParts>(block: T, key: string, color: string | undefined): T {
-  return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), color }));
+  return withPart(block, key, clean({ ...currentPart(block, key), color }));
 }
 
 /** Cambia la alineación o el tamaño para un dispositivo: en escritorio es el valor base de la parte. `undefined` restablece. */
 export function setPartDevice<T extends WithParts>(block: T, key: string, device: Device, prop: "align" | "size", value: PartAlign | PartSize | undefined): T {
-  const cur = block.parts?.[key] ?? {};
+  const cur = currentPart(block, key);
   const next: PartStyle = device === "desktop" ? { ...cur, [prop]: value } : { ...cur, [device]: { ...(cur[device] ?? {}), [prop]: value } };
   return withPart(block, key, clean(next));
 }
 
 /** Cambia una propiedad de la tipografía exacta de la parte en el dispositivo activo (`undefined` la quita). */
 export function setPartType<T extends WithParts, K extends keyof PartType>(block: T, key: string, device: Device, prop: K, value: PartType[K] | undefined): T {
-  const cur = block.parts?.[key] ?? {};
+  const cur = currentPart(block, key);
   const base = device === "desktop" ? cur.type : cur[device]?.type;
   const type = setTypeProp(base, prop, value);
   const next: PartStyle = device === "desktop" ? { ...cur, type } : { ...cur, [device]: { ...(cur[device] ?? {}), type } };
@@ -357,7 +366,7 @@ export function setPartType<T extends WithParts, K extends keyof PartType>(block
 
 /** Cambia un ajuste exacto del botón en el dispositivo activo (`undefined` lo quita). */
 export function setPartButton<T extends WithParts, K extends keyof PartButton>(block: T, key: string, device: Device, prop: K, value: PartButton[K] | undefined): T {
-  const cur = block.parts?.[key] ?? {};
+  const cur = currentPart(block, key);
   const base = device === "desktop" ? cur.button : cur[device]?.button;
   const button = setButtonProp(base, prop, value, isPartColor);
   const next: PartStyle = device === "desktop" ? { ...cur, button } : { ...cur, [device]: { ...(cur[device] ?? {}), button } };
@@ -366,7 +375,7 @@ export function setPartButton<T extends WithParts, K extends keyof PartButton>(b
 
 /** Cambia sombra, transformación o subrayado exactos de la parte en el dispositivo activo (`undefined` lo quita). */
 export function setPartFx<T extends WithParts, K extends keyof PartFx>(block: T, key: string, device: Device, prop: K, value: PartFx[K] | undefined): T {
-  const cur = block.parts?.[key] ?? {};
+  const cur = currentPart(block, key);
   const base = device === "desktop" ? cur.fx : cur[device]?.fx;
   const fx = setFxProp(base, prop, value, isPartColor);
   const next: PartStyle = device === "desktop" ? { ...cur, fx } : { ...cur, [device]: { ...(cur[device] ?? {}), fx } };
@@ -375,7 +384,7 @@ export function setPartFx<T extends WithParts, K extends keyof PartFx>(block: T,
 
 /** Cambia el alto o el ancho máximo exactos del logotipo en el dispositivo activo (`undefined` lo quita). */
 export function setPartLogo<T extends WithParts>(block: T, key: string, device: Device, prop: keyof LogoBox, value: TypeValue | undefined): T {
-  const cur = block.parts?.[key] ?? {};
+  const cur = currentPart(block, key);
   const base = device === "desktop" ? cur.logo : cur[device]?.logo;
   const logo = setLogoProp(base, prop, value);
   const next: PartStyle = device === "desktop" ? { ...cur, logo } : { ...cur, [device]: { ...(cur[device] ?? {}), logo } };
@@ -385,20 +394,20 @@ export function setPartLogo<T extends WithParts>(block: T, key: string, device: 
 /** Cambia un ajuste de tipografía, forma o fondo de la parte (`undefined` lo devuelve al heredado). */
 export function setPartExtra<T extends WithParts>(block: T, key: string, prop: PartEnumProp | PartFlag | "bg" | "hoverBg" | "hoverColor", value: string | boolean | undefined): T {
   const v = value === false ? undefined : value;
-  return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), [prop]: v === true ? true : v }));
+  return withPart(block, key, clean({ ...currentPart(block, key), [prop]: v === true ? true : v }));
 }
 
 /** Quita la parte (oculta, conservando su texto) o la recupera. */
 export function setPartHidden<T extends WithParts>(block: T, key: string, hidden: boolean): T {
-  return withPart(block, key, clean({ ...(block.parts?.[key] ?? {}), hidden: hidden ? true : undefined }));
+  return withPart(block, key, clean({ ...currentPart(block, key), hidden: hidden ? true : undefined }));
 }
 
 /** Devuelve todo el estilo propio de la parte al heredado (no la recupera si estaba quitada). */
 export function resetPartStyle<T extends WithParts>(block: T, key: string): T {
-  return withPart(block, key, clean(block.parts?.[key]?.hidden && !partIdle(block, key) ? { hidden: true } : {}));
+  return withPart(block, key, clean(partHidden(block, key) ? { hidden: true } : {}));
 }
 
-export const hiddenParts = (block: WithParts): string[] => Object.entries(block.parts ?? {}).filter(([, p]) => p.hidden).map(([k]) => k);
+export const hiddenParts = (block: WithParts & { type?: string }): string[] => Object.keys(block.parts ?? {}).filter((k) => partHidden(block, k));
 
 /** Partes de texto de un bloque con contenido (más las quitadas), en orden de lectura: las que se listan en Estructura. */
 /** Bloques que pintan sus imágenes e iconos como partes seleccionables (el resto los trata su inspector de bloque) */
@@ -423,7 +432,7 @@ export function blockParts(block: { data: unknown; type?: string } & WithParts):
   const media = MEDIA_PART_BLOCKS.has(block.type ?? "");
   const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field] && (!SCOPED_PARTS[field] || SCOPED_PARTS[field].includes(block.type ?? "")) && (media || (partKind(field) !== "image" && partKind(field) !== "icon"));
   for (const [k, v] of Object.entries(data)) {
-    if (ok(k, v) && ((v as string).trim() || block.parts?.[k]?.hidden)) out.push(k);
+    if (ok(k, v) && ((v as string).trim() || partHidden(block, k))) out.push(k);
     else if (Array.isArray(v) && v.length <= 99) {
       v.forEach((item, i) => {
         if (!item || typeof item !== "object") return;
@@ -433,7 +442,7 @@ export function blockParts(block: { data: unknown; type?: string } & WithParts):
           // Lo que no se pinta no se lista: un enlace sin destino o el icono de una ventaja con foto
           if ((f === "linkLabel" && !it.linkUrl) || (f === "icon" && it.imageUrl)) continue;
           const drawn = partKind(f) === "icon" && !!it[ICON_SVG_FIELD[f]];
-          if (ok(f, fv) && PART_KEY_RE.test(key) && ((fv as string).trim() || drawn || block.parts?.[key]?.hidden)) out.push(key);
+          if (ok(f, fv) && PART_KEY_RE.test(key) && ((fv as string).trim() || drawn || partHidden(block, key))) out.push(key);
         }
       });
     }
@@ -505,8 +514,7 @@ export function pasteItemStyle<T extends WithParts>(block: T, listKey: string, i
   for (const [field, style] of Object.entries(clip)) {
     const key = `${listKey}.${index}.${field}`;
     if (!PART_KEY_RE.test(key)) continue;
-    const cur = next.parts?.[key];
-    next = withPart(next, key, clean({ ...style, ...(cur?.hidden ? { hidden: true as const } : {}) }));
+    next = withPart(next, key, clean({ ...style, ...(partHidden(next, key) ? { hidden: true as const } : {}) }));
   }
   return next;
 }
