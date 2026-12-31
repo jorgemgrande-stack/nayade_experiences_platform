@@ -158,7 +158,7 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
     padTop: "0", padBottom: "0", padX: "0",
   };
   card.style = style;
-  exactCard(card, 20);
+  cardBox(card, measures(b, 20));
   if (layers.length) card.layers = layers;
   if (c.app?.look) card.look = { base: JSON.parse(JSON.stringify(c.app.look)) };
   const link = itemLink(c, d.cardLinkAll === "on");
@@ -167,35 +167,83 @@ function cardSection(b: BlockOf<"cards">, c: CardItem, i: number, losses: Conver
   return card as unknown as PageBlock;
 }
 
-/** Medidas exactas (px) por dispositivo en `box`: solo rellena lo que el bloque no trae ya (nunca pisa lo que la persona fijó). */
+/**
+ * Medidas EFECTIVAS del módulo de origen por dispositivo (H75-02): lo que la persona fijó en `box.<dispositivo>.geo` (separación de la rejilla en
+ * `content`; relleno, anchura máxima y altura mínima de cada tarjeta en `items`), con decimales y unidades tal cual; si no hay valor propio, el de serie del módulo.
+ */
 const DEVS = ["desktop", "tablet", "mobile"] as const;
-const px = (v: number) => ({ v, u: "px" as const });
-function fillBox(block: PageBlock, per: Partial<Record<(typeof DEVS)[number], { gap?: number; pad?: number }>>): void {
-  const b = block as unknown as { box?: Record<string, Record<string, unknown>> };
-  const box = (b.box ??= {});
+type Dev = (typeof DEVS)[number];
+const SIDES = ["t", "r", "b", "l"] as const;
+type AnyLen = { v: number; u: string };
+const px = (v: number): AnyLen => ({ v, u: "px" });
+interface Meas { gapX: AnyLen; gapY: AnyLen; pad: Record<(typeof SIDES)[number], AnyLen>; minH?: unknown; maxW?: unknown }
+type Measures = Record<Dev, Meas>;
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const isLen = (v: unknown): v is AnyLen => !!v && typeof v === "object" && typeof (v as AnyLen).v === "number" && typeof (v as AnyLen).u === "string";
+/** Separación de serie de la rejilla (móvil 20, resto 24) y relleno de serie de la tarjeta (Tarjetas 20, Ventajas 24). */
+function measures(b: PageBlock, defPad: number): Measures {
+  const box = ((b as unknown as { box?: Record<string, { geo?: { content?: Record<string, unknown>; items?: Record<string, unknown> } }> }).box ?? {});
+  const out = {} as Measures;
   for (const d of DEVS) {
-    const m = per[d];
-    if (!m) continue;
-    const spec = (box[d] ??= {}) as { cols?: Record<string, unknown>; geo?: { page?: { pad?: Record<string, unknown> } } };
-    if (m.gap !== undefined) {
-      const cols = (spec.cols ??= {});
-      if (!cols.gapX) cols.gapX = px(m.gap);
-      if (!cols.gapY) cols.gapY = px(m.gap);
-    }
-    if (m.pad !== undefined) {
-      const geo = (spec.geo ??= {});
-      const page = (geo.page ??= {});
-      const pad = (page.pad ??= {});
-      for (const side of ["t", "r", "b", "l"]) if (!pad[side]) pad[side] = px(m.pad);
-    }
+    const g = box[d]?.geo ?? {};
+    const gap = d === "mobile" ? 20 : 24;
+    const ip = (g.items?.pad ?? {}) as Record<string, unknown>;
+    const pad = {} as Meas["pad"];
+    for (const side of SIDES) pad[side] = isLen(ip[side]) ? clone(ip[side] as AnyLen) : px(defPad);
+    out[d] = {
+      gapX: isLen(g.content?.gapX) ? clone(g.content!.gapX as AnyLen) : px(gap),
+      gapY: isLen(g.content?.gapY) ? clone(g.content!.gapY as AnyLen) : px(gap),
+      pad,
+      ...(g.items?.minH ? { minH: clone(g.items.minH) } : {}),
+      ...(g.items?.maxW ? { maxW: clone(g.items.maxW) } : {}),
+    };
+  }
+  return out;
+}
+type BoxMap = Record<string, Record<string, unknown>>;
+const boxOf = (block: PageBlock): BoxMap => ((block as unknown as { box?: BoxMap }).box ??= {});
+/** Rejilla: separaciones horizontal y vertical exactas. */
+function gridBox(row: PageBlock, m: Measures): void {
+  const box = boxOf(row);
+  for (const d of DEVS) {
+    const spec = (box[d] ??= {}) as { cols?: Record<string, unknown> };
+    const cols = (spec.cols ??= {});
+    if (!cols.gapX) cols.gapX = clone(m[d].gapX);
+    if (!cols.gapY) cols.gapY = clone(m[d].gapY);
   }
 }
-/** Separación de la rejilla y relleno de tarjeta que tiene de serie el módulo de origen (Tarjetas: 20/24 y 20; Ventajas: 20/24 y 24). */
-const MODULE_GAP = { desktop: { gap: 24 }, tablet: { gap: 24 }, mobile: { gap: 20 } } as const;
-function exactCard(sec: Record<string, unknown>, pad: number): void {
+/** Tarjeta: relleno por lado, anchura máxima y altura mínima exactos; el relleno de serie del bloque se pasa a 0 para no sumarse. */
+function cardBox(sec: Record<string, unknown>, m: Measures): void {
   const st = (sec.style ??= {}) as Record<string, unknown>;
   st.padTop = "0"; st.padBottom = "0"; st.padX = "0";
-  fillBox(sec as unknown as PageBlock, { desktop: { pad }, tablet: { pad }, mobile: { pad } });
+  const box = boxOf(sec as unknown as PageBlock);
+  for (const d of DEVS) {
+    const spec = (box[d] ??= {}) as Record<string, unknown> & { geo?: { page?: { pad?: Record<string, unknown> } } };
+    const pad = (((spec.geo ??= {}).page ??= {}).pad ??= {});
+    for (const side of SIDES) if (!pad[side]) pad[side] = clone(m[d].pad[side]);
+    if (m[d].minH && !spec.minH) spec.minH = clone(m[d].minH);
+    if (m[d].maxW && !spec.maxW) spec.maxW = clone(m[d].maxW);
+  }
+}
+/**
+ * El `box` del módulo viaja a la primera fila (`carryBlockProps`), pero sus partes `content` e `items` ya están traducidas a las filas y tarjetas:
+ * se quitan del `box` trasladado (una sección no las tiene) y se devuelven a la fila las medidas calculadas, sin pisar las propias de la persona.
+ */
+function reapplyBox(first: PageBlock, mine: BoxMap | undefined): PageBlock {
+  const box = ((first as unknown as { box?: BoxMap }).box ?? {}) as BoxMap;
+  for (const d of Object.keys(box)) {
+    const geo = (box[d] as { geo?: Record<string, unknown> }).geo;
+    if (geo) { delete geo.content; delete geo.items; if (!Object.keys(geo).length) delete (box[d] as { geo?: unknown }).geo; }
+  }
+  for (const d of DEVS) {
+    const src = mine?.[d] as { cols?: Record<string, unknown>; geo?: { page?: { pad?: Record<string, unknown> } } } | undefined;
+    if (!src) continue;
+    const spec = (box[d] ??= {}) as { cols?: Record<string, unknown>; geo?: { page?: { pad?: Record<string, unknown> } } };
+    if (src.cols) { const cols = (spec.cols ??= {}); for (const k of Object.keys(src.cols)) if (!cols[k]) cols[k] = clone(src.cols[k]); }
+    if (src.geo?.page?.pad) { const pad = (((spec.geo ??= {}).page ??= {}).pad ??= {}); for (const k of Object.keys(src.geo.page.pad)) if (!pad[k]) pad[k] = clone(src.geo.page.pad[k]); }
+  }
+  (first as unknown as { box?: BoxMap }).box = box;
+  return first;
 }
 
 /** Ocupaciones de una rejilla de 12 para `n` columnas de `perRow` por fila (filas automáticas). */
@@ -203,7 +251,7 @@ const spansFor = (n: number, perRow: number): string => Array.from({ length: n }
 const LAYOUT_BY_COLS = (n: number): SectionLayout => (n <= 1 ? "1" : n === 2 ? "1-1" : n === 3 ? "1-1-1" : n === 4 ? "1-1-1-1" : n === 5 ? "1-1-1-1-1" : n === 6 ? "1-1-1-1-1-1" : n === 7 ? "1-1-1-1-1-1-1" : "1-1-1-1-1-1-1-1");
 
 /** Rejilla de tarjetas: una sección por fila de `perRow` tarjetas; la última fila conserva el ancho de las demás (huecos o ocupación exacta). */
-function grid(cards: PageBlock[], perRow: number): PageBlock[] {
+function grid(cards: PageBlock[], perRow: number, m: Measures): PageBlock[] {
   const per = Math.min(8, Math.max(1, Math.floor(perRow) || 1));
   const out: PageBlock[] = [];
   for (let i = 0; i < cards.length; i += per) {
@@ -214,14 +262,14 @@ function grid(cards: PageBlock[], perRow: number): PageBlock[] {
     const exact = partial && per <= 6 && 12 % per === 0;
     if (partial && !exact) while (cols.length < per) cols.push([]);
     const row = section(LAYOUT_BY_COLS(cols.length), cols, { gap: "m", valign: "stretch", vspace: "none", ...(exact ? { spans: spansFor(slice.length, per) } : {}) });
-    fillBox(row, MODULE_GAP);
+    gridBox(row, m);
     // Hueco vertical entre filas = la separación de la rejilla original (abajo de cada fila, salvo la última)
     if (i + per < cards.length) {
       const box = (row as unknown as { box: Record<string, { geo?: { page?: { pad?: Record<string, unknown> } } }> }).box;
       for (const d of DEVS) {
         const spec = (box[d] ??= {});
         const pad = ((spec.geo ??= {}).page ??= {}).pad ??= {};
-        if (!pad.b) pad.b = px(MODULE_GAP[d].gap);
+        if (!pad.b) pad.b = clone(m[d].gapY);
       }
     }
     out.push(row);
@@ -258,8 +306,9 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
   nonDefaultParts(b, losses);
   const cards = d.items.map((c, i) => cardSection(b, c, i, losses, notes));
   const perRow = Number(d.columns) || 3;
-  const rows = grid(cards, perRow);
-  rows[0] = carryBlockProps(b, rows[0]);
+  const rows = grid(cards, perRow, measures(b, 20));
+  const mine0 = clone(boxOf(rows[0]));
+  rows[0] = reapplyBox(carryBlockProps(b, rows[0]), mine0);
   shareRowStyle(b, rows);
   if (rows.length > 1) {
     notes.push({ code: "rows" });
@@ -284,7 +333,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   const layers = f.app?.layers?.length ? (JSON.parse(JSON.stringify(f.app.layers)) as BgLayer[]) : [];
   const cardLike = b.data.variant !== "rows";
   sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), ...(cardLike ? { border: "thin", radius: "l", shadow: "s" } : {}), ...(f.app?.text ? { tone: f.app.text } : {}) };
-  exactCard(sec, 24);
+  cardBox(sec, measures(b, 24));
   if (layers.length) sec.layers = layers;
   if (f.app?.look) sec.look = { base: JSON.parse(JSON.stringify(f.app.look)) };
   return sec as unknown as PageBlock;
@@ -303,8 +352,9 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
     if (v !== undefined && v !== "" && v !== null && v !== FEATURE_DEFAULT[k]) losses.push({ code: "blockField", field: k });
   }
   const cards = d.items.map((f, i) => featureSection(b, f, i, losses));
-  const rows = grid(cards, Number(d.columns) || 3);
-  rows[0] = carryBlockProps(b, rows[0]);
+  const rows = grid(cards, Number(d.columns) || 3, measures(b, 24));
+  const mine0 = clone(boxOf(rows[0]));
+  rows[0] = reapplyBox(carryBlockProps(b, rows[0]), mine0);
   shareRowStyle(b, rows);
   if (rows.length > 1) {
     notes.push({ code: "rows" });

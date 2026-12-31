@@ -28,3 +28,38 @@ describe("conversión de Ventajas y Tarjetas con medidas exactas (H75-02)", () =
     expect(card.box?.desktop?.geo?.page?.pad?.t).toEqual({ v: 20, u: "px" });
   });
 });
+
+describe("conversión conserva los valores PERSONALIZADOS (caso real de la portada)", () => {
+  const L = (v: number) => ({ v, u: "px" });
+  const geoBox = {
+    desktop: { geo: { content: { gapX: L(16), gapY: L(16) }, items: { pad: { t: L(19.2), b: L(19.2), l: L(20.8), r: L(20.8) } } } },
+    mobile: { geo: { content: { gapX: L(12.5), gapY: L(10) }, items: { pad: { t: L(14), b: L(14), l: L(15.5), r: L(15.5) }, minH: { kind: "len", len: L(120) } } } },
+  };
+  const b = { ...(createBlock("features", { title: "", intro: "", columns: "5", items: feat(10) } as never) as PageBlock), id: "f2", box: geoBox } as unknown as PageBlock;
+
+  it("separación 16 y relleno 20,8 × 19,2 (con decimales) y valores propios del móvil, tras guardar", () => {
+    const out = normalizeBlocks(toComposition(b)!) as unknown as Array<{ type: string; box?: Record<string, any>; data: any }>;
+    const rows = out.filter((x) => x.type === "section");
+    expect(rows.length).toBe(2);
+    for (const r of rows) {
+      expect(r.box?.desktop?.cols?.gapX).toEqual(L(16));
+      expect(r.box?.desktop?.cols?.gapY).toEqual(L(16));
+      expect(r.box?.mobile?.cols?.gapX).toEqual(L(12.5));
+      expect(r.box?.mobile?.cols?.gapY).toEqual(L(10));
+      // tableta: sin valor propio, el de serie del módulo
+      expect(r.box?.tablet?.cols?.gapX).toEqual(L(24));
+    }
+    // el hueco entre filas es la separación vertical propia, y solo en la primera
+    expect(rows[0].box?.desktop?.geo?.page?.pad?.b).toEqual(L(16));
+    expect(rows[0].box?.mobile?.geo?.page?.pad?.b).toEqual(L(10));
+    expect(rows[1].box?.desktop?.geo?.page?.pad?.b).toBeUndefined();
+    // la primera fila no arrastra medidas de tarjeta que una sección no tiene
+    expect(rows[0].box?.desktop?.geo?.items).toBeUndefined();
+    for (const c of rows.flatMap((r) => r.data.columns.flatMap((k: any) => k.blocks))) {
+      expect(c.box.desktop.geo.page.pad).toEqual({ t: L(19.2), r: L(20.8), b: L(19.2), l: L(20.8) });
+      expect(c.box.mobile.geo.page.pad).toEqual({ t: L(14), r: L(15.5), b: L(14), l: L(15.5) });
+      expect(c.box.mobile.minH).toEqual({ kind: "len", len: L(120) });
+      expect(c.box.tablet.geo.page.pad.l).toEqual(L(24));
+    }
+  });
+});
