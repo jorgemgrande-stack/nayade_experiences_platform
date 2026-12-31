@@ -146,7 +146,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
         className={cn("flex-1 rounded-md border px-2 py-1.5 text-xs hover:bg-muted", on ? "border-primary bg-primary/10 font-semibold" : "border-border")}>{tx(label)}</button>
     );
   };
-  const swatches = (prop: "color" | "bg" | "hoverBg" | "hoverColor", cur: string | undefined, apply: (v: string | undefined) => (b: PageBlock) => PageBlock, title: string) => (
+  const swatches = (prop: "color" | "bg" | "bg2" | "hoverBg" | "hoverColor", cur: string | undefined, apply: (v: string | undefined) => (b: PageBlock) => PageBlock, title: string) => (
     <section className="space-y-2" aria-label={tx(title)} data-part-prop={prop === "color" ? undefined : prop}>
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium">{tx(title)}</h3>
@@ -187,6 +187,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
           {svgKey && <IconVectorEditor svg={dataPath(block, svgKey)} base={serial ? FEATURE_ICON_COMPONENTS[dataPath(block, partKey)] ?? FEATURE_ICON_COMPONENTS.check : undefined} onChange={(v) => set((b) => setDataPath(b, svgKey, v), "svg")} />}
           {swatches("color", color, (v) => (b) => setPartColor(b, partKey, v), "Color del icono")}
           {swatches("bg", style?.bg, (v) => (b) => setPartExtra(b, partKey, "bg", v), "Fondo del icono")}
+          {style?.bg && swatches("bg2", style.bg2, (v) => (b) => setPartExtra(b, partKey, "bg2", v), "Segundo color del fondo (degradado)")}
         </section>
       )}
       {(kind === "image" || kind === "icon") && (
