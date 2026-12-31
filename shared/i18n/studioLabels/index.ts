@@ -32,6 +32,10 @@ import { STUDIO_DE_VECTORIAL } from "./vectorial";
 import { STUDIO_DE_ANIMACIONES } from "./animaciones";
 import { STUDIO_DE_CAPAS_PANEL } from "./capasPanel";
 import { STUDIO_DE_CABECERAS } from "./cabeceras";
+import { STUDIO_DE_PARTES_INTERIORES } from "./partesInteriores";
+import { STUDIO_DE_ANTETITULO_TEXTO_IMAGEN } from "./antetituloTextoImagen";
+import { STUDIO_DE_CAPAS_DEGRADADO } from "./capasDegradadoEliptico";
+import { STUDIO_DE_REJILLAS_DISPOSITIVO } from "./rejillasDispositivo";
 import { STUDIO_DE_DESBORDE_EDITOR } from "./desbordeEditor";
 import { STUDIO_DE_BOTONES_PRECISION } from "./botonesPrecision";
 import { STUDIO_DE_CIERRE_CAPAS_ESTILOS_BOTONES_CARRUSELES } from "./cierreCapasEstilosBotonesCarruseles";
@@ -43,12 +47,14 @@ import { STUDIO_DE_COMPARADOR_CIERRE } from "./comparadorCierre";
 import { STUDIO_DE_AGENTES } from "./agentes";
 import { STUDIO_DE_CIERRE_039_044 } from "./cierre039044";
 import { STUDIO_DE_ENLACE_COMPONENTE } from "./enlaceComponente";
+import { STUDIO_DE_CONVERSION_COMPOSICION } from "./conversionComposicion";
 import { STUDIO_DE_COMPOSICION_LIENZO } from "./composicionLienzo";
 import { STUDIO_DE_ESCALADO_COMPOSICION } from "./escaladoComposicion";
 import { STUDIO_DE_FORMATO_PARCIAL } from "./formatoParcial";
 import { STUDIO_DE_CONEXIONES_IA } from "./conexionesIA";
 import { STUDIO_DE_TARJETAS_APARIENCIA } from "./tarjetasApariencia";
 import { STUDIO_DE_VISIBILIDAD_ANCHURA } from "./visibilidadAnchura";
+import { STUDIO_DE_GEOMETRIA_INTERIOR } from "./geometriaInterior";
 
 export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES,
   ...STUDIO_DE_INTERACCIONES,
@@ -61,6 +67,10 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_ANIMACIONES,
   ...STUDIO_DE_CAPAS_PANEL,
   ...STUDIO_DE_CABECERAS,
+  ...STUDIO_DE_PARTES_INTERIORES,
+  ...STUDIO_DE_ANTETITULO_TEXTO_IMAGEN,
+  ...STUDIO_DE_CAPAS_DEGRADADO,
+  ...STUDIO_DE_REJILLAS_DISPOSITIVO,
   ...STUDIO_DE_DESBORDE_EDITOR,
   ...STUDIO_DE_BOTONES_PRECISION,
   ...STUDIO_DE_CIERRE_CAPAS_ESTILOS_BOTONES_CARRUSELES,
@@ -72,12 +82,14 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_AGENTES,
   ...STUDIO_DE_CIERRE_039_044,
   ...STUDIO_DE_ENLACE_COMPONENTE,
+  ...STUDIO_DE_CONVERSION_COMPOSICION,
   ...STUDIO_DE_COMPOSICION_LIENZO,
   ...STUDIO_DE_ESCALADO_COMPOSICION,
   ...STUDIO_DE_FORMATO_PARCIAL,
   ...STUDIO_DE_CONEXIONES_IA,
   ...STUDIO_DE_TARJETAS_APARIENCIA,
   ...STUDIO_DE_VISIBILIDAD_ANCHURA,
+  ...STUDIO_DE_GEOMETRIA_INTERIOR,
 };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */

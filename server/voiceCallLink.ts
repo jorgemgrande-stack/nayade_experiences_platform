@@ -20,7 +20,13 @@ export const CANDIDATE_WINDOW_SECONDS = 120;
 export const MAX_CANDIDATES = 5;
 
 export interface Candidate { pbxCallId: string; startedAt: string | null; from: string | null }
-export interface LinkEvidence { reason: string; pbxCallId?: string; candidates?: Candidate[] }
+export interface LinkEvidence { reason: string; pbxCallId?: string; candidates?: Candidate[]; /** Una persona ya revisó esta llamada sin atención efectiva. */ handled?: { at: string; by: number } }
+
+/** La revisión de una persona sobrevive a los recálculos del vínculo (avisos repetidos, conciliación). */
+export function keepHandled(prev: unknown, next: LinkEvidence | null): LinkEvidence | null {
+  const handled = (prev as LinkEvidence | null | undefined)?.handled;
+  return handled ? { ...(next ?? { reason: "reviewed" }), handled } : next;
+}
 export interface LinkResult { state: LinkState; method: LinkMethod | null; pbxCallId: string | null; evidence: LinkEvidence | null }
 
 /** Acceso de SOLO LECTURA a las llamadas comerciales de la empresa (las guarda Elephant Phone). */

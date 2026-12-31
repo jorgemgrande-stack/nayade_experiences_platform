@@ -48,6 +48,7 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-background px-
 const ellipsis = "overflow-hidden text-ellipsis whitespace-nowrap";
 const OUTCOME_TONE: Record<ReceptionOutcome, Tone> = {
   open: "neutral",
+  review: "warning",
   resolved: "success",
   lead_created: "brand",
   callback: "warning",
@@ -205,7 +206,7 @@ function ConversationDialog({ id, onClose }: { id: number; onClose: () => void }
                 </select>
               </Field>
               {c.outcomeSource === "manual" && <span className="text-xs text-muted-foreground">{t("receptionAi.conv.manual")}</span>}
-              {c.leadId && <a className="text-primary underline" href="/admin/crm/leads">{t("receptionAi.conv.leadLink", { id: c.leadId })}</a>}
+              {c.leadId && q.data!.crm && <a className="text-primary underline" href="/admin/crm/leads">{t("receptionAi.conv.leadLink", { id: c.leadId })}</a>}
             </div>
             {c.channel === "voice" && (
               <p className="text-muted-foreground">
@@ -214,6 +215,7 @@ function ConversationDialog({ id, onClose }: { id: number; onClose: () => void }
                 {t("receptionAi.conv.recordingNote")}
               </p>
             )}
+            {q.data!.request && <div className="rounded-lg border border-border p-3" data-testid="conversation-request"><p className="text-xs font-medium text-muted-foreground">{t("receptionAi.conv.request")}</p><p className="whitespace-pre-wrap">{q.data!.request}</p></div>}
             {c.summary && <div className="rounded-lg bg-muted/50 p-3"><p className="text-xs font-medium text-muted-foreground">{t("receptionAi.conv.summary")}</p><p className="whitespace-pre-wrap">{c.summary}</p></div>}
             <div className="space-y-2">
               {q.data!.messages.map((m) => (
@@ -335,6 +337,7 @@ export function SettingsTab() {
           <Field label={t("receptionAi.settings.hours")} hint={t("receptionAi.settings.hoursHint")}><Input value={form.openingHours ?? ""} maxLength={RECEPTION_LIMITS.openingHoursMax} onChange={(e) => set("openingHours", e.target.value || null)} /></Field>
         </div>
         {check(t("receptionAi.settings.includeCatalog", { n: q.data!.catalog.length }), form.includeCatalog, (v) => set("includeCatalog", v))}
+        {form.includeCatalog && q.data!.catalog.length === 0 && <p className="text-xs text-muted-foreground">{t("connectSetup.reception.catalogEmpty")}</p>}
         {form.includeCatalog && q.data!.catalog.length > 0 && (
           <p className="text-xs text-muted-foreground">{q.data!.catalog.slice(0, 8).map((c) => `${c.title}${c.priceFrom ? ` (${t("receptionAi.settings.catalogFrom", { price: formatPrice(c.priceFrom, c.currency) })})` : ""}`).join(" · ")}{q.data!.catalog.length > 8 ? " …" : ""}</p>
         )}
@@ -484,27 +487,33 @@ export function VoiceTab({ canPreview = true }: { canPreview?: boolean }) {
         <ul className="space-y-1 text-sm">
           {line(s.hasApiKey, t("receptionAi.voice.apiKey"))}
           {line(s.hasWebhookSecret, t("receptionAi.voice.secret"))}
-          {line(!!s.assistantId, `${s.assistantId ? t("receptionAi.voice.assistantSynced", { id: s.assistantId }) : t("receptionAi.voice.assistantNone")}${s.syncedAt ? ` · ${fmtDate(s.syncedAt)}` : ""}`)}
+          {s.external
+            ? line(true, t(s.external.ownInstructions ? "connectSetup.reception.channel.externalOwn" : "connectSetup.reception.channel.external", { name: s.external.name ?? "" }))
+            : line(!!s.assistantId, `${s.assistantId ? t("receptionAi.voice.assistantSynced", { id: s.assistantId }) : t("receptionAi.voice.assistantNone")}${s.syncedAt ? ` · ${fmtDate(s.syncedAt)}` : ""}`)}
         </ul>
-        {s.problems.length > 0 && (
+        {s.problemKeys.length > 0 && (
           <div role="alert" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <div>
-              {s.problems.map((p) => <p key={p}>{p}</p>)}
+              {s.problemKeys.map((k) => <p key={k}>{t(`connectSetup.reception.problem.${k}`)}</p>)}
               {(!s.hasApiKey || !s.hasWebhookSecret) && <p className="mt-1"><a className="underline" href={integrationsHref("vapi", "recepcion", "canal")}>{t("receptionAi.voice.goIntegrations")}</a></p>}
             </div>
           </div>
         )}
         {s.inSync === false && <p className="text-sm text-warning">{t("receptionAi.voice.outOfSync")}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => sync.mutate()} disabled={!s.ready || sync.isPending}><RefreshCw className="mr-2 h-4 w-4" />{sync.isPending ? t("receptionAi.voice.syncing") : s.assistantId ? t("receptionAi.voice.syncExisting") : t("receptionAi.voice.syncCreate")}</Button>
+          {s.external ? (
+            <Button asChild><a href="/admin/atencion-comercial/agente-ia/puesta-en-marcha">{t("connectSetup.reception.channel.openVoice")}</a></Button>
+          ) : (
+            <Button onClick={() => sync.mutate()} disabled={!s.ready || sync.isPending}><RefreshCw className="mr-2 h-4 w-4" />{sync.isPending ? t("receptionAi.voice.syncing") : s.assistantId ? t("receptionAi.voice.syncExisting") : t("receptionAi.voice.syncCreate")}</Button>
+          )}
           {canPreview && <Button variant="outline" onClick={() => setShow((x) => !x)}>{show ? t("receptionAi.voice.hidePrompt") : t("receptionAi.voice.showPrompt")}</Button>}
         </div>
         {show && (prompt.isLoading ? <PanelLoading /> : prompt.data && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-xs">{prompt.data.prompt}</pre>)}
       </FormSection>
       <FormSection title={t("receptionAi.voice.todoTitle")}>
         <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>{t("receptionAi.voice.todo1")}</li>
+          <li>{s.external?.name ? t("receptionAi.voice.todo1External", { name: s.external.name }) : t("receptionAi.voice.todo1")}</li>
           <li>{t("receptionAi.voice.todo2")}</li>
           <li>{t("receptionAi.voice.todo3")}</li>
         </ol>

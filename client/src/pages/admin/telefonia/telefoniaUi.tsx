@@ -58,5 +58,19 @@ export function NumberStatusBadge({ status }: { status: NumberStatus }) {
   return <StatusBadge tone={TONES[status]}>{t(`telefoniaA.numberStatus.${status}`)}</StatusBadge>;
 }
 
-export const money = (v: number | null | undefined, currency = "EUR") => (v == null ? "—" : new Intl.NumberFormat(LOCALE_META[getCurrentLocale()].tag, { style: "currency", currency }).format(v));
-export const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat(LOCALE_META[getCurrentLocale()].tag, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
+// El proveedor puede entregar una moneda vacía o una fecha ilegible: se muestra lo que hay, sin lanzar (Intl lanza y tumba la página).
+export function money(v: number | null | undefined, currency: string | null = "EUR"): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const tag = LOCALE_META[getCurrentLocale()].tag;
+  try {
+    return new Intl.NumberFormat(tag, { style: "currency", currency: currency ?? "" }).format(v);
+  } catch {
+    return [new Intl.NumberFormat(tag, { maximumFractionDigits: 4 }).format(v), currency].filter(Boolean).join(" ");
+  }
+}
+export function when(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(LOCALE_META[getCurrentLocale()].tag, { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+}

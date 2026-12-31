@@ -46,6 +46,7 @@ export default {
   },
   serviceState: {
     not_licensed: "Nicht gebucht",
+    pending_setup: "Gebucht, Einrichtung offen",
     unavailable: "Noch nicht verfügbar",
     not_configured: "Nicht konfiguriert",
     needs_action: "Erfordert Ihr Handeln",
@@ -134,6 +135,8 @@ export default {
     perMonth: "{amount} pro Monat",
     usageMonth: "Verbrauch im Monat",
     noUsage: "Kein Verbrauch",
+    costNotReported: "Betrag nicht gemeldet",
+    costPartial: "Zadarma meldet für {n} Eintrag/Einträge keinen Betrag: Die Summe kann höher sein.",
     licencesTitle: "Lizenzen von Big Elephant",
     licencesHelp: "Sie sind in Ihrem Big-Elephant-Abonnement enthalten, getrennt von dem, was Sie an Zadarma zahlen.",
     seeModules: "Module und Erweiterungen ansehen",
@@ -173,7 +176,7 @@ export default {
   },
   wizard: {
     title: "Telefonie-Assistent",
-    description: "Zehn Schritte, um das Telefon Ihres Unternehmens einzurichten: Sie wählen ein Konto, erkunden den Katalog, registrieren sich und buchen selbst, verknüpfen und konfigurieren. Sie können jederzeit unterbrechen und an einem anderen Tag fortfahren.",
+    description: "Sieben Schritte, um das Telefon Ihres Unternehmens einzurichten: Sie wählen ein Konto, erkunden den Katalog, registrieren sich und buchen selbst, verknüpfen und konfigurieren. Sie können jederzeit unterbrechen und an einem anderen Tag fortfahren.",
     checkDone: "Prüfung abgeschlossen",
     svcPbx: "Telefonanlage konfigurieren",
     svcCrm: "Nebenstellen und Anrufe",
@@ -184,7 +187,8 @@ export default {
     summaryLicences: "Lizenzen von Big Elephant",
     summaryServices: "Status der einzelnen Dienste",
     noServicesChosen: "Sie haben noch keine Dienste gewählt.",
-    railLabel: "Ablauf der Telefonie in zehn Schritten",
+    railLabel: "Prüfungen auf dem Weg zur Telefonie",
+    railSummary: "Details anzeigen: zehn Prüfungen, die sich beim Durchgehen der Schritte erfüllen",
     mark: {
       done: "erledigt",
       current: "aktuell",
@@ -229,6 +233,7 @@ export default {
     realOrdersClosed: "Die echte Buchung von Rufnummern ist in dieser Phase geschlossen.",
     noNumber: "Keine Rufnummer",
     numberFor: "Rufnummer für {service}",
+    viaExtension: "Nimmt über eine Nebenstelle Ihrer Centralita an: Ihre Nummer bleibt bei der Centralita und Sie brauchen keine weitere. Speichern Sie die Nebenstelle des Agenten unter „KI-Anrufe“.",
     alreadyServing: " (bedient bereits einen anderen Anrufdienst)",
     pickServicesFirst: "Wählen Sie zuerst die Dienste in Schritt 3.",
     works: "Funktioniert",

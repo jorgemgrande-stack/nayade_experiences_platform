@@ -9,12 +9,16 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import ImageUploader from "@/components/ImageUploader";
 import { ExactButton } from "@/components/admin/studio/ExactButton";
 import { ExactEffects } from "@/components/admin/studio/ExactEffects";
+import { IconPicker } from "@/components/admin/studio/Inspector";
+import { IconVectorEditor } from "@/components/admin/studio/IconVectorEditor";
+import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
+import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { ExactLogo } from "@/components/admin/studio/ExactLogo";
 import { ExactTypography } from "@/components/admin/studio/ExactTypography";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
-import { blockLabel, type PageBlock } from "@shared/pageBlocks";
+import { blockLabel, readBlockText, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partKind, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -24,7 +28,7 @@ let styleClip: { listKey: string; label: string; clip: StyleClip } | null = null
 type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
 
 const TOKEN_LABEL: Record<string, string> = {
-  primary: "Principal", secondary: "Secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto suave", background: "Fondo",
+  primary: "Principal", secondary: "Secundario", accent: "Acento", foreground: "Texto", "muted-foreground": "Texto suave", background: "Fondo", card: "Fondo de tarjeta", border: "Borde",
 };
 const SIZE_LABEL: Record<PartSize, string> = { s: "Pequeño", m: "Mediano", l: "Grande", xl: "Muy grande" };
 const ALIGN_LABEL: Record<PartAlign, string> = { left: "Izquierda", center: "Centro", right: "Derecha" };
@@ -87,6 +91,8 @@ const dataPath = (block: PageBlock, key: string): string => {
   return typeof v === "string" ? v : "";
 };
 
+const dataHas = (block: PageBlock, key: string): boolean => readBlockText(block.data, key) !== undefined;
+
 function Reset({ onClick, label }: { onClick: () => void; label: string }) {
   const tx = useStudioText();
   return (
@@ -96,7 +102,7 @@ function Reset({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-export function PartInspector({ block, partKey, update, onBlock }: { block: PageBlock; partKey: string; update: Update; onBlock: () => void }) {
+export function PartInspector({ block, partKey, update, onBlock, targets }: { block: PageBlock; partKey: string; update: Update; onBlock: () => void; /** Páginas y secciones a las que puede llevar un botón o enlace interior */ targets?: LinkTarget[] }) {
   const tx = useStudioText();
   const device = useContext(StudioDeviceContext);
   const [, setClipLabel] = useState("");
@@ -110,7 +116,11 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
   const color = style?.color;
   const kind = partKind(partKey);
   const textual = kind === "text" || kind === "button";
-  const custom = !!style && Object.keys(style).some((k) => k !== "hidden");
+  const linkKey = targets ? partLinkKey(partKey) : null;
+  const svgKey = kind === "icon" ? partSvgKey(partKey) : null;
+  // Icono de serie (lista cerrada) frente a icono de imagen
+  const serial = /(^|\.)icon$/.test(partKey);
+  const custom = !!style && Object.keys(style).some((k) => k !== "hidden" && k !== "v");
   const choice = (prop: PartEnumProp, label: string, options: readonly string[], labels: Record<string, string> = ENUM_LABEL) => {
     const cur = style?.[prop] as string | undefined;
     return (
@@ -156,6 +166,7 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
 
   return (
     <div className="space-y-4" data-part-inspector={partKey}>
+      {custom && partIdle(block, partKey) && <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground" data-part-idle>{tx("Esta parte tiene ajustes guardados que hoy no se ven en la web. Se aplicarán todos al cambiar cualquiera; para descartarlos, usa «Restablecer estilo».")}</p>}
       {kind === "image" && (
         <section className="space-y-2" aria-label={tx("Imagen")} data-part-media>
           <h3 className="text-sm font-medium">{tx("Imagen")}</h3>
@@ -164,8 +175,18 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
       )}
       {kind === "icon" && (
         <section className="space-y-2" aria-label={tx("Icono")} data-part-media>
-          <h3 className="text-sm font-medium">{tx("Icono")}</h3>
-          <ImageUploader value={dataPath(block, partKey)} onChange={(url) => set((b) => setDataPath(b, partKey, url), "url")} />
+          {serial ? (
+            // Elegir un icono de serie retira el dibujo propio, que lo tapaba (se recupera con Deshacer)
+            <IconPicker label={tx("Icono")} value={svgKey && dataPath(block, svgKey) ? "" : dataPath(block, partKey)} onChange={(v) => set((b) => setDataPath(svgKey && dataPath(b, svgKey) ? setDataPath(b, svgKey, "") : b, partKey, v), "icon")} />
+          ) : (
+            <>
+              <h3 className="text-sm font-medium">{tx("Icono")}</h3>
+              <ImageUploader value={dataPath(block, partKey)} onChange={(url) => set((b) => setDataPath(b, partKey, url), "url")} />
+            </>
+          )}
+          {svgKey && <IconVectorEditor svg={dataPath(block, svgKey)} base={serial ? FEATURE_ICON_COMPONENTS[dataPath(block, partKey)] ?? FEATURE_ICON_COMPONENTS.check : undefined} onChange={(v) => set((b) => setDataPath(b, svgKey, v), "svg")} />}
+          {swatches("color", color, (v) => (b) => setPartColor(b, partKey, v), "Color del icono")}
+          {swatches("bg", style?.bg, (v) => (b) => setPartExtra(b, partKey, "bg", v), "Fondo del icono")}
         </section>
       )}
       {(kind === "image" || kind === "icon") && (
@@ -173,6 +194,11 @@ export function PartInspector({ block, partKey, update, onBlock }: { block: Page
           {choice("radius", "Esquinas", PART_ENUMS.radius)}
           {choice("fit", "Encuadre", PART_ENUMS.fit)}
           {(block.type === "hero" || block.type === "slideshow") && choice("veil", "Velo sobre la imagen", PART_ENUMS.veil, VEIL_LABEL)}
+        </section>
+      )}
+      {linkKey && dataHas(block, linkKey) && (
+        <section aria-label={tx("Enlace")} data-part-link>
+          <LinkPicker value={dataPath(block, linkKey)} onChange={(url) => set((b) => setDataPath(b, linkKey, url), "link")} targets={targets!} />
         </section>
       )}
       {kind === "button" && (
@@ -355,7 +381,7 @@ export function PartRows({ block }: { block: PageBlock }) {
     <ul className="ml-6 border-l border-border pl-2" aria-label={tx("Partes del bloque")} data-structure-parts>
       {keys.map((k) => {
         const p = partPath(block.type, k);
-        const gone = !!block.parts?.[k]?.hidden;
+        const gone = partHidden(block, k);
         const active = ctx.part?.blockId === block.id && ctx.part.key === k;
         return (
           <li key={k}>

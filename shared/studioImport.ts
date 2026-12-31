@@ -11,7 +11,7 @@
  * se guarda la página. Ver docs/studio/importacion.md.
  */
 import { z } from "zod";
-import { BLOCK_TYPES, pageSlugProblem } from "./pageBlocks";
+import { BLOCK_TYPES, PAGE_LIMITS, pageSlugProblem } from "./pageBlocks";
 
 export const IMPORT_SCHEMA_VERSION = 1;
 /** Prefijo de una referencia a un medio del propio documento. */
@@ -23,7 +23,7 @@ export const LOCALE_RE = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/;
 export const FALLBACK_DEFAULT_LOCALE = "es";
 const LOCAL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-export const IMPORT_LIMITS = { media: 500, pages: 200, blocksPerPage: 60, menuItems: 30, text: 2000 } as const;
+export const IMPORT_LIMITS = { media: 500, pages: 200, blocksPerPage: PAGE_LIMITS.blocks, menuItems: 30, text: 2000 } as const;
 
 const text = (max: number = IMPORT_LIMITS.text) => z.string().max(max);
 const locale = z.string().regex(LOCALE_RE, "Idioma no válido (minúsculas, por ejemplo: es, de, pt-br)");

@@ -150,7 +150,7 @@ export interface BlockDataMap {
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
   button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string; /** ES-045: botón de precisión */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
-  columns: { title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
+  columns: { /** Antetítulo independiente sobre el titular (opcional) */ eyebrow?: string; title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
   contact_form: { title: string; intro: string; buttonLabel: string };
   separator: { kind: "line" | "space" };
@@ -165,7 +165,7 @@ export interface BlockDataMap {
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
   floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color?: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "2" | "3" | "4"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l" };
+  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { title: string; items: FaqItem[] };
@@ -190,7 +190,7 @@ export interface BlockDataMap {
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text" };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
@@ -401,14 +401,15 @@ export interface BlockDataMap {
 export const SECTION_LAYOUTS = ["1", "1-1", "1-2", "2-1", "2-3", "1-1-1", "1-2-1", "1-1-1-1", "1-1-1-1-1", "1-1-1-1-1-1", "1-1-1-1-1-1-1", "1-1-1-1-1-1-1-1"] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 /** Ajuste de una sección en un dispositivo: reparto de las columnas y orden en que se leen. */
-export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse" }
+/** `spans`: rejilla de 12 propia de este dispositivo (ocupación de cada columna; filas automáticas); sustituye al reparto en ese dispositivo. */
+export interface SectionDeviceConfig { layout?: SectionLayout; order?: "natural" | "reverse"; spans?: string }
 export type SectionDevices = Partial<Record<"tablet" | "mobile", SectionDeviceConfig>>;
 export const sectionColumnCount = (layout: string): number => layout.split("-").length;
 
 /** Proporciones propias de las columnas (ES-004): de 1 a 4 pesos de 1 a 9 separados por guiones, p. ej. «3-2-1». */
 export const CUSTOM_RATIO = /^[1-9](-[1-9]){0,5}$/;
 /** ES-004: ocupación de cada columna en una rejilla de 12 (de 1 a 12); si la suma pasa de 12, las columnas siguientes bajan a otra fila. */
-export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,5}$/;
+export const SPANS_RE = /^(1[0-2]|[1-9])(-(1[0-2]|[1-9])){0,7}$/;
 /** Ocupaciones válidas (una por columna) o null: sin ellas, la sección se reparte como siempre. */
 export function effectiveSpans(layout: string, spans: unknown): number[] | null {
   if (typeof spans !== "string" || !SPANS_RE.test(spans) || sectionColumnCount(spans) !== sectionColumnCount(layout)) return null;
@@ -591,6 +592,9 @@ export interface CardItem {
   button2Url?: string;
   /** Variante con contenido superpuesto: icono propio y capa de color sobre la foto (vacío = negro) */
   iconUrl?: string;
+  /** Icono dibujado con el editor vectorial (SVG saneado); sustituye a la imagen del icono */
+  iconSvg?: string;
+  backIconSvg?: string;
   overlayColor?: string;
   /** Opacidad de la capa, en tanto por ciento */
   overlayOpacity?: string;
@@ -846,7 +850,7 @@ export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDa
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
-export const PAGE_LIMITS = { blocks: 60, galleryImages: 24, html: 50_000, title: 200, short: 300, url: 1000, listItems: 30, long: 2000 } as const;
+export const PAGE_LIMITS = { blocks: 300, galleryImages: 24, html: 50_000, title: 200, short: 300, url: 1000, listItems: 30, long: 2000 } as const;
 
 /** Nombre y descripción de cada bloque en el editor (sin términos técnicos). */
 export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; description: string }> = [

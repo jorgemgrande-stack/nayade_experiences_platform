@@ -238,7 +238,9 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
         const label = str(o[labelKey]);
         const url = str(o[urlKey]);
         if (urlKey === "url" && !(labelKey in o)) continue;
-        if (label && (!url || url === "#" || url === "https://")) add("El botón «{label}» no tiene destino.", { label });
+        // Un botón sin destino pero con una acción al pulsarlo (pestañas convertidas) sí hace algo
+        const acts = o === d && block.type === "button" && !!block.interact?.on?.some((r) => r.on === "click");
+        if (label && !acts && (!url || url === "#" || url === "https://")) add("El botón «{label}» no tiene destino.", { label });
         else if (url.startsWith(BLOCK_HASH) && !findBlock(blocks, url.slice(BLOCK_HASH.length))) add("El botón «{label}» lleva a una sección que ya no está en la página.", { label: label || "…" });
         else if (label && VAGUE_LINK.test(label)) add("El enlace «{label}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo «Ver los precios»).", { label });
         if (/^#[a-z0-9_-]{1,64}$/i.test(url) && !url.startsWith("#modal-") && !url.startsWith(BLOCK_HASH) && !anchors.has(url.slice(1))) add("El botón «{label}» lleva a «{url}», pero ninguna sección de esta página tiene esa ancla (si la ancla está en un bloque global, ignora este aviso).", { label: label || "…", url });

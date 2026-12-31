@@ -43,6 +43,7 @@ export default {
   },
   serviceState: {
     not_licensed: "No contratado",
+    pending_setup: "Contratado, pendiente de configuración",
     unavailable: "No disponible todavía",
     not_configured: "Sin configurar",
     needs_action: "Requiere tu intervención",
@@ -131,6 +132,8 @@ export default {
     perMonth: "{amount} al mes",
     usageMonth: "Consumo del mes",
     noUsage: "Sin consumo",
+    costNotReported: "Importe no informado",
+    costPartial: "Zadarma no informa del importe de {n} registro(s): el total puede ser mayor.",
     licencesTitle: "Licencias de Big Elephant",
     licencesHelp: "Van en tu suscripción de Big Elephant, aparte de lo que pagas a Zadarma.",
     seeModules: "Ver módulos y ampliaciones",
@@ -170,7 +173,7 @@ export default {
   },
   wizard: {
     title: "Asistente de telefonía",
-    description: "Diez pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día.",
+    description: "Siete pasos para poner en marcha el teléfono de tu empresa: eliges cuenta, exploras el catálogo, te registras y contratas tú, vinculas y configuras. Puedes dejarlo y seguir otro día.",
     checkDone: "Comprobación terminada",
     svcPbx: "Configurar la centralita",
     svcCrm: "Extensiones y llamadas",
@@ -181,7 +184,8 @@ export default {
     summaryLicences: "Licencias de Big Elephant",
     summaryServices: "Estado de cada servicio",
     noServicesChosen: "Aún no has elegido servicios.",
-    railLabel: "Recorrido de la telefonía en diez pasos",
+    railLabel: "Comprobaciones del recorrido de la telefonía",
+    railSummary: "Ver el detalle: diez comprobaciones que se cumplen mientras avanzas por los pasos",
     mark: {
       done: "hecho",
       current: "ahora",
@@ -226,6 +230,7 @@ export default {
     realOrdersClosed: "La contratación real de números está cerrada en esta fase.",
     noNumber: "Sin número",
     numberFor: "Número para {service}",
+    viaExtension: "Atiende desde una extensión de tu centralita: tu número sigue en la centralita y no necesitas otro. Guarda la extensión del agente en «Llamadas IA».",
     alreadyServing: " (ya atiende otro servicio de llamadas)",
     pickServicesFirst: "Elige primero los servicios en el paso 3.",
     works: "Funciona",

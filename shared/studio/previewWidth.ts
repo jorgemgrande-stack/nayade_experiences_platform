@@ -4,7 +4,7 @@
  * con los cortes del sitio (por defecto 768 / 1024; ES-047 permite definir otros).
  */
 import type { Device } from "../pageBlocks";
-import { deviceAtWidth, getActiveBreakpoints } from "./siteBreakpoints";
+import { deviceAtWidth, getActiveBreakpoints, type SiteBreakpoints } from "./siteBreakpoints";
 
 export const PREVIEW_WIDTH_MIN = 280;
 export const PREVIEW_WIDTH_MAX = 2560;
@@ -50,6 +50,16 @@ export function clampPreviewWidth(v: unknown): number | null {
 /** Dispositivo que corresponde a un ancho: los cortes activos del sitio (por defecto <768 móvil, <1024 tableta). */
 export function deviceForWidth(width: number): Device {
   return deviceAtWidth(width, getActiveBreakpoints());
+}
+
+/**
+ * Ancho del lienzo para el botón de un dispositivo (BE-19): el habitual, o el más cercano que caiga DENTRO de su tramo con los cortes del
+ * sitio. Con el escritorio desde 1366 px, un lienzo «Ordenador» de 1280 px pintaba los valores de tableta.
+ */
+export function canvasWidthFor(device: Device, usual: number, bp: SiteBreakpoints = getActiveBreakpoints()): number {
+  if (device === "mobile") return Math.min(usual, bp.tablet - 1);
+  if (device === "tablet") return Math.min(bp.desktop - 1, Math.max(usual, bp.tablet));
+  return Math.max(usual, bp.desktop);
 }
 
 /**

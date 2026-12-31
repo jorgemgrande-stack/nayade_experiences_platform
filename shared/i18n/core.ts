@@ -243,8 +243,15 @@ export function createFormatters(locale: Locale): Formatters {
       return v ? new Intl.DateTimeFormat(tag, o ?? { hour: "2-digit", minute: "2-digit" }).format(v) : DASH;
     },
     number: (n, o) => (typeof n === "number" && Number.isFinite(n) ? new Intl.NumberFormat(tag, o).format(n) : DASH),
-    currency: (n, currency = "EUR", o) =>
-      typeof n === "number" && Number.isFinite(n) ? new Intl.NumberFormat(tag, { style: "currency", currency, ...o }).format(n) : DASH,
+    currency: (n, currency = "EUR", o) => {
+      if (typeof n !== "number" || !Number.isFinite(n)) return DASH;
+      try {
+        return new Intl.NumberFormat(tag, { style: "currency", currency, ...o }).format(n);
+      } catch {
+        // Moneda vacía o no válida (llega de datos externos): la cifra sin símbolo, nunca una excepción en pantalla.
+        return [new Intl.NumberFormat(tag, { maximumFractionDigits: 4 }).format(n), currency].filter(Boolean).join(" ");
+      }
+    },
     percent: (n, o) => (typeof n === "number" && Number.isFinite(n) ? new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 1, ...o }).format(n) : DASH),
     relative: (d, now = new Date()) => {
       const v = toDate(d);

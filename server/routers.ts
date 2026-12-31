@@ -311,6 +311,7 @@ import { assertFiscalSettingValue } from "./fiscalSettingsValidation";
 import { PAGE_INPUT_RE } from "../shared/studio/pagePaths";
 import { chromeGlobalKeys } from "../shared/studio/chromeAdvanced";
 import type { PageBlock } from "../shared/pageBlocks";
+import { PAGE_LIMITS } from "../shared/pageBlocks";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
@@ -1491,7 +1492,7 @@ export const appRouter = router({
         slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35),
         translatedSlug: z.string().max(64).nullable().optional(), title: z.string().max(256),
         metaTitle: z.string().max(256).nullable().optional(), metaDescription: z.string().max(1000).nullable().optional(), ogImageUrl: z.string().max(1000).nullable().optional(),
-        blocks: z.array(z.unknown()).max(200).optional(),
+        blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional(),
       }).strict())
       .mutation(async ({ input }) => {
         const { savePageTranslationDraft } = await import("./i18nService");
@@ -1547,7 +1548,7 @@ export const appRouter = router({
       });
     }),
 
-    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200) })).mutation(async ({ input }) => {
+    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks) })).mutation(async ({ input }) => {
       const { saveTranslationBlocks } = await import("./i18nService");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
@@ -1556,7 +1557,7 @@ export const appRouter = router({
       });
     }),
 
-    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(200).optional() })).mutation(async ({ input, ctx }) => {
+    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional() })).mutation(async ({ input, ctx }) => {
       const { publishTranslation } = await import("./pageVersionsDb");
       return i18nCall(() => publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null }, input.blocks));
     }),
@@ -1715,7 +1716,7 @@ export const appRouter = router({
       }),
 
     savePageDraft: adminProcedure
-      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(200), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
         return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
@@ -1748,7 +1749,7 @@ export const appRouter = router({
       }),
 
     publishPage: adminProcedure
-      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(200).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { publishPage } = await import("./pageBuilderDb");
         return pageBuilderCall(() => publishPage(input.slug, input.blocks, ctx.user?.name ?? ctx.user?.email ?? null, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));

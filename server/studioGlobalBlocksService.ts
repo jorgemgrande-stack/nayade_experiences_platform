@@ -297,9 +297,15 @@ export async function publishGlobal(repo: GlobalsRepo, actor: Actor, input: Publ
     const n = r.publishedVersion + 1;
     const t = now();
     await repo.update(r.id, { status: "published", published: r.draft, publishedVersion: n, publishedBy: actor.id, publishedAt: t, updatedAt: t });
+    // Primero el contenido vivo de las páginas (se calcula y comprueba entero antes de escribir ninguna); si no cabe, se deshace el global y no queda nada publicado ni versionado
+    try {
+    await repo.refreshPublishedPages(scope.livePages.map((p) => p.slug), (blocks) => resolveBlocks(repo, blocks, "flat"));
+    } catch (e) {
+      await repo.update(r.id, { status: r.status, published: r.published, publishedVersion: r.publishedVersion, publishedBy: r.publishedBy, publishedAt: r.publishedAt, updatedAt: r.updatedAt });
+      throw e;
+    }
     await repo.addVersion({ globalId: r.id, versionNumber: n, action: "publish", name: r.name, blocks: r.draft, note: input.note?.trim().slice(0, 300) || null, author: actor.id, affected: affectedOf(scope), createdAt: t });
     await repo.pruneVersions(r.id, GLOBAL_LIMITS.versions);
-    await repo.refreshPublishedPages(scope.livePages.map((p) => p.slug), (blocks) => resolveBlocks(repo, blocks, "flat"));
     return { publishedVersion: n, scope };
   });
 }
@@ -315,9 +321,14 @@ export async function unpublishGlobal(repo: GlobalsRepo, actor: Actor, input: { 
     const n = r.publishedVersion + 1;
     const t = now();
     await repo.update(r.id, { status: "unpublished", publishedVersion: n, updatedAt: t });
+    try {
+    await repo.refreshPublishedPages(scope.livePages.map((p) => p.slug), (blocks) => resolveBlocks(repo, blocks, "flat"));
+    } catch (e) {
+      await repo.update(r.id, { status: r.status, publishedVersion: r.publishedVersion, updatedAt: r.updatedAt });
+      throw e;
+    }
     await repo.addVersion({ globalId: r.id, versionNumber: n, action: "unpublish", name: r.name, blocks: r.published ?? r.draft, note: "Retirado", author: actor.id, affected: affectedOf(scope), createdAt: t });
     await repo.pruneVersions(r.id, GLOBAL_LIMITS.versions);
-    await repo.refreshPublishedPages(scope.livePages.map((p) => p.slug), (blocks) => resolveBlocks(repo, blocks, "flat"));
     return { scope };
   });
 }

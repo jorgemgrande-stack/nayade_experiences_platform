@@ -76,6 +76,8 @@ export interface TelephonyFacts {
   voiceEngine: boolean | null;
   voiceAssistant: boolean | null;
   voiceTransfer: boolean;
+  /** El agente tiene guardada una extensión SIP de la centralita (atiende sin número propio). */
+  voiceViaExtension?: boolean;
   receptionConfigured: boolean | null;
   whatsappMeta: boolean | null;
   smsSender: boolean;
@@ -125,11 +127,13 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
   }
   // Voice AI: NUNCA operativo solo por tener cuenta o licencia
   {
-    const num = f.numbers.some((n) => n.modules.includes("voice") && eligibleFor("voice", n).ok);
-    const checks = [chk("Número que recibe llamadas asignado al agente", num, "Elige un número apto en «Mis números»."), chk("Motor de voz conectado", f.voiceEngine, "Complétalo en «Llamadas IA» › Puesta en marcha."), chk("Agente de voz configurado", f.voiceAssistant, "Crea y configura el asistente de voz."), chk("Transferencia a una persona", f.voiceTransfer, "Indica una extensión o un teléfono de destino.")];
+    const own = f.numbers.some((n) => n.modules.includes("voice") && eligibleFor("voice", n).ok);
+    const num = own || !!f.voiceViaExtension;
+    const checks = [chk(!own && f.voiceViaExtension ? "Extensión de la centralita para el agente" : "Número que recibe llamadas asignado al agente", num, "Elige un número apto en «Mis números», o guarda la extensión SIP del agente si tu centralita ya usa el número."), chk("Motor de voz conectado", f.voiceEngine, "Complétalo en «Llamadas IA» › Puesta en marcha."), chk("Agente de voz configurado", f.voiceAssistant, "Crea y configura el asistente de voz."), chk("Transferencia a una persona", f.voiceTransfer, "Indica una extensión o un teléfono de destino.")];
     const configured = done(checks);
     const none = !num && f.voiceEngine !== true && f.voiceAssistant !== true;
-    const state: DiagState = !f.licensed.voice ? "not_licensed" : configured ? (providerVerified ? "operational" : "configured") : none ? "not_configured" : checks.some((c) => c.status === "unknown") && !checks.some((c) => c.status === "missing") ? "unknown" : "pending";
+    // Como extensión de la centralita nada confirma que la llamada llegue al agente: queda pendiente, nunca «operativo».
+    const state: DiagState = !f.licensed.voice ? "not_licensed" : configured ? (!own ? "pending" : providerVerified ? "operational" : "configured") : none ? "not_configured" : checks.some((c) => c.status === "unknown") && !checks.some((c) => c.status === "missing") ? "unknown" : "pending";
     out.push(item("voice_ai", state, { connection: f.voiceEngine, configured, verified: configured && providerVerified }, checks));
   }
   // Reception AI (producto distinto: mismos recursos, configuración propia)
@@ -141,7 +145,9 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
   }
   // WhatsApp AI: no exige Elephant Phone, solo un número compatible y la conexión con Meta
   {
-    const num = f.numbers.some((n) => n.modules.includes("whatsapp") && eligibleFor("whatsapp", n).ok);
+    // Sin número de Zadarma asignado y con Meta conectado, la empresa usa un número propio: no falta nada que elegir.
+    const assigned = f.numbers.filter((n) => n.modules.includes("whatsapp"));
+    const num = assigned.length ? assigned.some((n) => eligibleFor("whatsapp", n).ok) : f.whatsappMeta === true;
     const checks = [chk("Número compatible asignado", num, "Elige un número que reciba llamadas o SMS de verificación."), chk("Número conectado con Meta", f.whatsappMeta, "Completa la vinculación con WhatsApp Business.")];
     const configured = done(checks);
     const state: DiagState = !f.licensed.whatsapp ? "not_licensed" : configured ? "operational" : !num && f.whatsappMeta !== true ? "not_configured" : checks.some((c) => c.status === "unknown") ? "unknown" : "pending";

@@ -12,12 +12,15 @@ import { publicBaseUrl } from "../_core/productIdentity";
 import { sessionSecret } from "../_core/sessionSecret";
 import { secureEqual } from "../_core/signedLinks";
 import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
-import { createLead } from "../db";
+import { createLead, getLeadMessage } from "../db";
+import { legacyPool } from "../_core/legacyDb";
+import { claimWebhookEvent, completeWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "../webhookClaim";
 import { companyName } from "../tenantBrand";
 import { RECEPTION_CAPABILITY } from "../../shared/receptionAi";
 import { receptionKnowledgeBlockOrNull } from "../knowledge/adapters/reception";
 import { knowledgeFlags } from "../knowledge/flags";
 import { knowledgeService } from "../knowledge/runtime";
+import { isEleaTenant } from "../voiceElea";
 import { publishedCatalog, slotsAndBookings } from "./catalog";
 import { ReceptionService, type LlmMessage } from "./service";
 import { TenantDbReceptionStore } from "./store";
@@ -45,10 +48,10 @@ function textOf(content: unknown): string {
 }
 
 /** ¿Licencia `reception-ai` en la empresa en curso? (`write`: activa; si no, también en solo lectura). */
-export async function receptionLicensed(write: boolean): Promise<boolean> {
+export async function receptionLicensed(write: boolean, o: { setup?: boolean } = {}): Promise<boolean> {
   if (!isMultiTenant()) return false;
   try {
-    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write })).allowed;
+    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write, setup: o.setup })).allowed;
   } catch {
     return false;
   }
@@ -58,6 +61,11 @@ export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
     companyName,
+    connectedAssistant: async () => {
+      const v = await getVault().resolve("vapi");
+      if (!v.setupAssistantId) return null;
+      return { id: v.setupAssistantId, name: v.setupAssistantName || null, ownInstructions: isEleaTenant(getTenantIdOrDefault()) };
+    },
     // Titularidad de Phone (solo lectura): un destino de transferencia que sea un número propio volvería a la asistente.
     // Elephant Knowledge por voz: la empresa sale del contexto; el asistente solo se acepta si es de ESTA empresa. Bandera `voice_tool` por empresa (apagada por defecto).
     voiceKnowledge: {
@@ -68,17 +76,33 @@ export function receptionService(): ReceptionService {
         return runVoiceKnowledgeTool({ assistantId, args }, { flags: w.flags, resolveTenant: w.resolveTenant });
       },
     },
-    ownNumbers: async () => { const { TenantDbZadarmaStore } = await import("../zadarma/store"); return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164); },
+    ownNumbers: async () => {
+      try {
+        const { TenantDbZadarmaStore } = await import("../zadarma/store");
+        return (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+      } catch (e) {
+        if ((e as Error)?.name === "ZadarmaNotInstalled") return [];
+        throw e; // sin poder comprobarlo, el número entrante no se guarda
+      }
+    },
     // Elephant Knowledge: solo si la bandera de ESTA empresa esta encendida; si no, null y el prompt no cambia.
     knowledgeBlock: (p, channel) => receptionKnowledgeBlockOrNull(p, { flags: knowledgeFlags, tenant: getTenantIdOrDefault(), service: knowledgeService, channel: channel === "voice" ? "voice" : "web_chat" }),
     // Perfil propio de la empresa (0117): si aún no ha guardado nada (o la tabla no existe), el asistente sincronizado es el histórico.
     profile: async () => { const { readReceptionProfile } = await import("../receptionProfile"); const r = await readReceptionProfile(); return { saved: r.saved, profile: r.profile }; },
     catalog: () => publishedCatalog(),
     slots: slotsAndBookings,
+    // La misma clave que usa el webhook de Vapi al crear su solicitud: una sola por llamada
+    callLead: {
+      claim: (id) => claimWebhookEvent(legacyPool(), webhookClaimKey("vapi-lead", id)),
+      release: (id) => releaseWebhookClaim(legacyPool(), webhookClaimKey("vapi-lead", id)),
+      complete: (id, leadId) => completeWebhookClaim(legacyPool(), webhookClaimKey("vapi-lead", id), { leadId }),
+    },
     createLead: async (l) => {
       const r = await createLead({ ...l });
       return typeof r === "number" ? r : r.id;
     },
+    leadRequest: async (leadId) => getLeadMessage(leadId),
+    crmAvailable: async () => !isMultiTenant() || (await getCapabilityAccess().check("crm-leads", { write: false })).allowed,
     llm: async (messages: LlmMessage[]) => {
       // Respuestas breves de recepción: tope de salida acotado
       const res = await invokeLLM({ messages, maxTokens: RECEPTION_MAX_TOKENS });

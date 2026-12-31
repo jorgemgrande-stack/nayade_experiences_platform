@@ -8,7 +8,8 @@
  * sustituye por el de los bloques. Las pestañas conservan su comportamiento con el motor de interacciones (ES-038): cada
  * botón elige una pestaña y cada panel solo se ve cuando su pestaña está activa.
  */
-import { createBlock, type BlockDataMap, type PageBlock, type SectionLayout } from "../pageBlocks";
+import { createBlock, type BlockDataMap, type PageBlock, type SectionLayout, hasOwnH1 } from "../pageBlocks";
+import { checkConversion, losslessPlan, type ConversionCheck } from "./compositionLossless";
 
 export const COMPOSABLE_TYPES = ["tabs", "accordion", "features", "cards"] as const;
 export type ComposableType = (typeof COMPOSABLE_TYPES)[number];
@@ -58,6 +59,9 @@ function rows(columns: PageBlock[][], perRow: number): PageBlock[] {
  * y el estado de la composición usa una clave propia (`tabs-…`).
  */
 export function toComposition(block: PageBlock): PageBlock[] | null {
+  // Tarjetas y ventajas: conversión sin pérdidas (ver compositionLossless.ts)
+  const lossless = losslessPlan(block);
+  if (lossless) return "reason" in lossless ? null : lossless.blocks;
   if (block.type === "tabs") {
     const d = block.data;
     if (!d.items.length) return null;
@@ -139,4 +143,30 @@ export function replaceWithComposition(list: readonly PageBlock[], id: string): 
   });
   const blocks = walk(list);
   return done ? { blocks, created } : null;
+}
+
+/**
+ * Comprobación previa de «Convertir en composición»: qué bloques saldrían, cuántos ocuparía la página (límite) y qué se perdería.
+ * No cambia nada. Tarjetas y ventajas dicen exactamente lo que no tiene destino; el resto de tipos se convierten como siempre.
+ */
+export function planConversion(list: readonly PageBlock[], id: string): ConversionCheck | null {
+  let target: PageBlock | null = null;
+  let ancestors = 0;
+  const find = (l: readonly PageBlock[], depth: number) => {
+    for (const b of l) {
+      if (target) return;
+      if (b.id === id) { target = b; ancestors = depth; return; }
+      if (b.type === "section" || b.type === "modal") for (const c of b.data.columns) find(c.blocks, depth + 1);
+    }
+  };
+  find(list, 0);
+  if (!target) return null;
+  const t = target as PageBlock;
+  // El módulo que aportaba el titular principal de la página lo sigue aportando tras convertirlo
+  const titled = list.findIndex((b) => (b.type === "slideshow" ? !!b.data.slides[0]?.title : b.type !== "heading" && !!(b.data as { title?: string }).title));
+  const plan = losslessPlan(t, { first: !hasOwnH1(list) && titled >= 0 && list[titled].id === t.id, nested: ancestors > 0 });
+  if (plan) return checkConversion(list, plan, t, undefined, ancestors);
+  const blocks = toComposition(t);
+  if (!blocks) return { ok: false, reason: { code: "type" } };
+  return checkConversion(list, { blocks, losses: [], notes: [] }, t, undefined, ancestors);
 }

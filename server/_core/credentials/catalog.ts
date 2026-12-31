@@ -132,6 +132,7 @@ export const PROVIDERS: ProviderDef[] = [
       { key: "setupAssistantName", label: "Nombre del asistente", secret: false, pattern: LABEL_RE, maxLength: 120, panel: { label: "Nombre del asistente", hidden: true } },
       { key: "setupPhoneNumberId", label: "Número conectado", secret: false, pattern: VAPI_ID_RE, panel: { label: "Número conectado", hidden: true } },
       { key: "setupPhoneNumber", label: "Número de teléfono", secret: false, pattern: LABEL_RE, maxLength: 120, panel: { label: "Número de teléfono", hidden: true } },
+      { key: "setupVoiceTransfer", label: "Transferencia por voz", secret: false, pattern: /^(\+[0-9]{6,15}|sip:1[0-9]{2}@pbx\.zadarma\.com)$/, panel: { label: "Transferencia por voz", hidden: true } },
       { key: "setupConnectedAt", label: "Conectado el", secret: false, pattern: ISO_RE, panel: { label: "Conectado el", hidden: true } },
     ],
   },

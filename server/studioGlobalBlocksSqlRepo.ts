@@ -10,7 +10,7 @@
 import { sql } from "drizzle-orm";
 import { getDb, savePageBlocks } from "./db";
 import { withNamedLock } from "./_core/poolHolders";
-import { blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
+import { assertSummaryFits, blocksToHtml, readStoredBlocks } from "./_core/pageBlocks";
 import { blockToRowData, getPublishedBlocks, withPageLock } from "./pageBuilderDb";
 import { collectGlobalRefs, GLOBAL_KEY_RE, type GlobalUsage } from "../shared/studio/globalBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
@@ -190,12 +190,15 @@ export class SqlGlobalsRepo implements GlobalsRepo {
   refreshPublishedPages(slugs: string[], expand: (blocks: PageBlock[]) => Promise<PageBlock[]>) {
     return guarded(async () => {
       const d = await exec();
+      // Se calculan y comprueban todos antes de escribir ninguno (columna TEXT de 64 KB): sin actualizaciones a medias
+      const todo: { slug: string; html: string }[] = [];
       for (const slug of slugs) {
         const blocks = await getPublishedBlocks(slug);
         if (!blocks) continue;
-        // El HTML resumido (buscadores, mapa del sitio, búsqueda del panel) refleja lo que se ve; `updatedAt` mueve la fecha del mapa del sitio
-        await d.execute(sql`UPDATE static_pages SET content = ${blocksToHtml(await expand(blocks))}, updatedAt = NOW() WHERE slug = ${slug} AND isPublished = 1`);
+        todo.push({ slug, html: assertSummaryFits(blocksToHtml(await expand(blocks))) });
       }
+      // El HTML resumido (buscadores, mapa del sitio, búsqueda del panel) refleja lo que se ve; `updatedAt` mueve la fecha del mapa del sitio
+      for (const { slug, html } of todo) await d.execute(sql`UPDATE static_pages SET content = ${html}, updatedAt = NOW() WHERE slug = ${slug} AND isPublished = 1`);
     });
   }
 
@@ -208,12 +211,18 @@ export class SqlGlobalsRepo implements GlobalsRepo {
       const live = rowsOf(await d.execute(sql`SELECT DISTINCT pageSlug FROM page_blocks WHERE blockType = 'global_ref' AND pageSlug NOT LIKE '%:%' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.globalKey')) = ${key}`));
       // Cada página se lee y se escribe DENTRO de su cerrojo (el mismo que usan guardar y publicar desde el editor): un guardado
       // simultáneo espera en lugar de perderse. Se toma de una en una y se suelta antes de pasar a la siguiente.
+      // Primera pasada, SIN escribir: el HTML resumido de cada página reescrita debe caber (columna TEXT de 64 KB); si alguna no cabe, no se toca ninguna
+      for (const r of live) {
+        const blocks = await getPublishedBlocks(String(r.pageSlug));
+        if (blocks) assertSummaryFits(blocksToHtml(replace(blocks)));
+      }
       for (const r of live) {
         const slug = String(r.pageSlug);
         const done = await withPageLock(slug, async () => {
           const blocks = await getPublishedBlocks(slug);
           if (!blocks) return false;
           const next = replace(blocks);
+          assertSummaryFits(blocksToHtml(next));
           await savePageBlocks(slug, next.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
           return true;
         });

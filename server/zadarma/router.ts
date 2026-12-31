@@ -153,6 +153,7 @@ const externals: Externals = {
     return at ? Math.max(0, Date.now() - Date.parse(at)) : null;
   },
   receptionLicensed: () => receptionLicensed(false),
+  receptionPendingSetup: () => receptionLicensed(false, { setup: true }),
   receptionReady: async () => (await new TenantDbReceptionStore().settings()).enabled,
 };
 const onboarding = () => new OnboardingService(zadarmaDeps(), externals);
@@ -269,7 +270,7 @@ export const zadarmaRouter = router({
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
   /** ¿Se puede registrar ya el aviso de llamadas? Motivos concretos si no (numeración sincronizada, cuenta, autorización). Solo lectura. */
   webhookReadiness: adminSetup(...ANY).query(() => handle(() => readyForWebhook(zadarmaDeps()))),
-  checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
+  checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true), await moduleAccess(true, { setup: true }))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
     handle(async () => {
@@ -280,7 +281,7 @@ export const zadarmaRouter = router({
   refreshPanel: adminSetup(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
   setLowBalanceThreshold: adminSetup(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
   /** Ocho estados independientes y el estado general de Elephant Voice con su detalle (solo lectura). */
-  diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false)))),
+  diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false), await moduleAccess(false, { setup: true })))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
   // ── Programa de socios (reseller) y recorrido de España ─────────────────────────────
@@ -393,8 +394,20 @@ export const zadarmaRouter = router({
     try {
       const { getAiComplement } = await import("../voiceCallLinkDb");
       const r = await getAiComplement(input.callKey);
-      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true };
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true, failed: r.failed === true };
     } catch { return null; }
+  }),
+  /** Llamadas de la asistente sin atención efectiva y sin vínculo con la centralita: recuperación comercial a mano. */
+  deskAiUnattended: staffFor("pbx", "voice").query(async () => {
+    try {
+      const { listAiUnattended } = await import("../voiceCallLinkDb");
+      const { TenantDbZadarmaStore } = await import("./store");
+      return await listAiUnattended((await new TenantDbZadarmaStore().numbers()).map((n) => n.e164));
+    } catch { return null; }
+  }),
+  deskAiUnattendedDone: staffFor("pbx", "voice").input(z.object({ vapiCallId: z.string().min(1).max(128) })).mutation(async ({ ctx, input }) => {
+    const { markAiAttended } = await import("../voiceCallLinkDb");
+    return { ok: await markAiAttended(input.vapiCallId, ctx.user.id) };
   }),
   deskNotes: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),

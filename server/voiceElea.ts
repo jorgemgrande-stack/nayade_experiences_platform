@@ -12,6 +12,7 @@
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
 import { VAPI_API, VAPI_TIMEOUT_MS, VoiceSetupError, type VoiceSetupDeps } from "./voiceSetup";
 import { VOICE_SERVER_MESSAGES } from "../shared/voiceSetup";
+import { TONE_IN_PROMPT, KNOWLEDGE_TOOL_RULE, RECEPTION_CAPABILITY, VAPI_TOOL_NAMES, buildVapiAssistant, normalizePhone, transferLoopsBack, type ReceptionSettings } from "../shared/receptionAi";
 
 export interface AssistantProfile {
   name: string;
@@ -27,6 +28,71 @@ export interface AssistantProfile {
   systemPrompt?: string;
   webhookUrl?: string;
   webhookSecret?: string;
+  /** Herramientas que la empresa ha activado en «Recepcionista IA». Ausente: el asistente no lleva ninguna (el de siempre). */
+  toolExtras?: ToolExtras;
+}
+
+export interface ToolExtras {
+  settings: ReceptionSettings;
+  knowledgeTool: boolean;
+  /** Números propios (Phone, solo lectura): impiden una transferencia que vuelva al asistente. */
+  ownNumbers?: string[];
+  /** Número para el que un administrador aceptó, aparte del chat, que la VOZ transfiera. Si no coincide, no se transfiere. */
+  transferConsent?: string | null;
+}
+
+/** Destino válido de la configuración de la recepcionista (sin mirar el consentimiento de voz). */
+const transferCandidate = (x: ToolExtras): string | null => {
+  const n = x.settings.transferEnabled ? normalizePhone(x.settings.transferNumber) : null;
+  return n && !transferLoopsBack(n, x.ownNumbers) ? n : null;
+};
+
+/** Extensiones de personas a las que la voz puede pasar por SIP; nunca la de la asistente (volvería a ella). */
+export const VOICE_TRANSFER_EXTENSIONS = ["100", "101"] as const;
+export const extensionSipUri = (ext: string): string => `sip:${ext}@pbx.zadarma.com`;
+const sipTarget = (v: string | null | undefined): string | null => VOICE_TRANSFER_EXTENSIONS.map(extensionSipUri).find((u) => u === v) ?? null;
+
+export const transferTarget = (x: ToolExtras): string | null => {
+  if (x.settings.transferEnabled && sipTarget(x.transferConsent)) return sipTarget(x.transferConsent);
+  const n = transferCandidate(x);
+  return n && x.transferConsent === n ? n : null;
+};
+
+/** Cuándo y cómo abrir una solicitud; solo se añade si la empresa permite alguna. */
+const requestRule = (s: ReceptionSettings): string => {
+  const what = [s.leadEnabled ? "una solicitud de información o de reserva" : "", s.callbackEnabled ? "que le devuelvan la llamada" : ""].filter(Boolean).join(" o ");
+  return `Excepción a lo anterior: puedes registrar ${what} con la herramienta ${VAPI_TOOL_NAMES.request}. Úsala cuando la persona lo pida, cuando no puedas resolverlo, fuera del horario del equipo o si no se le puede pasar con nadie. Pide nombre y teléfono y repítelos antes. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente. Una sola solicitud por llamada.`;
+};
+
+/** Instrucciones que acompañan a las herramientas activadas (se añaden al final: sin ellas el texto no cambia). */
+export function toolRules(x: ToolExtras): string {
+  const out: string[] = [];
+  if (transferTarget(x)) out.push(`Excepción a lo anterior: si piden hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pasa la llamada con la herramienta de transferencia; si no, toma sus datos para que le llamen.`);
+  if (x.settings.leadEnabled || x.settings.callbackEnabled) out.push(requestRule(x.settings));
+  if (x.knowledgeTool) out.push(KNOWLEDGE_TOOL_RULE);
+  return out.join("\n");
+}
+
+/** Herramientas del asistente conectado: las de la recepcionista salvo la disponibilidad del catálogo. */
+function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
+  const x = p.toolExtras;
+  if (!x || !p.webhookUrl || !p.webhookSecret) return [];
+  const built = buildVapiAssistant({
+    companyName: p.company,
+    // Con destino SIP la herramienta se monta igual y después se cambia su destino
+    settings: { ...x.settings, transferEnabled: !!transferTarget(x), transferNumber: sipTarget(transferTarget(x)) ? "+10000000000" : x.settings.transferNumber },
+    systemPrompt: "",
+    toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
+    webhookUrl: p.webhookUrl,
+    secret: p.webhookSecret,
+    ownNumbers: sipTarget(transferTarget(x)) ? [] : x.ownNumbers,
+    knowledgeTool: x.knowledgeTool,
+  });
+  const tools = (built.model as { tools: Array<{ type: string; function?: { name: string } }> }).tools;
+  const sipUri = sipTarget(transferTarget(x));
+  return tools
+    .filter((t) => t.function?.name !== VAPI_TOOL_NAMES.availability)
+    .map((t: any) => (t.type !== "transferCall" || !sipUri ? t : { ...t, destinations: t.destinations.map(({ number: _n, transferPlan, ...d }: any) => ({ ...d, type: "sip", sipUri, transferPlan: { ...transferPlan, sipVerb: "refer" } })) }));
 }
 
 export const ELEA_KNOWLEDGE = `
@@ -99,6 +165,7 @@ export const ELEA_RESULT_SCHEMA = {
 
 /** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
 export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
+  const tools = connectedTools(p);
   return {
     name: p.name,
     firstMessage: p.firstMessage,
@@ -106,7 +173,7 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     endCallMessage: p.endCallMessage,
     maxDurationSeconds: 600,
     transcriber: { provider: "deepgram", model: "nova-2", language: p.language.slice(0, 2).toLowerCase() },
-    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }] },
+    model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }], ...(tools.length ? { tools } : {}) },
     voice: { provider: "azure", voiceId: p.voiceId },
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
@@ -135,9 +202,100 @@ export interface ProfileOptions {
   loader?: import("./receptionProfile").TenantProfileLoader;
   /** Banderas/servicio de Elephant Knowledge para Elea (pruebas). Por defecto: las de la empresa (apagadas, fail-closed). */
   knowledge?: Partial<Pick<import("./knowledge/adapters/elea").EleaKnowledgeDeps, "flags" | "service" | "timeoutMs">>;
+  /** Herramientas activadas por la empresa (pruebas). Por defecto: su configuración de Recepcionista IA. */
+  toolExtras?: () => Promise<ToolExtras | null>;
+  /** Al escribir en Vapi: un fallo al leer lo activado detiene la operación en vez de retirar herramientas. */
+  strictTools?: boolean;
+  /** Asistente que la recepcionista creó desde su propia pantalla (pruebas). Por defecto: el de la configuración de la empresa. */
+  receptionAssistantId?: () => Promise<string | null>;
 }
 
-export async function receptionProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions = {}): Promise<AssistantProfile> {
+async function receptionOwnAssistant(): Promise<string | null> {
+  try {
+    const { TenantDbReceptionStore } = await import("./receptionAi/store");
+    return (await new TenantDbReceptionStore().settings()).vapiAssistantId;
+  } catch {
+    return null; // sin las tablas de la recepcionista no hay asistente propio
+  }
+}
+
+type ProfileDeps = Pick<VoiceSetupDeps, "tenantId"> & Partial<Pick<VoiceSetupDeps, "vault">>;
+
+export async function receptionProfileFor(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<AssistantProfile> {
+  return withTools(await baseProfileFor(deps, opts), deps, opts);
+}
+
+/**
+ * Lo que la empresa ha activado; null si no hay nada que añadir (sin licencia, recepcionista desactivada o sin tablas).
+ * `strict` (al escribir en Vapi): un fallo de lectura NO equivale a «nada activado» —retiraría herramientas diciendo éxito—.
+ */
+async function companyToolExtras(tenantId: string, strict: boolean): Promise<ToolExtras | null> {
+  let notInstalled: unknown;
+  try {
+    const { TenantDbReceptionStore, ReceptionNotInstalled } = await import("./receptionAi/store");
+    notInstalled = ReceptionNotInstalled;
+    // Primero la licencia: sin ella no hay nada que leer ni que publicar
+    const { getCapabilityAccess } = await import("./_core/capabilities/access");
+    const licence = await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write: true });
+    // Sin licencia no se publica nada. «Pendiente de configuración» con la recepcionista activada: al escribir en Vapi se rechaza,
+    // para no publicar en silencio un asistente sin las herramientas que la pantalla tiene marcadas
+    const pending = !licence.allowed && licence.status === "pending_setup";
+    if (!licence.allowed && !(strict && pending)) return null;
+    const settings = await new TenantDbReceptionStore().settings();
+    if (!settings.enabled) return null;
+    if (pending) throw new VoiceSetupError("PRECONDITION_FAILED", "Elephant Reception AI aún está pendiente de configuración: márcalo como operativo en Mi Big Elephant antes de actualizar las instrucciones. No se ha cambiado nada en Vapi.");
+    const { knowledgeFlags, knowledgeFlagsStrict } = await import("./knowledge/flags");
+    const knowledgeTool = (await (strict ? knowledgeFlagsStrict : knowledgeFlags)(tenantId)).voice_tool === true;
+    let ownNumbers: string[] | undefined;
+    try {
+      const { TenantDbZadarmaStore } = await import("./zadarma/store");
+      ownNumbers = (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+    } catch (e) {
+      // Sin centralita instalada no hay números propios; cualquier otro fallo dejaría la transferencia sin la guarda anti-bucle
+      if (strict && settings.transferEnabled && !isMissingTable(e)) throw e;
+      ownNumbers = undefined;
+    }
+    return { settings, knowledgeTool, ownNumbers };
+  } catch (e) {
+    if (e instanceof VoiceSetupError) throw e;
+    // Sin base de datos configurada no puede haber nada activado
+    if (!strict || (typeof notInstalled === "function" && e instanceof (notInstalled as new () => Error)) || (e as Error)?.message === "Base de datos no disponible") return null;
+    throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer la configuración de la recepcionista: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+  }
+}
+
+const isMissingTable = (err: unknown): boolean => {
+  for (let e: any = err, depth = 0; e && depth < 6; e = e.cause, depth++) if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) return true;
+  return false;
+};
+
+async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
+  const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
+  if (!found || !found.settings.enabled) return profile;
+  // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
+  // en su pantalla (las demás empresas ya lo llevan en su propio perfil)
+  if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(profile, found.settings);
+  const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
+  if (!transferTarget(x) && !x.knowledgeTool && !x.settings.leadEnabled && !x.settings.callbackEnabled) return profile;
+  return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
+}
+
+/** Saludo, tono, negocio, horario e indicaciones de «Recepcionista IA» sobre el perfil histórico; sin nada guardado, el mismo perfil. */
+function withCompanySettings(profile: AssistantProfile, s: ReceptionSettings): AssistantProfile {
+  const lines = ([["Negocio", s.businessSummary], ["Dirección", s.address], ["Horario de apertura", s.openingHours], ["Indicaciones", s.extraRules]] as const)
+    .flatMap(([label, value]) => (value?.trim() ? [`- ${label}: ${value.replace(/\s+/g, " ").trim()}`] : []));
+  if (!lines.length && !s.greeting?.trim() && s.tone === "cercano") return profile; // nada propio guardado
+  const systemPrompt = [
+    profile.systemPrompt ?? buildPrompt(profile),
+    "",
+    "Configuración de la empresa (manda sobre el tono y los datos anteriores; las reglas estrictas siguen vigentes):",
+    `- Tono: ${TONE_IN_PROMPT[s.tone] ?? TONE_IN_PROMPT.cercano}.`,
+    ...lines,
+  ].join("\n");
+  return { ...profile, firstMessage: s.greeting?.trim() || profile.firstMessage, systemPrompt };
+}
+
+async function baseProfileFor(deps: Pick<VoiceSetupDeps, "tenantId">, opts: ProfileOptions): Promise<AssistantProfile> {
   if (isEleaTenant(deps.tenantId())) return eleaProfileWithKnowledge(opts);
   const m = await import("./receptionProfile");
   const src = await (opts.loader ?? m.defaultTenantProfileLoader).load();
@@ -165,8 +323,27 @@ export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opt
 }
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}) {
-  return applyAssistant(deps, await receptionProfileFor(deps, opts), actor); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean | "100" | "101") {
+  const strict = { ...opts, strictTools: true };
+  // Consentimiento aparte del chat: solo cambia si el administrador lo indica; queda ligado al número concreto
+  if (voiceTransfer !== undefined) {
+    const status = voiceTransfer ? await voiceTransferStatus(deps, strict) : null;
+    const target = voiceTransfer === true ? status!.number : typeof voiceTransfer === "string" && status!.extensions.includes(voiceTransfer) ? extensionSipUri(voiceTransfer) : null;
+    await deps.vault().save("vapi", { setupVoiceTransfer: target ?? "" }, `user:${actor.id}`);
+  }
+  return applyAssistant(deps, await receptionProfileFor(deps, strict), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
+}
+
+/** Número al que la voz PODRÍA transferir según la recepcionista, y si un administrador ya lo aceptó para la voz. */
+export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean; extensions: string[]; extension: string | null }> {
+  const x = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
+  const number = x && x.settings.enabled ? transferCandidate(x) : null;
+  const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
+  // Las extensiones solo se ofrecen con la transferencia activada y centralita propia
+  // El proveedor solo ha confirmado las extensiones de la centralita de Big Elephant: a otra empresa no se le ofrecen
+  const extensions = isEleaTenant(deps.tenantId()) && x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length ? [...VOICE_TRANSFER_EXTENSIONS] : [];
+  const extension = extensions.find((e) => extensionSipUri(e) === stored) ?? null;
+  return { number, consented: !!number && stored === number, extensions, extension };
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
@@ -182,7 +359,7 @@ const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.resul
  *    24 caracteres), se guarda en su bóveda y se configura el asistente con ella. Así las conversaciones desde el
  *    navegador quedan en el historial sin contratar ningún número.
  */
-export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
+export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantProfile, actor: { id: number }, receptionAssistant?: () => Promise<string | null>): Promise<{ assistantId: string; created: boolean; secretGenerated: boolean }> {
   if (!deps.multi()) throw new VoiceSetupError("PRECONDITION_FAILED", "Disponible solo en empresas con su propia cuenta de Vapi.");
   // Defensa en profundidad: ninguna empresa distinta de Big Elephant puede aplicar el perfil de Big Elephant, llegue como llegue
   if (!isEleaTenant(deps.tenantId()) && isEleaOwnProfile(profile)) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese perfil de recepcionista no pertenece a tu empresa.");
@@ -209,6 +386,8 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
   if (found.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha devuelto tus asistentes (HTTP ${found.status}).`);
   const same = listOf(found.json).filter((a) => String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase() && idRe.test(String(a?.id ?? "")));
   const target = same[0] ?? null;
+  // Un solo asistente por empresa: si la recepcionista ya creó el suyo, aquí no se crea un segundo
+  if (!target && (await receptionAssistant?.())) throw new VoiceSetupError("CONFLICT", "Tu empresa ya tiene un asistente creado desde «Recepcionista IA»: actualízalo allí; aquí no se crea otro.");
   if (target) {
     const url = typeof target?.server?.url === "string" ? target.server.url : "";
     const norm = (u: string) => u.replace(/\/+$/, "").toLowerCase();

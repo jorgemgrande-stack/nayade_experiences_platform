@@ -4,7 +4,7 @@
  * de modo que no pueden llegar scripts, manejadores `on*`, `foreignObject`, imágenes, enlaces ni hojas de estilo externas.
  * Las medidas se normalizan a la caja 0-100 de la capa (las proporciones del SVG se estiran a la sección).
  */
-import { VEC_LIMITS, safePath, type VecShape } from "./vector";
+import { DASH_ARRAY, VEC_DASH, VEC_LIMITS, safePath, type VecShape, type VecStyle } from "./vector";
 import { parsePath, serializePath, type PathSeg } from "./vectorEdit";
 
 export const SVG_MAX_CHARS = 200_000;
@@ -15,7 +15,7 @@ const NAMED: Record<string, string> = { black: "#000000", white: "#ffffff", red:
 
 export interface SvgImportResult { shapes: VecShape[]; /** avisos para la persona: qué se descartó y por qué */ notes: string[]; error?: string }
 
-interface Ctx { sx: number; sy: number; tx: number; ty: number; fill: string | undefined; stroke: string | undefined; sw: number; op: number; fop: number }
+interface Ctx { sx: number; sy: number; tx: number; ty: number; fill: string | undefined; stroke: string | undefined; sw: number; op: number; fop: number; /** Modo icono: conserva `currentColor`, los extremos redondeados, la línea discontinua y las esquinas de los rectángulos */ icon?: boolean; cap?: VecStyle["cap"]; dash?: string }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -64,7 +64,7 @@ function parseStyleAttr(s: string | undefined): Record<string, string> {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const k = decl.slice(0, i).trim().toLowerCase();
-    if (["fill", "stroke", "stroke-width", "opacity", "fill-opacity"].includes(k)) out[k] = decl.slice(i + 1).trim();
+    if (["fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-linecap", "stroke-dasharray"].includes(k)) out[k] = decl.slice(i + 1).trim();
   }
   return out;
 }
@@ -72,8 +72,12 @@ function parseStyleAttr(s: string | undefined): Record<string, string> {
 function inheritStyle(c: Ctx, at: Record<string, string>): Ctx {
   const st = { ...at, ...parseStyleAttr(at.style) };
   const o = { ...c };
-  if (st.fill !== undefined) { const col = parseColor(st.fill); o.fill = col === undefined ? (/^currentcolor$/i.test(st.fill) ? undefined : o.fill) : col; }
-  if (st.stroke !== undefined) { const col = parseColor(st.stroke); o.stroke = col === undefined ? o.stroke : col; }
+  if (c.icon) {
+    if (st["stroke-linecap"] !== undefined) o.cap = (["round", "square"] as const).find((x) => x === st["stroke-linecap"]);
+    if (st["stroke-dasharray"] !== undefined) o.dash = st["stroke-dasharray"];
+  }
+  if (st.fill !== undefined) { const col = parseColor(st.fill); o.fill = col === undefined ? (/^currentcolor$/i.test(st.fill) ? (c.icon ? "currentColor" : undefined) : o.fill) : col; }
+  if (st.stroke !== undefined) { const col = parseColor(st.stroke); o.stroke = col === undefined ? (c.icon && /^currentcolor$/i.test(st.stroke) ? "currentColor" : o.stroke) : col; }
   if (st["stroke-width"] !== undefined) o.sw = numOf(st["stroke-width"], o.sw);
   if (st.opacity !== undefined) o.op = Math.min(1, Math.max(0, numOf(st.opacity, 1))) * c.op;
   if (st["fill-opacity"] !== undefined) o.fop = Math.min(1, Math.max(0, numOf(st["fill-opacity"], 1)));
@@ -93,7 +97,7 @@ function scalePath(d: string, k: { fx: (x: number) => number; fy: (y: number) =>
   return safePath(serializePath(out));
 }
 
-export function importSvg(text: string, o: { idPrefix?: string; room?: number } = {}): SvgImportResult {
+export function importSvg(text: string, o: { idPrefix?: string; room?: number; icon?: boolean } = {}): SvgImportResult {
   const notes: string[] = [];
   const room = Math.max(0, Math.min(VEC_LIMITS.shapes, o.room ?? VEC_LIMITS.shapes));
   if (typeof text !== "string" || !text.trim()) return { shapes: [], notes, error: "El SVG está vacío." };
@@ -105,7 +109,7 @@ export function importSvg(text: string, o: { idPrefix?: string; room?: number } 
   const tagRe = /<\s*(\/?)\s*([a-zA-Z][-\w:]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
   const prefix = o.idPrefix ?? "svg";
   const stack: Ctx[] = [];
-  let ctx: Ctx = { sx: 1, sy: 1, tx: 0, ty: 0, fill: "#000000", stroke: undefined, sw: 1, op: 1, fop: 1 };
+  let ctx: Ctx = { sx: 1, sy: 1, tx: 0, ty: 0, fill: "#000000", stroke: undefined, sw: 1, op: 1, fop: 1, icon: o.icon };
   let vb = { x: 0, y: 0, w: 100, h: 100 };
   let skipDepth = 0;
   let seenRoot = false;
@@ -117,9 +121,14 @@ export function importSvg(text: string, o: { idPrefix?: string; room?: number } 
   const styleFor = (c: Ctx, kind: string) => {
     const filled = kind !== "line" && kind !== "polyline";
     const st: NonNullable<VecShape["style"]> = {};
-    if (c.stroke && c.stroke !== "none") { st.stroke = c.stroke; st.width = r2(Math.min(60, Math.max(0.5, c.sw * ((Math.abs(c.sx) + Math.abs(c.sy)) / 2)))); } else st.stroke = "none";
+    if (c.stroke && c.stroke !== "none") { st.stroke = c.stroke; st.width = r2(Math.min(60, Math.max(0.5, c.sw * ((Math.abs(c.sx) + Math.abs(c.sy)) / 2) * (c.icon ? 100 / vb.w : 1)))); } else st.stroke = "none";
     if (filled) { st.fill = c.fill ?? "none"; if (c.fop < 1) st.fillOpacity = Math.round(c.fop * 100); }
     else if (st.stroke === "none") st.stroke = c.fill && c.fill !== "none" ? c.fill : "#000000";
+    if (c.icon && st.stroke !== "none") {
+      if (c.cap) st.cap = c.cap;
+      const dash = c.dash ? VEC_DASH.find((x) => DASH_ARRAY[x](st.width ?? 2) === c.dash) : undefined;
+      if (dash) st.dash = dash;
+    }
     if (c.op < 1) st.opacity = Math.round(c.op * 100);
     return st;
   };
@@ -141,6 +150,8 @@ export function importSvg(text: string, o: { idPrefix?: string; room?: number } 
         const box = (at.viewbox ?? "").split(/[\s,]+/).map(Number);
         if (box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0) vb = { x: box[0], y: box[1], w: box[2], h: box[3] };
         else { const w = numOf(at.width, 100), h = numOf(at.height, 100); vb = { x: 0, y: 0, w: w > 0 ? w : 100, h: h > 0 ? h : 100 }; }
+        // Un icono conserva sus proporciones: caja cuadrada con el dibujo centrado (el grosor escala con ella)
+        if (o.icon) { const side = Math.max(vb.w, vb.h); vb = { x: vb.x - (side - vb.w) / 2, y: vb.y - (side - vb.h) / 2, w: side, h: side }; }
       } else if (name === "svg") { notes.push("svg anidado: se importa su contenido sin su propio marco"); }
       if (!selfClose) stack.push(ctx);
       ctx = inheritStyle(applyTransform(ctx, at.transform, notes), at);
@@ -161,7 +172,11 @@ export function importSvg(text: string, o: { idPrefix?: string; room?: number } 
     if (name === "rect") {
       const [x, y] = pt(numOf(at.x), numOf(at.y));
       const w = r2(numOf(at.width) * k.sx), h = r2(numOf(at.height) * k.sy);
-      if (w > 0 && h > 0) shape = { id, kind: "rect", x, y, w, h };
+      const rx = r2(Math.min(w / 2, numOf(at.rx, numOf(at.ry)) * k.sx)), ry = r2(Math.min(h / 2, numOf(at.ry, numOf(at.rx)) * k.sy));
+      if (w > 0 && h > 0 && c.icon && rx > 0 && ry > 0) {
+        const a = `A${rx} ${ry} 0 0 1`, x2 = r2(x + w), y2 = r2(y + h);
+        shape = { id, kind: "path", d: `M${r2(x + rx)} ${y} L${r2(x2 - rx)} ${y} ${a} ${x2} ${r2(y + ry)} L${x2} ${r2(y2 - ry)} ${a} ${r2(x2 - rx)} ${y2} L${r2(x + rx)} ${y2} ${a} ${x} ${r2(y2 - ry)} L${x} ${r2(y + ry)} ${a} ${r2(x + rx)} ${y} Z` };
+      } else if (w > 0 && h > 0) shape = { id, kind: "rect", x, y, w, h };
     } else if (name === "circle" || name === "ellipse") {
       const rx = name === "circle" ? numOf(at.r) : numOf(at.rx), ry = name === "circle" ? numOf(at.r) : numOf(at.ry);
       if (rx > 0 && ry > 0) { const [x, y] = pt(numOf(at.cx) - rx, numOf(at.cy) - ry); shape = { id, kind: "ellipse", x, y, w: r2(rx * 2 * k.sx), h: r2(ry * 2 * k.sy) }; }

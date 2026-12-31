@@ -728,7 +728,7 @@ function SelectField({ label, value, options, onChange }: { label: string; value
   );
 }
 
-function IconPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function IconPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const tx = useStudioText();
   return (
     <div className="space-y-1.5">

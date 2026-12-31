@@ -29,7 +29,7 @@ const LANGUAGE_IN_PROMPT: Record<ReceptionLanguage, string> = { es: "español", 
 export const RECEPTION_TONES = ["cercano", "profesional", "formal"] as const;
 export type ReceptionTone = (typeof RECEPTION_TONES)[number];
 export const RECEPTION_TONE_LABELS: Record<ReceptionTone, string> = { cercano: "Cercano", profesional: "Profesional", formal: "Formal" };
-const TONE_IN_PROMPT: Record<ReceptionTone, string> = {
+export const TONE_IN_PROMPT: Record<ReceptionTone, string> = {
   cercano: "cercano y amable, tuteando al cliente salvo que él prefiera el usted",
   profesional: "profesional, claro y amable",
   formal: "formal y cortés, tratando siempre de usted",
@@ -43,14 +43,15 @@ export const RECEPTION_CHANNELS = ["voice", "chat"] as const;
 export type ReceptionChannel = (typeof RECEPTION_CHANNELS)[number];
 export const RECEPTION_CHANNEL_LABELS: Record<ReceptionChannel, string> = { voice: "Llamada", chat: "Chat web" };
 
-export const RECEPTION_OUTCOMES = ["open", "resolved", "lead_created", "callback", "derived", "unresolved"] as const;
+export const RECEPTION_OUTCOMES = ["open", "review", "resolved", "lead_created", "callback", "derived", "unresolved"] as const;
 export type ReceptionOutcome = (typeof RECEPTION_OUTCOMES)[number];
 export const RECEPTION_OUTCOME_LABELS: Record<ReceptionOutcome, string> = {
   open: "En curso",
-  resolved: "Resuelta por la IA",
+  review: "Pendiente de revisión",
+  resolved: "Resuelta",
   lead_created: "Solicitud creada",
   callback: "Pide que le llamen",
-  derived: "Derivada al equipo",
+  derived: "Transferencia iniciada",
   unresolved: "Sin resolver",
 };
 /** Resultados que el equipo puede fijar a mano desde el registro. */
@@ -317,6 +318,30 @@ export function transferLoopsBack(dest: string | null | undefined, ownNumbers: R
   return !!d && !!ownNumbers?.some((n) => n.replace(/\D/g, "") === d);
 }
 
+/**
+ * El número del llamante solo identifica a un cliente si no está oculto, no es una extensión y no es un número PROPIO de la
+ * empresa (un desvío puede presentar el número virtual en lugar del original). Si no, null: mejor sin identificar que mal asociado.
+ */
+export function customerNumber(n: unknown, ownNumbers?: ReadonlyArray<string>): string | null {
+  const v = typeof n === "string" ? n.trim() : "";
+  if (v.replace(/\D/g, "").length < 6 || /^(anonymous|unknown|restricted|private|unavailable|withheld|blocked)$/i.test(v)) return null;
+  return transferLoopsBack(v, ownNumbers) ? null : v;
+}
+
+/**
+ * La IA o la línea fallaron: la centralita puede constar la llamada como contestada (el proveedor de voz la atiende, avisa y
+ * cuelga), pero el cliente no recibió atención efectiva.
+ */
+export function aiCallFailed(endedReason: string | null | undefined): boolean {
+  return /error|failed|no-answer|busy|did-not-answer|silence|closed-websocket|join-timed-out|did-not-receive/.test((endedReason ?? "").toLowerCase());
+}
+
+/** No hubo atención efectiva: fallo de la IA o de la línea, o un corte antes de poder atender. */
+export function aiNotAttended(endedReason: string | null | undefined, durationSeconds: number | null | undefined): boolean {
+  if (aiCallFailed(endedReason)) return true;
+  return typeof durationSeconds === "number" && durationSeconds < 10 && !/forward|transfer/i.test(endedReason ?? "");
+}
+
 /** Problema de la configuración (texto para el panel) o null si se puede guardar. */
 export function settingsProblem(s: SettingsInput, ownNumbers?: ReadonlyArray<string>): string | null {
   if (!s.assistantName.trim()) return "Ponle un nombre a la recepcionista (por ejemplo, «Recepción»).";
@@ -553,10 +578,11 @@ export function buildVapiAssistant(p: {
 export function outcomeFromCallReport(current: ReceptionOutcome, endedReason: string | null, durationSeconds: number | null): ReceptionOutcome {
   if (current === "lead_created" || current === "callback") return current;
   const r = (endedReason ?? "").toLowerCase();
+  // El fallo va primero: «call.forwarding.no-answer» o «error-transfer-failed» no son una derivación
+  if (aiNotAttended(r, durationSeconds)) return "unresolved";
   if (r.includes("forward") || r.includes("transfer")) return "derived";
-  if (/error|failed|no-answer|busy|did-not-answer|silence/.test(r)) return "unresolved";
-  if (durationSeconds != null && durationSeconds < 10) return "unresolved";
-  return "resolved";
+  // Que la conversación terminara sin error no demuestra que la consulta quedara resuelta: lo decide una persona
+  return "review";
 }
 
 // ─── Disponibilidad orientativa ───────────────────────────────────────────────

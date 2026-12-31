@@ -1,4 +1,5 @@
 import { eq, desc, and, like, sql, isNull, inArray, or, lt } from "drizzle-orm";
+import { mediaUrlForOutput } from "../shared/studio/mediaUrl";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { nanoid } from "nanoid";
@@ -271,6 +272,14 @@ type CreateLeadInput = {
 };
 
 // Los orígenes que ya sincronizan con GHL por su cuenta devuelven solo el id; el resto, { id, success }.
+/** Texto de una solicitud (lo que pidió el cliente). */
+export async function getLeadMessage(id: number): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db.select({ message: leads.message }).from(leads).where(eq(leads.id, id)).limit(1);
+  return row?.message ?? null;
+}
+
 export async function createLead(data: CreateLeadInput & { source: "ghl_webhook" | "vapi_llamada" }): Promise<number>;
 export async function createLead(data: CreateLeadInput): Promise<{ id: number; success: boolean }>;
 export async function createLead(data: CreateLeadInput): Promise<number | { id: number; success: boolean }> {
@@ -878,7 +887,11 @@ export async function deleteSlideshowItem(id: number) {
 export async function getAllMediaFiles() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(mediaFiles).orderBy(desc(mediaFiles.createdAt));
+  const rows = await db.select().from(mediaFiles).orderBy(desc(mediaFiles.createdAt));
+  // Subidas guardadas con el host técnico de la instalación: se entregan como ruta de la propia web (sin escribir en la base de datos)
+  const origin = process.env.APP_URL;
+  const multi = process.env.TENANT_MODE === "multi";
+  return rows.map((r) => ({ ...r, url: mediaUrlForOutput(r.url, origin, multi) }));
 }
 
 export async function createMediaFile(data: {

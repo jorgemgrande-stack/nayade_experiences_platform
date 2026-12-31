@@ -8,7 +8,7 @@
  *   - móvil heredado: una columna;
  *   - el orden heredado en el móvil es el de «En el móvil: al revés»; en tableta, el mismo solo si además se apila.
  */
-import { SECTION_LAYOUTS, sectionColumnCount, type BlockOf, type SectionDeviceConfig, type SectionDevices, type SectionLayout } from "../pageBlocks";
+import { SECTION_LAYOUTS, SPANS_RE, sectionColumnCount, type BlockOf, type SectionDeviceConfig, type SectionDevices, type SectionLayout } from "../pageBlocks";
 
 type SectionData = BlockOf<"section">["data"];
 export type SectionDevice = "desktop" | "tablet" | "mobile";
@@ -31,10 +31,17 @@ export function inheritedOrder(data: Pick<SectionData, "tablet" | "mobile">, dev
   return device === "mobile" || (data.tablet ?? "auto") === "stack" ? "reverse" : "natural";
 }
 
-export interface ResolvedSectionDevice { layout: SectionLayout; order: ColumnOrder; ownLayout: boolean; ownOrder: boolean }
+export interface ResolvedSectionDevice { layout: SectionLayout; order: ColumnOrder; ownLayout: boolean; ownOrder: boolean; /** Rejilla de 12 propia de este dispositivo (un peso por columna), si la hay. */ spans: number[] | null; ownSpans: boolean }
+
+/** «4-4-4» → [4,4,4]; solo si es válido y tiene un peso por columna. */
+export function parseDeviceSpans(raw: string | undefined, columnCount: number): number[] | null {
+  if (!raw || !SPANS_RE.test(raw)) return null;
+  const n = raw.split("-").map(Number);
+  return n.length === columnCount ? n : null;
+}
 
 export function resolveSectionDevice(data: SectionData, device: SectionDevice): ResolvedSectionDevice {
-  if (device === "desktop") return { layout: data.layout, order: "natural", ownLayout: false, ownOrder: false };
+  if (device === "desktop") return { layout: data.layout, order: "natural", ownLayout: false, ownOrder: false, spans: null, ownSpans: false };
   const own = data.devices?.[device];
   const inherited: SectionLayout = device === "tablet" ? inheritedTabletLayout(data) : "1";
   return {
@@ -42,6 +49,8 @@ export function resolveSectionDevice(data: SectionData, device: SectionDevice): 
     order: own?.order ?? inheritedOrder(data, device),
     ownLayout: own?.layout !== undefined,
     ownOrder: own?.order !== undefined,
+    spans: parseDeviceSpans(own?.spans, data.columns.length),
+    ownSpans: own?.spans !== undefined,
   };
 }
 
@@ -77,6 +86,8 @@ export function normalizeSectionDevices(raw: unknown, columnCount: number): Sect
     if (typeof layout === "string" && (SECTION_LAYOUTS as readonly string[]).includes(layout) && sectionColumnCount(layout) <= Math.max(1, columnCount)) cfg.layout = layout as SectionLayout;
     const order = (v as Record<string, unknown>).order;
     if (order === "natural" || order === "reverse") cfg.order = order;
+    const spans = (v as Record<string, unknown>).spans;
+    if (typeof spans === "string" && SPANS_RE.test(spans) && sectionColumnCount(spans) === Math.max(1, columnCount)) cfg.spans = spans;
     if (Object.keys(cfg).length) out[d] = cfg;
   }
   return Object.keys(out).length ? out : undefined;

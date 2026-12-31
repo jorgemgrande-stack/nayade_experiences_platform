@@ -4,7 +4,7 @@
  * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
  */
 import { useIxTab } from "@/lib/interactions/IxRuntime";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,27 @@ import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from
 import { StatusBadge } from "@/components/site/StatusBadge";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
+
+/**
+ * Partes interiores editables por separado (PageBlocksView): cómo se pinta un texto y qué marca lleva lo demás. Sin ellas (uso
+ * suelto del componente) se pinta el contenido sin marcas.
+ */
+export interface InnerParts {
+  text: (key: string, value: string, o?: { as?: "span" | "div" | "p" | "h3"; className?: string; multiline?: boolean }) => ReactNode;
+  attrs: (key: string) => Record<string, unknown>;
+  hidden: (key: string) => boolean;
+  /** Sin editar todavía: no lleva clave propia */
+  idle: (key: string) => boolean;
+  /** Se pinta tal cual, sin nada añadido (web, parte sin editar) */
+  plain: (key: string) => boolean;
+}
+const PLAIN_PARTS: InnerParts = {
+  text: (_k, value, o) => { const Tag = o?.as; return Tag ? <Tag className={o?.className}>{value}</Tag> : value; },
+  attrs: () => ({}),
+  hidden: () => false,
+  idle: () => true,
+  plain: () => true,
+};
 
 /** Textos fijos de estos bloques, según el idioma de la página (los demás los escribe la empresa en cada idioma). */
 const WORDS = {
@@ -166,7 +187,7 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
-export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
+export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
   const items = d.items;
   const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
@@ -225,7 +246,19 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
   const partial = !hideSelector && hiddenDevices(d.selector, d.selectorHidden).length > 0;
   const respCss = tabResponsiveCss({ id, selector: d.selector, selectorHidden: d.selectorHidden, selectorFallback: d.selectorFallback, covered, panelOrder: d.panelOrder, panelOrderTablet: d.panelOrderTablet, panelOrderMobile: d.panelOrderMobile, items: items.map((t) => ({ order: t.order, orderTablet: t.orderTablet, orderMobile: t.orderMobile, side: t.panelLayout === "side" && !!t.imageUrl })) });
   const dp = (k: string) => (devOrder ? { "data-part": k } : {});
-  const panel = (t: BlockDataMap["tabs"]["items"][number], i: number) => {
+  // Con orden por dispositivo, una parte editada va dentro de su caja ordenable: el elemento lleva la clave de sus ajustes
+  // (`items.N.campo`) y la caja la del orden. Sin editar, el propio elemento lleva la del orden, como siempre.
+  const box = (k: string, key: string, node: ReactNode) => (devOrder && !inner.idle(key) ? <div key={k} {...dp(k)}>{node}</div> : <Fragment key={k}>{node}</Fragment>);
+  const own = (k: string, key: string) => (inner.idle(key) ? { ...inner.attrs(key), ...dp(k) } : inner.attrs(key));
+  const panel = (raw: BlockDataMap["tabs"]["items"][number], i: number) => {
+    const key = (f: string) => `items.${i}.${f}`;
+    // Una parte quitada desde el inspector no se pinta (su contenido se conserva)
+    const t = { ...raw };
+    const txt = (k: string, value: string, as: "h3" | "p", className: string) => {
+      const Tag = as;
+      return box(k, key(k), inner.plain(key(k)) || (devOrder && inner.idle(key(k))) ? <Tag {...own(k, key(k))} className={className}>{value}</Tag> : inner.text(key(k), value, { as, className, multiline: as === "p" }));
+    };
+    for (const f of ["title", "text", "bullets", "badge", "imageUrl", "linkLabel"] as const) if (inner.hidden(key(f))) t[f] = "";
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     const hasRich = !!(t.title || t.imageUrl || bullets.length || t.badge || parseState(t.badgeState) || (t.linkLabel && t.linkUrl));
     const order = tabPartsOrder(t.order || d.panelOrder);
@@ -233,23 +266,23 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
     const inv = t.panelStyle === "brand" || t.panelStyle === "dark";
     const frame = PANEL_FRAME[t.panelStyle ?? "default"] ?? PANEL_FRAME.default;
     const parts: Record<string, ReactNode> = {
-      image: t.imageUrl ? <img key="image" {...dp("image")} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} /> : null,
-      title: t.title ? <h3 key="title" {...dp("title")} className={cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")}>{t.title}</h3> : null,
-      text: t.text ? <p key="text" {...dp("text")} className={cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")}>{t.text}</p> : null,
-      bullets: bullets.length > 0 ? (
-        <ul key="bullets" {...dp("bullets")} className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
+      image: t.imageUrl ? box("image", key("imageUrl"), <img {...own("image", key("imageUrl"))} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} />) : null,
+      title: t.title ? txt("title", t.title, "h3", cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")) : null,
+      text: t.text ? txt("text", t.text, "p", cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")) : null,
+      bullets: bullets.length > 0 ? box("bullets", key("bullets"), (
+        <ul {...own("bullets", key("bullets"))} className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
           {bullets.map((x, j) => (
             <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
           ))}
         </ul>
-      ) : null,
-      badge: t.badge || parseState(t.badgeState) ? (
-        <div key="badge" {...dp("badge")} className="space-y-3">
-          {t.badge && <p><span className="inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{t.badge}</span></p>}
+      )) : null,
+      badge: t.badge || parseState(t.badgeState) ? box("badge", key("badge"), (
+        <div {...own("badge", key("badge"))} className="space-y-3">
+          {t.badge && <p>{(inner.plain(key("badge")) ? PLAIN_PARTS : inner).text(key("badge"), t.badge, { as: "span", className: "inline-flex rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary" })}</p>}
           {parseState(t.badgeState) && <p><StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} /></p>}
         </div>
-      ) : null,
-      link: t.linkLabel && t.linkUrl ? <div key="link" {...dp("link")}>{renderLink?.(t.linkUrl, t.linkLabel, "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div> : null,
+      )) : null,
+      link: t.linkLabel && t.linkUrl ? box("link", key("linkLabel"), <div {...own("link", key("linkLabel"))}>{renderLink?.(t.linkUrl, inner.plain(key("linkLabel")) ? t.linkLabel : inner.text(key("linkLabel"), t.linkLabel), "inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline")}</div>) : null,
     };
     const body = (() => {
       if (!customInner) {
@@ -291,7 +324,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
         {hasRich ? (
           <div data-tab-box={i} className={cn("overflow-hidden", frame)}>{body}</div>
         ) : (
-          t.text
+          t.text && (inner.plain(key("text")) ? t.text : inner.text(key("text"), t.text, { as: "div", multiline: true }))
         )}
       </div>
     );
@@ -338,7 +371,7 @@ export function Tabs({ d, renderLink, blockId, deepLinks = false }: { d: BlockDa
             )}
           >
             {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
-            <span className="min-w-0 flex-1">{t.label || `${words().tab} ${i + 1}`}</span>
+            <span {...inner.attrs(`items.${i}.label`)} className={cn("min-w-0 flex-1", inner.hidden(`items.${i}.label`) && "sr-only")}>{t.label || `${words().tab} ${i + 1}`}</span>
             {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
           </button>
         );

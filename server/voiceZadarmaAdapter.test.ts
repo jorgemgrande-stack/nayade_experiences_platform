@@ -34,21 +34,28 @@ describe("adaptador de Zadarma: solo +NÚMERO@sip.vapi.ai", () => {
   });
   it("no se presenta como lista mientras haya puntos sin confirmar por Vapi", () => {
     expect(zadarmaVapiReady()).toBe(false);
-    expect(ZADARMA_VAPI_CHECKLIST.some((c) => c.state === "unconfirmed_vapi")).toBe(true);
-    expect(ZADARMA_VAPI_CHECKLIST.find((c) => c.id === "zadarma_source_ips")?.state).toBe("missing_in_both");
+    expect(ZADARMA_VAPI_CHECKLIST.some((c) => c.state === "unconfirmed_zadarma")).toBe(true);
+    expect(ZADARMA_VAPI_CHECKLIST.find((c) => c.id === "zadarma_source_ips")?.state).toBe("unconfirmed_zadarma");
   });
 });
 
-import { ZADARMA_VAPI_ARCHITECTURES, zadarmaNativeDestinationFor, zadarmaVapiReadiness } from "./voiceZadarmaAdapter";
+import { zadarmaTrunkDestinationFor, zadarmaInboundGateways, ZADARMA_VAPI_ARCHITECTURES, zadarmaNativeDestinationFor, zadarmaVapiReadiness } from "./voiceZadarmaAdapter";
 describe("Fase A/G: SIP nativo y niveles de preparación", () => {
   it("destino nativo: sin «sip:», sin «+», solo hosts de Vapi", () => {
     expect(zadarmaNativeDestinationFor("sip:elea-0123456789abcdef@sip.vapi.ai")).toBe("elea-0123456789abcdef@sip.vapi.ai");
     expect(zadarmaNativeDestinationFor("elea-0123456789@SIP.EU.VAPI.AI")).toBe("elea-0123456789@sip.eu.vapi.ai");
     for (const bad of [null, "", "sip:+34910000099@sip.vapi.ai", "sip:corto@sip.vapi.ai", "sip:elea-0123456789@otro.com", "sin-arroba", "sip:a b c d e f g@sip.vapi.ai"]) expect(zadarmaNativeDestinationFor(bad)).toBeNull();
   });
-  it("el nativo es la primera opción y no crea recursos; las alternativas BYO solo por rechazo", () => {
-    expect(ZADARMA_VAPI_ARCHITECTURES[0]).toMatchObject({ id: "native_sip", newVapiResources: [], state: "recommended_first" });
-    expect(ZADARMA_VAPI_ARCHITECTURES.slice(1).every((a) => a.newVapiResources.length > 0)).toBe(true);
+  it("la troncal propia confirmada por Vapi es la primera opción; el nativo queda como último recurso", () => {
+    expect(ZADARMA_VAPI_ARCHITECTURES[0]).toMatchObject({ id: "byo_number_credential_host", state: "recommended_first" });
+    expect(ZADARMA_VAPI_ARCHITECTURES.at(-1)).toMatchObject({ id: "native_sip", newVapiResources: [] });
+  });
+  it("destino de la troncal y gateways de entrada de las siete subredes", () => {
+    expect(zadarmaTrunkDestinationFor("+34 910 000 099", "cred-1234-abcd")).toBe("+34910000099@cred-1234-abcd.sip.vapi.ai");
+    expect(zadarmaTrunkDestinationFor("+34910000099", null)).toBeNull();
+    const g = zadarmaInboundGateways();
+    expect(g).toHaveLength(7);
+    expect(g.every((x) => x.inboundEnabled && !x.outboundEnabled && x.netmask >= 24 && x.netmask <= 32)).toBe(true);
   });
   it("niveles: nunca «listo» sin prueba real; activa sin prueba o con incidencias = incidencia", () => {
     const cfg = { vapiResourceFound: true, vapiAssistantLinked: true, vapiWebhookConfigured: true, zadarmaNumberOwned: true, zadarmaForwardMatches: true };

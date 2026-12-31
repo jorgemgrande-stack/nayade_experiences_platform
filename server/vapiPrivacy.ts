@@ -29,7 +29,27 @@ export function scrubVapiPayload<T>(payload: T, keepTranscript = storeTranscript
   if (msg) clean(msg, DROP_TOP.filter((k) => !(keepTranscript && k === "artifact")));
   clean(clone.call, DROP_CALL.filter((k) => !(keepTranscript && k === "artifact")));
   if (msg) clean(msg.call, DROP_CALL.filter((k) => !(keepTranscript && k === "artifact")));
+  // Cabeceras SIP e INVITE completos no se conservan: solo el identificador SIP (X-CID), para comparar en la primera llamada
+  for (const o of [clone, msg, clone.call, msg?.call]) {
+    if (!o || typeof o !== "object" || !o.phoneCallProviderDetails) continue;
+    const cid = sipCallId(o.phoneCallProviderDetails, 0);
+    delete o.phoneCallProviderDetails;
+    if (cid) o.sipCid = cid;
+  }
   return clone;
+}
+
+const SIP_ID = /^[A-Za-z0-9._@:-]{6,128}$/;
+function sipCallId(v: unknown, depth: number): string | null {
+  if (!v || typeof v !== "object" || depth > 4) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.name === "string" && /^x-cid$/i.test(o.name) && typeof o.value === "string" && SIP_ID.test(o.value)) return o.value;
+  for (const [k, val] of Object.entries(o)) {
+    if (/^x-cid$/i.test(k) && typeof val === "string" && SIP_ID.test(val)) return val;
+    const r = sipCallId(val, depth + 1);
+    if (r) return r;
+  }
+  return null;
 }
 
 /** Transcripción a guardar en la tabla (null salvo autorización expresa). */

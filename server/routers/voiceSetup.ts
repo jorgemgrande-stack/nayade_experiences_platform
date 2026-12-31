@@ -7,9 +7,10 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { checkConnectLicence } from "../_core/capabilities/setupAccess";
+import { getCapabilityAccess } from "../_core/capabilities/access";
 import { VOICE_CAPABILITY } from "../../shared/voiceSetup";
 import { mintWebTestToken } from "../voiceWebTest";
-import { applyAssistantForTenant, eleaPreviewFor } from "../voiceElea";
+import { applyAssistantForTenant, eleaPreviewFor, isEleaTenant, voiceTransferStatus } from "../voiceElea";
 import { readReceptionProfile, saveReceptionProfile, ProfileNotInstalled } from "../receptionProfile";
 import { sanitizeProfile, VOICE_CATALOG } from "../../shared/receptionProfile";
 import { eleaPhoneProvision, eleaPhoneSet, eleaPhoneStatus } from "../voiceElaPhone";
@@ -45,7 +46,10 @@ export const voiceSetupRouter = router({
     .mutation(async ({ ctx, input }) => saveVoiceKey(await defaultVoiceSetupDeps(), input.apiKey, { id: ctx.user.id }).catch(mapError)),
   connect: admin
     .input(z.object({ assistantId: vapiId, phoneNumberId: vapiId, replaceExisting: z.boolean().default(false) }))
-    .mutation(async ({ ctx, input }) => connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }).catch(mapError)),
+    .mutation(async ({ ctx, input }) => {
+      const assignNumber = (await getCapabilityAccess().check(VOICE_CAPABILITY, { write: true })).allowed;
+      return connectVoice(await defaultVoiceSetupDeps(), input, { id: ctx.user.id }, { assignNumber }).catch(mapError);
+    }),
   /** «Probar mi asistente»: token de vida corta para el SDK web (la clave privada no sale del servidor). */
   webToken: admin.mutation(async ({ ctx }) => {
     const req: any = ctx.req;
@@ -55,7 +59,11 @@ export const voiceSetupRouter = router({
   /** Vista previa del asistente piloto (sin llamar a Vapi). */
   eleaPreview: admin.query(async () => { try { return await eleaPreviewFor(await defaultVoiceSetupDeps()); } catch (e) { return mapError(e); } }),
   /** Perfil de la recepcionista de la empresa (personalización) y voces reales disponibles. Solo lectura. */
-  profileGet: admin.query(async () => ({ ...(await readReceptionProfile()), voices: VOICE_CATALOG })),
+  profileGet: admin.query(async () => ({
+    ...(await readReceptionProfile()), voices: VOICE_CATALOG,
+    // big-elephant: Elea se personaliza en «Recepcionista IA»; este perfil no llega a su voz
+    managedInReception: isEleaTenant((await defaultVoiceSetupDeps()).tenantId()),
+  })),
   /** Guarda el perfil de la empresa en curso (no toca Vapi: aplicar los cambios al asistente es una acción aparte y explícita). */
   profileSave: admin
     .input(z.record(z.string(), z.unknown()))
@@ -65,8 +73,10 @@ export const voiceSetupRouter = router({
     }),
   /** Crea/actualiza a Elea en la cuenta de Vapi de la empresa (escritura externa: solo con confirmación expresa). */
   eleaApply: admin
-    .input(z.object({ confirm: z.literal(true) }))
-    .mutation(async ({ ctx }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
+    .input(z.object({ confirm: z.literal(true), voiceTransfer: z.union([z.boolean(), z.enum(["100", "101"])]).optional() }))
+    .mutation(async ({ ctx, input }) => applyAssistantForTenant(await defaultVoiceSetupDeps(), { id: ctx.user.id }, {}, input.voiceTransfer).catch(mapError)),
+  /** Número al que la voz podría pasar llamadas y si ya se aceptó (consentimiento aparte del chat). Solo lectura. */
+  voiceTransfer: admin.query(async () => voiceTransferStatus(await defaultVoiceSetupDeps()).catch(mapError)),
   /** Atención telefónica de Elea (destino SIP de Vapi + interruptor); la centralita la gestiona Elephant Phone. */
   eleaPhoneStatus: admin.query(async () => eleaPhoneStatus(await defaultVoiceSetupDeps()).catch(mapError)),
   /** Estado real de Elea para Phone y para la pantalla: configurada / disponible / atendiendo / probada + actividad. Solo lectura. */
@@ -92,7 +102,13 @@ export const voiceSetupRouter = router({
     .input(z.object({ confirm: z.literal(true) }))
     .mutation(async ({ ctx }) => eleaPhoneProvision(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
   eleaPhoneSet: admin
-    .input(z.object({ enabled: z.boolean() }))
-    .mutation(async ({ ctx, input }) => eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }).catch(mapError)),
+    .input(z.object({ enabled: z.boolean(), use: z.literal("native").optional() }))
+    .mutation(async ({ ctx, input }) => {
+      // Encender exige el módulo operativo (no basta «pendiente de configuración»); apagar se puede siempre
+      if (input.enabled && !(await getCapabilityAccess().check(VOICE_CAPABILITY, { write: true })).allowed) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "El módulo aún está pendiente de configuración: márcalo como operativo en Mi Big Elephant antes de encender la atención telefónica." });
+      }
+      return eleaPhoneSet(await defaultVoiceSetupDeps(), input.enabled, { id: ctx.user.id }, undefined, input.use).catch(mapError);
+    }),
   disconnect: admin.mutation(async ({ ctx }) => disconnectVoice(await defaultVoiceSetupDeps(), { id: ctx.user.id }).catch(mapError)),
 });

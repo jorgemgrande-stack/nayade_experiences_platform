@@ -4,6 +4,7 @@
  * desconectar Vapi ni borrar nada.
  */
 import { Link } from "wouter";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PhoneIncoming } from "lucide-react";
 import { confirmAction } from "@/components/admin/ConfirmHost";
@@ -24,6 +25,8 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   const setOn = trpc.voiceSetup.eleaPhoneSet.useMutation();
   const apply = trpc.voiceSetup.eleaApply.useMutation();
   const phone = trpc.zadarma.overview.useQuery(undefined, { enabled: ready, retry: false });
+  const transfer = trpc.voiceSetup.voiceTransfer.useQuery(undefined, { enabled: ready, retry: false });
+  const [choice, setChoice] = useState<"off" | "number" | "100" | "101" | null>(null);
   if (!ready) return null;
   const s = q.data;
   const name = s?.assistantName || t("voiceSetup.phone.defaultName");
@@ -37,11 +40,11 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   }
   async function update() {
     if (!(await confirmAction({ description: t("voiceSetup.phone.updateConfirm", { name }) }))) return;
-    try { await apply.mutateAsync({ confirm: true }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
+    try { await apply.mutateAsync({ confirm: true, ...(choice === null ? {} : { voiceTransfer: choice === "off" ? false : choice === "number" ? true : choice }) }); toast.success(t("voiceSetup.phone.updateOk", { name })); refresh(); transfer.refetch(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
-  async function toggle(enabled: boolean) {
+  async function toggle(enabled: boolean, use?: "native") {
     if (!(await confirmAction({ description: t(enabled ? "voiceSetup.phone.onConfirm" : "voiceSetup.phone.offConfirm", { name }), destructive: !enabled }))) return;
-    try { await setOn.mutateAsync({ enabled }); toast.success(t(enabled ? "voiceSetup.phone.onOk" : "voiceSetup.phone.offOk", { name })); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
+    try { await setOn.mutateAsync({ enabled, ...(use ? { use } : {}) }); toast.success(t(enabled ? "voiceSetup.phone.onOk" : "voiceSetup.phone.offOk", { name })); refresh(); } catch (e) { toast.error(errMsg(e, t("voiceSetup.phone.error"))); }
   }
   async function reconcile(vapiCallId: string, pbxCallId: string) {
     if (!(await confirmAction({ description: t("voiceSetup.phone.reconcileConfirm") }))) return;
@@ -67,9 +70,21 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.cost")}</dt><dd>{s?.activity?.costUsd != null ? `${s.activity.costUsd.toFixed(2)} USD` : "—"}</dd></div>
         {s?.error && <div className={`${dt} sm:col-span-2 lg:col-span-3`}><dt className={dtCls}>{t("voiceSetup.phone.lastError")}</dt><dd role="alert" className="text-danger">{s.error}</dd></div>}
       </dl>
+      {s?.ready && transfer.data && (transfer.data.number || transfer.data.extensions.length > 0) && (
+        <label className="block space-y-1 text-sm">
+          <span>{t("voiceSetup.phone.voiceTransfer", { name })}</span>
+          <select className="block min-h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" value={choice ?? transfer.data.extension ?? (transfer.data.consented ? "number" : "off")} onChange={(e) => setChoice(e.target.value as "off" | "number" | "100" | "101")}>
+            <option value="off">{t("voiceSetup.phone.voiceTransferOff")}</option>
+            {transfer.data.number && <option value="number">{t("voiceSetup.phone.voiceTransferNumber", { number: transfer.data.number })}</option>}
+            {transfer.data.extensions.map((x) => <option key={x} value={x}>{t("voiceSetup.phone.voiceTransferExtension", { extension: x })}</option>)}
+          </select>
+          <span className="block text-xs text-muted-foreground">{t("voiceSetup.phone.voiceTransferHelp", { name })}</span>
+        </label>
+      )}
       <div className="flex flex-wrap gap-2">
         {s && !s.provisioned && <Button type="button" disabled={!s.ready || provision.isPending} onClick={create} className="gap-1.5"><PhoneIncoming className="h-4 w-4" aria-hidden="true" />{provision.isPending ? t("voiceSetup.phone.creating") : t("voiceSetup.phone.create", { name })}</Button>}
         {s?.provisioned && !s.enabled && <Button type="button" disabled={setOn.isPending} onClick={() => toggle(true)}>{t("voiceSetup.phone.turnOn", { name })}</Button>}
+        {s?.provisioned && !s.enabled && s.nativeAvailable && <Button type="button" variant="outline" disabled={setOn.isPending} onClick={() => toggle(true, "native")}>{t("voiceSetup.phone.turnOnNative", { name })}</Button>}
         {s?.provisioned && s.enabled && <Button type="button" variant="outline" disabled={setOn.isPending} onClick={() => toggle(false)} className="border-danger/50 text-danger hover:text-danger">{t("voiceSetup.phone.turnOff", { name })}</Button>}
         {s?.ready && <Button type="button" variant="outline" disabled={apply.isPending} onClick={update}>{apply.isPending ? t("voiceSetup.phone.updating") : t("voiceSetup.phone.update", { name })}</Button>}
         <Button type="button" variant="outline" onClick={refresh}>{t("voiceSetup.status.refresh")}</Button>

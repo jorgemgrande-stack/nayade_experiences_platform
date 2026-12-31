@@ -3,6 +3,8 @@
  * La lógica de decisión está en `voiceCallLink.ts`; aquí solo se conecta con la base de datos de la empresa.
  */
 import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { aiNotAttended, customerNumber } from "../shared/receptionAi";
+import { keepHandled, type LinkEvidence } from "./voiceCallLink";
 import { vapiCalls } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TenantDbZadarmaStore } from "./zadarma/store";
@@ -50,10 +52,10 @@ export async function inferForCall(vapiCallId: string, store: Pick<TenantDbZadar
   const taken = await db().select({ id: vapiCalls.pbxCallId }).from(vapiCalls).where(and(eq(vapiCalls.linkState, "linked"), ne(vapiCalls.vapiCallId, vapiCallId)));
   const res = inferLink({ origin: "phone", v: { vapiCallId, number: r.phoneNumber ?? null, startedAt: t }, pbxCalls: await store.calls({ limit: 100 }), otherVapi: others, takenIds: new Set(taken.map((x) => x.id).filter((x): x is string => !!x)), aiExtension });
   if (res.state === "linked") {
-    await db().update(vapiCalls).set({ pbxCallId: res.pbxCallId, linkState: "linked", linkMethod: "inferred", linkEvidence: { reason: "single_match" }, linkedAt: new Date() }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
+    await db().update(vapiCalls).set({ pbxCallId: res.pbxCallId, linkState: "linked", linkMethod: "inferred", linkEvidence: keepHandled(r.linkEvidence, { reason: "single_match" }), linkedAt: new Date() }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
     await syncAiFollowup(vapiCallId).catch(() => undefined);
   } else if (res.state === "ambiguous") {
-    await db().update(vapiCalls).set({ linkState: "ambiguous", linkEvidence: { reason: res.reason, candidates: res.candidates ?? [] } }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
+    await db().update(vapiCalls).set({ linkState: "ambiguous", linkEvidence: keepHandled(r.linkEvidence, { reason: res.reason, candidates: res.candidates ?? [] }) }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
   }
   return res;
 }
@@ -70,7 +72,7 @@ async function takenByOther(pbxCallId: string, vapiCallId: string): Promise<bool
  * telefónico. Un fallo aquí no debe romper la recepción del webhook: el llamante lo captura.
  */
 export async function recordLinkForCall(payload: any, vapiCallId: string, number: string | null, startedAt: Date | null, lookup: CommercialCallLookup | null = zadarmaCommercialLookup()): Promise<LinkResult | null> {
-  const [cur] = await db().select({ linkState: vapiCalls.linkState, callOrigin: vapiCalls.callOrigin }).from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  const [cur] = await db().select({ linkState: vapiCalls.linkState, callOrigin: vapiCalls.callOrigin, linkEvidence: vapiCalls.linkEvidence }).from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
   if (!cur) return null;
   if (cur.linkState === "linked") return null;
   const origin = callOrigin(payload) === "unknown" ? (cur.callOrigin as any) : callOrigin(payload);
@@ -80,7 +82,7 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
     pbxCallId: res.pbxCallId,
     linkState: res.state,
     linkMethod: res.method,
-    linkEvidence: res.evidence ?? null,
+    linkEvidence: keepHandled(cur?.linkEvidence, res.evidence ?? null),
     linkedAt: res.state === "linked" ? new Date() : null,
   }).where(and(eq(vapiCalls.vapiCallId, vapiCallId), ne(vapiCalls.linkState, "linked")));
   if (res.state !== "linked" && !res.pbxCallId) await inferForCall(vapiCallId).catch(() => undefined);
@@ -92,11 +94,14 @@ export async function recordLinkForCall(payload: any, vapiCallId: string, number
  * y el análisis dice que el cliente pidió que le devuelvan la llamada, esa llamada debe tener un pendiente de devolución (motivo «ai»).
  * Sin vínculo firme o sin esa petición expresa no se crea nada. Devuelve el identificador de la llamada comercial, o null.
  */
-export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId">): string | null {
+export function aiFollowupTarget(r: Pick<typeof vapiCalls.$inferSelect, "linkState" | "pbxCallId" | "structuredData" | "rawPayload" | "vapiCallId"> & { endedReason?: string | null; durationSeconds?: number | null; linkEvidence?: unknown }): string | null {
   if (r.linkState !== "linked" || !r.pbxCallId) return null;
+  // Ya la atendió una persona desde la lista de llamadas sin atención: no se abre un segundo pendiente
+  if ((r.linkEvidence as LinkEvidence | null | undefined)?.handled) return null;
   const sd: any = (r.structuredData && typeof r.structuredData === "object") ? r.structuredData : {};
   const cb = sd.callbackRequested ?? sd.devolverLlamada ?? sd.callback;
-  return cb === true ? r.pbxCallId : null;
+  // También si la IA falló: la centralita la da por contestada, pero nadie atendió al cliente
+  return cb === true || aiNotAttended(r.endedReason, r.durationSeconds) ? r.pbxCallId : null;
 }
 
 /** Abre (una sola vez) el pendiente de devolución de la llamada comercial vinculada a esta conversación, si procede. Idempotente. */
@@ -121,7 +126,7 @@ export async function reconcilePending(limit = 50, lookup: CommercialCallLookup 
     }
     const res = await resolveLink({ origin: "phone", pbxCallId: r.pbxCallId, number: r.phoneNumber, startedAt: r.startedAt, lookup, takenByOther: (id) => takenByOther(id, r.vapiCallId) });
     if (res.state === "linked") {
-      await db().update(vapiCalls).set({ linkState: "linked", linkMethod: "pbx_call_id", linkEvidence: null, linkedAt: new Date() }).where(and(eq(vapiCalls.id, r.id), ne(vapiCalls.linkState, "linked")));
+      await db().update(vapiCalls).set({ linkState: "linked", linkMethod: "pbx_call_id", linkEvidence: keepHandled(r.linkEvidence, null), linkedAt: new Date() }).where(and(eq(vapiCalls.id, r.id), ne(vapiCalls.linkState, "linked")));
       linked++;
       await syncAiFollowup(r.vapiCallId).catch(() => undefined);
     }
@@ -131,10 +136,10 @@ export async function reconcilePending(limit = 50, lookup: CommercialCallLookup 
 
 /** Confirmación MANUAL de una persona (única vía además del identificador inequívoco). */
 export async function confirmLink(vapiCallId: string, pbxCallId: string, lookup: CommercialCallLookup = zadarmaCommercialLookup()): Promise<void> {
-  const [call] = await db().select({ linkState: vapiCalls.linkState }).from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  const [call] = await db().select({ linkState: vapiCalls.linkState, linkEvidence: vapiCalls.linkEvidence }).from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
   const exists = await lookup.exists(pbxCallId).catch(() => false);
   assertManualLink({ call: call ?? null, pbxCallId, exists, takenByOther: await takenByOther(pbxCallId, vapiCallId) });
-  await db().update(vapiCalls).set({ pbxCallId, linkState: "linked", linkMethod: "manual", linkEvidence: null, linkedAt: new Date() }).where(eq(vapiCalls.vapiCallId, vapiCallId));
+  await db().update(vapiCalls).set({ pbxCallId, linkState: "linked", linkMethod: "manual", linkEvidence: keepHandled(call?.linkEvidence, null), linkedAt: new Date() }).where(eq(vapiCalls.vapiCallId, vapiCallId));
   await syncAiFollowup(vapiCallId).catch(() => undefined);
 }
 
@@ -208,6 +213,38 @@ export async function listUnreconciled(limit = 50) {
   return rows.map((r) => ({ ...toAiResult(r), phoneNumber: r.phoneNumber ?? null, evidence: r.linkEvidence ?? null }));
 }
 
+export interface UnattendedAiCall { vapiCallId: string; startedAt: string | null; durationSeconds: number | null; phoneNumber: string | null; summary: string | null; reason: string | null }
+
+/**
+ * Llamadas telefónicas de la asistente SIN atención efectiva y sin vínculo firme: la centralita puede darlas por contestadas, así que
+ * no generan pendiente allí. (Las vinculadas ya tienen el suyo.) Un número propio u oculto no se ofrece para devolver.
+ */
+export function unattendedAiCalls(rows: ReadonlyArray<typeof vapiCalls.$inferSelect>, ownNumbers: ReadonlyArray<string> | undefined): UnattendedAiCall[] {
+  return rows
+    .filter((r) => r.callOrigin === "phone" && r.status === "ended" && r.linkState !== "linked" && !(r.linkEvidence as LinkEvidence | null)?.handled && aiNotAttended(r.endedReason, r.durationSeconds))
+    .map((r) => { const a = toAiResult(r); return { vapiCallId: r.vapiCallId, startedAt: a.startedAt, durationSeconds: a.durationSeconds, phoneNumber: customerNumber(r.phoneNumber, ownNumbers), summary: a.summary, reason: a.reason }; });
+}
+
+/** Sin caducidad: una llamada no atendida sigue visible hasta que alguien la marca. Se recorre por páginas antes de filtrar. */
+export async function listAiUnattended(ownNumbers: ReadonlyArray<string> | undefined): Promise<UnattendedAiCall[]> {
+  const PAGE = 500;
+  const out: UnattendedAiCall[] = [];
+  for (let page = 0; page < 100; page++) {
+    const rows = await db().select().from(vapiCalls).where(and(eq(vapiCalls.callOrigin, "phone"), eq(vapiCalls.status, "ended"), ne(vapiCalls.linkState, "linked"))).orderBy(desc(vapiCalls.createdAt), desc(vapiCalls.id)).limit(PAGE).offset(page * PAGE);
+    out.push(...unattendedAiCalls(rows, ownNumbers));
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+export async function markAiAttended(vapiCallId: string, userId: number): Promise<boolean> {
+  const [r] = await db().select({ linkEvidence: vapiCalls.linkEvidence }).from(vapiCalls).where(eq(vapiCalls.vapiCallId, vapiCallId)).limit(1);
+  if (!r) return false;
+  const prev = (r.linkEvidence as LinkEvidence | null) ?? { reason: "reviewed" };
+  await db().update(vapiCalls).set({ linkEvidence: { ...prev, handled: prev.handled ?? { at: new Date().toISOString(), by: userId } } }).where(eq(vapiCalls.vapiCallId, vapiCallId));
+  return true;
+}
+
 export { CANDIDATE_WINDOW_SECONDS };
 
 export interface EleaActivity { webTested: boolean; phoneCalls: number; phoneTested: boolean; pendingReconciliation: number; callbackPending: number; costUsd: number | null }
@@ -233,7 +270,7 @@ export async function eleaActivity(): Promise<EleaActivity> {
   return { webTested: web, phoneCalls, phoneTested: phoneEnded > 0, pendingReconciliation: pending, callbackPending: callbacks, costUsd: costSeen ? Math.round(cost * 10000) / 10000 : null };
 }
 
-export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean; transferred: boolean }
+export interface AiComplement { linkState: "linked" | "pending" | "ambiguous"; summary: string | null; reason: string | null; needsCallback: boolean | null; durationSeconds: number | null; cost: number | null; inferred: boolean; transferred: boolean; failed: boolean }
 
 /** La conversación terminó porque Elea la transfirió (motivo de fin «assistant-forwarded-call» de Vapi). Solo indica que se transfirió, no que una persona respondiera. */
 export function endedWithTransfer(endedReason: string | null | undefined): boolean {
@@ -243,6 +280,6 @@ export function endedWithTransfer(endedReason: string | null | undefined): boole
 /** Contrato con Elephant Phone: complemento de IA de una llamada comercial (callKey = pbx_call_id). Sin vínculo firme no devuelve datos. */
 export async function getAiComplement(callKey: string): Promise<AiComplement> {
   const r = await aiResultForCommercialCall(callKey).catch(() => null);
-  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false, transferred: false };
-  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: r.callbackRequested, durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred", transferred: endedWithTransfer(r.endedReason) };
+  if (!r) return { linkState: "pending", summary: null, reason: null, needsCallback: null, durationSeconds: null, cost: null, inferred: false, transferred: false, failed: false };
+  return { linkState: "linked", summary: r.summary, reason: r.reason, needsCallback: aiNotAttended(r.endedReason, r.durationSeconds) ? true : r.callbackRequested, failed: aiNotAttended(r.endedReason, r.durationSeconds), durationSeconds: r.durationSeconds, cost: r.costUsd, inferred: r.linkMethod === "inferred", transferred: endedWithTransfer(r.endedReason) };
 }

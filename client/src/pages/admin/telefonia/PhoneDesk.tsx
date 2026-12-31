@@ -253,6 +253,7 @@ function AiComplement({ c }: { c: DeskCall }) {
     <div className="space-y-1 rounded-md border bg-background p-2">
       <h4 className="font-medium">{t("telefoniaPhone.elea.aiSummary")}</h4>
       {r.inferred ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiInferredNote")}</p> : null}
+      {r.failed ? <p className="text-xs text-warning">{t("telefoniaPhone.elea.aiFailed")}</p> : null}
       {r.transferred ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiTransferredNote")}</p> : null}
       {r.summary ? <p>{r.summary}</p> : <p className="text-muted-foreground">{t("telefoniaPhone.elea.aiNoSummary")}</p>}
       {r.reason ? <p className="text-xs text-muted-foreground">{t("telefoniaPhone.elea.aiReason")}: {r.reason}</p> : null}
@@ -353,6 +354,31 @@ export function DeskHistory() {
   );
 }
 
+/** Llamadas que la IA no llegó a atender y que la centralita no puede convertir en pendiente. */
+function AiUnattended() {
+  const { t } = useI18n();
+  const when = useWhen();
+  const q = trpc.zadarma.deskAiUnattended.useQuery(undefined, { retry: false, refetchInterval: 60_000 });
+  const done = trpc.zadarma.deskAiUnattendedDone.useMutation({ onSuccess: () => { void q.refetch(); }, onError: (e) => toastError(e) });
+  if (q.data === null) return <p role="alert" className="text-sm text-warning">{t("telefoniaPhone.pending.aiUnavailable")}</p>;
+  if (!q.data?.length) return null;
+  return (
+    <Section icon={<Sparkles />} title={t("telefoniaPhone.pending.aiTitle", { n: q.data.length })} help={t("telefoniaPhone.pending.aiHelp")}>
+      <ul className="divide-y">
+        {q.data.map((c) => (
+          <li key={c.vapiCallId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{c.phoneNumber ?? t("telefoniaPhone.pending.aiNoNumber")}</div>
+              <div className="text-xs text-muted-foreground">{when(c.startedAt)} · {c.durationSeconds ?? 0} s{c.summary ? ` · ${c.summary}` : ""}</div>
+            </div>
+            <Button size="sm" disabled={done.isPending} onClick={() => done.mutate({ vapiCallId: c.vapiCallId })}>{t("telefoniaPhone.pending.aiDone")}</Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 export function DeskPending() {
   const { t } = useI18n();
   const when = useWhen();
@@ -365,6 +391,8 @@ export function DeskPending() {
   });
   const reason = (r?: string) => (r === "callback" ? t("telefoniaPhone.pending.reasonCallback") : r === "ai" ? t("telefoniaPhone.pending.reasonAi") : r === "manual" ? t("telefoniaPhone.pending.reasonManual") : t("telefoniaPhone.pending.reasonMissed"));
   return (
+    <div className="space-y-4">
+    <AiUnattended />
     <Section icon={<CheckCircle2 />} title={t("telefoniaPhone.pending.title")} help={t("telefoniaPhone.pending.help")}>
       <div><Button variant="outline" size="sm" onClick={() => setState(state === "pending" ? "resolved" : "pending")}>{state === "pending" ? t("telefoniaPhone.pending.showResolved") : t("telefoniaPhone.pending.showPending")}</Button></div>
       {q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : !q.data.length ? <PanelEmpty title={state === "pending" ? t("telefoniaPhone.pending.empty") : t("telefoniaPhone.pending.emptyResolved")} /> : (
@@ -387,6 +415,7 @@ export function DeskPending() {
         </ul>
       )}
     </Section>
+    </div>
   );
 }
 
@@ -545,6 +574,12 @@ function RuleSelect({ label, rule, onChange, exts, allowElea }: { label: string;
 }
 
 /** Editor del reparto previsto: borrador interno, validación, comparación y aplicación solo cuando todo es verificable. */
+/** ¿El horario de atención de la recepcionista (si lo hay) cubre otros días u horas que el borrador de la centralita? */
+export function hoursDiffer(schedule: { days: number[]; from: string; to: string }, human: ReadonlyArray<{ day: number; from: string; to: string }>): boolean {
+  if (!human.length) return false;
+  return human.some((r) => !schedule.days.includes(r.day) || r.from < schedule.from || r.to > schedule.to) || schedule.days.some((day) => !human.some((r) => r.day === day));
+}
+
 export function DeskRoutingEditor() {
   const { t } = useI18n();
   const team = trpc.zadarma.deskTeam.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
@@ -562,6 +597,9 @@ export function DeskRoutingEditor() {
   const apply = trpc.zadarma.routingApply.useMutation({ onSuccess: () => { toast.success(t("telefoniaPhone.editor.applied")); done(); }, onError: (e) => toastError(e) });
   const set = (p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); done(); };
   const dayNames = t("telefoniaPhone.editor.dayNames").split(",");
+  // Cada canal tiene su horario: aquí solo se avisa si el de atención de la recepcionista no coincide con este borrador.
+  const reception = trpc.receptionAi.overview.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const differs = hoursDiffer(d.schedule, reception.data?.settings.enabled ? reception.data.settings.humanHours : []);
   return (
     <Section icon={<Clock />} title={t("telefoniaPhone.editor.title")} help={t("telefoniaPhone.editor.help")}>
       <div className="grid gap-4 md:grid-cols-2">
@@ -582,6 +620,8 @@ export function DeskRoutingEditor() {
         <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.schedule")}</legend>
           <div className="flex flex-wrap gap-2">{dayNames.map((nm, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={d.schedule.days.includes(i)} onChange={(e) => set({ schedule: { ...d.schedule, days: e.target.checked ? [...d.schedule.days, i].sort() : d.schedule.days.filter((x) => x !== i) } })} />{nm}</label>)}</div>
           <div className="flex gap-2"><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.from")}<Input type="time" value={d.schedule.from} onChange={(e) => set({ schedule: { ...d.schedule, from: e.target.value } })} /></label><label className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.to")}<Input type="time" value={d.schedule.to} onChange={(e) => set({ schedule: { ...d.schedule, to: e.target.value } })} /></label></div>
+          <p className="text-xs text-muted-foreground">{t("telefoniaPhone.editor.scheduleScope")}</p>
+          {differs && <p className="text-xs text-warning" data-testid="schedule-differs">{t("telefoniaPhone.editor.scheduleDiffers")}</p>}
         </fieldset>
         <fieldset className="space-y-2 text-sm"><legend className="text-xs font-medium text-muted-foreground">{t("telefoniaPhone.editor.holidays")}</legend>
           <div className="flex flex-wrap gap-1">{d.holidays.map((h) => <button key={h} type="button" className="rounded-full border px-2 py-0.5 text-xs" aria-label={`${h} ×`} onClick={() => set({ holidays: d.holidays.filter((x) => x !== h) })}>{h} ×</button>)}</div>

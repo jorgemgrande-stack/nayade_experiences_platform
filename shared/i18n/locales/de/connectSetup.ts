@@ -1,7 +1,7 @@
 import type es from "../es/connectSetup";
 
 const de: typeof es = {
-  badge: { optional: "Optional", unverified: "Nicht geprüft", verified: "Geprüft", saved: "Gespeichert", notSaved: "Nicht gespeichert", failed: "Abgelehnt" },
+  badge: { optional: "Optional", unverified: "Nicht geprüft", verified: "Geprüft", saved: "Gespeichert", notSaved: "Nicht gespeichert", failed: "Abgelehnt", notCreated: "Nicht angelegt", connected: "Verbunden", notSet: "Nicht eingerichtet", savedOff: "Gespeichert, nicht veröffentlicht", live: "Aktiv" },
   rollback: {
     title: "So deaktivieren Sie den Dienst und gehen zurück",
     off: "Um die Annahme zu beenden: «Recepcionista activa» unter «Der Assistent» ausschalten und speichern. Der Sprachassistent antwortet, dass er nicht helfen kann, und der Chat Ihrer Website wird nicht mehr angezeigt; es wird nichts gelöscht.",
@@ -36,6 +36,11 @@ const de: typeof es = {
     ready: "Alles Nötige ist bereit. Das Elephant-Team aktiviert das Modul beim Start der Einrichtung.",
     notReady: "Das Elephant-Team aktiviert das Modul beim Start der Einrichtung. Schließe vorher die früheren Schritte ab.",
     done: "Das Modul ist aktiviert.",
+    readyCorporate: "Alles Nötige ist bereit. Dein Unternehmen hat eine Konzernlizenz: Das Modul wird unter «Mi Big Elephant» im CRM aktiviert.",
+    notReadyCorporate: "Bei einer Konzernlizenz wird das Modul unter «Mi Big Elephant» im CRM aktiviert. Schließe vorher die früheren Schritte ab.",
+    openSubscription: "Mein Abonnement ansehen",
+    self: "Die Rezeption ist deaktiviert. Wenn sie antworten soll, markiere «Recepcionista activa» unter «Der Assistent» und speichere.",
+    selfBlocked: "Bis dahin nimmt sie keine Anrufe an und veröffentlicht den Chat nicht.",
     ask: "Aktivierung anfragen",
     blocked: "Bis dahin kann das Modul nicht genutzt werden.",
   },
@@ -52,16 +57,20 @@ const de: typeof es = {
   reception: {
     title: "Richte deine Rezeption ein",
     description: "Lege fest, was sie weiß und worüber sie antwortet. Vor der Aktivierung bedient sie niemanden.",
-    assistant: { label: "Der Assistent", intro: "Gib ihm einen Namen und beschreibe dein Unternehmen. Aktiviere ihn im Formular und speichere.", check: "Der Assistent ist aktiviert und die Beschreibung deines Unternehmens ist gespeichert." },
+    assistant: { label: "Der Assistent", intro: "Gib ihm einen Namen, beschreibe dein Unternehmen und speichere. Die Aktivierung ist ein eigener Schritt.", check: "Name und Beschreibung deines Unternehmens sind gespeichert." },
     knowledge: { label: "Was er weiß", intro: "Häufige Fragen, Leistungen und Hinweise deines Unternehmens. Zusätzlich kann er deinen veröffentlichten Katalog nutzen.", check: "Mindestens ein Inhalt ist gespeichert." },
     channel: {
       label: "Kanäle",
       intro: "Wähle mindestens einen Kanal: den Chat deiner Website oder Anrufe mit deinem Vapi-Konto.",
-      check: "Der Chat ist aktiviert, oder der Sprachassistent ist in Vapi angelegt und aktuell.",
+      check: "Der Chat ist markiert und gespeichert, oder ein Sprachassistent ist in Vapi angelegt oder verbunden.",
       chat: "Website-Chat",
       voice: "Anrufe",
-      chatOn: "Chat unter «Der Assistent» aktiviert",
-      enableChat: "Website-Chat aktivieren",
+      chatOn: "Chat der Rezeption",
+      chatSaved: "Eingerichtet und gespeichert. Er erscheint erst auf deiner Website, wenn Modul und Rezeption aktiv sind.",
+      external: "«{name}», bereits unter «KI-Anrufe» verbunden, wird wiederverwendet. Seine Anweisungen werden dort aktualisiert; Speichern hier ändert sie nicht.",
+      externalOwn: "«{name}», bereits unter «KI-Anrufe» verbunden, wird wiederverwendet. Er behält sein Sprachprofil und übernimmt zusätzlich die Angaben dieser Seite (Begrüßung, Ton, Unternehmen, Öffnungszeiten, Hinweise, Anfragen und Weiterleitung), sobald die Empfangsassistenz aktiviert ist und du unter «KI-Anrufe» seine Anweisungen aktualisierst.",
+      openVoice: "KI-Anrufe öffnen",
+      enableChat: "Website-Chat markieren",
       chatClosed: "Der Chat-Link antwortet erst, wenn das Modul aktiv ist.",
       apiKey: "Vapi-Zugangsschlüssel",
       secret: "Prüfschlüssel für Anrufe",
@@ -70,6 +79,12 @@ const de: typeof es = {
       sync: "Assistenten in Vapi anlegen",
       resync: "Assistenten in Vapi aktualisieren",
     },
+    problem: {
+      apiKey: "Der Zugangsschlüssel deines Vapi-Kontos fehlt (Konfiguration › Integrationen › Sprachassistent).",
+      secret: "Der Vapi-Prüfschlüssel für Anrufe (mindestens 24 Zeichen) fehlt in derselben Integration.",
+      disabled: "Die Rezeption ist deaktiviert: Du kannst alles vorbereiten, sie antwortet aber erst nach der Aktivierung.",
+    },
+    catalogEmpty: "Dein Unternehmen hat keine veröffentlichten Produkte in Elephant Core, daher erhält die Rezeption keine Preise aus diesem Katalog. Leistungen oder Pläne, die dort fehlen, beschreibst du unter «Was er weiß».",
     test: { label: "Erster Test", later: "Getestet wird mit aktivem Modul: im Chat schreiben oder deine Nummer anrufen.", now: "Schreibe im Chat oder rufe deine Nummer an und prüfe das Gespräch im Verlauf." },
   },
 };

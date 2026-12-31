@@ -41,7 +41,7 @@ import {
 export const VAPI_PROVIDER = "vapi";
 export const VAPI_API = "https://api.vapi.ai";
 /** Campos de la elección guardada (no secretos, ocultos en «Integraciones y pagos»). */
-export const SETUP_FIELDS = ["setupAssistantId", "setupAssistantName", "setupPhoneNumberId", "setupPhoneNumber", "setupConnectedAt"] as const;
+export const SETUP_FIELDS = ["setupAssistantId", "setupAssistantName", "setupPhoneNumberId", "setupPhoneNumber", "setupConnectedAt", "setupVoiceTransfer"] as const;
 /** Límite de ritmo de las consultas a Vapi por empresa: como mucho 20 cada 10 minutos. */
 export const VAPI_CALL_LIMIT = { max: 20, windowMs: 10 * 60_000 } as const;
 export const VAPI_TIMEOUT_MS = 15_000;
@@ -333,6 +333,8 @@ export interface ConnectResult {
   /** null: se reutiliza la clave de verificación guardada · missing / too_short: se ha generado una nueva conforme. */
   secretGenerated: null | "missing" | "too_short";
   webhookUrl: string;
+  /** false: módulo pendiente de configuración; asistente conectado y número elegido, pero sin asignar en Vapi. */
+  numberAssigned: boolean;
 }
 
 /**
@@ -340,7 +342,9 @@ export interface ConnectResult {
  * caracteres, y solo el informe final de cada llamada) y le asigna el número elegido. Si el asistente ya enviaba sus
  * avisos a otra dirección, o el número tenía otro asistente, exige confirmación.
  */
-export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, actor: { id: number }): Promise<ConnectResult> {
+export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, actor: { id: number }, opts: { assignNumber?: boolean } = {}): Promise<ConnectResult> {
+  // Asignar un número hace que el asistente atienda: es lo mismo que encender, y exige el módulo operativo
+  const assignNumber = opts.assignNumber !== false;
   requireMulti(deps);
   const webhookUrl = deps.webhookUrl();
   if (!/^https:\/\//.test(webhookUrl)) throw new VoiceSetupError("PRECONDITION_FAILED", "Tu empresa aún no tiene una dirección pública con https: no se puede conectar Vapi todavía.");
@@ -379,7 +383,7 @@ export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, ac
   if (!input.replaceExisting) {
     const conflicts: string[] = [];
     if (assistant.serverTarget === "other") conflicts.push(`el asistente «${assistant.name}» envía ahora sus avisos a ${assistant.otherHost ?? "otra dirección"} y dejará de hacerlo`);
-    if (phone.assistantId && phone.assistantId !== assistant.id) conflicts.push(`el número ${phone.number ?? phone.id} tiene ahora otro asistente y pasará a atenderlo «${assistant.name}»`);
+    if (assignNumber && phone.assistantId && phone.assistantId !== assistant.id) conflicts.push(`el número ${phone.number ?? phone.id} tiene ahora otro asistente y pasará a atenderlo «${assistant.name}»`);
     if (conflicts.length) throw new VoiceSetupError("CONFLICT", `Confirma el cambio: ${conflicts.join("; ")}.`);
   }
 
@@ -400,7 +404,7 @@ export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, ac
     serverMessages: [...VOICE_SERVER_MESSAGES],
   });
   if (pa.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado la configuración del asistente (HTTP ${pa.status}).`);
-  if (phone.assistantId !== assistant.id) {
+  if (assignNumber && phone.assistantId !== assistant.id) {
     const pp = await vapiCall(deps, key, "PATCH", `/phone-number/${encodeURIComponent(phone.id)}`, { assistantId: assistant.id });
     if (pp.status >= 400) throw new VoiceSetupError("BAD_GATEWAY", `El asistente ya está conectado, pero Vapi no ha aceptado asignarle el número (HTTP ${pp.status}). Asígnalo en dashboard.vapi.ai › Phone Numbers o inténtalo de nuevo.`);
   }
@@ -412,7 +416,7 @@ export async function connectVoice(deps: VoiceSetupDeps, input: ConnectInput, ac
   }
   await deps.recordCheck("connected", "Llamadas conectadas: asistente y número configurados en Vapi", actorOf(actor.id)).catch(() => undefined);
   console.warn(JSON.stringify({ ctx: "VoiceSetup", event: "connected", secretGenerated, user: actor.id }));
-  return { assistantName: assistant.name, phoneNumber: phone.number, secretGenerated, webhookUrl };
+  return { assistantName: assistant.name, phoneNumber: phone.number, secretGenerated, webhookUrl, numberAssigned: assignNumber || phone.assistantId === assistant.id };
 }
 
 // ─── Comprobar y desconectar ─────────────────────────────────────────────────────────────────────────────────────────

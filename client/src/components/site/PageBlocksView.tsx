@@ -23,6 +23,7 @@ import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { FitFrame } from "@/components/site/FitFrame";
 import { layoutCss } from "@shared/studio/layoutCss";
+import { geoAttr, hasGeo } from "@shared/studio/innerGeometry";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
@@ -33,7 +34,7 @@ import { walk } from "@shared/studio/tree";
 import { carouselItemEmpty, publishedSlides } from "@shared/studio/emptySlide";
 import { BLOCK_LINK_CSS, blockLinkName, blockLinkZ, safeHref } from "@shared/studio/blockLink";
 import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
-import { partColorCss, partCss } from "@shared/studio/parts";
+import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, type BgLayer } from "@shared/studio/layers";
@@ -72,7 +73,7 @@ import { sanitizeHtmlBlock } from "@shared/studio/htmlBlock";
 import { sanitizeCss } from "@shared/studio/htmlCss";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { bxIconCss } from "@/components/site/bxIconCss";
-import { svgIconComponent } from "@/components/site/CustomSvgIcon";
+import { CustomSvgIcon, svgIconComponent } from "@/components/site/CustomSvgIcon";
 import { Carousel, prefersReducedMotion } from "@/components/site/Carousel";
 import { Slideshow, SlideFrame } from "@/components/site/Slideshow";
 import { AdvancedComparison } from "@/components/site/ComparisonTable";
@@ -198,14 +199,74 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
  * directamente (texto simple, sin formato). Si el texto lleva datos de la empresa ({{telefono}}…), al editarlo se ven
  * los marcadores y, al salir, otra vez los datos.
  */
+/**
+ * El lienzo saca del orden del tabulador lo interactivo de los bloques no seleccionados (StudioCanvas): a los enlaces del
+ * texto enriquecido les añade `data-studio-tab` y `tabindex="-1"`. Esos atributos son del editor, no del documento.
+ */
+const CANVAS_ATTRS = / data-studio-tab="[^"]*"| tabindex="-1"/g;
+
+/** HTML del campo sin los atributos que el propio lienzo añade a los enlaces */
+function cleanEditableHtml(el: HTMLElement) {
+  return el.innerHTML.replace(CANVAS_ATTRS, "");
+}
+
+/** ¿El campo ya muestra este HTML? (sin contar los atributos que el propio lienzo añade a los enlaces) */
+function sameEditableHtml(el: HTMLElement, html: string) {
+  const live = el.innerHTML;
+  return live === html || live.replace(CANVAS_ATTRS, "") === html;
+}
+
+/** ¿Hay que reescribir el campo? Nunca mientras el foco o el cursor están dentro de él (p. ej. dentro de un enlace). */
+function needsRewrite(el: HTMLElement | null, html: string): el is HTMLElement {
+  return !!el && !el.contains(el.ownerDocument.activeElement) && !sameEditableHtml(el, html);
+}
+
+/**
+ * Escribe el HTML de un campo editable. Causa raíz del fallo con enlaces: el lienzo añade atributos a los enlaces, así que
+ * `innerHTML` nunca coincidía con el documento y el campo se reescribía al empezar a editar, justo cuando el foco estaba en el
+ * enlace (focusable con tabindex -1): al retirarlo, Chromium disparaba un desenfoque anidado que reescribía el campo otra vez
+ * («NotFoundError: the node to be removed is no longer a child…») o dejaba la pestaña colgada. Ahora no se reescribe si solo
+ * difieren esos atributos ni si el foco está dentro. Si Chromium aun así lanza el error, se reintenta fuera del evento.
+ */
+function setEditableHtml(el: HTMLElement, html: string) {
+  if (sameEditableHtml(el, html)) return;
+  try {
+    el.innerHTML = html;
+  } catch {
+    queueMicrotask(() => {
+      try {
+        if (el.isConnected && !sameEditableHtml(el, html)) el.innerHTML = html;
+      } catch {
+        /* el contenido se resincroniza en el siguiente cambio */
+      }
+    });
+  }
+}
+
 function Txt({ k, value, as: Tag = "span", className, style, multiline, placeholder }: { k: string; value: string; as?: TagName; className?: string; style?: CSSProperties; multiline?: boolean; placeholder?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   // Una parte quitada desde el inspector no se pinta (su texto se conserva y se puede recuperar)
-  if (block?.parts?.[k]?.hidden) return null;
+  if (block?.parts?.[k]?.hidden && !partIdle(block, k)) return block.parts[k].v === 2 && partKind(k) === "button" ? <span hidden data-part-gone={k} /> : null;
   if (!ed || !block) return value ? <Tag className={className} style={style} data-part={k}>{value}</Tag> : null;
   return <EditableText ed={ed} block={block} k={k} value={value} as={Tag} className={className} style={style} multiline={multiline} placeholder={placeholder} />;
 }
+
+/**
+ * Marca de una parte interior que no se escribe sobre la página (icono, imagen, lista, nombre de una pestaña): en la web solo lleva
+ * su clave, a la que se aplican sus ajustes; en el lienzo, además, pulsarla la selecciona. Sin editar no lleva clave: la página
+ * se publica igual que antes de que la parte existiera.
+ */
+function partAttrs(ed: StudioEdit | null, block: PageBlock, k: string): Record<string, unknown> {
+  return {
+    ...(partIdle(block, k) ? {} : { "data-part": k }),
+    ...(ed && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? { "data-part-selected": "" } : {}),
+    ...(ed && !ed.readOnly ? { onClick: () => ed.onPart?.(block.id, k) } : {}),
+  };
+}
+
+/** Parte interior quitada desde el inspector (lo guardado sin editar sigue viéndose) */
+const partGone = (block: PageBlock, k: string): boolean => !!block.parts?.[k]?.hidden && !partIdle(block, k);
 
 const rawField = (ed: StudioEdit, block: PageBlock, k: string, fallback: string) => {
   return readBlockText(ed.raw.get(block.id)?.data, k) ?? fallback;
@@ -232,6 +293,9 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
   rawRef.current = raw;
   // Lo que había al empezar a editar: con Esc se vuelve a ello aunque ya se hubiera confirmado una parte
   const startRaw = useRef(raw);
+  // Lo que mostraba el campo al empezar a editar (ya normalizado): salir sin tocar nada no es un cambio (cambios fantasma)
+  const focusBase = useRef<string | null>(null);
+  const focusRaw = useRef<string | null>(null);
   const typedOf = (el: HTMLElement) => {
     const typed = (el.innerText ?? "").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n").trim();
     return multiline ? typed : typed.replace(/\s*\n\s*/g, " ");
@@ -259,7 +323,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         if (el && el.ownerDocument.activeElement !== el && el.textContent !== value) el.textContent = value;
       }}
       style={style}
-      data-part={k}
+      data-part={partIdle(block, k) ? undefined : k}
       data-part-selected={ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
       className={cn(className, editable && "studio-editable")}
       contentEditable={editable || undefined}
@@ -269,6 +333,7 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
       onFocus={(e) => {
         startRaw.current = raw;
         if (raw !== value) e.currentTarget.textContent = raw;
+        if (focusBase.current === null) { focusBase.current = typedOf(e.currentTarget); focusRaw.current = rawRef.current; }
       }}
       onDoubleClick={() => {
         if (!editable && !ed.readOnly) requestFocus(block.id, k, ed);
@@ -278,12 +343,17 @@ function EditableText({ ed, block, k, value, as: Tag, className, style, multilin
         live.cancel();
         if (cancelled.current) {
           cancelled.current = false;
+          focusBase.current = null;
+        focusRaw.current = null;
           if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
           e.currentTarget.textContent = startRaw.current === rawRef.current ? value : startRaw.current;
           return;
         }
         const next = typedOf(e.currentTarget);
-        if (next !== rawRef.current) ed.onText(block.id, k, next);
+        const untouched = next === focusBase.current && rawRef.current === focusRaw.current;
+        focusBase.current = null;
+        focusRaw.current = null;
+        if (!untouched && next !== rawRef.current) ed.onText(block.id, k, next);
         else e.currentTarget.textContent = value;
       }}
       onClick={(e) => {
@@ -387,14 +457,17 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const rawRef = useRef(raw);
   rawRef.current = raw;
   const startRaw = useRef(raw);
+  // HTML que mostraba el campo al empezar a editar, tal como lo serializa el navegador: salir sin tocar nada no es un cambio
+  const focusBase = useRef<string | null>(null);
+  const focusRaw = useRef<string | null>(null);
   const live = useLiveCommit(ed, () => {
     const el = ref.current;
-    if (el && el.innerHTML !== rawRef.current) ed.onText(block.id, k, el.innerHTML);
+    if (el && cleanEditableHtml(el) !== rawRef.current) ed.onText(block.id, k, cleanEditableHtml(el));
   });
   useLayoutEffect(() => {
     const el = ref.current;
     // El HTML del documento llega saneado del servidor; lo que se escribe aquí se sanea al guardar el borrador
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+    if (needsRewrite(el, html)) setEditableHtml(el, html);
   }, [html, editable]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -419,13 +492,18 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
     setLinkDraft(null);
     if (cancelled.current) {
       cancelled.current = false;
+      focusBase.current = null;
+        focusRaw.current = null;
       if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
-      el.innerHTML = startRaw.current === rawRef.current ? html : startRaw.current;
+      setEditableHtml(el, startRaw.current === rawRef.current ? html : startRaw.current);
       return;
     }
-    const next = el.innerHTML;
-    if (next !== rawRef.current) ed.onText(block.id, k, next);
-    else el.innerHTML = html;
+    const next = cleanEditableHtml(el);
+    const untouched = next === focusBase.current && rawRef.current === focusRaw.current;
+    focusBase.current = null;
+        focusRaw.current = null;
+    if (!untouched && next !== rawRef.current) ed.onText(block.id, k, next);
+    else setEditableHtml(el, html);
   };
   const applyLink = () => {
     const el = ref.current;
@@ -560,7 +638,9 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
         onFocus={(e) => {
           setFocused(true);
           startRaw.current = raw;
-          if (raw !== html && e.currentTarget.innerHTML === html) e.currentTarget.innerHTML = raw;
+          if (raw !== html && sameEditableHtml(e.currentTarget, html)) setEditableHtml(e.currentTarget, raw);
+          // Solo al empezar la edición: volver a enfocar (p. ej. tras escribir un enlace) no cambia la línea base
+          if (focusBase.current === null) { focusBase.current = cleanEditableHtml(e.currentTarget); focusRaw.current = rawRef.current; }
         }}
         onBlur={(e) => {
           // Al pulsar la barra de formato (o escribir el enlace) se sigue editando
@@ -711,7 +791,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       <HeroTitle d={d} first={first} className={cn("break-words font-heading text-3xl md:text-5xl font-bold leading-tight", !boxed && "max-w-3xl")} />
       <Txt k="subtitle" value={d.subtitle} as="p" multiline className={cn("text-lg md:text-xl opacity-90", !boxed && "max-w-2xl", sub.className)} style={sub.style} placeholder="Subtítulo" />
       {(showButton || showSecondary) && (
-        <div className={cn("flex flex-wrap items-center gap-3", btn.className)} style={btn.style}>
+        <div {...geoAttr(b, "actions")} className={cn("flex flex-wrap items-center gap-3", btn.className)} style={btn.style}>
           {showButton && (
             <Button asChild size="lg" className={cn(BW.lg, heroButtonClass(d.buttonStyle, media, split))}>
               <SmartLink href={d.buttonUrl || "#"} preview={preview}>
@@ -798,7 +878,7 @@ function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagN
 
 /** Solo etiquetas en línea de un titular al volcar lo escrito en el lienzo (el servidor lo vuelve a sanear con su lista blanca). */
 function titleHtmlOf(el: HTMLElement): string {
-  return inlineTitleHtml(el.innerHTML.replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
+  return inlineTitleHtml(cleanEditableHtml(el).replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
 }
 
 /**
@@ -822,7 +902,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
   });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+    if (needsRewrite(el, html)) setEditableHtml(el, html);
   }, [html, editable, Tag]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -832,7 +912,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
     <El
       ref={(el: HTMLElement | null) => {
         ref.current = el;
-        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) el.innerHTML = html;
+        if (needsRewrite(el, html)) setEditableHtml(el, html);
       }}
       style={style}
       data-part={k}
@@ -848,12 +928,12 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
         if (cancelled.current) {
           cancelled.current = false;
           if (rawRef.current !== startRaw.current) ed.onText(block.id, k, startRaw.current);
-          e.currentTarget.innerHTML = startRaw.current;
+          setEditableHtml(e.currentTarget, startRaw.current);
           return;
         }
         const next = titleHtmlOf(e.currentTarget);
         if (next !== rawRef.current) ed.onText(block.id, k, next);
-        else e.currentTarget.innerHTML = html;
+        else setEditableHtml(e.currentTarget, html);
       }}
       onClick={() => { if (!ed.readOnly) ed.onPart?.(block.id, k); }}
       onKeyDown={(e) => {
@@ -912,7 +992,7 @@ function TextBlock({ b, first }: { b: BlockOf<"text">; first: boolean }) {
   const center = b.data.align === "center";
   return (
     <section className="container py-8 md:py-10">
-      <div className={cn("max-w-3xl", center && "mx-auto text-center")}>
+      <div {...geoAttr(b, "content")} className={cn("max-w-3xl", center && "mx-auto text-center")}>
         <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4")} placeholder="Título de la sección (opcional)" />
         <Rich html={b.data.html} className={center ? "[&_ul]:inline-block [&_ul]:text-left [&_ol]:inline-block [&_ol]:text-left" : undefined} />
       </div>
@@ -1038,7 +1118,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
+      <figure {...geoAttr(b, "content")} className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -1354,12 +1434,12 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       {sk.layers}
-      <div data-fx="layer" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {c.iconUrl && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl} />}
+      <div data-fx="layer" {...geoAttr(b, "pad")} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
+        {(c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
-          <div className="flex flex-wrap justify-center gap-2 pt-2 [text-shadow:none]">
+          <div {...geoAttr(b, "actions")} className="flex flex-wrap justify-center gap-2 pt-2 [text-shadow:none]">
             {link && (
               <Button asChild variant="outline" size="sm" className={cn(BW.sm, button)}>
                 <SmartLink href={c.buttonUrl || "#"} preview={preview}><Txt k={`items.${i}.buttonLabel`} value={c.buttonLabel} placeholder="Botón (opcional)" /></SmartLink>
@@ -1379,11 +1459,27 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
 }
 
 /** Icono de una tarjeta: se puede seleccionar y quitar como el resto de partes. */
-function IconPart({ k, src }: { k: string; src: string }) {
+function IconPart({ k, src, svg }: { k: string; src: string; /** Dibujo vectorial propio: sustituye a la imagen */ svg?: string }) {
   const ed = useContext(StudioEditContext);
   const block = useContext(BlockCtx);
   if (block?.parts?.[k]?.hidden) return null;
   const live = !!ed && !!block && !ed.readOnly && ed.selectedId === block.id;
+  if (svg) {
+    return (
+      <span
+        data-fx="icon"
+        data-part={k}
+        data-part-selected={ed && block && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
+        className="block h-14 w-14"
+        role={live ? "button" : undefined}
+        tabIndex={live ? 0 : undefined}
+        onClick={live ? (e) => { e.stopPropagation(); ed!.onPart?.(block!.id, k); } : undefined}
+        onKeyDown={live ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ed!.onPart?.(block!.id, k); } } : undefined}
+      >
+        <CustomSvgIcon svg={svg} className="h-full w-full object-contain" />
+      </span>
+    );
+  }
   return (
     <img
       data-fx="icon"
@@ -1412,6 +1508,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
     const image = isBack ? c.backImageUrl : c.imageUrl;
     const imageKey = isBack ? "backImageUrl" : "imageUrl";
     const icon = isBack ? c.backIconUrl : c.iconUrl;
+    const iconSvg = isBack ? c.backIconSvg : c.iconSvg;
     const titleKey = isBack ? "backTitle" : "title";
     const textKey = isBack ? "backText" : "text";
     const hidden = flipped !== isBack;
@@ -1433,12 +1530,12 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
             )}
           </ImageSlot>
         )}
-        <div className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
-          {icon && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon} />}
+        <div {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
+          {(icon || iconSvg) && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon ?? ""} svg={iconSvg} />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
-            <div className="mt-auto flex flex-wrap justify-center gap-2 pt-2">
+            <div {...geoAttr(b, "actions")} className="mt-auto flex flex-wrap justify-center gap-2 pt-2">
               {isBack
                 ? back && (
                     <Button asChild className={BW.sm} size="sm">
@@ -1527,7 +1624,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             {parseState(c.badgeState) && <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />}
           </div>
         </ImageSlot>
-        <div data-fx="layer" className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
+        <div data-fx="layer" {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
           <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="flex-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
@@ -1539,7 +1636,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
             </div>
           )}
           {(itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) || second) && (
-            <div className={cn("mt-auto flex flex-wrap gap-2 pt-3", centered && "justify-center")}>
+            <div {...geoAttr(b, "actions")} className={cn("mt-auto flex flex-wrap gap-2 pt-3", centered && "justify-center")}>
               {itemButton(ed, b.id, c.buttonLabel, c.buttonUrl) && (
                 <Button asChild className={cn(BW.sm, linkAll && "after:absolute after:inset-0 after:content-['']")} variant={second ? "default" : "outline"} size="sm">
                   <SmartLink href={c.buttonUrl || "#"} preview={preview}>
@@ -1575,7 +1672,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           {cards}
         </Carousel>
       ) : (
-        <div className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"])}>{cards}</div>
+        <div {...geoAttr(b, "content")} className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"])}>{cards}</div>
       )}
     </section>
   );
@@ -1641,16 +1738,24 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   const show = useShowButton(b.data.label, b.data.url, b.id);
   const ed = useContext(StudioEditContext);
   const lang = useSiteLocale().locale.slice(0, 2).toLowerCase();
-  if (!show && !ed) return null;
+  // Sin destino pero con una acción al pulsarlo (pestañas convertidas, interacciones): es un botón de verdad, sin navegar
+  const action = !show && !ed && !!b.data.label && !!b.interact?.on?.some((r) => r.on === "click");
+  if (!show && !ed && !action) return null;
   const bx = b.data.bx;
-  const link = (
-    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(bx, !!ed)}>
+  const linkClass = cn("studio-cta", b.data.variant === "link" && "inline-flex min-h-11 items-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary");
+  const link = action ? (
+    <button type="button" className={linkClass} {...bxLinkProps(bx, false)}>
+      <Txt k="label" value={b.data.label} />
+      <BxIcon bx={bx} />
+    </button>
+  ) : (
+    <SmartLink href={ed || preview ? b.data.url || "#" : applyLinkParams(b.data.url || "#", b.data.params, linkContext(lang))} preview={preview} className={linkClass} {...bxLinkProps(bx, !!ed)}>
       <Txt k="label" value={b.data.label || (ed && !show ? "Botón" : "")} placeholder="Texto del botón" />
       <BxIcon bx={bx} />
     </SmartLink>
   );
   return (
-    <section className={cn("container", b.data.variant === "link" ? "!py-1" : "py-6", b.data.align === "center" && "text-center")}>
+    <section {...geoAttr(b, "actions")} className={cn("container", b.data.variant === "link" ? "!py-1" : "py-6", b.data.align === "center" && "text-center")}>
       {b.data.variant === "link" ? link : (
         <Button asChild size="lg" variant={b.data.variant === "outline" ? "outline" : "default"} className={cn(BW.lg, "rounded-[5px] text-base max-md:min-h-12 max-md:w-full md:min-h-[52px] md:px-12")}>
           {link}
@@ -1668,7 +1773,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
   const emptySlot = !d.imageUrl && !!ed && !ed.readOnly && ed.selectedId === b.id;
   return (
     <section className="container py-8 md:py-12">
-      <div className={cn("grid items-center gap-8 md:grid-cols-2 md:gap-12", !d.imageUrl && !emptySlot && "md:grid-cols-1 max-w-3xl")}>
+      <div {...geoAttr(b, "content")} className={cn("grid items-center gap-8 md:grid-cols-2 md:gap-12", !d.imageUrl && !emptySlot && "md:grid-cols-1 max-w-3xl")}>
         {emptySlot && (
           <div className={cn(d.imagePosition === "left" ? "md:order-first" : "md:order-last")}>
             <ImageSlot k="imageUrl" filled={false}>
@@ -1687,6 +1792,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
           </div>
         )}
         <div className="min-w-0 space-y-4">
+          {(d.eyebrow || (ed && !ed.readOnly && ed.selectedId === b.id)) && <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />}
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título de la sección" />
           <Rich html={d.html} />
           {showButton && (
@@ -1930,7 +2036,7 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           <span className="sr-only" role="status" aria-live="polite">{annual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}</span>
         </div>
       )}
-      <div className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
+      <div {...geoAttr(b, "content")} className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
           <PricingPlanCard key={i} first={first} p={p} i={i} b={b} d={d} ed={ed} annual={annual} billing={period} toggle={toggle} preview={preview} recommended={recommended} lang={lang} cfg={cfg} />
         ))}
@@ -2055,7 +2161,7 @@ function StatsBlock({ b, first }: { b: BlockOf<"stats">; first: boolean }) {
   return (
     <section className="container py-10 md:py-14">
       <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-8 block text-center")} placeholder="Título (opcional)" />
-      <dl className={cn("grid gap-6 text-center", d.items.length > 1 && "sm:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3", d.items.length > 3 && "lg:grid-cols-4")}>
+      <dl {...geoAttr(b, "content")} className={cn("grid gap-6 text-center", d.items.length > 1 && "sm:grid-cols-2", d.items.length > 2 && "lg:grid-cols-3", d.items.length > 3 && "lg:grid-cols-4")}>
         {d.items.map((s, i) => { const sk = skinOf(s.app); return (
           <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("rounded-2xl border border-border bg-card p-6 text-card-foreground", sk.cls)}>
             {sk.layers}
@@ -2130,10 +2236,11 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const ed = useContext(StudioEditContext);
   const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
+  const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
   const body = (
     <>
-      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))}>
-        <Icon className={size.icon} aria-hidden />
+      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
+        <Icon className={size.icon} style={own.glyph} aria-hidden />
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
@@ -2242,7 +2349,7 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   const all = d.items.map((_, i) => i);
   return (
     <section className="container py-8 md:py-10">
-      <div className="mx-auto max-w-3xl">
+      <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
         {(d.toggleAll === "on" || d.showCount === "on") && (
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -2258,8 +2365,8 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
         <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
-            <details key={`${i}-${d.firstOpen}`} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
-              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
+            <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className="group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden" open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
+              <summary {...geoAttr(b, "row")} className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
               </summary>
@@ -2365,7 +2472,7 @@ export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   const center = d.align === "center";
   return (
     <section className="container py-8 md:py-12">
-      <div className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
+      <div {...geoAttr(b, "content")} className={cn("max-w-3xl space-y-3", center && "mx-auto text-center")}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />
         {d.titleRich ? (
           <RichTitle html={d.titleRich} as={d.level} className={cls} />
@@ -2387,7 +2494,17 @@ export function HeadingBlock({ b }: { b: BlockOf<"heading"> }) {
   );
 }
 
-const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
+const FEATURE_COLS: Record<string, string> = { "1": "mx-auto max-w-2xl", "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4", "5": "sm:grid-cols-2 lg:grid-cols-5", "6": "sm:grid-cols-2 lg:grid-cols-6" };
+
+/** H75-05: medida exacta en px escrita por la persona (0 a 256); vacío o no numérico = la de serie. */
+const pxOwn = (v: string | undefined, min = 0): number | undefined => {
+  const n = v === undefined || v.trim() === "" ? NaN : Number(v.replace(",", "."));
+  return Number.isFinite(n) && n >= min ? Math.min(n, 256) : undefined;
+};
+const iconMeasures = (box?: string, glyph?: string, radius?: string): { box: CSSProperties; glyph: CSSProperties } => {
+  const b = pxOwn(box, 8), g = pxOwn(glyph, 8), r = radius === "999" ? 999 : pxOwn(radius);
+  return { box: { ...(b ? { width: b, height: b } : {}), ...(r !== undefined ? { borderRadius: r } : {}) }, glyph: g ? { width: g, height: g } : {} };
+};
 
 const FEATURE_ICON_BOX: Record<string, { box: string; icon: string }> = { s: { box: "h-9 w-9", icon: "h-4 w-4" }, m: { box: "h-12 w-12", icon: "h-6 w-6" }, l: { box: "h-16 w-16", icon: "h-8 w-8" } };
 
@@ -2398,7 +2515,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
   const shape = d.iconShape ?? (rows ? "circle" : "auto");
   const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
   const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
-  const badgeStyle: CSSProperties = { ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
+  const own = iconMeasures(d.iconBoxPx, d.iconGlyphPx, d.iconRadiusPx);
+  const badgeStyle: CSSProperties = { ...own.box, ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -2407,18 +2525,18 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <div className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
+      <div {...geoAttr(b, "content")} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"])}>
         {d.items.map((it, i) => {
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
           return (
             <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
               {sk.layers}
-              {it.imageUrl ? (
-                <img {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
+                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
-              <span data-fx="icon" className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
-                <Icon className={size?.icon ?? "h-5 w-5"} aria-hidden />
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+                <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
               </span>
               )}
               <div className="min-w-0">
@@ -2426,7 +2544,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
                 <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
-                  {it.linkLabel}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
+                  {!ed && partIdle(b, `items.${i}.linkLabel`) ? it.linkLabel : <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" />}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
                 </SmartLink>
               ) : null}
               </div>
@@ -2480,7 +2598,13 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} parts={{
+    text: (k, value, o) => <Txt k={k} value={value} as={o?.as} className={o?.className} multiline={o?.multiline} />,
+    attrs: (k) => partAttrs(ed, b, k),
+    hidden: (k) => partGone(b, k),
+    idle: (k) => partIdle(b, k),
+    plain: (k) => !ed && partIdle(b, k),
+  }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
@@ -2658,7 +2782,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           {cards}
         </Carousel>
       ) : editorial ? (
-        <ul className={cn(grid.wrap, "list-none p-0")} data-layout="editorial">
+        <ul {...geoAttr(b, "content")} className={cn(grid.wrap, "list-none p-0")} data-layout="editorial">
           {cards.map((c, i) => (
             <li key={i} className={cn(grid.item, "flex")}>
               {c}
@@ -2666,7 +2790,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           ))}
         </ul>
       ) : (
-        <div className={cn("grid gap-5", n > 1 && "md:grid-cols-2", n > 2 && "lg:grid-cols-3")}>{cards}</div>
+        <div {...geoAttr(b, "content")} className={cn("grid gap-5", n > 1 && "md:grid-cols-2", n > 2 && "lg:grid-cols-3")}>{cards}</div>
       )}
     </section>
   );
@@ -2674,20 +2798,22 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
 
 function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
   const d = b.data;
+  // Solo con medidas interiores: el relleno vertical pasa de la caja a la fila para poder medirla (misma altura)
+  const geo = hasGeo(b);
   const ed = useContext(StudioEditContext);
   return (
     <section className="container py-10 md:py-14">
-      <div className="mx-auto max-w-3xl">
+      <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título" />
         <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
           {d.items.map((it, i) => (
-            <details key={i} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden" open={!!ed && (i === 0 || ed.selectedId === b.id)}>
+            <details key={i} {...geoAttr(b, "item")} className={cn("group px-5", !geo && "py-4", "[&_summary::-webkit-details-marker]:hidden")} open={!!ed && (i === 0 || ed.selectedId === b.id)}>
               {/* Con el bloque seleccionado las respuestas quedan abiertas y la pregunta se edita sin plegarlas */}
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-foreground" onClick={ed?.selectedId === b.id ? (e) => e.preventDefault() : undefined}>
+              <summary {...geoAttr(b, "row")} className={cn("flex cursor-pointer list-none items-center justify-between gap-4", geo && "py-4", "font-medium text-foreground")} onClick={ed?.selectedId === b.id ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.question`} value={it.question} placeholder="La pregunta" />
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
               </summary>
-              <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className="mt-3 whitespace-pre-line text-muted-foreground" placeholder="La respuesta" />
+              <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className={geo ? "-mt-1 whitespace-pre-line pb-4 text-muted-foreground" : "mt-3 whitespace-pre-line text-muted-foreground"} placeholder="La respuesta" />
             </details>
           ))}
         </div>
@@ -2702,11 +2828,11 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   const showSecondary = useShowButton(d.secondaryLabel, d.secondaryUrl, b.id);
   return (
     <section className="container py-12 md:py-16">
-      <div className="mx-auto max-w-3xl text-center">
+      <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl text-center">
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
         <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div {...geoAttr(b, "actions")} className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {showMain && (
               <Button asChild className={BW.lg} size="lg">
                 <SmartLink href={d.buttonUrl || "#"} preview={preview}>
@@ -3042,7 +3168,7 @@ function NewsletterBlock({ b, first, preview }: { b: BlockOf<"newsletter">; firs
   const dark = d.tone !== "soft";
   return (
     <section className="container py-10 md:py-16">
-      <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 text-center shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
+      <div {...geoAttr(b, "content")} className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 text-center shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
         <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
         <Txt k="intro" value={d.intro} as="p" multiline className={cn("mx-auto mt-4 max-w-xl [overflow-wrap:anywhere] text-base md:text-lg", dark ? "opacity-85" : "text-muted-foreground")} placeholder="Descripción" />
@@ -3061,7 +3187,7 @@ function TrialSignupBlock({ b, first, preview }: { b: BlockOf<"trial_signup">; f
   const dark = d.tone !== "soft";
   return (
     <section className="container py-10 md:py-16">
-      <div className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
+      <div {...geoAttr(b, "content")} className={cn("mx-auto max-w-3xl rounded-[2rem] px-6 py-10 shadow-sm sm:px-10 md:py-14", NEWSLETTER_TONE[d.tone] ?? NEWSLETTER_TONE.soft)}>
         <div className="text-center">
           <Txt k="eyebrow" value={d.eyebrow} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.16em]", dark ? "opacity-80" : "text-primary")} placeholder="Antetítulo (opcional)" />
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight md:text-4xl" placeholder="Título" />
@@ -3468,7 +3594,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
         if (l.kind === "image") {
           return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy) } : { backgroundColor: partColorCss(l.color ?? "background") };
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
@@ -4187,7 +4313,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
   const pro = { ...carouselPro(raw, "car"), on: true };
   const secs = Number(String(raw.carInterval ?? "").replace(",", "."));
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
       <ProCarousel
         slides={b.data.columns.map((c, i) => (
           <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
@@ -4242,7 +4368,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   // BE-09: con escalado proporcional, la capa vectorial y las columnas van dentro del mismo marco escalado (mismo sistema de coordenadas)
   const framed = (node: ReactNode) => (b.fit?.on ? <FitFrame fit={b.fit}>{node}</FitFrame> : node);
   return (
-    <section className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style} data-fit={b.fit?.on ? "" : undefined}>
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal, overlap.className, b.vec && "relative isolate")} style={overlap.style} data-fit={b.fit?.on ? "" : undefined}>
       {framed(<>
       {vecLayer}
       <div
@@ -4250,16 +4376,19 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
         className={cn(
           "grid [grid-template-columns:var(--cols-m)] md:[grid-template-columns:var(--cols-t)] lg:[grid-template-columns:var(--studio-cols)]",
           SECTION_GAP[b.data.gap] ?? SECTION_GAP.m,
+          // Con rejilla de 12 propia, 11 huecos grandes desbordarían el ancho (360 px): el hueco entre columnas se reduce en ese dispositivo
+          mobileCfg.spans && "max-md:gap-x-1",
+          tabletCfg.spans && "md:max-lg:gap-x-2",
           SECTION_VALIGN[b.data.valign],
         )}
-        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": fractions(tabletCfg.layout), "--cols-m": fractions(mobileCfg.layout) } as CSSProperties}
+        style={{ "--studio-cols": spans ? "repeat(12, minmax(0, 1fr))" : fractions(effectiveRatio(b.data.layout, b.data.fr)), "--cols-t": tabletCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(tabletCfg.layout), "--cols-m": mobileCfg.spans ? "repeat(12, minmax(0, 1fr))" : fractions(mobileCfg.layout) } as CSSProperties}
       >
         {columnSequence(b.data.columns.length, order).map((i) => [b.data.columns[i], i] as const).map(([c, i]) => (
           <div
             key={i}
             data-qr-col={b.id}
-            className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]")}
-            style={spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, "--cs": spans[i] } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
+            className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]", tabletCfg.spans && "md:max-lg:[grid-column:span_var(--cst)]", mobileCfg.spans && "max-md:[grid-column:span_var(--csm)]")}
+            style={spans || tabletCfg.spans || mobileCfg.spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, ...(spans ? { "--cs": spans[i] } : {}), ...(tabletCfg.spans ? { "--cst": tabletCfg.spans[i] } : {}), ...(mobileCfg.spans ? { "--csm": mobileCfg.spans[i] } : {}) } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
             data-fx="column"
             role={ed?.a11y ? "group" : undefined}
@@ -4395,10 +4524,29 @@ const BlockLinkDepth = createContext(0);
 function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; children: ReactNode }) {
   const depth = useContext(BlockLinkDepth);
   const link = b.link;
+  const frameRef = useRef<HTMLDivElement>(null);
+  // BE-35: si dentro hay un enlace con el MISMO destino que el del componente entero, el estirado no necesita su propia parada de teclado
+  // (se sigue pudiendo pulsar con el ratón o el dedo); los enlaces interiores con otro destino conservan la suya
+  useEffect(() => {
+    const root = frameRef.current;
+    const cover = root?.querySelector<HTMLAnchorElement>(":scope > a[data-blk-cover]");
+    if (!root || !cover) return;
+    // Solo cuentan los interiores que de verdad reciben el foco: no ocultos (por ancho de pantalla o [hidden]), ni fuera de la tabulación
+    const reachable = (a: HTMLAnchorElement) => a.getClientRects().length > 0 && a.tabIndex >= 0 && getComputedStyle(a).visibility !== "hidden" && !a.closest('[hidden],[aria-hidden="true"],[inert]');
+    const sync = () => {
+      const dup = Array.from(root.querySelectorAll<HTMLAnchorElement>("a:not([data-blk-cover])")).some((a) => a.href === cover.href && reachable(a));
+      if (dup) cover.tabIndex = -1;
+      else cover.removeAttribute("tabindex");
+    };
+    sync();
+    // Un interior puede ocultarse o mostrarse al cambiar de ancho: se recalcula
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  });
   if (!link) return <>{children}</>;
   return (
     <BlockLinkDepth.Provider value={depth + 1}>
-      <div data-blk-link={b.id}>
+      <div data-blk-link={b.id} ref={frameRef}>
         {children}
         <SmartLink
           href={link.url}
@@ -4486,6 +4634,9 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // página venga de una caché del navegador anterior al cambio de día
   const editing = useContext(StudioEditContext);
   useApplySiteBreakpoints();
+  // BE-19: la página entera se repinta al llegar los cortes del sitio. El CSS por dispositivo que se genera en `BlockList` (dimensiones y
+  // posición) se quedaba con los cortes de serie, con los valores de otro tamaño, hasta el siguiente repintado (p. ej. al seleccionar)
+  useActiveBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);

@@ -25,11 +25,12 @@ export const PROCESS_STATE_LABELS: Record<ProcessState, string> = {
 };
 
 /** Estado de un servicio (Centralita, CRM, WhatsApp AI, Voice AI, SMS). */
-export const SERVICE_STATES = ["not_licensed", "unavailable", "not_configured", "needs_action", "operational", "simulated_ok"] as const;
+export const SERVICE_STATES = ["not_licensed", "pending_setup", "unavailable", "not_configured", "needs_action", "operational", "simulated_ok"] as const;
 export type ServiceState = (typeof SERVICE_STATES)[number];
 
 export const SERVICE_STATE_LABELS: Record<ServiceState, string> = {
   not_licensed: "No contratado",
+  pending_setup: "Contratado, pendiente de configuración",
   unavailable: "No disponible todavía",
   not_configured: "Sin configurar",
   needs_action: "Requiere tu intervención",
