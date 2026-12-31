@@ -29,7 +29,7 @@ describe("BE-03 pestañas por dispositivo", () => {
     const h = html({});
     expect(h).not.toContain("data-tabs-list");
     expect(h).not.toContain("data-tabs-fb");
-    expect(h).not.toContain("data-part");
+    expect(h).not.toContain("data-tab-part");
     expect(h).not.toContain("<style>");
   });
   it("oculto solo en escritorio: CSS por dispositivo y desplegable de respaldo con las siete fichas", () => {
@@ -62,14 +62,14 @@ describe("BE-03 pestañas por dispositivo", () => {
   });
   it("orden por dispositivo: texto antes que imagen en tableta y móvil, el de escritorio intacto", () => {
     const css = tabResponsiveCss({ id: "x", panelOrder: "image,title,text,bullets,badge,link", panelOrderTablet: "text,image", panelOrderMobile: "title,text", items: [{}, { order: "link,text" }] });
-    expect(css).toContain('[id="x-p0"] [data-part="image"]{order:0}');
-    expect(css).toMatch(/@media \(max-width:1023px\)\{[^}]*\[id="x-p0"\] \[data-part="text"\]\{order:0\}/);
-    expect(css).toMatch(/@media \(max-width:767px\)\{[^}]*\[id="x-p0"\] \[data-part="title"\]\{order:0\}/);
+    expect(css).toContain('[id="x-p0"] [data-tab-part="image"]{order:0}');
+    expect(css).toMatch(/@media \(max-width:1023px\)\{[^}]*\[id="x-p0"\] \[data-tab-part="text"\]\{order:0\}/);
+    expect(css).toMatch(/@media \(max-width:767px\)\{[^}]*\[id="x-p0"\] \[data-tab-part="title"\]\{order:0\}/);
     // la pestaña con orden propio hereda: su orden en escritorio y también en tableta y móvil
-    expect(css).toContain('[id="x-p1"] [data-part="link"]{order:0}');
+    expect(css).toContain('[id="x-p1"] [data-tab-part="link"]{order:0}');
     expect(css.split('[id="x-p1"]').length - 1).toBe(6);
     const h = html({ panelOrderMobile: "text,image" });
-    expect(h).toContain('data-part="image"');
+    expect(h).toContain('data-tab-part="image"');
     expect(h).toContain("flex flex-col");
   });
   it("persiste: ida y vuelta por el guardado, y lo de serie no se guarda", () => {
@@ -107,10 +107,10 @@ describe("BE-03 cierre: orden por pestaña y dispositivo, side y respaldo autom�
     expect(effectiveOrders(g, { orderTablet: "title" }).m[0]).toBe("title");
     expect(effectiveOrders(g, { orderTablet: "title" }).d[0]).toBe("image");
     const css = tabResponsiveCss({ id: "x", items: [{ orderTablet: "text,image" }, {}] });
-    expect(css).toMatch(/@media \(max-width:1023px\)\{[^}]*\[id="x-p0"\] \[data-part="text"\]\{order:0\}/);
+    expect(css).toMatch(/@media \(max-width:1023px\)\{[^}]*\[id="x-p0"\] \[data-tab-part="text"\]\{order:0\}/);
     expect(css).not.toContain("max-width:767px");
     const h = html({ items: [{ ...items[0], orderMobile: "text,image" }, ...items.slice(1)] });
-    expect(h).toContain("data-part");
+    expect(h).toContain("data-tab-part");
   });
   it("panelLayout side: el orden por dispositivo coloca la imagen a un lado u otro", () => {
     const css = tabResponsiveCss({ id: "x", panelOrder: "image,text", panelOrderMobile: "text,image", items: [{ side: true }] });

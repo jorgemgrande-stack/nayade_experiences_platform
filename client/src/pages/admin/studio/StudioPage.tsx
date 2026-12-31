@@ -2012,6 +2012,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   key={`${selected.id}:${selectedPart.key}`}
                   block={selected}
                   partKey={selectedPart.key}
+                  targets={targets}
                   update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
                   onBlock={() => setSelectedPart(null)}
                 />

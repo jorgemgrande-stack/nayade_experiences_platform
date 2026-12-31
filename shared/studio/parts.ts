@@ -138,8 +138,8 @@ export function partKind(key: string): PartKind {
   if (key === "headerLogo") return "logo";
   if (key === "headerCta") return "button";
   if (/^(imageUrl|photoUrl|backImageUrl)$/.test(field)) return "image";
-  if (/^(iconUrl|backIconUrl)$/.test(field)) return "icon";
-  if (/^(button\d?|backButton)Label$/.test(field)) return "button";
+  if (/^(iconUrl|backIconUrl|icon)$/.test(field)) return "icon";
+  if (/^((button\d?|backButton)Label|linkLabel)$/.test(field)) return "button";
   return "text";
 }
 
@@ -166,7 +166,13 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
     if (!res) continue;
     const sel = res.sel;
     const kind = partKind(key);
-    if (p.color && (kind === "text" || kind === "button")) base += `${sel}{color:${partColorCss(p.color)}!important}`;
+    // Enlace interior (ventaja, pestaña): la tipografía va al propio enlace, para que su flecha y su subrayado acompañen al texto
+    const link = kind === "button" && /(^|\.)linkLabel$/.test(key) && !!res.btn;
+    const tsel = link ? res.btn! : sel;
+    // Un botón quitado no deja su marco vacío (la marca la pinta `Txt` en lugar del texto)
+    if (p.hidden && kind === "button" && res.btn?.includes("[data-part=")) base += `${res.btn.split("[data-part=").join("[data-part-gone=")}{display:none!important}`;
+    if (p.color) base += kind === "text" || kind === "button" || kind === "icon" ? `${tsel}{color:${partColorCss(p.color)}!important}` : "";
+    if (p.bg && kind === "icon") base += `${sel}{background-color:${partColorCss(p.bg)}!important}`;
     if (kind === "text" || kind === "button") {
       let t = "";
       if (p.weight) t += `font-weight:${WEIGHT[p.weight]}!important;`;
@@ -175,7 +181,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       if (p.underline) t += "text-decoration:underline!important;";
       if (p.leading) t += `line-height:${LEADING[p.leading]}!important;`;
       if (p.tracking === "wide") t += "letter-spacing:0.08em!important;";
-      if (t) base += `${sel}{${t}}`;
+      if (t) base += `${tsel}{${t}}`;
     }
     if (kind === "button") {
       const btn = res.btn ?? sel;
@@ -190,6 +196,8 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       if (p.hoverColor) h += `color:${partColorCss(p.hoverColor)}!important;`;
       if (p.lift) h += "transform:translateY(-2px);box-shadow:0 6px 16px rgb(0 0 0 / .18);";
       if (h) base += `${btn}:is(:hover,:focus-visible){${h}}${btn}{transition:background-color .2s,color .2s,transform .2s,box-shadow .2s}`;
+      // Con color propio, el del texto taparía el de «al pasar el ratón»
+      if (p.hoverColor && p.color && res.btn?.includes("[data-part=") && !link) base += `${btn}:is(:hover,:focus-visible)>[data-part="${key}"]{color:${partColorCss(p.hoverColor)}!important}`;
     } else if (kind === "text" && p.hoverColor) {
       base += `${sel}:is(:hover,:focus-visible){color:${partColorCss(p.hoverColor)}!important}`;
     }
@@ -200,6 +208,8 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       if (p.fit) base += `${sel},${sel} img{object-fit:${p.fit}!important}`;
       if (p.veil && res.veil) base += `${res.veil}{background:${VEIL[p.veil]}!important}`;
     }
+    // Icono de serie o dibujado (no una imagen): la parte es su marco y el dibujo crece con él
+    const glyph = /(^|\.)icon$/.test(key);
     const rule = (d: PartDeviceStyle, big: number) => {
       let css = "";
       if (d.size && kind === "logo") css += `height:${LOGO_SIZE[d.size]}rem!important;width:auto!important;max-height:none!important;`;
@@ -209,10 +219,11 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
         const self = d.align === "left" ? "flex-start" : d.align === "right" ? "flex-end" : "center";
         const ml = d.align === "left" ? "0" : "auto";
         const mr = d.align === "right" ? "0" : "auto";
-        if (kind === "icon") css += "display:block!important;";
+        if (kind === "icon") css += glyph ? "display:flex!important;" : "display:block!important;";
+        if (link) css += "display:flex!important;width:fit-content!important;";
         css += `text-align:${d.align}!important;align-self:${self}!important;margin-left:${ml}!important;margin-right:${mr}!important;`;
       }
-      return css ? `${sel}{${css}}` : "";
+      return css ? `${tsel}{${css}}${glyph && d.size ? `${sel}>*{width:55%!important;height:55%!important}` : ""}` : "";
     };
     // El ajuste base vale en todos los dispositivos; el de tableta o móvil lo sustituye solo ahí
     for (const d of DEVICES) {
@@ -222,7 +233,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       // Tipografía exacta: la del dispositivo sustituye a la base, propiedad a propiedad
       {
         const f = fxCss({ ...(p.fx ?? {}), ...(own.fx ?? {}) }, kind === "text", partColorCss);
-        if (f.own) byDevice[d] += `${sel}{${f.own}}`;
+        if (f.own) byDevice[d] += `${tsel}{${f.own}}`;
         if (kind === "image") {
           const im = imageFxCss({ ...(p.fx?.image ?? {}), ...(own.fx?.image ?? {}) });
           if (im.box) byDevice[d] += `${sel}{${im.box}}`;
@@ -241,7 +252,7 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
       }
       if (kind === "text" || kind === "button") {
         const t = typeCss({ ...(p.type ?? {}), ...(own.type ?? {}) });
-        if (t) byDevice[d] += `${sel}{${t}}`;
+        if (t) byDevice[d] += `${tsel}{${t}}`;
       }
     }
   }
@@ -256,10 +267,14 @@ const PART_NAMES: Record<string, string> = {
   meta: "Datos clave", price: "Precio", priceLabel: "Antes del precio", priceNote: "Aclaración del precio", name: "Nombre", description: "Descripción",
   headerLogo: "Logotipo de la cabecera", headerNav: "Navegación de la cabecera", headerPhone: "Teléfono de la cabecera", headerCta: "Botón de la cabecera",
   footerLinks: "Enlaces del pie", footerContact: "Contacto del pie",
+  linkLabel: "Botón o enlace", icon: "Icono", bullets: "Puntos destacados",
   period: "Periodo", backTitle: "Título del reverso", backText: "Texto del reverso",
 };
 const ITEM_NAMES: Record<string, string> = { slides: "Diapositiva", items: "Elemento", plans: "Plan", images: "Imagen", fields: "Campo", questions: "Pregunta", steps: "Paso" };
 const BLOCK_ITEM_NAMES: Partial<Record<string, string>> = { cards: "Tarjeta", features: "Ventaja", stats: "Cifra", faq: "Pregunta", timeline: "Paso", tabs: "Pestaña", accordion: "Apartado", testimonials: "Testimonio", button_group: "Botón" };
+
+/** Nombre propio de una parte en un tipo de bloque concreto */
+const BLOCK_PART_NAMES: Partial<Record<string, Record<string, string>>> = { tabs: { label: "Nombre de la pestaña" } };
 
 export interface PartPath {
   /** Nombre del elemento repetido («Diapositiva 2»), si la parte está dentro de uno */
@@ -272,7 +287,7 @@ export interface PartPath {
 export function partPath(blockType: string, key: string): PartPath {
   const m = /^([a-zA-Z0-9]+)\.(\d+)\.([a-zA-Z0-9]+)$/.exec(key);
   const field = m ? m[3] : key;
-  const part = PART_NAMES[field] ?? "Texto";
+  const part = BLOCK_PART_NAMES[blockType]?.[field] ?? PART_NAMES[field] ?? "Texto";
   if (!m) return { item: null, itemIndex: null, part };
   const n = Number(m[2]);
   const noun = BLOCK_ITEM_NAMES[blockType] ?? ITEM_NAMES[m[1]] ?? "Elemento";
@@ -369,13 +384,26 @@ export const hiddenParts = (block: WithParts): string[] => Object.entries(block.
 
 /** Partes de texto de un bloque con contenido (más las quitadas), en orden de lectura: las que se listan en Estructura. */
 /** Bloques que pintan sus imágenes e iconos como partes seleccionables (el resto los trata su inspector de bloque) */
-const MEDIA_PART_BLOCKS = new Set(["cards", "hero", "slideshow"]);
+const MEDIA_PART_BLOCKS = new Set(["cards", "hero", "slideshow", "features", "tabs"]);
+/** Campos que solo son una parte en estos bloques (en otros el mismo nombre es un ajuste o un texto accesible) */
+const SCOPED_PARTS: Record<string, readonly string[]> = { linkLabel: ["features", "tabs"], icon: ["features"], bullets: ["tabs"] };
+/** Dibujo vectorial propio de cada icono: el campo que lo guarda (sustituye a la imagen o al icono de serie) */
+export const ICON_SVG_FIELD: Record<string, string> = { icon: "svg", iconUrl: "iconSvg", backIconUrl: "backIconSvg" };
+/** Destino de cada botón o enlace interior: el campo que guarda su dirección */
+const LINK_FIELD: Record<string, string> = { buttonLabel: "buttonUrl", button2Label: "button2Url", backButtonLabel: "backButtonUrl", linkLabel: "linkUrl" };
+const sibling = (key: string, map: Record<string, string>): string | null => {
+  const at = key.lastIndexOf(".") + 1;
+  const to = map[key.slice(at)];
+  return to ? key.slice(0, at) + to : null;
+};
+export const partSvgKey = (key: string): string | null => sibling(key, ICON_SVG_FIELD);
+export const partLinkKey = (key: string): string | null => sibling(key, LINK_FIELD);
 
 export function blockParts(block: { data: unknown; type?: string } & WithParts): string[] {
   const data = block.data as Record<string, unknown>;
   const out: string[] = [];
   const media = MEDIA_PART_BLOCKS.has(block.type ?? "");
-  const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field] && (media || (partKind(field) !== "image" && partKind(field) !== "icon"));
+  const ok = (field: string, v: unknown) => typeof v === "string" && !!PART_NAMES[field] && (!SCOPED_PARTS[field] || SCOPED_PARTS[field].includes(block.type ?? "")) && (media || (partKind(field) !== "image" && partKind(field) !== "icon"));
   for (const [k, v] of Object.entries(data)) {
     if (ok(k, v) && ((v as string).trim() || block.parts?.[k]?.hidden)) out.push(k);
     else if (Array.isArray(v) && v.length <= 99) {
@@ -383,7 +411,11 @@ export function blockParts(block: { data: unknown; type?: string } & WithParts):
         if (!item || typeof item !== "object") return;
         for (const [f, fv] of Object.entries(item as Record<string, unknown>)) {
           const key = `${k}.${i}.${f}`;
-          if (ok(f, fv) && PART_KEY_RE.test(key) && ((fv as string).trim() || block.parts?.[key]?.hidden)) out.push(key);
+          const it = item as Record<string, unknown>;
+          // Lo que no se pinta no se lista: un enlace sin destino o el icono de una ventaja con foto
+          if ((f === "linkLabel" && !it.linkUrl) || (f === "icon" && it.imageUrl)) continue;
+          const drawn = partKind(f) === "icon" && !!it[ICON_SVG_FIELD[f]];
+          if (ok(f, fv) && PART_KEY_RE.test(key) && ((fv as string).trim() || drawn || block.parts?.[key]?.hidden)) out.push(key);
         }
       });
     }

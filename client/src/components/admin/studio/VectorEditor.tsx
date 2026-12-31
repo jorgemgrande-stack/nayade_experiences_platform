@@ -3,7 +3,7 @@
  * conectores entre los módulos de una sección que los siguen cuando cambian de posición, con trazo, relleno, degradado, líneas
  * discontinuas y un estilo distinto cuando se cumple un estado de la página (por ejemplo, el elemento seleccionado).
  */
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { fieldCls } from "@/components/admin/studio/LenInput";
@@ -21,16 +21,20 @@ const ANCHOR_LABEL: Record<string, string> = { auto: "Automático", t: "Arriba",
 const linkClass = "inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline";
 const hex = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#6b7280");
 
+/** Modo icono (IconVectorEditor): solo formas; el color del tema es el del propio icono (`currentColor`). */
+const IconMode = createContext(false);
+
 function ColorField({ label, value, onChange, allowNone }: { label: string; value: string | undefined; onChange: (c: string | undefined) => void; allowNone?: boolean }) {
   const tx = useStudioText();
-  const tokenSel = value && (PART_TOKENS as readonly string[]).includes(value) ? value : value === "none" ? "none" : "";
+  const tokens: readonly string[] = useContext(IconMode) ? ["currentColor"] : PART_TOKENS;
+  const tokenSel = value && tokens.includes(value) ? value : value === "none" ? "none" : "";
   return (
     <div className="flex items-center gap-1 text-xs">
       <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
       <select aria-label={`${label}: ${tx("color del tema")}`} value={tokenSel} onChange={(e) => onChange(e.target.value || undefined)} className="h-8 rounded border border-border bg-background px-1 text-xs">
         <option value="">{value && !tokenSel ? tx("Personalizado") : tx("Por defecto")}</option>
         {allowNone && <option value="none">{tx("Ninguno")}</option>}
-        {PART_TOKENS.map((t) => <option key={t} value={t}>{t}</option>)}
+        {tokens.map((t) => <option key={t} value={t}>{t === "currentColor" ? tx("Color del icono") : t}</option>)}
       </select>
       <input type="color" aria-label={label} value={hex(value)} onChange={(e) => onChange(e.target.value)} className="h-7 w-8 rounded border border-border p-0.5" />
     </div>
@@ -105,8 +109,9 @@ function SvgImport({ room, onImport }: { room: number; onImport: (shapes: VecSha
   const tx = useStudioText();
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<{ error?: string; notes: string[]; done?: number } | null>(null);
+  const icon = useContext(IconMode);
   const run = (src: string) => {
-    const r = importSvg(src, { idPrefix: `sv${Date.now().toString(36)}`, room });
+    const r = importSvg(src, { idPrefix: `sv${Date.now().toString(36)}`, room, icon });
     if (r.error) return setMsg({ error: r.error, notes: r.notes });
     onImport(r.shapes);
     setMsg({ notes: r.notes, done: r.shapes.length });
@@ -150,7 +155,7 @@ function RadialTool({ onRun }: { onRun: (count: number, radius: number) => void 
 const pointsText = (p: number[] | undefined): string => (p ?? []).reduce<string[]>((a, n, i) => (i % 2 ? a : [...a, `${n},${p![i + 1]}`]), []).join(" ");
 const parsePoints = (t: string): number[] => t.trim().split(/\s+/).flatMap((pair) => pair.split(",").map(Number)).filter((n) => Number.isFinite(n));
 
-export function VectorEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
+export function VectorEditor({ block, update, icon = false }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; /** Solo las formas, para dibujar un icono (sin capa, máscaras, estados ni conectores) */ icon?: boolean }) {
   const tx = useStudioText();
   if (block.type !== "section") return null;
   const vec: BlockVector = block.vec ?? {};
@@ -172,9 +177,10 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
   const setConn = (i: number, p: Partial<VecConnector>) => write({ ...vec, connectors: conns.map((c, j) => (j === i ? { ...c, ...p } : c)) }, `c${i}`);
   const addShape = (kind: VecKind) => {
     const id = `f${Date.now().toString(36)}`;
-    const base: VecShape = kind === "rect" || kind === "ellipse" ? { id, kind, x: 30, y: 30, w: 40, h: 40, style: { stroke: "primary", width: 2 } }
-      : kind === "path" ? { id, kind, d: "M10 80 C 30 10, 70 10, 90 80", style: { stroke: "primary", width: 2 } }
-      : { id, kind, points: kind === "polygon" ? [50, 10, 90, 90, 10, 90] : [10, 50, 90, 50], style: { stroke: "primary", width: 2 } };
+    const style: VecStyle = icon ? { stroke: "currentColor", width: 8, cap: "round" } : { stroke: "primary", width: 2 };
+    const base: VecShape = kind === "rect" || kind === "ellipse" ? { id, kind, x: 30, y: 30, w: 40, h: 40, style }
+      : kind === "path" ? { id, kind, d: "M10 80 C 30 10, 70 10, 90 80", style }
+      : { id, kind, points: kind === "polygon" ? [50, 10, 90, 90, 10, 90] : [10, 50, 90, 50], style };
     write({ ...vec, shapes: [...shapes, base].slice(0, VEC_LIMITS.shapes) }, "addShape");
   };
   const radial = (i: number, count: number, radius: number) => {
@@ -188,15 +194,16 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
   };
 
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Gráficos y conectores")} data-studio-vector>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Gráficos y conectores")}</h3>
+    <IconMode.Provider value={icon}>
+    <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx(icon ? "Dibujo del icono" : "Gráficos y conectores")} data-studio-vector={icon ? "icon" : ""}>
+      {!icon && <><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Gráficos y conectores")}</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Dibuja formas y conecta los módulos de esta sección con líneas que los siguen cuando cambian de sitio. Las medidas de las formas son porcentajes de la sección.")}</p>
       <label className="block space-y-1 text-xs text-muted-foreground">{tx("Capa")}
         <select value={vec.layer ?? "behind"} onChange={(e) => write({ ...vec, layer: e.target.value === "front" ? "front" : undefined }, "layer")} className={fieldCls}>
           <option value="behind">{tx("Detrás del contenido")}</option><option value="front">{tx("Delante del contenido")}</option>
-        </select></label>
+        </select></label></>}
 
-      <p className="rounded bg-muted/50 p-1.5 text-xs text-muted-foreground">{tx("También puedes editar sobre la página: con esta sección seleccionada, arrastra los puntos, las esquinas y los manejadores de curva; doble clic sobre una línea añade un punto y doble clic en un punto lo quita; arrastra el extremo verde de un conector hasta otro módulo para reconectarlo.")}</p>
+      {!icon && <p className="rounded bg-muted/50 p-1.5 text-xs text-muted-foreground">{tx("También puedes editar sobre la página: con esta sección seleccionada, arrastra los puntos, las esquinas y los manejadores de curva; doble clic sobre una línea añade un punto y doble clic en un punto lo quita; arrastra el extremo verde de un conector hasta otro módulo para reconectarlo.")}</p>}
       <SvgImport room={VEC_LIMITS.shapes - shapes.length} onImport={(made) => write({ ...vec, shapes: [...shapes, ...made].slice(0, VEC_LIMITS.shapes) }, "svg")} />
       <h4 className="text-sm font-medium">{tx("Formas")}</h4>
       {shapes.map((s, i) => (
@@ -216,7 +223,7 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
             <label className="block space-y-1 text-xs text-muted-foreground">{tx("Trazado (órdenes M L C Q A Z sobre una caja de 100×100)")}
               <textarea rows={2} defaultValue={s.d} onBlur={(e) => { const d = safePath(e.target.value); if (d) setShape(i, { d }); }} className="w-full rounded border border-border bg-background px-1.5 py-1 font-mono text-xs" /></label>
           )}
-          {(s.kind === "rect" || s.kind === "ellipse" || s.kind === "polygon") && (
+          {!icon && (s.kind === "rect" || s.kind === "ellipse" || s.kind === "polygon") && (
             <label className="block space-y-1 text-xs text-muted-foreground">{tx("Usar como máscara de un módulo")}
               <select value={s.maskOf ?? ""} onChange={(e) => setShape(i, { maskOf: e.target.value || undefined })} className={fieldCls}>
                 <option value="">{tx("No: dibujarla")}</option>
@@ -228,17 +235,17 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
           )}
           {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
           {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
-          <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />
-          <EmitFields id={`${block.id}-s${i}`} emit={s.emit} onChange={(e) => setShape(i, { emit: e })} />
+          {!icon && <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />}
+          {!icon && <EmitFields id={`${block.id}-s${i}`} emit={s.emit} onChange={(e) => setShape(i, { emit: e })} />}
         </fieldset>
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label={tx("Añadir una forma")} value="" onChange={(e) => e.target.value && addShape(e.target.value as VecKind)} className="h-8 rounded border border-border bg-background px-1 text-sm">
-          <option value="">{tx("+ Añadir una forma…")}</option>{VEC_KINDS.map((k) => <option key={k} value={k}>{tx(KIND_LABEL[k])}</option>)}
+          <option value="">{tx("+ Añadir una forma…")}</option>{VEC_KINDS.filter((k) => !icon || k !== "arrow").map((k) => <option key={k} value={k}>{tx(KIND_LABEL[k])}</option>)}
         </select>
       </div>
 
-      <h4 className="pt-1 text-sm font-medium">{tx("Conectores entre módulos")}</h4>
+      {!icon && <><h4 className="pt-1 text-sm font-medium">{tx("Conectores entre módulos")}</h4>
       {inner.length < 2 && <p className="text-xs text-muted-foreground">{tx("Añade al menos dos módulos dentro de la sección para conectarlos.")}</p>}
       {conns.map((c, i) => (
         <fieldset key={c.id} className="space-y-2 rounded-md border border-border p-2" data-vec-connector={i}>
@@ -271,7 +278,8 @@ export function VectorEditor({ block, update }: { block: PageBlock; update: (fn:
             <option value="">{tx("Conectar un módulo central con todos los demás…")}</option>{inner.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
           </select>
         </div>
-      )}
+      )}</>}
     </section>
+    </IconMode.Provider>
   );
 }
