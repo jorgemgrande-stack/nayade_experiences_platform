@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import { blocksToHtml, htmlText, htmlToBlocks, normalizeBlocks, PageBlocksError, readStoredBlocks, renderBlockTokens, expireTimedText, safeLink } from "./_core/pageBlocks";
 import { STARTER_PAGES } from "./_core/templates/starterSite";
 import { sanitizeRichHtml } from "./_core/htmlSanitize";
-import { BLOCK_TYPES, PAGE_TEMPLATES, createBlock, duplicateBlock, hasOwnH1, pageSlugProblem, slugFromTitle, templateBlocks, readBlockText, writeBlockText, type PageBlock } from "../shared/pageBlocks";
+import { BLOCK_TYPES, PAGE_LIMITS, PAGE_TEMPLATES, createBlock, duplicateBlock, hasOwnH1, pageSlugProblem, slugFromTitle, templateBlocks, readBlockText, writeBlockText, type PageBlock } from "../shared/pageBlocks";
 
 describe("validación y saneado de los bloques", () => {
   it("completa los datos que faltan y descarta los que sobran", () => {
@@ -24,7 +24,7 @@ describe("validación y saneado de los bloques", () => {
   it("rechaza un tipo desconocido, una lista que no lo es y demasiados bloques", () => {
     expect(() => normalizeBlocks([{ type: "script", data: {} }])).toThrow(PageBlocksError);
     expect(() => normalizeBlocks({})).toThrow(PageBlocksError);
-    expect(() => normalizeBlocks(Array.from({ length: 61 }, () => createBlock("separator")))).toThrow(/hasta 60 bloques/);
+    expect(() => normalizeBlocks(Array.from({ length: PAGE_LIMITS.blocks + 1 }, () => createBlock("separator")))).toThrow(new RegExp(`hasta ${PAGE_LIMITS.blocks} bloques`));
     expect(() => normalizeBlocks([createBlock("gallery", { images: Array.from({ length: 25 }, () => ({ url: "/a.png", alt: "" })) })])).toThrow(/24 imágenes/);
   });
 

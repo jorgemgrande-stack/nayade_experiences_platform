@@ -20,7 +20,7 @@ import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/s
 import { getDb, savePageBlocks } from "./db";
 import { findBlock, walk } from "../shared/studio/tree";
 import { prePublishIssues } from "../shared/studio/prePublish";
-import { blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
+import { assertSummaryFits, blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
 import type { BlockDataMap } from "../shared/pageBlocks";
 import { HOME_PAGE_SETTING_KEY, HOME_SLUG, hiddenEverywhere, newBlockId, pageSlugProblem, templateBlocks, duplicateBlocks, type PageBlock, type PageTemplateKey } from "../shared/pageBlocks";
 import { isLegalPageSlug } from "../shared/tenantNav";
@@ -428,9 +428,10 @@ async function publishPageUnlocked(slug: string, raw?: unknown, author?: string 
     const before = (await getPublishedBlocks(slug)) ?? ((page.content ?? "").trim() ? htmlToBlocks(plainTextToHtml(page.content ?? "")) : null);
     if (before?.length) await addVersion(slug, before, { author: null, note: "Versión publicada antes de Elephant Studio", at: page.updatedAt ? new Date(page.updatedAt) : new Date() });
   }
+  // El HTML resumido (buscadores, mapa del sitio) lleva el texto de los bloques globales vinculados, tal como se ven; se calcula y se comprueba ANTES de escribir nada (columna TEXT de 64 KB)
+  const summaryHtml = assertSummaryFits(blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks));
   await savePageBlocks(slug, blocks.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
-  // El HTML resumido (buscadores, mapa del sitio) lleva el texto de los bloques globales vinculados, tal como se ven
-  await d.update(staticPages).set({ content: blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks), isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
+  await d.update(staticPages).set({ content: summaryHtml, isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
   await discardPageDraft(slug);
   await addVersion(slug, blocks, { author: author ?? null, note: "Publicada" });
 }

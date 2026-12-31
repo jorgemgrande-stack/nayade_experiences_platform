@@ -57,6 +57,15 @@ import { cleanUpdatedAt, cleanVersionCode, relatedDocs } from "../../shared/stud
 
 export class PageBlocksError extends Error {}
 
+/** `static_pages.content` es TEXT (64 KB). El HTML resumido (buscadores, mapa del sitio) debe caber ANTES de escribir nada. */
+export const SUMMARY_HTML_MAX_BYTES = 65000;
+
+export function assertSummaryFits(html: string): string {
+  const bytes = Buffer.byteLength(html, "utf8");
+  if (bytes > SUMMARY_HTML_MAX_BYTES) throw new PageBlocksError(`La página es demasiado grande para publicarla (${Math.ceil(bytes / 1024)} KB de contenido; el máximo es ${Math.floor(SUMMARY_HTML_MAX_BYTES / 1024)} KB). Divídela en dos páginas o quita contenido; no se ha guardado nada.`);
+  return html;
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 function str(v: unknown, max: number = PAGE_LIMITS.short): string {

@@ -847,7 +847,7 @@ export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDa
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
-export const PAGE_LIMITS = { blocks: 60, galleryImages: 24, html: 50_000, title: 200, short: 300, url: 1000, listItems: 30, long: 2000 } as const;
+export const PAGE_LIMITS = { blocks: 300, galleryImages: 24, html: 50_000, title: 200, short: 300, url: 1000, listItems: 30, long: 2000 } as const;
 
 /** Nombre y descripción de cada bloque en el editor (sin términos técnicos). */
 export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; description: string }> = [
