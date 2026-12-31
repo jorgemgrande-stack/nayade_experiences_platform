@@ -4421,9 +4421,17 @@ function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; 
     const root = frameRef.current;
     const cover = root?.querySelector<HTMLAnchorElement>(":scope > a[data-blk-cover]");
     if (!root || !cover) return;
-    const dup = Array.from(root.querySelectorAll<HTMLAnchorElement>("a:not([data-blk-cover])")).some((a) => a.href === cover.href);
-    if (dup) cover.tabIndex = -1;
-    else cover.removeAttribute("tabindex");
+    // Solo cuentan los interiores que de verdad reciben el foco: no ocultos (por ancho de pantalla o [hidden]), ni fuera de la tabulación
+    const reachable = (a: HTMLAnchorElement) => a.getClientRects().length > 0 && a.tabIndex >= 0 && getComputedStyle(a).visibility !== "hidden" && !a.closest('[hidden],[aria-hidden="true"],[inert]');
+    const sync = () => {
+      const dup = Array.from(root.querySelectorAll<HTMLAnchorElement>("a:not([data-blk-cover])")).some((a) => a.href === cover.href && reachable(a));
+      if (dup) cover.tabIndex = -1;
+      else cover.removeAttribute("tabindex");
+    };
+    sync();
+    // Un interior puede ocultarse o mostrarse al cambiar de ancho: se recalcula
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
   });
   if (!link) return <>{children}</>;
   return (
