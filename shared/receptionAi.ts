@@ -43,14 +43,15 @@ export const RECEPTION_CHANNELS = ["voice", "chat"] as const;
 export type ReceptionChannel = (typeof RECEPTION_CHANNELS)[number];
 export const RECEPTION_CHANNEL_LABELS: Record<ReceptionChannel, string> = { voice: "Llamada", chat: "Chat web" };
 
-export const RECEPTION_OUTCOMES = ["open", "resolved", "lead_created", "callback", "derived", "unresolved"] as const;
+export const RECEPTION_OUTCOMES = ["open", "review", "resolved", "lead_created", "callback", "derived", "unresolved"] as const;
 export type ReceptionOutcome = (typeof RECEPTION_OUTCOMES)[number];
 export const RECEPTION_OUTCOME_LABELS: Record<ReceptionOutcome, string> = {
   open: "En curso",
-  resolved: "Resuelta por la IA",
+  review: "Pendiente de revisión",
+  resolved: "Resuelta",
   lead_created: "Solicitud creada",
   callback: "Pide que le llamen",
-  derived: "Derivada al equipo",
+  derived: "Transferencia iniciada",
   unresolved: "Sin resolver",
 };
 /** Resultados que el equipo puede fijar a mano desde el registro. */
@@ -335,6 +336,12 @@ export function aiCallFailed(endedReason: string | null | undefined): boolean {
   return /error|failed|no-answer|busy|did-not-answer|silence|closed-websocket|join-timed-out|did-not-receive/.test((endedReason ?? "").toLowerCase());
 }
 
+/** No hubo atención efectiva: fallo de la IA o de la línea, o un corte antes de poder atender. */
+export function aiNotAttended(endedReason: string | null | undefined, durationSeconds: number | null | undefined): boolean {
+  if (aiCallFailed(endedReason)) return true;
+  return typeof durationSeconds === "number" && durationSeconds < 10 && !/forward|transfer/i.test(endedReason ?? "");
+}
+
 /** Problema de la configuración (texto para el panel) o null si se puede guardar. */
 export function settingsProblem(s: SettingsInput, ownNumbers?: ReadonlyArray<string>): string | null {
   if (!s.assistantName.trim()) return "Ponle un nombre a la recepcionista (por ejemplo, «Recepción»).";
@@ -572,10 +579,10 @@ export function outcomeFromCallReport(current: ReceptionOutcome, endedReason: st
   if (current === "lead_created" || current === "callback") return current;
   const r = (endedReason ?? "").toLowerCase();
   // El fallo va primero: «call.forwarding.no-answer» o «error-transfer-failed» no son una derivación
-  if (aiCallFailed(r)) return "unresolved";
+  if (aiNotAttended(r, durationSeconds)) return "unresolved";
   if (r.includes("forward") || r.includes("transfer")) return "derived";
-  if (durationSeconds != null && durationSeconds < 10) return "unresolved";
-  return "resolved";
+  // Que la conversación terminara sin error no demuestra que la consulta quedara resuelta: lo decide una persona
+  return "review";
 }
 
 // ─── Disponibilidad orientativa ───────────────────────────────────────────────

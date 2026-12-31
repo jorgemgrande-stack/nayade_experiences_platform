@@ -354,6 +354,31 @@ export function DeskHistory() {
   );
 }
 
+/** Llamadas que la IA no llegó a atender y que la centralita no puede convertir en pendiente. */
+function AiUnattended() {
+  const { t } = useI18n();
+  const when = useWhen();
+  const q = trpc.zadarma.deskAiUnattended.useQuery(undefined, { retry: false, refetchInterval: 60_000 });
+  const done = trpc.zadarma.deskAiUnattendedDone.useMutation({ onSuccess: () => { void q.refetch(); }, onError: (e) => toastError(e) });
+  if (q.data === null) return <p role="alert" className="text-sm text-warning">{t("telefoniaPhone.pending.aiUnavailable")}</p>;
+  if (!q.data?.length) return null;
+  return (
+    <Section icon={<Sparkles />} title={t("telefoniaPhone.pending.aiTitle", { n: q.data.length })} help={t("telefoniaPhone.pending.aiHelp")}>
+      <ul className="divide-y">
+        {q.data.map((c) => (
+          <li key={c.vapiCallId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{c.phoneNumber ?? t("telefoniaPhone.pending.aiNoNumber")}</div>
+              <div className="text-xs text-muted-foreground">{when(c.startedAt)} · {c.durationSeconds ?? 0} s{c.summary ? ` · ${c.summary}` : ""}</div>
+            </div>
+            <Button size="sm" disabled={done.isPending} onClick={() => done.mutate({ vapiCallId: c.vapiCallId })}>{t("telefoniaPhone.pending.aiDone")}</Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 export function DeskPending() {
   const { t } = useI18n();
   const when = useWhen();
@@ -366,6 +391,8 @@ export function DeskPending() {
   });
   const reason = (r?: string) => (r === "callback" ? t("telefoniaPhone.pending.reasonCallback") : r === "ai" ? t("telefoniaPhone.pending.reasonAi") : r === "manual" ? t("telefoniaPhone.pending.reasonManual") : t("telefoniaPhone.pending.reasonMissed"));
   return (
+    <div className="space-y-4">
+    <AiUnattended />
     <Section icon={<CheckCircle2 />} title={t("telefoniaPhone.pending.title")} help={t("telefoniaPhone.pending.help")}>
       <div><Button variant="outline" size="sm" onClick={() => setState(state === "pending" ? "resolved" : "pending")}>{state === "pending" ? t("telefoniaPhone.pending.showResolved") : t("telefoniaPhone.pending.showPending")}</Button></div>
       {q.isLoading ? <PanelLoading /> : q.isError || !q.data ? <PanelError error={q.error} onRetry={() => q.refetch()} /> : !q.data.length ? <PanelEmpty title={state === "pending" ? t("telefoniaPhone.pending.empty") : t("telefoniaPhone.pending.emptyResolved")} /> : (
@@ -388,6 +415,7 @@ export function DeskPending() {
         </ul>
       )}
     </Section>
+    </div>
   );
 }
 

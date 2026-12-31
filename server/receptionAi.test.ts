@@ -134,7 +134,7 @@ describe("lógica pura de la recepcionista", () => {
     expect(outcomeFromCallReport("open", "assistant-forwarded-call", 60)).toBe("derived");
     expect(outcomeFromCallReport("open", "pipeline-error-openai", 30)).toBe("unresolved");
     expect(outcomeFromCallReport("open", "customer-ended-call", 4)).toBe("unresolved");
-    expect(outcomeFromCallReport("open", "customer-ended-call", 95)).toBe("resolved");
+    expect(outcomeFromCallReport("open", "customer-ended-call", 95)).toBe("review");
   });
 
   it("disponibilidad orientativa: servicio del catálogo, horarios del día, aforo menos reservas", () => {
@@ -453,7 +453,7 @@ describe("servicio: chat de la web", () => {
     expect(last.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
     const view = await w.svc.chatView(s, T);
     expect(view.messages.map((m) => m.content)).toEqual(["¿Qué horario tenéis?", "Abrimos de 9 a 14.", "¿Y el sábado?", "Abrimos de 9 a 14."]);
-    expect(w.store.convs[0]).toMatchObject({ channel: "chat", outcome: "resolved", aiReplies: 2, summary: "¿Qué horario tenéis?" });
+    expect(w.store.convs[0]).toMatchObject({ channel: "chat", outcome: "review", aiReplies: 2, summary: "¿Qué horario tenéis?" });
     expect(w.store.convs[0].externalRef).not.toContain(T); // solo la huella del identificador
     await expect(w.svc.chatSend(s, T, "   ")).rejects.toMatchObject({ code: "invalid_input" });
   });

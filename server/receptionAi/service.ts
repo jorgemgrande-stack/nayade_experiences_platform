@@ -608,7 +608,7 @@ export class ReceptionService {
       if (origin !== "ai") await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
     }
     await this.d.store.addMessage(conv.id, "assistant", origin, reply ?? FALLBACK_REPLY);
-    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "resolved" });
+    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
     return { origin };
   }
 
@@ -685,7 +685,7 @@ export class ReceptionService {
       total,
       voice: by((r) => r.channel === "voice"),
       chat: by((r) => r.channel === "chat"),
-      outcomes: Object.fromEntries((["open", "resolved", "lead_created", "callback", "derived", "unresolved"] as ReceptionOutcome[]).map((o) => [o, by((r) => r.outcome === o)])) as Record<ReceptionOutcome, number>,
+      outcomes: Object.fromEntries((["open", "review", "resolved", "lead_created", "callback", "derived", "unresolved"] as ReceptionOutcome[]).map((o) => [o, by((r) => r.outcome === o)])) as Record<ReceptionOutcome, number>,
       aiRepliesLast24h: await this.d.store.aiRepliesSince(86_400),
     };
   }

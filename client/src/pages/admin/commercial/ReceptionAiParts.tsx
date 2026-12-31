@@ -48,6 +48,7 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-background px-
 const ellipsis = "overflow-hidden text-ellipsis whitespace-nowrap";
 const OUTCOME_TONE: Record<ReceptionOutcome, Tone> = {
   open: "neutral",
+  review: "warning",
   resolved: "success",
   lead_created: "brand",
   callback: "warning",

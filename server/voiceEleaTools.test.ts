@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, customerNumber, outcomeFromCallReport, type ReceptionSettings } from "../shared/receptionAi";
 import { scrubVapiPayload } from "./vapiPrivacy";
+import { aiFollowupTarget, unattendedAiCalls } from "./voiceCallLinkDb";
+import { keepHandled } from "./voiceCallLink";
 import { assistantEvidence } from "./voiceReceptionStates";
 import { ELEA_PROFILE, buildEleaAssistant, receptionProfileFor, type ToolExtras } from "./voiceElea";
 
@@ -53,6 +55,25 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
     expect(customerNumber("+34900000000", ["+34 900 000 000"])).toBeNull();
     for (const n of ["anonymous", "103", ""]) expect(customerNumber(n)).toBeNull();
     expect(customerNumber("+34600111222", ["+34900000000"])).toBe("+34600111222");
+  });
+  it("una llamada de IA fallida y sin vincular queda visible una vez, sin número propio, hasta que se revisa", () => {
+    const row = (o: any) => ({ vapiCallId: "v1", callOrigin: "phone", status: "ended", linkState: "pending", linkEvidence: null, endedReason: "pipeline-error-openai", durationSeconds: 40, phoneNumber: "+34900000000", startedAt: null, endedAt: null, structuredData: null, rawPayload: null, ...o });
+    const own = ["+34900000000"];
+    expect(unattendedAiCalls([row({})], own)).toEqual([expect.objectContaining({ vapiCallId: "v1", phoneNumber: null })]);
+    expect(unattendedAiCalls([row({ linkState: "ambiguous", phoneNumber: "+34600111222" })], own)[0].phoneNumber).toBe("+34600111222");
+    for (const o of [{ linkState: "linked" }, { callOrigin: "web" }, { status: "in-progress" }, { endedReason: "customer-ended-call" }, { linkEvidence: { reason: "x", handled: { at: "2026-12-31", by: 1 } } }]) expect(unattendedAiCalls([row(o)], own)).toEqual([]);
+  });
+  it("lo ya revisado sobrevive a un recálculo del vínculo y no abre un segundo pendiente", () => {
+    const handled = { at: "2026-12-31", by: 1 };
+    expect(keepHandled({ reason: "a", handled }, { reason: "single_match" })).toEqual({ reason: "single_match", handled });
+    expect(keepHandled(null, null)).toBeNull();
+    const linked = { linkState: "linked", pbxCallId: "pbx-1", endedReason: "pipeline-error-openai", structuredData: null, rawPayload: null, vapiCallId: "v1" } as any;
+    expect(aiFollowupTarget(linked)).toBe("pbx-1");
+    expect(aiFollowupTarget({ ...linked, linkEvidence: { reason: "x", handled } })).toBeNull();
+  });
+  it("terminar sin error no da la consulta por resuelta", () => {
+    expect(outcomeFromCallReport("open", "customer-ended-call", 95)).toBe("review");
+    expect(outcomeFromCallReport("open", "customer-ended-call", 4)).toBe("unresolved");
   });
   it("no se guardan las cabeceras SIP, solo su identificador", () => {
     const out: any = scrubVapiPayload({ message: { call: { phoneCallProviderDetails: { sip: { headers: { "X-CID": "abc123-def@sip", From: "<sip:+34600111222@x>" }, invite: "INVITE sip:..." } } } } });
