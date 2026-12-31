@@ -270,10 +270,114 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
 }
 
+
+const CARD_PANEL_STYLE = { border: "thin", radius: "l", shadow: "s", padTop: "m", padBottom: "m", padX: "m" } as const;
+
+/** Ajustes del módulo de Pestañas / Apartados sin bloque equivalente: se avisan, no se pierden en silencio. */
+function unmappedFields(d: object, mapped: Set<string>, defaults: Record<string, unknown>, losses: ConversionNote[]): void {
+  for (const [k, v] of Object.entries(d as Record<string, unknown>)) {
+    if (mapped.has(k) || v === undefined || v === "" || v === null) continue;
+    if (k in defaults && defaults[k] === v) continue;
+    losses.push({ code: "blockField", field: k });
+  }
+}
+
+const TAB_KEYS_MAPPED = new Set(["title", "intro", "items", "layout", "selector"]);
+const TAB_ITEM_MAPPED = new Set(["label", "title", "text", "bullets", "imageUrl", "imageAlt", "linkLabel", "linkUrl"]);
+
+function tabsPlan(b: BlockOf<"tabs">): CompositionPlan | { reason: ConversionReason } {
+  const d = b.data;
+  if (!d.items.length) return { reason: { code: "empty" } };
+  const losses: ConversionNote[] = [];
+  const notes: ConversionNote[] = [];
+  nonDefaultParts(b, losses);
+  if (d.layout && d.layout !== "top") losses.push({ code: "blockField", field: "layout" });
+  unmappedFields(d, TAB_KEYS_MAPPED, { selectorAlign: "start", selectorFallback: "auto", transition: "none", numbered: "off", deepLink: "off" }, losses);
+  d.items.forEach((t, i) => {
+    for (const [k, v] of Object.entries(t)) if (!TAB_ITEM_MAPPED.has(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
+  });
+  const stateKey = `tabs-${b.id.replace(/[^a-z0-9]/gi, "").slice(-8) || "x"}`.toLowerCase();
+  const n = d.items.length;
+  const out: PageBlock[] = [];
+  const selectors = d.items.map((t, i) => ({
+    ...(buttonBlock(t.label || `${i + 1}`, "", "link", "left") as PageBlock),
+    interact: {
+      on: [{ id: `sel${i + 1}`, on: "click" as const, do: [{ kind: "setState" as const, key: stateKey, value: String(i) }] }],
+      react: [
+        ...(i === 0 ? [{ key: stateKey, is: "", data: { variant: "primary" } }] : []),
+        { key: stateKey, is: String(i), data: { variant: "primary" } },
+      ],
+    },
+  }) as unknown as PageBlock);
+  const rowsOfSelectors: PageBlock[] = [];
+  if (d.selector !== "hide") {
+    // Selector a la izquierda, cada pestaña con su ancho natural (columnas de 2/12), como el módulo de serie
+    const per = Math.min(n, 6);
+    for (let i = 0; i < selectors.length; i += per) {
+      const slice = selectors.slice(i, i + per);
+      rowsOfSelectors.push(section(LAYOUT_BY_COLS(slice.length), slice.map((x) => [x]), { gap: "s", valign: "center", ...(slice.length <= 6 ? { spans: slice.map(() => "2").join("-") } : {}) }));
+    }
+  }
+  const panels = d.items.map((t, i) => {
+    const kids: PageBlock[] = [];
+    if (has(t.imageUrl)) kids.push(createBlock("image", { url: t.imageUrl, alt: t.imageAlt ?? "", ...(has(t.imageAlt) ? {} : { decorative: "on" as const }) }) as PageBlock);
+    if (has(t.title)) kids.push(heading(t.title, "", "h3", "left"));
+    if (has(t.text)) kids.push(textBlock(paragraphs(t.text)));
+    const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+    if (bullets.length) kids.push(textBlock(`<ul>${bullets.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`));
+    if (has(t.linkLabel) && has(t.linkUrl)) kids.push(buttonBlock(t.linkLabel, t.linkUrl, "outline", "left"));
+    const panel = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
+    panel.style = { ...((panel.style as Record<string, unknown>) ?? {}), ...CARD_PANEL_STYLE };
+    panel.interact = { react: [
+      ...(i > 0 ? [{ key: stateKey, is: "", hidden: true }] : []),
+      ...d.items.flatMap((_, j) => (j === i ? [] : [{ key: stateKey, is: String(j), hidden: true }])),
+    ] };
+    return panel as unknown as PageBlock;
+  });
+  const body = [...rowsOfSelectors, ...panels];
+  body[0] = carryBlockProps(b, body[0]);
+  // Solo el selector y los paneles heredan el espaciado del módulo; el interactuar de los propios paneles se conserva
+  const panelInteract = panels.map((p) => (p as unknown as { interact?: unknown }).interact);
+  shareRowStyle(b, body);
+  panels.forEach((p, i) => { (p as unknown as { interact?: unknown }).interact = panelInteract[i]; });
+  if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
+  out.push(...headerBlocks(d.title, d.intro), ...body);
+  return { blocks: out.map((x) => (x === body[0] ? x : carryVisibility(b, x))), losses, notes };
+}
+
+const ACC_KEYS_MAPPED = new Set(["title", "items", "firstOpen"]);
+function accordionPlan(b: BlockOf<"accordion">): CompositionPlan | { reason: ConversionReason } {
+  const d = b.data;
+  if (!d.items.length) return { reason: { code: "empty" } };
+  const losses: ConversionNote[] = [];
+  const notes: ConversionNote[] = [];
+  nonDefaultParts(b, losses);
+  unmappedFields(d, ACC_KEYS_MAPPED, { exclusive: "off", deepLink: "off", toggleAll: "off", showCount: "off" }, losses);
+  d.items.forEach((it, i) => {
+    for (const [k, v] of Object.entries(it)) if (!["title", "text"].includes(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
+  });
+  const base = `acc-${b.id.replace(/[^a-z0-9]/gi, "").slice(-8) || "x"}`.toLowerCase();
+  const rows = d.items.map((it, i) => {
+    const key = `${base}-${i}`;
+    const openByDefault = d.firstOpen === "on" && i === 0;
+    const head = { ...(heading(it.title, "", "h3", "left") as PageBlock), interact: { on: [{ id: `tg${i + 1}`, on: "click" as const, do: [{ kind: "toggleState" as const, key, value: openByDefault ? "c" : "o", value2: openByDefault ? "o" : "c" }] }] } } as unknown as PageBlock;
+    const body = { ...(textBlock(paragraphs(it.text)) as PageBlock), interact: { react: openByDefault ? [{ key, is: "c", hidden: true }] : [{ key, is: "", hidden: true }, { key, is: "c", hidden: true }] } } as unknown as PageBlock;
+    const sec = section("1", [[head, body]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
+    sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), border: "thin", radius: "l", padTop: "s", padBottom: "s", padX: "m" };
+    return sec as unknown as PageBlock;
+  });
+  rows[0] = carryBlockProps(b, rows[0]);
+  shareRowStyle(b, rows);
+  if (has(d.title)) notes.push({ code: "header" });
+  return { blocks: [...headerBlocks(d.title, ""), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
+}
+
 /** Plan de conversión sin pérdidas de tarjetas y ventajas (`null`: ese tipo lo resuelve la conversión de siempre). */
 export function losslessPlan(block: PageBlock): CompositionPlan | { reason: ConversionReason } | null {
   if (block.type === "cards") return cardsPlan(block);
   if (block.type === "features") return featuresPlan(block);
+  if (block.type === "tabs") return tabsPlan(block);
+  if (block.type === "accordion") return accordionPlan(block);
   return null;
 }
 
