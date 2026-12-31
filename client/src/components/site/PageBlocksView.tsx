@@ -1706,6 +1706,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
           </div>
         )}
         <div className="min-w-0 space-y-4">
+          {(d.eyebrow || (ed && !ed.readOnly && ed.selectedId === b.id)) && <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-sm font-semibold uppercase tracking-[0.14em] text-primary" placeholder="Antetítulo (opcional)" />}
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título de la sección" />
           <Rich html={d.html} />
           {showButton && (
