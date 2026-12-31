@@ -4417,10 +4417,29 @@ const BlockLinkDepth = createContext(0);
 function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; children: ReactNode }) {
   const depth = useContext(BlockLinkDepth);
   const link = b.link;
+  const frameRef = useRef<HTMLDivElement>(null);
+  // BE-35: si dentro hay un enlace con el MISMO destino que el del componente entero, el estirado no necesita su propia parada de teclado
+  // (se sigue pudiendo pulsar con el ratón o el dedo); los enlaces interiores con otro destino conservan la suya
+  useEffect(() => {
+    const root = frameRef.current;
+    const cover = root?.querySelector<HTMLAnchorElement>(":scope > a[data-blk-cover]");
+    if (!root || !cover) return;
+    // Solo cuentan los interiores que de verdad reciben el foco: no ocultos (por ancho de pantalla o [hidden]), ni fuera de la tabulación
+    const reachable = (a: HTMLAnchorElement) => a.getClientRects().length > 0 && a.tabIndex >= 0 && getComputedStyle(a).visibility !== "hidden" && !a.closest('[hidden],[aria-hidden="true"],[inert]');
+    const sync = () => {
+      const dup = Array.from(root.querySelectorAll<HTMLAnchorElement>("a:not([data-blk-cover])")).some((a) => a.href === cover.href && reachable(a));
+      if (dup) cover.tabIndex = -1;
+      else cover.removeAttribute("tabindex");
+    };
+    sync();
+    // Un interior puede ocultarse o mostrarse al cambiar de ancho: se recalcula
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  });
   if (!link) return <>{children}</>;
   return (
     <BlockLinkDepth.Provider value={depth + 1}>
-      <div data-blk-link={b.id}>
+      <div data-blk-link={b.id} ref={frameRef}>
         {children}
         <SmartLink
           href={link.url}
