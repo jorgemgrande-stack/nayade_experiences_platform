@@ -92,6 +92,13 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
     const a = await build({ settings: settings(transfer), knowledgeTool: false, ownNumbers: ["+34600111222"], ...consent });
     expect(a.model.tools).toBeUndefined();
   });
+  it("con centralita propia (entrada SIP) no publica la transferencia aunque estuviera aceptada: ofrece devolver la llamada", async () => {
+    for (const transferConsent of ["+34600111222", "sip:101@pbx.zadarma.com"]) {
+      const a = await build({ settings: settings({ ...transfer, callbackEnabled: true }), knowledgeTool: false, ownNumbers: ["+34900000000"], transferConsent });
+      expect(names(a)).toEqual(["crear_solicitud"]);
+      expect(a.model.messages[0].content).toContain("ofrece que le devuelvan la llamada");
+    }
+  });
   it("con las solicitudes permitidas publica la herramienta y le dice cuándo usarla y que no confirme fallos", async () => {
     const a = await build({ settings: settings({ leadEnabled: true, callbackEnabled: true }), knowledgeTool: false });
     expect(names(a)).toEqual(["crear_solicitud"]);
