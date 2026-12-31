@@ -243,6 +243,10 @@ describe.skipIf(!URL_)("Idioma de la operación: compra, bono, reenvío y aislam
       expect(crm.status, crm.text).toBe(200);
       expect(mailsFor(mo, email).at(-1)!.subject).toContain("Bestellung bestätigt");
       expect(mailsFor(mo, email)).toHaveLength(2);
+      // El reenvío descarta duplicados por minuto de reloj (shopOrdersDb): el recordatorio y su reintento inmediato deben
+      // caer en el mismo minuto. Si queda poco del actual, se espera al siguiente.
+      const left = 60_000 - (Date.now() % 60_000);
+      if (left < 25_000) await new Promise((r) => setTimeout(r, left + 200));
       for (const [kind, subject] of [["confirmation", "Bestellung bestätigt"], ["reminder", "Erinnerung an deine Bestellung"]] as const) {
         const r = await resend({ kind });
         expect(r.status, r.text).toBe(200);
