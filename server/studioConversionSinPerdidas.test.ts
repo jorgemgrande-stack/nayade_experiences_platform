@@ -206,16 +206,44 @@ describe("Revisión 3: profundidad guardable y estilo en filas", () => {
     const check = planConversion([wrap(cardsB(4, "2"))], "cc");
     expect(check && !check.ok && check.reason.code).toBe("depth");
   });
-  it("tono y espacios laterales se repiten en cada fila; el fondo se avisa", () => {
+  it("espacios laterales en cada fila; con fondo propio el tono solo en la primera y se avisa", () => {
     const list = [cardsB(8, "4", { style: { tone: "dark", padX: "l", padTop: "l", padBottom: "s" }, layers: [{ kind: "color", color: "#112233", opacity: 100, blend: "normal" }] })];
     const check = planConversion(list, "cc");
     expect(check && check.ok).toBe(true);
     if (!check || !check.ok) return;
     const rows = check.blocks.filter((b) => b.type === "section") as unknown as { style: Record<string, string> }[];
     expect(rows).toHaveLength(2);
-    for (const r of rows) { expect(r.style.tone).toBe("dark"); expect(r.style.padX).toBe("l"); }
+    for (const r of rows) expect(r.style.padX).toBe("l");
+    // Con fondo propio (capas) el tono vive solo en la fila que lo lleva
+    expect(rows[0].style.tone).toBe("dark");
+    expect(rows[1].style.tone).not.toBe("dark");
     expect(rows[0].style.padTop).toBe("l");
     expect(rows[1].style.padBottom).toBe("s");
     expect(check.losses.some((l) => l.code === "rowsLook")).toBe(true);
+  });
+});
+
+describe("Revisión 4: fondo del estilo y tono por fila", () => {
+  const cardsB = (extra: Record<string, unknown>) =>
+    ({ ...(createBlock("cards", { title: "", intro: "", columns: "3", items: Array.from({ length: 6 }, (_, i) => ({ title: `C${i}`, text: "x" })) }) as PageBlock), id: "cc", ...extra }) as PageBlock;
+  const rowsOf = (c: ReturnType<typeof planConversion>) => (c && c.ok ? (c.blocks.filter((b) => b.type === "section") as unknown as { style: Record<string, string> }[]) : []);
+  it("fondo de «Estilo» (color) con varias filas: avisa y el tono no va a la fila sin fondo", () => {
+    const c = planConversion([cardsB({ style: { background: "color", bgColor: "#111111", tone: "light" } })], "cc");
+    expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(true);
+    const rows = rowsOf(c);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].style.tone).toBe("light");
+    expect(rows[1].style.tone).not.toBe("light");
+  });
+  it("degradado e imagen de «Estilo» también avisan", () => {
+    for (const background of ["gradient", "image"]) {
+      const c = planConversion([cardsB({ style: { background, tone: "light" } })], "cc");
+      expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(true);
+    }
+  });
+  it("sin fondo propio el tono se repite en todas las filas y no hay aviso", () => {
+    const c = planConversion([cardsB({ style: { tone: "dark" } })], "cc");
+    expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(false);
+    for (const r of rowsOf(c)) expect(r.style.tone).toBe("dark");
   });
 });

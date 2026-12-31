@@ -32,12 +32,20 @@ export function carryBlockProps<T extends PageBlock>(from: PageBlock, to: T): T 
 }
 
 /** Tono y espaciado lateral del módulo original se repiten en cada fila; el espaciado vertical, arriba solo en la primera y abajo solo en la última. */
+/** El módulo tiene fondo propio (el de «Estilo» —color, degradado, imagen—, capas o «Relleno propio»). */
+export function hasOwnBackground(b: PageBlock): boolean {
+  const x = b as unknown as { style?: { background?: string }; layers?: unknown[]; look?: unknown };
+  return (!!x.style?.background && x.style.background !== "none") || !!(x.layers && x.layers.length) || !!x.look;
+}
+
 export function shareRowStyle(from: PageBlock, rows: PageBlock[]): void {
   if (rows.length < 2) return;
   const fs = ((from as unknown as { style?: Record<string, unknown> }).style ?? {}) as Record<string, unknown>;
   rows.forEach((r, k) => {
     const st = { ...(((r as unknown as { style?: Record<string, unknown> }).style) ?? {}) };
-    for (const key of ["tone", "padX", "width"]) if (fs[key] !== undefined) st[key] = fs[key];
+    // El tono (claro/oscuro) acompaña al fondo: con fondo propio solo vive en la fila que lo lleva; sin fondo, en todas
+    for (const key of ["padX", "width"]) if (fs[key] !== undefined) st[key] = fs[key];
+    if (!hasOwnBackground(from) && fs.tone !== undefined) st.tone = fs.tone;
     if (fs.padTop !== undefined && k === 0) st.padTop = fs.padTop;
     if (fs.padBottom !== undefined && k === rows.length - 1) st.padBottom = fs.padBottom;
     if (k > 0 && fs.padTop === undefined) delete st.padTop;
@@ -211,7 +219,7 @@ function cardsPlan(b: BlockOf<"cards">): CompositionPlan | { reason: ConversionR
   shareRowStyle(b, rows);
   if (rows.length > 1) {
     notes.push({ code: "rows" });
-    if ((b.layers && b.layers.length) || b.look) losses.push({ code: "rowsLook" });
+    if (hasOwnBackground(b)) losses.push({ code: "rowsLook" });
   }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
   return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x, k) => (k === 0 && x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
@@ -255,7 +263,7 @@ function featuresPlan(b: BlockOf<"features">): CompositionPlan | { reason: Conve
   shareRowStyle(b, rows);
   if (rows.length > 1) {
     notes.push({ code: "rows" });
-    if ((b.layers && b.layers.length) || b.look) losses.push({ code: "rowsLook" });
+    if (hasOwnBackground(b)) losses.push({ code: "rowsLook" });
   }
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
   return { blocks: [...headerBlocks(d.title, d.intro), ...rows].map((x) => (x === rows[0] ? x : carryVisibility(b, x))), losses, notes };
