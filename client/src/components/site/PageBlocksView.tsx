@@ -199,18 +199,42 @@ type TagName = "h1" | "h2" | "h3" | "p" | "span" | "div" | "figcaption" | "dd" |
  * los marcadores y, al salir, otra vez los datos.
  */
 /**
- * Escribe el HTML de un campo editable. Con el cursor dentro de un enlace, Chromium puede lanzar NotFoundError
- * («the node to be removed is no longer a child…») si el vaciado del contenido dispara un foco/desenfoque anidado:
- * eso tumbaba el lienzo entero. Se reintenta ya fuera de ese evento y, si vuelve a fallar, se deja el contenido como está.
+ * El lienzo saca del orden del tabulador lo interactivo de los bloques no seleccionados (StudioCanvas): a los enlaces del
+ * texto enriquecido les añade `data-studio-tab` y `tabindex="-1"`. Esos atributos son del editor, no del documento.
+ */
+const CANVAS_ATTRS = / data-studio-tab="[^"]*"| tabindex="-1"/g;
+
+/** HTML del campo sin los atributos que el propio lienzo añade a los enlaces */
+function cleanEditableHtml(el: HTMLElement) {
+  return el.innerHTML.replace(CANVAS_ATTRS, "");
+}
+
+/** ¿El campo ya muestra este HTML? (sin contar los atributos que el propio lienzo añade a los enlaces) */
+function sameEditableHtml(el: HTMLElement, html: string) {
+  const live = el.innerHTML;
+  return live === html || live.replace(CANVAS_ATTRS, "") === html;
+}
+
+/** ¿Hay que reescribir el campo? Nunca mientras el foco o el cursor están dentro de él (p. ej. dentro de un enlace). */
+function needsRewrite(el: HTMLElement | null, html: string): el is HTMLElement {
+  return !!el && !el.contains(el.ownerDocument.activeElement) && !sameEditableHtml(el, html);
+}
+
+/**
+ * Escribe el HTML de un campo editable. Causa raíz del fallo con enlaces: el lienzo añade atributos a los enlaces, así que
+ * `innerHTML` nunca coincidía con el documento y el campo se reescribía al empezar a editar, justo cuando el foco estaba en el
+ * enlace (focusable con tabindex -1): al retirarlo, Chromium disparaba un desenfoque anidado que reescribía el campo otra vez
+ * («NotFoundError: the node to be removed is no longer a child…») o dejaba la pestaña colgada. Ahora no se reescribe si solo
+ * difieren esos atributos ni si el foco está dentro. Si Chromium aun así lanza el error, se reintenta fuera del evento.
  */
 function setEditableHtml(el: HTMLElement, html: string) {
-  if (el.innerHTML === html) return;
+  if (sameEditableHtml(el, html)) return;
   try {
     el.innerHTML = html;
   } catch {
     queueMicrotask(() => {
       try {
-        if (el.isConnected && el.innerHTML !== html) el.innerHTML = html;
+        if (el.isConnected && !sameEditableHtml(el, html)) el.innerHTML = html;
       } catch {
         /* el contenido se resincroniza en el siguiente cambio */
       }
@@ -421,12 +445,12 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
   const focusRaw = useRef<string | null>(null);
   const live = useLiveCommit(ed, () => {
     const el = ref.current;
-    if (el && el.innerHTML !== rawRef.current) ed.onText(block.id, k, el.innerHTML);
+    if (el && cleanEditableHtml(el) !== rawRef.current) ed.onText(block.id, k, cleanEditableHtml(el));
   });
   useLayoutEffect(() => {
     const el = ref.current;
     // El HTML del documento llega saneado del servidor; lo que se escribe aquí se sanea al guardar el borrador
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
+    if (needsRewrite(el, html)) setEditableHtml(el, html);
   }, [html, editable]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -457,7 +481,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
       setEditableHtml(el, startRaw.current === rawRef.current ? html : startRaw.current);
       return;
     }
-    const next = el.innerHTML;
+    const next = cleanEditableHtml(el);
     const untouched = next === focusBase.current && rawRef.current === focusRaw.current;
     focusBase.current = null;
         focusRaw.current = null;
@@ -599,7 +623,7 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
           startRaw.current = raw;
           if (raw !== html && e.currentTarget.innerHTML === html) setEditableHtml(e.currentTarget, raw);
           // Solo al empezar la edición: volver a enfocar (p. ej. tras escribir un enlace) no cambia la línea base
-          if (focusBase.current === null) { focusBase.current = e.currentTarget.innerHTML; focusRaw.current = rawRef.current; }
+          if (focusBase.current === null) { focusBase.current = cleanEditableHtml(e.currentTarget); focusRaw.current = rawRef.current; }
         }}
         onBlur={(e) => {
           // Al pulsar la barra de formato (o escribir el enlace) se sigue editando
@@ -837,7 +861,7 @@ function RichTitle({ html, as: Tag, className, style }: { html: string; as: TagN
 
 /** Solo etiquetas en línea de un titular al volcar lo escrito en el lienzo (el servidor lo vuelve a sanear con su lista blanca). */
 function titleHtmlOf(el: HTMLElement): string {
-  return inlineTitleHtml(el.innerHTML.replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
+  return inlineTitleHtml(cleanEditableHtml(el).replace(/<div>/gi, "<br>").replace(/<\/div>/gi, ""));
 }
 
 /**
@@ -861,7 +885,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
   });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
+    if (needsRewrite(el, html)) setEditableHtml(el, html);
   }, [html, editable, Tag]);
   useLayoutEffect(() => {
     if (editable && ref.current) takePendingFocus(block.id, k, ref.current);
@@ -871,7 +895,7 @@ function EditableRichTitle({ ed, block, html, as: Tag, className, style }: { ed:
     <El
       ref={(el: HTMLElement | null) => {
         ref.current = el;
-        if (el && el.ownerDocument.activeElement !== el && el.innerHTML !== html) setEditableHtml(el, html);
+        if (needsRewrite(el, html)) setEditableHtml(el, html);
       }}
       style={style}
       data-part={k}
