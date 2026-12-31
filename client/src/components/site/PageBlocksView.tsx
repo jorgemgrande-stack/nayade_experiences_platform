@@ -2613,7 +2613,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       </div>
     ) : null;
   }
-  if (b.type === "tabs") body = b.data.items.length ? <Tabs d={b.data} renderLink={renderLink} parts={{
+  if (b.type === "tabs") body = b.data.items.length ? <Tabs geo={(part) => geoAttr(b, part)} d={b.data} renderLink={renderLink} parts={{
     text: (k, value, o) => <Txt k={k} value={value} as={o?.as} className={o?.className} multiline={o?.multiline} />,
     attrs: (k) => partAttrs(ed, b, k),
     hidden: (k) => partGone(b, k),

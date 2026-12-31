@@ -187,7 +187,8 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
-export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
+const NO_GEO = () => ({});
+export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
   const items = d.items;
   const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
@@ -290,7 +291,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
         return (
           <>
             {parts.image}
-            <div className="space-y-3 p-5 md:p-6">
+            <div {...geo("pad")} className="space-y-3 p-5 md:p-6">
               {order.filter((k) => k !== "image").map((k) => parts[k])}
             </div>
           </>
@@ -300,13 +301,13 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
         const imageFirst = order.indexOf("image") <= order.indexOf("text");
         const rest = order.filter((k) => k !== "image").map((k) => parts[k]);
         return (
-          <div className="grid items-center gap-5 p-5 md:grid-cols-2 md:p-6">
+          <div {...geo("pad")} className="grid items-center gap-5 p-5 md:grid-cols-2 md:p-6">
             <div {...(devOrder ? { "data-side": "image" } : {})} className={cn(!devOrder && !imageFirst && "md:order-2")}>{parts.image}</div>
             <div {...(devOrder ? { "data-side": "rest" } : {})} className={devOrder ? "flex flex-col gap-3" : "space-y-3"}>{rest}</div>
           </div>
         );
       }
-      return <div className={cn(devOrder ? "flex flex-col gap-3" : "space-y-3", "p-5 md:p-6")}>{order.map((k) => parts[k])}</div>;
+      return <div {...geo("pad")} className={cn(devOrder ? "flex flex-col gap-3" : "space-y-3", "p-5 md:p-6")}>{order.map((k) => parts[k])}</div>;
     })();
     return (
       <div
@@ -318,7 +319,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
         tabIndex={0}
         data-tab-anim={anim ?? undefined}
         style={anim ? { animationDuration: `${animMs}ms` } : undefined}
-        {...(!hasRich ? { "data-tab-box": i } : {})}
+        {...(!hasRich ? { "data-tab-box": i, ...geo("pad") } : {})}
         className={cn(side ? "min-w-0" : "py-5", !hasRich && "whitespace-pre-line text-muted-foreground")}
       >
         {hasRich ? (
@@ -346,6 +347,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       {...(partial ? { "data-tabs-list": "" } : {})}
       data-anchors={anchors.filter(Boolean).join(" ") || undefined}
       role="tablist"
+      {...geo("actions")}
       aria-orientation={side ? "vertical" : "horizontal"}
       className={cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
       onKeyDown={onKey}
@@ -358,6 +360,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
             type="button"
             role="tab"
             data-typo-trigger=""
+            {...geo("row")}
             id={`${id}-t${i}`}
             aria-controls={`${id}-p${i}`}
             aria-selected={on}
@@ -379,12 +382,12 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     </div>
   );
   return (
-    <div data-tabs={id} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
+    <div data-tabs={id} {...geo("content")} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
       {anim && <style>{TAB_ANIM_CSS}</style>}
       {stateCss && <style>{stateCss}</style>}
       {respCss && <style>{respCss}</style>}
       {fallback}
-      <div {...(partial ? { "data-tabs-wrap": "" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+      <div {...(partial ? { "data-tabs-wrap": "" } : {})} {...(side && !hideSelector && geo("content")["data-geo"] ? { "data-geo-side": d.layout === "right" ? "right" : "left" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}
         {/* En el móvil el panel de la pestaña elegida queda justo debajo de la lista */}
         {d.layout === "bottom" ? tablist : <div className={cn("min-w-0", d.layout === "right" && !hideSelector && "md:order-1")}>{items.map(panel)}</div>}

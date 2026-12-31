@@ -68,7 +68,9 @@ export const GEO_BY_TYPE: Partial<Record<BlockType, Partial<Record<GeoRegion, Ge
   testimonials: cards,
   // Con marco propio y contenido a todo su ancho
   gallery: page, carousel: page, map: page, contact_form: page, form: page, pricebox: page, logos: page, icon: page, button_group: page,
-  tabs: page, timeline: page, comparison: page, countdown: page, podcast: page, before_after: page,
+  // Pestañas: el conjunto, la tira o lista del selector (su anchura es la de la columna cuando va al lado), cada botón y el panel
+  tabs: { page: PAGE, content: BOX, items: ["minH", "pad"], rows: ["minH", "pad"], actions: ["maxW", "align", "gap"] },
+  timeline: page, comparison: page, countdown: page, podcast: page, before_after: page,
   filter_list: page, collection_list: page, html: page, video: page, products: page, upcoming_dates: page, contribution: page,
   site_reviews: page, blog_posts: page, legal_doc: page,
 };
@@ -155,8 +157,17 @@ export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel
         if (g.gapX) d.push(`column-gap:${lenCss(g.gapX)}`);
         if (g.gapY) d.push(`row-gap:${lenCss(g.gapY)}`);
       }
+      if (type === "tabs" && r === "actions" && g.maxW) {
+        const w = dimCss(g.maxW);
+        css += rule(`[data-lay="${id}"] [data-geo-side="left"]`, [`grid-template-columns:${w} minmax(0,1fr)`]) + rule(`[data-lay="${id}"] [data-geo-side="right"]`, [`grid-template-columns:minmax(0,1fr) ${w}`]);
+      }
+      // En las pestañas el relleno es el del interior del panel: la foto sigue llegando a los bordes
+      if (r === "items" && type === "tabs") {
+        const box = `[data-lay="${id}"] [data-tab-box]`;
+        css += rule(box, d) + rule(`${box} [data-geo="pad"],${box}[data-geo="pad"]`, pads);
+      }
       // En las tarjetas con foto el relleno es el de su texto: la foto sigue llegando a los bordes
-      if (r === "items" && type === "cards") css += rule(sel[r], d) + rule(`${sel[r]} [data-geo="pad"]`, pads);
+      else if (r === "items" && type === "cards") css += rule(sel[r], d) + rule(`${sel[r]} [data-geo="pad"]`, pads);
       else css += rule(sel[r], [...d, ...pads]);
     }
     return css ? `@media ${DEVICE_MEDIA[dv]}{${css}}` : "";

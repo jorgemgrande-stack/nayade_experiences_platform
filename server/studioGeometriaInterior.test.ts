@@ -65,7 +65,7 @@ describe("medidas interiores: el lienzo, la vista previa y la web pintan lo mism
   const MARK: Record<string, (t: BlockType) => string> = {
     page: (t) => (t === "section" ? 'data-geo-page="b1"' : '<section'),
     content: () => 'data-geo="content"',
-    items: (t) => (t === "accordion" || t === "faq" ? 'data-geo="item"' : 'data-fx="item"'),
+    items: (t) => (t === "tabs" ? "data-tab-box" : t === "accordion" || t === "faq" ? 'data-geo="item"' : 'data-fx="item"'),
     rows: () => 'data-geo="row"',
     actions: () => 'data-geo="actions"',
   };
