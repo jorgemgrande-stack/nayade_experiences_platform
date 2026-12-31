@@ -298,10 +298,8 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         <LenInput id={`${id}-fs`} label={tx("Tamaño")} value={own.fontSize} units={["px", "rem"]} onChange={(v) => (v ? patch({ fontSize: v }, "fs") : drop("fontSize"))} />
         <div className="flex items-center gap-1">
           <label htmlFor={`${id}-fw`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Grosor")}</label>
-          <select id={`${id}-fw`} value={own.weight ?? ""} className={fieldCls} onChange={(e) => (e.target.value ? patch({ weight: Number(e.target.value) }, "fw") : drop("weight"))}>
-            <option value="">{tx("Predeterminado")}</option>
-            {BX_WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-          </select>
+          <input id={`${id}-fw`} type="number" min={100} max={900} step={10} list={`${id}-fw-list`} value={own.weight ?? ""} placeholder={tx("Predeterminado")} className={fieldCls} onChange={(e) => (e.target.value === "" ? drop("weight") : patch({ weight: Number(e.target.value) }, "fw"))} />
+          <datalist id={`${id}-fw-list`}>{BX_WEIGHTS.map((w) => <option key={w} value={w} />)}</datalist>
         </div>
         <NumField id={`${id}-tr`} label={tx("Espaciado")} value={own.tracking} min={-0.1} max={0.5} step={0.01} suffix="em" onChange={(n) => (n === undefined ? drop("tracking") : patch({ tracking: n }, "tr"))} />
         <div className="flex items-center gap-1">
