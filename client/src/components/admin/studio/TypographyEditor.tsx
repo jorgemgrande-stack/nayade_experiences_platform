@@ -274,6 +274,8 @@ export function TypographyEditor({ block, update }: { block: PageBlock; update: 
         <fieldset disabled={inherited.has("letterSpacing")}><NumUnit id={id("ls")} label={tx("Espaciado entre letras")} value={mine.letterSpacing} units={SPACING_UNITS} limits={TYPO_LIMITS.letterSpacing} step="0.01" onChange={(v) => set("letterSpacing", v)} /></fieldset>
         <fieldset disabled={inherited.has("wordSpacing")}><NumUnit id={id("ws")} label={tx("Espaciado entre palabras")} value={mine.wordSpacing} units={SPACING_UNITS} limits={TYPO_LIMITS.wordSpacing} step="0.01" onChange={(v) => set("wordSpacing", v)} /></fieldset>
         <NumUnit id={id("mw")} label={tx("Ancho máximo del texto")} value={mine.maxWidth} units={WIDTH_UNITS} limits={TYPO_LIMITS.maxWidth} step="1" onChange={(v) => set("maxWidth", v)} />
+        {target === "body" && <NumUnit id={id("pg")} label={tx("Separación entre párrafos")} value={mine.paragraphGap} units={SPACING_UNITS} limits={TYPO_LIMITS.paragraphGap} step="0.1" onChange={(v) => set("paragraphGap", v)} />}
+        {target === "body" && <p className="self-end text-xs text-muted-foreground">{tx("La separación actúa entre párrafos del texto enriquecido, no entre saltos de línea de un texto simple.")}</p>}
       </div>
       {mine.maxWidth && <Pick label={tx("Colocar la caja de texto")} value={mine.boxAlign} options={BOX_ALIGNS} labels={ALIGN_LABEL} empty={tx("Sin cambiar")} onChange={(v) => set("boxAlign", v)} />}
       <p className="text-xs text-muted-foreground">{tx("Interlineado: «×» es relativo a la letra; px y rem son exactos. El ancho en «ch» equivale a caracteres por línea.")}</p>
