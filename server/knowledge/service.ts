@@ -103,6 +103,8 @@ const NEW_CONSUMERS: ReadonlySet<string> = new Set(["elea", "voice_tool", "copil
 
 /** Tope del texto de tarifas dentro de una respuesta. */
 const TARIFF_MAX_CHARS = 700;
+/** Lo que se espera por las tarifas: la voz dispone de 1,5 s en total y sin ellas la respuesta documental sigue valiendo. */
+const TARIFF_WAIT_MS = 700;
 
 export class KnowledgeService {
   constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now, private readonly tariffs?: () => Promise<Tariff[]>) {}
@@ -110,18 +112,22 @@ export class KnowledgeService {
   /** Tarifas vigentes que responden a la consulta (dato en vivo, no una entrada guardada). Cualquier fallo: ninguna. */
   private async liveHit(query: string, maxChars: number): Promise<Retrieved | null> {
     if (!this.tariffs) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const text = tariffAnswer(await this.tariffs(), query, Math.min(maxChars, TARIFF_MAX_CHARS));
+      const late = new Promise<Tariff[]>((resolve) => { timer = setTimeout(() => resolve([]), TARIFF_WAIT_MS); });
+      const text = tariffAnswer(await Promise.race([this.tariffs(), late]), query, Math.min(maxChars, TARIFF_MAX_CHARS));
       return text ? { entry: tariffEntry(text, this.now()), score: 100, reasons: ["tarifas vigentes"] } : null;
     } catch {
       return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
   /** La recuperación de siempre con las tarifas en vivo por delante, cuando la pregunta va de eso. */
-  private async retrieve(entries: readonly KnowledgeEntry[], query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null; limit?: number; maxChars?: number }): Promise<RetrieveResult> {
+  private async retrieve(entries: readonly KnowledgeEntry[], query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null; limit?: number; maxChars?: number; live?: boolean }): Promise<RetrieveResult> {
     const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
-    const live = await this.liveHit(query, opts.maxChars ?? 3000);
+    const live = opts.live === false ? null : await this.liveHit(query, opts.maxChars ?? 3000);
     return live ? { ...r, hits: [live, ...r.hits].slice(0, Math.max(1, opts.limit ?? 6)), insufficient: false } : r;
   }
 
@@ -297,7 +303,7 @@ export class KnowledgeService {
   }
 
   /** Lo que recibe un asistente: estado explícito + bloque ya filtrado. Un fallo técnico NUNCA se convierte en texto improvisado. */
-  async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
+  async forConsumer(consumer: KnowledgeConsumer, query: string, opts: { lang?: string | null; limit?: number; maxChars?: number; live?: boolean } = {}): Promise<KnowledgeResult & { retrieval: RetrieveResult | null }> {
     try {
       const schema = await this.store.schema();
       const entries = await this.forChannel(consumer);

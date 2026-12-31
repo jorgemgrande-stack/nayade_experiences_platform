@@ -311,7 +311,7 @@ export class ReceptionService {
     const s = settings ?? (await this.d.store.settings());
     const prompt = await this.promptFor("chat", s);
     const live = s.includeCatalog && this.d.tariffs ? await this.d.tariffs(question).catch(() => "") : "";
-    return live ? `${prompt}\n\n# Tarifas (dato en vivo; manda sobre cualquier importe anterior)\n${live}` : prompt;
+    return live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt;
   }
 
   private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings): Promise<string> {
@@ -594,6 +594,8 @@ export class ReceptionService {
     // conversaciones: sin esto la pantalla decía «0 conversaciones» aunque hubiera habido llamadas
     const connected = !this.belongs(settings, assistantId) && settings.enabled && (await this.d.connectedAssistant?.().catch(() => null))?.id === assistantId;
     if (!this.belongs(settings, assistantId) && !connected) return false;
+    // Las pruebas desde el navegador («Probar mi asistente») no son llamadas de clientes
+    if (connected && call.type === "webCall") return false;
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
     if (!callId) return false;
     const conv = await this.d.store.ensureConversation("voice", callId);

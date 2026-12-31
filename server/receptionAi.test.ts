@@ -331,6 +331,7 @@ describe("servicio: configuración, conocimiento y voz", () => {
     await w2.svc.saveSettings(input(), 1);
     const report = (assistantId: string) => ({ message: { type: "end-of-call-report", call: { id: "llamada-conectada", assistantId }, durationSeconds: 42, endedReason: "customer-ended-call", summary: "Preguntó por los planes." } });
     expect(await w2.svc.recordCallReport(report("asst_ajeno"))).toBe(false);
+    expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "prueba", assistantId: "asst_voz_1", type: "webCall" } } })).toBe(false);
     expect(await w2.svc.recordCallReport(report("asst_voz_1"))).toBe(true);
     await w2.svc.recordCallReport(report("asst_voz_1"));
     expect(w2.store.convs).toHaveLength(1);

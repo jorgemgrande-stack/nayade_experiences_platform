@@ -54,3 +54,25 @@ describe("preguntas habladas", () => {
     expect(r.hits.map((h) => h.entry.id)).toEqual(["kn:1"]);
   });
 });
+
+describe("importes que no pueden salir mal", () => {
+  it("por sede, IVA distinto por periodo y «WhatsApp Business» no es el plan Business", () => {
+    expect(tariffLine(t({ key: "h", name: "Hotel", monthlyCents: 100, perSite: true }))).toContain("por sede");
+    expect(tariffLine(t({ key: "a", name: "A", monthlyCents: 100, yearlyCents: 1000, taxByPeriod: { monthly: true, yearly: false } }))).toBe("A: 1 € al mes (IVA incluido) o 10 € al año (más IVA).");
+    expect(namedTariffs([t({ key: "business", name: "Business", isPlan: true })], "cuánto cuesta WhatsApp Business")).toEqual([]);
+    expect(tariffAnswer(CAT, "vale, gracias")).toBe("");
+  });
+  it("lo que no cabe se nombra como que hay más", () => {
+    const many = [CAT[0], ...Array.from({ length: 30 }, (_, i) => t({ key: `p${i}`, name: `Producto ${i}`, monthlyCents: 100 }))];
+    const r = tariffAnswer(many, "precios", 300);
+    expect(r).toContain("entre otros");
+    expect(r.length).toBeLessThanOrEqual(300);
+  });
+  it("Elea no fija tarifas en sus instrucciones y una lectura lenta no deja sin respuesta", async () => {
+    const store = { list: async () => [], legacy: async () => [], schema: async () => ({ ready: true }) } as never;
+    const voice = { channel: "voice", assistant: "elea" } as const;
+    expect((await new KnowledgeService(store, () => 1, async () => CAT).forConsumer(voice, "precios", { live: false })).block).toBe("");
+    const slow = await new KnowledgeService(store, () => 1, () => new Promise<Tariff[]>(() => {})).forConsumer(voice, "precios");
+    expect(slow.block).toBe("");
+  });
+});

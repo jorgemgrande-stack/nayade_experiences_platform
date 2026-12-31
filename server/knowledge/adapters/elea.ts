@@ -48,7 +48,8 @@ export async function eleaKnowledgeFor(tenant: string, deps: EleaKnowledgeDeps, 
   if (!(await resolveFlags(deps.flags ?? knowledgeFlags, t)).elea) return fallback;
   return withTimeout(
     (async () => {
-      const r = await deps.service().forConsumer({ channel: "voice", assistant: "elea" }, query, { limit: 6, maxChars: 3000 });
+      // Este texto queda fijo en las instrucciones publicadas: nunca lleva tarifas (se consultan en la llamada)
+      const r = await deps.service().forConsumer({ channel: "voice", assistant: "elea" }, query, { limit: 6, maxChars: 3000, live: false });
       return (r.state === "ok" || r.state === "stale" || r.state === "conflicting") && r.block ? r.block : fallback;
     })(),
     deps.timeoutMs ?? KNOWLEDGE_TIMEOUT_MS,
