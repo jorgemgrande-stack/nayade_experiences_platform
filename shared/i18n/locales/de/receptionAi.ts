@@ -4,7 +4,7 @@ import type es from "../es/receptionAi";
 export default {
   eyebrow: "Elephant Connect",
   title: "Virtuelle KI-Rezeption",
-  description: "Sie nimmt Anrufe und den Chat deiner Website entgegen, wenn dein Team nicht kann: Sie antwortet mit deinen Informationen, prüft die ungefähre Verfügbarkeit, legt Anfragen im CRM an und stellt Anrufe zu den Zeiten deines Teams durch.",
+  description: "Sie nimmt Anrufe und den Chat deiner Website entgegen, wenn dein Team nicht kann: Sie antwortet mit deinen Informationen, prüft die ungefähre Verfügbarkeit, erfasst Anfragen und stellt Anrufe zu den Zeiten deines Teams durch.",
   tab: {
     registry: "Protokoll",
     settings: "Konfiguration",
