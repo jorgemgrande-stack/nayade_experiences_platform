@@ -859,6 +859,7 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Indicador de cada pregunta": "Anzeige je Frage",
   "Una caja por pregunta": "Ein Kasten je Frage",
   "Separación entre párrafos": "Abstand zwischen Absätzen",
+  "La separación actúa entre párrafos del texto enriquecido, no entre saltos de línea de un texto simple.": "Der Abstand wirkt zwischen Absätzen im formatierten Text, nicht zwischen Zeilenumbrüchen in einfachem Text.",
   "Espaciador": "Abstandhalter",
   "Un hueco entre bloques con la altura que elijas": "Ein Abstand zwischen Blöcken in der gewünschten Höhe",
   "Pequeña": "Klein",
