@@ -23,7 +23,7 @@ import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 import { NumbersService } from "./numbers";
 import { PbxService } from "./pbx";
 import { readyForWebhook } from "./webhookReadiness";
-import { diagnoseTelephony, rollup, type TelephonyFacts } from "../../shared/telephonyDiagnosis";
+import { diagnoseTelephony, rollup, type DiagService, type TelephonyFacts } from "../../shared/telephonyDiagnosis";
 
 export const TELEPHONY_SERVICES = ["pbx", "crm", "whatsapp", "voice", "sms"] as const;
 export type TelephonyService = (typeof TELEPHONY_SERVICES)[number];
@@ -78,6 +78,8 @@ export interface Externals {
   providerAgeMs?: () => Promise<number | null>;
   /** ¿Tiene la empresa la licencia de Reception AI? (producto distinto de Voice: no se deduce de `voice-ai`). */
   receptionLicensed?: () => Promise<boolean>;
+  /** Reception AI contratada y pendiente de configurar (no es «no contratada»). */
+  receptionPendingSetup?: () => Promise<boolean>;
 }
 
 export interface ServiceView {
@@ -181,7 +183,7 @@ export class OnboardingService {
     return { e164: number };
   }
 
-  private async services(o: { access: Access; data: OnboardingData; account: AccountState; numbers: ZadarmaNumber[] }): Promise<ServiceView[]> {
+  private async services(o: { access: Access; setup?: Access; data: OnboardingData; account: AccountState; numbers: ZadarmaNumber[] }): Promise<ServiceView[]> {
     const { access, data, account, numbers } = o;
     const sim = this.d.mode() === "simulated";
     const ok: ServiceState = sim ? "simulated_ok" : "operational";
@@ -205,6 +207,10 @@ export class OnboardingService {
         number: assigned ? { id: assigned.id, e164: assigned.e164 } : null,
       });
 
+      if (!licensed && o.setup?.[module].allowed) {
+        pending.push("Ya lo tienes contratado: complétalo en Mi Big Elephant («Completar configuración»). No hay que comprar nada.");
+        return view("pending_setup", false);
+      }
       if (!licensed) {
         pending.push(access[module].reason ?? "No está incluido en tu plan.");
         // SMS sin producto abierto no es «no contratado»: todavía no se vende.
@@ -267,7 +273,7 @@ export class OnboardingService {
     const account = await this.d.store.account();
     const numbers = await this.d.store.numbers();
     const data = await this.data();
-    const services = await this.services({ access, data, account: account.state, numbers });
+    const services = await this.services({ access, setup, data, account: account.state, numbers });
     const selected = services.filter((s) => s.selected);
     const isReady = (s: ServiceView) => s.state === "operational" || s.state === "simulated_ok";
     const wanted = Array.from(new Set(selected.map((s) => s.module)));
@@ -329,17 +335,17 @@ export class OnboardingService {
   }
 
   /** «Comprobar»: trae los números del proveedor (si hay cuenta) y vuelve a evaluar cada servicio. */
-  async check(access: Access) {
+  async check(access: Access, setup?: Access) {
     if ((await this.d.store.account()).state === "active") await new NumbersService(this.d).syncNumbers();
     await this.d.store.setSetting("onboarding", { ...(await this.data()), checkedAt: this.d.now().toISOString() });
-    return this.view(access);
+    return this.view(access, setup);
   }
 
   /**
    * Diagnóstico de comunicaciones: ocho estados independientes (cuenta, numeración, centralita, extensiones, Voice AI,
    * Reception AI, WhatsApp AI y SMS) y el estado general de Elephant Voice con su detalle. Solo lee; no llama a nadie.
    */
-  async diagnosis(access: Access) {
+  async diagnosis(access: Access, setup?: Access) {
     const account = await this.d.store.account();
     const numbers = await this.d.store.numbers();
     const pbx = await new PbxService(this.d).get();
@@ -364,7 +370,15 @@ export class OnboardingService {
       smsSender: numbers.some((n) => n.assignments.some((a) => a.module === "sms")),
       licensed: { telephony: access.pbx.allowed || access.voice.allowed || access.whatsapp.allowed, phone: access.pbx.allowed, pbx: access.pbx.allowed, voice: access.voice.allowed, reception: receptionLicensed, whatsapp: access.whatsapp.allowed, sms: access.sms.allowed },
     };
-    const items = diagnoseTelephony(facts);
+    const receptionPending = !receptionLicensed && this.ext.receptionPendingSetup ? await this.ext.receptionPendingSetup().catch(() => false) : false;
+    const contracted = (m: ZadarmaModule) => !access[m].allowed && !!setup?.[m].allowed;
+    const waiting: Partial<Record<DiagService, boolean>> = {
+      pbx: contracted("pbx"), sip: contracted("pbx"), voice_ai: contracted("voice"), reception_ai: receptionPending, whatsapp_ai: contracted("whatsapp"), sms: contracted("sms"),
+    };
+    // Contratado y sin marcar como operativo: se dice así; «no incluido» haría pensar en volver a comprarlo.
+    const items = diagnoseTelephony(facts).map((i) => (i.state === "not_licensed" && waiting[i.service]
+      ? { ...i, state: "pending" as const, stateLabel: "Contratado, pendiente de configuración" }
+      : i));
     // Elephant Phone (telefonía convencional, sin IA) y Elephant Voice (la incluye, más el agente) se resumen por separado
     return { items, phone: access.pbx.allowed ? rollup(items, ["account", "numbers", "pbx", "sip", "sms"]) : null, voice: rollup(items, ["account", "numbers", "pbx", "sip", "voice_ai"]) };
   }

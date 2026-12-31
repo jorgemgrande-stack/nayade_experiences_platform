@@ -29,7 +29,7 @@ import { NumberStatusBadge, SimulatedBanner, selectClass } from "./telefoniaUi";
 type View = inferRouterOutputs<AppRouter>["zadarma"]["onboarding"];
 type Service = View["services"][number];
 
-const TONES: Record<ServiceState, Tone> = { not_licensed: "neutral", unavailable: "neutral", not_configured: "warning", needs_action: "warning", operational: "success", simulated_ok: "info" };
+const TONES: Record<ServiceState, Tone> = { not_licensed: "neutral", pending_setup: "warning", unavailable: "neutral", not_configured: "warning", needs_action: "warning", operational: "success", simulated_ok: "info" };
 const SERVICE_PAGES: Record<Service["service"], { href: string; label: string }> = {
   pbx: { href: PBX_PATH, label: "svcPbx" },
   crm: { href: PBX_PATH, label: "svcCrm" },

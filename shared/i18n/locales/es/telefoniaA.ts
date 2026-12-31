@@ -43,6 +43,7 @@ export default {
   },
   serviceState: {
     not_licensed: "No contratado",
+    pending_setup: "Contratado, pendiente de configuración",
     unavailable: "No disponible todavía",
     not_configured: "Sin configurar",
     needs_action: "Requiere tu intervención",

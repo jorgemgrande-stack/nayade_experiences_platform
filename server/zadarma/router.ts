@@ -153,6 +153,7 @@ const externals: Externals = {
     return at ? Math.max(0, Date.now() - Date.parse(at)) : null;
   },
   receptionLicensed: () => receptionLicensed(false),
+  receptionPendingSetup: () => receptionLicensed(false, { setup: true }),
   receptionReady: async () => (await new TenantDbReceptionStore().settings()).enabled,
 };
 const onboarding = () => new OnboardingService(zadarmaDeps(), externals);
@@ -269,7 +270,7 @@ export const zadarmaRouter = router({
   catalogTariffs: adminSetup(...ANY).input(z.object({ currency: z.string().length(3).default("EUR") }).optional()).query(({ input }) => handle(() => catalog().tariffs(input?.currency ?? "EUR"))),
   /** ¿Se puede registrar ya el aviso de llamadas? Motivos concretos si no (numeración sincronizada, cuenta, autorización). Solo lectura. */
   webhookReadiness: adminSetup(...ANY).query(() => handle(() => readyForWebhook(zadarmaDeps()))),
-  checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true))))),
+  checkServices: adminSetup(...ANY).mutation(() => handle(() => tracked("Comprobación de servicios", async () => onboarding().check(await moduleAccess(true), await moduleAccess(true, { setup: true }))))),
   /** Solo en el recorrido de prueba: simula que el cliente contrata un número directamente en Zadarma. */
   simulateExternalContract: adminSetup(...ANY).input(z.object({ e164: z.string().regex(/^\+34\d{9}$/).optional() }).optional()).mutation(({ input }) =>
     handle(async () => {
@@ -280,7 +281,7 @@ export const zadarmaRouter = router({
   refreshPanel: adminSetup(...ANY).mutation(() => handle(() => onboarding().refreshPanel())),
   setLowBalanceThreshold: adminSetup(...ANY).input(z.object({ value: z.number().min(0).max(100000).nullable() })).mutation(({ input }) => handle(() => onboarding().setLowBalanceThreshold(input.value))),
   /** Ocho estados independientes y el estado general de Elephant Voice con su detalle (solo lectura). */
-  diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false)))),
+  diagnosis: adminSetup(...ANY).query(() => handle(async () => onboarding().diagnosis(await moduleAccess(false), await moduleAccess(false, { setup: true })))),
   voiceChecks: adminFor("voice").query(() => handle(async () => onboarding().voiceChecks(await moduleAccess(false)))),
 
   // ── Programa de socios (reseller) y recorrido de España ─────────────────────────────

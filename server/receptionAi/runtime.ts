@@ -48,10 +48,10 @@ function textOf(content: unknown): string {
 }
 
 /** ¿Licencia `reception-ai` en la empresa en curso? (`write`: activa; si no, también en solo lectura). */
-export async function receptionLicensed(write: boolean): Promise<boolean> {
+export async function receptionLicensed(write: boolean, o: { setup?: boolean } = {}): Promise<boolean> {
   if (!isMultiTenant()) return false;
   try {
-    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write })).allowed;
+    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write, setup: o.setup })).allowed;
   } catch {
     return false;
   }

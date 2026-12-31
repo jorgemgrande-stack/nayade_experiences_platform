@@ -46,6 +46,7 @@ export default {
   },
   serviceState: {
     not_licensed: "Nicht gebucht",
+    pending_setup: "Gebucht, Einrichtung offen",
     unavailable: "Noch nicht verfügbar",
     not_configured: "Nicht konfiguriert",
     needs_action: "Erfordert Ihr Handeln",
