@@ -130,13 +130,14 @@ describe("ES-039 transformar un componente existente en composición", () => {
     const comp = toComposition(tabs)!;
     const all = flatBlocks(comp);
     expect(all.some((b) => b.type === "tabs")).toBe(false);
-    const labels = all.filter((b) => b.type === "button").map((b) => (b.data as { label: string }).label);
-    expect(labels).toEqual(["Uno", "Dos", "Tres", "Más"]);
+    expect(all.filter((b) => b.type === "button").map((b) => (b.data as { label: string }).label)).toEqual(["Más"]);
     const texts = all.filter((b) => b.type === "text").map((b) => (b.data as { html: string }).html).join("");
     expect(texts).toContain("Texto uno");
     expect(texts).toContain("<li>a</li>");
     expect(all.find((b) => b.type === "image")?.data).toMatchObject({ url: "/files/1/a.jpg", alt: "Foto" });
-    const selectors = all.filter((b) => b.type === "button" && b.interact?.on?.[0]?.do?.[0]?.kind === "setState");
+    // Los selectores son textos pulsables: así conservan la tipografía y la línea de la pestaña activa
+    const selectors = all.filter((b) => b.type === "text" && b.interact?.on?.[0]?.do?.[0]?.kind === "setState");
+    expect(selectors.map((b) => (b.data as { html: string }).html.replace(/<[^>]+>/g, ""))).toEqual(["Uno", "Dos", "Tres"]);
     expect(selectors.map((b) => b.interact!.on![0].do[0].value)).toEqual(["0", "1", "2"]);
     const panels = comp.filter((b) => b.type === "section" && b.interact?.react?.length);
     expect(panels.length).toBe(3);
