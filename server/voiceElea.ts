@@ -63,7 +63,7 @@ export const transferTarget = (x: ToolExtras): string | null => {
 
 /** Cuándo y cómo abrir una solicitud; solo se añade si la empresa permite alguna. */
 const requestRule = (s: ReceptionSettings): string => {
-  const what = [s.leadEnabled ? "una solicitud de información o de reserva" : "", s.callbackEnabled ? "que le devuelvan la llamada" : ""].filter(Boolean).join(" o ");
+  const what = [s.leadEnabled ? "una solicitud de información, presupuesto, demostración o reserva" : "", s.callbackEnabled ? "que le devuelvan la llamada" : ""].filter(Boolean).join(" o ");
   return `Excepción a lo anterior: puedes registrar ${what} con la herramienta ${VAPI_TOOL_NAMES.request}. Úsala cuando la persona lo pida, cuando no puedas resolverlo, fuera del horario del equipo o si no se le puede pasar con nadie. ${REQUEST_FLOW_RULE}`;
 };
 

@@ -214,10 +214,12 @@ const INTENTS: Record<string, { label: string; callback?: boolean }> = {
   persona: { label: "Hablar con una persona", callback: true },
 };
 
+const READBACK = "Antes de registrar";
+
 /** Lo que hay que repetir al cliente antes de registrar: el teléfono cifra a cifra y el correo letra a letra. */
 const readback = (nombre: string, phone: string, email: string | null): string => {
   const spell = (s: string) => [...s].map((c) => ({ "@": "arroba", ".": "punto", "-": "guion", _: "guion bajo" })[c] ?? c).join(" ");
-  return `Antes de registrar, repite y pide que confirme: nombre ${nombre}; teléfono ${spell(phone.replace(/^\+/, ""))}${email ? `; correo ${spell(email)}` : ""}.`;
+  return `${READBACK}, repite y pide que confirme: nombre ${nombre}; teléfono ${spell(phone.replace(/^\+/, ""))}${email ? `; correo ${spell(email)}` : ""}.`;
 };
 
 const argInt = (a: Record<string, unknown>, k: string) => {
@@ -513,6 +515,8 @@ export class ReceptionService {
     if (conv && !conv.customerPhone && caller) await this.d.store.updateConversation(conv.id, { customerPhone: caller });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
+    // Lo leído al cliente en turnos ANTERIORES: lo que se añada en este mismo aviso aún no lo ha oído
+    const prior = conv && wantsRequest ? (await this.d.store.messages(conv.id, 30)).filter((m) => m.role === "tool").map((m) => m.content) : [];
     for (const c of calls) {
       let result: string;
       try {
@@ -520,17 +524,18 @@ export class ReceptionService {
           ? "Herramienta no disponible."
           : c.name === VAPI_TOOL_NAMES.request && !conv
             ? REQUEST_FAILED
-            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers);
+            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers, { prior, toolCallId: c.id });
       } catch {
         result = c.name === VAPI_TOOL_NAMES.request ? REQUEST_FAILED : "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }
-      if (conv) await this.d.store.addMessage(conv.id, "tool", "tool", `${c.name}: ${result}`);
+      // La lectura de datos se anota con su identificador: un reenvío del mismo aviso no cuenta como confirmación
+      if (conv) await this.d.store.addMessage(conv.id, "tool", "tool", `${c.name}: ${result}${result.startsWith(READBACK) ? ` [${c.id}]` : ""}`);
       results.push({ toolCallId: c.id, result });
     }
     return { results };
   }
 
-  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[]): Promise<string> {
+  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[], turn: { prior: string[]; toolCallId: string } = { prior: [], toolCallId: "" }): Promise<string> {
     if (name === VAPI_TOOL_NAMES.knowledge) {
       // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
       const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
@@ -582,10 +587,12 @@ export class ReceptionService {
       // Un correo mal dictado no se descarta en silencio
       if (emailRaw && !email && a.sin_correo !== true) return "El correo no es válido: pide que lo deletree y vuelve a llamar. Si prefiere no darlo, envía sin_correo=true. Todavía no está registrada.";
       if (!email && tipo === "presupuesto" && a.sin_correo !== true) return "Para el presupuesto pide el correo y que lo deletree. Si prefiere no darlo, vuelve a llamar con sin_correo=true. Todavía no está registrada.";
-      // Confirmación exigida por el servidor: se registra con confirmado=true o al repetir los mismos datos ya leídos
+      // Confirmación exigida por el servidor: estos mismos datos tienen que haberse leído en un turno anterior, diga lo que
+      // diga «confirmado». Quien aún tiene la herramienta antigua (sin ese campo) confirma repitiendo la petición
       const check = readback(nombre, phone, email);
-      if (a.confirmado !== true && conv && !(await this.d.store.messages(conv.id, 20)).some((m) => m.role === "tool" && m.content.includes(check))) {
-        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
+      if (conv && !turn.prior.some((m) => m.includes(check) && !m.includes(`[${turn.toolCallId}]`))) {
+        const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}`;
+        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
         return `${check} Cuando confirme, vuelve a llamar con confirmado=true; si corrige algo, envía el dato corregido. La solicitud todavía no está registrada.`;
       }
       const motivo = argStr(a, "motivo", 600) ?? "Sin detalle";
@@ -597,11 +604,20 @@ export class ReceptionService {
       const callRef = conv?.externalRef ?? null;
       const intentRef = callRef ? `${callRef}:${tipo}` : null;
       if (intentRef && !(await this.callLead.claim(intentRef))) return "Esa solicitud de esta llamada ya está registrada o en curso: no la repitas. Los cambios posteriores no se le añaden: díselo al cliente si ha corregido algo.";
-      const claimedCall = callRef ? await this.callLead.claim(callRef) : false;
-      if (callRef && !claimedCall && !(await this.d.store.conversation(conv!.id))?.leadId) {
+      let claimedCall = false;
+      let current = conv;
+      try {
+        claimedCall = callRef ? await this.callLead.claim(callRef) : false;
+        current = conv ? ((await this.d.store.conversation(conv.id)) ?? conv) : null;
+      } catch (e) {
+        if (intentRef) await this.callLead.release(intentRef).catch(() => undefined);
+        if (claimedCall) await this.callLead.release(callRef!).catch(() => undefined);
+        throw e;
+      }
+      if (callRef && !claimedCall && !current?.leadId) {
         await this.callLead.release(intentRef!).catch(() => undefined);
         if (conv!.outcomeSource !== "manual") await this.d.store.updateConversation(conv!.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
-        return "De esta llamada ya hay una solicitud registrada o en curso: no la repitas ni des más por hecho.";
+        return "Hay otro registro de esta llamada en curso y esta solicitud todavía no está registrada: vuelve a llamar a la herramienta en unos segundos.";
       }
       let leadId: number;
       try {
@@ -625,11 +641,11 @@ export class ReceptionService {
       if (claimedCall) await this.callLead.complete(callRef!, leadId).catch(() => undefined);
       if (conv) {
         await this.d.store.updateConversation(conv.id, {
-          leadId: conv.leadId ?? leadId,
+          leadId: current?.leadId ?? leadId,
           customerName: nombre,
           customerPhone: phone.slice(0, 32),
           customerEmail: email,
-          ...(conv.outcomeSource === "manual" ? {} : { outcome: (isCallback ? "callback" : "lead_created") as ReceptionOutcome }),
+          ...(conv.outcomeSource === "manual" ? {} : { outcome: (isCallback || current?.outcome === "callback" ? "callback" : "lead_created") as ReceptionOutcome }),
         });
       }
       return `Solicitud registrada. El equipo contactará con ${nombre} en el ${phone}.`;

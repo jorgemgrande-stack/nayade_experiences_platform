@@ -423,7 +423,7 @@ export const VAPI_TOOL_NAMES = {
 export const KNOWLEDGE_TOOL_RULE = `Para preguntas sobre planes, precios, productos, características, diferencias, condiciones, implantación o contratación, y para cualquier otra cosa que no esté en tu información, usa primero la herramienta ${"consultar_conocimiento"} con la pregunta del cliente. Lo que devuelva es información autorizada, igual que la sección «Conocimiento»: cuéntalo, respetando periodo, IVA, «desde», «bajo solicitud», «en preparación» y «próximamente», sin redondear ni convertir importes. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
 
 /** Cómo se registra una solicitud por voz (la misma regla para todos los asistentes). */
-export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación. Regístrala una sola vez por llamada. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
+export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación (entonces envía confirmado=true). Registra una solicitud por cada cosa distinta que pida, sin repetir ninguna. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
 
 /** Prompt de sistema de la recepcionista para un canal. `humansNow` solo se usa en el chat (la voz lo pregunta con una herramienta). */
 export function buildSystemPrompt(p: {
