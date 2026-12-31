@@ -229,14 +229,18 @@ export class PbxService {
       if (f.type !== "hangup") {
         const sig = sha({ f, main: config.mainNumber });
         let applied = 0;
+        const kept: string[] = [];
         for (const ext of target) {
           if (refs.redirects[ext] === sig) continue;
+          // Extensión que ya existía y Elephant no creó: su desvío actual no se puede leer, así que no se sustituye.
+          if (!refs.redirects[ext] && !refs.extensions.includes(ext)) { kept.push(ext); continue; }
           await api.setRedirection({ extension: ext, status: "on", type: f.type === "extension" ? "sip" : f.type, destination: f.destination ?? undefined, condition: "noanswer" });
           refs.redirects[ext] = sig;
           applied++;
           await save();
         }
-        out.push({ item: "Si nadie responde", state: applied ? done : "skipped", note: applied ? (f.type === "voicemail" ? "Buzón de voz de Zadarma." : `Desvío a ${f.destination}.`) : "Ya estaba aplicado." });
+        if (kept.length) out.push({ item: `Desvío de ${kept.join(", ")}`, state: "panel_only", note: "Estas extensiones ya existían en Zadarma: su desvío actual no se puede leer y no se sustituye. Ajústalo en el panel de Zadarma." });
+        if (applied || !kept.length) out.push({ item: "Si nadie responde", state: applied ? done : "skipped", note: applied ? (f.type === "voicemail" ? "Buzón de voz de Zadarma." : `Desvío a ${f.destination}.`) : "Ya estaba aplicado." });
       } else out.push({ item: "Si nadie responde", state: "skipped", note: "Se cuelga: no hay desvío que configurar." });
     } catch (e) {
       if (e instanceof ZadarmaError) {
