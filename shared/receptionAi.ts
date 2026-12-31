@@ -423,7 +423,7 @@ export const VAPI_TOOL_NAMES = {
 export const KNOWLEDGE_TOOL_RULE = `Para preguntas sobre planes, precios, productos, características, diferencias, condiciones, implantación o contratación, y para cualquier otra cosa que no esté en tu información, usa primero la herramienta ${"consultar_conocimiento"} con la pregunta del cliente. Lo que devuelva es información autorizada, igual que la sección «Conocimiento»: cuéntalo, respetando periodo, IVA, «desde», «bajo solicitud», «en preparación» y «próximamente», sin redondear ni convertir importes. Si dice que no tiene el dato, dilo con naturalidad y ofrece dejar una solicitud para que el equipo le conteste; no inventes precios, condiciones ni servicios.`;
 
 /** Cómo se registra una solicitud por voz (la misma regla para todos los asistentes). */
-export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación. Regístrala una sola vez por llamada. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
+export const REQUEST_FLOW_RULE = `Antes de registrar nada pide permiso; después recoge nombre, teléfono y motivo (de una en una), deduce tú el tipo sin preguntárselo, repite los datos y espera su confirmación (entonces envía confirmado=true). Registra una solicitud por cada cosa distinta que pida, sin repetir ninguna. Di que ha quedado registrada SOLO si la herramienta lo confirma; si falla, dilo claramente.`;
 
 /** Prompt de sistema de la recepcionista para un canal. `humansNow` solo se usa en el chat (la voz lo pregunta con una herramienta). */
 export function buildSystemPrompt(p: {
@@ -531,16 +531,18 @@ export function buildVapiAssistant(p: {
     ),
   ];
   if (s.leadEnabled || s.callbackEnabled) {
-    const tipos = [...(s.leadEnabled ? ["informacion", "reserva"] : []), ...(s.callbackEnabled ? ["llamada"] : [])];
+    const tipos = [...(s.leadEnabled ? ["informacion", "presupuesto", "demo", "reserva"] : []), ...(s.callbackEnabled ? ["llamada", "persona"] : [])];
     tools.push(
       fn(
         VAPI_TOOL_NAMES.request,
-        "Registra una solicitud del cliente para que el equipo le conteste (información, reserva o devolver la llamada).",
+        "Registra una solicitud del cliente para que el equipo le conteste. Una llamada por cada cosa que pida. No digas que está registrada hasta que la respuesta lo confirme.",
         {
           tipo: { type: "string", enum: tipos, description: "Qué quiere el cliente." },
           nombre: { type: "string", description: "Nombre del cliente." },
           telefono: { type: "string", description: "Teléfono de contacto." },
-          email: { type: "string", description: "Correo electrónico (opcional)." },
+          email: { type: "string", description: "Correo electrónico, deletreado por el cliente; nunca lo inventes." },
+          sin_correo: { type: "boolean", description: "Solo si el cliente no quiere dar correo." },
+          confirmado: { type: "boolean", description: "Solo cuando el cliente haya confirmado nombre, teléfono y correo repetidos por ti." },
           motivo: { type: "string", description: "Resumen breve de lo que necesita." },
           fecha_preferida: { type: "string", description: "Fecha que le interesa, AAAA-MM-DD (opcional)." },
           personas: { type: "integer", description: "Número de personas (opcional)." },
