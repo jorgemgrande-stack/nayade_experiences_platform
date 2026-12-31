@@ -1,109 +1,130 @@
-# Aceptación definitiva · Elephant Voice + Reception AI (Elea) · 29/12
+# Aceptación y activación · Elephant Voice + Reception AI (Elea)
 
-Documento ÚNICO y ejecutable paso a paso. Sustituye el bloque 9 de `RECORRIDO-ACEPTACION-REAL-28-12.md` (los bloques 1–8c de ese recorrido siguen valiendo para la centralita). Se ejecuta SOLO con Jorge presente, en big-elephant. Nada de lo siguiente se ha hecho todavía: todo lo marcado «desarrollo» está probado con datos sintéticos; **nada está verificado con una llamada real**.
+Documento **único y autosuficiente**. Se ejecuta solo con Jorge presente, en big-elephant. Nada de lo descrito se ha hecho todavía en los proveedores y **nada está verificado con una llamada real**.
 
-## Corrección 30/12 · quién es el asistente y dónde se actualiza
+El recorrido principal es el único que hay que seguir. Las alternativas están en el Anexo A y solo se usan si el paso que las cita falla.
 
-- Elea está conectada en **«Llamadas IA» › Puesta en marcha** (asistente y clave de Vapi). Reception AI **reutiliza ese mismo asistente**: no hay que crear otro ni volver a introducir claves.
-- Elea se actualiza con **«Actualizar instrucciones de Elea»** en «Llamadas IA», no desde «Reception AI › Voz».
-- Por defecto Elea no transfiere ni consulta el conocimiento de la empresa. Ambas cosas requieren la **recepcionista activada** y, además, la transferencia activada con un número válido (paso M) o el interruptor **«Herramienta de voz»** en «Conocimiento» › Asistentes (paso L); después, «Actualizar instrucciones de Elea». Son acciones de Jorge y no se han realizado.
-- La licencia de Reception AI de big-elephant figura pendiente de activación: se activa desde «Mi Big Elephant» (CRM).
+## Recorrido de una llamada
 
-## Arquitectura recomendada y alternativas (resumen; detalle en `docs/reception-ai/ZADARMA-VAPI-DESTINO-SIP.md`)
+Cliente → número virtual → escenario 11 de Zadarma → extensiones 100 y 101 a la vez (20 s) → extensión 103 → desvío SIP `+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai` → número de la troncal en Vapi (región US) → Elea → historial de Big Elephant.
 
-Flujo: cliente → número virtual <número virtual de la empresa> → escenario 11 de Zadarma → 100 y 101 a la vez (20 s) → 103 → desvío SIP → Vapi (recurso «Elea · atención telefónica») → Elea → historial en Big Elephant.
+## Lo que hay que saber antes
 
-| Opción | Destino de la 103 | Recursos nuevos en Vapi | Cuándo |
-|---|---|---|---|
-| **1. SIP nativo (primera)** | `<ID-secreto>@sip.vapi.ai` (la dirección SIP nativa que ya tiene el recurso de Elea, sin «sip:») | **Ninguno** | Primero. Aprovecha el recurso existente. |
-| 2. BYO con número virtual | `+<NÚMERO-VIRTUAL>@sip.vapi.ai` | credencial `byo-sip-trunk` + número `byo-phone-number` | Solo si Zadarma rechaza un destino que no sea el número virtual. |
-| 3. BYO con credencial en el host | `<NÚMERO-VIRTUAL-SIN-+>@<ID-credencial>.sip.vapi.ai` | los mismos | Solo si con la 2 Vapi no encuentra el número. |
+- Elea está conectada en «Llamadas IA». Reception AI reutiliza ese asistente: **no se crea otro** ni se vuelven a introducir claves.
+- Zadarma usa el número virtual como identificador de llamante. **No cuente con ver el número del cliente en Elea**; esas llamadas no se asocian solas a ningún cliente.
+- Que la centralita dé una llamada por contestada **no significa** que el cliente fuera atendido.
+- Hoy existen las extensiones 100 y 101. La 103 hay que crearla.
 
-Por qué la 1 es la primera: es la única que no crea ni modifica nada en Vapi, el recurso ya existe y activo, el SIP nativo de Vapi no pide autenticación ni registro (documentación de Vapi) y el desvío de Zadarma a un servidor SIP externo es gratuito y está confirmado por el soporte de Zadarma. **Es una hipótesis, no un hecho:** Zadarma confirmó el formato con número virtual; que acepte otro usuario SIP en el desvío de la 103 solo se sabe al guardarlo/probarlo. El identificador SIP es un secreto: no se pega en chats, capturas ni documentos.
+## 0. Preparación (sin coste)
 
-Puntos que SOLO resuelve la llamada real (no se declaran confirmados): (a) que Zadarma guarde el destino nativo; (b) que Vapi atienda sin 401/403/404; (c) si el «+» importa (solo en las opciones 2/3); (d) si el segundo tramo de 60 s limita la conversación o solo el timbrado; (e) el número de llamante que ve Elea; (f) región EU o US del recurso (el recurso actual es `sip.vapi.ai`, US; la UE exige plan Premier según Vapi).
+| # | Acción | Correcto si |
+|---|---|---|
+| 0.1 | El Coordinador confirma el SHA servido en production e incluye las correcciones de Voice | Las pantallas «Llamadas IA», «Recepcionista IA» y «Telefonía» cargan |
+| 0.2 | En «Mi Big Elephant» (CRM), marcar **Elephant Reception AI** (y Elephant Voice) como operativos («Completar configuración»). Hoy están concedidos sin cargo, «Pendiente de configuración»: así solo se puede preparar; las herramientas no se ejecutan, «Actualizar instrucciones» se rechaza con la recepcionista activada, Elea no se puede encender y «Conectar» no asigna el número. Lo hace un operador con permiso de activación; no enciende la atención | La suscripción los muestra activos |
+| 0.3 | Elephant Phone: el número virtual figura sincronizado | Aparece en la lista de números |
+| 0.4 | Captura del escenario 11, de las extensiones y de sus desvíos | Guardada fuera del repositorio |
+| 0.5 | Captura en Vapi del asistente Elea y de los números que existan | Guardada; no copiar destinos SIP completos en documentos |
+| 0.6 | Saldo suficiente en Zadarma y Vapi | Comprobado |
 
-Semántica de los 60 s: en el escenario 11 el tiempo de la segunda etapa es el de espera/timbrado antes de pasar a la siguiente acción. **Hipótesis:** no corta una llamada ya contestada. Se comprueba en la prueba K con una conversación de más de 70 s. Si la corta, se pone el tramo en el máximo permitido o se reordena.
+## 1. Vapi (sin coste)
 
-## A. Comprobaciones previas
-1. Ninguna otra persona con la extensión 100 abierta; una sola pestaña de Centralita.
-2. Coordinador confirma que el código de #PR de esta misión está publicado en LIVE y production y que las pantallas de Voice y Reception AI cargan.
-3. Voice activa en LIVE (requiere conector Zadarma real: decisión de Dirección). Reception AI muestra el asistente ya conectado en «Llamadas IA».
-4. En Vapi: el recurso «Elea · atención telefónica» está activo y el asistente Elea figura asignado al recurso; si el recurso no tiene asistente, Vapi rechaza la llamada (esto es lo esperado con el interruptor apagado). El webhook (informe de fin de llamada) apunta a Big Elephant.
-5. No hay llamadas en curso. Saldo de Zadarma y de Vapi suficientes (ver estimación de coste al final).
+1. Crear una credencial `byo-sip-trunk` con un gateway de **entrada** por cada subred de Zadarma (`inboundEnabled: true`, `outboundEnabled: false`):
 
-## B. Copia de la configuración existente (antes de tocar nada)
-- Zadarma: captura del escenario 11 (etapas, extensiones, tiempos), del desvío de la 103 (estado, condición, destino) y de las extensiones 100–103. Guardar fuera del repositorio.
-- Vapi: captura del recurso telefónico (nombre, proveedor, asistente asignado: **vacío o Elea**, servidor) y del asistente Elea. No copiar el SIP completo en ningún documento.
-- Big Elephant: estado de Reception AI («Pendiente», pasos) y de Voice.
-
-## C. Configuración exacta que habrá que realizar (la hace Jorge; nada se aplica antes)
-Zadarma (Mi Centralita):
-1. Extensión 103: conectar (hoy desconectada) y activar su desvío: condición **«Siempre»**, tipo **«Servidor externo (SIP URI)»**, destino = opción 1.
-2. Escenario 11: etapa 1 = 100 + 101, espera 20 s; etapa 2 = 103, espera 60 s. Guardar y aplicar.
-Vapi: nada que crear en la opción 1. Asignar el asistente Elea al recurso SIP **solo en el paso S** (hasta entonces Vapi rechaza la llamada sin consumo).
-
-## D. Datos que habrá que introducir y de dónde salen (sin publicar secretos)
-- ID SIP nativo del recurso de Elea: panel de Vapi → Phone Numbers → «Elea · atención telefónica» (se copia y pega; nunca por chat).
-- Número virtual: Zadarma → Números (<número virtual de la empresa>).
-- Clave y secreto de webhook de Vapi: ya están en la bóveda de la empresa (Configuración › Integraciones). No se vuelven a introducir.
-- Teléfono humano de transferencia (opción de Reception AI): móvil de una persona, **nunca** el número virtual ni la 103 (el panel y el asistente lo rechazan: provocaría un bucle).
-
-## E–R. Pruebas (cada una: acción · esperado · aceptación · señal de fallo · recuperación)
-
-| # | Prueba | Acción | Esperado y criterio de aceptación | Señal de fallo | Recuperación |
-|---|---|---|---|---|---|
-| E | Ordenador | Llamar al virtual desde un móvil; contestar en el ordenador (100) antes de 20 s | Suena 100 y 101; al contestar la otra deja de sonar; Historial: **Atendió: persona, ext. 100**; Elea no interviene; 1 llamada, 1 consumo | La 103 suena/aparece; dos registros | Revertir escenario (T) |
-| F | iPhone | Igual, contestar en el iPhone (101) | **Atendió: persona, 101**; sin pérdida ni pendiente | Sin audio / duplicado | Revisar registro 101 |
-| G | Varias pestañas | Dos pestañas de Centralita, una oculta | Suena una vez; se contesta desde la visible; sin duplicados | Dos avisos/registros | Cerrar pestañas sobrantes |
-| H | Perdida | Llamar y NO contestar nada (tras 20 s la pasa a la 103: ver K). Para probar la perdida pura, **desactivar antes el desvío de la 103** | Una llamada perdida y un pendiente | Más de un pendiente | Anular duplicados |
-| I | Devolución | Desde Pendientes llamar al número; anotar | Saliente desde 100; el pendiente conserva el intento; no se cierra solo | Se cierra solo | Reabrir a mano |
-| J | 20 segundos | Llamar y contestar justo en el segundo ~19 y, en otra llamada, a los 22 s | A los 19 s contesta la persona y la 103 no suena; a los 22 s ya está en la 103 | Elea contesta con persona atendiendo; ambos | Ajustar tiempo de la etapa 1 |
-| K | Elea recibe | Con el desvío de la 103 activo y el asistente asignado al recurso: llamar y no contestar 20 s | Elea saluda con el saludo aprobado; la conversación aguanta **más de 70 s** (semántica de los 60 s); Historial: **Atendió: Elea** (vínculo inferido o firme) con resumen y, si procede, transcripción | 401/403/404, silencio, corte a los 60 s, Vapi sin llamada | Opción 2 → 3 (apartado de alternativas) o revertir (T) |
-| L | Knowledge | **Previo (Dirección):** activar la recepcionista, encender «Herramienta de voz» en «Conocimiento» › Asistentes y pulsar «Actualizar instrucciones de Elea» en «Llamadas IA» para publicar la herramienta `consultar_conocimiento`. Preguntar por un dato que SÍ está en el conocimiento y por uno que NO; preguntar por algo que solo exista en otro canal o que esté archivado | Responde con lo autorizado; ante lo que no sabe lo dice y ofrece solicitud/humano; no inventa precios | Inventa un dato | Apagar Knowledge de la empresa; revisar fuentes |
-| M | Transferencia | **Previo (Dirección):** recepcionista activada, transferencia activada con un móvil humano y «Actualizar instrucciones de Elea». Pedir «hablar con una persona» con alguien disponible | Elea avisa y transfiere; suena el móvil, **no** vuelve a la 103; en el detalle de la llamada aparece el aviso «Elea transfirió la llamada a una persona» (indica la transferencia, **no** que alguien respondiera: se comprueba que el móvil sonó y que respondió); sin bucle | Vuelve a Elea / silencio | Quitar la transferencia (panel) |
-| N | Sin humano | Pedir una persona sin nadie disponible | Elea lo dice, toma los datos para que la llamen y los deja en el resumen de la llamada (no crea por sí sola una solicitud en el CRM) | Cuelga o silencia | Revisar plan de respaldo |
-| O | Fallo de IA | Quitar el asistente del recurso (Vapi) y llamar | La llamada no se atiende (Zadarma no tiene ruta alternativa) y el panel muestra «desvío fallido, llegó a la 103»; **sin consumo de Vapi** | Cobro de Vapi | Reasignar asistente |
-| P | Historial | Revisar columna «Atendió» y detalle de las llamadas E–O | Cada una con su identidad correcta; la coincidencia ambigua = «Sin identificar» | Atribución errónea | Corregir a mano (conciliar) |
-| Q | Registro comercial | Revisar contacto, solicitud/oportunidad, resumen, transcripción y consumo | Llamada registrada sin duplicados; resumen presente con los datos tomados (la solicitud en el CRM, si se quiere, se crea a mano); consumo = una llamada | Duplicados | Fusionar a mano |
-| R | Sin duplicados/bucles | Contar registros de E–O | Una llamada = un registro y un consumo; sin llamadas circulares | Duplicado | Informar y revertir |
-
-## Recorrido único: qué fila de la matriz cierra cada paso
-Las 52 filas «pendiente exclusivo de Dirección» de `MATRIZ-PHONE.md` se cierran con **una sola sesión** (A–T, unas 12–15 llamadas). Ninguna requiere una intervención aparte:
-
-| Paso | Cierra las filas |
+| IP | Máscara |
 |---|---|
-| C.1 (guardar el desvío de la 103) | A-02 |
+| 185.45.152.0 | 24 |
+| 185.45.154.0 | 24 |
+| 185.45.155.0 | 24 |
+| 195.122.19.0 | 27 |
+| 103.109.103.64 | 28 |
+| 91.203.21.0 | 27 |
+| 31.31.222.192 | 27 |
+
+2. Anotar el identificador de la credencial.
+3. Crear un número `byo-phone-number` con `+<NÚMERO-VIRTUAL>` (idéntico, con «+»), `numberE164CheckEnabled: false` y esa credencial. **Sin asistente**: sin él, Vapi rechaza las llamadas y no hay consumo.
+
+## 2. Zadarma (sin coste)
+
+1. Mi Centralita → Extensiones: crear la 103.
+2. Extensión 103 → «Desvío y correo de voz» → activar, condición «Siempre», tipo «Servidor externo (SIP URI)» → `+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai`. Si el panel no admite ese formato: Anexo A.1.
+3. Escenario 11: etapa 1 = 100 + 101, 20 s; etapa 2 = 103, 60 s. Guardar y aplicar.
+
+## 3. Big Elephant (sin coste hasta el paso 3.6)
+
+1. «Recepcionista IA»: revisar nombre, saludo, descripción, horarios y conocimiento, y activar la recepcionista. El chat no se publica en ningún sitio por este recorrido.
+2. Opcional, para que Elea consulte el conocimiento: «Conocimiento» › Asistentes → «Herramienta de voz».
+3. Opcional, para que Elea pase llamadas a personas: en «Recepcionista IA», activar «Pasar la llamada a un teléfono del equipo» con el móvil de una persona (nunca el número virtual ni la 103); después, en «Llamadas IA», elegir en «Pasar llamadas de Elea a una persona» el móvil o la extensión 100/101. Las solicitudes en el CRM y las devoluciones de llamada que permita «Recepcionista IA» llegan a la voz de Elea al actualizar sus instrucciones (paso siguiente).
+4. «Llamadas IA»: **«Actualizar instrucciones de Elea»**. Si Vapi lo rechaza, anotar el código y no continuar con la transferencia.
+5. «Llamadas IA»: la tarjeta de atención telefónica muestra `+<NÚMERO-VIRTUAL>@<ID-CREDENCIAL>.sip.vapi.ai`.
+6. Pulsar **«Encender a Elea»**. Desde aquí cada minuto de conversación se factura.
+
+## 4. Pruebas
+
+| # | Acción | Esperado | Si falla |
+|---|---|---|---|
+| E | Llamar y contestar en el ordenador (100) antes de 20 s | Atiende una persona; Elea no interviene; un solo registro | Reversión |
+| F | Igual, contestando en el iPhone (101) | Igual, con 101 | Revisar el registro de la 101 |
+| G | Dos pestañas de Centralita, una oculta | Suena y se registra una sola vez | Cerrar pestañas |
+| H | Con el desvío de la 103 desactivado, no contestar | Una llamada perdida y un pendiente | Anular duplicados; reactivar el desvío |
+| I | Devolver desde Pendientes | El intento queda anotado y no se cierra solo | Reabrir a mano |
+| J | Contestar hacia el segundo 19 y, en otra llamada, a los 22 s | A los 19 s atiende la persona; a los 22 s ya está en la 103 | Ajustar la etapa 1 |
+| K | No contestar; hablar con Elea **más de 70 s** | Elea saluda, la llamada no se corta, queda resumen | 401/403: revisar gateways e ID. Sin llamada en Vapi: Anexo A.1. Corte a los 60 s: ampliar la etapa 2 |
+| L | Preguntar un dato que está en el conocimiento y otro que no | Responde el primero; del segundo dice que no lo sabe | Apagar «Herramienta de voz» |
+| M | Pedir hablar con una persona, con alguien disponible | Suena el destino elegido y **contesta**; sin bucle. El aviso del panel solo acredita que la transferencia se inició | Cambiar el destino por un móvil y actualizar instrucciones |
+| N | Pedir una persona fuera del horario del equipo | Elea pide nombre y teléfono, crea **una** solicitud en el CRM y solo entonces la confirma; si falla, lo dice y la llamada queda «Pendiente de revisión» | Comprobar «Solicitudes» activadas, recepcionista activada e instrucciones actualizadas |
+| O | Quitar Elea del número («Apagar a Elea») y llamar | No la atiende la IA; sin consumo de Vapi | Revisar el número en Vapi |
+| P | Revisar historial y detalle de las llamadas | Cada una con su identidad; lo no vinculado queda «pendiente de conciliación» | Conciliar a mano |
+| Q | Telefonía › Pendientes | Las llamadas que la IA no atendió bien aparecen en «Llamadas que la IA no llegó a atender» o como pendiente, una sola vez | Anotar la llamada y revisar |
+| R | Contar registros y consumos | Una llamada = un registro y un consumo | Reversión e informar |
+
+## 5. Datos a anotar en la primera llamada
+
+Identificador de la llamada en Vapi (enviarlo a su soporte), número de llamante recibido, hora de inicio, `X-CID`, motivo de fin, IP de origen del INVITE, `pbx_call_id` y hora en Zadarma, extensión que figura como contestada.
+
+## 6. Activación definitiva
+
+Solo si E–R pasan. Jorge decide y se anota fecha y hora. Se mantienen el desvío de la 103, el escenario 11 y Elea encendida.
+
+## 7. Recuperación (con Elea ya activa)
+
+- Vapi caído o sin saldo: desactivar el desvío de la 103. No hay ruta alternativa automática demostrada.
+- Cada día: Telefonía › Pendientes, incluidas las llamadas que la IA no atendió.
+- Error 401/403: revisar los gateways y el identificador de la credencial.
+
+## 8. Reversión
+
+1. Panel: «Apagar a Elea».
+2. Zadarma: desactivar el desvío de la 103.
+3. Zadarma: restaurar el escenario 11 según la captura 0.4.
+4. Panel: desactivar la recepcionista.
+
+No se borra ningún recurso. Con los pasos 2 y 3 la centralita queda como antes.
+
+## Coste y tiempo (estimación, sin precios confirmados)
+
+Sesión de 60 a 90 minutos y unas 12–15 llamadas. Vapi factura por minuto de conversación según el plan y el modelo; el precio por minuto no está confirmado.
+
+---
+
+## Anexo A · Alternativas (solo si el recorrido principal falla)
+
+**A.1 · Zadarma no admite el identificador de credencial en el destino.** Usar `+<NÚMERO-VIRTUAL>@sip.vapi.ai` (formato de la guía de Zadarma). Vapi no lo ha confirmado.
+
+**A.2 · Tampoco entra la llamada.** Destino SIP nativo del recurso «Elea · atención telefónica» (`<ID-secreto>@sip.vapi.ai`). No crea recursos, pero ningún proveedor ha confirmado este desvío. El identificador es un secreto. Con la troncal creada, ese destino se enciende con **«Encender a Elea por el destino SIP alternativo»**; «Apagar» la quita de todos los números.
+
+**A.3 · La transferencia SIP a 100/101 no funciona.** Usar el móvil de una persona. El comportamiento del `refer` y del mensaje de respaldo no está documentado.
+
+## Anexo B · Filas de la matriz que cierra cada paso
+
+| Paso | Filas |
+|---|---|
+| 2 | A-02 |
 | E, F, G | H-01, A-T-E, A-T-F, A-T-G, H-26 |
 | H, I | A-T-H, A-T-I |
-| J | H-02, H-03, A-14 (parte 20 s), A-T-J |
-| K (>70 s) | A-01, A-11, A-12, A-14 (60 s), B-04, B-09, B-10, H-04, A-T-K; A-03 y A-04 solo si K falla (se pasa a las opciones 2 y 3) |
-| L | C-01, C-02, C-03, C-04, C-05, C-06, C-08, C-10, C-11, A-T-L |
-| M | B-16, E-01, E-02, D-05 (aviso), A-T-M |
-| N, O | B-17, E-08, H-05 (con la 103 desconectada), A-T-N, A-T-O |
+| J | H-02, H-03, A-14, A-T-J |
+| K | A-01, A-11, A-12, A-14, B-04, B-09, B-10, H-04, A-T-K |
+| L | C-01 a C-06, C-08, C-10, C-11, A-T-L |
+| M | B-16, E-01, E-02, D-05, A-T-M |
+| N, O | B-17, E-08, H-05, A-T-N, A-T-O |
 | P, Q, R | D-11, B-11, B-12, H-18, A-T-P, A-T-Q, A-T-R |
-| S, T | G-14, A-T-S, A-T-T |
-
-Orden: A → B → C → E…J → K → L → M → N → O → P → Q → R → S (o T en cualquier punto si algo falla).
-
-## Filas con desarrollo terminado cuya prueba real está en este recorrido
-- **D-05 / I-10 (transferida a una persona):** paso M. El aviso solo prueba que Vapi cerró la conversación por transferencia; que una persona respondió se comprueba en el móvil y en el historial de la centralita.
-- **Estado SIP del panel (F-15):** antes de K, la fila «Conexión telefónica» de la tarjeta de Elea debe seguir en «configuración del proveedor pendiente» (no se fuerza); tras K y la decisión de S pasa a «prueba real superada / preparada para activar» según la evidencia. Si pasa antes de tiempo, es un defecto.
-- **Incidencias (F-07/B-14):** si K falla con 401/403/404, el registro de integración de «vapi» anota la incidencia clasificada; se revisa en Configuración › Integraciones.
-- **Empresa con solo Reception AI:** no necesita centralita ni la licencia histórica de voz para L: la ruta de herramientas exige la licencia de Reception AI y Knowledge se concede por ella (#1960, retenida).
-
-## Recuperar la configuración anterior desde el panel
-Reception AI › configurador, bloque «Cómo desactivarlo y volver atrás»: apagar «Recepcionista activa» (nada se borra), conservar textos/horario/destino/conocimiento, recuperar contenidos archivados y, si hay telefonía, apagar el desvío en la centralita. La reversión completa de la sesión real es el apartado T.
-
-## S. Activación definitiva
-Solo si E–R pasan: Jorge decide. Se confirma Reception AI activada en producción (interruptor de la empresa) y se mantiene el desvío de la 103 + escenario 11. Se anota la fecha y quién lo activó. Las llamadas reales a partir de aquí consumen crédito de Vapi.
-
-## T. Reversión inmediata (si falla cualquier prueba)
-1. Zadarma: desactivar el desvío de la 103 (o desconectar la extensión) → la llamada vuelve a ser solo humana (100+101).
-2. Zadarma: dejar el escenario 11 como estaba en la copia (B) (etapas 101 y 100).
-3. Vapi: quitar el asistente del recurso (rechaza sin consumo); no se borra ningún recurso.
-4. Big Elephant: apagar el interruptor de Reception AI; las pantallas indican «desactivado».
-Con 1+2 la centralita queda exactamente como antes de la sesión.
-
-## Tiempo y coste estimados (estimaciones, no precios confirmados)
-Tiempo de sesión: 60–90 min (E–J 30 min, K–R 40 min, S/T 10 min). Llamadas de prueba: unas 12–15, de 20 s a 2 min; la K de más de 70 s. Zadarma: desvío SIP externo gratuito (confirmado en el ticket); el tramo entrante a móviles/ordenador es del plan y los 100/101 internos no cuestan; las salientes de devolución (I) se tarifican como salientes normales. Vapi: se factura por minuto de conversación de Elea; el coste exacto por minuto depende del plan y del modelo y **no está confirmado**: se estima de un orden de pocos euros para toda la sesión. Confirmar el saldo antes de empezar.
+| 6, 8 | G-14, A-T-S, A-T-T |

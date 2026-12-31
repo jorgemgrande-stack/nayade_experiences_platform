@@ -153,6 +153,7 @@ export function ConnectCard({ ready, current, onChanged }: { ready: boolean; cur
                     ? t("voiceSetup.connect.okMissing")
                     : t("voiceSetup.connect.ok"),
               );
+              if (!r.numberAssigned) toast.info(t("voiceSetup.connect.notAssigned"));
               setConfirm(false);
               res.refetch();
               onChanged();

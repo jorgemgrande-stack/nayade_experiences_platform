@@ -9,7 +9,7 @@
  *    centralita) se evalúa con sus propios requisitos.
  */
 import { receptionAiStates, type AssistantEvidence, type ReceptionState } from "../shared/voiceSetup";
-import { buildPrompt, ELEA_PROFILE, receptionProfileFor, type AssistantProfile } from "./voiceElea";
+import { buildPrompt, ELEA_PROFILE, receptionProfileFor, transferTarget, type AssistantProfile } from "./voiceElea";
 import { voiceConnectionInfo, type VoiceConnectionInfo } from "../shared/voiceProvider";
 import { eleaPhoneStatus } from "./voiceElaPhone";
 import { eleaActivity } from "./voiceCallLinkDb";
@@ -26,10 +26,13 @@ export function assistantEvidence(a: any, webhookUrl: string, profile: Assistant
   const messages: unknown[] = Array.isArray(a?.serverMessages) ? a.serverMessages : [];
   const isElea = !!profile && String(a?.name ?? "").trim().toLowerCase() === profile.name.trim().toLowerCase();
   const prompt = a?.model?.messages?.find?.((m: any) => m?.role === "system")?.content;
+  // Cambiar o quitar el número no altera el texto: el destino publicado se compara aparte
+  const published = (a?.model?.tools ?? []).filter((t: any) => t?.type === "transferCall").flatMap((t: any) => t.destinations ?? []).map((d: any) => d?.number ?? d?.sipUri).join(",");
+  const expected = (profile?.toolExtras && transferTarget(profile.toolExtras)) || "";
   return {
     webhookOk: target === "core" && messages.includes("end-of-call-report"),
     // Las instrucciones vigentes solo se pueden afirmar del asistente que crea la plataforma; de uno propio de la empresa, no
-    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === (profile!.systemPrompt ?? buildPrompt(profile!)) : null,
+    instructionsCurrent: isElea ? a?.analysisPlan?.structuredDataPlan?.enabled === true && prompt === (profile!.systemPrompt ?? buildPrompt(profile!)) && published === expected : null,
     recordingOff: a?.artifactPlan?.recordingEnabled === false,
   };
 }

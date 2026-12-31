@@ -33,7 +33,7 @@ import {
   knowledgeProblem,
   localClock,
   matchCatalog,
-  normalizePhone,
+  customerNumber, normalizePhone,
   oneLine,
   outcomeFromCallReport,
   settingsProblem,
@@ -96,6 +96,10 @@ export interface ReceptionDeps {
    * reutiliza ese: aquí no se crea un segundo. `ownInstructions`: sus instrucciones no salen de esta pantalla.
    */
   connectedAssistant?: () => Promise<{ id: string; name: string | null; ownInstructions: boolean } | null>;
+  /**
+   * Reclamo «una solicitud por llamada», compartido con el webhook de Vapi (ambos crean leads). Sin él, uno en memoria.
+   */
+  callLead?: { claim: (callId: string) => Promise<boolean>; release: (callId: string) => Promise<void>; complete: (callId: string, leadId: number) => Promise<void> };
   /** Números propios de la empresa (Phone, solo lectura) para impedir transferencias que vuelvan a la asistente. Ausente: sin comprobación. */
   ownNumbers?: () => Promise<string[]>;
   /**
@@ -169,6 +173,11 @@ export interface ChatView {
 
 const FALLBACK_REPLY = "Ahora mismo no puedo responder a eso. Si nos dejas tus datos en el formulario de abajo, el equipo te contestará.";
 /** Al llegar al máximo diario de solicitudes desde el chat: sin crear nada en el CRM. */
+/** Lo que puede usar el asistente conectado en «Llamadas IA» (la disponibilidad no se le publica). */
+const CONNECTED_TOOLS: readonly string[] = [VAPI_TOOL_NAMES.humans, VAPI_TOOL_NAMES.knowledge, VAPI_TOOL_NAMES.request];
+/** Una gestión fallida nunca se confirma al cliente. */
+export const REQUEST_FAILED = "No se ha podido registrar la solicitud. Dile al cliente que NO ha quedado registrada y que puede volver a llamar o escribir por la web.";
+
 export const LEADS_FULL_MESSAGE = "Hoy hemos recibido muchas solicitudes por el chat y no podemos registrar más. Por favor, contacta con nosotros por teléfono o correo electrónico y te atenderemos encantados.";
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -411,6 +420,21 @@ export class ReceptionService {
 
   // ── Voz: herramientas y registro de llamadas ───────────────────────────────────
 
+  /** Número del cliente de la llamada; si los números propios no se pueden consultar, ninguno. */
+  private callerOf(raw: unknown, own: string[] | undefined): string | null {
+    if (this.d.ownNumbers && own === undefined) return null;
+    return customerNumber(raw, own)?.slice(0, 32) ?? null;
+  }
+
+  private readonly claimedCalls = new Set<string>();
+  private get callLead() {
+    return this.d.callLead ?? {
+      claim: async (id: string) => (this.claimedCalls.has(id) ? false : (this.claimedCalls.add(id), true)),
+      release: async (id: string) => void this.claimedCalls.delete(id),
+      complete: async () => undefined,
+    };
+  }
+
   /** ¿Es esta llamada del asistente de la recepcionista de esta empresa? */
   private belongs(settings: ReceptionSettings, assistantId: unknown): boolean {
     return !!settings.vapiAssistantId && (assistantId == null || assistantId === settings.vapiAssistantId);
@@ -422,21 +446,31 @@ export class ReceptionService {
     const calls = toolCallsOf(payload);
     const settings = await this.d.store.settings();
     const own = this.belongs(settings, call.assistantId);
-    // El asistente conectado en «Llamadas IA» solo consulta (equipo y conocimiento) y su llamada no se registra aquí:
-    // su historial es el de Llamadas IA y duplicarlo contaría dos veces la misma conversación
+    // El asistente conectado en «Llamadas IA» consulta (equipo y conocimiento) y abre solicitudes. Su historial es el de
+    // Llamadas IA: aquí solo se crea registro cuando pide una solicitud (evita duplicarla y deja rastro si falla)
     const connected = !own && typeof call.assistantId === "string" && (await this.d.connectedAssistant?.().catch(() => null))?.id === call.assistantId;
     if (!settings.enabled || (!own && !connected)) return unavailableToolResults(payload);
     const callId = typeof call.id === "string" && call.id ? call.id.slice(0, 128) : null;
-    const conv = callId && own ? await this.d.store.ensureConversation("voice", callId) : null;
-    if (conv && !conv.customerPhone && typeof call.customer?.number === "string") await this.d.store.updateConversation(conv.id, { customerPhone: call.customer.number.slice(0, 32) });
+    const wantsRequest = calls.some((c) => c.name === VAPI_TOOL_NAMES.request);
+    let conv: Conversation | null = null;
+    // Sin registro (base caída) la solicitud no se crea: no se podría evitar el duplicado
+    if (callId && (own || wantsRequest)) conv = await this.d.store.ensureConversation("voice", callId).catch(() => null);
+    const ownNumbers = await this.ownNumbersSafe();
+    // Número oculto o de la propia empresa: no se guarda como llamante (no se ofrecería devolver la llamada a la centralita)
+    const caller = this.callerOf(call.customer?.number, ownNumbers);
+    if (conv && !conv.customerPhone && caller) await this.d.store.updateConversation(conv.id, { customerPhone: caller });
 
     const results: Array<{ toolCallId: string; result: string }> = [];
     for (const c of calls) {
       let result: string;
       try {
-        result = connected && c.name !== VAPI_TOOL_NAMES.humans && c.name !== VAPI_TOOL_NAMES.knowledge ? "Herramienta no disponible." : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null);
+        result = connected && !CONNECTED_TOOLS.includes(c.name)
+          ? "Herramienta no disponible."
+          : c.name === VAPI_TOOL_NAMES.request && !conv
+            ? REQUEST_FAILED
+            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers);
       } catch {
-        result = "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
+        result = c.name === VAPI_TOOL_NAMES.request ? REQUEST_FAILED : "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }
       if (conv) await this.d.store.addMessage(conv.id, "tool", "tool", `${c.name}: ${result}`);
       results.push({ toolCallId: c.id, result });
@@ -444,7 +478,7 @@ export class ReceptionService {
     return { results };
   }
 
-  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null): Promise<string> {
+  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[]): Promise<string> {
     if (name === VAPI_TOOL_NAMES.knowledge) {
       // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
       const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
@@ -483,23 +517,43 @@ export class ReceptionService {
       if (conv?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
       const nombre = argStr(a, "nombre", 160);
       const phoneRaw = argStr(a, "telefono", 40);
-      const phone = normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null);
-      if (!nombre || !phone) return "Faltan datos: necesito el nombre y un teléfono de contacto del cliente.";
+      const phone = customerNumber(normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null), ownNumbers);
+      if (!nombre || !phone) {
+        // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto
+        if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", ...(nombre ? { customerName: nombre } : {}) });
+        return "Faltan datos: necesito el nombre y un teléfono de contacto del cliente (que no sea de la propia empresa). La solicitud todavía no está registrada.";
+      }
       const emailRaw = argStr(a, "email", 190);
       const email = emailRaw && EMAIL_RE.test(emailRaw) ? emailRaw.toLowerCase() : null;
       const motivo = argStr(a, "motivo", 600) ?? "Sin detalle";
       const fecha = argStr(a, "fecha_preferida", 20);
       const personas = argInt(a, "personas");
       const label = isCallback ? "Devolver la llamada" : tipo === "reserva" ? "Reserva" : "Información";
-      const leadId = await this.d.createLead({
-        name: nombre,
-        email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
-        phone,
-        message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
-        source: "recepcion_ia_voz",
-        preferredDate: fecha && isDay(fecha) ? fecha : undefined,
-        numberOfPersons: personas ?? undefined,
-      });
+      // Una sola solicitud por llamada, también frente al alta que hace el webhook: avisos simultáneos o repetidos no duplican
+      const callRef = conv?.externalRef ?? null;
+      if (callRef && !(await this.callLead.claim(callRef))) {
+        if ((await this.d.store.conversation(conv!.id))?.leadId) return "La solicitud de esta llamada ya está registrada: el equipo contactará con el cliente.";
+        if (conv!.outcomeSource !== "manual") await this.d.store.updateConversation(conv!.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) });
+        return "De esta llamada ya hay una solicitud registrada o en curso: no la repitas ni des más por hecho.";
+      }
+      let leadId: number;
+      try {
+        leadId = await this.d.createLead({
+          name: nombre,
+          email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
+          phone,
+          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
+          source: "recepcion_ia_voz",
+          preferredDate: fecha && isDay(fecha) ? fecha : undefined,
+          numberOfPersons: personas ?? undefined,
+        });
+      } catch (e) {
+        // No se creó nada: se libera el candado y la llamada queda pendiente con los datos recogidos
+        if (callRef) await this.callLead.release(callRef).catch(() => undefined);
+        if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32) }).catch(() => undefined);
+        throw e;
+      }
+      if (callRef) await this.callLead.complete(callRef, leadId).catch(() => undefined);
       if (conv) {
         await this.d.store.updateConversation(conv.id, {
           leadId,
@@ -528,7 +582,7 @@ export class ReceptionService {
     if (duration == null && call.startedAt && call.endedAt) duration = Math.max(0, Math.round((Date.parse(call.endedAt) - Date.parse(call.startedAt)) / 1000));
     const endedReason = typeof msg.endedReason === "string" ? msg.endedReason.slice(0, 80) : typeof call.endedReason === "string" ? call.endedReason.slice(0, 80) : null;
     const summary = cleanText(msg.analysis?.summary ?? msg.summary, 2000);
-    const phone = typeof call.customer?.number === "string" ? call.customer.number.slice(0, 32) : null;
+    const phone = this.callerOf(call.customer?.number, await this.ownNumbersSafe());
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
@@ -608,7 +662,7 @@ export class ReceptionService {
       if (origin !== "ai") await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
     }
     await this.d.store.addMessage(conv.id, "assistant", origin, reply ?? FALLBACK_REPLY);
-    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "resolved" });
+    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
     return { origin };
   }
 
@@ -685,7 +739,7 @@ export class ReceptionService {
       total,
       voice: by((r) => r.channel === "voice"),
       chat: by((r) => r.channel === "chat"),
-      outcomes: Object.fromEntries((["open", "resolved", "lead_created", "callback", "derived", "unresolved"] as ReceptionOutcome[]).map((o) => [o, by((r) => r.outcome === o)])) as Record<ReceptionOutcome, number>,
+      outcomes: Object.fromEntries((["open", "review", "resolved", "lead_created", "callback", "derived", "unresolved"] as ReceptionOutcome[]).map((o) => [o, by((r) => r.outcome === o)])) as Record<ReceptionOutcome, number>,
       aiRepliesLast24h: await this.d.store.aiRepliesSince(86_400),
     };
   }

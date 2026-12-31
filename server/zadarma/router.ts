@@ -393,8 +393,20 @@ export const zadarmaRouter = router({
     try {
       const { getAiComplement } = await import("../voiceCallLinkDb");
       const r = await getAiComplement(input.callKey);
-      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true };
+      return { linkState: r.linkState, summary: r.summary, reason: r.reason, needsCallback: r.needsCallback, durationSeconds: r.durationSeconds, inferred: r.inferred === true, transferred: r.transferred === true, failed: r.failed === true };
     } catch { return null; }
+  }),
+  /** Llamadas de la asistente sin atención efectiva y sin vínculo con la centralita: recuperación comercial a mano. */
+  deskAiUnattended: staffFor("pbx", "voice").query(async () => {
+    try {
+      const { listAiUnattended } = await import("../voiceCallLinkDb");
+      const { TenantDbZadarmaStore } = await import("./store");
+      return await listAiUnattended((await new TenantDbZadarmaStore().numbers()).map((n) => n.e164));
+    } catch { return null; }
+  }),
+  deskAiUnattendedDone: staffFor("pbx", "voice").input(z.object({ vapiCallId: z.string().min(1).max(128) })).mutation(async ({ ctx, input }) => {
+    const { markAiAttended } = await import("../voiceCallLinkDb");
+    return { ok: await markAiAttended(input.vapiCallId, ctx.user.id) };
   }),
   deskNotes: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80) })).query(({ input }) => handle(() => desk().notes(input.callKey))),
   deskAddNote: staffFor("pbx").input(z.object({ callKey: z.string().min(1).max(80), body: z.string().min(1).max(2000) })).mutation(({ ctx, input }) => handle(() => desk().addNote(input.callKey, ctx.user.id, input.body))),

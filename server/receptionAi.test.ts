@@ -134,7 +134,7 @@ describe("lógica pura de la recepcionista", () => {
     expect(outcomeFromCallReport("open", "assistant-forwarded-call", 60)).toBe("derived");
     expect(outcomeFromCallReport("open", "pipeline-error-openai", 30)).toBe("unresolved");
     expect(outcomeFromCallReport("open", "customer-ended-call", 4)).toBe("unresolved");
-    expect(outcomeFromCallReport("open", "customer-ended-call", 95)).toBe("resolved");
+    expect(outcomeFromCallReport("open", "customer-ended-call", 95)).toBe("review");
   });
 
   it("disponibilidad orientativa: servicio del catálogo, horarios del día, aforo menos reservas", () => {
@@ -314,16 +314,67 @@ describe("servicio: configuración, conocimiento y voz", () => {
     expect(w2.fetches).toHaveLength(0);
   });
 
-  it("el asistente conectado puede preguntar por el equipo, sin abrir solicitudes ni duplicar el historial", async () => {
+  it("el asistente conectado puede preguntar por el equipo sin crear historial, y lo ajeno se rechaza", async () => {
     const w2 = world(undefined, { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) });
     await w2.svc.saveSettings(input(), 1);
     const humans = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_voz_1" }));
     expect(humans.results[0].result).not.toMatch(/no está disponible ahora/);
-    const req = await w2.svc.handleToolCalls(toolPayload("crear_solicitud", { nombre: "Ana", telefono: "+34611000000" }, { assistantId: "asst_voz_1" }));
+    const req = await w2.svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.availability, {}, { assistantId: "asst_voz_1" }));
     expect(req.results[0].result).toBe("Herramienta no disponible.");
     const other = await w2.svc.handleToolCalls(toolPayload("comprobar_atencion_humana", {}, { assistantId: "asst_ajeno" }));
     expect(other.results[0].result).toMatch(/no está disponible/);
     expect((await w2.svc.conversations({ days: 30, limit: 50, offset: 0 })).total).toBe(0);
+  });
+
+  describe("solicitudes por voz del asistente conectado", () => {
+    const AI = { assistantId: "asst_voz_1" };
+    const connected = { connectedAssistant: async () => ({ id: "asst_voz_1", name: "Elea", ownInstructions: true }) };
+    const ask = (svc: ReceptionService, args: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+      svc.handleToolCalls(toolPayload(VAPI_TOOL_NAMES.request, args, { ...AI, ...over }));
+    const DATA = { tipo: "llamada", nombre: "Ana Prueba", telefono: "+34611000000", motivo: "Quiere una demostración" };
+
+    it("crea la solicitud en el CRM y una sola, aunque el aviso llegue repetido o a la vez", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const both = await Promise.all([ask(w2.svc, DATA), ask(w2.svc, DATA)]);
+      await ask(w2.svc, DATA);
+      expect(w2.leads).toHaveLength(1);
+      expect(both.map((r) => r.results[0].result).filter((t) => t.startsWith("Solicitud registrada"))).toHaveLength(1);
+      expect(w2.store.convs).toHaveLength(1);
+      expect(w2.store.convs[0]).toMatchObject({ channel: "voice", outcome: "callback", customerName: "Ana Prueba" });
+    });
+
+    it("si el CRM falla no se confirma, queda pendiente con sus datos y se puede reintentar", async () => {
+      let broken = true;
+      const made: LeadInput[] = [];
+      const w2 = world(undefined, { ...connected, createLead: async (l: LeadInput) => { if (broken) throw new Error("CRM caído"); made.push(l); return 501; } });
+      await w2.svc.saveSettings(input(), 1);
+      const fail = await ask(w2.svc, DATA);
+      expect(fail.results[0].result).toMatch(/NO ha quedado registrada/);
+      expect(w2.store.convs[0]).toMatchObject({ outcome: "review", customerName: "Ana Prueba", customerPhone: "+34611000000", leadId: null });
+      broken = false;
+      expect((await ask(w2.svc, DATA)).results[0].result).toMatch(/^Solicitud registrada/);
+      expect(made).toHaveLength(1);
+    });
+
+    it("número oculto o propio: no se guarda como contacto ni se crea la solicitud, pero la oportunidad queda visible", async () => {
+      const own = "+34910000099";
+      const w2 = world(undefined, { ...connected, ownNumbers: async () => [own] });
+      await w2.svc.saveSettings(input(), 1);
+      const r = await ask(w2.svc, { nombre: "Ana Prueba", telefono: own }, { customer: { number: own } });
+      expect(r.results[0].result).toMatch(/todavía no está registrada/);
+      expect(w2.leads).toHaveLength(0);
+      expect(w2.store.convs[0]).toMatchObject({ outcome: "review", customerPhone: null, customerName: "Ana Prueba" });
+    });
+
+    it("respeta las opciones de la empresa y la recepcionista apagada", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input({ leadEnabled: false, callbackEnabled: false }), 1);
+      expect((await ask(w2.svc, DATA)).results[0].result).toMatch(/no está disponible/);
+      await w2.svc.saveSettings(input({ enabled: false }), 1);
+      expect((await ask(w2.svc, DATA)).results[0].result).toMatch(/no está disponible/);
+      expect(w2.leads).toHaveLength(0);
+    });
   });
 
   it("si no se puede saber si ya hay un asistente conectado, no se crea ninguno", async () => {
@@ -453,7 +504,7 @@ describe("servicio: chat de la web", () => {
     expect(last.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
     const view = await w.svc.chatView(s, T);
     expect(view.messages.map((m) => m.content)).toEqual(["¿Qué horario tenéis?", "Abrimos de 9 a 14.", "¿Y el sábado?", "Abrimos de 9 a 14."]);
-    expect(w.store.convs[0]).toMatchObject({ channel: "chat", outcome: "resolved", aiReplies: 2, summary: "¿Qué horario tenéis?" });
+    expect(w.store.convs[0]).toMatchObject({ channel: "chat", outcome: "review", aiReplies: 2, summary: "¿Qué horario tenéis?" });
     expect(w.store.convs[0].externalRef).not.toContain(T); // solo la huella del identificador
     await expect(w.svc.chatSend(s, T, "   ")).rejects.toMatchObject({ code: "invalid_input" });
   });

@@ -346,7 +346,7 @@ describe("conectar: webhook de ESTA empresa con clave de al menos 24 caracteres"
     const t = makeDeps();
     await saveVoiceKey(t.deps, KEY, admin);
     const r = await connectVoice(t.deps, { assistantId: A1, phoneNumberId: P1, replaceExisting: true }, admin);
-    expect(r).toEqual({ assistantName: "Recepción Acme", phoneNumber: "+34910000001", secretGenerated: "missing", webhookUrl: WEBHOOK });
+    expect(r).toEqual({ assistantName: "Recepción Acme", phoneNumber: "+34910000001", secretGenerated: "missing", webhookUrl: WEBHOOK, numberAssigned: true });
     const saved = await t.vault.resolve("vapi");
     const secret = saved.webhookSecret;
     expect(secret.length).toBeGreaterThanOrEqual(MIN_WEBHOOK_SECRET_LENGTH);
