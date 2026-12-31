@@ -2362,18 +2362,14 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
             {d.showCount === "on" && <span role="status" aria-live="polite" data-testid="acordeon-contador" className="text-muted-foreground">{openSet.size} {aw.of} {d.items.length} {aw.open}</span>}
           </div>
         )}
-        <div className={cn(d.frame === "boxes" ? "space-y-3" : "divide-y divide-border", (d.frame ?? "card") === "card" && "rounded-2xl border border-border bg-card text-card-foreground")} style={d.lineColor && d.frame !== "boxes" ? ({ borderColor: d.lineColor, "--tw-divide-color": d.lineColor } as CSSProperties) : undefined} data-acc-frame={d.lineColor ? b.id : undefined}>
-          {d.lineColor && <style>{`[data-acc-frame="${b.id.replace(/[^a-z0-9_-]/gi, "")}"]>details{border-color:${BLOCK_COLOR_RE.test(d.lineColor) ? d.lineColor : "var(--border)"}!important}`}</style>}
+        <div {...listFrame(b.id, d)}>
+          <ListFrameCss id={b.id} color={d.lineColor} />
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
-            <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className={cn("group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && "rounded-2xl border border-border bg-card text-card-foreground")} open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
+            <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className={cn("group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
               <summary {...geoAttr(b, "row")} className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={selected ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
-                {d.marker === "none" ? null : d.marker === "plus" ? (
-                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-45" style={d.markerColor ? { color: d.markerColor } : undefined} aria-hidden />
-                ) : (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" style={d.markerColor ? { color: d.markerColor } : undefined} aria-hidden />
-                )}
+                <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
             </details>
@@ -2811,6 +2807,23 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
   );
 }
 
+type ListLook = Pick<BlockDataMap["accordion"], "marker" | "markerColor" | "frame" | "lineColor">;
+const BOXED_ITEM = "rounded-2xl border border-border bg-card text-card-foreground";
+/** H75-06: marco de la lista de un acordeón o de unas preguntas; sin ajustes, el de siempre. */
+const listFrame = (id: string, d: ListLook) => ({
+  className: cn(d.frame === "boxes" ? "space-y-3" : "divide-y divide-border", (d.frame ?? "card") === "card" && BOXED_ITEM),
+  style: d.lineColor && d.frame !== "boxes" ? ({ borderColor: d.lineColor, "--tw-divide-color": d.lineColor } as CSSProperties) : undefined,
+  "data-acc-frame": d.lineColor ? id : undefined,
+});
+function ListFrameCss({ id, color }: { id: string; color?: string }) {
+  return color ? <style>{`[data-acc-frame="${id.replace(/[^a-z0-9_-]/gi, "")}"]>details{border-color:${BLOCK_COLOR_RE.test(color) ? color : "var(--border)"}!important}`}</style> : null;
+}
+function ItemMarker({ marker, color }: { marker?: ListLook["marker"]; color?: string }) {
+  if (marker === "none") return null;
+  const Icon = marker === "plus" ? Plus : ChevronDown;
+  return <Icon className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", marker === "plus" ? "group-open:rotate-45" : "group-open:rotate-180")} style={color ? { color } : undefined} aria-hidden />;
+}
+
 function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
   const d = b.data;
   // Solo con medidas interiores: el relleno vertical pasa de la caja a la fila para poder medirla (misma altura)
@@ -2820,13 +2833,14 @@ function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
     <section className="container py-10 md:py-14">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título" />
-        <div className="divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
+        <div {...listFrame(b.id, d)}>
+          <ListFrameCss id={b.id} color={d.lineColor} />
           {d.items.map((it, i) => (
-            <details key={i} {...geoAttr(b, "item")} className={cn("group px-5", !geo && "py-4", "[&_summary::-webkit-details-marker]:hidden")} open={!!ed && (i === 0 || ed.selectedId === b.id)}>
+            <details key={i} {...geoAttr(b, "item")} className={cn("group px-5", !geo && "py-4", "[&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={!!ed && (i === 0 || ed.selectedId === b.id)}>
               {/* Con el bloque seleccionado las respuestas quedan abiertas y la pregunta se edita sin plegarlas */}
               <summary {...geoAttr(b, "row")} className={cn("flex cursor-pointer list-none items-center justify-between gap-4", geo && "py-4", "font-medium text-foreground")} onClick={ed?.selectedId === b.id ? (e) => e.preventDefault() : undefined}>
                 <Txt k={`items.${i}.question`} value={it.question} placeholder="La pregunta" />
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
               <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className={geo ? "-mt-1 whitespace-pre-line pb-4 text-muted-foreground" : "mt-3 whitespace-pre-line text-muted-foreground"} placeholder="La respuesta" />
             </details>

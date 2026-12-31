@@ -54,3 +54,11 @@ describe("H75-05: degradado en el fondo de un icono de ventaja", () => {
     expect(block({ "items.0.icon": { v: 2, bg: "#111111", bg2: "red" } }).parts!["items.0.icon"]).not.toHaveProperty("bg2");
   });
 });
+
+describe("H75-06: preguntas frecuentes con el mismo indicador y marco que el acordeón", () => {
+  it("se guardan los propios y lo de serie no deja rastro", () => {
+    const faq = (data: object) => save(createBlock("faq", data as never) as PageBlock);
+    expect(faq({ marker: "plus", markerColor: "#D0161C", frame: "boxes", lineColor: "#222222" })).toMatchObject({ marker: "plus", markerColor: "#d0161c", frame: "boxes", lineColor: "#222222" });
+    for (const k of ["marker", "markerColor", "frame", "lineColor"]) expect(faq({ marker: "chevron", frame: "card" })).not.toHaveProperty(k);
+  });
+});
