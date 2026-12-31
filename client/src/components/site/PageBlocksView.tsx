@@ -4414,10 +4414,21 @@ const BlockLinkDepth = createContext(0);
 function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; children: ReactNode }) {
   const depth = useContext(BlockLinkDepth);
   const link = b.link;
+  const frameRef = useRef<HTMLDivElement>(null);
+  // BE-35: si dentro hay un enlace con el MISMO destino que el del componente entero, el estirado no necesita su propia parada de teclado
+  // (se sigue pudiendo pulsar con el ratón o el dedo); los enlaces interiores con otro destino conservan la suya
+  useEffect(() => {
+    const root = frameRef.current;
+    const cover = root?.querySelector<HTMLAnchorElement>(":scope > a[data-blk-cover]");
+    if (!root || !cover) return;
+    const dup = Array.from(root.querySelectorAll<HTMLAnchorElement>("a:not([data-blk-cover])")).some((a) => a.href === cover.href);
+    if (dup) cover.tabIndex = -1;
+    else cover.removeAttribute("tabindex");
+  });
   if (!link) return <>{children}</>;
   return (
     <BlockLinkDepth.Provider value={depth + 1}>
-      <div data-blk-link={b.id}>
+      <div data-blk-link={b.id} ref={frameRef}>
         {children}
         <SmartLink
           href={link.url}
