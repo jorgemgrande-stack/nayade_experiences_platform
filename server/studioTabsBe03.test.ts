@@ -29,6 +29,7 @@ describe("BE-03 pestañas por dispositivo", () => {
     const h = html({});
     expect(h).not.toContain("data-tabs-list");
     expect(h).not.toContain("data-tabs-fb");
+    expect(h).not.toContain("data-part");
     expect(h).not.toContain("data-tab-part");
     expect(h).not.toContain("<style>");
   });
