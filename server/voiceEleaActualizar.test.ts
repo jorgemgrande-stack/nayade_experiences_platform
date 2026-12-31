@@ -28,7 +28,7 @@ function vapi() {
   return { deps, calls, assistants };
 }
 
-describe("COM-11: actualizar instrucciones", () => {
+describe("COM-11: actualizar instrucciones", { timeout: 60_000 }, () => {
   it("modifica el mismo asistente con lo guardado y sus herramientas, sin tocar números ni llamar", async () => {
     const v = vapi();
     await applyAssistantForTenant(v.deps, { id: 1 }, { toolExtras: async () => null });

@@ -48,7 +48,9 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
   const viaExtension = !assigned && (sipSaved || !!central);
   const answers = !!assigned || (viaExtension && sipSaved);
   const selectable = ready.filter((n) => !numberConflicts([...n.assignments.map((a) => a.module), "voice"]).some((c) => c.severity === "blocking"));
-  const state = (okSim: boolean, missing = t("telefoniaC.voice.missingNumber")) => (okSim ? (sim ? t("telefoniaC.voice.stateSim") : realCalls ? t("telefoniaC.voice.stateReal") : t("telefoniaC.voice.statePendingReal")) : missing);
+  // Las llamadas del historial son de la centralita: sin número propio no prueban que el agente haya recibido ninguna.
+  const realToAgent = realCalls && !viaExtension;
+  const state = (okSim: boolean, missing = t("telefoniaC.voice.missingNumber")) => (okSim ? (sim ? t("telefoniaC.voice.stateSim") : realToAgent ? t("telefoniaC.voice.stateReal") : t("telefoniaC.voice.statePendingReal")) : missing);
   const missingRoute = viaExtension ? t("telefoniaC.voice.missingSip") : undefined;
   const rows: Array<[string, boolean, string?]> = [[t("telefoniaC.voice.rowNumber"), answers, missingRoute], [t("telefoniaC.voice.rowIncoming"), answers, missingRoute], [t("telefoniaC.voice.rowOutgoing"), answers, missingRoute], [t("telefoniaC.voice.rowTransfer"), answers && !!transfer, answers ? t("telefoniaC.voice.missingTransfer") : missingRoute]];
   const exts = cfg.data?.config.extensions ?? [];

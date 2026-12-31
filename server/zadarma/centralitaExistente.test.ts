@@ -19,3 +19,19 @@ describe("COM-05: centralita ya en funcionamiento en Zadarma", () => {
     expect(k.sim.ledger.length).toBe(before);
   });
 });
+
+describe("COM-05: extensiones que ya existían, sin menú de voz", () => {
+  it("no sustituye sus desvíos", async () => {
+    const k = makeKit();
+    k.sim.scenario.registration = "created";
+    await new NumbersService(k.deps).registerAccount(HOLDER);
+    await orderOk(k, "3001", "34910000011");
+    await k.sim.createExtensions(101, 1);
+    const pbx = new PbxService(k.deps);
+    const { config } = await pbx.get();
+    await pbx.save({ ...config, mainNumber: "+34910000011", extensions: [{ number: "101", name: "Ana" }], groups: [], fallback: { type: "voicemail", destination: null } }, 1);
+    const items = await pbx.apply();
+    expect(k.sim.ledger.some((o) => o.op === "redirection")).toBe(false);
+    expect(items.map((i) => i.item)).toContain("Desvío de 101");
+  });
+});

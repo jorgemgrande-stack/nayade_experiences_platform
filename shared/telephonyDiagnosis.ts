@@ -132,7 +132,8 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
     const checks = [chk(!own && f.voiceViaExtension ? "Extensión de la centralita para el agente" : "Número que recibe llamadas asignado al agente", num, "Elige un número apto en «Mis números», o guarda la extensión SIP del agente si tu centralita ya usa el número."), chk("Motor de voz conectado", f.voiceEngine, "Complétalo en «Llamadas IA» › Puesta en marcha."), chk("Agente de voz configurado", f.voiceAssistant, "Crea y configura el asistente de voz."), chk("Transferencia a una persona", f.voiceTransfer, "Indica una extensión o un teléfono de destino.")];
     const configured = done(checks);
     const none = !num && f.voiceEngine !== true && f.voiceAssistant !== true;
-    const state: DiagState = !f.licensed.voice ? "not_licensed" : configured ? (providerVerified ? "operational" : "configured") : none ? "not_configured" : checks.some((c) => c.status === "unknown") && !checks.some((c) => c.status === "missing") ? "unknown" : "pending";
+    // Como extensión de la centralita nada confirma que la llamada llegue al agente: queda pendiente, nunca «operativo».
+    const state: DiagState = !f.licensed.voice ? "not_licensed" : configured ? (!own ? "pending" : providerVerified ? "operational" : "configured") : none ? "not_configured" : checks.some((c) => c.status === "unknown") && !checks.some((c) => c.status === "missing") ? "unknown" : "pending";
     out.push(item("voice_ai", state, { connection: f.voiceEngine, configured, verified: configured && providerVerified }, checks));
   }
   // Reception AI (producto distinto: mismos recursos, configuración propia)
