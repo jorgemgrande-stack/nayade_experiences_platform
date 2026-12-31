@@ -111,6 +111,10 @@ export interface ReceptionDeps {
   catalog: () => Promise<CatalogEntry[]>;
   slots: (productId: number, date: string) => Promise<{ slots: SlotInfo[]; bookedBySlot: Map<number | null, number> }>;
   createLead: (l: LeadInput) => Promise<number>;
+  /** Texto de la solicitud guardada (motivo, fecha, personas): se enseña en la conversación, haya o no CRM. */
+  leadRequest?: (leadId: number) => Promise<string | null>;
+  /** ¿La empresa puede abrir las solicitudes en el CRM? */
+  crmAvailable?: () => Promise<boolean>;
   /** IA central del Core (consumo medido y limitado por empresa). Lanza si no está disponible o se agotó la cuota. */
   llm: (messages: LlmMessage[]) => Promise<string>;
   vapi: {
@@ -722,7 +726,9 @@ export class ReceptionService {
   async conversation(id: number) {
     const c = await this.d.store.conversation(id);
     if (!c) throw new ReceptionError("not_found", "Esa conversación no existe.");
-    return { conversation: c, messages: await this.d.store.messages(id, 200) };
+    const request = c.leadId && this.d.leadRequest ? await this.d.leadRequest(c.leadId).catch(() => null) : null;
+    const crm = this.d.crmAvailable ? await this.d.crmAvailable().catch(() => false) : false;
+    return { conversation: c, messages: await this.d.store.messages(id, 200), request, crm };
   }
 
   async setOutcome(id: number, outcome: ReceptionOutcome): Promise<void> {

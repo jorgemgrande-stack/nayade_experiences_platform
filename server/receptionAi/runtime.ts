@@ -12,7 +12,7 @@ import { publicBaseUrl } from "../_core/productIdentity";
 import { sessionSecret } from "../_core/sessionSecret";
 import { secureEqual } from "../_core/signedLinks";
 import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
-import { createLead } from "../db";
+import { createLead, getLeadMessage } from "../db";
 import { legacyPool } from "../_core/legacyDb";
 import { claimWebhookEvent, completeWebhookClaim, releaseWebhookClaim, webhookClaimKey } from "../webhookClaim";
 import { companyName } from "../tenantBrand";
@@ -48,10 +48,10 @@ function textOf(content: unknown): string {
 }
 
 /** ¿Licencia `reception-ai` en la empresa en curso? (`write`: activa; si no, también en solo lectura). */
-export async function receptionLicensed(write: boolean): Promise<boolean> {
+export async function receptionLicensed(write: boolean, o: { setup?: boolean } = {}): Promise<boolean> {
   if (!isMultiTenant()) return false;
   try {
-    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write })).allowed;
+    return (await getCapabilityAccess().check(RECEPTION_CAPABILITY, { write, setup: o.setup })).allowed;
   } catch {
     return false;
   }
@@ -101,6 +101,8 @@ export function receptionService(): ReceptionService {
       const r = await createLead({ ...l });
       return typeof r === "number" ? r : r.id;
     },
+    leadRequest: async (leadId) => getLeadMessage(leadId),
+    crmAvailable: async () => !isMultiTenant() || (await getCapabilityAccess().check("crm-leads", { write: false })).allowed,
     llm: async (messages: LlmMessage[]) => {
       // Respuestas breves de recepción: tope de salida acotado
       const res = await invokeLLM({ messages, maxTokens: RECEPTION_MAX_TOKENS });

@@ -190,6 +190,11 @@ export class PbxService {
     const refs: PbxRefs = { ...EMPTY_REFS, ...(stored.refs as Partial<PbxRefs> | null), extensions: [...((stored.refs as PbxRefs | null)?.extensions ?? [])], scenarios: { ...((stored.refs as PbxRefs | null)?.scenarios ?? {}) }, redirects: { ...((stored.refs as PbxRefs | null)?.redirects ?? {}) } };
     const hash = applySignature(config);
     const save = () => this.d.store.savePbxRefs(refs);
+    // Centralita que ya funciona y que Elephant no creó: aplicar crearía otra encima y cambiaría cómo entran las llamadas.
+    if (!refs.ivrMenuId) {
+      const running = await api.ivrMenus().catch((e) => { throw e instanceof ZadarmaError ? new ZadarmaServiceError("unavailable", "No se ha podido comprobar qué centralita hay hoy en Zadarma: no se ha cambiado nada.") : e; });
+      if (running.length) throw new ZadarmaServiceError("precondition", "Tu cuenta de Zadarma ya tiene una centralita en funcionamiento (menú de voz) que Elephant no ha creado. No se ha cambiado nada para no sobrescribirla: gestiona los cambios en el panel de Zadarma.");
+    }
     let failed = false;
     try {
       const existing = new Set(await api.listExtensions());
