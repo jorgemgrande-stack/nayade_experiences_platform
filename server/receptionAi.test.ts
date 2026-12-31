@@ -193,7 +193,7 @@ function world(profile?: () => Promise<{ saved: boolean; profile: ReceptionProfi
     vapi: {
       credentials: async () => w.creds,
       fetch: async (url, init) => {
-        w.fetches.push({ url, method: String(init.method), body: JSON.parse(String(init.body)), auth: String((init.headers as any).Authorization) });
+        w.fetches.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : undefined, auth: String((init.headers as any).Authorization) });
         const r = w.responses.shift() ?? { status: 201, body: { id: "asst_qa_1" } };
         return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
       },
@@ -411,14 +411,17 @@ describe("servicio: configuración, conocimiento y voz", () => {
 
     await w.svc.addKnowledge({ kind: "info", question: "Nuevo", answer: "Dato" }, 1);
     expect((await w.svc.voiceStatus())).toMatchObject({ inSync: false, phase: "configured" }); // cambios sin sincronizar: aún no coincide con Vapi
-    w.responses.push({ status: 200, body: { id: "asst_qa_1" } });
+    // Antes de modificar se lee lo que hay en Vapi, para no devolver la voz a los valores de serie
+    w.responses.push({ status: 200, body: { id: "asst_qa_1", voice: { provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 } } }, { status: 200, body: { id: "asst_qa_1" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_1", created: false });
-    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
-    expect(JSON.stringify(w.fetches[1].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[1]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "GET" });
+    expect(w.fetches[2]).toMatchObject({ url: "https://api.vapi.ai/assistant/asst_qa_1", method: "PATCH" });
+    expect(JSON.stringify(w.fetches[2].body)).toContain("Nuevo: Dato");
+    expect(w.fetches[2].body.voice).toEqual({ provider: "azure", voiceId: "es-ES-TrianaNeural", speed: 1.21 });
 
-    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
+    w.responses.push({ status: 404, body: { message: "not found" } }, { status: 404, body: { message: "not found" } }, { status: 201, body: { id: "asst_qa_2" } });
     expect(await w.svc.syncVoice()).toEqual({ assistantId: "asst_qa_2", created: true });
-    expect(w.fetches.slice(2).map((f) => f.method)).toEqual(["PATCH", "POST"]);
+    expect(w.fetches.slice(3).map((f) => f.method)).toEqual(["GET", "PATCH", "POST"]);
 
     w.responses.push({ status: 401, body: {} });
     await expect(w.svc.syncVoice()).rejects.toThrow(/rechazado la clave/);

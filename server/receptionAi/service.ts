@@ -14,6 +14,7 @@
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
+import { preserveLiveAssistant } from "../voicePreserve";
 import { usableWebhookSecret } from "../_core/webhookSecret";
 import { placeholderEmail } from "../../shared/placeholderEmail";
 import {
@@ -136,6 +137,8 @@ export interface ReceptionDeps {
    * asistente que se sincroniza es EXACTAMENTE el histórico (mismo cuerpo y mismo hash).
    */
   profile?: () => Promise<{ saved: boolean; profile: ReceptionProfile } | null>;
+  /** Copia del asistente antes de actualizarlo; si no se puede guardar, no se actualiza. */
+  backup?: (live: unknown) => Promise<void>;
   knowledgeBlock?: (p: { companyName: string; settings: ReceptionSettings; items: readonly KnowledgeItem[]; catalog: readonly CatalogEntry[] }, channel: ReceptionChannel) => Promise<string | null>;
 }
 
@@ -399,13 +402,32 @@ export class ReceptionService {
     await this.d.vapi.beforeCall?.();
     const payload = await this.assistantPayload(settings, secret);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
-    const send = (method: "POST" | "PATCH", url: string) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000) });
+    const send = (method: "POST" | "PATCH", url: string, body: unknown = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
     let res: Response;
     try {
-      res = settings.vapiAssistantId ? await send("PATCH", `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}`) : await send("POST", `${VAPI_BASE_URL}/assistant`);
+      const url = settings.vapiAssistantId ? `${VAPI_BASE_URL}/assistant/${encodeURIComponent(settings.vapiAssistantId)}` : null;
+      if (url) {
+        // Sin leer lo que hay no se escribe: se perderían la voz y los ajustes del asistente
+        const found = await this.d.vapi.fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(15_000) });
+        if (found.ok || found.status === 404) {
+          const saved = await this.d.profile?.().catch(() => null);
+          const p = saved?.saved ? saved.profile : null;
+          const chosen = { voice: !!p?.voiceId, greeting: !!settings.greeting?.trim(), farewell: !!p?.farewell };
+          let body: Record<string, unknown> = payload;
+          if (found.ok) {
+            const live = await found.json();
+            body = preserveLiveAssistant(payload, live, chosen);
+            await this.d.backup?.(live).catch(() => {
+              throw new ReceptionError("unavailable", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+            });
+          }
+          res = await send("PATCH", url, body);
+        } else res = found;
+      } else res = await send("POST", `${VAPI_BASE_URL}/assistant`);
       // El asistente se borró en Vapi: se crea otro
       if (settings.vapiAssistantId && res.status === 404) res = await send("POST", `${VAPI_BASE_URL}/assistant`);
-    } catch {
+    } catch (e) {
+      if (e instanceof ReceptionError) throw e;
       throw new ReceptionError("unavailable", "No se ha podido conectar con Vapi. Inténtalo de nuevo en unos minutos.");
     }
     if (res.status === 401 || res.status === 403) throw new ReceptionError("not_configured", "Vapi ha rechazado la clave de acceso de tu empresa: revísala en la integración de Vapi.");
