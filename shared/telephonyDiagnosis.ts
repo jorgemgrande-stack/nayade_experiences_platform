@@ -76,6 +76,8 @@ export interface TelephonyFacts {
   voiceEngine: boolean | null;
   voiceAssistant: boolean | null;
   voiceTransfer: boolean;
+  /** El agente tiene guardada una extensión SIP de la centralita (atiende sin número propio). */
+  voiceViaExtension?: boolean;
   receptionConfigured: boolean | null;
   whatsappMeta: boolean | null;
   smsSender: boolean;
@@ -125,8 +127,9 @@ export function diagnoseTelephony(f: TelephonyFacts): DiagItem[] {
   }
   // Voice AI: NUNCA operativo solo por tener cuenta o licencia
   {
-    const num = f.numbers.some((n) => n.modules.includes("voice") && eligibleFor("voice", n).ok);
-    const checks = [chk("Número que recibe llamadas asignado al agente", num, "Elige un número apto en «Mis números»."), chk("Motor de voz conectado", f.voiceEngine, "Complétalo en «Llamadas IA» › Puesta en marcha."), chk("Agente de voz configurado", f.voiceAssistant, "Crea y configura el asistente de voz."), chk("Transferencia a una persona", f.voiceTransfer, "Indica una extensión o un teléfono de destino.")];
+    const own = f.numbers.some((n) => n.modules.includes("voice") && eligibleFor("voice", n).ok);
+    const num = own || !!f.voiceViaExtension;
+    const checks = [chk(!own && f.voiceViaExtension ? "Extensión de la centralita para el agente" : "Número que recibe llamadas asignado al agente", num, "Elige un número apto en «Mis números», o guarda la extensión SIP del agente si tu centralita ya usa el número."), chk("Motor de voz conectado", f.voiceEngine, "Complétalo en «Llamadas IA» › Puesta en marcha."), chk("Agente de voz configurado", f.voiceAssistant, "Crea y configura el asistente de voz."), chk("Transferencia a una persona", f.voiceTransfer, "Indica una extensión o un teléfono de destino.")];
     const configured = done(checks);
     const none = !num && f.voiceEngine !== true && f.voiceAssistant !== true;
     const state: DiagState = !f.licensed.voice ? "not_licensed" : configured ? (providerVerified ? "operational" : "configured") : none ? "not_configured" : checks.some((c) => c.status === "unknown") && !checks.some((c) => c.status === "missing") ? "unknown" : "pending";

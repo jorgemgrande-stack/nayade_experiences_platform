@@ -229,6 +229,7 @@ export default {
     realOrdersClosed: "Die echte Buchung von Rufnummern ist in dieser Phase geschlossen.",
     noNumber: "Keine Rufnummer",
     numberFor: "Rufnummer für {service}",
+    viaExtension: "Nimmt über eine Nebenstelle Ihrer Centralita an: Ihre Nummer bleibt bei der Centralita und Sie brauchen keine weitere. Speichern Sie die Nebenstelle des Agenten unter „KI-Anrufe“.",
     alreadyServing: " (bedient bereits einen anderen Anrufdienst)",
     pickServicesFirst: "Wählen Sie zuerst die Dienste in Schritt 3.",
     works: "Funktioniert",
