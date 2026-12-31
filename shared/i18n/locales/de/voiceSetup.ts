@@ -267,6 +267,8 @@ export default {
     loadError: "Das Profil der Rezeptionistin konnte nicht geladen werden. Lade die Seite neu und versuche es erneut.",
     notInstalled: "Die Anpassung ist in dieser Installation noch nicht verfügbar.",
     defaults: "Du hast noch nichts angepasst: Es gelten sinnvolle allgemeine Werte.",
+    inReception: "Die Anpassung erfolgt unter «KI-Rezeption»: Begrüßung, Ton, Beschreibung, Öffnungszeiten und Hinweise. Die Stimme übernimmt sie bei aktivierter Rezeption mit «Anweisungen aktualisieren».",
+    openReception: "«KI-Rezeption» öffnen",
     displayCompany: "Handelsname des Unternehmens",
     displayCompanyHint: "So wird dein Unternehmen angezeigt. Leer: der Name des Unternehmens in der Plattform.",
     spokenCompany: "Aussprache deines Unternehmens",

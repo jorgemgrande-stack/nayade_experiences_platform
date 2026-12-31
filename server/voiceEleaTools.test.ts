@@ -21,6 +21,15 @@ describe("herramientas activadas por la empresa en el asistente conectado", () =
       expect(await build(x)).toEqual(same);
     }
   });
+  it("con la recepcionista activada, la voz usa el saludo, el tono, el negocio, el horario y las indicaciones guardados", async () => {
+    const own = settings({ greeting: "Hola, soy Elea. ¿En qué te ayudo?", tone: "formal", businessSummary: "Gestión comercial.", openingHours: "Todos los días.", extraRules: "Una pregunta\ncada vez." });
+    const a = await build({ settings: own, knowledgeTool: false });
+    expect(a.firstMessage).toBe("Hola, soy Elea. ¿En qué te ayudo?");
+    const text = a.model.messages[0].content;
+    for (const t of ["formal y cortés", "Negocio: Gestión comercial.", "Horario de apertura: Todos los días.", "Indicaciones: Una pregunta cada vez.", "Reglas estrictas:"]) expect(text).toContain(t);
+    expect(a.name).toBe(ELEA_PROFILE.name);
+    expect((await build({ settings: { ...own, enabled: false }, knowledgeTool: false })).firstMessage).toBe(ELEA_PROFILE.firstMessage);
+  });
   it("con la transferencia activada puede pasar la llamada, comprobando antes si hay equipo", async () => {
     const a = await build({ settings: settings(transfer), knowledgeTool: false, ...consent });
     expect(names(a)).toEqual(["comprobar_atencion_humana", "transferCall"]);
