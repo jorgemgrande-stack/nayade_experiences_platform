@@ -3488,7 +3488,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
         if (l.kind === "image") {
           return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy) } : { backgroundColor: partColorCss(l.color ?? "background") };
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
