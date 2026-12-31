@@ -1471,7 +1471,10 @@ function IconPart({ k, src, svg }: { k: string; src: string; /** Dibujo vectoria
         data-part={k}
         data-part-selected={ed && block && ed.selectedPart?.blockId === block.id && ed.selectedPart.key === k ? "" : undefined}
         className="block h-14 w-14"
+        role={live ? "button" : undefined}
+        tabIndex={live ? 0 : undefined}
         onClick={live ? (e) => { e.stopPropagation(); ed!.onPart?.(block!.id, k); } : undefined}
+        onKeyDown={live ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ed!.onPart?.(block!.id, k); } } : undefined}
       >
         <CustomSvgIcon svg={svg} className="h-full w-full object-contain" />
       </span>
