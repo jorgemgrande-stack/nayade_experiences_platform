@@ -80,6 +80,10 @@ function Content({ d }: { d: Panel }) {
   const u = d.usage.value;
   const usage = (v: ReactNode) => (u ? v : MISSING(d.usage.status));
   const tar = d.tariff.value;
+  // Copias guardadas antes podían traer un importe 0 sin moneda (llamadas sin coste casado): no es un importe informado.
+  const priced = u?.cost.filter((c) => c.currency) ?? [];
+  const costUnknown = !!u && (!!u.unpriced || u.cost.length > priced.length);
+  const usageCost = priced.length ? priced.map((c) => money(c.amount, c.currency)).join(" + ") : t(costUnknown ? "telefoniaA.panel.costNotReported" : "telefoniaA.panel.noUsage");
   return (
     <>
       {d.incidents.length > 0 && (
@@ -91,7 +95,7 @@ function Content({ d }: { d: Panel }) {
         <dl className="grid gap-2 sm:grid-cols-3">
           <Stat label={t("telefoniaA.panel.balance")} value={d.balance.amount == null ? MISSING(d.balance.status) : money(d.balance.amount, d.balance.currency)} note={d.balance.low ? t("telefoniaA.panel.balanceLow") : t("telefoniaA.panel.balanceTopUp")} />
           <Stat label={t("telefoniaA.panel.tariff")} value={tar ? tar.name : MISSING(d.tariff.status)} note={tar?.monthlyFee != null ? t("telefoniaA.panel.perMonth", { amount: money(tar.monthlyFee, tar.currency) }) : undefined} />
-          <Stat label={t("telefoniaA.panel.usageMonth")} value={usage(u?.cost.length ? u.cost.map((c) => money(c.amount, c.currency)).join(" + ") : t("telefoniaA.panel.noUsage"))} />
+          <Stat label={t("telefoniaA.panel.usageMonth")} value={usage(usageCost)} note={priced.length && u?.unpriced ? t("telefoniaA.panel.costPartial", { n: u.unpriced }) : undefined} />
         </dl>
         <Threshold current={d.balance.threshold} currency={d.balance.currency} />
       </Block>

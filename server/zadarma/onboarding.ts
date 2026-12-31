@@ -18,7 +18,7 @@ import {
   type ProcessState, type ServiceState,
 } from "../../shared/zadarmaProcess";
 import type { ModuleStepState } from "../../shared/connectModuleState";
-import { ZadarmaError, type CallStat, type TariffInfo } from "./client";
+import { ZadarmaError, type CallStat, type CallStats, type TariffInfo } from "./client";
 import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 import { NumbersService } from "./numbers";
 import { PbxService } from "./pbx";
@@ -100,7 +100,7 @@ export interface ServiceView {
 
 export type DataStatus = "ok" | "no_permission" | "unavailable" | "never";
 interface Piece<T> { status: DataStatus; value: T | null }
-export interface Usage { from: string; to: string; inbound: number; outbound: number; missed: number; seconds: number; cost: Array<{ currency: string; amount: number }>; recent: CallStat[] }
+export interface Usage { from: string; to: string; inbound: number; outbound: number; missed: number; seconds: number; cost: Array<{ currency: string; amount: number }>; unpriced?: number; recent: CallStat[] }
 export interface Snapshot { syncedAt: string | null; balance: DataStatus; numbers: DataStatus; tariff: Piece<TariffInfo>; usage: Piece<Usage> }
 const EMPTY_SNAPSHOT: Snapshot = { syncedAt: null, balance: "never", numbers: "never", tariff: { status: "never", value: null }, usage: { status: "never", value: null } };
 
@@ -109,16 +109,18 @@ export interface Incident { severity: "danger" | "warning"; message: string }
 const PENDING_NUMBER = ["requested", "docs_pending", "reserved", "pending_activation"];
 const E164 = /^\+\d{8,15}$/;
 
-export function summarizeUsage(calls: CallStat[], from: Date, to: Date): Usage {
+export function summarizeUsage(calls: CallStats, from: Date, to: Date): Usage {
   const cost = new Map<string, number>();
-  for (const c of calls) cost.set(c.currency, (cost.get(c.currency) ?? 0) + c.cost);
+  // Una llamada sin moneda es una llamada sin importe informado: no suma, y se cuenta aparte.
+  for (const c of calls) if (c.currency) cost.set(c.currency, (cost.get(c.currency) ?? 0) + c.cost);
   return {
     from: from.toISOString(), to: to.toISOString(),
     inbound: calls.filter((c) => c.direction === "in").length,
     outbound: calls.filter((c) => c.direction === "out").length,
     missed: calls.filter((c) => c.direction === "in" && c.disposition !== "answered").length,
     seconds: calls.reduce((a, c) => a + c.seconds, 0),
-    cost: Array.from(cost.entries()).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 10000) / 10000 })),
+    cost: calls.billed ?? Array.from(cost.entries()).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 10000) / 10000 })),
+    unpriced: calls.unpriced ?? calls.filter((c) => !c.currency).length,
     recent: [...calls].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 20),
   };
 }
