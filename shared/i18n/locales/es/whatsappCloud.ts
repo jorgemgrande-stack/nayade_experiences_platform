@@ -1,5 +1,10 @@
 /** WhatsApp Business con IA (Elephant Connect · WhatsApp AI): bandeja, conexión con Meta, configuración de la IA y conocimiento. */
 export default {
+  handoffNotice: {
+    one: "Una conversación de WhatsApp espera a una persona",
+    many: "{count} conversaciones de WhatsApp esperan a una persona",
+    open: "Abrir la bandeja",
+  },
   common: {
     save: "Guardar",
     copy: "Copiar",
