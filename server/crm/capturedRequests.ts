@@ -14,6 +14,8 @@ import { CrmError, type Lead, type LeadRequest } from "./types";
 
 export const CAPTURE_AUTHOR = "system:recepcion";
 const SCAN_LIMIT = 5000;
+/** Lo captado hace más de esto entra en el CRM sin aviso: recuperar el histórico no inunda de correos al equipo. */
+const NOTIFY_WINDOW_MS = 48 * 60 * 60 * 1000;
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
 
@@ -87,9 +89,9 @@ export class CapturedRequestService {
         if (attempt >= 3) throw e;
       }
     }
-    await this.d.crm.log("lead", lead.id, "note", `Captado por ${origin} (${request.reference})`, CAPTURE_AUTHOR);
+    await this.d.crm.log("lead", lead.id, "note", `Captado por ${origin} (${request.reference})`, CAPTURE_AUTHOR).catch(() => undefined);
     const notify = this.d.onCreated;
-    if (notify) setImmediate(() => void Promise.resolve().then(() => notify(request)).catch(() => undefined));
+    if (notify && (this.d.now ?? Date.now)() - c.capturedAt <= NOTIFY_WINDOW_MS) setImmediate(() => void Promise.resolve().then(() => notify(request)).catch(() => undefined));
     return { outcome: "created" as const, request };
   }
 

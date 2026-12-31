@@ -42,7 +42,7 @@ function setup() {
   const store = new MemoryCrmStore();
   const crm = new CrmService({ store });
   const onCreated = vi.fn();
-  return { store, crm, onCreated, service: new CapturedRequestService({ store, crm, onCreated }) };
+  return { store, crm, onCreated, service: new CapturedRequestService({ store, crm, onCreated, now: () => AT + 60_000 }) };
 }
 
 describe("Canal firmado", () => {
@@ -58,8 +58,9 @@ describe("Canal firmado", () => {
     expect(await answer(201)).toBe("delivered");
     expect(await answer(200)).toBe("delivered");
     expect(await answer(422)).toBe("rejected");
-    expect(await answer(503)).toBe("retry");
-    expect(await deliverCapturedLead(captured(), { secret: "" })).toBe("retry");
+    expect(await answer(500)).toBe("retry");
+    expect(await answer(503)).toBe("unavailable");
+    expect(await deliverCapturedLead(captured(), { secret: "" })).toBe("unavailable");
   });
 
   it("la empresa operadora es una sola y configurable", () => {
@@ -79,12 +80,18 @@ describe("Envío desde la empresa", () => {
 
   it("envía lo pendiente una vez y reintenta lo que falló", async () => {
     const done = new Set<number>();
-    const deliver = vi.fn().mockResolvedValueOnce("retry").mockResolvedValue("delivered");
+    const deliver = vi.fn().mockResolvedValueOnce("unavailable").mockResolvedValue("delivered");
     const run = () => syncCentralLeads({ tenantId: "big-elephant", operator: "big-elephant", rows: async () => [row()], deliver, done });
     expect(await run()).toMatchObject({ delivered: 0, pending: 1 });
     expect(await run()).toMatchObject({ delivered: 1 });
     expect(await run()).toMatchObject({ delivered: 0 });
     expect(deliver).toHaveBeenCalledTimes(2);
+  });
+
+  it("una solicitud que falla no bloquea a las demás", async () => {
+    const deliver = vi.fn(async (c: CapturedLead) => (c.leadId === 9 ? ("retry" as const) : ("delivered" as const)));
+    const r = await syncCentralLeads({ tenantId: "big-elephant", operator: "big-elephant", rows: async () => [row({ id: 9 }), row({ id: 8 })], deliver, done: new Set() });
+    expect(r).toMatchObject({ delivered: 1, pending: 1 });
   });
 
   it("no manda el correo inventado si hay teléfono", () => {
@@ -126,6 +133,13 @@ describe("Alta en el CRM central", () => {
     expect(leads).toHaveLength(1);
     expect(leads[0]).toMatchObject({ id: lead.id, name: "Nombre del equipo", phone: "600 000 001", email: "cliente@example.invalid" });
     expect((await store.list("leadRequests"))[0].leadId).toBe(lead.id);
+  });
+
+  it("recuperar lo antiguo no envía avisos", async () => {
+    const { service, onCreated } = setup();
+    await service.receive(captured({ capturedAt: AT - 72 * 3_600_000 }));
+    await new Promise((r) => setImmediate(r));
+    expect(onCreated).not.toHaveBeenCalled();
   });
 
   it("sin correo ni teléfono se rechaza sin dejar restos", async () => {

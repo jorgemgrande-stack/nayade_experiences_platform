@@ -59,9 +59,10 @@ export async function syncCentralLeads(o: {
   const pending = (await o.rows()).filter((r) => !o.done.has(r.id));
   for (const r of pending.slice(0, BATCH)) {
     const result = await o.deliver(toCapturedLead(o.tenantId, r));
-    if (result === "retry") {
+    if (result === "retry" || result === "unavailable") {
       out.pending++;
-      break; // el plano de control no responde: se vuelve a intentar en el siguiente ciclo
+      if (result === "unavailable") break; // se vuelve a intentar en el siguiente ciclo
+      continue; // una solicitud que falla nunca bloquea a las demás
     }
     o.done.add(r.id);
     out[result]++;
@@ -73,12 +74,12 @@ async function tenantRows(): Promise<CentralLeadRow[]> {
   const db = await getTenantDatabase();
   if (!db) return [];
   const sources = sql.join(CAPTURE_SOURCES.map((s) => sql`${s}`), sql`, `);
-  const res = await db.execute(sql`SELECT l.id, l.name, l.email, l.phone, l.message, l.source, UNIX_TIMESTAMP(l.createdAt) AS capturedAt FROM leads l WHERE l.source IN (${sources}) AND l.is_test = 0 ORDER BY l.id LIMIT 2000`);
+  const res = await db.execute(sql`SELECT l.id, l.name, l.email, l.phone, l.message, l.source, UNIX_TIMESTAMP(l.createdAt) AS capturedAt FROM leads l WHERE l.source IN (${sources}) AND l.is_test = 0 ORDER BY l.id DESC LIMIT 5000`);
   const rows = (res as unknown as [Array<Record<string, unknown>>])[0];
   // La conversación de origen es un dato de apoyo: sin Reception AI instalada, la solicitud se envía igual
   const refs = new Map<number, { id: number; ref: string | null }>();
   try {
-    const c = await db.execute(sql`SELECT id, lead_id, external_ref FROM reception_conversations WHERE lead_id IS NOT NULL ORDER BY id DESC LIMIT 2000`);
+    const c = await db.execute(sql`SELECT id, lead_id, external_ref FROM reception_conversations WHERE lead_id IS NOT NULL ORDER BY id DESC LIMIT 5000`);
     for (const x of (c as unknown as [Array<Record<string, unknown>>])[0]) refs.set(Number(x.lead_id), { id: Number(x.id), ref: x.external_ref ? String(x.external_ref) : null });
   } catch {
     /* sin registro de conversaciones */

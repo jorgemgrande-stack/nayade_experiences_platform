@@ -4,7 +4,7 @@
  * Por qué existe: Reception AI (teléfono y chat) y la bandeja de WhatsApp guardan la solicitud en la tabla `leads` de la
  * empresa. El CRM central (Comercial → Leads) vive en el plano de control (`crm_leads`, `crm_lead_requests`) y el Core no
  * escribe en él. Igual que las solicitudes de Connect, se pide con una petición firmada (secreto compartido, tipo de token
- * propio, 60 s, un solo uso).
+ * propio, 60 s). Repetir un envío es inocuo: el alta es idempotente.
  *
  * Aislamiento: SOLO la empresa operadora. El Core ni siquiera lee las demás y el plano de control rechaza cualquier otra.
  */
@@ -73,18 +73,20 @@ export async function verifyCapturedLead(token: string, secret: string): Promise
   }
 }
 
-/** `delivered`: está en el CRM central. `rejected`: nunca se admitirá (no reintentar). `retry`: en el siguiente ciclo. */
-export type DeliveryOutcome = "delivered" | "rejected" | "retry";
+/** `delivered`: está en el CRM central. `rejected`: nunca se admitirá. `retry`: falló esta; sigue con las demás.
+ *  `unavailable`: el plano de control no está disponible; se para el ciclo. */
+export type DeliveryOutcome = "delivered" | "rejected" | "retry" | "unavailable";
 
 export async function deliverCapturedLead(c: CapturedLead, o: { url?: string; secret?: string; fetchImpl?: typeof fetch }): Promise<DeliveryOutcome> {
   const secret = o.secret ?? "";
-  if (secret.length < 32) return "retry";
+  if (secret.length < 32) return "unavailable";
   try {
     const token = await signCapturedLead(secret, c);
     const res = await (o.fetchImpl ?? fetch)(o.url ?? DEFAULT_CENTRAL_LEADS_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }), signal: AbortSignal.timeout(10_000) });
     if (res.status === 200 || res.status === 201) return "delivered";
-    return res.status === 422 ? "rejected" : "retry";
+    if (res.status === 422) return "rejected";
+    return res.status === 500 ? "retry" : "unavailable";
   } catch {
-    return "retry";
+    return "unavailable";
   }
 }
