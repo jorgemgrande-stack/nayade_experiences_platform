@@ -223,7 +223,8 @@ export default function TelefoniaAsistente() {
                 <StatusBadge tone={TONES[s.state]}>{t(`telefoniaA.serviceState.${s.state}`)}</StatusBadge>
               </label>
               {!s.available && s.pending[0] && <p className="text-muted-foreground">{s.pending[0]}</p>}
-              {s.selected && s.candidates.length > 0 && (
+              {s.selected && s.viaExtension && <p className="rounded-md bg-muted p-2 text-muted-foreground" data-testid="via-extension">{t("telefoniaA.wizard.viaExtension")}</p>}
+              {s.selected && s.candidates.length > 0 && !(s.viaExtension && s.candidates.every((c) => c.conflicts.some((x) => x.severity === "blocking"))) && (
                 <label className="block space-y-1">
                   <span className="text-muted-foreground">{t("telefoniaA.wizard.numberFor", { service: t(`telefoniaA.serviceName.${s.service}`) })}</span>
                   <select className={selectClass} value={s.number?.id ?? ""} disabled={assign.isPending || unassign.isPending} onChange={(e) => void pickNumber(s, e.target.value)}>

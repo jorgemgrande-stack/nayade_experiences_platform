@@ -22,6 +22,7 @@ import { ZadarmaError, type CallStat, type CallStats, type TariffInfo } from "./
 import { ZadarmaServiceError, type ZadarmaDeps } from "./deps";
 import { NumbersService } from "./numbers";
 import { PbxService } from "./pbx";
+import { SipCredentialsService } from "./sipCredentials";
 import { readyForWebhook } from "./webhookReadiness";
 import { diagnoseTelephony, rollup, type DiagService, type TelephonyFacts } from "../../shared/telephonyDiagnosis";
 
@@ -97,6 +98,8 @@ export interface ServiceView {
   /** Qué necesita intervención. */
   pending: string[];
   number: { id: number; e164: string } | null;
+  /** Elephant Voice sin número propio: atiende desde una extensión de la centralita, que conserva su número. */
+  viaExtension: boolean;
   candidates: Array<{ id: number; e164: string; conflicts: Array<{ severity: "blocking" | "warning"; message: string }> }>;
 }
 
@@ -193,6 +196,8 @@ export class OnboardingService {
     const calls = access.pbx.allowed ? await this.d.store.calls({ limit: 1 }) : [];
     const meta = access.whatsapp.allowed ? await this.ext.whatsappConnected().catch(() => false) : false;
     const engine = access.voice.allowed ? await this.ext.voiceEngineReady().catch(() => false) : false;
+    const sipSaved = access.voice.allowed ? await this.sipSaved() : false;
+    const centralNumber = numbers.find((n) => n.assignments.some((a) => a.module === "pbx")) ?? null;
 
     return TELEPHONY_SERVICES.map((service): ServiceView => {
       const module = SERVICE_MODULE[service];
@@ -201,12 +206,13 @@ export class OnboardingService {
       const candidates = licensed && account === "active"
         ? numbers.filter((n) => eligibleFor(module, n).ok).map((n) => ({ id: n.id, e164: n.e164, conflicts: numberConflicts(Array.from(new Set([...n.assignments.map((a) => a.module), module]))) }))
         : [];
+      const viaExtension = service === "voice" && licensed && account === "active" && !assigned && (sipSaved || !!centralNumber);
       const works: string[] = [];
       const pending: string[] = [];
       const view = (state: ServiceState, available: boolean): ServiceView => ({
         service, label: SERVICE_LABELS[service], module, licensed, available, selected: data.services.includes(service),
         state, stateLabel: SERVICE_STATE_LABELS[state], works, pending, candidates,
-        number: assigned ? { id: assigned.id, e164: assigned.e164 } : null,
+        number: assigned ? { id: assigned.id, e164: assigned.e164 } : null, viaExtension,
       });
 
       if (!licensed && o.setup?.[module].allowed) {
@@ -230,6 +236,19 @@ export class OnboardingService {
         return view("unavailable", service === "whatsapp");
       }
       works.push("Cuenta de telefonía conectada.");
+      if (viaExtension) {
+        works.push(centralNumber
+          ? `Elephant Voice no necesita número propio: ${centralNumber.e164} sigue en la centralita y el agente atiende desde una extensión.`
+          : "El agente atiende desde una extensión de tu centralita, sin número propio.");
+        if (sipSaved) works.push("Extensión SIP del agente guardada.");
+        else pending.push("Guarda en «Llamadas IA» la extensión SIP del agente (la extensión de tu centralita que contestará).");
+        if (!engine) pending.push("Falta conectar el motor de voz en «Llamadas IA» › Puesta en marcha.");
+        else works.push("Motor de voz conectado.");
+        if (!pbx?.config.voiceTransfer.destination) pending.push("Falta elegir a quién pasar la conversación.");
+        else works.push("Destino de transferencia definido.");
+        if (!sim) pending.push("En tu centralita, haz que las llamadas sin contestar pasen a esa extensión: Elephant no puede comprobarlo. Las llamadas reales siguen bloqueadas hasta completar la prueba con audio real.");
+        return view(pending.length ? "needs_action" : ok, true);
+      }
       if (!assigned) {
         if (candidates.length) { pending.push("Elige el número que usará este servicio."); return view("not_configured", true); }
         pending.push(service === "sms" ? "Falta un número que pueda enviar SMS." : "Falta un número activo que sirva para este servicio.");
@@ -306,7 +325,7 @@ export class OnboardingService {
       accountPath: connected && !data.accountPath ? "existing" : data.accountPath, catalogViewed: data.catalogViewed,
       registrationLinkIssued: !!data.registrationLinkAt, contractedOnProvider: data.contractedOnProvider, linked: connected,
       numbersReady: activeNumbers > 0 || ownNumberEnough, numbersChecked: data.checkedAt !== null || activeNumbers > 0,
-      servicesSelected: selected.length, servicesAssigned: selected.filter((s) => s.number || (s.service === "whatsapp" && !!data.compatibleNumber)).length,
+      servicesSelected: selected.length, servicesAssigned: selected.filter((s) => s.number || s.viaExtension || (s.service === "whatsapp" && !!data.compatibleNumber)).length,
       servicesReady: selected.filter(isReady).length, blockingIssues,
     };
     const steps10 = journey(facts);
@@ -367,6 +386,7 @@ export class OnboardingService {
       voiceEngine: access.voice.allowed ? await opt(this.ext.voiceEngineReady) : null,
       voiceAssistant: access.voice.allowed ? await opt(this.ext.voiceAssistantReady) : null,
       voiceTransfer: !!to && (E164.test(to) || pbx.config.extensions.some((e) => e.number === to)),
+      voiceViaExtension: access.voice.allowed ? await this.sipSaved() : false,
       receptionConfigured: await opt(this.ext.receptionReady),
       whatsappMeta: access.whatsapp.allowed ? await opt(this.ext.whatsappConnected) : null,
       smsSender: numbers.some((n) => n.assignments.some((a) => a.module === "sms")),
@@ -394,17 +414,32 @@ export class OnboardingService {
     const to = pbx.config.voiceTransfer.destination;
     const engine = access.voice.allowed ? await this.ext.voiceEngineReady().catch(() => false) : false;
     const conflict = num ? numberConflicts(num.assignments.map((a) => a.module)).find((c) => c.severity === "blocking") : undefined;
+    const sipSaved = access.voice.allowed ? await this.sipSaved() : false;
+    const central = numbers.find((n) => n.assignments.some((a) => a.module === "pbx")) ?? null;
+    const viaExtension = !num && (sipSaved || !!central);
+    const route = viaExtension
+      ? [
+          { label: "Extensión SIP del agente guardada", ok: sipSaved, detail: sipSaved ? null : "Guárdala en «Llamadas IA»: es la extensión de tu centralita que contestará." },
+          { label: "El número sigue en la centralita", ok: true, detail: central ? `${central.e164}: el agente atiende como extensión, sin quitarle el número.` : null },
+        ]
+      : [
+          { label: "Número activo asignado al agente", ok: !!num && eligibleFor("voice", num).ok, detail: num ? null : "Elige un número que reciba llamadas." },
+          { label: "El número solo atiende con Voice AI", ok: !!num && !conflict, detail: conflict?.message ?? null },
+        ];
     const validTransfer = !!to && (E164.test(to) || pbx.config.extensions.some((e) => e.number === to));
     return {
       checks: [
         { label: "Cuenta de telefonía conectada", ok: account.state === "active", detail: account.state === "active" ? null : "Conéctala en el asistente de telefonía." },
-        { label: "Número activo asignado al agente", ok: !!num && eligibleFor("voice", num).ok, detail: num ? null : "Elige un número que reciba llamadas." },
-        { label: "El número solo atiende con Voice AI", ok: !!num && !conflict, detail: conflict?.message ?? null },
+        ...route,
         { label: "Motor de voz conectado", ok: engine, detail: engine ? null : "Complétalo en «Llamadas IA» › Puesta en marcha." },
         { label: "Transferencia a una persona", ok: validTransfer, detail: validTransfer ? null : "Indica una extensión de tu centralita o un teléfono con prefijo." },
       ],
       realCalls: { blocked: true, reason: "Las llamadas reales están bloqueadas: falta la prueba con audio real entre Zadarma y el motor de voz." },
     };
+  }
+
+  private async sipSaved(): Promise<boolean> {
+    return new SipCredentialsService(this.d).status().then((s) => s.configured, () => false);
   }
 
   // ── Panel ────────────────────────────────────────────────────────────────────────

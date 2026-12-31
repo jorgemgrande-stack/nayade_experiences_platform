@@ -230,6 +230,7 @@ export default {
     realOrdersClosed: "La contratación real de números está cerrada en esta fase.",
     noNumber: "Sin número",
     numberFor: "Número para {service}",
+    viaExtension: "Atiende desde una extensión de tu centralita: tu número sigue en la centralita y no necesitas otro. Guarda la extensión del agente en «Llamadas IA».",
     alreadyServing: " (ya atiende otro servicio de llamadas)",
     pickServicesFirst: "Elige primero los servicios en el paso 3.",
     works: "Funciona",

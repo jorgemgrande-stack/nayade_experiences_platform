@@ -30,6 +30,7 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
   const [pick, setPick] = useState("");
   const [dest, setDest] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const sip = trpc.zadarma.sipStatus.useQuery(undefined, { retry: false, enabled: q.isSuccess && !!q.data.access.voice.allowed });
   const checks = trpc.zadarma.voiceChecks.useQuery(undefined, { enabled: false, retry: false });
   const refresh = () => Promise.all([utils.zadarma.overview.invalidate(), utils.zadarma.voicePlan.invalidate()]);
   const assign = trpc.zadarma.assign.useMutation({ onSuccess: () => void refresh(), onError: (e) => toastError(e) });
@@ -41,14 +42,21 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
   const ready = reusableNumbers("voice", d.numbers.filter((n) => !n.assignments.some((a) => a.module === "voice"))).ready;
   const transfer = dest ?? cfg.data?.config.voiceTransfer.destination ?? "";
   const realCalls = !sim && (calls.data?.length ?? 0) > 0;
+  // Sin número propio: el agente atiende desde una extensión y la centralita conserva el suyo (no hay que contratar otro).
+  const central = assigned ? null : d.numbers.find((n) => n.assignments.some((a) => a.module === "pbx")) ?? null;
+  const sipSaved = !!sip.data?.configured;
+  const viaExtension = !assigned && (sipSaved || !!central);
+  const answers = !!assigned || (viaExtension && sipSaved);
+  const selectable = ready.filter((n) => !numberConflicts([...n.assignments.map((a) => a.module), "voice"]).some((c) => c.severity === "blocking"));
   const state = (okSim: boolean, missing = t("telefoniaC.voice.missingNumber")) => (okSim ? (sim ? t("telefoniaC.voice.stateSim") : realCalls ? t("telefoniaC.voice.stateReal") : t("telefoniaC.voice.statePendingReal")) : missing);
-  const rows: Array<[string, boolean, string?]> = [[t("telefoniaC.voice.rowNumber"), !!assigned], [t("telefoniaC.voice.rowIncoming"), !!assigned], [t("telefoniaC.voice.rowOutgoing"), !!assigned], [t("telefoniaC.voice.rowTransfer"), !!assigned && !!transfer, assigned ? t("telefoniaC.voice.missingTransfer") : undefined]];
+  const missingRoute = viaExtension ? t("telefoniaC.voice.missingSip") : undefined;
+  const rows: Array<[string, boolean, string?]> = [[t("telefoniaC.voice.rowNumber"), answers, missingRoute], [t("telefoniaC.voice.rowIncoming"), answers, missingRoute], [t("telefoniaC.voice.rowOutgoing"), answers, missingRoute], [t("telefoniaC.voice.rowTransfer"), answers && !!transfer, answers ? t("telefoniaC.voice.missingTransfer") : missingRoute]];
   const exts = cfg.data?.config.extensions ?? [];
   const alsoPbx = !!assigned?.assignments.some((a) => a.module === "pbx");
   // Qué queda para que el agente reciba llamadas de verdad: lo de esta pantalla, lo de Vapi y lo que solo confirma el piloto real
   const todo: Array<{ done: boolean; text: string }> = [
-    { done: !!assigned, text: t("telefoniaC.voice.todoNumber") },
-    { done: !!assigned && !!transfer, text: t("telefoniaC.voice.todoTransfer") },
+    { done: answers, text: t(viaExtension ? "telefoniaC.voice.todoExtension" : "telefoniaC.voice.todoNumber") },
+    { done: answers && !!transfer, text: t("telefoniaC.voice.todoTransfer") },
     { done: !!vapiMissing && vapiMissing.length === 0, text: vapiMissing && vapiMissing.length ? t("telefoniaC.voice.todoVapiMissing", { item: `${vapiMissing[0].charAt(0).toLowerCase()}${vapiMissing[0].slice(1).replace(/\.$/, "")}` }) : t("telefoniaC.voice.todoVapi") },
     { done: false, text: t("telefoniaC.voice.todoSip") },
   ];
@@ -62,14 +70,20 @@ export function VoiceNumberCard({ assistantName, vapiMissing }: { assistantName?
         </div>
       ) : (
         <div className="space-y-2">
-          {ready.length > 0 ? (
+          {viaExtension && (
+            <div className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" data-testid="voice-via-extension">
+              <p className="font-medium text-foreground">{t("telefoniaC.voice.viaExtensionTitle")}</p>
+              <p className="text-muted-foreground">{central ? t("telefoniaC.voice.viaExtensionText", { number: central.e164 }) : t("telefoniaC.voice.viaExtensionNoNumber")}</p>
+            </div>
+          )}
+          {viaExtension && selectable.length === 0 ? null : ready.length > 0 ? (
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-[14rem] flex-1"><Field label={t("telefoniaC.voice.pickLabel")}><select className={selectClass} value={pick} onChange={(e) => setPick(e.target.value)}><option value="">{t("telefoniaC.common.chooseNumber")}</option>{ready.map((n) => <option key={n.id} value={n.id} disabled={numberConflicts([...n.assignments.map((a) => a.module), "voice"]).some((c) => c.severity === "blocking")}>{n.e164} · {n.destination ?? ""}{n.assignments.some((a) => a.module === "pbx") ? t("telefoniaC.voice.usedByPbx") : ""}</option>)}</select></Field></div>
               <Button disabled={!pick || assign.isPending} onClick={() => assign.mutate({ numberId: Number(pick), module: "voice", target: assistantName ?? null })}>{assign.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t("telefoniaC.voice.assignToAgent")}</Button>
             </div>
           ) : <p className="text-sm text-muted-foreground">{t("telefoniaC.voice.noNumberYet")}</p>}
           <Button asChild variant="outline" size="sm"><Link href={NUMBERS_PATH}>{t("telefoniaC.common.viewMyNumbers")}</Link></Button>
-          <Button asChild variant="ghost" size="sm"><Link href={TELEPHONY_SETUP_PATH}>{t("telefoniaC.voice.howToGetNumber")}</Link></Button>
+          {!viaExtension && <Button asChild variant="ghost" size="sm"><Link href={TELEPHONY_SETUP_PATH}>{t("telefoniaC.voice.howToGetNumber")}</Link></Button>}
         </div>
       )}
       {assigned && eligibleFor("voice", assigned).ok === false && <p className="text-sm text-warning">{(eligibleFor("voice", assigned) as { reason: string }).reason}</p>}
