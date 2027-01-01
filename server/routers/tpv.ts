@@ -326,7 +326,7 @@ export async function sendCashCloseEmailForSession(
     }>;
   };
   try {
-    const dc = await getDailyControlCenter(sessionDate);
+    const dc = await getDailyControlCenter(sessionDate, null);
     dailyControl = {
       kpis: {
         facturacionTotal: dc.kpis.facturacionTotal,
