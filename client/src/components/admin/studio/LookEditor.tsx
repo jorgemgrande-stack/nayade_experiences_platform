@@ -178,6 +178,8 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
           <>
             <Swatches value={s.plate.color} label={tx("Color")} onPick={(c) => patch({ plate: { ...s.plate!, color: c } }, "plc")} />
             <Swatches value={s.plate.color2} label={tx("Segundo color")} onPick={(c) => patch({ plate: { ...s.plate!, color2: c } }, "plc2")} />
+            {s.plate.color2 && <button type="button" onClick={() => patch({ plate: { ...s.plate!, color2: undefined } }, "plc2rm")} className="text-xs text-destructive underline">{tx("Quitar el segundo color")}</button>}
+            <p className="text-xs text-muted-foreground">{tx("Queda detrás del contenido. Si el bloque tiene «Relleno propio», se ve sobre él.")}</p>
             <Num label={tx("Desplazamiento horizontal")} value={s.plate.x} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, x: n } }, "plx")} />
             <Num label={tx("Desplazamiento vertical")} value={s.plate.y} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, y: n } }, "ply")} />
             <Num label={tx("Giro")} value={s.plate.rotate ?? 0} min={-45} max={45} step={0.5} unit="°" onChange={(n) => patch({ plate: { ...s.plate!, rotate: n } }, "plr")} />

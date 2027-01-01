@@ -288,6 +288,8 @@ export const STUDIO_DE_CATALOG: Record<string, string> = {
   "Parte alta": "Oberer Teil",
   "Parte baja": "Unterer Teil",
   "Etiqueta sobre la foto (opcional)": "Tag über dem Foto (optional)",
+  "Quitar el segundo color": "Zweite Farbe entfernen",
+  "Queda detrás del contenido. Si el bloque tiene «Relleno propio», se ve sobre él.": "Liegt hinter dem Inhalt. Hat der Block eine eigene Füllung, ist sie darüber sichtbar.",
   "Borde en degradado": "Verlaufsrahmen",
   "Dónde va el borde": "Wo der Rahmen liegt",
   "Alrededor del bloque": "Um den Block",

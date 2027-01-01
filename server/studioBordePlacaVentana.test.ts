@@ -53,6 +53,24 @@ describe("borde en degradado y placa", () => {
   });
 });
 
+describe("placa y borde por tamaño", () => {
+  const plate = { color: "#112233", x: 16, y: -16 };
+  it("una placa solo de móvil o al pasar el ratón no se recorta, y no hay desplazamiento lateral", () => {
+    for (const k of ["mobile", "hover"] as const) {
+      const css = lookCss({ base: { radius: { tl: 12 } }, [k]: { plate } }, "b1");
+      expect(css).not.toContain("overflow:hidden");
+      expect(css).toContain("body{overflow-x:clip}");
+    }
+    expect(lookCss({ base: { radius: { tl: 12 } } }, "b1")).not.toContain("body{");
+  });
+
+  it("cambiar en móvil el sitio del borde retira el de ordenador", () => {
+    const ring = { w: 2, color: "#112233", color2: "#445566", angle: 90 };
+    expect(lookCss({ base: { ring }, mobile: { ring: { ...ring, target: "media" } } }, "b1")).toContain('[data-lk="b1"]::before{content:none}');
+    expect(lookCss({ base: { ring: { ...ring, target: "media" } }, mobile: { ring } }, "b1")).toContain("padding:0!important;background:none!important");
+  });
+});
+
 describe("marco de ventana", () => {
   it("imagen: sin ajustes propios, la barra de siempre; con título, se ve el título y no la dirección de relleno", () => {
     const plain = render(make("image", { url: "/a.png", frame: "browser" }));
