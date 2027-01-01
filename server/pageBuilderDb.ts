@@ -169,6 +169,11 @@ export async function listSitePages() {
     d.select({ url: menuItems.url, menuZone: menuItems.menuZone }).from(menuItems),
   ]);
   const draftSet = new Set(drafts.map((r) => r.pageSlug.slice(DRAFT_PREFIX.length)));
+  const { readChromeDraft, effectiveMenu } = await import("./studioChromeDraftDb");
+  const chrome = await readChromeDraft().catch(() => null);
+  const links = chrome
+    ? (await Promise.all((["header", "footer"] as const).map(async (z) => (await effectiveMenu(z, chrome)).map((m) => ({ url: m.url, menuZone: z }))))).flat()
+    : menu;
   return pages.map((p) => {
     const url = pageUrl(p.slug, home);
     return {
@@ -182,8 +187,8 @@ export async function listSitePages() {
       hasDraft: draftSet.has(p.slug),
       isHome: p.slug === home,
       isLegal: isLegalPageSlug(p.slug),
-      inHeader: menu.some((m) => m.menuZone === "header" && (m.url === url || m.url === `/${p.slug}`)),
-      inFooter: menu.some((m) => m.menuZone === "footer" && (m.url === url || m.url === `/${p.slug}`)),
+      inHeader: links.some((m) => m.menuZone === "header" && (m.url === url || m.url === `/${p.slug}`)),
+      inFooter: links.some((m) => m.menuZone === "footer" && (m.url === url || m.url === `/${p.slug}`)),
     };
   });
 }
@@ -693,8 +698,18 @@ export async function createSitePage(input: { title: string; slug: string; templ
   const d = await db();
   await d.insert(staticPages).values({ slug: input.slug, title, content: "", isPublished: false, metaTitle: title, metaDescription: input.metaDescription?.trim() || null });
   await writeDraft(input.slug, normalizeBlocks(templateBlocks(input.template, title)));
-  if (input.addToMenu) await addMenuLink("header", title, `/${input.slug}`);
-  return { success: true, slug: input.slug };
+  // La página ya está creada: si el borrador de cabecera y pie no admite el enlace, se avisa (sin publicarlo en vivo)
+  let menuWarning: string | undefined;
+  if (input.addToMenu) {
+    const chrome = await import("./studioChromeDraftDb");
+    try {
+      if (!(await chrome.draftPageInMenu("header", title, [`/${input.slug}`], true))) await addMenuLink("header", title, `/${input.slug}`);
+    } catch (e) {
+      if (!(e instanceof chrome.ChromeDraftError)) throw e;
+      menuWarning = `La página se ha creado, pero no se ha añadido al menú: ${e.message}`;
+    }
+  }
+  return { success: true, slug: input.slug, ...(menuWarning ? { menuWarning } : {}) };
 }
 
 /** Título, dirección y textos para buscadores. Al cambiar la dirección se actualizan su contenido y su menú. */
@@ -729,6 +744,7 @@ export async function updatePageSettings(input: { slug: string; newSlug?: string
     await d.update(pageBlocks).set({ pageSlug: versionKey(m.to) }).where(eq(pageBlocks.pageSlug, versionKey(m.from)));
     await d.update(pageBlocks).set({ pageSlug: pointKey(m.to) }).where(eq(pageBlocks.pageSlug, pointKey(m.from)));
     await d.update(menuItems).set({ url: `/${m.to}`, updatedAt: new Date() }).where(eq(menuItems.url, `/${m.from}`));
+    await (await import("./studioChromeDraftDb")).draftFollowPage(m.from, m.to);
     if ((await getHomeSlug()) === m.from) {
       await d.update(systemSettings).set({ value: m.to }).where(eq(systemSettings.key, HOME_PAGE_SETTING_KEY));
     }
@@ -778,6 +794,7 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
     await d.delete(menuItems).where(inArray(menuItems.parentId, ids));
     await d.delete(menuItems).where(inArray(menuItems.id, ids));
   }
+  await (await import("./studioChromeDraftDb")).draftFollowPage(slug, null);
   await (await import("./studioPageSeo")).followPageSeo({ remove: slug });
   // Multidioma (E-1): sus traducciones se van con ella (si la migración aún no está aplicada, no hay nada que borrar)
   // Las traducciones de la página borrada se archivan (no se borran): nunca se sirven y se conservan por si se restaura
@@ -787,10 +804,19 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
 }
 
 /** Añade o quita el enlace de una página en el menú de cabecera o en el pie. */
-export async function setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean) {
+export async function setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean, expectedDraft?: string | null) {
   const page = await requirePage(slug);
   const home = await getHomeSlug();
   const url = pageUrl(slug, home);
+  // Con un borrador de cabecera y pie, el menú publicado no se toca
+  const urls = Array.from(new Set([url, `/${slug}`]));
+  const chrome = await import("./studioChromeDraftDb");
+  try {
+    if (await chrome.draftPageInMenu(zone, page.title, urls, inMenu, expectedDraft)) return { success: true, inChromeDraft: true };
+  } catch (e) {
+    if (e instanceof chrome.ChromeDraftError) throw new PageBlocksError(e.message);
+    throw e;
+  }
   const d = await db();
   if (inMenu) await addMenuLink(zone, page.title, url);
   else {

@@ -1,0 +1,22 @@
+/** Borrador privado de «Cabecera y pie» (español → alemán). */
+export const STUDIO_DE_BORRADOR_CABECERA: Record<string, string> = {
+  "Borrador empezado: la web no cambia hasta que lo publiques.": "Entwurf begonnen: Die Website ändert sich erst, wenn du ihn veröffentlichst.",
+  "Cabecera y pie publicados: ya se ven en toda tu web.": "Kopf- und Fußbereich veröffentlicht: Sie sind jetzt auf deiner ganzen Website sichtbar.",
+  "Borrador descartado: la web sigue como estaba.": "Entwurf verworfen: Die Website bleibt, wie sie war.",
+  "¿Estás preparando una cabecera o un pie nuevos? Prepáralos en borrador: los ves en la vista previa y la web no cambia hasta que los publiques.": "Bereitest du einen neuen Kopf- oder Fußbereich vor? Arbeite im Entwurf: Du siehst ihn in der Vorschau, und die Website ändert sich erst beim Veröffentlichen.",
+  "Preparar en borrador": "Im Entwurf vorbereiten",
+  "Cabecera y pie en borrador.": "Kopf- und Fußbereich im Entwurf.",
+  "Solo se ven en la vista previa y en el editor; la web publicada no ha cambiado.": "Nur in der Vorschau und im Editor sichtbar; die veröffentlichte Website ist unverändert.",
+  "Ver vista previa": "Vorschau ansehen",
+  "Publicar cabecera y pie": "Kopf- und Fußbereich veröffentlichen",
+  "Descartar borrador": "Entwurf verwerfen",
+  "¿Publicar la cabecera y el pie?": "Kopf- und Fußbereich veröffentlichen?",
+  "¿Descartar el borrador?": "Entwurf verwerfen?",
+  "Se verán al momento en todas las páginas publicadas de tu web.": "Sie erscheinen sofort auf allen veröffentlichten Seiten deiner Website.",
+  "Se perderá todo lo preparado en la cabecera y el pie. La web publicada no cambia.": "Alle Vorbereitungen an Kopf- und Fußbereich gehen verloren. Die veröffentlichte Website ändert sich nicht.",
+  "Guardado en el borrador: la web no cambia hasta que lo publiques.": "Im Entwurf gespeichert: Die Website ändert sich erst beim Veröffentlichen.",
+  "Estás preparando un borrador: «Guardar» y los menús no cambian tu web hasta pulsar «Publicar cabecera y pie». Las traducciones del pie, el estilo global y el botón de WhatsApp no forman parte de este borrador.": "Du bereitest einen Entwurf vor: „Speichern“ und die Menüs ändern deine Website erst mit „Kopf- und Fußbereich veröffentlichen“. Die Übersetzungen des Fußbereichs, der globale Stil und der WhatsApp-Button gehören nicht zu diesem Entwurf.",
+  "Este ajuste es común a todas las páginas. Con el borrador activo, «Guardar» no cambia tu web hasta que publiques la cabecera y el pie.": "Diese Einstellung gilt für alle Seiten. Bei aktivem Entwurf ändert „Speichern“ deine Website erst, wenn du Kopf- und Fußbereich veröffentlichst.",
+  "Guardar en el borrador": "Im Entwurf speichern",
+  "Hay un borrador de cabecera y pie en Studio. Lo que cambies aquí se publica al momento; lo preparado en el borrador se publica desde Studio.": "In Studio gibt es einen Entwurf für Kopf- und Fußbereich. Änderungen hier werden sofort veröffentlicht; der Entwurf wird in Studio veröffentlicht.",
+};
