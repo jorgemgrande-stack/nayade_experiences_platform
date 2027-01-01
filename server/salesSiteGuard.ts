@@ -6,7 +6,7 @@ import { eq, or, sql } from "drizzle-orm";
 import { cancellationRequests, compensationVouchers, invoices, pendingPayments, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { assertUserSite, userSiteScope } from "./sitesDb";
-import { assertSessionSiteAccess } from "./tpvSiteAccess";
+import { assertOwnExpense, assertSessionSiteAccess } from "./tpvSiteAccess";
 
 type User = { id: number; role: string };
 type Kind = "reservation" | "invoice" | "request" | "voucher" | "pendingPayment";
@@ -65,6 +65,12 @@ async function raw(query: ReturnType<typeof sql>): Promise<Array<Record<string, 
   return out[0] ?? [];
 }
 
+/** Reserva del formato antiguo: su sede es la de la reserva de la que procede; las creadas a mano no la tienen. */
+export async function assertBookingSite(user: User, bookingId: number): Promise<void> {
+  const [b] = await raw(sql`SELECT reservationId FROM bookings WHERE id = ${bookingId}`);
+  if (b?.reservationId != null) await assertReservation(user, Number(b.reservationId));
+}
+
 export async function assertPurchaseSite(user: User, purchaseId: number): Promise<void> {
   const [p] = await raw(sql`SELECT site_id FROM care_pack_purchases WHERE id = ${purchaseId}`);
   if (p) await assertUserSite(user, (p.site_id as string | null) ?? null, "El bono se vendió en una sede en la que no trabajas");
@@ -107,6 +113,7 @@ export async function assertSalesSiteInput(user: { id: number; role: unknown }, 
 export async function assertFileSite(user: { id: number; role: unknown }, ownerType: string | null, ownerId: string | null): Promise<void> {
   if (!ownerType || !ownerId) return;
   const u = { id: user.id, role: String(user.role) };
+  if (ownerType === "expense") return assertOwnExpense(u, Number(ownerId));
   if (ownerType !== "invoice" && ownerType !== "reservation" && ownerType !== "voucher") return;
   if (!(await userSiteScope(u))) return;
   if (ownerType === "reservation") return assertReservation(u, Number(ownerId));

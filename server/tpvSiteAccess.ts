@@ -2,9 +2,10 @@
  * Acceso por sede en el TPV (varias sedes, Business): toda operación sobre una caja, una sesión o una venta exige
  * trabajar en su sede. La sesión y sus ventas conservan la sede que tenían, aunque después la caja cambie de sede.
  */
-import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
-import { cancellationRequests, cashRegisters, cashSessions, tpvSales } from "../drizzle/schema";
+import { and, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { cancellationRequests, cashRegisters, cashSessions, expenses, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
+import { TRPCError } from "@trpc/server";
 import { assertUserSite, siteRestrictionSql, userSiteRestriction } from "./sitesDb";
 
 type User = { id: number; role: string };
@@ -70,4 +71,22 @@ export async function foreignSaleIds(user: User): Promise<number[]> {
   if (!own.sale) return [];
   const rows = await legacyDb().select({ id: tpvSales.id }).from(tpvSales).where(sql`NOT (${own.sale})`);
   return rows.map((r) => Number(r.id));
+}
+
+/**
+ * Gastos visibles con sedes asignadas (el gasto no guarda sede): las retiradas de sus turnos de caja y los que
+ * registró a mano la propia persona. `undefined`: sin restricción.
+ */
+export async function expenseSiteFilter(user: User): Promise<SQL | undefined> {
+  const own = await tpvSiteFilters(user);
+  if (!own.session) return undefined;
+  const session = sql`CAST(REGEXP_SUBSTR(${expenses.notes}, '(?<=#)[0-9]+') AS UNSIGNED)`;
+  return sql`((${expenses.source} = 'tpv' AND ${own.session(session)}) OR (COALESCE(${expenses.source}, 'manual') <> 'tpv' AND ${expenses.createdBy} = ${user.id}))`;
+}
+
+export async function assertOwnExpense(user: User, expenseId: number): Promise<void> {
+  const visible = await expenseSiteFilter(user);
+  if (!visible) return;
+  const [row] = await legacyDb().select({ id: expenses.id }).from(expenses).where(and(eq(expenses.id, expenseId), visible));
+  if (!row) throw new TRPCError({ code: "FORBIDDEN", message: "El gasto es de una sede en la que no trabajas" });
 }

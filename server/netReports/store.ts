@@ -3,6 +3,7 @@
  * (`getDb()`): nunca se mezclan empresas. Sin las tablas del producto (migración no aplicada) el informe sale vacío.
  */
 import { sql, type SQL } from "drizzle-orm";
+import { siteRestrictionSql, type SiteRestriction } from "../sitesDb";
 import { getDb } from "../db";
 import { periodMs, type CareAppointment, type CareConsumption, type CareExpiry, type CarePurchase, type CareSlot, type RestaurantItem, type RestaurantOrder, type SkiDeliveryLine, type SkiSession, type SkiWorkshopTicket, type TravelFileRow, type TravelOperationRow, type TravelServiceRow } from "./aggregate";
 
@@ -29,14 +30,16 @@ const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
 const list = (ids: readonly number[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
 
 /** Filtro de sede sobre una columna site_id (la principal incluye lo que no tiene sede). */
-function siteWhere(column: string, site: { siteId: string; isPrimary: boolean } | null): SQL {
+function siteWhere(column: string, site: SiteFilter): SQL {
   if (!site) return sql`1 = 1`;
   const c = sql.raw(column);
-  return site.isPrimary ? sql`(${c} IS NULL OR ${c} = ${site.siteId})` : sql`${c} = ${site.siteId}`;
+  const chosen = site.siteId === null ? sql`1 = 1` : site.isPrimary ? sql`(${c} IS NULL OR ${c} = ${site.siteId})` : sql`${c} = ${site.siteId}`;
+  return site.own ? sql`(${chosen} AND ${siteRestrictionSql(c, site.own)})` : chosen;
 }
 
 export interface Period { from: string; to: string }
-export type SiteFilter = { siteId: string; isPrimary: boolean } | null;
+/** Sede elegida en el informe (`siteId` nulo: ninguna) y sedes a las que está acotada la persona (`own`). */
+export type SiteFilter = { siteId: string | null; isPrimary: boolean; own?: NonNullable<SiteRestriction> } | null;
 
 // ─── Restaurant Net ───────────────────────────────────────────────────────────
 
@@ -67,7 +70,7 @@ export async function restaurantData(p: Period, site: SiteFilter, restaurantIds:
 // ─── Care Net ─────────────────────────────────────────────────────────────────
 
 /** Franjas, citas, bonos vendidos, sesiones consumidas y bonos caducados del periodo (bonos filtrados por sede). */
-export async function careData(p: Period, site: SiteFilter) {
+export async function careData(p: Period, site: SiteFilter, hiddenReservationIds: readonly number[] = []) {
   const { fromMs, toMs } = periodMs(p.from, p.to);
   const slots = (await rows<{ id: number; resourceId: number | null; resource_name: string | null; resource_type: string | null; treatmentId: number; startTime: string; endTime: string; capacity: number; bookedCount: number; status: string }>(sql`
     SELECT s.id, s.resourceId, r.name AS resource_name, r.type AS resource_type, s.treatmentId, s.startTime, s.endTime, s.capacity, s.bookedCount, s.status
@@ -84,7 +87,8 @@ export async function careData(p: Period, site: SiteFilter) {
     JOIN spa_slots s ON s.id = r.inventory_ref_id
     LEFT JOIN spa_treatments t ON t.id = s.treatmentId
     WHERE r.inventory_kind = 'spa_slot' AND s.date >= ${p.from} AND s.date <= ${p.to}
-      AND r.status NOT IN ('cancelled', 'failed') AND (r.hold_status IS NULL OR r.hold_status IN ('retenida', 'confirmada'))`))
+      AND r.status NOT IN ('cancelled', 'failed') AND (r.hold_status IS NULL OR r.hold_status IN ('retenida', 'confirmada'))
+      AND ${hiddenReservationIds.length ? sql`r.id NOT IN (${list(hiddenReservationIds)})` : sql`1 = 1`}`))
     .map((a): CareAppointment => ({ slotId: n(a.slot_id), treatmentId: n(a.treatmentId), treatmentName: a.treatment_name ?? `Tratamiento ${a.treatmentId}`, amountCents: n(a.amount_total), paid: a.status === "paid", people: Math.max(1, n(a.units)) }));
   const purchases = (await rows<{ pack_name: string; price: string; purchased_at: number }>(sql`
     SELECT pack_name, price, purchased_at FROM care_pack_purchases

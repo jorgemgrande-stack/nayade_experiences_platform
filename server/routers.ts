@@ -1,6 +1,6 @@
 import { COOKIE_NAME } from "@shared/const";
 import { assertAllSites } from "./sitesDb";
-import { assertSalesSiteInput } from "./salesSiteGuard";
+import { assertBookingSite, assertSalesSiteInput } from "./salesSiteGuard";
 import { tpvSiteFilters } from "./tpvSiteAccess";
 import { CONTENT_ENTITY_TYPES } from "./i18nService";
 import { clearSessionCookies } from "./_core/sessionCookie";
@@ -2633,7 +2633,8 @@ export const appRouter = router({
         status: z.enum(["pendiente", "confirmado", "en_curso", "completado", "cancelado"]),
         internalNotes: z.string().optional(),
       }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        await assertBookingSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.id);
         return updateBookingStatus(input.id, input.status, input.internalNotes);
       }),
   }),
