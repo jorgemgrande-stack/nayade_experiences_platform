@@ -343,9 +343,9 @@ describe("servicio: configuración, conocimiento y voz", () => {
     // Pidió que le llamaran y el asistente no llegó a registrarlo: el análisis de la llamada basta
     await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, analysis: { structuredData: { callbackRequested: true } } } });
     expect(w2.store.convs[0].outcome).toBe("callback");
-    // Con una solicitud ya creada manda lo que registró la herramienta
+    // Con solicitud creada y la llamada pasada al equipo, no queda pendiente de llamar
     w2.store.convs[0].outcome = "lead_created";
-    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, analysis: { structuredData: { callbackRequested: true } } } });
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, endedReason: "assistant-forwarded-call", analysis: { structuredData: { callbackRequested: true } } } });
     expect(w2.store.convs[0].outcome).toBe("lead_created");
     await w2.svc.saveSettings(input({ enabled: false }), 1);
     expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
