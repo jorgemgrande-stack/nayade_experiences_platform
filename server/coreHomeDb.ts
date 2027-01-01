@@ -191,17 +191,18 @@ async function allowed(cap: string): Promise<boolean> {
   }
 }
 
-export async function homeIndicators(now = Date.now()): Promise<HomeIndicators> {
+export async function homeIndicators(now = Date.now(), user: { id: number; role: string } | null = null): Promise<HomeIndicators> {
   const empty: HomeIndicators = { sales: null, unpaidInvoices: null, awaitingQuotes: null, newClients: null, pendingOnlineOrders: null };
   const db = await getDb();
   if (!db) return empty;
   const [orders, cash, inv, quo, cli] = await Promise.all(["shop-orders", "bill-cash", "bill-invoices", "crm-quotes", "crm-contacts"].map(allowed));
   const starts = madridPeriodStarts(now);
+  const own = await tpvSiteFilters(user);
   const paidAt = sql<number>`COALESCE(${reservations.paidAt}, ${reservations.createdAt})`;
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const [salesRows, invRow, quoRow, cliRow, onlineRow] = await Promise.all([
     orders || cash
-      ? db.select({ id: reservations.id, merchantOrder: reservations.merchantOrder, at: paidAt, amountTotal: reservations.amountTotal, amountPaid: reservations.amountPaid }).from(reservations).where(and(eq(reservations.status, "paid"), sql`${paidAt} >= ${starts.monthStart}`))
+      ? db.select({ id: reservations.id, merchantOrder: reservations.merchantOrder, at: paidAt, amountTotal: reservations.amountTotal, amountPaid: reservations.amountPaid }).from(reservations).where(and(eq(reservations.status, "paid"), sql`${paidAt} >= ${starts.monthStart}`, own.reservation?.id(reservations.id)))
       : null,
     inv
       ? db
@@ -210,6 +211,7 @@ export async function homeIndicators(now = Date.now()): Promise<HomeIndicators> 
           .where(and(
             inArray(invoices.status, ["generada", "enviada"]),
             eq(invoices.invoiceType, "factura"),
+            own.reservation?.id(invoices.reservationId), own.reservation?.invoice(invoices.id),
             sql`NOT EXISTS (SELECT 1 FROM ${reservations} WHERE ${reservations.status} = 'paid' AND (${reservations.id} = ${invoices.reservationId} OR ${reservations.invoiceId} = ${invoices.id}))`,
           ))
           .then(async (pending) => {

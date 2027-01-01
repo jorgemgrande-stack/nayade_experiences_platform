@@ -53,6 +53,8 @@ export async function tpvSiteFilters(user: User | null) {
   };
 }
 
+export type SiteFilters = Awaited<ReturnType<typeof tpvSiteFilters>>;
+
 /** Reservas nacidas de ventas de caja de otras sedes, para las consultas en SQL directo (vacío: sin restricción). */
 export async function foreignReservationIds(user: User): Promise<number[]> {
   const own = await tpvSiteFilters(user);
