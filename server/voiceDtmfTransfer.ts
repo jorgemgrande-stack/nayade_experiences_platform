@@ -30,25 +30,41 @@ const PHRASES = {
 export const dtmfPhrases = (language: string) => PHRASES[language.slice(0, 2).toLowerCase() as keyof typeof PHRASES] ?? PHRASES.es;
 
 /** El interlocutor dictando teclas («marca asterisco…»): con eso en su último turno, la herramienta no se ejecuta. */
-export const DTMF_DICTATED = "(?i)(asterisco|almohadilla|[*#]|\\b(marca|pulsa|teclea)(me|r)? +(el |la |los |las )?([0-9]|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b)";
+export const DTMF_DICTATED = "([Aa]sterisco|ASTERISCO|[Aa]lmohadilla|ALMOHADILLA|[*#]|\\b([Mm]arca|[Pp]ulsa|[Tt]eclea)(me|r)? +(el |la |los |las )?([0-9]|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b)";
 
 /**
  * Plantilla de rechazo: «false» (se ejecuta) solo si hay alguna llamada a «dtmf» sin resultado todavía y todas ellas
- * llevan exactamente el código autorizado y ninguna de la conversación lleva otro. Cualquier otro caso, incluido que Vapi no incluya la llamada pendiente en
- * `messages`, da «true» (rechazada).
+ * llevan exactamente el código autorizado y ninguna de la conversación lleva otro. Cualquier otro caso, incluido que
+ * Vapi no incluya la llamada pendiente en `messages`, da «true» (rechazada).
+ *
+ * Admite las dos formas de mensaje: la de OpenAI que documenta Vapi («tool_calls», «tool_call_id») y la propia de sus
+ * registros («toolCalls», «toolCallId», rol «tool_call_result»). La primera llamada real (1/1/2027) se rechazó con el
+ * código correcto.
  */
 export function dtmfOnlyKeys(keys: string): string {
   const expected = JSON.stringify({ keys });
-  return [
-    "{%- assign answered = '|' -%}",
-    "{%- for m in messages -%}{%- if m.role == 'tool' -%}{%- assign answered = answered | append: m.tool_call_id | append: '|' -%}{%- endif -%}{%- endfor -%}",
-    "{%- assign good = 0 -%}{%- assign bad = 0 -%}",
-    "{%- for m in messages -%}{%- for c in m.tool_calls -%}{%- if c.function.name == 'dtmf' -%}",
-    "{%- assign args = c.function.arguments | strip_newlines | replace: ' ', '' -%}",
+  const each = (list: string) => [
+    `{%- for c in m.${list} -%}{%- if c.function.name == 'dtmf' -%}`,
+    // Los argumentos pueden llegar como texto o ya como objeto (y entonces sin ninguna otra clave)
+    "{%- if c.function.arguments.keys -%}",
+    `{%- assign args = '' -%}{%- if c.function.arguments.size == 1 and c.function.arguments.keys == '${keys}' -%}{%- assign args = '${expected}' -%}{%- endif -%}`,
+    "{%- else -%}{%- assign args = c.function.arguments | strip_newlines | replace: ' ', '' -%}{%- endif -%}",
     "{%- assign mark = '|' | append: c.id | append: '|' -%}",
     // Un código ajeno bloquea aunque figure como respondido (un id repetido no lo esconde)
     `{%- if args != '${expected}' -%}{%- assign bad = bad | plus: 1 -%}{%- else -%}{%- unless answered contains mark -%}{%- assign good = good | plus: 1 -%}{%- endunless -%}{%- endif -%}`,
-    "{%- endif -%}{%- endfor -%}{%- endfor -%}",
+    "{%- endif -%}{%- endfor -%}",
+  ].join("");
+  return [
+    "{%- assign answered = '|' -%}",
+    "{%- for m in messages -%}",
+    "{%- if m.role == 'tool' -%}{%- assign answered = answered | append: m.tool_call_id | append: '|' -%}{%- endif -%}",
+    "{%- if m.role == 'tool_call_result' -%}{%- assign answered = answered | append: m.toolCallId | append: '|' -%}{%- endif -%}",
+    "{%- endfor -%}",
+    "{%- assign good = 0 -%}{%- assign bad = 0 -%}",
+    "{%- for m in messages -%}",
+    each("tool_calls"),
+    each("toolCalls"),
+    "{%- endfor -%}",
     "{%- if good > 0 and bad == 0 -%}false{%- else -%}true{%- endif -%}",
   ].join("");
 }

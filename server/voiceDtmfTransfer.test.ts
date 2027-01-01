@@ -78,7 +78,7 @@ describe("transferencia por teclado (DTMF)", () => {
     expect(hasMaskedValue({ model: { messages: [{ role: "system", content: "*** aviso ***" }] }, server: { secret: "s".repeat(32) } })).toBe(false);
   });
   it("el rechazo detecta teclas dictadas y no una conversación normal", () => {
-    const re = new RegExp(DTMF_DICTATED.replace("(?i)", ""), "i");
+    const re = new RegExp(DTMF_DICTATED);
     for (const s of ["marca asterisco 72", "pulsa el nueve", "teclea 00 almohadilla", "marca *21"]) expect(re.test(s), s).toBe(true);
     for (const s of ["quiero hablar con una persona", "me interesa vuestra marca", "pásame con un compañero"]) expect(re.test(s), s).toBe(false);
   });
