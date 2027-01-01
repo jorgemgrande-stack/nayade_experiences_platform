@@ -8,6 +8,19 @@ import type { PageBlock } from "../shared/pageBlocks";
 
 const text = (extra: object = {}) => ({ id: "b1", type: "text", data: { title: "A", html: "<p>x</p>", align: "left" }, ...extra });
 
+describe("giro 3D de un bloque", () => {
+  it("se guarda acotado y genera perspectiva y giros antes de la rotación plana", () => {
+    const pos = normalizePosition({ desktop: { tiltY: -13, tiltX: 90, perspective: 900, rotate: 2 }, mobile: { perspective: 800 } });
+    expect(pos?.desktop).toEqual({ tiltY: -13, tiltX: 60, perspective: 900, rotate: 2 });
+    expect(posCss(pos, '[data-lay="b1"]')).toContain("transform:perspective(900px) rotateY(-13deg) rotateX(60deg) rotate(2deg)!important");
+  });
+
+  it("usa la perspectiva de serie y no cambia los bloques sin giro 3D", () => {
+    expect(posCss(normalizePosition({ desktop: { tiltY: 10 } }), "x")).toContain("perspective(1200px) rotateY(10deg)");
+    expect(posCss(normalizePosition({ desktop: { rotate: 10 } }), "x")).not.toContain("perspective");
+  });
+});
+
 describe("ES-035 posicionamiento", () => {
   it("conserva valores válidos por dispositivo y descarta lo inválido", () => {
     const p = normalizePosition({ desktop: { mode: "absolute", anchor: "c", x: { v: 120.456, u: "px" }, y: { v: -40, u: "%" }, z: 5, rotate: 15, scale: 1.2, origin: "tl", overflow: "hidden" }, tablet: { mode: "evil", x: { v: 1, u: "px;}x{" } }, mobile: { mode: "static" } });

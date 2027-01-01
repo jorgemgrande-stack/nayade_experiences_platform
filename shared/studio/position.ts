@@ -25,11 +25,18 @@ export interface PosSpec {
   /** Grados */
   rotate?: number;
   scale?: number;
+  /** Inclinación 3D en grados: sobre el eje vertical (girar a los lados) y sobre el horizontal (abatir) */
+  tiltY?: number;
+  tiltX?: number;
+  /** Distancia de la perspectiva en px (solo con inclinación; de serie 1200) */
+  perspective?: number;
   /** Punto fijo de la rotación y la escala */
   origin?: PosAnchor;
   overflow?: PosOverflow;
 }
 export type BlockPosition = Partial<Record<Device, PosSpec>>;
+
+export const PERSPECTIVE_DEFAULT = 1200;
 
 export function normalizePosSpec(raw: unknown): PosSpec | undefined {
   if (!isObj(raw)) return undefined;
@@ -48,6 +55,12 @@ export function normalizePosSpec(raw: unknown): PosSpec | undefined {
   if (rotate) s.rotate = rotate;
   const scale = num(raw.scale, 0.05, 20, 3);
   if (scale !== undefined && scale !== 1) s.scale = scale;
+  const tiltY = num(raw.tiltY, -60, 60, 2);
+  if (tiltY) s.tiltY = tiltY;
+  const tiltX = num(raw.tiltX, -60, 60, 2);
+  if (tiltX) s.tiltX = tiltX;
+  const perspective = num(raw.perspective, 200, 5000, 0);
+  if (perspective !== undefined && perspective !== PERSPECTIVE_DEFAULT) s.perspective = perspective;
   const origin = oneOf(POS_ANCHORS, raw.origin);
   if (origin && origin !== "c") s.origin = origin;
   const overflow = oneOf(POS_OVERFLOW, raw.overflow);
@@ -93,7 +106,8 @@ export function posDeclarations(p: PosSpec): string {
     d.push(`top:${lenCss(y)}`);
   }
   if (p.z !== undefined) d.push(`z-index:${p.z}`);
-  const tf = `${translate}${p.rotate ? `rotate(${p.rotate}deg) ` : ""}${p.scale ? `scale(${p.scale})` : ""}`.trim();
+  const tilt = p.tiltX || p.tiltY ? `perspective(${p.perspective ?? PERSPECTIVE_DEFAULT}px) ${p.tiltY ? `rotateY(${p.tiltY}deg) ` : ""}${p.tiltX ? `rotateX(${p.tiltX}deg) ` : ""}` : "";
+  const tf = `${translate}${tilt}${p.rotate ? `rotate(${p.rotate}deg) ` : ""}${p.scale ? `scale(${p.scale})` : ""}`.trim();
   if (tf) d.push(`transform:${tf}`);
   if (tf && p.origin) d.push(`transform-origin:${ORIGIN_CSS[p.origin]}`);
   if (p.overflow) d.push(`overflow:${p.overflow}`);
