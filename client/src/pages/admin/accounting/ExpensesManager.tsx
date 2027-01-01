@@ -513,7 +513,7 @@ export default function ExpensesManager() {
 
   /** Clasifica de una vez los gastos sin sede que se están viendo. */
   async function assignShown(siteId: string) {
-    const ids = expenses.map((e) => e.id);
+    const ids = expenses.map((e: { id: number }) => e.id);
     if (!(await confirmAction({ description: t("economyExp.site.confirmAssign", { count: ids.length, site: siteName(siteId) }) }))) return;
     await assignSiteMut.mutateAsync({ ids, siteId });
     toast.success(t("economyExp.site.assigned"));
