@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { confirmAction } from "@/components/admin/ConfirmHost";
-import { KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_STATUSES, SOURCE_CHANGED_TAG, type KnowledgeEntry, type KnowledgeKind } from "../../../../../shared/knowledge";
+import { usageOf, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_STATUSES, SOURCE_CHANGED_TAG, type KnowledgeEntry, type KnowledgeKind } from "../../../../../shared/knowledge";
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
@@ -109,7 +109,7 @@ export function EntriesTab({ createRequest, onCreateHandled }: { createRequest: 
       ),
     },
     { key: "status", header: t("conocimiento.entries.colStatus"), cell: (e) => <div className="flex flex-wrap gap-1"><StatusBadge tone={STATUS_TONE[e.status]}>{t(`conocimiento.status.${e.status}`)}</StatusBadge>{e.tags.includes(SOURCE_CHANGED_TAG) ? <StatusBadge tone="warning">{t("conocimiento.provenance.changedBadge")}</StatusBadge> : null}</div> },
-    { key: "level", header: t("conocimiento.entries.colLevel"), cell: (e) => <StatusBadge tone={LEVEL_TONE[e.level ?? "none"]} icon={e.level === "restricted" || e.level === "internal" ? <Lock /> : undefined}>{t(`conocimiento.level.${e.level ?? "none"}`)}</StatusBadge> },
+    { key: "level", header: t("conocimiento.entries.colLevel"), cell: (e) => usageOf(e) !== "information" ? <StatusBadge tone={usageOf(e) === "confidential" ? "danger" : "brand"} icon={<Lock />}>{t(`conocimiento.use.${usageOf(e)}`)}</StatusBadge> : <StatusBadge tone={LEVEL_TONE[e.level ?? "none"]} icon={e.level === "restricted" || e.level === "internal" ? <Lock /> : undefined}>{t(`conocimiento.level.${e.level ?? "none"}`)}</StatusBadge> },
     { key: "usedIn", header: t("conocimiento.entries.colUsedIn"), cell: (e) => { const ch = usedInChannels(e); return <span className="text-xs text-muted-foreground">{ch.length ? ch.map((c) => t(`conocimiento.channel.${c}`)).join(", ") : t("conocimiento.entries.usedNone")}</span>; } },
     { key: "source", header: t("conocimiento.entries.colSource"), cell: (e) => <span className="text-sm text-muted-foreground">{sourceLabel(e.source)}</span> },
     { key: "updated", header: t("conocimiento.entries.colUpdated"), cell: (e) => <span className="text-sm text-muted-foreground">{e.updatedAt ? date(e.updatedAt) : t("conocimiento.common.unknown")}</span> },

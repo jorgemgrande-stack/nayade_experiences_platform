@@ -6,6 +6,19 @@ export default {
   description: "Alles, was dein Unternehmen weiß und seinen Kunden sagen darf. Du schreibst es einmal hier auf und alle deine Assistenten teilen es, immer entsprechend dem, was du freigegeben hast. Elephant Knowledge · in deinen KI-Funktionen enthalten.",
   tab: { improvements: "Verbesserungsvorschläge", summary: "Übersicht", entries: "Fragen und Informationen", sources: "Quellen", test: "Wissen testen", assistants: "Assistenten", documents: "Dokumente" },
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
+  use: {
+    fromPrevious: "Eine frühere Version dieses Dokuments war «{use}»: Die neue darf nicht weniger geschützt sein.",
+    keptFragments: "Bereits eingestufte Abschnitte, die ihre Verwendung behalten: {n}.",
+    title: "Wofür wird es verwendet",
+    information: "Information", informationHelp: "Der Assistent darf sie dem Kunden mitteilen, je nachdem, wer sie sehen darf.",
+    training: "Training", trainingHelp: "Lenkt, wie sich der Assistent verhält und verkauft. Wird nicht als Antwort ausgegeben.",
+    confidential: "Vertraulich", confidentialHelp: "Margen, Rabattgrenzen und Freigaben. Gelangt nie zu einem Assistenten.",
+    topic: "Thema", topicPlaceholder: "Thema wählen",
+    topics: { personality: "Persönlichkeit und Stil", behaviour: "Verhalten", arguments: "Argumentation", objections: "Einwände", negotiation: "Verhandlung", cross_sell: "Zusatzverkauf", sectors: "Empfehlungen nach Branche", closing: "Abschlusstechniken", examples: "Gesprächsbeispiele" },
+    trainingChannels: "Für welche Assistenten",
+    trainingNotice: "Wird bereits gespeichert und geprüft, aber die Assistenten wenden es noch nicht an: Das kommt mit dem Verhaltensleitfaden. Keine Margen oder Rabattgrenzen hier eintragen.",
+    confidentialNotice: "Nur Administratoren sehen dies auf dieser Seite. Kein Assistent erhält es, weder zum Antworten noch zur Orientierung. War dies früher als Information veröffentlicht und steht schon in den Anweisungen eines Sprachassistenten, aktualisiere diese Anweisungen.",
+  },
   summary: {
     reviewTitle: "Zu prüfende Informationen",
     reviewHelp: "Automatisch erkannt: abgelaufen, länger als ein Jahr nicht aktualisiert oder mit früheren Produktnamen. Ohne Ihre Entscheidung wird nichts geändert.",
@@ -297,6 +310,7 @@ export default {
     conflictResolved: "Automatisch gelöst",
     conflictOpen: "Braucht deine Entscheidung",
     deny: {
+      usage: "Training oder vertraulich: wird Assistenten nicht übergeben",
       unclassified: "Nicht eingestuft",
       level: "Sichtbarkeitsstufe für diesen Kanal nicht erlaubt",
       channel_not_authorized: "Kanal nicht freigegeben",

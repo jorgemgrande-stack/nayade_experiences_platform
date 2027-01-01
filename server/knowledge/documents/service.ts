@@ -6,7 +6,7 @@
  * revocar deja el conocimiento derivado en obsolete/archived. El texto del documento es dato no confiable.
  */
 import { createHash } from "node:crypto";
-import { KNOWLEDGE_LEVELS, EXTERNAL_CHANNELS, contentHash, type KnowledgeChannel, type KnowledgeEntry } from "../../../shared/knowledge";
+import { KNOWLEDGE_LEVELS, KNOWLEDGE_USES, EXTERNAL_CHANNELS, applyUseRules, contentHash, strictestUse, usageOf, type KnowledgeUse, type KnowledgeChannel, type KnowledgeEntry } from "../../../shared/knowledge";
 import { detectContentType, safeDisplayName } from "../../_core/files/contentType";
 import type { EntryInput, KnowledgeStore } from "../store";
 import { INSTRUCTION_TAG, looksLikeInstruction, sanitizeText, splitSections } from "./text";
@@ -36,7 +36,7 @@ const baseName = (n: string) => n.replace(/\.[a-z0-9]{1,5}$/i, "").trim().toLowe
 const STUCK_EXTRACTING_MS = 15 * 60_000;
 
 const toInput = (e: KnowledgeEntry): EntryInput => ({
-  kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
+  usage: usageOf(e), channelMode: e.channelMode, kind: e.kind, title: e.title, question: e.question, answer: e.answer, content: e.content, category: e.category, lang: e.lang, tags: e.tags, level: e.level,
   channels: e.channels, status: e.status, origin: e.origin, source: e.source, sourceRef: e.sourceRef, url: e.url, priority: e.priority, validFrom: e.validFrom,
   validUntil: e.validUntil, conflictKey: e.conflictKey, manualOverride: e.manualOverride, dynamic: e.dynamic, hash: e.hash,
 });
@@ -196,11 +196,23 @@ export class DocumentService {
     return g.map((r, i) => ({ doc: r, version: i + 1, superseded: r.revokedAt != null && (r.reason ?? "").startsWith("reemplazado"), retired: r.revokedAt != null })).reverse();
   }
 
+  /** Lo más reservado que tuvieron las versiones anteriores (mismo nombre): una versión nueva no lo rebaja sola. */
+  private async previousUse(doc: DocumentRecord): Promise<KnowledgeUse> {
+    const older = (await this.d.documents.list()).filter((r) => r.id < doc.id && baseName(r.name) === baseName(doc.name));
+    let use: KnowledgeUse = "information";
+    for (const r of older) for (const entryId of r.entryIds) {
+      const e = await this.d.knowledge.get(entryId);
+      if (e) use = strictestUse(use, usageOf(e));
+    }
+    return use;
+  }
+
   /** Previsualización por secciones (texto ya saneado, recortado). null si está revocado o aún no extraído. */
   async preview(id: number, maxChars = 600) {
     const r = await this.require(id);
     if (r.revokedAt != null || r.entryIds.length === 0) return null;
-    return { id: r.id, name: r.name, state: r.state, sections: (await this.d.documents.sections(id)).map((s) => ({ index: s.index, title: s.title, chars: s.text.length, excerpt: s.text.slice(0, maxChars), instructionLike: looksLikeInstruction(s.text) || looksLikeInstruction(s.title) })) };
+    const classified = (await Promise.all(r.entryIds.map((e) => this.d.knowledge.get(e)))).filter((e) => e && usageOf(e) !== "information").length;
+    return { id: r.id, name: r.name, state: r.state, minUsage: await this.previousUse(r), classified, sections: (await this.d.documents.sections(id)).map((s) => ({ index: s.index, title: s.title, chars: s.text.length, excerpt: s.text.slice(0, maxChars), instructionLike: looksLikeInstruction(s.text) || looksLikeInstruction(s.title) })) };
   }
 
   /**
@@ -214,6 +226,11 @@ export class DocumentService {
     if (doc.revokedAt != null) throw new DocumentError("conflict", "El documento fue retirado.");
     if (doc.state !== "pending_review") throw new DocumentError("conflict", "El documento aún no está listo para revisión.");
     const channels = Array.from(new Set(input.channels ?? [])).filter((c): c is KnowledgeChannel => EXTERNAL_CHANNELS.includes(c));
+    if (input.usage !== undefined && !KNOWLEDGE_USES.includes(input.usage)) throw new DocumentError("invalid", "Uso del contenido no válido.");
+    const usage = strictestUse(input.usage ?? "information", await this.previousUse(doc));
+    if (usage !== "information" && this.d.knowledge.supportsUsage && !(await this.d.knowledge.supportsUsage())) {
+      throw new DocumentError("invalid", "El entrenamiento de asistentes todavía no está disponible para tu empresa.");
+    }
     const excluded = new Set(input.excludeSections ?? []);
     let published = 0;
     for (const entryId of doc.entryIds) {
@@ -221,7 +238,7 @@ export class DocumentService {
       if (!e || e.source !== `document:${doc.id}`) continue; // defensa: solo entradas de ESTE documento
       const idx = Number((e.sourceRef ?? "").split(":")[1]);
       if (excluded.has(idx)) { await this.archiveEntry(entryId, "archived", actor); continue; }
-      await this.d.knowledge.update(entryId, { ...toInput(e), status: "published", level: input.level, channels, manualOverride: true }, actor);
+      await this.d.knowledge.update(entryId, applyUseRules<EntryInput>({ ...toInput(e), usage: strictestUse(usage, usageOf(e)), status: "published", level: input.level, channels, manualOverride: true }), actor);
       published++;
     }
     if (published === 0) throw new DocumentError("invalid", "No queda ningún fragmento por publicar.");

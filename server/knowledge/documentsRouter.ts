@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { KNOWLEDGE_CHANNELS, KNOWLEDGE_LEVELS } from "../../shared/knowledge";
+import { KNOWLEDGE_CHANNELS, KNOWLEDGE_LEVELS, KNOWLEDGE_USES } from "../../shared/knowledge";
 import { DocumentError, type DocumentService } from "./documents/service";
 import { documentScannerStatus, documentService } from "./documents/runtime";
 import { DOCUMENT_LIMITS, type DocumentRecord } from "./documents/types";
@@ -54,8 +54,8 @@ export const documentsRouter = router({
     })),
   preview: adminProcedure.input(z.object({ id })).query(({ input }) => handle(async () => svc().preview(input.id))),
   approve: adminProcedure
-    .input(z.object({ id, level: z.enum(KNOWLEDGE_LEVELS), channels: z.array(z.enum(KNOWLEDGE_CHANNELS)).optional(), excludeSections: z.array(z.number().int().min(0)).max(DOCUMENT_LIMITS.maxSections).optional() }))
-    .mutation(({ ctx, input }) => handle(async () => view(await svc().approve(input.id, ctx.user.id, { level: input.level, channels: input.channels, excludeSections: input.excludeSections })))),
+    .input(z.object({ id, usage: z.enum(KNOWLEDGE_USES).optional(), level: z.enum(KNOWLEDGE_LEVELS), channels: z.array(z.enum(KNOWLEDGE_CHANNELS)).optional(), excludeSections: z.array(z.number().int().min(0)).max(DOCUMENT_LIMITS.maxSections).optional() }))
+    .mutation(({ ctx, input }) => handle(async () => view(await svc().approve(input.id, ctx.user.id, { usage: input.usage, level: input.level, channels: input.channels, excludeSections: input.excludeSections })))),
   reject: adminProcedure.input(z.object({ id })).mutation(({ ctx, input }) => handle(async () => view(await svc().reject(input.id, ctx.user.id)))),
   revoke: adminProcedure.input(z.object({ id })).mutation(({ ctx, input }) => handle(async () => view(await svc().revoke(input.id, ctx.user.id)))),
   /** Reanaliza un documento en espera (p. ej. cuando el antivirus ya está disponible). Sin antivirus sigue en pending_scan. */

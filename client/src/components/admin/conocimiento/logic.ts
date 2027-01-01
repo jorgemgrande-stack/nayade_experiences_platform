@@ -2,7 +2,7 @@
  * Lógica pura de la pantalla «Conocimiento de mi empresa» (sin React ni alias): mapeos estado→etiqueta, reglas de
  * visibilidad en lenguaje llano y validación del formulario. Se prueba en `server/conocimientoUi.test.ts`.
  */
-import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, accessDecision, type KnowledgeEntry, type KnowledgeChannel, type KnowledgeChannelMode, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_LIMITS, EXTERNAL_CHANNELS, accessDecision, type KnowledgeEntry, type KnowledgeChannel, type KnowledgeChannelMode, type KnowledgeKind, type KnowledgeLevel, type KnowledgeStatus, type KnowledgeUse } from "../../../../../shared/knowledge";
 
 export type UiTone = "success" | "warning" | "danger" | "info" | "neutral" | "brand";
 
@@ -42,6 +42,7 @@ export const canPublish = (e: { level: KnowledgeLevel | null }) => e.level != nu
 export const ACTION_TARGET: Record<EntryAction, KnowledgeStatus> = { publish: "published", disable: "disabled", archive: "archived", restore: "draft" };
 
 export interface DraftForm {
+  usage: KnowledgeUse;
   kind: KnowledgeKind;
   title: string;
   question: string;
@@ -60,7 +61,7 @@ export interface DraftForm {
 }
 
 export const emptyForm = (kind: KnowledgeKind = "faq"): DraftForm => ({
-  kind, title: "", question: "", answer: "", content: "", category: "", lang: "", tags: "", level: "none", channels: [], channelMode: "unset", url: "", validFrom: "", validUntil: "",
+  usage: "information", kind, title: "", question: "", answer: "", content: "", category: "", lang: "", tags: "", level: "none", channels: [], channelMode: "unset", url: "", validFrom: "", validUntil: "",
 });
 
 export type FormError = "title" | "question" | "answer" | "content" | "answerTooLong" | "contentTooLong" | "url" | "dates";
@@ -102,6 +103,7 @@ export function validateForm(f: DraftForm): FormError[] {
 export function toPayload(f: DraftForm) {
   const faq = f.kind === "faq";
   return {
+    usage: f.usage,
     kind: f.kind,
     title: f.title.trim(),
     question: faq ? f.question.trim() : f.question.trim() || null,
@@ -110,7 +112,8 @@ export function toPayload(f: DraftForm) {
     category: f.category.trim() || null,
     lang: f.lang || null,
     tags: parseTags(f.tags),
-    level: f.level === "none" ? null : f.level,
+    // En entrenamiento y confidencial la visibilidad la fija el servidor
+    level: f.usage !== "information" || f.level === "none" ? null : f.level,
     ...channelPayload(f),
     url: f.url.trim() || null,
     validFrom: dateToMs(f.validFrom),
@@ -124,8 +127,10 @@ export function usedInChannels(e: KnowledgeEntry, now: number = Date.now()): Kno
 }
 
 /** Interno y restringido nunca se distribuyen: no se guardan canales. Comercial exige elegirlos; público admite todos / algunos / ninguno. */
-export function channelPayload(f: Pick<DraftForm, "level" | "channels" | "channelMode">): { channels: KnowledgeChannel[]; channelMode: KnowledgeChannelMode } {
+export function channelPayload(f: Pick<DraftForm, "level" | "channels" | "channelMode"> & { usage?: KnowledgeUse }): { channels: KnowledgeChannel[]; channelMode: KnowledgeChannelMode } {
   const list = f.channels.filter((c) => EXTERNAL_CHANNELS.includes(c));
+  if (f.usage === "confidential") return { channels: [], channelMode: "none" };
+  if (f.usage === "training") return { channels: list, channelMode: list.length ? "selected" : "none" };
   if (f.level === "commercial") return { channels: list, channelMode: list.length ? "selected" : "unset" };
   if (f.level !== "public") return { channels: [], channelMode: "unset" };
   if (f.channelMode === "none") return { channels: [], channelMode: "none" };
@@ -145,7 +150,7 @@ export function schemaState(s: SummaryLike["schema"]): "ready" | "missing" | "un
   return "unknown";
 }
 
-export const SIM_DENY_KEYS = ["unclassified", "level", "channel_not_authorized", "status", "expired", "not_yet_valid", "archived", "dynamic_copy", "duplicate", "context_limit", "low_relevance", "superseded"] as const;
+export const SIM_DENY_KEYS = ["unclassified", "level", "channel_not_authorized", "status", "expired", "not_yet_valid", "archived", "dynamic_copy", "duplicate", "context_limit", "low_relevance", "superseded", "usage"] as const;
 export const isKnownDeny = (r: string): boolean => (SIM_DENY_KEYS as readonly string[]).includes(r);
 
 /** Etiqueta de una fuente: las conocidas se traducen; el resto se muestra tal cual. */

@@ -3,6 +3,19 @@ export default {
   description: "Lo que tu empresa sabe y puede decir a sus clientes. Lo escribes una vez aquí y todos tus asistentes lo comparten, siempre según lo que hayas decidido que se puede contar. Elephant Knowledge · incluido con tus funciones de inteligencia artificial.",
   tab: { improvements: "Mejoras sugeridas", summary: "Resumen", entries: "Preguntas e información", sources: "Fuentes", test: "Probar conocimiento", assistants: "Asistentes", documents: "Documentos" },
   common: { all: "Todos", none: "Sin clasificar", yes: "Sí", no: "No", cancel: "Cancelar", save: "Guardar", close: "Cerrar", retry: "Reintentar", never: "Nunca", unknown: "Sin dato", more: "Más opciones" },
+  use: {
+    fromPrevious: "Una versión anterior de este documento era «{use}»: la nueva no puede ser menos reservada.",
+    keptFragments: "Fragmentos ya clasificados que conservan su uso: {n}.",
+    title: "Para qué se usa",
+    information: "Información", informationHelp: "El asistente puede contársela al cliente, según quién puede verla.",
+    training: "Entrenamiento", trainingHelp: "Orienta cómo se comporta y vende el asistente. No se entrega como respuesta.",
+    confidential: "Confidencial", confidentialHelp: "Márgenes, límites de descuento y autorizaciones. Nunca llega a ningún asistente.",
+    topic: "Materia", topicPlaceholder: "Elige la materia",
+    topics: { personality: "Personalidad y estilo", behaviour: "Comportamiento", arguments: "Argumentarios", objections: "Objeciones", negotiation: "Negociación", cross_sell: "Venta cruzada", sectors: "Recomendaciones por sector", closing: "Técnicas de cierre", examples: "Ejemplos de conversación" },
+    trainingChannels: "Asistentes a los que irá dirigido",
+    trainingNotice: "Se guarda y se revisa ya, pero los asistentes todavía no lo aplican: llegará con la guía de comportamiento. No escribas aquí márgenes ni límites de descuento.",
+    confidentialNotice: "Solo lo ven los administradores en esta pantalla. Ningún asistente lo recibe, ni para responder ni para orientarse. Si antes se publicó como información y ya está en las instrucciones de un asistente de voz, actualiza esas instrucciones.",
+  },
   summary: {
     reviewTitle: "Información que conviene revisar",
     reviewHelp: "Detectada automáticamente: caducada, sin actualizar en más de un año o con nombres de productos anteriores. No se cambia nada sin tu decisión.",
@@ -294,6 +307,7 @@ export default {
     conflictResolved: "Resuelto automáticamente",
     conflictOpen: "Necesita tu decisión",
     deny: {
+      usage: "Es entrenamiento o confidencial: no se entrega a asistentes",
       unclassified: "Sin clasificar",
       level: "Nivel de visibilidad no permitido para este canal",
       channel_not_authorized: "Canal no autorizado",

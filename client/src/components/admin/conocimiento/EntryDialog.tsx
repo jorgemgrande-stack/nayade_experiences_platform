@@ -4,13 +4,13 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
-import { EXTERNAL_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, channelModeOf, type KnowledgeEntry, type KnowledgeKind, type KnowledgeLevel } from "../../../../../shared/knowledge";
+import { EXTERNAL_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_USES, TRAINING_TOPICS, channelModeOf, usageOf, type KnowledgeUse, type KnowledgeEntry, type KnowledgeKind, type KnowledgeLevel } from "../../../../../shared/knowledge";
 import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Label, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "./ui";
 import { emptyForm, msToDate, numericId, toPayload, toggleChannel, validateForm, type DraftForm, type FormError } from "./logic";
 
 function fromEntry(e: KnowledgeEntry): DraftForm {
   return {
-    kind: e.kind, title: e.title, question: e.question ?? "", answer: e.answer ?? "", content: e.content ?? "", category: e.category ?? "", lang: e.lang ?? "",
+    usage: usageOf(e), kind: e.kind, title: e.title, question: e.question ?? "", answer: e.answer ?? "", content: e.content ?? "", category: e.category ?? "", lang: e.lang ?? "",
     tags: e.tags.join(", "), level: e.level ?? "none", channels: e.channels, channelMode: channelModeOf(e), url: e.url ?? "", validFrom: msToDate(e.validFrom), validUntil: msToDate(e.validUntil),
   };
 }
@@ -31,6 +31,9 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
   const set = <K extends keyof DraftForm>(k: K, v: DraftForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const err = (k: FormError) => (errors.includes(k) ? t(`conocimiento.form.err.${k}`) : null);
   const faq = form.kind === "faq";
+  const usageReady = trpc.knowledge.usageReady.useQuery(undefined, { retry: false }).data === true;
+  const training = form.usage === "training";
+  const information = form.usage === "information";
 
   const submit = () => {
     const errs = validateForm(form);
@@ -50,6 +53,20 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
           <DialogDescription>{t("conocimiento.description")}</DialogDescription>
         </DialogHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {usageReady && (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-medium text-foreground">{t("conocimiento.use.title")}</legend>
+              {KNOWLEDGE_USES.map((u) => (
+                <label key={u} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                  <input type="radio" name="k-use" className="mt-1 accent-primary" checked={form.usage === u} onChange={() => setForm((f) => ({ ...f, usage: u as KnowledgeUse, category: (u === "training") === (f.usage === "training") ? f.category : "" }))} />
+                  <span>
+                    <span className="block font-medium text-foreground">{t(`conocimiento.use.${u}`)}</span>
+                    <span className="block text-muted-foreground">{t(`conocimiento.use.${u}Help`)}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <Field label={t("conocimiento.form.kind")} htmlFor="k-kind">
             <Select value={form.kind} onValueChange={(v) => set("kind", v as KnowledgeKind)}>
               <SelectTrigger id="k-kind"><SelectValue /></SelectTrigger>
@@ -73,9 +90,18 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
             </Field>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t("conocimiento.form.category")} htmlFor="k-cat">
-              <Input id="k-cat" value={form.category} maxLength={80} onChange={(e) => set("category", e.target.value)} />
-            </Field>
+            {training ? (
+              <Field label={t("conocimiento.use.topic")} htmlFor="k-topic">
+                <Select value={(TRAINING_TOPICS as readonly string[]).includes(form.category) ? form.category : ""} onValueChange={(v) => set("category", v)}>
+                  <SelectTrigger id="k-topic"><SelectValue placeholder={t("conocimiento.use.topicPlaceholder")} /></SelectTrigger>
+                  <SelectContent>{TRAINING_TOPICS.map((k) => <SelectItem key={k} value={k}>{t(`conocimiento.use.topics.${k}`)}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+            ) : (
+              <Field label={t("conocimiento.form.category")} htmlFor="k-cat">
+                <Input id="k-cat" value={form.category} maxLength={80} onChange={(e) => set("category", e.target.value)} />
+              </Field>
+            )}
             <Field label={t("conocimiento.form.lang")} htmlFor="k-lang">
               <Select value={form.lang || "any"} onValueChange={(v) => set("lang", v === "any" ? "" : v)}>
                 <SelectTrigger id="k-lang"><SelectValue /></SelectTrigger>
@@ -102,7 +128,22 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
             </Field>
           </div>
 
-          <fieldset className="space-y-2">
+          {training && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">{t("conocimiento.use.trainingChannels")}</p>
+              <div className="flex flex-wrap gap-4">
+                {EXTERNAL_CHANNELS.map((c) => (
+                  <div key={c} className="flex items-center gap-2">
+                    <Checkbox id={`k-tch-${c}`} checked={form.channels.includes(c)} onCheckedChange={() => set("channels", toggleChannel(form.channels, c))} />
+                    <Label htmlFor={`k-tch-${c}`}>{t(`conocimiento.channel.${c}`)}</Label>
+                  </div>
+                ))}
+              </div>
+              <Notice tone="warning">{t("conocimiento.use.trainingNotice")}</Notice>
+            </div>
+          )}
+          {form.usage === "confidential" && <Notice tone="warning">{t("conocimiento.use.confidentialNotice")}</Notice>}
+          {information && <fieldset className="space-y-2">
             <legend className="mb-1 text-sm font-medium text-foreground">{t("conocimiento.form.levelTitle")}</legend>
             {(["none", ...KNOWLEDGE_LEVELS] as const).map((l) => (
               <label key={l} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
@@ -113,8 +154,8 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
                 </span>
               </label>
             ))}
-          </fieldset>
-          {form.level === "public" && (
+          </fieldset>}
+          {information && form.level === "public" && (
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-foreground">{t("conocimiento.form.distTitle")}</legend>
               <p className="text-xs text-muted-foreground">{t("conocimiento.form.distHint")}</p>
@@ -141,7 +182,7 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
               {form.channelMode === "none" && <Notice tone="warning">{t("conocimiento.form.distNoneNotice")}</Notice>}
             </fieldset>
           )}
-          {form.level === "commercial" && (
+          {information && form.level === "commercial" && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-foreground">{t("conocimiento.form.channelsTitle")}</p>
               <p className="text-xs text-muted-foreground">{t("conocimiento.form.channelsHint")}</p>
