@@ -237,18 +237,19 @@ export function titleNamed(e: KnowledgeEntry, qTokens: readonly string[]): boole
   return t.every((x) => q[stem(x)]);
 }
 
-/** La marca va en casi todas las preguntas y en casi ninguna ficha dice de qué trata: no cuenta para la cobertura. */
-const BRAND_WORDS = new Set(["big", "elephant"]);
-/** En una pregunta larga (como las que redacta un asistente) bastan estos términos propios aunque no sumen la mitad. */
-const LONG_QUERY = { terms: 6, matched: 3 } as const;
+/** Palabras que en una pregunta redactada no dicen de qué trata (marca incluida). Solo se usan en la vía adicional. */
+const NOT_TOPIC = new Set(["big", "elephant", "gestiona", "gestionar", "plan", "planes", "incluye", "incluido", "tiene", "tienen", "ofrece", "como", "sin", "nada", "este", "esta", "nos", "lo", "le", "saber", "somos", "tengo", "soy", "necesito", "busco", "tambien", "mis", "nuestra", "nuestro", "todo", "sus"]);
 
+/**
+ * La regla de siempre (la mitad de los términos) y, además, una vía para las preguntas largas que redacta un asistente: la mitad
+ * de los términos con contenido, siempre que al menos dos estén en lo que identifica la ficha (título, pregunta o etiquetas).
+ * Solo añade resultados; no quita ninguno.
+ */
 export function relevantEnough(e: KnowledgeEntry, qTokens: readonly string[], minCoverage: number): boolean {
-  if (qTokens.length < 2 || titleNamed(e, qTokens)) return true;
-  const own = qTokens.filter((t) => !BRAND_WORDS.has(t));
-  const topic = own.length ? own : qTokens;
-  const coverage = queryCoverage(e, topic);
-  if (coverage >= minCoverage) return true;
-  return topic.length >= LONG_QUERY.terms && Math.round(coverage * topic.length) >= LONG_QUERY.matched;
+  if (qTokens.length < 2 || queryCoverage(e, qTokens) >= minCoverage || titleNamed(e, qTokens)) return true;
+  const topic = qTokens.filter((t) => !NOT_TOPIC.has(t));
+  const about = new Set(tokenize(`${e.title} ${e.question ?? ""} ${e.tags.join(" ")}`).map(stem));
+  return topic.filter((t) => about.has(stem(t))).length >= 2 && queryCoverage(e, topic) >= minCoverage;
 }
 
 export interface Retrieved {
