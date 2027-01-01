@@ -132,6 +132,7 @@ import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../c
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
 import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../catalog/review20261222voiceTextos";
 import { TEXTOS_PACK_2026_12_28, TEXTOS_VOICE_2026_12_28, TEXTOS_RECEPTION_2026_12_28, TEXTOS_VOICE_BENEFICIOS_2026_12_28, REVIEW_ID_2026_12_28_TEXTOS_VOICE_BENEFICIOS, REVIEW_ID_2026_12_28_TEXTOS_PACK, REVIEW_ID_2026_12_28_TEXTOS_VOICE, REVIEW_ID_2026_12_28_TEXTOS_RECEPTION } from "../catalog/review20261228textos";
+import { REVIEW_ID_2027_01_01_WEBS, applyWebsCapabilityReview, applyWebsTextReview } from "../catalog/review20270101webs";
 import { WHATSAPP_FAQ_2026_12_27, REVIEW_ID_2026_12_27_WHATSAPP_FAQ } from "../catalog/review20261227whatsappFaq";
 import { PHONE_RETIRADA_2026_12_27, REVIEW_ID_2026_12_27_PHONE_RETIRADA } from "../catalog/review20261227phone";
 import { PACK_CONNECT_2026_12_27, PACK_CONNECT_NOMBRE_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT, REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE } from "../catalog/review20261227pack";
@@ -983,6 +984,11 @@ async function main() {
           // 10/11/2026: restos de texto en los módulos Net heredados («próximamente» y comparaciones con módulos sueltos).
           // Solo textos, cada campo desde su valor publicado de partida; con borrador ajeno, sobre lo publicado y lo conserva
           const repNetLegacy = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_10_NET_LEGACY}`, changes: NET_LEGACY_LISTINGS_2026_11_10, overDraft: true });
+          // 01/01/2027: varias webs previstas (capacidad `multi-websites` y textos de Essential y Business; sin cupos ni precios).
+          // Va después de la estrategia del TPV, de cuya regla de capacidad de Essential parte
+          const repWebsCapability = await applyWebsCapabilityReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_WEBS}` });
+          const repWebsTextos = await applyWebsTextReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_WEBS}` });
+          console.log(`WEBS ${JSON.stringify({ revision: REVIEW_ID_2027_01_01_WEBS, capacidad: repWebsCapability, textos: repWebsTextos })}`);
           // 09/12/2026: Elephant Academy visible en «Amplía tu empresa»: capacidad `learning` y ficha `connect-academy` («Próximamente»,
           // sin precio). Solo crea lo que falta; lo existente o en borrador ajeno se respeta
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
@@ -1039,6 +1045,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_10_STN, ...repStn },
                 { revision: REVIEW_ID_2026_11_09_TPV, ...repTpv },
                 { revision: REVIEW_ID_2026_11_10_NET_LEGACY, ...repNetLegacy },
+                { revision: REVIEW_ID_2027_01_01_WEBS, capacidad: repWebsCapability, ...repWebsTextos },
                 { revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale, preciosExistentesIntactos: salePricesIntact },
                 { revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale },
               ],
