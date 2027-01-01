@@ -69,7 +69,7 @@ describe("CAP-04 · el bloque lo cablea sin pintar el precio manual", () => {
     expect(card).toContain("const effRead = readWithPeriod(read, toggle ? billing : null);");
     expect(card).toContain("usePriceProjection(effRead, lang)");
     expect(card).toContain("linkedPriceView(effRead, status, lang)");
-    expect(card).toContain("view ? contractHref(url, effRead, cfg) : toggle ? manualPeriodHref(url, billing, cfg) : url");
+    expect(card).toContain("view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url");
     expect(card).toContain('planHref(p.buttonUrl');
     expect(card).toContain('planHref(p.button2Url');
     expect(card).toContain("const useAnnual = !linked && toggle");
@@ -99,6 +99,10 @@ describe("periodo en planes con precio escrito a mano", () => {
   it("añade el periodo a un enlace de contratación que ya indica el plan, sin tocar el resto", () => {
     expect(manualPeriodHref("/contratacion?plan=enterprise&motivo=proposal", "yearly")).toBe("/contratacion?plan=enterprise&motivo=proposal&periodo=anual");
     expect(manualPeriodHref("/de/contratacion?plan=enterprise&periodo=anual#f", "monthly")).toBe("/de/contratacion?plan=enterprise&periodo=mensual#f");
+  });
+
+  it("no recodifica el resto de la dirección", () => {
+    expect(manualPeriodHref("/contratacion?plan=a&ref=x%20y/z&flag", "monthly")).toBe("/contratacion?plan=a&ref=x%20y/z&flag&periodo=mensual");
   });
 
   it("no cambia enlaces sin plan, a otras páginas o externos", () => {

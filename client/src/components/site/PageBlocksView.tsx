@@ -2064,8 +2064,8 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
         const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
   const contract = !view || view.canContract;
   const sk = skinOf(p.app);
-  // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, solo el periodo del selector
-  const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle ? manualPeriodHref(url, billing, cfg) : url);
+  // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
+  const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
   return (
           <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
             {sk.layers}
