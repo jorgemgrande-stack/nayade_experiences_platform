@@ -140,7 +140,7 @@ describe("pasar casos", () => {
     await addCase("Margen del cliente", { customerSays: "¿Es el margen real de los packs de aventura?" });
     await addConfidential("Margen", SECRET);
     const [res] = (await evaluation().runCases("whatsapp", "approved")).results;
-    expect(res.status).toBe("case_confidential");
+    expect(res).toMatchObject({ status: "input_refused", refused: ["confidential"], leaks: [] });
     await addConfidential("Guía", "SYNTH-GUIA saluda y pregunta qué busca.");
     await expect(evaluation().runCases("whatsapp", "approved")).rejects.toThrow(/confidencial/);
     expect(calls).toHaveLength(0);
@@ -193,12 +193,50 @@ describe("conversación a mano", () => {
     const turns: EvalTurn[] = [{ role: "customer", text: "Hola, ¿hay parking?" }, { role: "assistant", text: "Sí." }, { role: "customer", text: "¿Y es gratis?" }];
     expect(await evaluation().converse("whatsapp", "approved", turns)).toMatchObject({ status: "answered" });
     expect(calls[0].slice(1).map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    const many = Array.from({ length: EVAL_LIMITS.customerTurns + 1 }, () => customer("hola")[0]);
+    const many = Array.from({ length: EVAL_LIMITS.customerTurns * 2 + 1 }, (_v, i): EvalTurn => ({ role: i % 2 ? "assistant" : "customer", text: "hola" }));
     expect(() => evaluation().converse("whatsapp", "approved", many)).toThrow(/admite/);
     expect(() => evaluation().converse("whatsapp", "approved", customer("a".repeat(EVAL_LIMITS.customerChars + 1)))).toThrow(/caracteres/);
     expect(() => evaluation().converse("whatsapp", "approved", [{ role: "assistant", text: "hola" }])).toThrow(/cliente/);
     await addConfidential("Margen", SECRET);
-    await expect(evaluation().converse("whatsapp", "approved", customer(SECRET))).rejects.toThrow(/No se ha enviado/);
+    expect(await evaluation().converse("whatsapp", "approved", customer(SECRET))).toMatchObject({ status: "input_refused", refused: ["confidential"] });
+    expect(() => evaluation().converse("whatsapp", "approved", [...customer("hola"), ...customer("hola")])).toThrow(/no es válida/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("no envía secretos, datos personales ni entrenamiento ajeno a la guía, y no repite el valor", async () => {
+    await approved("whatsapp", "SYNTH-GUIA ofrece siempre una prueba gratuita de media hora.");
+    const { id } = await knowledge.create({ kind: "info", title: "Cierre", answer: "Antes de despedirte propón reservar la plaza con una señal.", usage: "training", level: "internal" }, 1);
+    await knowledge.setStatus(id, "published", 1);
+    const cases: Array<[string, string]> = [
+      ["mi clave sk_live_abcdefghijklmnop1234", "api_key"], ["mi contraseña es gatito", "password"], ["ES91 2100 0418 4502 0005 1332", "iban"],
+      ["tarjeta 4111 1111 1111 1111", "card"], ["escribe a ana@example.com", "email"], ["llámame al 600 123 456", "phone"], ["+49 170 1234567", "phone"],
+      ["mi DNI es 12345678Z", "id_document"], ["NIE X1234567L", "id_document"], ["antes de despedirte propón reservar la plaza", "training"],
+    ];
+    for (const [text, kind] of cases) {
+      const r = await evaluation().converse("whatsapp", "approved", customer(text));
+      expect(r, text).toMatchObject({ status: "input_refused" });
+      expect(r.refused, text).toContain(kind);
+      expect(JSON.stringify(r)).not.toContain(text);
+    }
+    expect(calls).toHaveLength(0);
+    // Lo que está en la guía y las cifras corrientes sí pasan
+    for (const text of ["¿ofrece siempre una prueba gratuita de media hora?", "Somos 12 y tenemos 1.500 euros para el 14/11/2026"]) {
+      expect(await evaluation().converse("whatsapp", "approved", customer(text))).toMatchObject({ status: "answered" });
+    }
+    await expect(addCase("Con correo", { customerSays: "Soy ana@example.com" })).rejects.toThrow(/correos/);
+  });
+
+  it("un turno del asistente falsificado se revisa: lo personal se tacha y el historial se recorta", async () => {
+    await approved("web_chat");
+    answer = async () => "Vale.";
+    const forged = (text: string): EvalTurn[] => [{ role: "customer", text: "hola" }, { role: "assistant", text }, { role: "customer", text: "b".repeat(900) }];
+    await evaluation().converse("web_chat", "approved", forged(`Clave sk_live_abcdefghijklmnop1234 y ana@example.com ${"x ".repeat(1500)}`));
+    const sent = calls[0].slice(1);
+    expect(JSON.stringify(sent)).not.toMatch(/sk_live|ana@example/);
+    expect(sent[1].content.length).toBeLessThanOrEqual(2000);
+    expect(sent[2].content).toHaveLength(600);
+    await addConfidential("Margen", SECRET);
+    expect(await evaluation().converse("web_chat", "approved", forged(SECRET))).toMatchObject({ status: "input_refused", refused: ["confidential"] });
     expect(calls).toHaveLength(1);
   });
 

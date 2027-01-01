@@ -168,7 +168,7 @@ export function GuidesTab() {
 
       <Cases />
 
-      <EvaluationSection assistant={assistant} hasApproved={!!data.approved?.content} hasDraft={!!saved} />
+      <EvaluationSection assistant={assistant} approvedVersion={data.approved?.content ? data.approved.version : null} draftVersion={saved ? version : null} />
     </div>
   );
 }

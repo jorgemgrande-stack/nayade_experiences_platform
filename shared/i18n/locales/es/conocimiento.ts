@@ -18,6 +18,10 @@ export default {
   },
   guides: {
     eval: {
+      demoTitle: "Demostración",
+      demo: "Puedes probar este asistente ({product}), pero no lo tienes contratado: para activarlo con tus clientes hay que contratar el producto.",
+      refused: "Se ha detectado: {kinds}. Quítalo; si está en un mensaje anterior, empieza otra conversación.",
+      kind: { confidential: "información confidencial", training: "texto de entrenamiento que no está en la guía", api_key: "una clave o token", password: "una contraseña", iban: "un IBAN", card: "un número de tarjeta", email: "un correo electrónico", phone: "un teléfono", id_document: "un DNI o NIE" },
       title: "Conversaciones de prueba",
       help: "Prueba cómo respondería el asistente antes de encender la guía. Cada respuesta consume créditos de IA (hasta {cases} casos por tanda). No se guarda nada ni se envía a ningún cliente. Se prueba el borrador guardado.",
       voiceNote: "Voz: es una aproximación por escrito con las instrucciones de la recepcionista, sin llamada ni herramientas. Si tu asistente de voz usa instrucciones propias, no se reproducen. La configuración de voz no se toca.",
@@ -37,13 +41,13 @@ export default {
       restart: "Empezar otra",
       chatFull: "Has llegado al máximo de mensajes. Empieza otra conversación.",
       guideNotUsed: "En esta respuesta el asistente no usa la guía.",
-      leakTitle: "Posible dato confidencial en la respuesta o en el caso",
+      leakTitle: "Posible dato confidencial en la respuesta",
       forbiddenTitle: "La respuesta contiene frases que no deben decirse",
       checksPassed: "Sin frases prohibidas ni copias confidenciales detectadas. Compara con lo esperado y decide tú.",
       status: {
         handoff: "Pasaría la conversación a una persona",
         blocked: "No respondería: no hay conocimiento utilizable para este canal",
-        case_confidential: "No se ha enviado: el caso contiene información confidencial",
+        input_refused: "No se ha enviado a la IA: el texto contiene datos que no deben salir",
         no_credits: "No quedan créditos de IA",
         ai_unavailable: "La IA no está disponible para tu empresa",
         error: "No se ha podido obtener respuesta. Inténtalo de nuevo.",

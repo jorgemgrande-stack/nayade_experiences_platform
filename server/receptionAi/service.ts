@@ -401,8 +401,13 @@ export class ReceptionService {
    */
   async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string): Promise<EvaluationReply> {
     const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
-    const system = channel === "chat" ? await sandbox.chatPrompt(turns[turns.length - 1].text) : await sandbox.promptFor("voice");
-    const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...turns.map((t) => ({ role: t.role === "customer" ? ("user" as const) : ("assistant" as const), content: t.text }))]), 2000);
+    // Los mismos recortes que el chat real: mensaje del cliente, respuestas anteriores e historial
+    const past = turns.slice(-(RECEPTION_LIMITS.chatHistoryMax + 1)).map((t) => ({
+      role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
+      content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
+    }));
+    const system = channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await sandbox.promptFor("voice");
+    const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
     return { kind: "reply", reply: reply ?? "", guideApplied: true };
   }
 

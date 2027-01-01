@@ -6,8 +6,12 @@ import { toastError } from "@/lib/errorMessage";
 import { EVAL_LIMITS, type EvalCaseResult, type EvalOutcome, type EvalSource, type EvalTurn, type GuideAssistant } from "../../../../../shared/knowledgeGuide";
 import { Button, Field, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "./ui";
 
-export function EvaluationSection({ assistant, hasApproved, hasDraft }: { assistant: GuideAssistant; hasApproved: boolean; hasDraft: boolean }) {
+/** `approvedVersion` y `draftVersion`: null si no hay. */
+export function EvaluationSection({ assistant, approvedVersion, draftVersion }: { assistant: GuideAssistant; approvedVersion: number | null; draftVersion: number | null }) {
   const { t } = useI18n();
+  const licensed = trpc.knowledge.guide.licensed.useQuery({ assistant });
+  const hasApproved = approvedVersion != null;
+  const hasDraft = draftVersion != null;
   const [source, setSource] = useState<EvalSource>("approved");
   // Sin guía aprobada solo queda probar el borrador
   const current: EvalSource = source === "approved" && !hasApproved && hasDraft ? "draft" : source;
@@ -16,6 +20,7 @@ export function EvaluationSection({ assistant, hasApproved, hasDraft }: { assist
     <section className="space-y-3" aria-labelledby="g-eval-title">
       <h2 id="g-eval-title" className="text-base font-semibold text-foreground">{t("conocimiento.guides.eval.title")}</h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("conocimiento.guides.eval.help", { cases: EVAL_LIMITS.casesPerRun })}</p>
+      {licensed.data === false && <Notice tone="warning" title={t("conocimiento.guides.eval.demoTitle")}>{t("conocimiento.guides.eval.demo", { product: t(`conocimiento.channel.${assistant}`) })}</Notice>}
       {assistant === "voice" && <Notice tone="warning" title={t("conocimiento.guides.eval.voiceNote")} />}
       <Field label={t("conocimiento.guides.eval.source")} htmlFor="e-source" className="max-w-xs">
         <Select value={current} onValueChange={(v) => setSource(v as EvalSource)}>
@@ -27,8 +32,8 @@ export function EvaluationSection({ assistant, hasApproved, hasDraft }: { assist
         </Select>
       </Field>
       {!ready ? <p className="text-sm text-muted-foreground">{t("conocimiento.guides.eval.noGuide")}</p> : (
-        // Otro asistente u otra guía: lo probado antes deja de valer y se descarta
-        <Runner key={`${assistant}:${current}`} assistant={assistant} source={current} />
+        // Otro asistente, otra guía u otra versión: lo probado antes deja de valer y se descarta
+        <Runner key={`${assistant}:${current}:${current === "approved" ? approvedVersion : draftVersion}`} assistant={assistant} source={current} />
       )}
     </section>
   );
@@ -51,9 +56,12 @@ function Runner({ assistant, source }: { assistant: GuideAssistant; source: Eval
   const run = (o: { caseId?: number; offset?: number }) =>
     evaluate.mutate({ assistant, source, ...o }, {
       onSuccess: (r) => {
+        // Cada caso una sola vez: lo recién probado sustituye a lo anterior
         setResults((old) => {
-          if (o.caseId != null) return [...r.results, ...old.filter((x) => x.caseId !== o.caseId)];
-          return o.offset ? [...old, ...r.results] : r.results;
+          const fresh = new Set(r.results.map((x) => x.caseId));
+          const kept = old.filter((x) => !fresh.has(x.caseId));
+          if (o.caseId != null) return [...r.results, ...kept];
+          return o.offset ? [...kept, ...r.results] : r.results;
         });
         if (o.caseId == null) setNext(r.nextOffset);
       },
@@ -125,7 +133,11 @@ function Outcome({ outcome: o, hideReply }: { outcome: EvalOutcome; hideReply?: 
   const problem = o.status !== "answered" && o.status !== "handoff";
   return (
     <div className="space-y-2">
-      {o.status !== "answered" && <Notice tone={problem ? "warning" : "info"} title={t(`conocimiento.guides.eval.status.${o.status}`)} />}
+      {o.status !== "answered" && (
+        <Notice tone={problem ? "warning" : "info"} title={t(`conocimiento.guides.eval.status.${o.status}`)}>
+          {o.refused.length > 0 && t("conocimiento.guides.eval.refused", { kinds: o.refused.map((k) => t(`conocimiento.guides.eval.kind.${k}`)).join(", ") })}
+        </Notice>
+      )}
       {o.reply && !hideReply && <p className="whitespace-pre-wrap break-words rounded-lg border border-border p-2 text-foreground">{o.reply}</p>}
       {o.reply && !o.guideApplied && <p className="text-xs text-muted-foreground">{t("conocimiento.guides.eval.guideNotUsed")}</p>}
       {o.leaks.length > 0 && (

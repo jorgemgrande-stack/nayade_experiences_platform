@@ -4,7 +4,7 @@ import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { CASE_LIMITS, EVAL_LIMITS, EVAL_SOURCES, GUIDE_ASSISTANTS } from "../../shared/knowledgeGuide";
 import { EvaluationService } from "./evaluation";
-import { assistantReply } from "./evaluationRuntime";
+import { assistantLicensed, assistantReply } from "./evaluationRuntime";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { GuideService } from "./guide";
 import { KnowledgeError } from "./service";
@@ -41,7 +41,13 @@ export const guideRouter = router({
   restore: adminProcedure.input(z.object({ assistant, version: id, expectedVersion: version }))
     .mutation(({ ctx, input }) => handle(() => svc().restore(input.assistant, input.version, ctx.user.id, input.expectedVersion))),
   setApplied: adminProcedure.input(z.object({ assistant, on: z.boolean() }))
-    .mutation(({ ctx, input }) => handle(() => svc().setApplied(input.assistant, input.on, ctx.user.id))),
+    .mutation(({ ctx, input }) => handle(async () => {
+      // Encender exige el producto del canal: probar sin él es solo una demostración. Apagar se puede siempre
+      if (input.on && !(await assistantLicensed(input.assistant))) throw new KnowledgeError("forbidden", "Para activar la guía en este asistente hay que contratar su producto. Mientras tanto puedes probarlo como demostración.");
+      return svc().setApplied(input.assistant, input.on, ctx.user.id);
+    })),
+  /** Si es false, las pruebas de este asistente son una demostración. */
+  licensed: adminProcedure.input(z.object({ assistant })).query(({ input }) => handle(() => assistantLicensed(input.assistant))),
   cases: adminProcedure.query(() => handle(() => svc().cases())),
   saveCase: adminProcedure
     .input(z.object({

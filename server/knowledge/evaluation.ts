@@ -1,12 +1,14 @@
 /**
  * Conversaciones de entrenamiento y evaluación: pasa casos guardados o una conversación escrita a mano por el mismo prompt
  * que usaría el asistente, con la guía aprobada o el borrador. No guarda nada y no envía nada a ningún cliente; el único
- * tercero es la IA central. Lo confidencial no se envía y cada respuesta se revisa antes de enseñarla.
+ * tercero es la IA central. Lo confidencial, el entrenamiento ajeno a la guía, los secretos y los datos personales no se
+ * envían, y cada respuesta se revisa antes de enseñarla.
  */
 import {
-  EVAL_LIMITS, confidentialLeaks, forbiddenPhrases,
-  type EvalCaseResult, type EvalOutcome, type EvalSource, type EvalTurn, type EvaluationReply, type GuideAssistant, type TrainingCase,
+  EVAL_LIMITS, confidentialLeaks, copiesTraining, forbiddenPhrases,
+  type EvalCaseResult, type EvalOutcome, type EvalSource, type EvalTurn, type EvaluationReply, type GuideAssistant, type RefusedKind, type TrainingCase,
 } from "../../shared/knowledgeGuide";
+import { maskSensitive, sensitiveKinds } from "../../shared/sensitiveInput";
 import { isAiExhausted } from "../ai/credits";
 import type { GuideService } from "./guide";
 import { KnowledgeError } from "./service";
@@ -22,7 +24,15 @@ const running = new Set<string>();
 
 type Context = Awaited<ReturnType<GuideService["evaluationContext"]>>;
 
-const none = (status: EvalOutcome["status"], leaks: EvalOutcome["leaks"] = []): EvalOutcome => ({ status, reply: null, guideApplied: false, forbidden: [], leaks });
+const none = (status: EvalOutcome["status"], refused: RefusedKind[] = []): EvalOutcome => ({ status, reply: null, guideApplied: false, forbidden: [], leaks: [], refused });
+
+/** Clases de dato que impiden enviar un texto escrito a mano. */
+function refusals(ctx: Context, text: string): RefusedKind[] {
+  const out: RefusedKind[] = sensitiveKinds(text);
+  if (copiesTraining(text, ctx.entries, ctx.guide)) out.unshift("training");
+  if (confidentialLeaks(text, ctx.entries).length) out.unshift("confidential");
+  return out;
+}
 
 export class EvaluationService {
   constructor(
@@ -55,6 +65,7 @@ export class EvaluationService {
       guideApplied: r.guideApplied,
       forbidden: forbiddenPhrases(r.reply, phrases, assistant),
       leaks: confidentialLeaks(r.reply, ctx.entries),
+      refused: [],
     };
   }
 
@@ -71,9 +82,9 @@ export class EvaluationService {
         if (stopped || (results.length && this.now() - started > RUN_BUDGET_MS)) break;
         const head = { caseId: c.id, title: c.title, customerSays: c.customerSays, expected: c.expected };
         const text = c.customerSays.slice(0, EVAL_LIMITS.customerChars);
-        // Algo puede haberse marcado como confidencial después de guardar el caso
-        const leaks = confidentialLeaks(text, ctx.entries);
-        const outcome = leaks.length ? none("case_confidential", leaks) : await this.one(ctx, assistant, [{ role: "customer", text }], [c]);
+        // Casos guardados antes de estas comprobaciones, o algo marcado como confidencial después
+        const refused = refusals(ctx, c.customerSays);
+        const outcome = refused.length ? none("input_refused", refused) : await this.one(ctx, assistant, [{ role: "customer", text }], [c]);
         results.push({ ...head, ...outcome });
         // Sin IA no tiene sentido seguir intentándolo con los demás
         stopped = outcome.status === "no_credits" || outcome.status === "ai_unavailable";
@@ -86,15 +97,24 @@ export class EvaluationService {
   converse(assistant: GuideAssistant, source: EvalSource, turns: EvalTurn[]): Promise<EvalOutcome> {
     const customer = turns.filter((t) => t.role === "customer");
     if (turns[turns.length - 1]?.role !== "customer" || turns.some((t) => !t.text.trim())) throw invalid("Escribe lo que dice el cliente.");
+    // Empieza el cliente y se alternan
+    if (turns.some((t, i) => t.role !== (i % 2 ? "assistant" : "customer"))) throw invalid("La conversación no es válida. Empieza otra.");
     if (customer.length > EVAL_LIMITS.customerTurns) throw invalid(`La conversación de prueba admite ${EVAL_LIMITS.customerTurns} mensajes del cliente. Empieza otra.`);
     if (customer.some((t) => t.text.length > EVAL_LIMITS.customerChars)) throw invalid(`Cada mensaje admite ${EVAL_LIMITS.customerChars} caracteres.`);
     if (turns.some((t) => t.text.length > EVAL_LIMITS.replyChars)) throw invalid("La conversación es demasiado larga. Empieza otra.");
     return this.exclusive(async () => {
       const ctx = await this.guides.evaluationContext(assistant, source);
-      // Los turnos vienen del navegador: ni lo escrito ni lo devuelto sale hacia la IA con datos confidenciales
-      const leaks = confidentialLeaks(turns.map((t) => t.text).join("\n"), ctx.entries);
-      if (leaks.length) throw invalid(`La conversación contiene información confidencial de ${leaks.map((l) => `«${l.title}» (${l.fragment})`).join(", ")}. No se ha enviado: empieza otra.`);
-      return this.one(ctx, assistant, turns, ctx.cases);
+      // Los turnos vienen del navegador y los del asistente pueden estar falsificados: se revisan todos. En los del
+      // asistente, un correo o un teléfono puede ser el de la propia empresa en una respuesta real: se tachan y no se envían.
+      const refused = new Set<RefusedKind>();
+      const clean = turns.map((t) => {
+        if (t.role === "customer") { refusals(ctx, t.text).forEach((k) => refused.add(k)); return t; }
+        if (confidentialLeaks(t.text, ctx.entries).length) refused.add("confidential");
+        if (copiesTraining(t.text, ctx.entries, ctx.guide)) refused.add("training");
+        return { role: t.role, text: maskSensitive(t.text).text };
+      });
+      if (refused.size) return none("input_refused", Array.from(refused));
+      return this.one(ctx, assistant, clean, ctx.cases);
     });
   }
 }

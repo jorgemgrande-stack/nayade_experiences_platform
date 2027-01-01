@@ -21,6 +21,10 @@ export default {
   },
   guides: {
     eval: {
+      demoTitle: "Demonstration",
+      demo: "Sie können diesen Assistenten ({product}) testen, haben ihn aber nicht gebucht: Um ihn für Ihre Kunden zu aktivieren, müssen Sie das Produkt buchen.",
+      refused: "Erkannt: {kinds}. Entfernen Sie es; steht es in einer früheren Nachricht, beginnen Sie ein neues Gespräch.",
+      kind: { confidential: "vertrauliche Informationen", training: "Trainingstext, der nicht im Leitfaden steht", api_key: "ein Schlüssel oder Token", password: "ein Passwort", iban: "eine IBAN", card: "eine Kartennummer", email: "eine E-Mail-Adresse", phone: "eine Telefonnummer", id_document: "eine Ausweisnummer (DNI/NIE)" },
       title: "Testgespräche",
       help: "Testen Sie, wie der Assistent antworten würde, bevor Sie den Leitfaden einschalten. Jede Antwort verbraucht KI-Guthaben (bis zu {cases} Fälle pro Durchlauf). Nichts wird gespeichert oder an Kunden gesendet. Getestet wird der gespeicherte Entwurf.",
       voiceNote: "Telefon: eine schriftliche Annäherung mit den Anweisungen der Rezeption, ohne Anruf und ohne Werkzeuge. Eigene Anweisungen Ihres Telefonassistenten werden nicht nachgebildet. Die Sprachkonfiguration bleibt unverändert.",
@@ -40,13 +44,13 @@ export default {
       restart: "Neu beginnen",
       chatFull: "Die Höchstzahl an Nachrichten ist erreicht. Beginnen Sie ein neues Gespräch.",
       guideNotUsed: "Bei dieser Antwort verwendet der Assistent den Leitfaden nicht.",
-      leakTitle: "Möglicherweise vertrauliche Angabe in der Antwort oder im Fall",
+      leakTitle: "Möglicherweise vertrauliche Angabe in der Antwort",
       forbiddenTitle: "Die Antwort enthält Sätze, die nicht gesagt werden dürfen",
       checksPassed: "Keine verbotenen Sätze und keine vertraulichen Kopien erkannt. Vergleichen Sie mit der Erwartung und entscheiden Sie selbst.",
       status: {
         handoff: "Würde das Gespräch an eine Person übergeben",
         blocked: "Würde nicht antworten: Für diesen Kanal gibt es kein nutzbares Wissen",
-        case_confidential: "Nicht gesendet: Der Fall enthält vertrauliche Informationen",
+        input_refused: "Nicht an die KI gesendet: Der Text enthält Daten, die nicht weitergegeben werden dürfen",
         no_credits: "Kein KI-Guthaben mehr",
         ai_unavailable: "Die KI ist für Ihr Unternehmen nicht verfügbar",
         error: "Es konnte keine Antwort abgerufen werden. Versuchen Sie es erneut.",

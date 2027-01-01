@@ -8,10 +8,12 @@ import {
   CASE_LIMITS, CASE_SOURCE, GUIDE_ASSISTANTS, GUIDE_BUDGET, GUIDE_SOURCE, appliedRef, compileGuide, confidentialLeaks, draftRef, forbiddenPhrases,
   guideRef, type EvalSource, type GuideAssistant, type GuideLang, type TrainingCase,
 } from "../../shared/knowledgeGuide";
+import { sensitiveKinds, type SensitiveKind } from "../../shared/sensitiveInput";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 
 const invalid = (m: string) => new KnowledgeError("invalid_input", m);
+const SENSITIVE_NAMES: Record<SensitiveKind, string> = { api_key: "claves o tokens", password: "contraseñas", iban: "IBAN", card: "números de tarjeta", email: "correos electrónicos", phone: "teléfonos", id_document: "DNI o NIE" };
 const STALE = "Otra persona ha cambiado el borrador. Vuelve a cargar la página antes de continuar.";
 const clean = (s: string) => s.replace(/\r/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
 
@@ -244,7 +246,9 @@ export class GuideService {
     if (mustNotSay.some((p) => p.length > CASE_LIMITS.phraseMax)) throw invalid(`Cada frase que no debe decirse admite ${CASE_LIMITS.phraseMax} caracteres.`);
     // El caso servirá para evaluar a los asistentes: su texto tampoco lleva nada confidencial (las frases prohibidas sí pueden).
     const leaks = confidentialLeaks([title, customerSays, expected].join("\n"), all);
-    if (leaks.length) throw invalid(`El caso contiene información confidencial de ${leaks.map((l) => `«${l.title}» (${l.fragment})`).join(", ")}. Quítala.`);
+    if (leaks.length) throw invalid(`El caso contiene información confidencial de ${leaks.map((l) => `«${l.title}»`).join(", ")}. Quítala.`);
+    const sensitive = sensitiveKinds([title, customerSays, expected].join("\n"));
+    if (sensitive.length) throw invalid(`El caso no puede llevar ${sensitive.map((k) => SENSITIVE_NAMES[k]).join(", ")}. Quítalo o usa un dato inventado que no lo parezca.`);
     const assistants = GUIDE_ASSISTANTS.filter((a) => c.assistants.includes(a));
     const cur = c.id != null ? await this.caseEntry(c.id) : null;
     await this.write(cur, input({
