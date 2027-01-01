@@ -28,6 +28,8 @@ export function applyVoiceChoice(body: Record<string, unknown>, choice: VoiceCho
   // Una voz de otro idioma no se aplica: si la empresa cambia de idioma, la elección anterior deja de servir
   const spoken = String((body.transcriber as { language?: unknown } | undefined)?.language ?? "").slice(0, 2);
   const voiceId = choice.voiceId && (!/^[a-z]{2}$/.test(spoken) || choice.voiceId.startsWith(`${spoken}-`)) ? choice.voiceId : null;
+  // Una voz de otro proveedor puesta a mano en Vapi (ElevenLabs…) se conserva entera: la elección del panel es de Azure
+  if (current?.provider && current.provider !== "azure") return body;
   if (voiceId) {
     // Los ajustes de otro proveedor no valen para una voz de Azure
     return { ...body, voice: { ...(current?.provider === "azure" ? current : {}), provider: "azure", voiceId, ...speed } };

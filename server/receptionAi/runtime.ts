@@ -3,6 +3,7 @@
  * Core, alta de leads del CRM, IA central del Core (`invokeLLM`: consumo medido y limitado por empresa), la credencial
  * `vapi` de la bóveda DE LA EMPRESA, las URL públicas de su dominio y la licencia `reception-ai`.
  */
+import { dtmfKeys, parseDtmfTransfer } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { getCapabilityAccess } from "../_core/capabilities/access";
 import { getVault } from "../_core/credentials/runtime";
@@ -61,6 +62,10 @@ export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
     companyName,
+    dtmfKeys: async () => {
+      const t = parseDtmfTransfer((await getVault().resolve("vapi")).setupVoiceTransfer);
+      return t ? dtmfKeys(t) : null;
+    },
     connectedAssistant: async () => {
       const v = await getVault().resolve("vapi");
       if (!v.setupAssistantId) return null;

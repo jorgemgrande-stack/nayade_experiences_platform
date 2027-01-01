@@ -9,6 +9,7 @@
  * El texto fijo no lleva importes: los precios vigentes los da `consultar_conocimiento` (Elephant Knowledge) cuando la empresa la
  * tiene activada. Lo que el asistente no sepa, lo reconoce y ofrece contacto humano.
  */
+import { dtmfChoice, dtmfRule, dtmfTools, hasMaskedValue, parseDtmfTransfer, type DtmfTransfer } from "./voiceDtmfTransfer";
 import { markSent, preserveLiveAssistant, type ChosenByCompany } from "./voicePreserve";
 import { applyVoiceChoice } from "./voiceChoice";
 import { MIN_WEBHOOK_SECRET_LENGTH, usableWebhookSecret } from "./_core/webhookSecret";
@@ -43,6 +44,8 @@ export interface ToolExtras {
   ownNumbers?: string[];
   /** Número para el que un administrador aceptó, aparte del chat, que la VOZ transfiera. Si no coincide, no se transfiere. */
   transferConsent?: string | null;
+  /** Extensiones de la centralita propia a las que se puede transferir por teclado. */
+  dtmfExtensions?: string[];
 }
 
 /** Destino válido de la configuración de la recepcionista (sin mirar el consentimiento de voz). */
@@ -62,6 +65,14 @@ const sipTarget = (v: string | null | undefined): string | null => VOICE_TRANSFE
  */
 const sipWithoutTransfer = (x: ToolExtras): boolean => !!x.ownNumbers?.length;
 
+/** Transferencia por teclado elegida por la empresa: solo en llamadas que entran por su centralita y a una extensión autorizada. */
+export const dtmfTransfer = (x: ToolExtras): DtmfTransfer | null => {
+  const t = parseDtmfTransfer(x.transferConsent);
+  return t && sipWithoutTransfer(x) && x.dtmfExtensions?.includes(t.extension) ? t : null;
+};
+/** La herramienta de «¿hay alguien?» solo responde con la transferencia de la recepcionista activada y con teléfono. */
+const checksHumans = (x: ToolExtras): boolean => x.settings.transferEnabled && !!normalizePhone(x.settings.transferNumber);
+
 export const transferTarget = (x: ToolExtras): string | null => {
   if (sipWithoutTransfer(x)) return null;
   if (x.settings.transferEnabled && sipTarget(x.transferConsent)) return sipTarget(x.transferConsent);
@@ -79,7 +90,9 @@ const requestRule = (s: ReceptionSettings): string => {
 export function toolRules(x: ToolExtras): string {
   const out: string[] = [];
   if (transferTarget(x)) out.push(`Excepción a lo anterior: si piden hablar con una persona o no puedes resolverlo, usa primero ${VAPI_TOOL_NAMES.humans}. Si el equipo está atendiendo, pasa la llamada con la herramienta de transferencia; si no, toma sus datos para que le llamen.`);
-  if (sipWithoutTransfer(x) && x.settings.transferEnabled) out.push(`No puedes pasar la llamada a una persona: si la piden, dilo con naturalidad${x.settings.callbackEnabled ? " y ofrece que le devuelvan la llamada" : ""}.`);
+  const dtmf = dtmfTransfer(x);
+  if (dtmf) out.push(dtmfRule(dtmf, x.settings.language, checksHumans(x) ? VAPI_TOOL_NAMES.humans : null));
+  else if (sipWithoutTransfer(x) && x.settings.transferEnabled) out.push(`No puedes pasar la llamada a una persona: si la piden, dilo con naturalidad${x.settings.callbackEnabled ? " y ofrece que le devuelvan la llamada" : ""}.`);
   if (x.settings.leadEnabled || x.settings.callbackEnabled) out.push(requestRule(x.settings));
   if (x.knowledgeTool) out.push(KNOWLEDGE_TOOL_RULE);
   return out.join("\n");
@@ -89,22 +102,26 @@ export function toolRules(x: ToolExtras): string {
 function connectedTools(p: AssistantProfile): Array<Record<string, unknown>> {
   const x = p.toolExtras;
   if (!x || !p.webhookUrl || !p.webhookSecret) return [];
+  const dtmf = dtmfTransfer(x);
+  // Con destino SIP o por teclado la herramienta de atención se monta igual: el número es de relleno y no se publica
+  const placeholder = !!sipTarget(transferTarget(x)) || (!!dtmf && checksHumans(x));
   const built = buildVapiAssistant({
     companyName: p.company,
     // Con destino SIP la herramienta se monta igual y después se cambia su destino
-    settings: { ...x.settings, transferEnabled: !!transferTarget(x), transferNumber: sipTarget(transferTarget(x)) ? "+10000000000" : x.settings.transferNumber },
+    settings: { ...x.settings, transferEnabled: !!transferTarget(x) || placeholder, transferNumber: placeholder ? "+10000000000" : x.settings.transferNumber },
     systemPrompt: "",
     toolsUrl: p.webhookUrl.replace(/\/api\/vapi\/webhook$/, "/api/vapi/reception/tools"),
     webhookUrl: p.webhookUrl,
     secret: p.webhookSecret,
-    ownNumbers: sipTarget(transferTarget(x)) ? [] : x.ownNumbers,
+    ownNumbers: placeholder ? [] : x.ownNumbers,
     knowledgeTool: x.knowledgeTool,
   });
   const tools = (built.model as { tools: Array<{ type: string; function?: { name: string } }> }).tools;
   const sipUri = sipTarget(transferTarget(x));
-  return tools
+  const out = tools
     .filter((t) => t.function?.name !== VAPI_TOOL_NAMES.availability)
     .map((t: any) => (t.type !== "transferCall" || !sipUri ? t : { ...t, destinations: t.destinations.map(({ number: _n, transferPlan, ...d }: any) => ({ ...d, type: "sip", sipUri, transferPlan: { ...transferPlan, sipVerb: "refer" } })) }));
+  return dtmf ? [...out.filter((t: any) => t.type !== "transferCall"), ...dtmfTools(dtmf, x.settings.language)] : out;
 }
 
 export const ELEA_KNOWLEDGE = `
@@ -161,7 +178,9 @@ export function buildPrompt(p: AssistantProfile): string {
       ? `- Usa SOLO la sección «Conocimiento» y lo que devuelva ${VAPI_TOOL_NAMES.knowledge}. No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.`
       : "- Usa SOLO la información de la sección «Conocimiento». No inventes precios, descuentos, condiciones comerciales, plazos, disponibilidades ni funcionalidades.",
     "- Si no sabes algo, dilo con naturalidad y ofrece que una persona del equipo contacte con él o ella.",
-    "- Si piden hablar con una persona, ofrece tomar sus datos para que el equipo les llame.",
+    x && dtmfTransfer(x)
+      ? "- Si piden hablar con una persona, pásales la llamada como se indica al final; si no es posible, ofrece tomar sus datos para que el equipo les llame."
+      : "- Si piden hablar con una persona, ofrece tomar sus datos para que el equipo les llame.",
     "- No insistas ni presiones. Si la persona no quiere dejar datos, despídete con amabilidad.",
     "- No des datos personales de nadie ni confirmes si alguien es cliente.",
     "",
@@ -198,6 +217,8 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     voice: { provider: "azure", voiceId: p.voiceId },
     // Sin grabaciones ni almacenamiento adicional de conversaciones (decisión de Dirección)
     artifactPlan: { recordingEnabled: false, videoRecordingEnabled: false },
+    // Anotado en el propio asistente: así, al retirar la transferencia, se quita nuestro «colgar» y no uno puesto a mano
+    ...(tools.some((t) => t.type === "endCall") ? { metadata: { elephantEndCall: true } } : {}),
     // Resultado estructurado de cada conversación (motivo, solicitud de devolución, datos de contacto): lo lee Elephant Phone
     analysisPlan: { structuredDataPlan: { enabled: true, schema: ELEA_RESULT_SCHEMA } },
     ...(p.webhookUrl && p.webhookSecret
@@ -268,15 +289,20 @@ async function companyToolExtras(tenantId: string, strict: boolean): Promise<Too
     const { knowledgeFlags, knowledgeFlagsStrict } = await import("./knowledge/flags");
     const knowledgeTool = (await (strict ? knowledgeFlagsStrict : knowledgeFlags)(tenantId)).voice_tool === true;
     let ownNumbers: string[] | undefined;
+    let pbxExtensions: string[] = [];
     try {
       const { TenantDbZadarmaStore } = await import("./zadarma/store");
-      ownNumbers = (await new TenantDbZadarmaStore().numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+      const phone = new TenantDbZadarmaStore();
+      const numbers = (await phone.numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+      const pbx = (await phone.pbxConfig())?.config as { extensions?: Array<{ number?: unknown }> } | undefined;
+      pbxExtensions = (pbx?.extensions ?? []).map((e) => String(e.number ?? "")).filter((n) => /^1\d\d$/.test(n));
+      ownNumbers = numbers;
     } catch (e) {
       // Sin centralita instalada no hay números propios; cualquier otro fallo dejaría la transferencia sin la guarda anti-bucle
       if (strict && settings.transferEnabled && !isMissingTable(e)) throw e;
       ownNumbers = undefined;
     }
-    return { settings, knowledgeTool, ownNumbers };
+    return { settings, knowledgeTool, ownNumbers, dtmfExtensions: pbxExtensions };
   } catch (e) {
     if (e instanceof VoiceSetupError) throw e;
     // Sin base de datos configurada no puede haber nada activado
@@ -293,14 +319,20 @@ const isMissingTable = (err: unknown): boolean => {
 async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
   const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   if (!found || !found.settings.enabled) return profile;
-  const x = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
-  const active = !!transferTarget(x) || x.knowledgeTool || x.settings.leadEnabled || x.settings.callbackEnabled;
+  const consented = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
+  const x = { ...consented, dtmfExtensions: authorizedDtmf(deps.tenantId(), consented) };
+  if (opts.strictTools && parseDtmfTransfer(x.transferConsent) && x.ownNumbers === undefined) throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer tu centralita: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+  const active = !!transferTarget(x) || !!dtmfTransfer(x) || x.knowledgeTool || x.settings.leadEnabled || x.settings.callbackEnabled;
   // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
   // en su pantalla (las demás empresas ya lo llevan en su propio perfil). El texto base sabe qué herramientas habrá.
   if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(active ? { ...profile, toolExtras: x } : profile, found.settings);
   if (!active) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
 }
+
+/** Big Elephant tiene además confirmadas las extensiones de personas de su centralita, aunque se configurasen fuera de la plataforma. */
+const authorizedDtmf = (tenantId: string, x: ToolExtras): string[] =>
+  Array.from(new Set([...(isEleaTenant(tenantId) ? VOICE_TRANSFER_EXTENSIONS : []), ...(x.dtmfExtensions ?? [])])).sort();
 
 /** Saludo, tono, negocio, horario e indicaciones de «Recepcionista IA» sobre el perfil histórico; sin nada guardado, el mismo perfil. */
 function withCompanySettings(profile: AssistantProfile, s: ReceptionSettings): AssistantProfile {
@@ -345,19 +377,25 @@ export async function eleaPreviewFor(deps: Pick<VoiceSetupDeps, "tenantId">, opt
 }
 
 /** Crea o actualiza el asistente de la empresa en curso: el perfil sale del servidor (contexto autenticado), no del cliente. */
-export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean | "100" | "101") {
+export async function applyAssistantForTenant(deps: VoiceSetupDeps, actor: { id: number }, opts: ProfileOptions = {}, voiceTransfer?: boolean | string) {
   const strict = { ...opts, strictTools: true };
   // Consentimiento aparte del chat: solo cambia si el administrador lo indica; queda ligado al número concreto
   if (voiceTransfer !== undefined) {
     const status = voiceTransfer ? await voiceTransferStatus(deps, strict) : null;
-    const target = voiceTransfer === true ? status!.number : typeof voiceTransfer === "string" && status!.extensions.includes(voiceTransfer) ? extensionSipUri(voiceTransfer) : null;
+    const dtmf = typeof voiceTransfer === "string" ? parseDtmfTransfer(voiceTransfer) : null;
+    const target =
+      voiceTransfer === true ? status!.number
+      : dtmf ? (status!.dtmfExtensions.includes(dtmf.extension) ? dtmfChoice(dtmf) : null)
+      : typeof voiceTransfer === "string" && status!.extensions.includes(voiceTransfer) ? extensionSipUri(voiceTransfer) : null;
+    // Una elección que no está autorizada se rechaza: no equivale a apagar la que hubiera
+    if (voiceTransfer && !target) throw new VoiceSetupError("PRECONDITION_FAILED", "Ese destino de transferencia no está autorizado para tu empresa. No se ha cambiado nada.");
     await deps.vault().save("vapi", { setupVoiceTransfer: target ?? "" }, `user:${actor.id}`);
   }
   return applyAssistant(deps, await receptionProfileFor(deps, strict), actor, opts.receptionAssistantId ?? receptionOwnAssistant); // async: un rechazo del perfil llega como promesa rechazada (mapError del router)
 }
 
 /** Número al que la voz PODRÍA transferir según la recepcionista, y si un administrador ya lo aceptó para la voz. */
-export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean; extensions: string[]; extension: string | null }> {
+export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOptions = {}): Promise<{ number: string | null; consented: boolean; extensions: string[]; extension: string | null; dtmfExtensions: string[]; dtmf: DtmfTransfer | null }> {
   const x = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
   const number = x && x.settings.enabled && !sipWithoutTransfer(x) ? transferCandidate(x) : null;
   const stored = deps.vault ? (await deps.vault().resolve("vapi")).setupVoiceTransfer || null : x?.transferConsent ?? null;
@@ -365,7 +403,9 @@ export async function voiceTransferStatus(deps: ProfileDeps, opts: ProfileOption
   // El proveedor solo ha confirmado las extensiones de la centralita de Big Elephant: a otra empresa no se le ofrecen
   const extensions = isEleaTenant(deps.tenantId()) && x?.settings.enabled && x.settings.transferEnabled && x.ownNumbers?.length && !sipWithoutTransfer(x) ? [...VOICE_TRANSFER_EXTENSIONS] : [];
   const extension = extensions.find((e) => extensionSipUri(e) === stored) ?? null;
-  return { number, consented: !!number && stored === number, extensions, extension };
+  const dtmfExtensions = x?.settings.enabled && sipWithoutTransfer(x) ? authorizedDtmf(deps.tenantId(), x) : [];
+  const chosen = parseDtmfTransfer(stored);
+  return { number, consented: !!number && stored === number, extensions, extension, dtmfExtensions, dtmf: chosen && dtmfExtensions.includes(chosen.extension) ? chosen : null };
 }
 
 const listOf = (j: any): any[] => (Array.isArray(j) ? j : Array.isArray(j?.results) ? j.results : Array.isArray(j?.data) ? j.data : []);
@@ -435,6 +475,7 @@ export async function applyAssistant(deps: VoiceSetupDeps, profile: AssistantPro
       throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
     });
   }
+  if (target && hasMaskedValue(body)) throw new VoiceSetupError("PRECONDITION_FAILED", "Vapi devuelve algún dato oculto de tu asistente y reenviarlo lo borraría. No se ha cambiado nada.");
   const res = target ? await call("PATCH", `/assistant/${encodeURIComponent(target.id)}`, body) : await call("POST", "/assistant", body);
   if (res.status >= 400 || typeof res.json?.id !== "string" || !idRe.test(res.json.id)) throw new VoiceSetupError("BAD_GATEWAY", `Vapi no ha aceptado el asistente (HTTP ${res.status}).`);
   // Queda elegido para «Probar mi asistente» (el número se conecta después, si se quiere)
