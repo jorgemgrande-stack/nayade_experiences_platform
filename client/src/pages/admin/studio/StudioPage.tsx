@@ -41,7 +41,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, writeBlockText, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
+import { NOT_NESTABLE, PAGE_LIMITS, PAGE_TEMPLATES, blockLabel, createBlock, duplicateBlock, readBlockText, templateBlocks, type BlockType, type Device, type PageBlock, type PageTemplateKey } from "@shared/pageBlocks";
+import { writeCanvasText } from "@shared/studio/canvasText";
 import { SECTION_PRESETS, availableModules, moduleDef } from "@shared/studio/modules";
 import { modalHref, modalTargetLabel, pageModals, withUniqueModalSlugs } from "@shared/studio/modal";
 import { moveStep } from "@shared/studio/canvasNav";
@@ -783,7 +784,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   };
   const setText = (id: string, key: string, value: string) => {
     if (isLocked(blocks, id)) return;
-    doc.updateBlock(id, (b) => ({ ...b, data: writeBlockText(b.data, key, value) }) as PageBlock, `${id}:${key}`);
+    doc.updateBlock(id, (b) => ({ ...b, data: writeCanvasText(b.type, b.data, key, value) }) as PageBlock, `${id}:${key}`);
     markGuide("customize");
   };
 
