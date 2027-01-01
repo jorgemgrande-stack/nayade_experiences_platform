@@ -25,14 +25,16 @@ export function ChromeDraftBar({ onChanged, onPreview, offerStart = false }: { /
   const utils = trpc.useUtils();
   const state = useChromeDraftState();
   const [confirm, setConfirm] = useState<"publish" | "discard" | null>(null);
+  // Todo lo leído se vuelve a pedir ANTES de recargar editor y lienzo: si no, se cargarían con lo de antes de publicar
+  const refresh = () => Promise.all([utils.studioChromeDraft.invalidate(), utils.integrations.themeGet.invalidate(), utils.public.getTheme.invalidate(), utils.public.getMenuItems.invalidate(), utils.public.getFooterText.invalidate(), utils.cms.getMenuItems.invalidate(), utils.cms.sitePages.invalidate()]);
   const after = async (message: string) => {
-    await Promise.all([utils.studioChromeDraft.invalidate(), utils.integrations.themeGet.invalidate(), utils.public.getTheme.invalidate(), utils.public.getMenuItems.invalidate(), utils.public.getFooterText.invalidate(), utils.cms.getMenuItems.invalidate(), utils.cms.sitePages.invalidate()]);
+    await refresh();
     toast.success(message);
     onChanged();
   };
   const onError = (e: { message: string }) => {
     toast.error(e.message || tx("No se ha podido guardar"));
-    if (isStaleDraft(e)) void utils.studioChromeDraft.invalidate().then(onChanged);
+    if (isStaleDraft(e)) void refresh().then(onChanged);
   };
   const start = trpc.studioChromeDraft.start.useMutation({ onSuccess: () => after(tx("Borrador empezado: la web no cambia hasta que lo publiques.")), onError });
   const publish = trpc.studioChromeDraft.publish.useMutation({ onSuccess: () => after(tx("Cabecera y pie publicados: ya se ven en toda tu web.")), onError });

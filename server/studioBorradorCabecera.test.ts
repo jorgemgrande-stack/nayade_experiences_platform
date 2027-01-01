@@ -8,6 +8,8 @@ import {
 } from "./studioChromeDraftDb";
 import { mergeMenu, type MenuEntry, type MenuZone } from "../shared/studio/chromeDraft";
 import { studioLevelFor } from "./internalTenants/studioPermissions";
+import { AgentHistory, AgentRateLimiter, executeTool } from "./studioAgentTools";
+import { MemStore } from "./studioAgentMemPort";
 
 const entry = (id: number, label: string, url: string, sortOrder: number, parentId: number | null = null): MenuEntry =>
   ({ id, parentId, label, url, target: "_self", sortOrder, isActive: true });
@@ -238,6 +240,27 @@ describe("una ventana antigua no escribe sobre otro borrador", () => {
     expect((await saveChromeValues({ site_footer_text: "vivo" }, null)).draft).toBe(false);
     await startChromeDraft(null);
     expect((await saveChromeValues({ site_footer_text: "borrador" }, await identity())).draft).toBe(true);
+  });
+});
+
+describe("avisos y recargas", () => {
+  it("la herramienta de agente cuenta que la página se creó sin su enlace del menú", async () => {
+    const port = new MemStore();
+    port.menuWarning = "La página se ha creado, pero no se ha añadido al menú";
+    const ctx = { tenantId: "t", actor: { id: "u", name: "Ana" }, allow: () => true, port: port.port(), audit: () => undefined, now: () => 1, limiter: new AgentRateLimiter(), history: new AgentHistory() };
+    const conAviso = await executeTool(ctx, "crear_pagina", { slug: "equipo", titulo: "Equipo", enMenuCabecera: true });
+    expect(conAviso).toMatchObject({ ok: true, resultado: { slug: "equipo", enMenuCabecera: false, avisoMenu: port.menuWarning } });
+    port.menuWarning = null;
+    const sinAviso = await executeTool(ctx, "crear_pagina", { slug: "otra", titulo: "Otra", enMenuCabecera: true });
+    expect(sinAviso.ok && (sinAviso.resultado as Record<string, unknown>).avisoMenu).toBeUndefined();
+  });
+
+  it("tras un conflicto o una publicación se vuelven a leer los ajustes antes de recargar el editor", () => {
+    const bar = readFileSync(new URL("../client/src/components/admin/studio/ChromeDraftBar.tsx", import.meta.url), "utf8");
+    expect(bar).toMatch(/const refresh = [^\n]*studioChromeDraft\.invalidate\(\)[^\n]*integrations\.themeGet\.invalidate\(\)/);
+    expect(bar).toContain("void refresh().then(onChanged)");
+    expect(bar).toContain("await refresh();");
+    expect(readFileSync(new URL("../client/src/pages/admin/studio/StudioPage.tsx", import.meta.url), "utf8")).toContain("!themeSettings.isFetching && chromeDraftState.isFetched");
   });
 });
 

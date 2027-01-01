@@ -67,7 +67,7 @@ export async function pageBuilderPort(): Promise<AgentPagePort> {
       }
     },
     // ── Paridad con el resto de Studio: las mismas funciones que llaman `cms.*`, `integrations.themeSave` y `studioGlobalBlocks.*` ──
-    async createPage(i) { const r = await db.createSitePage(i); return { slug: r.slug }; },
+    async createPage(i) { const r = await db.createSitePage(i); return { slug: r.slug, ...(r.menuWarning ? { menuWarning: r.menuWarning } : {}) }; },
     async updatePageSettings(i, actor) { const r = await db.updatePageSettings(i, { id: Number(actor.id) || null, name: actor.name }); return { slug: r.slug }; },
     async duplicatePage(slug) { const r = await db.duplicateSitePage(slug); return { slug: (r as { slug: string }).slug }; },
     async setPageInMenu(slug, zone, inMenu) { await db.setPageInMenu(slug, zone, inMenu); },

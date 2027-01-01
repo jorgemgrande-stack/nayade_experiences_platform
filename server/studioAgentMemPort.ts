@@ -38,6 +38,8 @@ export class MemStore {
   captureJpeg: Buffer = Buffer.from("x");
   meta = new Map<string, { metaTitle: string | null; metaDescription: string | null }>();
   menu = new Set<string>();
+  /** Para las pruebas: la página se crea pero el enlace del menú no se puede añadir */
+  menuWarning: string | null = null;
   home = "inicio";
   chrome = new Map<string, string>();
   globalsRows: Array<{ id: number; key: string; name: string; description: string | null; category: string; status: string; version: number; publishedVersion: number; draft: PageBlock[]; published: PageBlock[] | null; liveUses: number }> = [];
@@ -49,6 +51,7 @@ export class MemStore {
         if (this.pages.has(i.slug)) throw new PageBlocksError("Ya existe una página con esa dirección.");
         this.pages.set(i.slug, { title: i.title, published: null, draft: normalizeBlocks(templateBlocks(i.template, i.title)), rev: 1, versions: [] });
         this.meta.set(i.slug, { metaTitle: i.title, metaDescription: i.metaDescription ?? null });
+        if (i.addToMenu && this.menuWarning) return { slug: i.slug, menuWarning: this.menuWarning };
         if (i.addToMenu) this.menu.add(`header:${i.slug}`);
         return { slug: i.slug };
       },

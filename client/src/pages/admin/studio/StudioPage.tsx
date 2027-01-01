@@ -381,7 +381,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const [chromeBase, setChromeBase] = useState<string | null>(null);
   const [chromeDraft, setChromeDraft] = useState<PartStyles | undefined>(undefined);
   const [chromeLoaded, setChromeLoaded] = useState(false);
-  useEffect(() => { if (themeSettings.data && chromeDraftState.isFetched && !chromeDraftState.isFetching && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeBase(draftIdentity(chromeDraftState.data)); setChromeLoaded(true); } }, [themeSettings.data, chromeDraftState.isFetched, chromeDraftState.isFetching, chromeSaved, chromeLoaded]);
+  useEffect(() => { if (themeSettings.data && !themeSettings.isFetching && chromeDraftState.isFetched && !chromeDraftState.isFetching && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeBase(draftIdentity(chromeDraftState.data)); setChromeLoaded(true); } }, [themeSettings.data, themeSettings.isFetching, chromeDraftState.isFetched, chromeDraftState.isFetching, chromeSaved, chromeLoaded]);
   const chromeDirty = chromeLoaded && serializeChromeParts(chromeDraft) !== serializeChromeParts(chromeSaved);
   const chromeSave = trpc.studioChromeDraft.save.useMutation();
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado

@@ -74,7 +74,8 @@ export interface AgentPagePort {
   /** Captura (JPEG) de la página publicada de la propia web en un dispositivo */
   capturePage(input: { path: string; device: Device }): Promise<{ jpeg: Buffer; width: number; height: number }>;
   // ── Paridad con el resto de Studio (las mismas funciones que usa el editor; la empresa es la del servidor) ──
-  createPage(input: AgentNewPage): Promise<{ slug: string }>;
+  /** `menuWarning`: la página se creó pero su enlace NO se añadió al menú */
+  createPage(input: AgentNewPage): Promise<{ slug: string; menuWarning?: string }>;
   updatePageSettings(input: AgentPageSettings, actor: { id: string; name: string }): Promise<{ slug: string }>;
   duplicatePage(slug: string): Promise<{ slug: string }>;
   setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean): Promise<void>;
@@ -566,13 +567,13 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: (ctx, i) => commit(ctx, "configurar_animacion", i.slug, i.rev, [{ op: "modificar", id: i.id, cambios: i.anim === null ? { quitar: ["anim"] } : { propiedades: { anim: i.anim } } }]),
   }),
   tool({
-    name: "crear_pagina", description: "Crea una página nueva en BORRADOR (sin publicar) con los bloques de una plantilla, como «Nueva página» en Studio. Con `enMenuCabecera` se añade al menú en vivo: exige el permiso de publicación. Después se rellena con las herramientas de bloques usando la `rev` que devuelve.", level: "edit", kind: "write", available: true,
+    name: "crear_pagina", description: "Crea una página nueva en BORRADOR (sin publicar) con los bloques de una plantilla, como «Nueva página» en Studio. Con `enMenuCabecera` se añade al menú en vivo (o al borrador de cabecera y pie si lo hay): exige el permiso de publicación. Si la respuesta trae `avisoMenu`, la página se creó pero el enlace NO se añadió: díselo a la persona. Después se rellena con las herramientas de bloques usando la `rev` que devuelve.", level: "edit", kind: "write", available: true,
     input: strict({ slug, titulo: z.string().trim().min(1).max(200), plantilla: z.enum(PAGE_TEMPLATES.map((t) => t.key) as unknown as [PageTemplateKey, ...PageTemplateKey[]]).default("blank"), metaDescripcion: z.string().trim().max(300).nullish(), enMenuCabecera: z.boolean().default(false) }),
     run: async (ctx, i) => {
       if (i.enMenuCabecera) needPublishFor(ctx, "Añadir la página al menú de la cabecera");
-      await siteCall(() => ctx.port.createPage({ title: i.titulo, slug: i.slug, template: i.plantilla, metaDescription: i.metaDescripcion ?? null, addToMenu: i.enMenuCabecera }));
+      const creada = await siteCall(() => ctx.port.createPage({ title: i.titulo, slug: i.slug, template: i.plantilla, metaDescription: i.metaDescripcion ?? null, addToMenu: i.enMenuCabecera }));
       const ed = await needEditor(ctx, i.slug);
-      return { slug: i.slug, rev: ed.token, totalBloques: countAll(ed.blocks), publicada: false };
+      return { slug: i.slug, rev: ed.token, totalBloques: countAll(ed.blocks), publicada: false, ...(creada.menuWarning ? { enMenuCabecera: false, avisoMenu: creada.menuWarning } : {}) };
     },
   }),
   tool({
