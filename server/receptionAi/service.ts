@@ -11,7 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
-import { guideBlock } from "../../shared/knowledgeGuide";
+import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -393,6 +393,17 @@ export class ReceptionService {
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
     }
+  }
+
+  /**
+   * Evaluación de la guía desde el panel: el prompt del canal real con la guía indicada en lugar de la encendida, y la
+   * conversación de prueba. El último turno es del cliente. Solo lectura: no guarda nada, no consume cupo y no toca Vapi.
+   */
+  async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string): Promise<EvaluationReply> {
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
+    const system = channel === "chat" ? await sandbox.chatPrompt(turns[turns.length - 1].text) : await sandbox.promptFor("voice");
+    const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...turns.map((t) => ({ role: t.role === "customer" ? ("user" as const) : ("assistant" as const), content: t.text }))]), 2000);
+    return { kind: "reply", reply: reply ?? "", guideApplied: true };
   }
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────

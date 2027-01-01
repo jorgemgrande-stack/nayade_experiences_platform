@@ -6,7 +6,7 @@
 import { contentHash, usageOf, type KnowledgeEntry } from "../../shared/knowledge";
 import {
   CASE_LIMITS, CASE_SOURCE, GUIDE_ASSISTANTS, GUIDE_BUDGET, GUIDE_SOURCE, appliedRef, compileGuide, confidentialLeaks, draftRef, forbiddenPhrases,
-  guideRef, type GuideAssistant, type GuideLang, type TrainingCase,
+  guideRef, type EvalSource, type GuideAssistant, type GuideLang, type TrainingCase,
 } from "../../shared/knowledgeGuide";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
@@ -95,6 +95,21 @@ export class GuideService {
     }
     const all = await this.entries();
     return all ? this.inEffect(all, assistant) : null;
+  }
+
+  /**
+   * Lo necesario para evaluar la guía elegida, esté encendida o no. Falla cerrado como al aplicarla: una guía con algo hoy
+   * confidencial o demasiado larga no se envía a la IA.
+   */
+  async evaluationContext(assistant: GuideAssistant, source: EvalSource) {
+    const all = await this.required();
+    const text = contentOf(this.find(all, source === "draft" ? draftRef(assistant) : guideRef(assistant)));
+    if (!text) throw invalid(source === "draft" ? "No hay ningún borrador que probar." : "No hay ninguna guía aprobada que probar.");
+    const checks = this.checks(all, assistant, text);
+    if (checks.confidential.length) throw invalid("La guía contiene información confidencial: corrígela antes de probarla.");
+    if (checks.overBudget) throw invalid(`La guía pasa de ${GUIDE_BUDGET[assistant]} caracteres: acórtala antes de probarla.`);
+    const cases = this.casesOf(all).filter((c) => !c.assistants.length || c.assistants.includes(assistant)).sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
+    return { guide: text, cases, entries: all };
   }
 
   /** Encender o apagar la guía en un asistente. Encender exige una guía aprobada. */

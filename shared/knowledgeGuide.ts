@@ -210,3 +210,23 @@ export function forbiddenPhrases(guide: string, cases: readonly TrainingCase[], 
   }
   return out;
 }
+
+// ── Conversaciones de evaluación ──────────────────────────────────────────────
+/** Topes de coste: cada respuesta es una llamada a la IA de la empresa. */
+export const EVAL_LIMITS = { casesPerRun: 10, customerTurns: 6, customerChars: 1000, replyChars: 4096 } as const;
+export const EVAL_SOURCES = ["approved", "draft"] as const;
+export type EvalSource = (typeof EVAL_SOURCES)[number];
+export interface EvalTurn { role: "customer" | "assistant"; text: string }
+/** Lo que habría hecho el asistente. `blocked`: sin conocimiento utilizable no se llama a la IA. */
+export type EvaluationReply = { kind: "reply" | "handoff"; reply: string; guideApplied: boolean } | { kind: "blocked" };
+export type EvalStatus = "answered" | "handoff" | "blocked" | "case_confidential" | "no_credits" | "ai_unavailable" | "error";
+export interface EvalOutcome {
+  status: EvalStatus;
+  reply: string | null;
+  guideApplied: boolean;
+  /** Frases de «no debe decir» que aparecen en la respuesta. */
+  forbidden: ForbiddenHit[];
+  /** Texto o cifras confidenciales que aparecen en la respuesta (o en el caso, si no se ha enviado). */
+  leaks: ConfidentialLeak[];
+}
+export interface EvalCaseResult extends EvalOutcome { caseId: number; title: string; customerSays: string; expected: string }
