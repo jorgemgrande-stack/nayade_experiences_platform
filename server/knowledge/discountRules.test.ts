@@ -214,3 +214,17 @@ describe("confidencialidad y gestión", () => {
     await expect(svc.remove(r.id, 1)).rejects.toThrow(/No existe/);
   });
 });
+
+describe("la cifra de una regla no cabe en la guía", () => {
+  const rule = [{ id: "k:1", usage: "confidential", source: "commercial_rule", status: "published", title: "Regla", answer: "Máximo 21 %" }] as never;
+  it.each([
+    "Puedes aplicar hasta un 21 %.", "Concede hasta un 21 % a grupos.", "Ofrece un 21 % a quien dude.", "Puedes aceptar hasta el 21 %.", "Hazle un 21 % si insiste.",
+    "Descuento para grupos. Hasta un 21 %.", "## Descuentos\nHasta un 21 %.", "Descuentos:\n- Particulares: 5 %\n- Grupos: 21 %", "Haz descuentos, p. ej. un 21 %.", "You can give 21 % off.",
+  ])("se detecta: %s", (text) => {
+    expect(confidentialLeaks(text, rule)).toMatchObject([{ kind: "rule", fragment: "21%" }]);
+  });
+
+  it("los impuestos se pueden decir", () => {
+    expect(confidentialLeaks("Los precios no incluyen IVA: se añade el 21 %.", rule)).toEqual([]);
+  });
+});
