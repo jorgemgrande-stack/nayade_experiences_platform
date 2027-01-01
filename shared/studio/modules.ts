@@ -145,6 +145,7 @@ export const FEATURE_ICONS = [
   { value: "handshake", label: "Acuerdo" },
   { value: "message", label: "Mensaje" },
   { value: "video", label: "Vídeo" },
+  { value: "playcircle", label: "Reproducir" },
   { value: "download", label: "Descarga" },
   { value: "compass", label: "Brújula" },
   { value: "building", label: "Edificio" },
@@ -695,6 +696,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "frameBarColor", label: "Color de la barra de la ventana", kind: "color", optional: true, onlyWhen: { key: "imageFrame", value: "browser" } },
     { key: "imageInset", label: "Margen alrededor de la imagen (px)", kind: "text", optional: true, sparse: true, max: 3, hint: "Separa la imagen del borde del panel sin mover el texto. De 0 a 80." },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "activeMark", label: "Señal en la pestaña activa", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "arrow", label: "Flecha al final" }] },
     { key: "stateColors", label: "Colores por estado (todas las pestañas)", kind: "stateColors", optional: true, hint: "Fondo, texto y borde de la pestaña y del panel en cada estado, por dispositivo. Vacío: los colores del tema." },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
@@ -714,6 +716,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "frameTitle", label: "Título en la barra de la ventana", kind: "text", sparse: true, max: 80 },
+        { key: "numberColor", label: "Color del número de esta pestaña", kind: "color", sparse: true },
         { key: "badge", label: "Etiqueta (opcional)", kind: "text", sparse: true, max: 40 },
         { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", sparse: true, max: 60 },
@@ -824,6 +827,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
         { key: "placeholder", label: "Texto de ayuda dentro del campo (opcional)", kind: "text", max: 150, advanced: true },
         { key: "param", label: "Parámetro del enlace de precarga", kind: "text", sparse: true, max: 40, onlyKinds: ["select", "radio"], placeholder: "experiencia", hint: "Nombre estable para rellenar este campo desde un enlace: #formulario?nombre=Opción. Si lo escribes, cambiar la pregunta no rompe los enlaces ya repartidos. Vacío: se deriva de la pregunta." },
+        { key: "autoText", label: "Texto inicial según el enlace", kind: "text", sparse: true, max: 1500, multiline: true, onlyKinds: ["text", "textarea"], placeholder: "modulo=life-net&aviso=1 => Quiero que me aviséis cuando esté disponible: Life Net", hint: "Una regla por línea: condición => texto. Solo se rellena si la dirección de la página cumple la condición y el visitante aún no ha escrito nada. Al traducir, deja igual lo que va antes de =>." },
         {
           key: "role", label: "Dato del contacto para el CRM", kind: "select",
           options: [{ value: "none", label: "Ninguno" }, { value: "name", label: "Nombre completo" }, { value: "first_name", label: "Nombre (solo el nombre)" }, { value: "last_name", label: "Apellidos" }, { value: "email", label: "Correo" }, { value: "phone", label: "Teléfono" }, { value: "company", label: "Empresa" }],

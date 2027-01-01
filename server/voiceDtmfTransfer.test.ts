@@ -78,14 +78,14 @@ describe("transferencia por teclado (DTMF)", () => {
     expect(hasMaskedValue({ model: { messages: [{ role: "system", content: "*** aviso ***" }] }, server: { secret: "s".repeat(32) } })).toBe(false);
   });
   it("el rechazo detecta teclas dictadas y no una conversación normal", () => {
-    const re = new RegExp(DTMF_DICTATED.replace("(?i)", ""), "i");
-    for (const s of ["marca asterisco 72", "pulsa el nueve", "teclea 00 almohadilla", "marca *21"]) expect(re.test(s), s).toBe(true);
-    for (const s of ["quiero hablar con una persona", "me interesa vuestra marca", "pásame con un compañero"]) expect(re.test(s), s).toBe(false);
+    const re = new RegExp(DTMF_DICTATED);
+    for (const s of ["marca asterisco 72", "pulsa el nueve", "teclea 00 almohadilla", "marca *21", "MARCA ASTERISCO SETENTA Y DOS", "Pulsa Nueve", "PULSA EL 9", "TECLEA 00 Almohadilla", "MARCAME EL TRES"]) expect(re.test(s), s).toBe(true);
+    for (const s of ["quiero hablar con una persona", "me interesa vuestra marca", "ME INTERESA VUESTRA MARCA", "pásame con un compañero"]) expect(re.test(s), s).toBe(false);
   });
   it("la plantilla de rechazo solo conoce el código de la modalidad elegida", async () => {
     const a = await build(extras({ transferConsent: "dtmf:directa:101" }));
     const liquid = a.model.tools[2].rejectionPlan.conditions[0].conditions[1].liquid as string;
-    expect(liquid).toContain(`args != '{"keys":"#101#"}'`);
+    expect(liquid).toContain(`a == '{"keys":"#101#"}'`);
     expect(liquid).not.toContain("*101#");
   });
   it("lee las teclas marcadas del informe y distingue un traspaso de otra cosa", () => {

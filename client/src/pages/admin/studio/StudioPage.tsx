@@ -2087,6 +2087,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <BlockInspector
                   key={selected.id}
                   block={selected}
+                  pageBlocks={blocks}
                   update={(fn, k) => slugNow.current === slug && doc.updateBlock(selected.id, fn, k)}
                   targets={targets}
                   pro={pro}

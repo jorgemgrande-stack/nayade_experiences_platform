@@ -270,4 +270,7 @@ export const STUDIO_DE_PARIDAD: Record<string, string> = {
   "El texto y el fondo de este bloque tienen poco contraste ({ratio}:1; lo recomendable es {min}:1 o más): cuesta leerlo.": "Text und Hintergrund dieses Blocks haben wenig Kontrast ({ratio}:1; empfohlen sind {min}:1 oder mehr): schwer lesbar.",
   "El enlace «{label}» no dice a dónde lleva: usa un texto que se entienda solo (por ejemplo «Ver los precios»).": "Der Link „{label}“ sagt nicht, wohin er führt: Verwende einen Text, der für sich verständlich ist (zum Beispiel „Preise ansehen“).",
   "El botón «{label}» lleva a «{url}», pero ninguna sección de esta página tiene esa ancla (si la ancla está en un bloque global, ignora este aviso).": "Der Button „{label}“ führt zu „{url}“, aber kein Abschnitt dieser Seite hat diesen Anker (liegt der Anker in einem globalen Block, ignoriere diesen Hinweis).",
+  "Señal en la pestaña activa": "Markierung des aktiven Reiters",
+  "Flecha al final": "Pfeil am Ende",
+  "Color del número de esta pestaña": "Farbe der Nummer dieses Reiters",
 };
