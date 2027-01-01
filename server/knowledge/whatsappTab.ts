@@ -6,6 +6,7 @@
  */
 import { usageOf } from "../../shared/knowledge";
 import { knowledgeService } from "./runtime";
+import { KnowledgeError } from "./service";
 
 export interface WhatsappKnowledgeRow { id: number; kind: "faq" | "service" | "info"; question: string; answer: string; archived: boolean }
 const KINDS = ["faq", "service", "info"] as const;
@@ -28,7 +29,7 @@ export async function addForWhatsapp(input: { kind: "faq" | "service" | "info"; 
 /** La pestaña de WhatsApp no toca entrenamiento ni confidencial, aunque le llegue su identificador. */
 async function assertInformation(id: number) {
   const e = (await knowledgeService().list()).find((x) => x.id === `k:${id}`);
-  if (e && usageOf(e) !== "information") throw new Error("Esta entrada se gestiona en «Conocimiento de mi empresa».");
+  if (e && usageOf(e) !== "information") throw new KnowledgeError("invalid_input", "Esta entrada se gestiona en «Conocimiento de mi empresa».");
 }
 
 export async function updateForWhatsapp(id: number, input: { kind: "faq" | "service" | "info"; question: string; answer: string }, actor: number | null) {

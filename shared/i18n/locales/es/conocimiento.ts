@@ -5,7 +5,7 @@ export default {
   common: { all: "Todos", none: "Sin clasificar", yes: "Sí", no: "No", cancel: "Cancelar", save: "Guardar", close: "Cerrar", retry: "Reintentar", never: "Nunca", unknown: "Sin dato", more: "Más opciones" },
   use: {
     fromPrevious: "Una versión anterior de este documento era «{use}»: la nueva no puede ser menos reservada.",
-    keptFragments: "{n} fragmentos ya clasificados conservan su uso.",
+    keptFragments: "Fragmentos ya clasificados que conservan su uso: {n}.",
     title: "Para qué se usa",
     information: "Información", informationHelp: "El asistente puede contársela al cliente, según quién puede verla.",
     training: "Entrenamiento", trainingHelp: "Orienta cómo se comporta y vende el asistente. No se entrega como respuesta.",

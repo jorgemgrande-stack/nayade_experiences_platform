@@ -8,7 +8,7 @@ export default {
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
   use: {
     fromPrevious: "Eine frühere Version dieses Dokuments war «{use}»: Die neue darf nicht weniger geschützt sein.",
-    keptFragments: "{n} bereits eingestufte Abschnitte behalten ihre Verwendung.",
+    keptFragments: "Bereits eingestufte Abschnitte, die ihre Verwendung behalten: {n}.",
     title: "Wofür wird es verwendet",
     information: "Information", informationHelp: "Der Assistent darf sie dem Kunden mitteilen, je nachdem, wer sie sehen darf.",
     training: "Training", trainingHelp: "Lenkt, wie sich der Assistent verhält und verkauft. Wird nicht als Antwort ausgegeben.",
