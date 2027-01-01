@@ -122,8 +122,8 @@ export const SETUP_MUTATIONS: ReadonlySet<string> = new Set([
 
 /** ¿Se abre este procedimiento con una licencia `pending_setup` de esta capacidad? `type`: query | mutation | subscription. */
 export function setupAllowed(capability: string, procedure: string, type: string): boolean {
-  // Knowledge con el módulo de IA pendiente de configurar: se prepara el conocimiento; encender un asistente exige la licencia activa
-  if (capability === KNOWLEDGE_CAPABILITY) return procedure.startsWith("knowledge.") && procedure !== "knowledge.setConsumer" && procedure !== "knowledge.guide.setApplied";
+  // Knowledge con el módulo de IA pendiente de configurar: se prepara el conocimiento; encender un asistente o consumir IA probándolo exige la licencia activa
+  if (capability === KNOWLEDGE_CAPABILITY) return procedure.startsWith("knowledge.") && !["knowledge.setConsumer", "knowledge.guide.setApplied", "knowledge.guide.evaluate", "knowledge.guide.converse"].includes(procedure);
   if (!CONNECT_SETUP_CAPABILITIES.has(capability)) return false;
   if (type === "mutation") return SETUP_MUTATIONS.has(procedure);
   return type === "query" && SETUP_QUERIES.has(procedure);

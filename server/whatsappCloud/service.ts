@@ -13,7 +13,7 @@
  *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
-import { guideBlock } from "../../shared/knowledgeGuide";
+import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
 import { isAiExhausted } from "../ai/credits";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import {
@@ -466,6 +466,35 @@ export class WhatsappService {
     // Solo con conocimiento utilizable: sin él se conversa sin dar datos, y un ejemplo de la guía podría traer uno
     const guide = gate.block === null ? null : ((await this.d.behaviourGuide?.().catch(() => null)) ?? null);
     return `${rules.map((r) => `- ${r}`).join("\n")}${guide ? `\n\n${guideBlock(guide)}` : ""}\n\n# Conocimiento\n${knowledge}`;
+  }
+
+  /**
+   * Evaluación de la guía desde el panel: la misma decisión que con un cliente (petición de persona, estado del
+   * conocimiento, reglas y salida estructurada) con la guía indicada en lugar de la encendida. El último turno es del
+   * cliente. No lee conversaciones, no guarda nada, no consume cupo y no envía nada a Meta.
+   */
+  async evaluationReply(turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string): Promise<EvaluationReply> {
+    const settings = await this.d.store.settings();
+    const customer = turns.filter((t) => t.role === "customer").map((t) => t.text);
+    if (asksForHuman(turns[turns.length - 1]?.text ?? "", settings.handoffKeywords)) return { kind: "handoff", reply: handoffNotice(customer), guideApplied: false };
+    let guideApplied = false;
+    const sandbox = new WhatsappService({
+      ...this.d,
+      behaviourGuide: async () => guide,
+      llm: (messages, o) => {
+        guideApplied = messages[0].content.includes(guideBlock(guide));
+        return this.d.llm(messages, o);
+      },
+    });
+    const history = turns.map((t) => ({ direction: t.role === "customer" ? "in" : "out", body: t.text }) as WaMessage);
+    try {
+      const decision = await sandbox.aiReply(settings, 0, history);
+      if (decision?.decision === "respond") return { kind: "reply", reply: decision.reply, guideApplied };
+      return { kind: "handoff", reply: handoffNotice(customer), guideApplied };
+    } catch (e) {
+      if (e instanceof KnowledgeBlockedError) return { kind: "blocked" };
+      throw e;
+    }
   }
 
   /**
