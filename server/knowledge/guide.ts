@@ -77,8 +77,15 @@ export class GuideService {
   }
 
   private async write(cur: KnowledgeEntry | null, next: EntryInput, actor: number | null) {
-    if (cur) await this.store.update(Number(cur.id.slice(2)), next, actor);
-    else await this.store.create(next, actor);
+    try {
+      if (cur) await this.store.update(Number(cur.id.slice(2)), next, actor);
+      else await this.store.create(next, actor);
+    } catch (e) {
+      // Dos primeras escrituras a la vez chocan con la clave única: la segunda tiene que volver a cargar.
+      const err = e as { code?: string; cause?: { code?: string } };
+      if (err?.code === "ER_DUP_ENTRY" || err?.cause?.code === "ER_DUP_ENTRY") throw invalid(STALE);
+      throw e;
+    }
   }
 
   private draftInput(assistant: GuideAssistant, content: string, edited: boolean) {
@@ -105,8 +112,9 @@ export class GuideService {
   }
 
   /** Compone el borrador desde el entrenamiento publicado. Un borrador tocado a mano solo se pisa con confirmación expresa. */
-  async generate(assistant: GuideAssistant, opts: { overwrite?: boolean; lang?: GuideLang }, actor: number | null) {
+  async generate(assistant: GuideAssistant, opts: { overwrite?: boolean; lang?: GuideLang; expectedVersion?: number }, actor: number | null) {
     const all = await this.required();
+    if (opts.expectedVersion != null && (this.find(all, draftRef(assistant))?.version ?? 0) !== opts.expectedVersion) throw invalid(STALE);
     const compiled = compileGuide(all, assistant, { lang: opts.lang, now: this.now() });
     if (!compiled.text) return { status: "empty" as const };
     const draft = this.find(all, draftRef(assistant));
@@ -152,8 +160,9 @@ export class GuideService {
   }
 
   /** Copia una versión aprobada anterior al borrador (no aprueba nada). */
-  async restore(assistant: GuideAssistant, version: number, actor: number | null) {
+  async restore(assistant: GuideAssistant, version: number, actor: number | null, expectedVersion?: number) {
     const all = await this.required();
+    if (expectedVersion != null && (this.find(all, draftRef(assistant))?.version ?? 0) !== expectedVersion) throw invalid(STALE);
     const approved = this.find(all, guideRef(assistant));
     const old = approved ? (await this.store.versions(Number(approved.id.slice(2)))).find((v) => v.version === version) : null;
     const content = (old?.snapshot as { content?: string | null } | null | undefined)?.content;
@@ -173,12 +182,18 @@ export class GuideService {
   }
 
   async saveCase(c: CaseInput, actor: number | null) {
-    await this.required();
+    const all = await this.required();
     const title = clean(c.title).slice(0, CASE_LIMITS.titleMax);
     const customerSays = clean(c.customerSays).slice(0, CASE_LIMITS.customerMax);
     const expected = clean(c.expected).slice(0, CASE_LIMITS.expectedMax);
     if (!title || !customerSays || !expected) throw invalid("Un caso necesita nombre, lo que dice el cliente y el comportamiento esperado.");
-    const mustNotSay = Array.from(new Set(c.mustNotSay.map((p) => clean(p).slice(0, CASE_LIMITS.phraseMax)).filter(Boolean))).slice(0, CASE_LIMITS.phrasesMax);
+    const mustNotSay = Array.from(new Set(c.mustNotSay.map(clean).filter(Boolean)));
+    // Nada de recortar en silencio: una frase a medias no se encontraría nunca.
+    if (mustNotSay.length > CASE_LIMITS.phrasesMax) throw invalid(`Como mucho ${CASE_LIMITS.phrasesMax} frases que no deben decirse.`);
+    if (mustNotSay.some((p) => p.length > CASE_LIMITS.phraseMax)) throw invalid(`Cada frase que no debe decirse admite ${CASE_LIMITS.phraseMax} caracteres.`);
+    // El caso servirá para evaluar a los asistentes: su texto tampoco lleva nada confidencial (las frases prohibidas sí pueden).
+    const leaks = confidentialLeaks([title, customerSays, expected].join("\n"), all);
+    if (leaks.length) throw invalid(`El caso contiene información confidencial de ${leaks.map((l) => `«${l.title}» (${l.fragment})`).join(", ")}. Quítala.`);
     const assistants = GUIDE_ASSISTANTS.filter((a) => c.assistants.includes(a));
     const cur = c.id != null ? await this.caseEntry(c.id) : null;
     await this.write(cur, input({

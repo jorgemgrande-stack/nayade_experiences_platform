@@ -82,52 +82,85 @@ export function compileGuide(entries: readonly KnowledgeEntry[], assistant: Guid
 }
 
 // ── Barrera frente a lo confidencial ──────────────────────────────────────────
-/** Palabras seguidas que delatan una copia. Un texto confidencial más corto se compara entero (desde 4 palabras). */
-export const LEAK_NGRAM = 6;
+/** Palabras seguidas que delatan una copia. Un texto confidencial más corto se compara entero. */
+export const LEAK_NGRAM = 5;
 const LEAK_MIN_WORDS = 4;
+/** Respuestas y contenidos de 2 o 3 palabras (claves, consignas) también se comparan, a partir de este largo. */
+const LEAK_SHORT_CHARS = 10;
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)*`;
-const AMOUNT = new RegExp(String.raw`(${NUMBER})\s*(%|€|por\s*ciento|prozent|percent|euros?\b|eur\b)|€\s*(${NUMBER})`, "gi");
+/** Una cifra o un intervalo («10-15», «10 y 15», «10 % a 15») que comparte la unidad. */
+const RUN = String.raw`${NUMBER}(?:\s*(?:%|€)?\s*(?:[-–—/]|\b(?:a|al|y|o|hasta|bis|und|oder)\b)\s*${NUMBER})*`;
+const AMOUNT = new RegExp(String.raw`(${RUN})\s*(%|€|por\s*ciento|prozent|percent|euros?\b|eur\b)|(?:€|\beur\b)\s*(${RUN})`, "gi");
 
-/** Importes y porcentajes en forma canónica: «37,5 %», «37.5 por ciento» → «37.5%»; «1.500 euros», «€1500» → «1500€». */
+/** Quita lo que separa la cifra de su unidad sin cambiarla: marcas de formato, espacios de millar y «,-». */
+const prepare = (s: string) =>
+  s.replace(/[*_`~]/g, "")
+    .replace(/[\u00a0\u2009\u202f]/g, " ")
+    .replace(/(^|[^\d.,])(\d{1,3}(?:[ '’]\d{3})+)(?!\d)/g, (_m, before: string, n: string) => before + n.replace(/[ '’]/g, ""))
+    .replace(/(\d)[.,](?:--?|[–—])(?!\d)/g, "$1");
+
+function value(raw: string, unit: "€" | "%"): number {
+  // Los millares solo tienen sentido en importes: «0,125 %» es un decimal.
+  const thousands = unit === "€" && /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*(?:[.,]\d{1,2})?$/.exec(raw);
+  const plain = thousands ? raw.split(thousands[1]).join("") : raw;
+  return Number(plain.replace(",", "."));
+}
+
+/** Importes y porcentajes en forma canónica: «37,5 %», «37.5 por ciento» → «37.5%»; «1.500 euros», «EUR 1500» → «1500€». */
 export function amounts(s: string): string[] {
   const out = new Set<string>();
   const re = new RegExp(AMOUNT.source, AMOUNT.flags);
-  for (let m = re.exec(s); m; m = re.exec(s)) {
-    const raw = (m[1] ?? m[3]).replace(/[.,](?=\d{3}(\D|$))/g, "").replace(",", ".");
+  const text = prepare(s);
+  for (let m = re.exec(text); m; m = re.exec(text)) {
     const unit = m[3] != null || /^(€|eur)/i.test(m[2]) ? "€" : "%";
-    out.add(`${Number(raw)}${unit}`);
+    for (const raw of (m[1] ?? m[3]).match(new RegExp(NUMBER, "g")) ?? []) out.add(`${value(raw, unit)}${unit}`);
   }
   return Array.from(out);
 }
 
+/** Cifras escritas sin unidad («descuento máximo: 25»). */
+const bareNumbers = (s: string) => new Set((prepare(s).replace(AMOUNT, " ").match(new RegExp(NUMBER, "g")) ?? []).map((n) => value(n, "€")));
+
 export interface ConfidentialLeak { entryId: string; title: string; kind: "text" | "amount"; fragment: string }
 
+/** Palabras con letras y cifras: claves y códigos. */
+const codes = (words: string[]) => words.filter((w) => w.length >= 5 && /\d/.test(w) && /[a-z]/.test(w));
+
+function copied(haystack: string, e: KnowledgeEntry): string | null {
+  for (const [field, body] of [[e.title, false], [e.question, false], [e.answer, true], [e.content, true]] as const) {
+    if (!field) continue;
+    const words = normalizeText(field).split(" ").filter(Boolean);
+    const code = codes(words).find((w) => haystack.includes(` ${w} `));
+    if (code) return code;
+    if (words.length < LEAK_MIN_WORDS && !(body && words.length > 1 && words.join(" ").length >= LEAK_SHORT_CHARS)) continue;
+    const n = Math.min(LEAK_NGRAM, words.length);
+    for (let i = 0; i + n <= words.length; i++) {
+      const gram = words.slice(i, i + n).join(" ");
+      if (haystack.includes(` ${gram} `)) return gram;
+    }
+  }
+  return null;
+}
+
 /**
- * ¿Lleva la guía texto o cifras de algo confidencial? Determinista: copia literal (salvo mayúsculas, acentos y signos) e importes o
- * porcentajes. LÍMITES: no detecta paráfrasis, traducciones, cifras escritas con letras, cifras sin «%» o «€» ni claves de menos de
- * cuatro palabras. Es una red de seguridad: no sustituye la lectura humana antes de aprobar.
+ * ¿Lleva la guía texto o cifras de algo confidencial? Determinista: copia literal (salvo mayúsculas, acentos y signos), códigos e
+ * importes o porcentajes. LÍMITES: no detecta paráfrasis, traducciones, cifras escritas con letras, cifras que en la guía van sin
+ * «%» o «€», copias de menos de cinco palabras de un texto más largo ni consignas de una sola palabra sin cifras. Es una red de
+ * seguridad: no sustituye la lectura humana antes de aprobar.
  */
 export function confidentialLeaks(guide: string, entries: readonly KnowledgeEntry[]): ConfidentialLeak[] {
   const haystack = ` ${normalizeText(guide)} `;
-  const guideAmounts = new Set(amounts(guide));
+  const guideAmounts = amounts(guide);
   const out: ConfidentialLeak[] = [];
   for (const e of entries) {
     if (usageOf(e) !== "confidential") continue;
-    const fields = [e.title, e.question, e.answer, e.content].filter((f): f is string => !!f);
-    let text: string | null = null;
-    for (const f of fields) {
-      const words = normalizeText(f).split(" ").filter(Boolean);
-      if (words.length < LEAK_MIN_WORDS) continue;
-      const n = Math.min(LEAK_NGRAM, words.length);
-      for (let i = 0; i + n <= words.length && !text; i++) {
-        const gram = words.slice(i, i + n).join(" ");
-        if (haystack.includes(` ${gram} `)) text = gram;
-      }
-      if (text) break;
-    }
+    const text = copied(haystack, e);
     if (text) out.push({ entryId: e.id, title: e.title, kind: "text", fragment: text });
-    const amount = amounts(fields.join("\n")).find((a) => guideAmounts.has(a));
+    const all = [e.title, e.question, e.answer, e.content].filter(Boolean).join("\n");
+    const own = new Set(amounts(all));
+    const bare = bareNumbers(all);
+    const amount = guideAmounts.find((a) => own.has(a) || bare.has(Number(a.slice(0, -1))));
     if (amount) out.push({ entryId: e.id, title: e.title, kind: "amount", fragment: amount });
   }
   return out;

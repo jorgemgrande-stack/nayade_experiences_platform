@@ -26,14 +26,14 @@ const id = z.number().int().positive();
 
 export const guideRouter = router({
   get: adminProcedure.input(z.object({ assistant, lang })).query(({ input }) => handle(() => svc().overview(input.assistant, input.lang))),
-  generate: adminProcedure.input(z.object({ assistant, lang, overwrite: z.boolean().optional() }))
+  generate: adminProcedure.input(z.object({ assistant, lang, overwrite: z.boolean().optional(), expectedVersion: version }))
     .mutation(({ ctx, input }) => handle(() => svc().generate(input.assistant, input, ctx.user.id))),
   save: adminProcedure.input(z.object({ assistant, content: z.string().max(8200), expectedVersion: version }))
     .mutation(({ ctx, input }) => handle(() => svc().saveDraft(input.assistant, input.content, input.expectedVersion, ctx.user.id))),
   approve: adminProcedure.input(z.object({ assistant, expectedVersion: version, acceptForbidden: z.boolean().optional() }))
     .mutation(({ ctx, input }) => handle(() => svc().approve(input.assistant, input.expectedVersion, ctx.user.id, input.acceptForbidden))),
-  restore: adminProcedure.input(z.object({ assistant, version: id }))
-    .mutation(({ ctx, input }) => handle(() => svc().restore(input.assistant, input.version, ctx.user.id))),
+  restore: adminProcedure.input(z.object({ assistant, version: id, expectedVersion: version }))
+    .mutation(({ ctx, input }) => handle(() => svc().restore(input.assistant, input.version, ctx.user.id, input.expectedVersion))),
   cases: adminProcedure.query(() => handle(() => svc().cases())),
   saveCase: adminProcedure
     .input(z.object({

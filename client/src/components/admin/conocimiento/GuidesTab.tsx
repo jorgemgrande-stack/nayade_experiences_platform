@@ -12,35 +12,47 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea,
 } from "./ui";
 
+/** Texto escrito y sin guardar, por asistente. Vive fuera del componente: cambiar de pestaña lo desmonta. */
+const unsaved = new Map<GuideAssistant, { text: string; base: number }>();
+
 export function GuidesTab() {
   const { t, locale } = useI18n();
   const { dateTime } = useFormat();
   const utils = trpc.useUtils();
   const [assistant, setAssistant] = useState<GuideAssistant>("voice");
-  const [text, setText] = useState("");
+  const [, setTick] = useState(0);
   const [accept, setAccept] = useState(false);
   const lang = locale === "de" ? "de" : "es";
   const q = trpc.knowledge.guide.get.useQuery({ assistant, lang });
   const data = q.data?.available ? q.data : null;
   const saved = data?.draft?.content ?? "";
   const version = data?.draft?.version ?? 0;
-  useEffect(() => { setText(saved); setAccept(false); }, [assistant, saved, version]);
+  useEffect(() => { setAccept(false); }, [assistant, saved, version]);
+  const local = unsaved.get(assistant);
+  const text = local?.text ?? saved;
+  const setText = (v: string) => {
+    if (v === saved) unsaved.delete(assistant);
+    else unsaved.set(assistant, { text: v, base: unsaved.get(assistant)?.base ?? version });
+    setTick((n) => n + 1);
+  };
+  const discard = (a: GuideAssistant) => { unsaved.delete(a); setTick((n) => n + 1); };
 
   const refresh = () => void utils.knowledge.guide.invalidate();
   const onError = (e: Parameters<typeof toastError>[0]) => { toastError(e); refresh(); };
   const generate = trpc.knowledge.guide.generate.useMutation({ onError });
-  const save = trpc.knowledge.guide.save.useMutation({ onSuccess: () => { refresh(); toast.success(t("conocimiento.guides.saved")); }, onError: (e) => toastError(e) });
+  const save = trpc.knowledge.guide.save.useMutation({ onSuccess: async (_r, v) => { await utils.knowledge.guide.invalidate(); discard(v.assistant); toast.success(t("conocimiento.guides.saved")); }, onError });
   const approve = trpc.knowledge.guide.approve.useMutation({ onSuccess: () => { refresh(); toast.success(t("conocimiento.guides.approved")); }, onError });
-  const restore = trpc.knowledge.guide.restore.useMutation({ onSuccess: () => { refresh(); toast.success(t("conocimiento.guides.restored")); }, onError });
+  const restore = trpc.knowledge.guide.restore.useMutation({ onSuccess: (_r, v) => { discard(v.assistant); refresh(); toast.success(t("conocimiento.guides.restored")); }, onError });
   const busy = generate.isPending || save.isPending || approve.isPending || restore.isPending;
 
   const runGenerate = async (overwrite: boolean) => {
     try {
-      let r = await generate.mutateAsync({ assistant, lang, overwrite });
+      let r = await generate.mutateAsync({ assistant, lang, overwrite, expectedVersion: version });
       if (r.status === "needs_confirmation") {
         if (!(await confirmAction({ description: t("conocimiento.guides.overwriteConfirm"), confirmLabel: t("conocimiento.guides.overwrite"), destructive: true }))) return;
-        r = await generate.mutateAsync({ assistant, lang, overwrite: true });
+        r = await generate.mutateAsync({ assistant, lang, overwrite: true, expectedVersion: version });
       }
+      if (r.status !== "empty") discard(assistant);
       refresh();
       if (r.status === "empty") toast.info(t("conocimiento.guides.nothingToGenerate"));
       else toast.success(t(r.status === "unchanged" ? "conocimiento.guides.unchanged" : "conocimiento.guides.generated"));
@@ -56,7 +68,7 @@ export function GuidesTab() {
     if (await confirmAction({ description: t("conocimiento.guides.approveConfirm"), confirmLabel: t("conocimiento.guides.approve") })) approve.mutate({ assistant, expectedVersion: version, acceptForbidden: accept });
   };
   const restoreClick = async (v: number) => {
-    if (await confirmAction({ description: t("conocimiento.guides.restoreConfirm"), confirmLabel: t("conocimiento.guides.restore") })) restore.mutate({ assistant, version: v });
+    if (await confirmAction({ description: t("conocimiento.guides.restoreConfirm"), confirmLabel: t("conocimiento.guides.restore") })) restore.mutate({ assistant, version: v, expectedVersion: version });
   };
 
   if (q.isLoading) return <PanelLoading />;
@@ -65,6 +77,7 @@ export function GuidesTab() {
 
   const checks = data.draft?.checks;
   const dirty = text !== saved;
+  const stale = !!local && local.base !== version;
   const blocked = !saved || dirty || !!checks?.confidential.length || !!checks?.overBudget || (!!checks?.forbidden.length && !accept);
   const leakList = (l: ConfidentialLeak[]) => <ul className="list-disc pl-5">{l.map((x) => <li key={`${x.entryId}-${x.kind}`}>{t("conocimiento.guides.leak", { title: x.title, fragment: x.fragment })}</li>)}</ul>;
   const forbiddenList = (l: ForbiddenHit[]) => <ul className="list-disc pl-5">{l.map((x) => <li key={`${x.caseId}-${x.phrase}`}>{t("conocimiento.guides.forbidden", { phrase: x.phrase, title: x.title })}</li>)}</ul>;
@@ -84,6 +97,11 @@ export function GuidesTab() {
         <Field label={t("conocimiento.guides.draftLabel")} htmlFor="g-draft" hint={t("conocimiento.guides.chars", { n: text.length, max: data.budget })} error={text.length > data.budget ? t("conocimiento.guides.overBudget") : null}>
           <Textarea id="g-draft" rows={14} value={text} placeholder={t("conocimiento.guides.draftEmpty")} onChange={(e) => setText(e.target.value)} />
         </Field>
+        {stale && dirty && (
+          <Notice tone="warning" title={t("conocimiento.guides.staleTitle")}>
+            <Button type="button" variant="outline" onClick={() => discard(assistant)}>{t("conocimiento.guides.discard")}</Button>
+          </Notice>
+        )}
         {!!checks?.confidential.length && <Notice tone="danger" title={t("conocimiento.guides.leakTitle")}>{leakList(checks.confidential)}</Notice>}
         {!!checks?.forbidden.length && (
           <Notice tone="warning" title={t("conocimiento.guides.forbiddenTitle")}>
@@ -96,7 +114,7 @@ export function GuidesTab() {
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void generateClick()}>{t("conocimiento.guides.generate")}</Button>
-          <Button type="button" variant="outline" disabled={busy || !dirty} onClick={() => save.mutate({ assistant, content: text, expectedVersion: version })}>{t("conocimiento.guides.save")}</Button>
+          <Button type="button" variant="outline" disabled={busy || !dirty} onClick={() => save.mutate({ assistant, content: text, expectedVersion: local?.base ?? version })}>{t("conocimiento.guides.save")}</Button>
           <Button type="button" disabled={busy || blocked} onClick={() => void approveClick()}>{t("conocimiento.guides.approve")}</Button>
           {dirty && <span className="text-xs text-muted-foreground">{t("conocimiento.guides.unsaved")}</span>}
         </div>

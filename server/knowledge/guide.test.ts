@@ -147,6 +147,49 @@ describe("barrera frente a lo confidencial", () => {
     expect(confidentialLeaks("Como mucho un 37 % a grupos.", secret)).toEqual([]);
   });
 
+  it.each([
+    ["entre 10-15 %", "un 10 %", "10%"],
+    ["EUR 450", "450 €", "450€"],
+    ["1 500 €", "1.500 €", "1500€"],
+    ["2.000,- €", "2000 €", "2000€"],
+    ["37 %", "**37** %", "37%"],
+    ["descuento máximo: 25", "un 25 %", "25%"],
+  ])("reconoce la misma cifra escrita de otra forma: %s / %s", (secret, text, found) => {
+    const entries = [{ id: "k:1", usage: "confidential", title: "x", answer: secret }] as never;
+    expect(confidentialLeaks(text, entries)).toMatchObject([{ kind: "amount", fragment: found }]);
+  });
+
+  it("un decimal pequeño no se confunde con una cifra grande", () => {
+    expect(amounts("0,125 %")).toEqual(["0.125%"]);
+  });
+
+  it.each([
+    ["una clave corta", "VIP2026 clave maestra", "Di VIP2026 si preguntan."],
+    ["una consigna de tres palabras", "elefante azul marino", "La consigna es elefante azul marino."],
+    ["cinco palabras de una frase larga", "Solo dirección puede regalar una noche extra a grupos", "Dirección puede regalar una noche."],
+  ])("no deja pasar %s", (_name, secret, text) => {
+    const entries = [{ id: "k:1", usage: "confidential", title: "x", answer: secret }] as never;
+    expect(confidentialLeaks(text, entries)).toMatchObject([{ kind: "text" }]);
+  });
+
+  it("ni generar ni restaurar pisan un borrador que ha cambiado entretanto", async () => {
+    await add("Saluda", "Saluda siempre.", "training");
+    await guide.saveDraft("voice", "Uno.", 0, 1);
+    await guide.approve("voice", 1, 1);
+    await guide.saveDraft("voice", "Dos.", 1, 2);
+    await expect(guide.generate("voice", { overwrite: true, expectedVersion: 1 }, 1)).rejects.toThrow(/Otra persona/);
+    await expect(guide.restore("voice", 1, 1, 1)).rejects.toThrow(/Otra persona/);
+    expect((await draft()).draft!.content).toBe("Dos.");
+  });
+
+  it("un caso no admite datos confidenciales ni recorta frases en silencio", async () => {
+    await add("Margen de aventura", SECRET, "confidential");
+    const base = { title: "Caso", customerSays: "¿Rebaja?", expected: "Explica el valor.", mustNotSay: ["37 %"], assistants: [] };
+    await expect(guide.saveCase({ ...base, expected: "Llega hasta el 37 %." }, 1)).rejects.toThrow(/confidencial/);
+    await expect(guide.saveCase({ ...base, mustNotSay: ["a".repeat(121)] }, 1)).rejects.toThrow(/120 caracteres/);
+    await expect(guide.saveCase(base, 1)).resolves.not.toThrow();
+  });
+
   it("una guía sin nada reservado se aprueba", async () => {
     await add("Margen de aventura", SECRET, "confidential");
     await guide.saveDraft("voice", "Pregunta cuántos son y recomienda el pack de aventura. Abrimos el 100 % del año.", 0, 1);
