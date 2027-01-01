@@ -2257,10 +2257,10 @@ export async function listReavExpedients(filters?: {
   fiscalStatus?: string;
   operativeStatus?: string;
   agentId?: number;
-}) {
+}, visible?: SQL) {
   const db = await getDb();
   if (!db) return [];
-  const conditions = [];
+  const conditions: SQL[] = visible ? [visible] : [];
   if (filters?.fiscalStatus) conditions.push(eq(reavExpedients.fiscalStatus, filters.fiscalStatus as any));
   if (filters?.operativeStatus) conditions.push(eq(reavExpedients.operativeStatus, filters.operativeStatus as any));
   if (filters?.agentId) conditions.push(eq(reavExpedients.agentId, filters.agentId));

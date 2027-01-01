@@ -166,7 +166,7 @@ import { recordOrderSupplements, supplementScopes, setSupplementScope, Supplemen
 import { assertChargeable, checkoutFingerprint, discountCents as computeDiscountCents, discountLogEntry, discountProblem, eurosToCents, fingerprintLogEntry, lineTotalCents, acquireCheckoutLock, variantUnitCents, variantQuantityProblem, productPeopleProblem, type OrderDiscount } from "./shopCheckoutRules";
 import { getTenantIdOrDefault } from "./_core/tenant";
 import { assertUserAdminAllowed, OWNER_SETTING_KEY } from "./_core/companyOwner";
-import { siteSettings, systemSettings, packs, legoPacks as legoPacksTable, legoPackSnapshots, reservations as reservationsSchema, reservationOperational as reservationOperationalSchema, discountCodes, users as usersTable } from "../drizzle/schema";
+import { siteSettings, systemSettings, packs, legoPacks as legoPacksTable, legoPackSnapshots, reservations as reservationsSchema, reservationOperational as reservationOperationalSchema, discountCodes, users as usersTable, reavExpedients as reavExpedientsSchema } from "../drizzle/schema";
 
 // ─── Pricing helper (per_person | per_unit) ───────────────────────────────────
 /**
@@ -193,7 +193,7 @@ function calcPricing(
 function webRulePrice(rules: PricingRule[], line: Parameters<typeof priceLine>[1]) {
   return priceLine(rules, line, { channel: "web", today: madridToday() });
 }
-import { eq, and, desc, inArray, sql as sqlDrizzle } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, or, sql as sqlDrizzle } from "drizzle-orm";
 import { hotelRouter } from "./routers/hotel";
 import { spaRouter } from "./routers/spa";
 import { careNetRouter } from "./routers/careNet";
@@ -320,6 +320,12 @@ const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
 /** La contabilidad es de toda la empresa: con varias sedes, solo quien trabaja en todas. */
 const companyAccountingProcedure = adminProcedure.use(async ({ ctx, next }) => {
   await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
+
+/** Expedientes REAV: lo que nació de una venta de caja de otra sede no se abre ni se cambia. */
+const reavProcedure = adminProcedure.use(async ({ ctx, path, getRawInput, next }) => {
+  await assertSalesSiteInput(ctx.user, path, await getRawInput());
   return next();
 });
 
@@ -3811,19 +3817,26 @@ export const appRouter = router({
   ticketing: ticketingRouter,
   reav: router({
     // Expedientes
-    list: adminProcedure
+    list: reavProcedure
       .input(z.object({
         fiscalStatus: z.string().optional(),
         operativeStatus: z.string().optional(),
         agentId: z.number().optional(),
       }))
-      .query(async ({ input }) => listReavExpedients(input)),
+      .query(async ({ ctx, input }) => {
+        const own = (await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) })).reservation;
+        return listReavExpedients(input, own && and(
+          own.id(reavExpedientsSchema.reservationId),
+          own.sale(reavExpedientsSchema.tpvSaleId),
+          or(isNull(reavExpedientsSchema.invoiceId), own.invoice(reavExpedientsSchema.invoiceId)),
+        ));
+      }),
 
-    get: adminProcedure
+    get: reavProcedure
       .input(z.object({ id: z.number() }))
       .query(async ({ input }) => getReavExpedientById(input.id)),
 
-    create: adminProcedure
+    create: reavProcedure
       .input(z.object({
         invoiceId: z.number().optional(),
         reservationId: z.number().optional(),
@@ -3841,7 +3854,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ input }) => createReavExpedient(input)),
 
-    update: adminProcedure
+    update: reavProcedure
       .input(z.object({
         id: z.number(),
         serviceDescription: z.string().optional(),
@@ -3861,12 +3874,12 @@ export const appRouter = router({
         return updateReavExpedient(id, data);
       }),
 
-    recalculate: adminProcedure
+    recalculate: reavProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => recalculateReavMargins(input.id)),
 
     // Documentos
-    addDocument: adminProcedure
+    addDocument: reavProcedure
       .input(z.object({
         expedientId: z.number(),
         side: z.enum(["client","provider"]),
@@ -3880,12 +3893,12 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => addReavDocument({ ...input, uploadedBy: ctx.user.id })),
 
-    deleteDocument: adminProcedure
+    deleteDocument: reavProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => { await deleteReavDocument(input.id); return { success: true }; }),
 
     // Costes
-    addCost: adminProcedure
+    addCost: reavProcedure
       .input(z.object({
         expedientId: z.number(),
         description: z.string(),
@@ -3902,7 +3915,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => addReavCost({ ...input, createdBy: ctx.user.id })),
 
-    updateCost: adminProcedure
+    updateCost: reavProcedure
       .input(z.object({
         id: z.number(),
         description: z.string().optional(),
@@ -3914,11 +3927,11 @@ export const appRouter = router({
       }))
       .mutation(async ({ input }) => { const { id, ...data } = input; await updateReavCost(id, data); return { success: true }; }),
 
-    deleteCost: adminProcedure
+    deleteCost: reavProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => { await deleteReavCost(input.id); return { success: true }; }),
 
-    exportZip: adminProcedure
+    exportZip: reavProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
         const exp = await getReavExpedientById(input.id);
@@ -4018,7 +4031,7 @@ export const appRouter = router({
         };
       }),
 
-    deleteExpedient: adminProcedure
+    deleteExpedient: reavProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
         const expedientNumber = await deleteReavExpedient(input.id);

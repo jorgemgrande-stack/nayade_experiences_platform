@@ -3,13 +3,13 @@
  * (reserva, factura, cobro pendiente, solicitud de anulación, bono) exige trabajar en la sede de esa venta.
  */
 import { eq, or, sql } from "drizzle-orm";
-import { cancellationRequests, compensationVouchers, invoices, pendingPayments, tpvSales } from "../drizzle/schema";
+import { cancellationRequests, compensationVouchers, invoices, pendingPayments, reavCosts, reavDocuments, reavExpedients, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { assertUserSite, userSiteScope } from "./sitesDb";
-import { assertOwnExpense, assertSessionSiteAccess } from "./tpvSiteAccess";
+import { assertOwnExpense, assertSaleSiteAccess, assertSessionSiteAccess } from "./tpvSiteAccess";
 
 type User = { id: number; role: string };
-type Kind = "reservation" | "invoice" | "request" | "voucher" | "pendingPayment";
+type Kind = "reservation" | "invoice" | "request" | "voucher" | "pendingPayment" | "reav" | "reavDocument" | "reavCost";
 type Ref = [Kind, string];
 
 const many = (router: string, kind: Kind, key: string, names: string[]): Record<string, Ref[]> =>
@@ -31,6 +31,11 @@ export const SITE_GUARDED: Record<string, Ref[]> = {
   ]),
   ...many("cancellations", "voucher", "id", ["getVoucherById", "deleteVoucher"]),
   ...many("cancellations", "voucher", "voucherId", ["uploadVoucherPdf", "resendVoucherEmail", "extendVoucherExpiry", "cancelVoucher"]),
+  ...many("reav", "reav", "id", ["get", "update", "recalculate", "exportZip", "deleteExpedient"]),
+  ...many("reav", "reav", "expedientId", ["addDocument", "addCost"]),
+  ...many("reav", "reavDocument", "id", ["deleteDocument"]),
+  ...many("reav", "reavCost", "id", ["updateCost", "deleteCost"]),
+  "reav.create": [["reservation", "reservationId"], ["invoice", "invoiceId"]],
   "cancellations.cancelReservationDirect": [["reservation", "reservationId"]],
   "cancellations.markVoucherSent": [["request", "id"], ["voucher", "voucherId"]],
   "cancellations.createManualRequest": [["reservation", "linkedReservationId"]],
@@ -82,7 +87,25 @@ export async function assertConsumptionSite(user: User, consumptionId: number): 
   if (c?.reservation_id != null) await assertReservation(user, Number(c.reservation_id));
 }
 
+async function assertReav(user: User, id: number): Promise<void> {
+  const [e] = await legacyDb()
+    .select({ reservationId: reavExpedients.reservationId, invoiceId: reavExpedients.invoiceId, saleId: reavExpedients.tpvSaleId })
+    .from(reavExpedients).where(eq(reavExpedients.id, id));
+  if (e?.saleId) await assertSaleSiteAccess(user, e.saleId);
+  if (e?.reservationId) await assertReservation(user, e.reservationId);
+  if (e?.invoiceId) await assertInvoice(user, e.invoiceId);
+}
+
 const CHECK: Record<Kind, (user: User, id: number) => Promise<void>> = {
+  reav: assertReav,
+  reavDocument: async (user, id) => {
+    const [d] = await legacyDb().select({ expedientId: reavDocuments.expedientId }).from(reavDocuments).where(eq(reavDocuments.id, id));
+    if (d) await assertReav(user, d.expedientId);
+  },
+  reavCost: async (user, id) => {
+    const [c] = await legacyDb().select({ expedientId: reavCosts.expedientId }).from(reavCosts).where(eq(reavCosts.id, id));
+    if (c) await assertReav(user, c.expedientId);
+  },
   reservation: assertReservation,
   invoice: assertInvoice,
   request: assertRequest,
