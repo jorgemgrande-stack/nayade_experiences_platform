@@ -11,6 +11,8 @@ vi.mock("../client/src/hooks/useSiteLocale", () => ({ useSiteLocale: () => ({ lo
 import { createBlock, type BlockType, type PageBlock } from "../shared/pageBlocks";
 import { carouselPro } from "../shared/studio/carrusel";
 import { layoutCss } from "../shared/studio/layoutCss";
+import { untranslatedFields } from "../shared/i18n";
+import { losslessPlan } from "../shared/studio/compositionLossless";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 
@@ -61,5 +63,25 @@ describe("carrusel de imágenes sin recorte", () => {
     expect(render([natural])).not.toContain("aspect-[4/3]");
     expect(carouselPro(natural.data as unknown as Record<string, unknown>).natural).toBe(true);
     expect("fit" in make("carousel", { images, fit: "otra" }).data).toBe(false);
+  });
+});
+
+describe("ajustes de la revisión", () => {
+  it("una respuesta vacía no deja hueco aunque el bloque tenga medidas", () => {
+    for (const [type, item] of [["accordion", { title: "Uno", text: "" }], ["faq", { question: "Uno", answer: "" }]] as const) {
+      const b = make(type, { items: [item] }, { box: { desktop: { geo: { content: { maxW: { kind: "len", len: { v: 800, u: "px" } } } } } } });
+      expect(render([b])).not.toContain('data-geo="answer"');
+    }
+  });
+
+  it("el carrusel sin recorte no cuenta como texto sin traducir", () => {
+    const b = make("carousel", { images: [{ url: "/a.png", alt: "" }], fit: "natural" });
+    expect(untranslatedFields([b], [b]).join(" ")).not.toContain("fit");
+  });
+
+  it("al convertir las ventajas en composición el antetítulo se conserva", () => {
+    const b = make("features", { items: [{ ...feature, eyebrow: "Elephant Core" }] });
+    const plan = losslessPlan(b);
+    expect(JSON.stringify(plan)).toContain("Elephant Core");
   });
 });

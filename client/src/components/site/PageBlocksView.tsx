@@ -2378,7 +2378,7 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
                 <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
-              {hasGeo(b) ? (
+              {hasGeo(b) && (it.text || ed) && !partGone(b, `items.${i}.text`) ? (
                 <div data-geo="answer" className="pb-4"><Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line text-muted-foreground" placeholder="Contenido" /></div>
               ) : (
                 <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
@@ -2854,10 +2854,10 @@ function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
                 <Txt k={`items.${i}.question`} value={it.question} placeholder="La pregunta" />
                 <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
-              {geo ? (
+              {geo && (it.answer || ed) && !partGone(b, `items.${i}.answer`) ? (
                 <div data-geo="answer" className="-mt-1 pb-4"><Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className="whitespace-pre-line text-muted-foreground" placeholder="La respuesta" /></div>
               ) : (
-                <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className="mt-3 whitespace-pre-line text-muted-foreground" placeholder="La respuesta" />
+                <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className={geo ? "-mt-1 whitespace-pre-line pb-4 text-muted-foreground" : "mt-3 whitespace-pre-line text-muted-foreground"} placeholder="La respuesta" />
               )}
             </details>
           ))}

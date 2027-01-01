@@ -434,13 +434,13 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   const image = has(f.imageUrl);
   if (image) kids.push(createBlock("image", { url: f.imageUrl!, alt: f.imageAlt ?? "", ...(has(f.imageAlt) ? {} : { decorative: "on" as const }), ...(rowsVariant ? {} : { ratio: "4-3" as const, ratioMobile: "4-3" as const }) }) as PageBlock);
   else kids.push(createBlock("icon", iconData as never) as PageBlock);
-  if (has(f.title)) { const t = heading(f.title, "", "h3", "left"); typography(t, "title", { size: 18, line: 28, weight: 600 }); kids.push(t); }
+  if (has(f.title) || has(f.eyebrow)) { const t = heading(f.title ?? "", f.eyebrow ?? "", "h3", "left"); typography(t, "title", { size: 18, line: 28, weight: 600 }); kids.push(t); }
   if (has(f.text)) { const t = textBlock(paragraphs(f.text)); typography(t, "body", rowsVariant ? { size: 15, line: 24, color: "muted-foreground" } : { size: 14, line: 20, color: "muted-foreground" }); kids.push(t); }
   if (has(f.linkLabel) && has(f.linkUrl)) kids.push(buttonBlock(f.linkLabel, f.linkUrl, "outline", "left"));
   const iconGap = b.data.iconGap === "s" ? 8 : b.data.iconGap === "l" ? 24 : 16;
   const pieces = kids.map((block, k) => ({ block, gap: k === 0 ? 0 : k === 1 ? (image ? 20 : iconGap) : block.type === "button" ? 12 : 8, text: block.type === "text" }));
   for (const [k, v] of Object.entries(f)) {
-    if (["app", "icon", "svg", "title", "text", "linkLabel", "linkUrl", "imageUrl", "imageAlt"].includes(k)) continue;
+    if (["app", "icon", "svg", "title", "text", "linkLabel", "linkUrl", "imageUrl", "imageAlt", "eyebrow"].includes(k)) continue;
     if (v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   }
   const sec = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
