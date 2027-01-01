@@ -61,6 +61,8 @@ export const KNOWLEDGE_LIMITS = {
 
 export interface KnowledgeEntry {
   id: string;
+  /** Ausente ⇒ «information» (ver `usageOf`). */
+  usage?: KnowledgeUse;
   kind: KnowledgeKind;
   title: string;
   question: string | null;
@@ -95,6 +97,32 @@ export interface KnowledgeEntry {
   dynamic: boolean;
 }
 
+// ── Uso: para qué sirve cada entrada (independiente de quién puede verla) ─────
+/**
+ * · information: lo que un asistente puede comunicar (todo lo anterior a esta clasificación);
+ * · training: orienta cómo se comporta y vende; no se entrega como conocimiento;
+ * · confidential: márgenes, límites de descuento y autorizaciones. NUNCA llega a un modelo.
+ */
+export const KNOWLEDGE_USES = ["information", "training", "confidential"] as const;
+export type KnowledgeUse = (typeof KNOWLEDGE_USES)[number];
+/** Materias del entrenamiento; se guardan en `category`. */
+export const TRAINING_TOPICS = ["personality", "behaviour", "arguments", "objections", "negotiation", "cross_sell", "sectors", "closing", "examples"] as const;
+export type TrainingTopic = (typeof TRAINING_TOPICS)[number];
+export const usageOf = (e: { usage?: KnowledgeUse }): KnowledgeUse => e.usage ?? "information";
+/** El más reservado de varios usos: una operación en bloque (aprobar un documento) nunca rebaja una clasificación. */
+export const strictestUse = (...uses: KnowledgeUse[]): KnowledgeUse =>
+  KNOWLEDGE_USES[Math.max(0, ...uses.map((u) => KNOWLEDGE_USES.indexOf(u)))];
+
+/**
+ * Segunda barrera: el entrenamiento se guarda como interno y lo confidencial como restringido y sin asistentes, niveles que
+ * los canales externos no reciben aunque un código anterior ignore el uso.
+ */
+export function applyUseRules<T extends { usage?: KnowledgeUse; level: KnowledgeLevel | null; channels: KnowledgeChannel[]; channelMode?: KnowledgeChannelMode }>(e: T): T {
+  if (e.usage === "training") return { ...e, level: "internal" };
+  if (e.usage === "confidential") return { ...e, level: "restricted", channels: [], channelMode: "none" };
+  return e;
+}
+
 // ── Política de acceso (antes de recuperar) ───────────────────────────────────
 export interface KnowledgeConsumer {
   channel: KnowledgeChannel;
@@ -107,7 +135,7 @@ export interface KnowledgeConsumer {
 }
 
 export type DenyReason =
-  | "unclassified" | "level" | "channel_not_authorized" | "status" | "expired" | "not_yet_valid" | "archived" | "dynamic_copy";
+  | "unclassified" | "level" | "channel_not_authorized" | "status" | "expired" | "not_yet_valid" | "archived" | "dynamic_copy" | "usage";
 
 export function isExternal(c: KnowledgeConsumer): boolean {
   return EXTERNAL_CHANNELS.includes(c.channel);
@@ -133,6 +161,8 @@ export function accessDecision(e: KnowledgeEntry, c: KnowledgeConsumer, now: num
   if (e.status !== "published" && !(reviewer && (e.status === "draft" || e.status === "pending_review"))) {
     return { allowed: false, reason: "status" };
   }
+  // Entrenamiento y confidencial solo existen para la pantalla de gestión: ningún asistente (ni Copilot) los recibe.
+  if (usageOf(e) !== "information" && !reviewer) return { allowed: false, reason: "usage" };
   if (e.validFrom != null && now < e.validFrom) return { allowed: false, reason: "not_yet_valid" };
   if (e.validUntil != null && now > e.validUntil) return { allowed: false, reason: "expired" };
   if (e.level == null) return { allowed: false, reason: "unclassified" };

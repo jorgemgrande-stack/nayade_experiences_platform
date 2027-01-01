@@ -40,7 +40,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
   async legacy() { return []; }
   async get(id: number) { return this.rows.has(id) ? this.entry(id) : null; }
   async create(i: EntryInput) { const id = ++this.seq; this.rows.set(id, { ...i, version: 1, updatedAt: this.now() }); return id; }
-  async update(id: number, i: EntryInput) { const r = this.rows.get(id); if (!r) return false; this.rows.set(id, { ...i, version: r.version + 1, updatedAt: this.now() }); return true; }
+  async update(id: number, i: EntryInput) { const r = this.rows.get(id); if (!r) return false; this.rows.set(id, { ...i, usage: i.usage ?? r.usage, version: r.version + 1, updatedAt: this.now() }); return true; }
   async versions() { return []; }
   async sources() { return []; }
   async setSourceEnabled() {}

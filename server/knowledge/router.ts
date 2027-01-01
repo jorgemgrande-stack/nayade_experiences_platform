@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
-import { KNOWLEDGE_CHANNELS, KNOWLEDGE_CHANNEL_MODES, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES } from "../../shared/knowledge";
+import { KNOWLEDGE_CHANNELS, KNOWLEDGE_CHANNEL_MODES, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_LIMITS, KNOWLEDGE_STATUSES, KNOWLEDGE_USES } from "../../shared/knowledge";
 import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
 import { contractedConsumers } from "./rights";
@@ -38,6 +38,7 @@ async function handle<T>(fn: () => Promise<T>): Promise<T> {
 const id = z.number().int().positive();
 const level = z.enum(KNOWLEDGE_LEVELS);
 const draft = z.object({
+  usage: z.enum(KNOWLEDGE_USES).optional(),
   kind: z.enum(KNOWLEDGE_KINDS),
   title: z.string().max(KNOWLEDGE_LIMITS.titleMax + 50),
   question: z.string().max(KNOWLEDGE_LIMITS.questionMax + 50).nullish(),
@@ -94,9 +95,10 @@ export const knowledgeRouter = router({
   }),
   improvements: improvementsRouter,
   summary: adminProcedure.query(() => handle(() => svc().summary())),
+  usageReady: adminProcedure.query(() => handle(() => svc().usageReady())),
   channels: adminProcedure.query(() => handle(() => svc().channels())),
   list: adminProcedure
-    .input(z.object({ status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
+    .input(z.object({ usage: z.enum(KNOWLEDGE_USES).optional(), status: z.enum(KNOWLEDGE_STATUSES).optional(), kind: z.enum(KNOWLEDGE_KINDS).optional(), level: z.union([level, z.literal("none")]).optional(), search: z.string().max(200).optional(), source: z.string().max(80).optional() }).optional())
     .query(({ input }) => handle(() => svc().list(input ?? {}))),
   create: adminProcedure.input(draft).mutation(({ ctx, input }) => handle(() => svc().create(input, ctx.user.id))),
   update: adminProcedure.input(draft.extend({ id })).mutation(({ ctx, input }) => handle(() => svc().update(input.id, input, ctx.user.id))),

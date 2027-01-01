@@ -2,7 +2,7 @@
  * Biblioteca documental de Elephant Knowledge: tipos y puertos inyectables. Sin acceso a BD, disco ni red:
  * el servicio solo habla con estos puertos (hay implementaciones en memoria en `memory.ts`).
  */
-import type { KnowledgeChannel, KnowledgeLevel } from "../../../shared/knowledge";
+import type { KnowledgeChannel, KnowledgeLevel, KnowledgeUse } from "../../../shared/knowledge";
 
 export const DOCUMENT_STATES = ["pending_scan", "scanned_clean", "extracting", "pending_review", "published", "quarantined", "error"] as const;
 export type DocumentState = (typeof DOCUMENT_STATES)[number];
@@ -89,4 +89,4 @@ export class ExtractionRejected extends Error {
 /** Puerto de extracción: devuelve texto crudo (aún no confiable). Lanza ExtractionRejected o un error transitorio. */
 export interface TextExtractor { extract(data: Buffer, mime: DocumentMime): Promise<{ text: string }> }
 
-export interface ApproveInput { level: KnowledgeLevel; channels?: KnowledgeChannel[]; excludeSections?: number[] }
+export interface ApproveInput { usage?: KnowledgeUse; level: KnowledgeLevel; channels?: KnowledgeChannel[]; excludeSections?: number[] }
