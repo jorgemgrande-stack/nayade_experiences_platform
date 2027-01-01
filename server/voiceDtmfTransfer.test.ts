@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type ReceptionSettings } from "../shared/receptionAi";
-import { DTMF_DICTATED, dtmfKeysSent, hasMaskedValue, isTransferKeys, parseDtmfTransfer } from "./voiceDtmfTransfer";
+import { DTMF_DICTATED, dtmfKeysSent, dtmfOnlyKeys, hasMaskedValue, isTransferKeys, parseDtmfTransfer } from "./voiceDtmfTransfer";
 import { buildEleaAssistant, receptionProfileFor, type ToolExtras } from "./voiceElea";
 import { preserveLiveAssistant } from "./voicePreserve";
 import { applyVoiceChoice } from "./voiceChoice";
@@ -22,7 +22,7 @@ describe("transferencia por teclado (DTMF)", () => {
     expect(names(a)).toEqual(["crear_solicitud", "consultar_conocimiento", "dtmf", "endCall"]);
     const dtmf = a.model.tools[2];
     expect(dtmf.messages[0]).toMatchObject({ type: "request-start", content: "¡Claro! Te paso ahora mismo con un compañero. Dame un segundito." });
-    expect(dtmf.rejectionPlan.conditions[0].regex).toBe(DTMF_DICTATED);
+    expect(dtmf.rejectionPlan.conditions[0]).toMatchObject({ type: "group", operator: "OR", conditions: [{ type: "regex", regex: DTMF_DICTATED }, { type: "liquid", liquid: dtmfOnlyKeys("*101#") }] });
     expect(text(a)).toContain("«*101#»");
     expect(text(a)).toContain("parece que ahora mismo están ocupados");
     expect(text(a)).not.toContain("No puedes pasar la llamada");
@@ -81,6 +81,12 @@ describe("transferencia por teclado (DTMF)", () => {
     const re = new RegExp(DTMF_DICTATED.replace("(?i)", ""), "i");
     for (const s of ["marca asterisco 72", "pulsa el nueve", "teclea 00 almohadilla", "marca *21"]) expect(re.test(s), s).toBe(true);
     for (const s of ["quiero hablar con una persona", "me interesa vuestra marca", "pásame con un compañero"]) expect(re.test(s), s).toBe(false);
+  });
+  it("la plantilla de rechazo solo conoce el código de la modalidad elegida", async () => {
+    const a = await build(extras({ transferConsent: "dtmf:directa:101" }));
+    const liquid = a.model.tools[2].rejectionPlan.conditions[0].conditions[1].liquid as string;
+    expect(liquid).toContain(`args == '{"keys":"#101#"}'`);
+    expect(liquid).not.toContain("*101#");
   });
   it("lee las teclas marcadas del informe y distingue un traspaso de otra cosa", () => {
     const msg = { artifact: { messages: [{ role: "tool_calls", toolCalls: [{ function: { name: "dtmf", arguments: "{\"keys\":\"*101#\"}" } }] }] } };
