@@ -10,7 +10,7 @@ const NOW = Date.UTC(2026, 11, 26);
 const WA: KnowledgeConsumer = { channel: "whatsapp" };
 const entry = (id: string, title: string, extra: Partial<KnowledgeEntry> = {}): KnowledgeEntry => ({
   id, kind: "info", title, question: null, answer: null, content: title, category: null, lang: null, tags: [], level: "public", channels: [], status: "published",
-  origin: "manual", source: "manual", sourceRef: null, url: null, priority: 0, validFrom: null, validUntil: null, updatedAt: 1, hash: id, version: 1,
+  origin: "manual", source: "manual", sourceRef: null, url: null, priority: 0, validFrom: null, validUntil: null, updatedAt: 1, hash: title, version: 1,
   conflictKey: null, manualOverride: false, dynamic: false, ...extra,
 });
 const CONCEPTS = [["perro", "mascota", "animales"], ["aparcar", "parking"]];
@@ -155,6 +155,74 @@ describe("búsqueda por significado: encendida (proveedor de pruebas)", () => {
     s.provider.sent.length = 0;
     await s.warm([PETS, PARK]);
     expect(s.provider.sent.every((b) => b[0].includes("?"))).toBe(true);
+  });
+
+  it("la consulta no lee ni redacta el texto de las entradas: se prepara una vez por versión y en segundo plano", async () => {
+    const s = setup();
+    let reads = 0;
+    const counted = (e: KnowledgeEntry) => Object.defineProperty({ ...e }, "content", { enumerable: true, get: () => { reads++; return e.title; } });
+    const entries = [counted(PETS), counted(PARK)];
+    await s.engine.similarities(entries, QUERY, WA, NOW);
+    expect(reads).toBe(0);
+    await s.engine.settled();
+    expect(reads).toBe(2);
+    for (let i = 0; i < 3; i++) expect((await s.engine.similarities(entries, QUERY, WA, NOW))!.has("k:1")).toBe(true);
+    await s.engine.settled();
+    expect(reads).toBe(2);
+  });
+
+  it("una versión nueva con el mismo texto no se paga otra vez", async () => {
+    const s = setup();
+    await s.warm([PETS]);
+    s.provider.sent.length = 0;
+    const bumped = [{ ...PETS, version: 2 }];
+    expect((await s.warm(bumped))!.has("k:1")).toBe(true);
+    expect(s.provider.sent.every((b) => b[0].includes("?"))).toBe(true);
+  });
+
+  it("el conocimiento histórico, sin versión ni resumen, se actualiza al cambiar su texto", async () => {
+    const s = setup();
+    await s.warm([entry("r:1", "Admitimos mascota", { hash: "" })]);
+    s.provider.sent.length = 0;
+    await s.warm([entry("r:1", "Parking gratuito", { hash: "" })]);
+    expect(s.provider.sent.flat().join("\n")).toContain("Parking gratuito");
+  });
+
+  it("cede el hilo mientras prepara muchas entradas", async () => {
+    const s = setup({ limits: { sliceMs: 0, batch: 1000 } });
+    const many = Array.from({ length: 50 }, (_, i) => entry(`k:${i}`, `mascota ${i}`));
+    await s.engine.similarities(many, QUERY, WA, NOW);
+    let turns = 0;
+    let done = false;
+    const tick = () => { turns++; if (!done) setImmediate(tick); };
+    setImmediate(tick);
+    await s.engine.settled();
+    done = true;
+    expect(turns).toBeGreaterThan(20);
+    expect(s.engine.usage().total).toBe(50);
+  });
+
+  it("el tope global se reparte: la empresa grande cede, la pequeña conserva y nadie reindexa sin fin", async () => {
+    const s = setup({ limits: { maxVectorsTotal: 6, maxVectorsPerTenant: 5 } });
+    const many = (n: number, title: string) => Array.from({ length: n }, (_, i) => entry(`k:${i}`, `${title} ${i}`));
+    const big = many(5, "mascota grande");
+    const small = many(2, "mascota pequeña");
+    const other = many(5, "mascota otra");
+    await s.warm(small);
+    s.as("empresa-b");
+    await s.warm(big);
+    expect(s.engine.usage()).toEqual({ total: 6, spaces: [2, 4] });
+    s.as("empresa-c");
+    await s.warm(other);
+    expect(s.engine.usage()).toEqual({ total: 6, spaces: [2, 2, 2] });
+    // Estable: repetir consultas no vuelve a indexar ni mezcla textos entre empresas
+    s.provider.sent.length = 0;
+    for (const [tenant, entries] of [["empresa-a", small], ["empresa-b", big], ["empresa-c", other]] as const) {
+      s.as(tenant);
+      expect((await s.warm([...entries]))!.size).toBe(2);
+    }
+    expect(s.provider.sent.every((b) => b[0].includes("?"))).toBe(true);
+    expect(s.engine.usage()).toEqual({ total: 6, spaces: [2, 2, 2] });
   });
 
   it("un parecido no autorizado que llegara al mapa tampoco se entrega", () => {

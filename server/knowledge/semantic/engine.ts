@@ -8,6 +8,8 @@
  *    confidencial, restringido y lo no publicado NUNCA se envían al proveedor.
  *  - Cualquier fallo o demora: `null` y el llamante sigue con la recuperación léxica.
  *  - Aislamiento: la caché de vectores va por empresa y modelo. Vive en memoria (sin migración): se pierde al reiniciar.
+ *  - Memoria: tope por empresa y tope global. Al llenarse el global cede la empresa que más ocupa, nunca se comparte nada.
+ *  - CPU: la consulta no redacta ni resume textos; se preparan en segundo plano, cediendo el hilo, una vez por versión.
  *
  * No conoce proveedores concretos: `EmbeddingProvider` es la única puerta de salida.
  */
@@ -41,6 +43,10 @@ export const SEMANTIC_LIMITS = {
   topK: 12,
   /** Con 1536 dimensiones, unos 30 MB por empresa como máximo. */
   maxVectorsPerTenant: 5000,
+  /** Suma de todas las empresas en el proceso: con 1536 dimensiones, unos 120 MB. */
+  maxVectorsTotal: 20_000,
+  /** Tiempo seguido de preparación de textos antes de ceder el hilo. */
+  sliceMs: 10,
 } as const;
 
 export interface SemanticDeps {
@@ -80,10 +86,22 @@ export function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
 
 const estimateTokens = (texts: readonly string[]) => Math.ceil(texts.reduce((n, t) => n + t.length, 0) / 4);
 const textKey = (text: string) => createHash("sha256").update(text).digest("base64");
+const yieldThread = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * Versión de una entrada, sin leer su texto: toda escritura sube `version`. El conocimiento histórico no tiene versión ni
+ * resumen, así que para él se resume el texto.
+ */
+const signature = (e: KnowledgeEntry) => `${e.version}|${e.updatedAt}|${e.hash || textKey(`${entryText(e)}\n${e.tags.join(" ")}`)}`;
+
+/** `vector` null: la entrada no tiene texto que enviar. */
+interface Cached { signature: string; textKey: string; vector: Float32Array | null }
+interface Pending { entry: KnowledgeEntry; signature: string }
 
 export class SemanticEngine implements SemanticSearch {
   private readonly limits: Record<keyof typeof SEMANTIC_LIMITS, number>;
-  private readonly cache = new Map<string, Map<string, Float32Array>>();
+  private readonly cache = new Map<string, Map<string, Cached>>();
+  private size = 0;
   private readonly indexing = new Map<string, Promise<void>>();
   private readonly failedAt = new Map<string, number>();
 
@@ -110,27 +128,33 @@ export class SemanticEngine implements SemanticSearch {
     await Promise.all(Array.from(this.indexing.values()));
   }
 
+  /** Vectores guardados por empresa y modelo (diagnóstico y pruebas). */
+  usage(): { total: number; spaces: number[] } {
+    return { total: this.size, spaces: Array.from(this.cache.values(), (s) => s.size) };
+  }
+
   private async run(wired: NonNullable<ReturnType<SemanticDeps["provider"]>>, tenant: string, entries: readonly KnowledgeEntry[], query: string, consumer: KnowledgeConsumer, now: number, signal: AbortSignal) {
     if (!(await this.deps.companyOn()) || signal.aborted) return null;
     const allowed = entries.filter((e) => embeddable(e, consumer, now));
     if (allowed.length === 0) return null;
     const space = `${tenant}\u0000${wired.provider.model}`;
-    let vectors = this.cache.get(space);
-    if (!vectors) this.cache.set(space, (vectors = new Map()));
+    const cached = this.cache.get(space);
     const known: Array<{ id: string; vector: Float32Array }> = [];
-    const missing = new Map<string, string>();
+    const pending: Pending[] = [];
     for (const e of allowed) {
-      const text = semanticText(e, this.limits.textMax);
-      if (!text) continue;
-      const key = textKey(text);
-      const v = vectors.get(key);
-      if (v) { vectors.delete(key); vectors.set(key, v); known.push({ id: e.id, vector: v }); }
-      else missing.set(key, text);
+      const sig = signature(e);
+      const hit = cached?.get(e.id);
+      if (!hit || hit.signature !== sig) pending.push({ entry: e, signature: sig });
+      else if (hit.vector) {
+        cached!.delete(e.id);
+        cached!.set(e.id, hit);
+        known.push({ id: e.id, vector: hit.vector });
+      }
     }
     // Indexar no hace esperar a la consulta: lo que aún no tiene vector se resuelve por palabras.
     // Solo hasta llenar el hueco que deja lo que esta consulta usa: una base mayor que el tope no se reindexa sin fin.
-    const room = this.limits.maxVectorsPerTenant - known.length;
-    if (missing.size && room > 0) this.index(wired, tenant, space, vectors, Array.from(missing).slice(0, room));
+    const room = this.allowance(space) - known.length;
+    if (pending.length && room > 0) this.index(wired, tenant, space, pending.slice(0, room));
     if (known.length === 0) return null;
     const [q] = await this.call(wired, tenant, [redactPersonalData(query).slice(0, this.limits.queryMax)], signal);
     const scored = known
@@ -141,17 +165,60 @@ export class SemanticEngine implements SemanticSearch {
     return new Map(scored.map((k) => [k.id, k.sim] as const));
   }
 
-  private index(wired: NonNullable<ReturnType<SemanticDeps["provider"]>>, tenant: string, space: string, vectors: Map<string, Float32Array>, pending: Array<[string, string]>) {
+  /** Lo que puede ocupar una empresa: su tope, o menos si el global está repartido con otras. */
+  private allowance(space: string): number {
+    const own = this.cache.get(space)?.size ?? 0;
+    const spaces = this.cache.size + (this.cache.has(space) ? 0 : 1);
+    const free = this.limits.maxVectorsTotal - (this.size - own);
+    return Math.min(this.limits.maxVectorsPerTenant, Math.max(Math.floor(this.limits.maxVectorsTotal / spaces), free));
+  }
+
+  private store(space: string, id: string, value: Cached): void {
+    let own = this.cache.get(space);
+    if (!own) this.cache.set(space, (own = new Map()));
+    if (!own.delete(id)) this.size++;
+    own.set(id, value);
+    // Topes de memoria: salen primero los vectores que llevan más tiempo sin usarse
+    if (own.size > this.limits.maxVectorsPerTenant) this.evictOldest(space, own);
+    while (this.size > this.limits.maxVectorsTotal) {
+      // Cede la empresa que más ocupa (a igualdad, la que está escribiendo): una grande no desaloja a las pequeñas
+      let victim: [string, Map<string, Cached>] = [space, own];
+      this.cache.forEach((entries, key) => { if (entries.size > victim[1].size) victim = [key, entries]; });
+      this.evictOldest(victim[0], victim[1]);
+    }
+  }
+
+  private evictOldest(space: string, entries: Map<string, Cached>): void {
+    const oldest = entries.keys().next();
+    if (oldest.done) return;
+    entries.delete(oldest.value);
+    this.size--;
+    if (entries.size === 0) this.cache.delete(space);
+  }
+
+  private index(wired: NonNullable<ReturnType<SemanticDeps["provider"]>>, tenant: string, space: string, pending: Pending[]) {
     const clock = this.deps.now ?? Date.now;
     const failed = this.failedAt.get(space);
     if (this.indexing.has(space) || (failed !== undefined && clock() - failed < this.limits.indexRetryMs)) return;
     const work = (async () => {
+      // Primero se cede el hilo: la consulta que lanza la indexación no paga la preparación
+      await yieldThread();
+      let since = performance.now();
       for (let i = 0; i < pending.length; i += this.limits.batch) {
-        const part = pending.slice(i, i + this.limits.batch);
-        const out = await this.bounded(this.limits.indexTimeoutMs, (signal) => this.call(wired, tenant, part.map((p) => p[1]), signal));
-        part.forEach(([key], j) => vectors.set(key, Float32Array.from(out[j])));
-        // Tope de memoria: salen primero los vectores que llevan más tiempo sin usarse
-        for (const key of Array.from(vectors.keys()).slice(0, Math.max(0, vectors.size - this.limits.maxVectorsPerTenant))) vectors.delete(key);
+        const part: Array<{ id: string; signature: string; textKey: string; text: string }> = [];
+        for (const p of pending.slice(i, i + this.limits.batch)) {
+          if (performance.now() - since >= this.limits.sliceMs) { await yieldThread(); since = performance.now(); }
+          const text = semanticText(p.entry, this.limits.textMax);
+          const key = textKey(text);
+          const old = this.cache.get(space)?.get(p.entry.id);
+          // Nueva versión con el mismo texto (p. ej. una reclasificación): el vector sirve y no se paga otra vez
+          if (!text || old?.textKey === key) this.store(space, p.entry.id, { signature: p.signature, textKey: key, vector: text ? old!.vector : null });
+          else part.push({ id: p.entry.id, signature: p.signature, textKey: key, text });
+        }
+        if (part.length === 0) continue;
+        const out = await this.bounded(this.limits.indexTimeoutMs, (signal) => this.call(wired, tenant, part.map((p) => p.text), signal));
+        part.forEach((p, j) => this.store(space, p.id, { signature: p.signature, textKey: p.textKey, vector: Float32Array.from(out[j]) }));
+        since = performance.now();
       }
       this.failedAt.delete(space);
     })()

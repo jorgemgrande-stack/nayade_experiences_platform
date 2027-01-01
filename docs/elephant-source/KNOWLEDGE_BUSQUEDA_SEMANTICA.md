@@ -10,14 +10,14 @@ Para que actúe hacen falta las tres cosas:
 
 1. Interruptor de plataforma `ES_KNOWLEDGE_SEMANTIC=on`.
 2. Un proveedor aprobado y conectado en `semantic/runtime.ts` (hoy devuelve `null`).
-3. El ajuste de la empresa (`knowledge.setSemantic`, solo administrador; apagado de serie; se rechaza mientras falten 1 o 2). **No tiene todavía pantalla**: se añadirá al activar.
+3. El ajuste de la empresa (`knowledge.setSemantic`, solo administrador; apagado de serie; exige la licencia activa; se rechaza encender mientras falten 1 o 2; se anota quién y cuándo, los 20 últimos cambios). **No tiene todavía pantalla**: se añadirá al activar.
 
 Apagada, no lee la base de datos, no llama a nadie y el resultado es el de siempre.
 
 - **Permisos antes de todo:** solo se envían al proveedor entradas publicadas, de uso «información», no restringidas y que ese consumidor puede recibir. Entrenamiento, confidencial, restringido, borradores y caducadas no salen nunca.
 - **Datos personales:** la consulta y el texto de las entradas pasan por el redactor (`learning/redactor.ts`) antes de enviarse. Es una defensa parcial, no una garantía.
 - **Fallo o demora** (500 ms por consulta): recuperación por palabras, como hoy.
-- **Indexación:** en segundo plano; la consulta que la provoca no la espera. Los vectores se guardan en memoria, separados por empresa y modelo (máximo 5.000 por empresa). Las entradas que no quepan siguen encontrándose por palabras.
+- **Indexación:** en segundo plano; la consulta que la provoca no la espera. Los vectores se guardan en memoria, separados por empresa y modelo (máximo 5.000 por empresa y 20.000 entre todas; al llenarse cede la que más ocupa). El texto se redacta y prepara también en segundo plano, cediendo el hilo, y solo cuando cambia la versión de la entrada. Las entradas que no quepan siguen encontrándose por palabras.
 - **No afecta** a lo que vuelca el bloque de Reception AI (no hace recuperación por consulta).
 
 ## Costes
