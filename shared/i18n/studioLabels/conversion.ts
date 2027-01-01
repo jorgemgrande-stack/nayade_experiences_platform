@@ -103,4 +103,8 @@ export const STUDIO_DE_CONVERSION: Record<string, string> = {
   "Segundos en pantalla (opcional)": "Sekunden im Bild (optional)",
   "Segundos en pantalla del elemento {v}": "Sekunden im Bild von Element {v}",
   "Los del bloque": "Die des Blocks",
+  "Reproducir": "Abspielen",
+  "Texto inicial según el enlace": "Starttext je nach Link",
+  "Una regla por línea: condición => texto. Solo se rellena si la dirección de la página cumple la condición y el visitante aún no ha escrito nada. No se traduce automáticamente.": "Eine Regel pro Zeile: Bedingung => Text. Wird nur ausgefüllt, wenn die Adresse der Seite die Bedingung erfüllt und noch nichts eingegeben wurde. Wird nicht automatisch übersetzt.",
+  "modulo=life-net&aviso=1 => Quiero que me aviséis cuando esté disponible: Life Net": "modulo=life-net&aviso=1 => Bitte benachrichtigt mich, sobald Life Net verfügbar ist",
 };

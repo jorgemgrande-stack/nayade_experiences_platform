@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import { useLegalHref } from "@/hooks/useLegalHref";
-import { formPrefill, hashQuery, searchQuery } from "@shared/studio/formPrefill";
+import { autoText, formPrefill, hashQuery, searchQuery, takesAutoText } from "@shared/studio/formPrefill";
 import { formAfterLinks, formErrorKind, formErrorText, newIdempotencyKey } from "@shared/studio/formResult";
 import { SmartLink } from "@/components/site/SmartLink";
 import { siteUiText } from "@shared/siteUiText";
@@ -152,6 +152,23 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
       window.removeEventListener("hashchange", onHash);
     };
   }, [form.fields, editing, preview]);
+  // Texto inicial elegido por la dirección: solo en campos que nadie ha tocado (también en la vista previa, donde no se envía nada)
+  useEffect(() => {
+    if (editing) return;
+    const apply = (query: string) => {
+      const p: Record<string, string> = {};
+      form.fields.forEach((f, i) => {
+        const t = takesAutoText(f.kind) ? autoText(f.autoText, query) : "";
+        if (t) p[`f${i}`] = t;
+      });
+      if (Object.keys(p).length) setValues((s) => ({ ...p, ...s }));
+    };
+    apply(searchQuery(window.location.search));
+    apply(hashQuery(window.location.hash));
+    const onEvent = (e: Event) => apply(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener("studio:prefill", onEvent);
+    return () => window.removeEventListener("studio:prefill", onEvent);
+  }, [form.fields, editing]);
   const set = (k: string, v: string | string[] | boolean) => {
     setValues((s) => ({ ...s, [k]: v }));
     setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
