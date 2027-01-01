@@ -159,6 +159,18 @@ describe("barrera frente a lo confidencial", () => {
     expect(confidentialLeaks(text, entries)).toMatchObject([{ kind: "amount", fragment: found }]);
   });
 
+  it.each([
+    ["Descuento máximo para grupos", "25", "25 %"],
+    ["x", "Descuento máx. 25", "25 %"],
+    ["x", "Descuento máximo:\n25", "25 %"],
+    ["x", "Descuentos autorizados: 10, 15 y 20", "20 %"],
+    ["x", "25 de descuento como máximo", "25 %"],
+    ["x", "Precio de coste: 450", "450 €"],
+  ])("cifra sin unidad en una ficha de condiciones: %s / %s", (title, answer, said) => {
+    const entries = [{ id: "k:1", usage: "confidential", title, answer }] as never;
+    expect(confidentialLeaks(`Ofrece ${said}.`, entries)).toMatchObject([{ kind: "amount" }]);
+  });
+
   it("una nota confidencial con un número que no es una condición no bloquea la guía", () => {
     const entries = [{ id: "k:1", usage: "confidential", title: "x", answer: "El equipo tiene 20 personas. Revisar el día 10." }] as never;
     expect(confidentialLeaks("Ofrece un 20 % y hasta 10 €.", entries)).toEqual([]);

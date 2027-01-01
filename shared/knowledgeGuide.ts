@@ -130,15 +130,13 @@ export function amounts(s: string): string[] {
   return Array.from(out);
 }
 
-/** Cifras sin unidad junto a una condición comercial («descuento máximo: 25»); «el equipo tiene 20 personas» no cuenta. */
-const CONDITION = String.raw`(?:descuent|margen|rebaja|comisi[oó]n|tope|l[ií]mite|m[aá]xim|m[ií]nim|rabatt|marge|provision)`;
-const bareNumbers = (s: string) => {
-  const re = new RegExp(String.raw`${CONDITION}[^\d.\n]{0,40}?(${NUMBER})`, "gi");
-  const text = prepare(s).replace(AMOUNT, " ");
-  const out = new Set<number>();
-  for (let m = re.exec(text); m; m = re.exec(text)) out.add(value(m[1], "€"));
-  return out;
-};
+/**
+ * Cifras sin unidad («descuento máximo: 25»). Se decide por ficha: si en cualquier parte habla de una condición comercial, cuentan
+ * todas; «el equipo tiene 20 personas» no habla de ninguna.
+ */
+const CONDITION = /descuent|margen|rebaja|comisi[oó]n|tope|l[ií]mite|m[aá]xim|\bm[aá]x\b|m[ií]nim|coste|precio|rabatt|marge|provision|preis|kosten|h[oö]chst/i;
+const bareNumbers = (s: string) =>
+  new Set(CONDITION.test(s) ? (prepare(s).replace(AMOUNT, " ").match(new RegExp(NUMBER, "g")) ?? []).map((n) => value(n, "€")) : []);
 
 export interface ConfidentialLeak { entryId: string; title: string; kind: "text" | "amount"; fragment: string }
 
