@@ -659,6 +659,7 @@ export const notificationsRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       const userId = ctx.user.id;
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       // Recolectar entityIds vigentes de la sección y dismiss-arlos todos.
       let entityIds: number[] = [];
       if (input.kind === "lead") {
@@ -676,19 +677,19 @@ export const notificationsRouter = router({
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "cancellation") {
         const rows = await db.select({ id: cancellationRequests.id }).from(cancellationRequests)
-          .where(inArray(cancellationRequests.operationalStatus, [
+          .where(and(inArray(cancellationRequests.operationalStatus, [
             "recibida", "en_revision", "pendiente_documentacion", "pendiente_decision",
-          ] as any));
+          ] as any), own.requests));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "pending_payment") {
         const rows = await db.select({ id: pendingPayments.id }).from(pendingPayments)
-          .where(eq(pendingPayments.status, "pending"));
+          .where(and(eq(pendingPayments.status, "pending"), own.reservation?.id(pendingPayments.reservationId)));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "tpv_alert") {
         entityIds = TPV_ALERT_KEYS.map(k => k.entityId);
       } else if (input.kind === "upcoming_reservation") {
         const rows = await db.select({ id: reservations.id }).from(reservations)
-          .where(eq(reservations.bookingDate, tomorrowYmd()));
+          .where(and(eq(reservations.bookingDate, tomorrowYmd()), own.reservation?.id(reservations.id)));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "task") {
         entityIds = (await dueTasksFor(userId).catch(() => [])).map(t => t.id);

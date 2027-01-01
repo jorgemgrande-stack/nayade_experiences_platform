@@ -1,10 +1,19 @@
+import { assertAllSites } from "../sitesDb";
 import { z } from "zod";
 import { router, permissionProcedure } from "../_core/trpc";
 
 // Lectura con accounting.expenses.view; toda escritura (mutaciones) exige accounting.expenses.manage.
 // Fallback sin RBAC: users.role === "admin".
-const adminProcedure = permissionProcedure("accounting.expenses.view", ["admin"]);
-const manageProcedure = permissionProcedure("accounting.expenses.manage", ["admin"]);
+const adminProcedure = permissionProcedure("accounting.expenses.view", ["admin"]).use(async ({ ctx, next }) => {
+  // Gastos y resultados suman toda la empresa: con varias sedes, solo quien trabaja en todas
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
+const manageProcedure = permissionProcedure("accounting.expenses.manage", ["admin"]).use(async ({ ctx, next }) => {
+  // Los gastos son de toda la empresa: con varias sedes, solo quien trabaja en todas
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
 const _pool = legacyPool();
 const db = legacyDb();
 import {

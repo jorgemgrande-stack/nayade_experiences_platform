@@ -63,3 +63,11 @@ export async function foreignReservationIds(user: User): Promise<number[]> {
     .where(and(sql`${tpvSales.reservationId} IS NOT NULL`, sql`NOT (${own.sale})`));
   return rows.map((r) => Number(r.id));
 }
+
+/** Ventas de caja de sedes ajenas (vacío: sin restricción). */
+export async function foreignSaleIds(user: User): Promise<number[]> {
+  const own = await tpvSiteFilters(user);
+  if (!own.sale) return [];
+  const rows = await legacyDb().select({ id: tpvSales.id }).from(tpvSales).where(sql`NOT (${own.sale})`);
+  return rows.map((r) => Number(r.id));
+}

@@ -2,10 +2,10 @@
  * Acceso por sede fuera del TPV (CRM y Anulaciones). Solo las ventas de caja tienen sede: lo que nace de una
  * (reserva, factura, cobro pendiente, solicitud de anulación, bono) exige trabajar en la sede de esa venta.
  */
-import { eq, or } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { cancellationRequests, compensationVouchers, invoices, pendingPayments, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
-import { userSiteScope } from "./sitesDb";
+import { assertUserSite, userSiteScope } from "./sitesDb";
 import { assertSessionSiteAccess } from "./tpvSiteAccess";
 
 type User = { id: number; role: string };
@@ -57,6 +57,24 @@ async function assertRequest(user: User, id: number): Promise<void> {
   if (r?.invoiceId) await assertInvoice(user, r.invoiceId);
 }
 
+export const assertOwnReservation = (user: User, reservationId: number) => assertReservation(user, reservationId);
+
+/** Filas de una consulta directa (bonos de sesiones). */
+async function raw(query: ReturnType<typeof sql>): Promise<Array<Record<string, unknown>>> {
+  const out = (await legacyDb().execute(query)) as unknown as [Array<Record<string, unknown>>];
+  return out[0] ?? [];
+}
+
+export async function assertPurchaseSite(user: User, purchaseId: number): Promise<void> {
+  const [p] = await raw(sql`SELECT site_id FROM care_pack_purchases WHERE id = ${purchaseId}`);
+  if (p) await assertUserSite(user, (p.site_id as string | null) ?? null, "El bono se vendió en una sede en la que no trabajas");
+}
+
+export async function assertConsumptionSite(user: User, consumptionId: number): Promise<void> {
+  const [c] = await raw(sql`SELECT reservation_id FROM care_pack_consumptions WHERE id = ${consumptionId}`);
+  if (c?.reservation_id != null) await assertReservation(user, Number(c.reservation_id));
+}
+
 const CHECK: Record<Kind, (user: User, id: number) => Promise<void>> = {
   reservation: assertReservation,
   invoice: assertInvoice,
@@ -83,4 +101,16 @@ export async function assertSalesSiteInput(user: { id: number; role: unknown }, 
       if (typeof id === "number") await CHECK[kind](u, id);
     }
   }
+}
+
+/** Dueño de un fichero privado: factura (por número), reserva o bono. */
+export async function assertFileSite(user: { id: number; role: unknown }, ownerType: string | null, ownerId: string | null): Promise<void> {
+  if (!ownerType || !ownerId) return;
+  const u = { id: user.id, role: String(user.role) };
+  if (ownerType !== "invoice" && ownerType !== "reservation" && ownerType !== "voucher") return;
+  if (!(await userSiteScope(u))) return;
+  if (ownerType === "reservation") return assertReservation(u, Number(ownerId));
+  if (ownerType === "voucher") return CHECK.voucher(u, Number(ownerId));
+  const [inv] = await legacyDb().select({ id: invoices.id }).from(invoices).where(eq(invoices.invoiceNumber, ownerId));
+  if (inv) await assertInvoice(u, inv.id);
 }

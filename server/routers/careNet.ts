@@ -8,6 +8,8 @@
  * Recordatorios de cita: ajustes de administración (settings.manage); estado y «Enviar recordatorio ahora» desde el
  * mostrador (tpv.sell). Lógica en server/careNetReminders.ts y server/careNetRemindersDb.ts (migración 0051).
  */
+import { assertConsumptionSite, assertOwnReservation, assertPurchaseSite } from "../salesSiteGuard";
+import { foreignReservationIds } from "../tpvSiteAccess";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, permissionProcedure } from "../_core/trpc";
@@ -59,7 +61,10 @@ export const careNetRouter = router({
     .input(z.object({ purchaseId: id, sessionId: id, payments: z.array(payment).min(1).max(10) }))
     .mutation(async ({ ctx, input }) => care.payPurchase(input.purchaseId, input.sessionId, input.payments, await packSaleOf(ctx))),
 
-  cancelPendingPurchase: deskProc.input(z.object({ purchaseId: id })).mutation(({ input }) => care.cancelPendingPurchase(input.purchaseId)),
+  cancelPendingPurchase: deskProc.input(z.object({ purchaseId: id })).mutation(async ({ ctx, input }) => {
+    await assertPurchaseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.purchaseId);
+    return care.cancelPendingPurchase(input.purchaseId);
+  }),
 
   clientsWithPacks: deskProc
     .input(z.object({ filter: z.enum(["active", "expired", "all"]).default("active"), search: z.string().max(100).optional() }))
@@ -68,7 +73,10 @@ export const careNetRouter = router({
   clientPacks: deskProc.input(z.object({ clientId: id })).query(({ input }) => care.clientPacks(input.clientId)),
 
   // ── Reservas de SPA y consumo ───────────────────────────────────────────
-  spaReservations: deskProc.input(z.object({ from: day, to: day })).query(({ input }) => care.spaReservations(input.from, input.to)),
+  spaReservations: deskProc.input(z.object({ from: day, to: day })).query(async ({ ctx, input }) => {
+    const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+    return (await care.spaReservations(input.from, input.to)).filter((r) => !hidden.has(r.id));
+  }),
 
   spaCatalog: deskProc.query(() => care.spaCatalog()),
 
@@ -77,7 +85,10 @@ export const careNetRouter = router({
   /** Paga una reserva de SPA con una sesión de bono (el indicado o el que caduca antes). */
   consumeForReservation: deskProc
     .input(z.object({ reservationId: id, purchaseId: id.nullish(), clientId: id.nullish() }))
-    .mutation(({ ctx, input }) => care.consumeForReservation(input, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
+      return care.consumeForReservation(input, ctx.user.id);
+    }),
 
   /** Cita en mostrador con bono: plaza retenida, reserva del cliente y sesión consumida. */
   counterAppointment: deskProc
@@ -94,7 +105,10 @@ export const careNetRouter = router({
   /** Carga una reserva de SPA pendiente al folio del huésped (sin venta del TPV). */
   chargeReservationToRoom: deskProc
     .input(z.object({ reservationId: id, hotelReservationId: id }))
-    .mutation(({ ctx, input }) => care.chargeSpaReservationToRoom(input.reservationId, input.hotelReservationId, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
+      return care.chargeSpaReservationToRoom(input.reservationId, input.hotelReservationId, ctx.user.id);
+    }),
 
   /** Vende un bono y lo carga al folio del huésped en lugar de cobrarlo en el TPV. */
   sellPackToRoom: deskProc
@@ -103,7 +117,10 @@ export const careNetRouter = router({
 
   revertConsumption: deskProc
     .input(z.object({ consumptionId: id, reason: z.string().trim().min(3, "Indica el motivo").max(255), cancelReservation: z.boolean().default(false) }))
-    .mutation(({ ctx, input }) => care.revertConsumption(input.consumptionId, input.reason, input.cancelReservation, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertConsumptionSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.consumptionId);
+      return care.revertConsumption(input.consumptionId, input.reason, input.cancelReservation, ctx.user.id);
+    }),
 
   // ── Recordatorios de cita ───────────────────────────────────────────────
   /** Ajustes de la empresa y si su correo está listo. Sin la migración 0051: `installed: false`. */

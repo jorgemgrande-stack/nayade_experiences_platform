@@ -2556,7 +2556,8 @@ export const appRouter = router({
         limit: z.number().default(20),
         offset: z.number().default(0),
       }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
         const db = await getDb();
         if (!db) return [];
         // Map legacy status filter to reservations status
@@ -2590,7 +2591,7 @@ export const appRouter = router({
             eq(reservationOperationalSchema.reservationId, reservationsSchema.id),
             eq(reservationOperationalSchema.reservationType, "activity")
           ))
-          .where(statusWhere ?? sqlDrizzle`1=1`)
+          .where(and(statusWhere, own.reservation?.id(reservationsSchema.id)))
           .orderBy(desc(reservationsSchema.bookingDate))
           .limit(input.limit)
           .offset(input.offset);
