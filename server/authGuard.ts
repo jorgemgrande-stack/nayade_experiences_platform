@@ -58,6 +58,9 @@ export const PUBLIC_TRPC_ROUTES = new Set([
   // Puntos de ruptura propios y migas de la página: sin ellas el visitante sin sesión recibía 401 y no se aplicaban
   "public.getSiteBreakpoints",
   "public.getPageCrumbs",
+  // Fichas y listados de colecciones de Studio: solo contenido publicado de la empresa del host
+  "studioCollections.publicEntry",
+  "studioCollections.publicListing",
   // Pie de la web: texto del pie en el idioma de la página
   "public.getFooterText",
   // Clave publica (siteKey) de Turnstile de la empresa: sin ella el visitante recibia 401 y, con antirrobots activado, el formulario fallaba siempre
