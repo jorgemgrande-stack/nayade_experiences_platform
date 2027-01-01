@@ -352,6 +352,18 @@ describe("servicio: configuración, conocimiento y voz", () => {
     const artifact = { messages: [{ toolCalls: [{ function: { name: "dtmf", arguments: { keys: "*101#" } } }] }] };
     await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, artifact } });
     expect(w2.store.convs[0].outcome).toBe("derived");
+    // Pidió una persona y se marcó: nadie confirma que contestaran, así que queda por revisar (no «devolver la llamada»)
+    const asked = { structuredData: { callbackRequested: true } };
+    w2.store.convs[0].outcome = "open";
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, artifact, analysis: asked } });
+    expect(w2.store.convs[0].outcome).toBe("review");
+    // Lo que ya estaba pendiente de devolver no se rebaja, y una llamada que falló tampoco
+    w2.store.convs[0].outcome = "callback";
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, artifact, analysis: asked } });
+    expect(w2.store.convs[0].outcome).toBe("callback");
+    w2.store.convs[0].outcome = "open";
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, endedReason: "silence-timed-out", artifact, analysis: asked } });
+    expect(w2.store.convs[0].outcome).toBe("callback");
     await w2.svc.saveSettings(input({ enabled: false }), 1);
     expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
   });

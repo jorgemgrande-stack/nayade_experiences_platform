@@ -719,7 +719,9 @@ export class ReceptionService {
     const isExpected = (k: string) => (expected ? k.replace(/w/gi, "") === expected : isTransferKeys(k));
     if (keys.some((k) => !isExpected(k))) console.warn(JSON.stringify({ ctx: "ReceptionAI", event: "dtmf_unexpected", conversationId: conv.id }));
     let outcome = reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData);
-    if (outcome === "review" && keys.some(isExpected)) outcome = "derived";
+    // Marcar no confirma que contestaran: si además pidió una persona, no se da por «devolver la llamada» ni por
+    // transferida; queda por revisar. Una solicitud ya registrada o una llamada fallida no cambian
+    if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" ? "review" : "derived";
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
