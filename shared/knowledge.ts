@@ -237,6 +237,20 @@ export function titleNamed(e: KnowledgeEntry, qTokens: readonly string[]): boole
   return t.every((x) => q[stem(x)]);
 }
 
+/** La marca va en casi todas las preguntas y en casi ninguna ficha dice de qué trata: no cuenta para la cobertura. */
+const BRAND_WORDS = new Set(["big", "elephant"]);
+/** En una pregunta larga (como las que redacta un asistente) bastan estos términos propios aunque no sumen la mitad. */
+const LONG_QUERY = { terms: 6, matched: 3 } as const;
+
+export function relevantEnough(e: KnowledgeEntry, qTokens: readonly string[], minCoverage: number): boolean {
+  if (qTokens.length < 2 || titleNamed(e, qTokens)) return true;
+  const own = qTokens.filter((t) => !BRAND_WORDS.has(t));
+  const topic = own.length ? own : qTokens;
+  const coverage = queryCoverage(e, topic);
+  if (coverage >= minCoverage) return true;
+  return topic.length >= LONG_QUERY.terms && Math.round(coverage * topic.length) >= LONG_QUERY.matched;
+}
+
 export interface Retrieved {
   entry: KnowledgeEntry;
   score: number;
@@ -330,7 +344,7 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
     .map((e) => scoreEntry(e, qTokens, qNorm, opts.lang))
     .filter((r): r is Retrieved => r !== null && r.score >= minScore)
     .filter((r) => {
-      if (qTokens.length < 2 || queryCoverage(r.entry, qTokens) >= minCoverage || titleNamed(r.entry, qTokens)) return true;
+      if (relevantEnough(r.entry, qTokens, minCoverage)) return true;
       dropped.push({ id: r.entry.id, reason: "low_relevance" });
       return false;
     })
