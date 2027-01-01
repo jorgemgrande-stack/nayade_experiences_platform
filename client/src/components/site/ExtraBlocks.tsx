@@ -5,7 +5,7 @@
  */
 import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, Minus, X } from "lucide-react";
+import { ArrowRight, Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
@@ -185,6 +185,15 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
       </ol>
     </div>
   );
+}
+
+/** Número con color propio: suave en reposo y macizo en la pestaña activa, con el texto que más contraste tenga. */
+export function numberStyle(color: string | undefined, active: boolean): { color: string; backgroundColor: string } | undefined {
+  const m = /^#([0-9a-f]{6})$/i.exec(color ?? "");
+  if (!m) return undefined;
+  if (!active) return { color: `#${m[1]}`, backgroundColor: `#${m[1]}2e` };
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return { color: 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}` };
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
@@ -387,9 +396,10 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
                 : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
             )}
           >
-            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberStyle(t.numberColor, on)}>{num(i)}</span>}
             <span {...inner.attrs(`items.${i}.label`)} className={cn("min-w-0 flex-1", inner.hidden(`items.${i}.label`) && "sr-only")}>{t.label || `${words().tab} ${i + 1}`}</span>
             {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
+            {d.activeMark === "arrow" && on && <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
           </button>
         );
       })}

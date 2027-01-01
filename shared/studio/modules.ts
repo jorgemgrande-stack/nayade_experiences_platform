@@ -695,6 +695,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "frameBarColor", label: "Color de la barra de la ventana", kind: "color", optional: true, onlyWhen: { key: "imageFrame", value: "browser" } },
     { key: "imageInset", label: "Margen alrededor de la imagen (px)", kind: "text", optional: true, sparse: true, max: 3, hint: "Separa la imagen del borde del panel sin mover el texto. De 0 a 80." },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "activeMark", label: "Señal en la pestaña activa", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "arrow", label: "Flecha al final" }] },
     { key: "stateColors", label: "Colores por estado (todas las pestañas)", kind: "stateColors", optional: true, hint: "Fondo, texto y borde de la pestaña y del panel en cada estado, por dispositivo. Vacío: los colores del tema." },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
     {
@@ -714,6 +715,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "imageUrl", label: "Imagen asociada", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "frameTitle", label: "Título en la barra de la ventana", kind: "text", sparse: true, max: 80 },
+        { key: "numberColor", label: "Color del número de esta pestaña", kind: "color", sparse: true },
         { key: "badge", label: "Etiqueta (opcional)", kind: "text", sparse: true, max: 40 },
         { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", sparse: true, max: 60 },
