@@ -34,6 +34,8 @@ export const guideRouter = router({
     .mutation(({ ctx, input }) => handle(() => svc().approve(input.assistant, input.expectedVersion, ctx.user.id, input.acceptForbidden))),
   restore: adminProcedure.input(z.object({ assistant, version: id, expectedVersion: version }))
     .mutation(({ ctx, input }) => handle(() => svc().restore(input.assistant, input.version, ctx.user.id, input.expectedVersion))),
+  setApplied: adminProcedure.input(z.object({ assistant, on: z.boolean() }))
+    .mutation(({ ctx, input }) => handle(() => svc().setApplied(input.assistant, input.on, ctx.user.id))),
   cases: adminProcedure.query(() => handle(() => svc().cases())),
   saveCase: adminProcedure
     .input(z.object({

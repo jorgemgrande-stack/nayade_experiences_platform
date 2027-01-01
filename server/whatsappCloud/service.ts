@@ -13,6 +13,7 @@
  *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
+import { guideBlock } from "../../shared/knowledgeGuide";
 import { isAiExhausted } from "../ai/credits";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
 import {
@@ -76,6 +77,8 @@ export interface WhatsappDeps {
   llm: (messages: LlmMessage[], o?: { structured: "decision" }) => Promise<string>;
   /** Base de conocimiento de la empresa (la de Reception AI y su catálogo publicado), como texto para la IA. */
   knowledge: () => Promise<string>;
+  /** Guía de comportamiento aprobada y encendida para WhatsApp; null = ninguna. */
+  behaviourGuide?: () => Promise<string | null>;
   /** Lectura con estado del conocimiento (Elephant Knowledge). Sin ella, `knowledge` se trata como `ok`; si lanza, como `error`. */
   knowledgeReading?: (query: string) => Promise<KnowledgeReading>;
   /** Tiempo máximo de la lectura del conocimiento (por defecto 8 s). */
@@ -460,7 +463,9 @@ export class WhatsappService {
     if (gate.caution !== "none") rules.push(CAUTION_RULES[gate.caution]);
     if (gate.block === null) rules.push(CONVERSATIONAL_RULE);
     if (settings.extraRules) rules.push(`Indicaciones del negocio: ${oneLine(settings.extraRules)}`);
-    return `${rules.map((r) => `- ${r}`).join("\n")}\n\n# Conocimiento\n${knowledge}`;
+    // Solo con conocimiento utilizable: sin él se conversa sin dar datos, y un ejemplo de la guía podría traer uno
+    const guide = gate.block === null ? null : ((await this.d.behaviourGuide?.().catch(() => null)) ?? null);
+    return `${rules.map((r) => `- ${r}`).join("\n")}${guide ? `\n\n${guideBlock(guide)}` : ""}\n\n# Conocimiento\n${knowledge}`;
   }
 
   /**

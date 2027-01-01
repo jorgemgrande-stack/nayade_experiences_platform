@@ -1,11 +1,11 @@
 /**
  * Guía de comportamiento por asistente y casos de entrenamiento (fase 2a), sobre las mismas tablas del conocimiento (sin
  * migración propia; necesita la 0121). Por asistente hay un borrador (`<asistente>:draft`) y una guía aprobada (`<asistente>`),
- * cuyas versiones son el historial de aprobaciones. Ningún asistente la aplica todavía.
+ * cuyas versiones son el historial de aprobaciones. Un asistente la aplica solo con su interruptor encendido.
  */
 import { contentHash, usageOf, type KnowledgeEntry } from "../../shared/knowledge";
 import {
-  CASE_LIMITS, CASE_SOURCE, GUIDE_ASSISTANTS, GUIDE_BUDGET, GUIDE_SOURCE, compileGuide, confidentialLeaks, draftRef, forbiddenPhrases,
+  CASE_LIMITS, CASE_SOURCE, GUIDE_ASSISTANTS, GUIDE_BUDGET, GUIDE_SOURCE, appliedRef, compileGuide, confidentialLeaks, draftRef, forbiddenPhrases,
   guideRef, type GuideAssistant, type GuideLang, type TrainingCase,
 } from "../../shared/knowledgeGuide";
 import { KnowledgeError } from "./service";
@@ -76,6 +76,40 @@ export class GuideService {
     };
   }
 
+  /** El texto que el asistente debe aplicar, o null. Falla cerrado: apagada, sin aprobar o con algo hoy confidencial. */
+  private inEffect(all: readonly KnowledgeEntry[], assistant: GuideAssistant): string | null {
+    if (this.find(all, appliedRef(assistant))?.status !== "published") return null;
+    const approved = this.find(all, guideRef(assistant));
+    const text = contentOf(approved);
+    if (approved?.status !== "published" || !text) return null;
+    const checks = this.checks(all, assistant, text);
+    return checks.confidential.length || checks.overBudget ? null : text;
+  }
+
+  async activeGuide(assistant: GuideAssistant): Promise<string | null> {
+    // Apagada (lo habitual): basta mirar el interruptor, sin leer todo el conocimiento en cada mensaje
+    if (this.store.bySource) {
+      try {
+        if (this.find(await this.store.bySource(GUIDE_SOURCE), appliedRef(assistant))?.status !== "published") return null;
+      } catch (e) { if (e instanceof KnowledgeNotInstalled) return null; throw e; }
+    }
+    const all = await this.entries();
+    return all ? this.inEffect(all, assistant) : null;
+  }
+
+  /** Encender o apagar la guía en un asistente. Encender exige una guía aprobada. */
+  async setApplied(assistant: GuideAssistant, on: boolean, actor: number | null) {
+    if (actor == null) throw invalid("Aplicar la guía requiere la decisión de una persona.");
+    const all = await this.required();
+    if (on && !contentOf(this.find(all, guideRef(assistant)))) throw invalid("Aprueba una guía antes de aplicarla.");
+    const cur = this.find(all, appliedRef(assistant));
+    if ((cur?.status === "published") === on) return;
+    await this.write(cur, input({
+      title: `Guía de comportamiento (aplicar): ${assistant}`, source: GUIDE_SOURCE, sourceRef: appliedRef(assistant),
+      content: on ? "on" : "off", status: on ? "published" : "archived",
+    }), actor);
+  }
+
   private async write(cur: KnowledgeEntry | null, next: EntryInput, actor: number | null) {
     try {
       if (cur) await this.store.update(Number(cur.id.slice(2)), next, actor);
@@ -102,6 +136,8 @@ export class GuideService {
     return {
       available: true as const,
       budget: GUIDE_BUDGET[assistant],
+      applied: this.find(all, appliedRef(assistant))?.status === "published",
+      inEffect: this.inEffect(all, assistant) != null,
       draft: draft ? { content: contentOf(draft), version: draft.version, edited: draft.manualOverride, updatedAt: draft.updatedAt, checks: this.checks(all, assistant, contentOf(draft)) } : null,
       // Lo aprobado se vuelve a comprobar: algo puede haberse marcado como confidencial después de aprobarlo.
       approved: approved ? { content: contentOf(approved), version: approved.version, updatedAt: approved.updatedAt, checks: this.checks(all, assistant, contentOf(approved)) } : null,

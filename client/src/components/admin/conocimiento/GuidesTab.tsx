@@ -43,7 +43,8 @@ export function GuidesTab() {
   const save = trpc.knowledge.guide.save.useMutation({ onSuccess: async (_r, v) => { await utils.knowledge.guide.invalidate(); discard(v.assistant); toast.success(t("conocimiento.guides.saved")); }, onError });
   const approve = trpc.knowledge.guide.approve.useMutation({ onSuccess: () => { refresh(); toast.success(t("conocimiento.guides.approved")); }, onError });
   const restore = trpc.knowledge.guide.restore.useMutation({ onSuccess: (_r, v) => { discard(v.assistant); refresh(); toast.success(t("conocimiento.guides.restored")); }, onError });
-  const busy = generate.isPending || save.isPending || approve.isPending || restore.isPending;
+  const apply = trpc.knowledge.guide.setApplied.useMutation({ onSuccess: () => { refresh(); toast.success(t("conocimiento.guides.applySaved")); }, onError });
+  const busy = apply.isPending || generate.isPending || save.isPending || approve.isPending || restore.isPending;
 
   const runGenerate = async (overwrite: boolean) => {
     try {
@@ -91,6 +92,15 @@ export function GuidesTab() {
           <SelectContent>{GUIDE_ASSISTANTS.map((a) => <SelectItem key={a} value={a}>{t(`conocimiento.channel.${a}`)}</SelectItem>)}</SelectContent>
         </Select>
       </Field>
+
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <div className="flex items-center gap-2">
+          <Checkbox id="g-applied" checked={data.applied} disabled={busy || (!data.applied && !data.approved)} onCheckedChange={(v) => apply.mutate({ assistant, on: v === true })} />
+          <Label htmlFor="g-applied">{t("conocimiento.guides.applyLabel")}</Label>
+        </div>
+        <p className="text-xs text-muted-foreground">{t(assistant === "voice" ? "conocimiento.guides.applyHintVoice" : "conocimiento.guides.applyHint")}</p>
+        {data.applied && !data.inEffect && <Notice tone={assistant === "voice" ? "danger" : "warning"} title={t(assistant === "voice" ? "conocimiento.guides.applyBlockedVoice" : "conocimiento.guides.applyBlocked")} />}
+      </div>
 
       <section className="space-y-3" aria-labelledby="g-draft-title">
         <h2 id="g-draft-title" className="text-base font-semibold text-foreground">{t("conocimiento.guides.draftTitle")}</h2>

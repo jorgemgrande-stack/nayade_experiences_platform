@@ -48,7 +48,7 @@ function fakeGraph(o: { fail?: { status: number; message: string }; templates?: 
 const respond = (reply: string) => JSON.stringify({ decision: "respond", reply });
 const HANDOFF_OUT = JSON.stringify({ decision: "handoff", reply: "" });
 
-function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fakeGraph>; llm?: (m: any[]) => Promise<string>; knowledge?: string; quota?: number; now?: Date } = {}) {
+function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fakeGraph>; llm?: (m: any[]) => Promise<string>; knowledge?: string; quota?: number; now?: Date; guide?: () => Promise<string | null> } = {}) {
   const now = o.now ?? NOW;
   const store = new MemoryWhatsappStore(() => now.getTime());
   const graph = o.graph ?? fakeGraph();
@@ -66,6 +66,7 @@ function setup(o: { creds?: Record<string, string>; graph?: ReturnType<typeof fa
       return o.llm ? o.llm(m) : respond("Sí, tenemos parking gratuito junto al puerto.");
     },
     knowledge: async () => o.knowledge ?? "# Negocio\nNombre: Empresa QA\n- ¿Hay parking?: Sí, gratuito junto al puerto.",
+    ...(o.guide ? { behaviourGuide: o.guide } : {}),
     companyName: () => "Empresa QA",
     quota: {
       reserve: async (day, limit) => {
@@ -243,6 +244,22 @@ describe("IA: apagada por defecto, sugerencias y respuesta automática", () => {
     await expect(svc.suggest(1, 1)).rejects.toMatchObject({ code: "not_configured" });
     expect(llmCalls).toHaveLength(0);
     expect(graph.calls).toHaveLength(0);
+  });
+
+  it("la guía de comportamiento solo se añade si está encendida; apagada o con fallo, las instrucciones son las de siempre", async () => {
+    const promptWith = async (guide?: () => Promise<string | null>) => {
+      const { svc, llmCalls } = setup({ guide });
+      await svc.saveSettings({ ...DEFAULT_WHATSAPP_SETTINGS, aiMode: "suggest" }, 1);
+      await svc.handleWebhook(inboundPayload());
+      await svc.suggest(1, 5);
+      return llmCalls[0][0].content as string;
+    };
+    const base = await promptWith();
+    expect(await promptWith(async () => null)).toBe(base);
+    expect(await promptWith(async () => Promise.reject(new Error("db caída")))).toBe(base);
+    const guided = await promptWith(async () => "SYNTH-GUIA pregunta primero");
+    expect(guided).toContain("SYNTH-GUIA pregunta primero");
+    expect(guided.replace(/\n\n# Guía de comportamiento[\s\S]*?(?=\n\n# Conocimiento)/, "")).toBe(base);
   });
 
   it("sugerencia con la base de conocimiento de la empresa: no se envía, queda registrada y el agente la envía revisada", async () => {
