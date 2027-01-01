@@ -599,7 +599,7 @@ describe.skipIf(!URL_)("Zadarma (routers reales, Zadarma simulado, dos empresas)
     expect([0, 65]).toContain(reviews[0].deltaSeconds);
     // El consumo informado tras resolver y tras «reiniciar» (almacén y servicio nuevos, sin estado en memoria) coincide con el registro persistido
     const persisted = async () => { const [row] = (await dbs[A].query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS c, COALESCE(SUM(seconds), 0) AS s FROM zadarma_call_usage"))[0]; return { calls: Number(row.c), seconds: Number(row.s) }; };
-    const shown = ok(await query(A, "zadarma.usageReport")) as { calls: number; seconds: number };
+    const shown = ok(await query(A, "zadarma.usageReport", { period: "all" })) as { calls: number; seconds: number };
     expect({ calls: shown.calls, seconds: shown.seconds }).toEqual(await persisted());
     const { runWithTenant } = await import("../_core/tenant");
     const { TenantDbZadarmaStore } = await import("./store");
