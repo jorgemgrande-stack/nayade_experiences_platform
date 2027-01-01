@@ -2001,6 +2001,8 @@ export const expenses = mysqlTable("expenses", {
   // Default true para compatibilidad total con datos previos.
   isOperational: boolean("isOperational").default(true).notNull(),
   createdBy: int("createdBy"),
+  /** Sede del gasto (varias sedes). Nulo: sin clasificar, solo lo ve quien trabaja en todas. */
+  siteId: varchar("site_id", { length: 63 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

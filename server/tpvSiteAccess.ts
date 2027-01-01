@@ -2,11 +2,11 @@
  * Acceso por sede en el TPV (varias sedes, Business): toda operación sobre una caja, una sesión o una venta exige
  * trabajar en su sede. La sesión y sus ventas conservan la sede que tenían, aunque después la caja cambie de sede.
  */
-import { and, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { cancellationRequests, cashRegisters, cashSessions, expenses, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { TRPCError } from "@trpc/server";
-import { assertUserSite, siteRestrictionSql, userSiteRestriction } from "./sitesDb";
+import { assertUserSite, companySites, multiSiteLicensed, siteRestrictionSql, userSiteRestriction, userSiteScope } from "./sitesDb";
 
 type User = { id: number; role: string };
 
@@ -73,15 +73,38 @@ export async function foreignSaleIds(user: User): Promise<number[]> {
   return rows.map((r) => Number(r.id));
 }
 
-/**
- * Gastos visibles con sedes asignadas (el gasto no guarda sede): las retiradas de sus turnos de caja y los que
- * registró a mano la propia persona. `undefined`: sin restricción.
- */
+/** Sedes activas y, de ellas, las de la persona; `global`: trabaja en todas. */
+export async function expenseSites(user: User) {
+  const multiSite = await multiSiteLicensed(false);
+  const active = multiSite ? (await companySites()).sites.filter((x) => x.status === "active") : [];
+  const scope = await userSiteScope(user);
+  const sites = scope ? active.filter((x) => scope.includes(x.siteId)) : active;
+  return { multiSite, scope, sites, global: !scope || sites.length === active.length };
+}
+
+/** Gastos visibles: los de sus sedes. Los que no tienen sede, solo para quien trabaja en todas. `undefined`: sin restricción. */
 export async function expenseSiteFilter(user: User): Promise<SQL | undefined> {
-  const own = await tpvSiteFilters(user);
-  if (!own.session) return undefined;
-  const session = sql`CAST(REGEXP_SUBSTR(${expenses.notes}, '(?<=#)[0-9]+') AS UNSIGNED)`;
-  return sql`((${expenses.source} = 'tpv' AND ${own.session(session)}) OR (COALESCE(${expenses.source}, 'manual') <> 'tpv' AND ${expenses.createdBy} = ${user.id}))`;
+  const { scope, global } = await expenseSites(user);
+  return global || !scope ? undefined : inArray(expenses.siteId, scope);
+}
+
+/** Sede con la que se guarda un gasto nuevo: la pedida si es de la persona; la única que tiene; si no, ha de elegirla. */
+export async function resolveExpenseSite(user: User, requested?: string | null): Promise<string | null> {
+  const { multiSite, sites } = await expenseSites(user);
+  if (!multiSite) return null;
+  if (requested) {
+    if (!sites.some((x) => x.siteId === requested)) throw new TRPCError({ code: "FORBIDDEN", message: "No puedes registrar gastos en esa sede" });
+    return requested;
+  }
+  if (sites.length === 1) return sites[0].siteId;
+  throw new TRPCError({ code: "BAD_REQUEST", message: "Selecciona la sede del gasto" });
+}
+
+/** Sede de una retirada de caja: la de su turno. */
+export async function expenseSiteOfSession(sessionId: number): Promise<string | null> {
+  if (!(await multiSiteLicensed(false))) return null;
+  const [x] = await legacyDb().select({ siteId: cashSessions.siteId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
+  return x?.siteId ?? (await companySites()).primarySiteId;
 }
 
 export async function assertOwnExpense(user: User, expenseId: number): Promise<void> {

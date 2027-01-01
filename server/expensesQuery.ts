@@ -9,10 +9,11 @@
  *
  * Nada de aquí escribe en la base de datos ni cambia importes, impuestos o estados.
  */
-import { and, desc, eq, gte, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import { expenseFiles, expenses } from "../drizzle/schema";
 
 export type ExpenseFilters = {
+  siteId?: string;
   dateFrom?: string;
   dateTo?: string;
   categoryId?: number;
@@ -51,6 +52,8 @@ export function buildExpenseConditions(input: ExpenseFilters): SQL | undefined {
     conditions.push(or(like(expenses.concept, pattern), like(expenses.supplierName, pattern))!);
   }
   if (input.source) conditions.push(eq(expenses.source, input.source));
+  // «none»: los que aún no tienen sede
+  if (input.siteId) conditions.push(input.siteId === "none" ? isNull(expenses.siteId) : eq(expenses.siteId, input.siteId));
   if (input.attachment === "missing") conditions.push(eq(expenses.missingAttachment, true));
   return conditions.length ? and(...conditions) : undefined;
 }

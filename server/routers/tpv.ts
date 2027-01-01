@@ -147,7 +147,7 @@ import { issuerSnapshotForNewInvoice } from "../issuerSnapshot";
 import { cashSaleDocument, formatRecipientAddress, invoicePaymentMethodFromTicket, proposeTicketInvoiceRecipient } from "../../shared/ticketInvoice";
 import { applyTpvPricingRules, tpvLinePrices } from "../pricingRulesDb";
 import { resolveSiteFilter, resolveSiteForWrite, siteCondition, userSiteScope, companySites, assertAllSites, assertUserSite, siteRestrictionSql, userSiteRestriction } from "../sitesDb";
-import { assertRegisterSiteAccess, assertSaleSiteAccess, assertSessionSiteAccess } from "../tpvSiteAccess";
+import { expenseSiteOfSession, assertRegisterSiteAccess, assertSaleSiteAccess, assertSessionSiteAccess } from "../tpvSiteAccess";
 import { siteOfStored } from "../../shared/sites";
 
 type FiscalData = { fiscalRegime: "reav" | "general" | "mixed"; taxRate: number; providerPercent: number; agencyMarginPercent: number };
@@ -1172,6 +1172,7 @@ export const tpvRouter = router({
                 status: "conciliado",
                 notes: `Retirada de caja TPV — sesión #${input.sessionId}. Cajero: ${ctx.user.name ?? ctx.user.email}. Motivo: ${input.reason}`,
                 source: "tpv",
+                siteId: await expenseSiteOfSession(input.sessionId),
                 createdBy: ctx.user.id ? Number(ctx.user.id) : undefined,
               });
               // Contabilidad general: el gasto de esta salida (para contabilizarla una sola vez)

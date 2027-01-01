@@ -39,7 +39,7 @@ import { TRPCError } from "@trpc/server";
 import { getDefaultCashAccountId, createCashMovementIfNotExists } from "./cashRegisterHelper";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 import { listExpenses, summarizeExpenses } from "../expensesQuery";
-import { assertOwnExpense, expenseSiteFilter } from "../tpvSiteAccess";
+import { assertOwnExpense, expenseSiteFilter, expenseSites, resolveExpenseSite } from "../tpvSiteAccess";
 import { assertOwnReservation } from "../salesSiteGuard";
 
 // --- helpers -----------------------------------------------------------------
@@ -195,6 +195,7 @@ const expenseInputSchema = z.object({
   // false = "solo fiscal" (gestoría/IVA/IS/tesorería sí, pero NO en KPIs operativos).
   // Default true para mantener compatibilidad con la UX existente.
   isOperational: z.boolean().default(true),
+  siteId: z.string().max(63).nullish(),
 });
 
 /**
@@ -233,9 +234,26 @@ const expenseFilterShape = {
   search: z.string().max(200).optional(),
   source: z.string().max(32).optional(),
   attachment: z.enum(["missing"]).optional(),
+  siteId: z.string().max(63).optional(),
 };
 
 const expensesRouter = router({
+  /** Sedes que la persona puede poner a un gasto. */
+  siteOptions: adminProcedure.query(async ({ ctx }) => {
+    const x = await expenseSites(asUser(ctx.user));
+    return { multiSite: x.multiSite, canClassify: x.global, sites: x.sites.map((site) => ({ siteId: site.siteId, name: site.name })) };
+  }),
+
+  /** Administración clasifica por sede gastos ya registrados; no cambia ningún otro dato. */
+  assignSite: companyManage
+    .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(500), siteId: z.string().min(1).max(63) }))
+    .mutation(async ({ input, ctx }) => {
+      const siteId = await resolveExpenseSite(asUser(ctx.user), input.siteId);
+      if (!siteId) throw new TRPCError({ code: "BAD_REQUEST", message: "Tu plan no incluye varias sedes" });
+      await db.update(expenses).set({ siteId }).where(inArray(expenses.id, input.ids));
+      return { ok: true, updated: input.ids.length };
+    }),
+
   list: adminProcedure
     .input(z.object({
       ...expenseFilterShape,
@@ -270,6 +288,7 @@ const expensesRouter = router({
         productId: input.productId ?? null,
         ...computeExpenseFiscal(input),
         createdBy: ctx.user.id,
+        siteId: await resolveExpenseSite(asUser(ctx.user), input.siteId),
       });
       const expenseId = (res as { insertId: number }).insertId;
       if (input.paymentMethod === "cash" || input.paymentMethod === "tpv_cash") {
@@ -297,17 +316,15 @@ const expensesRouter = router({
   update: manageProcedure
     .input(expenseInputSchema.extend({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      const { id, ...data } = input;
-      if (await expenseSiteFilter(asUser(ctx.user))) {
-        await assertOwnExpense(asUser(ctx.user), id);
-        if (data.reservationId) await assertOwnReservation(asUser(ctx.user), data.reservationId);
-        // La retirada de caja conserva la referencia a su turno, que decide en qué sede se ve
-        const [current] = await db.select({ source: expenses.source, notes: expenses.notes }).from(expenses).where(eq(expenses.id, id));
-        const turn = current?.source === "tpv" ? current.notes?.match(/#\d+/)?.[0] : undefined;
-        if (turn && data.notes?.match(/#\d+/)?.[0] !== turn) data.notes = current.notes ?? undefined;
-      }
+      const { id, siteId, ...data } = input;
+      await assertOwnExpense(asUser(ctx.user), id);
+      if (data.reservationId) await assertOwnReservation(asUser(ctx.user), data.reservationId);
+      // Sin cambio de sede no se toca; cambiarla exige que la nueva sea de la persona
+      const [current] = await db.select({ siteId: expenses.siteId }).from(expenses).where(eq(expenses.id, id));
+      const moved = siteId && siteId !== current?.siteId ? { siteId: await resolveExpenseSite(asUser(ctx.user), siteId) } : {};
       await db.update(expenses).set({
         ...data,
+        ...moved,
         supplierId: data.supplierId ?? null,
         reservationId: data.reservationId ?? null,
         productId: data.productId ?? null,
