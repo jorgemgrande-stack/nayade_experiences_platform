@@ -11,7 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
-import { dtmfKeysSent, isTransferKeys } from "../voiceDtmfTransfer";
+import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
@@ -98,6 +98,8 @@ export interface ReceptionDeps {
    * Asistente de la empresa ya conectado desde «Llamadas IA» (bóveda). Si existe y la recepcionista no tiene uno propio, se
    * reutiliza ese: aquí no se crea un segundo. `ownInstructions`: sus instrucciones no salen de esta pantalla.
    */
+  /** Código de traspaso que la empresa ha elegido marcar, si tiene la transferencia por teclado. */
+  dtmfKeys?: () => Promise<string | null>;
   connectedAssistant?: () => Promise<{ id: string; name: string | null; ownInstructions: boolean } | null>;
   /**
    * Reclamo «una solicitud por llamada», compartido con el webhook de Vapi (ambos crean leads). Sin él, uno en memoria.
@@ -467,6 +469,7 @@ export class ReceptionService {
           if (found.ok) {
             const live = await found.json();
             body = preserveLiveAssistant(payload, live, chosen);
+            if (hasMaskedValue(body)) throw new ReceptionError("unavailable", "Vapi devuelve algún dato oculto de tu asistente y reenviarlo lo borraría. No se ha cambiado nada.");
             await this.d.backup?.(live).catch(() => {
               throw new ReceptionError("unavailable", "No se ha podido guardar la copia de tu asistente: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
             });
@@ -697,16 +700,20 @@ export class ReceptionService {
     const endedReason = typeof msg.endedReason === "string" ? msg.endedReason.slice(0, 80) : typeof call.endedReason === "string" ? call.endedReason.slice(0, 80) : null;
     const summary = cleanText(msg.analysis?.summary ?? msg.summary, 2000);
     const phone = this.callerOf(call.customer?.number, await this.ownNumbersSafe());
-    // Transferencia por teclado: consta como iniciada (no como atendida) y cualquier otra tecla marcada se avisa
+    // Transferencia por teclado: marcar no es que atiendan, así que no tapa un fallo ni una devolución pedida. Cualquier
+    // código distinto del elegido se avisa
     const keys = dtmfKeysSent(msg);
-    if (keys.some((k) => !isTransferKeys(k))) console.warn(JSON.stringify({ ctx: "ReceptionAI", event: "dtmf_unexpected", conversationId: conv.id }));
-    const reason = keys.some(isTransferKeys) ? "dtmf-transfer" : endedReason;
+    const expected = keys.length ? await this.d.dtmfKeys?.().catch(() => null) : null;
+    const isExpected = (k: string) => (expected ? k.replace(/w/gi, "") === expected : isTransferKeys(k));
+    if (keys.some((k) => !isExpected(k))) console.warn(JSON.stringify({ ctx: "ReceptionAI", event: "dtmf_unexpected", conversationId: conv.id }));
+    let outcome = reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData);
+    if (outcome === "review" && keys.some(isExpected)) outcome = "derived";
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
       ...(summary ? { summary } : {}),
       ...(!conv.customerPhone && phone ? { customerPhone: phone } : {}),
-      ...(conv.outcomeSource === "manual" ? {} : { outcome: reportedOutcome(conv.outcome, reason, duration, msg.analysis?.structuredData) }),
+      ...(conv.outcomeSource === "manual" ? {} : { outcome }),
     });
     return true;
   }

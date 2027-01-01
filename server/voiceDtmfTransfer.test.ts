@@ -61,6 +61,17 @@ describe("transferencia por teclado (DTMF)", () => {
     const kept = preserveLiveAssistant(await build(extras()), live);
     expect(applyVoiceChoice(kept, { voiceId: "es-ES-TrianaNeural", speed: 1.21 } as any).voice).toEqual(voice);
   });
+  it("otro proveedor de voz se conserva también con voz elegida en el perfil; un «colgar» propio no se duplica ni se borra", async () => {
+    const voice = { provider: "11labs", voiceId: "voz-qa", stability: 0.4 };
+    const manual = { type: "endCall", messages: [{ type: "request-start", content: "Adiós" }] };
+    const live = { voice, model: { tools: [manual] } };
+    const next = await build(extras());
+    const on = preserveLiveAssistant(next, live, { voice: true }) as any;
+    expect(on.voice).toEqual(voice);
+    expect(on.model.tools.filter((t: any) => t.type === "endCall")).toEqual([manual]);
+    const off = preserveLiveAssistant(await build(extras({ transferConsent: null })), on) as any;
+    expect(off.model.tools.filter((t: any) => t.type === "endCall")).toEqual([manual]);
+  });
   it("reconoce los valores ocultos y no confunde el texto de las instrucciones", () => {
     expect(hasMaskedValue({ server: { headers: { a: "[REDACTED]" } } })).toBe(true);
     expect(hasMaskedValue({ tools: [{ server: { secret: "********" } }] })).toBe(true);

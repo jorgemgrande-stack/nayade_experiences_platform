@@ -293,9 +293,10 @@ async function companyToolExtras(tenantId: string, strict: boolean): Promise<Too
     try {
       const { TenantDbZadarmaStore } = await import("./zadarma/store");
       const phone = new TenantDbZadarmaStore();
-      ownNumbers = (await phone.numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
-      const pbx = (await phone.pbxConfig().catch(() => null))?.config as { extensions?: Array<{ number?: unknown }> } | undefined;
+      const numbers = (await phone.numbers()).filter((n) => n.status === "active" || n.status === "suspended").map((n) => n.e164);
+      const pbx = (await phone.pbxConfig())?.config as { extensions?: Array<{ number?: unknown }> } | undefined;
       pbxExtensions = (pbx?.extensions ?? []).map((e) => String(e.number ?? "")).filter((n) => /^1\d\d$/.test(n));
+      ownNumbers = numbers;
     } catch (e) {
       // Sin centralita instalada no hay números propios; cualquier otro fallo dejaría la transferencia sin la guarda anti-bucle
       if (strict && settings.transferEnabled && !isMissingTable(e)) throw e;
@@ -320,6 +321,7 @@ async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: Pro
   if (!found || !found.settings.enabled) return profile;
   const consented = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
   const x = { ...consented, dtmfExtensions: authorizedDtmf(deps.tenantId(), consented) };
+  if (opts.strictTools && parseDtmfTransfer(x.transferConsent) && x.ownNumbers === undefined) throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer tu centralita: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
   const active = !!transferTarget(x) || !!dtmfTransfer(x) || x.knowledgeTool || x.settings.leadEnabled || x.settings.callbackEnabled;
   // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
   // en su pantalla (las demás empresas ya lo llevan en su propio perfil). El texto base sabe qué herramientas habrá.
