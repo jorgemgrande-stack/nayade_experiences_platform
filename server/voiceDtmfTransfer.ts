@@ -2,10 +2,10 @@
  * Transferencia por teclado (DTMF): la asistente marca en la llamada el código de traspaso de la centralita. Es la vía
  * para las llamadas que entran por SIP, donde la transferencia de Vapi no está validada (#2113).
  *
- * Apagada salvo elección expresa de la empresa. Límite que NO se puede cerrar desde el servidor: la herramienta «dtmf»
- * de Vapi recibe las teclas que decide el modelo, no admite fijarlas y Vapi no avisa al servidor al pulsarlas. Lo que
- * hay son barreras parciales (instrucciones y rechazo cuando el interlocutor dicta teclas) y una comprobación posterior
- * sobre el informe de la llamada.
+ * Apagada salvo elección expresa de la empresa. La herramienta «dtmf» de Vapi recibe las teclas que decide el modelo y
+ * Vapi no avisa al servidor al pulsarlas. La restricción la aplica Vapi antes de marcar, con un plan de rechazo que solo
+ * deja pasar el código autorizado y que rechaza también si no puede ver las teclas. Quedan las instrucciones, el rechazo
+ * cuando el interlocutor dicta teclas y una comprobación posterior sobre el informe de la llamada.
  * Enviar las teclas no demuestra que la centralita transfiera ni que alguien atienda.
  */
 
@@ -32,11 +32,41 @@ export const dtmfPhrases = (language: string) => PHRASES[language.slice(0, 2).to
 /** El interlocutor dictando teclas («marca asterisco…»): con eso en su último turno, la herramienta no se ejecuta. */
 export const DTMF_DICTATED = "(?i)(asterisco|almohadilla|[*#]|\\b(marca|pulsa|teclea)(me|r)? +(el |la |los |las )?([0-9]|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b)";
 
+/**
+ * Plantilla de rechazo: «false» (se ejecuta) solo si hay alguna llamada a «dtmf» sin resultado todavía y todas ellas
+ * llevan exactamente el código autorizado y ninguna de la conversación lleva otro. Cualquier otro caso, incluido que Vapi no incluya la llamada pendiente en
+ * `messages`, da «true» (rechazada).
+ */
+export function dtmfOnlyKeys(keys: string): string {
+  const expected = JSON.stringify({ keys });
+  return [
+    "{%- assign answered = '|' -%}",
+    "{%- for m in messages -%}{%- if m.role == 'tool' -%}{%- assign answered = answered | append: m.tool_call_id | append: '|' -%}{%- endif -%}{%- endfor -%}",
+    "{%- assign good = 0 -%}{%- assign bad = 0 -%}",
+    "{%- for m in messages -%}{%- for c in m.tool_calls -%}{%- if c.function.name == 'dtmf' -%}",
+    "{%- assign args = c.function.arguments | strip_newlines | replace: ' ', '' -%}",
+    "{%- assign mark = '|' | append: c.id | append: '|' -%}",
+    // Un código ajeno bloquea aunque figure como respondido (un id repetido no lo esconde)
+    `{%- if args != '${expected}' -%}{%- assign bad = bad | plus: 1 -%}{%- else -%}{%- unless answered contains mark -%}{%- assign good = good | plus: 1 -%}{%- endunless -%}{%- endif -%}`,
+    "{%- endif -%}{%- endfor -%}{%- endfor -%}",
+    "{%- if good > 0 and bad == 0 -%}false{%- else -%}true{%- endif -%}",
+  ].join("");
+}
+
 export function dtmfTools(t: DtmfTransfer, language: string): Array<Record<string, unknown>> {
   const dtmf = {
     type: "dtmf",
     messages: [{ type: "request-start", content: dtmfPhrases(language).start, blocking: true }],
-    rejectionPlan: { conditions: [{ type: "regex", regex: DTMF_DICTATED, target: { role: "user", position: -1 } }] },
+    rejectionPlan: {
+      conditions: [{
+        type: "group",
+        operator: "OR",
+        conditions: [
+          { type: "regex", regex: DTMF_DICTATED, target: { role: "user", position: -1 } },
+          { type: "liquid", liquid: dtmfOnlyKeys(dtmfKeys(t)) },
+        ],
+      }],
+    },
   };
   // Con consulta, la centralita solo une al cliente con el compañero cuando quien transfiere cuelga
   return t.mode === "consulta" ? [dtmf, { type: "endCall" }] : [dtmf];
