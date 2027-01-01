@@ -162,7 +162,7 @@ export const tpvAdvancedRouter = router({
     .input(z.object({ sessionId: id, declaredCash: amount, toUserId: id.nullish(), notes: note, idempotencyKey: key }))
     .mutation(async ({ ctx, input }) => {
       const s = await assertSessionAccess(ctx.user, input.sessionId);
-      if (input.toUserId) await assertRegisterRecipient(s.registerId, input.toUserId);
+      if (input.toUserId) await assertRegisterRecipient(s.registerId, input.toUserId, s.siteId);
       return adv.declareHandover({ sessionId: input.sessionId, declaredCash: input.declaredCash, toUserId: input.toUserId, notes: input.notes, key: input.idempotencyKey }, actorOf(ctx.user));
     }),
   receiveHandover: operateProc

@@ -269,6 +269,14 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     await get("tpv.getSale", { saleId: sale.id });
     await get("tpv.getActiveSession", { registerId: central });
     expect((await ess.m("a", "tpv.addCashMovement", { sessionId, type: "in", amount: 5, reason: "prueba" }, agA)).status).toBe(200);
+    // Caja abierta que cambia de sede: la sigue viendo (y manejando) quien trabaja en la sede de su sesión
+    await assign(["principal"]);
+    await ess.m("a", "tpv.setRegisterSite", { registerId: central, siteId: "sur" }, adA);
+    expect(ids(await get("tpv.getRegisterStatus"))).toEqual([central]);
+    await assign(["sur"]);
+    expect(ids(await get("tpv.getRegisterStatus"))).toEqual([]);
+    await ess.m("a", "tpv.setRegisterSite", { registerId: central, siteId: "principal" }, adA);
+    await assign(["principal", "norte"]);
     // Lo que afecta a toda la empresa exige todas las sedes
     expect(errCode(await ess.m("a", "tpv.setCutoffTime", { cutoff: "00:00" }, agA))).toBe("FORBIDDEN");
     await assign(["principal", "norte", "sur", "este", "oeste"]);

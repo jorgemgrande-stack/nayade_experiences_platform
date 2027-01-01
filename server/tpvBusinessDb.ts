@@ -129,11 +129,10 @@ export async function assertRegisterOperator(registerId: number, user: Actor): P
 }
 
 /** Quien va a recibir la caja tiene que poder operarla: si no, la entrega quedaría pendiente sin que pueda confirmarla. */
-export async function assertRegisterRecipient(registerId: number, userId: number): Promise<void> {
+export async function assertRegisterRecipient(registerId: number, userId: number, siteId: string | null): Promise<void> {
   const [u] = await db.select({ id: users.id, role: users.role, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
   if (!u) return; // la entrega ya explica que el usuario no existe
-  const [reg] = await db.select({ siteId: cashRegisters.siteId }).from(cashRegisters).where(eq(cashRegisters.id, registerId));
-  if (reg && !(await userMayUseSite({ id: u.id, role: String(u.role) }, reg.siteId))) {
+  if (!(await userMayUseSite({ id: u.id, role: String(u.role) }, siteId))) {
     throw new TRPCError({ code: "BAD_REQUEST", message: `${u.name ?? u.email} no trabaja en la sede de esta caja. Elige a otra persona.` });
   }
   await assertRegisterOperator(registerId, u).catch((e) => {
@@ -384,7 +383,7 @@ export interface SiteOverview {
 export async function supervisionOverview(own: SiteRestriction = null): Promise<{ day: string; sites: SiteOverview[] }> {
   const sites = await companySites();
   const regs = await db.select().from(cashRegisters);
-  const open = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt }).from(cashSessions).where(eq(cashSessions.status, "open"));
+  const open = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt }).from(cashSessions).where(and(eq(cashSessions.status, "open"), own ? siteRestrictionSql(cashSessions.siteId, own) : undefined));
   const company = await companyCutoff();
   const day = await registerOperationalDay(Date.now(), null, company);
   const since = Date.now() - 2 * 86_400_000;

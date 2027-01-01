@@ -390,16 +390,20 @@ export const tpvRouter = router({
   // Cajas activas con su sesión abierta (si la hay): selector de caja de la pantalla de venta
   getRegisterStatus: tpvAccessProc.query(async ({ ctx }) => {
     let regs = await db.select().from(cashRegisters).where(eq(cashRegisters.isActive, true));
-    // Varias sedes (Business): quien tiene sedes asignadas solo ve las cajas de sus sedes
-    const scope = await userSiteScope(ctx.user);
-    if (scope) {
-      const primary = regs.some((r) => !r.siteId) ? (await companySites()).primarySiteId : "";
-      regs = regs.filter((r) => scope.includes(siteOfStored(r.siteId, primary)));
-    }
     const open = await db
-      .select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt })
+      .select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt, siteId: cashSessions.siteId })
       .from(cashSessions)
       .where(eq(cashSessions.status, "open"));
+    // Varias sedes (Business): quien tiene sedes asignadas solo ve las cajas de sus sedes. Con la caja abierta manda
+    // la sede de la sesión (la caja puede haber cambiado de sede después)
+    const scope = await userSiteScope(ctx.user);
+    if (scope) {
+      const primary = (await companySites()).primarySiteId;
+      regs = regs.filter((r) => {
+        const s = open.find((o) => o.registerId === r.id);
+        return scope.includes(siteOfStored(s ? s.siteId : r.siteId, primary));
+      });
+    }
     return regs.map((r) => {
       const s = open.find((o) => o.registerId === r.id);
       return { id: r.id, name: r.name, location: r.location ?? null, siteId: r.siteId ?? null, openSession: s ? { id: s.id, cashierName: s.cashierName, openedAt: s.openedAt } : null };
