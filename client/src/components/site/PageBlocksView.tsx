@@ -18,6 +18,7 @@ import type { BlockVector } from "@shared/studio/vector";
 import { columnSequence, fractions, resolveSectionDevice } from "@shared/studio/sectionDevices";
 import { effectAnchors } from "@shared/studio/effects";
 import { captionPartKey, carouselImageSizes, carouselPro, freeNumber } from "@shared/studio/carrusel";
+import { WindowBar } from "@/components/site/WindowBar";
 import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
@@ -1096,16 +1097,7 @@ function CaptureFrame({ d, children }: { d: BlockOf<"image">["data"]; children: 
   const outer = cn("mx-auto overflow-hidden bg-card [&_img]:!rounded-none", FRAME_SHADOW[d.frameShadow ?? "m"], FRAME_TILT[d.frameTilt ?? "none"], frame === "phone" && "max-w-[18rem] rounded-[2.25rem] border-[10px] border-foreground/90", frame === "tablet" && "max-w-xl rounded-[1.6rem] border-[12px] border-foreground/90", frame === "browser" && "rounded-xl border border-border");
   return (
     <div data-frame={frame} className={outer}>
-      {frame === "browser" && (
-        <div className="flex h-9 items-center gap-3 border-b border-border bg-muted px-3" aria-hidden>
-          <span className="flex shrink-0 gap-1.5">
-            <i className="h-2.5 w-2.5 rounded-full bg-red-400/80" />
-            <i className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-            <i className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-          </span>
-          <span className="min-w-0 flex-1 truncate rounded-md bg-background px-3 py-0.5 text-center text-xs text-muted-foreground">{d.frameUrl || "tu-empresa.example"}</span>
-        </div>
-      )}
+      {frame === "browser" && <WindowBar title={d.frameTitle} url={d.frameUrl} dots={d.frameDots} barColor={d.frameBarColor} />}
       {children}
     </div>
   );

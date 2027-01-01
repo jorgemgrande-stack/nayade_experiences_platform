@@ -158,6 +158,35 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
         })}
       </Group>
 
+      <Group title={tx("Borde en degradado")} on={!!s.ring} onToggle={(v) => patch({ ring: v ? { w: 2, color: "primary", color2: "background", angle: 135 } : undefined }, "ring")}>
+        {s.ring && (
+          <>
+            <Num label={tx("Grosor")} value={s.ring.w} min={0} max={32} step={0.5} unit="px" onChange={(n) => patch({ ring: { ...s.ring!, w: n } }, "ringw")} />
+            <Swatches value={s.ring.color} label={tx("Color")} onPick={(c) => patch({ ring: { ...s.ring!, color: c } }, "ringc")} />
+            <Swatches value={s.ring.color2} label={tx("Segundo color")} onPick={(c) => patch({ ring: { ...s.ring!, color2: c } }, "ringc2")} />
+            <Num label={tx("Ángulo")} value={s.ring.angle} min={0} max={360} unit="°" onChange={(n) => patch({ ring: { ...s.ring!, angle: n } }, "ringa")} />
+            <select aria-label={tx("Dónde va el borde")} value={s.ring.target ?? "block"} onChange={(e) => patch({ ring: { ...s.ring!, target: e.target.value === "media" ? "media" : undefined } }, "ringt")} className={field}>
+              <option value="block">{tx("Alrededor del bloque")}</option>
+              <option value="media">{tx("Alrededor de sus imágenes")}</option>
+            </select>
+          </>
+        )}
+      </Group>
+
+      <Group title={tx("Placa de color detrás")} on={!!s.plate} onToggle={(v) => patch({ plate: v ? { color: "primary", x: 16, y: -16, rotate: -3, alpha: 60 } : undefined }, "plate")}>
+        {s.plate && (
+          <>
+            <Swatches value={s.plate.color} label={tx("Color")} onPick={(c) => patch({ plate: { ...s.plate!, color: c } }, "plc")} />
+            <Swatches value={s.plate.color2} label={tx("Segundo color")} onPick={(c) => patch({ plate: { ...s.plate!, color2: c } }, "plc2")} />
+            <Num label={tx("Desplazamiento horizontal")} value={s.plate.x} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, x: n } }, "plx")} />
+            <Num label={tx("Desplazamiento vertical")} value={s.plate.y} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, y: n } }, "ply")} />
+            <Num label={tx("Giro")} value={s.plate.rotate ?? 0} min={-45} max={45} step={0.5} unit="°" onChange={(n) => patch({ plate: { ...s.plate!, rotate: n } }, "plr")} />
+            <Num label={tx("Margen hacia dentro")} value={s.plate.inset ?? 0} min={0} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, inset: n } }, "pli")} />
+            <Num label={tx("Opacidad")} value={s.plate.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => patch({ plate: { ...s.plate!, alpha: n } }, "pla")} />
+          </>
+        )}
+      </Group>
+
       <Group title={tx("Esquinas independientes")} on={!!s.radius} onToggle={(v) => patch({ radius: v ? { tl: 12, tr: 12, br: 12, bl: 12 } : undefined }, "rad")}>
         {LOOK_CORNERS.map((c) => <Num key={c} label={tx(CORNER_LABEL[c])} value={s.radius?.[c] ?? 0} min={0} max={240} step={0.5} unit="px" onChange={(n) => patch({ radius: { ...(s.radius ?? {}), [c]: n } as LookState["radius"] }, `rad${c}`)} />)}
       </Group>

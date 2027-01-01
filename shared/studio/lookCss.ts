@@ -54,7 +54,8 @@ export function lookDeclarations(s: LookState, base: LookState | undefined): str
   }
   if (s.radius) {
     for (const c of LOOK_CORNERS) if (s.radius[c] !== undefined) out.push(`border-${CORNER_CSS[c]}-radius:${n(s.radius[c]!)}px`);
-    out.push("overflow:hidden");
+    // La placa asoma por fuera: recortar el bloque la escondería
+    if (!(s.plate ?? base?.plate)) out.push("overflow:hidden");
   }
   if (s.shadows || s.glow || s.halo) {
     const m = { ...(base ?? {}), ...s };
@@ -81,6 +82,27 @@ export function lookDeclarations(s: LookState, base: LookState | undefined): str
     const v = s.mask.kind === "image" && s.mask.image ? `url("${s.mask.image.replace(/["\\()\s]/g, (c) => encodeURIComponent(c))}")` : maskCss(s.mask.kind, s.mask.size);
     out.push(`-webkit-mask-image:${v}`, `mask-image:${v}`);
     if (s.mask.kind === "image") out.push("-webkit-mask-repeat:no-repeat", "mask-repeat:no-repeat", "-webkit-mask-position:center", "mask-position:center", `-webkit-mask-size:${s.mask.size >= 100 || s.mask.size <= 0 ? "contain" : `${s.mask.size}% auto`}`, `mask-size:${s.mask.size >= 100 || s.mask.size <= 0 ? "contain" : `${s.mask.size}% auto`}`);
+  }
+  return out;
+}
+
+/** Borde en degradado y placa desplazada: van en pseudoelementos (o en las propias imágenes), así no tocan el contenido. */
+function decorRules(sel: string, s: LookState): Array<[string, string[]]> {
+  const out: Array<[string, string[]]> = [];
+  const { ring, plate } = s;
+  // `:where` no suma especificidad: la posición propia del bloque (absoluta, fija) sigue mandando
+  if ((ring && ring.target !== "media") || plate) out.push([`:where(${sel.split(":")[0]})`, ["position:relative", ...(plate ? ["isolation:isolate"] : [])]]);
+  if (ring) {
+    const gradient = gradientCss("linear", color(ring.color), color(ring.color2), ring.angle);
+    if (ring.target === "media") out.push([`${sel} img:not([data-fx="icon"])`, [`padding:${n(ring.w)}px!important`, `background:${gradient}!important`]]);
+    else {
+      const full = "linear-gradient(#000 0 0)";
+      out.push([`${sel}::before`, ['content:""', "position:absolute", "inset:0", `padding:${n(ring.w)}px`, "border-radius:inherit", `background:${gradient}`, `-webkit-mask:${full} content-box,${full}`, "-webkit-mask-composite:xor", `mask:${full} content-box,${full}`, "mask-composite:exclude", "pointer-events:none", "z-index:1"]]);
+    }
+  }
+  if (plate) {
+    const fill = plate.color2 ? gradientCss("linear", color(plate.color, plate.alpha), color(plate.color2, plate.alpha), plate.angle) : color(plate.color, plate.alpha);
+    out.push([`${sel}::after`, ['content:""', "position:absolute", `inset:${n(plate.inset ?? 0)}px`, "border-radius:inherit", `background:${fill}`, `transform:translate(${n(plate.x)}px,${n(plate.y)}px) rotate(${n(plate.rotate ?? 0)}deg)`, "pointer-events:none", "z-index:-1"]]);
   }
   return out;
 }
@@ -113,8 +135,10 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   const baseDecl = base ? lookDeclarations(base, base) : [];
   if (look.video) baseDecl.push("position:relative", "isolation:isolate");
   rule(sel, baseDecl);
-  if (look.tablet) rule(sel, lookDeclarations(look.tablet, base), DEVICE_MEDIA.tablet);
-  if (look.mobile) rule(sel, lookDeclarations(look.mobile, base), DEVICE_MEDIA.mobile);
+  const decor = (selector: string, s: LookState, media?: string) => decorRules(selector, s).forEach(([x, d]) => rule(x, d, media));
+  if (base) decor(sel, base);
+  if (look.tablet) { rule(sel, lookDeclarations(look.tablet, base), DEVICE_MEDIA.tablet); decor(sel, look.tablet, DEVICE_MEDIA.tablet); }
+  if (look.mobile) { rule(sel, lookDeclarations(look.mobile, base), DEVICE_MEDIA.mobile); decor(sel, look.mobile, DEVICE_MEDIA.mobile); }
   if (hasStates || look.transition) {
     const t = look.transition ?? { ms: 200, ease: "ease" as const };
     const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
@@ -126,7 +150,11 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
     if (!st) continue;
     const decl = lookDeclarations(st, base);
     // El efecto de pasar el ratón solo en dispositivos que lo tienen (en táctil se quedaría «pegado»)
-    for (const suffix of STATE_SELECTORS[k]) rule(`${sel}${suffix}`, decl, k === "hover" ? "(hover:hover)" : undefined);
+    for (const suffix of STATE_SELECTORS[k]) {
+      const media = k === "hover" ? "(hover:hover)" : undefined;
+      rule(`${sel}${suffix}`, decl, media);
+      decor(`${sel}${suffix}`, st, media);
+    }
   }
   if (lookPaintsBackground(look)) css.push(`${sel}>*,${sel}>.container>*{background:none!important}`);
   return css.join("");
