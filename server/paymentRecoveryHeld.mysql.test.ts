@@ -63,7 +63,7 @@ describe("retenidas: flujos, lista permitida y código (sin base de datos)", () 
     expect(ledgerProblems(list, state(["0003_c"]), lane)[0]).toMatch(/Hueco: 0001_a/);
     expect(requiredMigrations(list, ["0001_a"]).map((x) => x.id)).toEqual(["0001_a", "0003_c"]);
     expect(requiredMigrations(list, ["0001_a", "0002_b"]).map((x) => x.id)).toEqual(["0001_a", "0002_b", "0003_c"]);
-    expect(loadMigrations(DIR).migrations.filter((x) => x.held).map((x) => x.id)).toEqual([ID]);
+    expect(loadMigrations(DIR).migrations.filter((x) => x.held).map((x) => x.id)).toEqual([ID, "0121_knowledge_usage"]);
   });
 });
 

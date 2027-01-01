@@ -219,6 +219,7 @@ import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
+import { studioChromeDraftRouter } from "./routers/studioChromeDraft";
 import { studioGlobalBlocksRouter } from "./routers/studioGlobalBlocks";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
@@ -1956,10 +1957,10 @@ export const appRouter = router({
       }),
 
     setPageInMenu: adminProcedure
-      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), zone: z.enum(["header", "footer"]), inMenu: z.boolean() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), zone: z.enum(["header", "footer"]), inMenu: z.boolean(), expectedDraft: z.string().max(40).nullable().optional() }))
       .mutation(async ({ input }) => {
         const { setPageInMenu } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => setPageInMenu(input.slug, input.zone, input.inMenu));
+        return pageBuilderCall(() => setPageInMenu(input.slug, input.zone, input.inMenu, input.expectedDraft));
       }),
 
     upsertPage: adminProcedure
@@ -3755,6 +3756,7 @@ export const appRouter = router({
   zadarma: zadarmaRouter,
   aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
+  studioChromeDraft: studioChromeDraftRouter,
   studioGlobalBlocks: studioGlobalBlocksRouter,
   copilot: copilotRouter,
   automations: automationsRouter,

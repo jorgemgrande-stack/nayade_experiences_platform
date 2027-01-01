@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import PublicLayout from "@/components/PublicLayout";
+import { ChromeDraftPreviewProvider } from "@/components/admin/studio/ChromeDraftPreviewProvider";
 import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView, StudioEditContext, type StudioEdit, type StudioEditA11y } from "@/components/site/PageBlocksView";
 import { DRAG_MIME, isToCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
@@ -420,6 +421,7 @@ export default function StudioCanvas() {
         {announcement.n % 2 ? " " : ""}
       </div>
       <WhatsappPreviewContext.Provider value={{ path: state?.pagePath ?? "/", draft: state?.whatsapp ?? null }}>
+      <ChromeDraftPreviewProvider path={state?.pagePath ?? "/"} partStyles={false}>
       <PublicLayout>
         {!state || !edit ? (
           <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label={tx("Cargando")}>
@@ -431,6 +433,7 @@ export default function StudioCanvas() {
           </StudioEditContext.Provider>
         )}
       </PublicLayout>
+      </ChromeDraftPreviewProvider>
       </WhatsappPreviewContext.Provider>
     </div>
   );

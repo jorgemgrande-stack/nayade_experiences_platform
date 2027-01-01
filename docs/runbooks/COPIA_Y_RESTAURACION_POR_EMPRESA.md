@@ -77,7 +77,7 @@ La base anterior no se borra: lo posterior a la copia se puede extraer de ella.
 
 ## Migraciones retenidas (`-- held:`)
 
-Ningún ejecutor (tampoco `migrate.ts`), ni el control de pendientes ni la verificación del esquema las exigen o aplican. Solo entran con `migrate-tenants --include-held <id> --only <empresa>` (una sola empresa, también en «live»), con la misma copia previa; `verify-tenant-schema --include-held <id>` las exige. Una vez anotada en el historial de una empresa, se verifica como cualquier otra. La lista de órdenes admitidas del workflow no incluye `--include-held`: la 0119 se aplica con su propio flujo (abajo).
+Ningún ejecutor (tampoco `migrate.ts`), ni el control de pendientes ni la verificación del esquema las exigen o aplican. Solo entran con `migrate-tenants --include-held <id> --only <empresa>` (una sola empresa, también en «live»), con la misma copia previa; `verify-tenant-schema --include-held <id>` las exige. Una vez anotada en el historial de una empresa, se verifica como cualquier otra. La lista de órdenes admitidas del workflow no incluye `--include-held`: la 0119 y la 0121 se aplican con su propio flujo (abajo).
 
 ## Recuperación de pagos (0119 y `PAYMENT_RECOVERY_TENANTS`)
 
@@ -97,3 +97,24 @@ Workflow «Despliegue Elephant Source», siempre UNA empresa en `only` y `confir
 - **Historial:** `tenant_events` del registro (`payment_recovery.*`).
 - **Desactivada:** los avisos nuevos siguen el camino de siempre; las filas pendientes se conservan. Los efectos con fecha límite pueden quedar «fuera de plazo» al reactivar.
 - La lista nunca admite `*` desde el flujo; si alguien lo puso a mano, activar y desactivar se niegan.
+
+## Uso del contenido de Knowledge (0121)
+
+Workflow «Despliegue Elephant Source», `only=big-elephant`, `confirm` = nombre del entorno, `commit` fijado y el mismo en todos los pasos.
+Todas las acciones van por el entorno `elephant-source-production` (en «live», `elephant-source-live`).
+
+| Orden | Acción | Qué hace |
+|---|---|---|
+| 0 | `conocimiento-uso-estado` | Solo lectura: esquema, entradas por uso e historial |
+| 1 | `conocimiento-uso-simulacion` | Solo lectura: identidad de la base, dependencias y que lo único que entraría es la 0121 |
+| 2 | `conocimiento-uso-copia` | Copia la empresa, la restaura en una base desechable y la compara. Da el identificador `copia` |
+| 3 | `conocimiento-uso-aplicar` (`copia=<identificador>`) | Solo con esa copia (misma empresa, base y entorno; menos de 24 h; sin cambios de la 0121 después). Aplica solo la 0121 y verifica el esquema |
+| 4 | `conocimiento-uso-estado` y `verificar-migraciones` | Solo lectura |
+| Vuelta atrás | `conocimiento-uso-revertir` | Copia comprobada, `0121_knowledge_usage.down.sql`, quita la anotación y verifica. No necesita `copia` |
+
+- **Production:** solo `big-elephant`, también en lectura (flujo, lista de órdenes y programa). En «live», cualquier empresa de pruebas para ensayar.
+- **Lo escrito entre la copia y la aplicación no está en la copia.** La migración solo añade una columna; la vuelta atrás no restaura la copia.
+- **Al revertir** se pierde la distinción entre información, entrenamiento y confidencial; no el contenido. Las entradas confidenciales siguen como `restricted` y las de entrenamiento como `internal`: los asistentes de cara al cliente siguen sin recibirlas.
+- **Cortes:** si se interrumpe entre el cambio de la tabla y su anotación (`a_medias_*`), aplicar se detiene y `revertir` lo deja en `pendiente`.
+- Las demás empresas siguen sin la columna: el programa solo guarda «información» en ellas.
+- **Historial:** `tenant_events` del registro (`knowledge_usage.*`).

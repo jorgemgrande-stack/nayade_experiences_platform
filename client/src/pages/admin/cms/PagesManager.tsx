@@ -573,6 +573,7 @@ function CreatePageDialog({ open, pages, onClose, onCreated, onImport }: { open:
   const create = trpc.cms.createSitePage.useMutation({
     onSuccess: (r) => {
       toast.success(tx("Página creada. Edítala y pulsa «Publicar» cuando esté lista."));
+      if (r.menuWarning) toast.warning(r.menuWarning);
       onCreated(r.slug);
     },
     onError: (e) => toast.error(e.message),

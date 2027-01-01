@@ -23,6 +23,9 @@
  *   node dist-cp/backup-job.js verify-tenant-schema [--only a,b]        esquema de 0106 en adelante (solo lectura)
  *   node dist-cp/backup-job.js pre-migration-copies <empresa>            copias previas a migración (no las poda la retención)
  *   node dist-cp/backup-job.js restore-tenant <empresa> --pre-migration <copia> [--apply] [--switch --accept-loss <filas>]
+ *   node dist-cp/backup-job.js knowledge-usage estado|simular <empresa> --entorno live|production   migración 0121 (solo lectura)
+ *   node dist-cp/backup-job.js knowledge-usage copia|revertir <empresa> --entorno <e> --actor gh:<n>:<usuario>
+ *   node dist-cp/backup-job.js knowledge-usage aplicar <empresa> --copia <id> --entorno <e> --actor gh:<n>:<usuario>
  *   node dist-cp/backup-job.js check-data-exports [--only a,b]          verificación (solo lectura) de 0011/0012/0013
  *   node dist-cp/backup-job.js invoice-integrity [--only a,b]           integridad de facturas y cobros por empresa (SOLO LECTURA, sin datos personales)
  *   node dist-cp/backup-job.js conciliacion-pagos [--only a,b]          conciliación de pagos, pedidos y facturas por empresa (SOLO LECTURA, sin datos personales)
@@ -99,6 +102,16 @@ import {
   requireEnvironment,
   requireTenantId,
 } from "../_core/ops/paymentRecoveryOps";
+import {
+  KNOWLEDGE_USAGE_MIGRATION,
+  KnowledgeUsageRefused,
+  applyKnowledgeUsage,
+  copyForKnowledgeUsage,
+  knowledgeUsageStatus,
+  preflightKnowledgeUsage,
+  requireKnowledgeUsageScope,
+  revertKnowledgeUsage,
+} from "../_core/ops/knowledgeUsageOps";
 import { dataExportSchemaStatus } from "../_core/ops/dataExportCheck";
 import { invoiceIntegrity } from "./invoiceIntegrity";
 import { codigoError, conciliacionPagos } from "./conciliacionPagos";
@@ -119,6 +132,7 @@ import { REVIEW_ID_2026_12_11_WHATSAPP, WHATSAPP_LISTING_2026_12_11 } from "../c
 import { REVIEW_ID_2026_12_15_WHATSAPP_IA, WHATSAPP_LISTING_2026_12_15 } from "../catalog/review20261215whatsappIa";
 import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../catalog/review20261222voiceTextos";
 import { TEXTOS_PACK_2026_12_28, TEXTOS_VOICE_2026_12_28, TEXTOS_RECEPTION_2026_12_28, TEXTOS_VOICE_BENEFICIOS_2026_12_28, REVIEW_ID_2026_12_28_TEXTOS_VOICE_BENEFICIOS, REVIEW_ID_2026_12_28_TEXTOS_PACK, REVIEW_ID_2026_12_28_TEXTOS_VOICE, REVIEW_ID_2026_12_28_TEXTOS_RECEPTION } from "../catalog/review20261228textos";
+import { REVIEW_ID_2027_01_01_WEBS, applyWebsCapabilityReview, applyWebsTextReview } from "../catalog/review20270101webs";
 import { WHATSAPP_FAQ_2026_12_27, REVIEW_ID_2026_12_27_WHATSAPP_FAQ } from "../catalog/review20261227whatsappFaq";
 import { PHONE_RETIRADA_2026_12_27, REVIEW_ID_2026_12_27_PHONE_RETIRADA } from "../catalog/review20261227phone";
 import { PACK_CONNECT_2026_12_27, PACK_CONNECT_NOMBRE_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT, REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE } from "../catalog/review20261227pack";
@@ -388,6 +402,8 @@ async function main() {
           if (!opt("--only")) die("--include-held exige --only <empresa>");
           if (flag("--apply") && includeHeld?.includes(PAYMENT_RECOVERY_MIGRATION) && process.env.RAILWAY_ENVIRONMENT_NAME !== "live")
             die("En esta versión la 0119 solo se aplica en «live»");
+          if (flag("--apply") && includeHeld?.includes(KNOWLEDGE_USAGE_MIGRATION) && process.env.RAILWAY_ENVIRONMENT_NAME !== "live")
+            die("Fuera de «live» la 0121 solo se aplica con knowledge-usage (copia verificada)");
         }
         const schema = new MysqlSchemaApplier({
           baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"),
@@ -512,6 +528,62 @@ async function main() {
           }
         } catch (e) {
           die(e instanceof PaymentRecoveryRefused ? e.message : codigoError(e));
+        }
+        break;
+      }
+      case "knowledge-usage": {
+        // 0121 de UNA empresa (server/_core/ops/knowledgeUsageOps.ts): estado | simular | copia | aplicar | revertir
+        const [action, rawTenant] = pos;
+        if (!["estado", "simular", "copia", "aplicar", "revertir"].includes(action ?? "")) die("knowledge-usage estado|simular|copia|aplicar|revertir <empresa> --entorno live|production");
+        try {
+          const actualEnvironment = process.env.RAILWAY_ENVIRONMENT_NAME;
+          const { environment, tenantId } = requireKnowledgeUsageScope(opt("--entorno"), actualEnvironment, rawTenant);
+          const migrationsDir = path.resolve(process.cwd(), "db/migrations");
+          const applier = (includeHeld?: string[]) => new MysqlSchemaApplier({ baselinePath: path.resolve(process.cwd(), "db/baseline/0000_baseline.sql"), migrationsDir, includeHeld });
+          const serverAdmin = (alias: string) => (servers ?? die("Falta PROVISIONING_DB_SERVERS o PROVISIONING_DB_ADMIN_URL")).adminUrl(alias);
+          const deps = {
+            reader: store,
+            registry,
+            migrationsDir,
+            schema: { normal: applier(), held: applier([KNOWLEDGE_USAGE_MIGRATION]) },
+            adminUrl: serverAdmin,
+            events: (id: string) => store.listEvents(id, 500),
+            copies: (id: string) => listPreMigrationCopies(storageOrDie(), id),
+            lockConnection: async () => {
+              const c = await pool.getConnection();
+              return { query: (sql: string) => c.query(sql), release: () => c.release() };
+            },
+            takeCopy: async (target: TargetIdentity) => {
+              const { storage } = backupStorageFromEnv(process.env);
+              if (!storage) throw new KnowledgeUsageRefused("Almacenamiento de copias no disponible: sin copia no se toca la base");
+              const copy = await takePreMigrationCopy(
+                { storage, ring: backupKeyringFromEnv(process.env) },
+                { tenantId, dsn: target.dsn, adminUrl: serverAdmin(target.serverAlias), serverAlias: target.serverAlias, schemaVersion: (await store.getTenant(tenantId))?.schemaVersion },
+              );
+              log("pre_migration_copy", { tenant: tenantId, copy: copy.copyId, tables: copy.tables, rows: copy.rows, bytes: copy.bytes, verified: true });
+              return copy;
+            },
+          };
+          const line = (data: Record<string, unknown>) => console.log(JSON.stringify({ orden: cmd, accion: action, tenant: tenantId, entorno: environment, ...data }));
+          const run = { tenantId, environment: opt("--entorno"), actualEnvironment, actor };
+          if (action === "estado") {
+            line({ ...(await knowledgeUsageStatus(deps, tenantId)) });
+          } else if (action === "simular") {
+            const pre = await preflightKnowledgeUsage(deps, tenantId);
+            line({ base: pre.target.database, estado: pre.schema.state, aplicaria: pre.pending, problemas: pre.problems });
+            if (pre.problems.length) die("La simulación encuentra inconsistencias: no se puede aplicar");
+          } else if (action === "copia") {
+            const res = await copyForKnowledgeUsage(deps, run);
+            line({ resultado: "copia_verificada", base: res.database, copia: res.copy.copyId, tablas: res.copy.tables, filas: res.copy.rows });
+          } else if (action === "aplicar") {
+            const res = await applyKnowledgeUsage(deps, { ...run, copyId: opt("--copia") });
+            line({ resultado: res.outcome, base: res.database, copiaPrevia: res.copyId, verificado: true });
+          } else {
+            const res = await revertKnowledgeUsage(deps, run);
+            line({ resultado: res.outcome, base: res.database, copiaPrevia: res.copyId, usosAntes: res.usesBefore, verificado: true });
+          }
+        } catch (e) {
+          die(e instanceof KnowledgeUsageRefused || e instanceof PaymentRecoveryRefused ? e.message : codigoError(e));
         }
         break;
       }
@@ -912,6 +984,11 @@ async function main() {
           // 10/11/2026: restos de texto en los módulos Net heredados («próximamente» y comparaciones con módulos sueltos).
           // Solo textos, cada campo desde su valor publicado de partida; con borrador ajeno, sobre lo publicado y lo conserva
           const repNetLegacy = await applyListingReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_11_10_NET_LEGACY}`, changes: NET_LEGACY_LISTINGS_2026_11_10, overDraft: true });
+          // 01/01/2027: varias webs previstas (capacidad `multi-websites` y textos de Essential y Business; sin cupos ni precios).
+          // Va después de la estrategia del TPV, de cuya regla de capacidad de Essential parte
+          const repWebsCapability = await applyWebsCapabilityReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_WEBS}` });
+          const repWebsTextos = await applyWebsTextReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_WEBS}` });
+          console.log(`WEBS ${JSON.stringify({ revision: REVIEW_ID_2027_01_01_WEBS, capacidad: repWebsCapability, textos: repWebsTextos })}`);
           // 09/12/2026: Elephant Academy visible en «Amplía tu empresa»: capacidad `learning` y ficha `connect-academy` («Próximamente»,
           // sin precio). Solo crea lo que falta; lo existente o en borrador ajeno se respeta
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
@@ -968,6 +1045,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_10_STN, ...repStn },
                 { revision: REVIEW_ID_2026_11_09_TPV, ...repTpv },
                 { revision: REVIEW_ID_2026_11_10_NET_LEGACY, ...repNetLegacy },
+                { revision: REVIEW_ID_2027_01_01_WEBS, capacidad: repWebsCapability, ...repWebsTextos },
                 { revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale, preciosExistentesIntactos: salePricesIntact },
                 { revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale },
               ],

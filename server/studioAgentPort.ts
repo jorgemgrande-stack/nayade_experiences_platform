@@ -67,7 +67,7 @@ export async function pageBuilderPort(): Promise<AgentPagePort> {
       }
     },
     // ── Paridad con el resto de Studio: las mismas funciones que llaman `cms.*`, `integrations.themeSave` y `studioGlobalBlocks.*` ──
-    async createPage(i) { const r = await db.createSitePage(i); return { slug: r.slug }; },
+    async createPage(i) { const r = await db.createSitePage(i); return { slug: r.slug, ...(r.menuWarning ? { menuWarning: r.menuWarning } : {}) }; },
     async updatePageSettings(i, actor) { const r = await db.updatePageSettings(i, { id: Number(actor.id) || null, name: actor.name }); return { slug: r.slug }; },
     async duplicatePage(slug) { const r = await db.duplicateSitePage(slug); return { slug: (r as { slug: string }).slug }; },
     async setPageInMenu(slug, zone, inMenu) { await db.setPageInMenu(slug, zone, inMenu); },
@@ -76,9 +76,13 @@ export async function pageBuilderPort(): Promise<AgentPagePort> {
       const [{ getSystemSetting }, { SITE_CHROME_KEYS }] = await Promise.all([import("./config"), import("./_core/theme")]);
       const out: Record<string, string> = {};
       for (const k of SITE_CHROME_KEYS) out[k] = await getSystemSetting(k, "");
+      // Con un borrador de cabecera y pie, se lee lo que se está preparando
+      const { readChromeDraft, draftOverrides } = await import("./studioChromeDraftDb");
+      const draft = await readChromeDraft();
+      if (draft) Object.assign(out, draftOverrides(draft, out));
       return out;
     },
-    async saveSiteChrome(clean) { return (await import("./routers/integrations")).persistThemeValues(clean); },
+    async saveSiteChrome(clean) { return (await (await import("./studioChromeDraftDb")).saveChromeValues(clean)).saved; },
     async listGlobals() {
       const g = await globals();
       return (await g.svc.listGlobals(g.repo)).map(({ blocks: _b, blocksArePublished: _p, updatedAt: _u, publishedAt: _a, ...s }) => s);

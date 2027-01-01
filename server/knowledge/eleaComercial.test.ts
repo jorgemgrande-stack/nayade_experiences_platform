@@ -79,3 +79,14 @@ describe("Elea comercial: tarifas", () => {
     expect(tariffAnswer(CAT, "¿cuánto cuesta anualmente Vida?")).not.toContain("tarifa anual");
   });
 });
+
+describe("cupo de webs", () => {
+  const plan = (key: string, included: number | null): Tariff => ({ key, name: key, isPlan: true, status: "on_request", monthlyCents: 100, yearlyCents: null, onceCents: null, currency: "EUR", taxIncluded: false, unit: null, from: false, quotas: [{ metric: "websites", included }] });
+  it("no anuncia varias webs como disponibles, sea cual sea el cupo contractual", () => {
+    const text = tariffAnswer([plan("Essential", 1), plan("Business", 5), plan("Enterprise", null)], "precios");
+    expect(text).toContain("Essential incluye 1 web.");
+    expect(text).toContain("Business incluye 1 web (varias: próximamente).");
+    expect(text).toContain("Enterprise incluye 1 web (varias: próximamente).");
+    expect(text).not.toMatch(/5 webs/);
+  });
+});

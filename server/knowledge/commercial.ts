@@ -94,12 +94,16 @@ export function tariffLine(t: Tariff, askedYearly = false): string {
 }
 
 const QUOTA_TEXT: Record<string, string> = { users: "usuarios", sites: "sedes", websites: "webs", storage_gb: "GB de almacenamiento" };
+/** Hoy cada empresa gestiona UNA web (no hay multisitio): el cupo contractual no se toca, pero no se anuncia como disponible. */
+const SEVERAL_WEBS_TEXT = "1 web (varias: próximamente)";
 const quotaLine = (t: Tariff): string => {
-  const known = t.quotas.filter((q) => QUOTA_TEXT[q.metric]);
+  const several = t.quotas.some((q) => q.metric === "websites" && q.included !== 1);
+  const known = t.quotas.filter((q) => QUOTA_TEXT[q.metric] && !(several && q.metric === "websites"));
   // Un cupo sin número publicado es el que fija el contrato: se dice, no se omite
   const open = known.filter((q) => q.included == null).map((q) => QUOTA_TEXT[q.metric]);
   const bits = known.filter((q) => q.included != null).map((q) => `${q.included!.toLocaleString("es-ES")} ${q.included === 1 ? QUOTA_TEXT[q.metric].replace(/^(usuario|sede|web)s$/, "$1") : QUOTA_TEXT[q.metric]}`);
   if (open.length) bits.push(`${open.length > 1 ? `${open.slice(0, -1).join(", ")} y ${open[open.length - 1]}` : open[0]} según contrato`);
+  if (several) bits.push(SEVERAL_WEBS_TEXT);
   return bits.length ? `${t.name} incluye ${bits.join(", ")}.` : "";
 };
 

@@ -23,6 +23,16 @@ export function tenantMigrations(dir = path.resolve(process.cwd(), "db/migration
   }
 }
 
+/** Retenidas: pueden constar aplicadas en una empresa sin que cambien su versión de esquema. */
+export function heldTenantMigrations(dir = path.resolve(process.cwd(), "db/migrations")): string[] {
+  const normal = new Set(tenantMigrations(dir));
+  try {
+    return fs.readdirSync(dir).map((f) => MIGRATION_RE.exec(f)?.[1]).filter((x): x is string => !!x && !normal.has(x)).sort();
+  } catch {
+    return [];
+  }
+}
+
 export type SchemaState = "up_to_date" | "behind" | "ahead" | "unknown";
 
 export function schemaState(applied: string | null, latest: string | null, known: string[]): SchemaState {

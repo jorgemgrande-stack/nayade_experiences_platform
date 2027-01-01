@@ -94,6 +94,7 @@ import { PageSettings, type SitePage } from "@/components/admin/studio/PageSetti
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
 import { ChromePartPanel } from "@/components/admin/studio/ChromePartPanel";
+import { ChromeDraftBar, draftIdentity, isStaleDraft, useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
 import { parseChromeParts, serializeChromeParts } from "@shared/studio/chrome";
 import type { PartStyles } from "@shared/studio/parts";
 import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
@@ -251,6 +252,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     return { config, whatsapp: normalizeWhatsapp(whatsapp) ?? "" };
   }, [waDraft, waSaved]);
   const publishWhatsapp = trpc.whatsappButton.publish.useMutation();
+  // Empezar, publicar o descartar el borrador de cabecera y pie: el formulario, las partes y el lienzo se vuelven a cargar
+  const onChromeDraftChanged = () => {
+    setChromeSel(null);
+    setChromeLoaded(false);
+    setChromeEpoch((n) => n + 1);
+    setCanvasReady(false);
+    setCanvasKey((k) => k + 1);
+  };
   const openWhatsapp = () => {
     setChromeOpen(false);
     setWaOpen(true);
@@ -361,12 +370,20 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Cabecera y pie: parte seleccionada en el lienzo y sus ajustes (de toda la web; se guardan aparte de la página)
   const [chromeSel, setChromeSel] = useState<string | null>(null);
   const themeSettings = trpc.integrations.themeGet.useQuery(undefined, { refetchOnWindowFocus: false, retry: false });
-  const chromeSaved = useMemo(() => parseChromeParts((themeSettings.data as Record<string, string> | undefined)?.site_chrome_parts), [themeSettings.data]);
+  // Con la cabecera y el pie en borrador, el editor trabaja sobre lo preparado, no sobre lo publicado
+  const chromeDraftState = useChromeDraftState();
+  const chromeInDraft = !!chromeDraftState.data?.active;
+  const preparedParts = chromeDraftState.data?.active ? chromeDraftState.data.values.site_chrome_parts : undefined;
+  const chromeSaved = useMemo(() => parseChromeParts(preparedParts ?? (themeSettings.data as Record<string, string> | undefined)?.site_chrome_parts), [themeSettings.data, preparedParts]);
+  // Se vuelve a cargar el formulario de la hoja al empezar, publicar o descartar
+  const [chromeEpoch, setChromeEpoch] = useState(0);
+  /** El borrador (o ninguno) sobre el que se cargaron las partes: se envía al guardarlas */
+  const [chromeBase, setChromeBase] = useState<string | null>(null);
   const [chromeDraft, setChromeDraft] = useState<PartStyles | undefined>(undefined);
   const [chromeLoaded, setChromeLoaded] = useState(false);
-  useEffect(() => { if (themeSettings.data && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeLoaded(true); } }, [themeSettings.data, chromeSaved, chromeLoaded]);
+  useEffect(() => { if (themeSettings.data && !themeSettings.isFetching && chromeDraftState.isFetched && !chromeDraftState.isFetching && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeBase(draftIdentity(chromeDraftState.data)); setChromeLoaded(true); } }, [themeSettings.data, themeSettings.isFetching, chromeDraftState.isFetched, chromeDraftState.isFetching, chromeSaved, chromeLoaded]);
   const chromeDirty = chromeLoaded && serializeChromeParts(chromeDraft) !== serializeChromeParts(chromeSaved);
-  const chromeSave = trpc.integrations.themeSave.useMutation();
+  const chromeSave = trpc.studioChromeDraft.save.useMutation();
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
   const [canvasKey, setCanvasKey] = useState(0);
   const [canvasReady, setCanvasReady] = useState(false);
@@ -1627,6 +1644,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </Button>
         </div>
       </header>
+      {chromeInDraft && (
+        <div className="shrink-0 border-b border-border px-2 py-1 md:px-3">
+          <ChromeDraftBar onChanged={onChromeDraftChanged} onPreview={slug ? () => window.open(`/admin/cms/paginas/vista-previa/${slug}${lang ? `?locale=${lang}` : ""}`, "_blank", "noopener") : undefined} />
+        </div>
+      )}
 
       <div className="relative flex min-h-0 w-full min-w-0 flex-1">
         {/* Por debajo de 1024 px los paneles son cajones: un toque fuera los cierra */}
@@ -1985,6 +2007,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                 <StudioDeviceContext.Provider value={device}>
                 <ChromePartPanel
                   partKey={chromeSel}
+                  inDraft={chromeInDraft}
                   parts={chromeDraft}
                   dirty={chromeDirty}
                   saving={chromeSave.isPending}
@@ -1993,12 +2016,17 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onClose={() => setChromeSel(null)}
                   onSave={async () => {
                     try {
-                      await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) } });
+                      const r = await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) }, expectedDraft: chromeBase });
+                      await utils.studioChromeDraft.invalidate();
                       await utils.integrations.themeGet.invalidate();
                       await utils.public.getTheme.invalidate();
-                      toast.success(tx("Ajustes de la cabecera y el pie guardados: ya se ven en toda tu web."));
+                      toast.success(r.draft ? tx("Guardado en el borrador: la web no cambia hasta que lo publiques.") : tx("Ajustes de la cabecera y el pie guardados: ya se ven en toda tu web."));
                     } catch (e) {
                       toast.error((e as Error).message || tx("No se ha podido guardar"));
+                      if (isStaleDraft(e)) {
+                        await Promise.all([utils.studioChromeDraft.invalidate(), utils.integrations.themeGet.invalidate()]);
+                        onChromeDraftChanged();
+                      }
                     }
                   }}
                 />
@@ -2355,9 +2383,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             <SheetTitle>{tx("Cabecera y pie de tu web")}</SheetTitle>
             <SheetDescription>{tx("El botón destacado, los menús y el pie que se ven en todas las páginas.")}</SheetDescription>
           </SheetHeader>
-          <p role="note" className="mx-4 shrink-0 break-words rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
+          <p role="note" className="mx-4 shrink-0 break-words rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{chromeInDraft ? tx("Estás preparando un borrador: «Guardar» y los menús no cambian tu web hasta pulsar «Publicar cabecera y pie». Las traducciones del pie, el estilo global y el botón de WhatsApp no forman parte de este borrador.") : tx("Atención: la cabecera y el pie son comunes a todas las páginas. Los cambios se aplican al momento en tu web publicada; no esperan a «Publicar».")}</p>
+          <div className="shrink-0 px-4"><ChromeDraftBar offerStart onChanged={onChromeDraftChanged} /></div>
           <div className="px-4">
             <SiteChromeEditor
+              key={chromeEpoch}
               focusMenuItem={chromeFocusItem}
               targets={targets}
               onOpenGlobalStyle={() => setGlobalOpen(true)}

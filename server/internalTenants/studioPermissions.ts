@@ -88,6 +88,15 @@ const EXTRA = new Map<string, StudioLevel>([
   ["whatsappButton.save", "edit"],
   ["whatsappButton.discard", "edit"],
   ["whatsappButton.publish", "publish"],
+  // Borrador de cabecera y pie: los menús, con el mismo nivel que `cms.*MenuItem`. Guardar ajustes, empezar, publicar y descartar
+  // no se listan a propósito: exigen el permiso de panel de `integrations.themeSave`
+  ["studioChromeDraft.state", "edit"],
+  ["studioChromeDraft.menu", "edit"],
+  ["studioChromeDraft.preview", "edit"],
+  ["studioChromeDraft.createMenuItem", "publish"],
+  ["studioChromeDraft.updateMenuItem", "publish"],
+  ["studioChromeDraft.deleteMenuItem", "publish"],
+  ["studioChromeDraft.reorderMenuItems", "publish"],
 ]);
 
 /**

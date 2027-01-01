@@ -4,6 +4,7 @@
  * (en un marco con el ancho de ordenador, tableta o móvil) o en una pestaña aparte. Solo para el equipo de la empresa.
  */
 import PublicLayout from "@/components/PublicLayout";
+import { ChromeDraftPreviewProvider } from "@/components/admin/studio/ChromeDraftPreviewProvider";
 import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { trpc } from "@/lib/trpc";
@@ -29,6 +30,7 @@ export default function PagePreview({ slug }: { slug: string }) {
   }
   return (
     <WhatsappPreviewContext.Provider value={{ path, draft }}>
+    <ChromeDraftPreviewProvider locale={locale} path={path}>
     <PublicLayout>
       {q.isLoading ? (
         <div className="flex min-h-[50vh] items-center justify-center">
@@ -44,6 +46,7 @@ export default function PagePreview({ slug }: { slug: string }) {
       {/* Abajo y flotante: no empuja la página, así la cabecera sobre la portada se ve como en la web publicada */}
       <div role="note" className="fixed inset-x-0 bottom-0 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Puedes probar los enlaces a secciones de esta página. Los enlaces a otras páginas y el envío de formularios están desactivados en la vista previa.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>
     </PublicLayout>
+    </ChromeDraftPreviewProvider>
     </WhatsappPreviewContext.Provider>
   );
 }
