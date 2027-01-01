@@ -13,7 +13,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { permissionProcedure, router } from "../_core/trpc";
 import { checkPermission } from "../customRolesAccess";
-import { userMayUseSite } from "../sitesDb";
+import { assertAllSites, assertUserSite, userMayUseSite, userSiteRestriction } from "../sitesDb";
 import { assertRegisterOperator, assertRegisterRecipient } from "../tpvBusinessDb";
 import { IDEMPOTENCY_KEY_RE } from "../tpvSaleIdempotency";
 import { tpvAdvancedAllowed } from "../tpvRulesDb";
@@ -47,7 +47,7 @@ const isSupervisor = (u: U) => checkPermission(u.id, u.role as string, "tpv.auth
 /** La caja es de una sede en la que trabaja el usuario (varias sedes, Business). */
 async function assertSessionSite(u: U, sessionId: number) {
   const s = await adv.getSession(sessionId);
-  if (!(await userMayUseSite({ id: u.id, role: String(u.role) }, s.siteId))) throw new TRPCError({ code: "FORBIDDEN", message: "Esta caja es de una sede en la que no trabajas" });
+  await assertUserSite({ id: u.id, role: String(u.role) }, s.siteId);
   return s;
 }
 
@@ -90,20 +90,21 @@ const range = z.object({ from: day, to: day, registerId: id.nullish() });
 
 const auditFilter = { types: z.array(z.enum(AUDIT_TYPES)).max(AUDIT_TYPES.length).optional(), actor: z.string().trim().max(100).nullish() };
 
-async function sectionData(section: AdvReportSection, f: z.infer<typeof range> & { types?: (typeof AUDIT_TYPES)[number][]; actor?: string | null }) {
+async function sectionData(section: AdvReportSection, f: z.infer<typeof range> & { types?: (typeof AUDIT_TYPES)[number][]; actor?: string | null }, user: U) {
+  const scoped = { ...f, ownSites: await userSiteRestriction({ id: user.id, role: String(user.role) }) };
   switch (section) {
     case "turnos":
-      return { turnos: await adv.shiftsReport(f) };
+      return { turnos: await adv.shiftsReport(scoped) };
     case "operadores":
-      return { operadores: await adv.operatorsReport(f) };
+      return { operadores: await adv.operatorsReport(scoped) };
     case "arqueos":
-      return { arqueos: await adv.countsReport(f) };
+      return { arqueos: await adv.countsReport(scoped) };
     case "entregas":
-      return { entregas: await adv.handoversReport(f) };
+      return { entregas: await adv.handoversReport(scoped) };
     case "autorizaciones":
-      return { autorizaciones: await adv.authorizationsReport(f) };
+      return { autorizaciones: await adv.authorizationsReport(scoped) };
     case "auditoria":
-      return { auditoria: (await adv.buildAudit(f)).events };
+      return { auditoria: (await adv.buildAudit(scoped)).events };
   }
 }
 
@@ -186,13 +187,20 @@ export const tpvAdvancedRouter = router({
       reason: z.string().trim().min(5).max(500),
       idempotencyKey: key,
     }))
-    .mutation(({ ctx, input }) => adv.addRecordCorrection({ targetKind: input.targetKind, targetId: input.targetId, amount: input.amount, reason: input.reason, key: input.idempotencyKey }, actorOf(ctx.user))),
+    .mutation(async ({ ctx, input }) => {
+      const sessionId = await adv.recordTargetSessionId(input.targetKind, input.targetId);
+      if (sessionId) await assertSessionSite(ctx.user, sessionId);
+      return adv.addRecordCorrection({ targetKind: input.targetKind, targetId: input.targetId, amount: input.amount, reason: input.reason, key: input.idempotencyKey }, actorOf(ctx.user));
+    }),
 
   // ── Autorizaciones especiales ────────────────────────────────────────────
   rules: accessProc.query(() => adv.listRules()),
   setRule: backofficeProc
     .input(z.object({ kind: z.enum(AUTH_KINDS), enabled: z.boolean(), threshold: z.number().finite().nullable() }))
-    .mutation(({ ctx, input }) => adv.setRule(input, actorOf(ctx.user))),
+    .mutation(async ({ ctx, input }) => {
+      await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+      return adv.setRule(input, actorOf(ctx.user));
+    }),
   checkAuthorization: accessProc
     .input(z.object({ kind: z.enum(AUTH_KINDS), amount: z.number().finite().nullish() }))
     .query(({ input }) => adv.checkRequirement(input.kind, input.amount ?? null)),
@@ -241,12 +249,12 @@ export const tpvAdvancedRouter = router({
   // ── Auditoría e informes (administración del TPV) ─────────────────────────
   audit: backofficeProc
     .input(range.extend(auditFilter))
-    .query(({ input }) => adv.buildAudit(input)),
+    .query(async ({ ctx, input }) => adv.buildAudit({ ...input, ownSites: await userSiteRestriction({ id: ctx.user.id, role: String(ctx.user.role) }) })),
   report: backofficeProc
     .input(range.extend({ section: z.enum(ADV_REPORT_SECTIONS) }))
-    .query(({ input }) => sectionData(input.section, input)),
+    .query(({ ctx, input }) => sectionData(input.section, input, ctx.user)),
   // El CSV de la auditoría respeta los mismos filtros que la pantalla
   exportCsv: backofficeProc
     .input(range.extend({ section: z.enum(ADV_REPORT_SECTIONS), ...auditFilter }))
-    .query(async ({ input }) => ({ filename: advCsvFilename(input.section, input.from, input.to), csv: advSectionCsv(input.section, await sectionData(input.section, input)) })),
+    .query(async ({ ctx, input }) => ({ filename: advCsvFilename(input.section, input.from, input.to), csv: advSectionCsv(input.section, await sectionData(input.section, input, ctx.user)) })),
 });

@@ -9,6 +9,7 @@
 
 import { z } from "zod";
 import { router, permissionProcedure } from "../_core/trpc";
+import { assertSaleSiteAccess } from "../tpvSiteAccess";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import {
@@ -835,6 +836,11 @@ export const dailyControlRouter = router({
     .mutation(async ({ input, ctx }) => {
       // Inventario (Business): las unidades vendidas se reponen una sola vez (sin inventario, no hace nada)
       const stockActor = { id: ctx.user?.id ?? null, name: ctx.user?.name ?? null };
+      // Varias sedes: anular una venta de caja (directamente o por su reserva) exige trabajar en su sede
+      const saleIds = input.type === "tpv"
+        ? [input.id]
+        : (await db.select({ id: tpvSales.id }).from(tpvSales).where(eq(tpvSales.reservationId, input.id))).map((s) => s.id);
+      for (const saleId of saleIds) await assertSaleSiteAccess({ id: ctx.user.id, role: String(ctx.user.role) }, saleId);
       if (input.type === "tpv") {
         await cancelTpvSale(input.id, stockActor);
       } else {

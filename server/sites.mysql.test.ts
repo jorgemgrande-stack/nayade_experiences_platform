@@ -175,6 +175,110 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     expect((await ess.m("a", "sites.restore", { siteId: "oeste" }, adA)).status).toBe(200);
   });
 
+  it("sedes asignadas: cada operación de caja se limita a las sedes del usuario; administración y quien trabaja en varias, como siempre", async () => {
+    const agId = await ess.userId("a", "agente");
+    const assign = async (siteIds: string[]) => expect((await ess.m("a", "sites.setUserSites", { userId: agId, siteIds }, adA)).status).toBe(200);
+    const regs = await ess.sql("a", "SELECT id, name FROM cash_registers");
+    const central = regs.find((r: any) => r.name === "Caja central")!.id;
+    const norte = regs.find((r: any) => r.name === "Caja norte")!.id;
+    const [open] = await ess.sql("a", "SELECT id FROM cash_sessions WHERE registerId = ? AND status_cs = 'open'", [central]);
+    const sessionId = Number(open.id);
+    const [sale] = await ess.sql("a", "SELECT id, ticketNumber, reservationId FROM tpv_sales WHERE sessionId = ?", [sessionId]);
+
+    // Rol propio con administración del TPV y control diario, para comprobar que el permiso no salta la sede
+    await ess.setCapability("a", "roles-custom", "active");
+    await ess.setCapability("a", "pos-advanced", "active");
+    const permissions = ["tpv.access", "tpv.sell", "tpv.open_close", "tpv.backoffice", "tpv.authorize", "accounting.daily_control"];
+    const role = await ess.m("a", "customRoles.create", { name: "Encargado", baseRole: "agente", permissions }, adA);
+    expect(role.status).toBe(200);
+    const [stored] = await ess.sql("a", "SELECT id FROM custom_roles WHERE name = 'Encargado'");
+    expect((await ess.m("a", "customRoles.assign", { userId: agId, roleId: Number(stored.id) }, adA)).status).toBe(200);
+    await assign(["norte"]);
+
+    const snapshot = async () => JSON.stringify([
+      await ess.sql("a", "SELECT id, status_cs, openingAmount, countedCash FROM cash_sessions ORDER BY id"),
+      await ess.sql("a", "SELECT id, status_ts FROM tpv_sales ORDER BY id"),
+      await ess.sql("a", "SELECT id FROM cash_movements ORDER BY id"),
+      await ess.sql("a", "SELECT id, isActive, site_id, cutoff_time FROM cash_registers ORDER BY id"),
+    ]);
+    const before = await snapshot();
+    const line = { productType: "experience", productId: productId.a, productName: "Servicio", quantity: 1, unitPrice: 10 };
+    const key = (n: string) => `sedes-prueba-${n}-0000000000`;
+    const writes: Array<[string, unknown]> = [
+      ["tpv.createSale", { sessionId, items: [line], payments: [{ method: "cash", amount: 10 }] }],
+      ["tpv.addCashMovement", { sessionId, type: "in", amount: 5, reason: "prueba" }],
+      ["tpv.closeSession", { sessionId, countedCash: 60 }],
+      ["tpv.requestReturn", { saleId: sale.id, action: "cancel", reason: "motivo de prueba", idempotencyKey: key("dev") }],
+      ["tpv.sendTicketEmail", { ticketNumber: sale.ticketNumber, email: "cliente@example.test" }],
+      ["tpv.setRegisterActive", { registerId: central, active: false }],
+      ["tpv.setRegisterSite", { registerId: central, siteId: "norte" }],
+      ["tpv.setRegisterSite", { registerId: norte, siteId: "sur" }],
+      ["tpv.createRegister", { name: "Caja ajena" }],
+      ["tpv.setCutoffTime", { registerId: central, cutoff: "04:00" }],
+      ["tpv.setCutoffTime", { cutoff: "04:00" }],
+      ["tpv.addRegisterOperator", { registerId: central, userId: agId }],
+      ["tpvAdvanced.startShift", { sessionId, openingCash: 50, idempotencyKey: key("turno") }],
+      ["tpvAdvanced.requestAuthorization", { kind: "cash_out", sessionId, reason: "prueba", idempotencyKey: key("aut") }],
+      ["tpvAdvanced.setRule", { kind: "cash_out", enabled: false, threshold: null }],
+      ["dailyControl.cancelOperation", { type: "tpv", id: sale.id }],
+      ["dailyControl.cancelOperation", { type: "reservation", id: sale.reservationId }],
+    ];
+    for (const [proc, input] of writes) expect([proc, errCode(await ess.m("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
+    const reads: Array<[string, unknown]> = [
+      ["tpv.getActiveSession", { registerId: central }],
+      ["tpv.getSessionSummary", { sessionId }],
+      ["tpv.getSessionSales", { sessionId }],
+      ["tpv.getSale", { saleId: sale.id }],
+      ["tpvAdvanced.sessionDetail", { sessionId }],
+      ["tpv.getBackoffice", { page: 1, limit: 50, siteId: "principal" }],
+      ["tpv.reports.summary", { dateFrom: "2026-01-01", dateTo: "2026-12-31", siteId: "principal" }],
+    ];
+    for (const [proc, input] of reads) expect([proc, errCode(await ess.q("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
+    expect(await snapshot()).toBe(before);
+
+    // Los listados solo traen lo de sus sedes
+    const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+    const range = { dateFrom: day(-1), dateTo: day(1) };
+    const get = async (proc: string, input?: unknown, cookie = agA) => {
+      const r = await ess.q("a", proc, input, cookie);
+      expect([proc, r.status]).toEqual([proc, 200]);
+      return data(r);
+    };
+    const ids = (rows: any[]) => rows.map((r) => r.id ?? r.registerId);
+    expect(ids(await get("tpv.getRegisters"))).toEqual([norte]);
+    expect(ids(await get("tpv.listAllRegisters"))).toEqual([norte]);
+    expect(ids(await get("tpv.reports.registers"))).toEqual([norte]);
+    expect((await get("tpv.getBackoffice", { page: 1, limit: 50 })).map((x: any) => x.registerId)).toEqual([norte]);
+    expect((await get("tpv.getBackofficeSalesByProduct", {})).reduce((a: number, x: any) => a + x.totalQty, 0)).toBe(1);
+    expect((await get("tpv.reports.summary", range)).summary.tickets).toBe(1);
+    expect(ids((await get("tpv.dailySummary", { day: day(0) })).registers).every((x: number) => x === norte)).toBe(true);
+    // Supervisión e informes consolidados son de Enterprise
+    await ess.setCapability("a", "audit-advanced", "active");
+    expect((await get("tpv.supervision")).sites.map((x: any) => x.siteId)).toEqual(["norte"]);
+    expect((await get("tpv.reports.consolidated", range)).sites.map((x: any) => x.siteId)).toEqual(["norte"]);
+    await ess.setCapability("a", "audit-advanced", null);
+    expect((await get("tpvAdvanced.audit", { from: range.dateFrom, to: range.dateTo })).events.filter((e: any) => e.sessionId === sessionId)).toEqual([]);
+    expect((await get("tpvAdvanced.audit", { from: range.dateFrom, to: range.dateTo }, adA)).events.some((e: any) => e.sessionId === sessionId)).toBe(true);
+
+    // Otra empresa: la sesión de A no vale en B
+    expect(errCode(await ess.q("b", "tpv.getSale", { saleId: sale.id }, agA))).toBe("UNAUTHORIZED");
+    expect(errCode(await ess.m("b", "tpv.addCashMovement", { sessionId, type: "in", amount: 5, reason: "prueba" }, adA))).toBe("UNAUTHORIZED");
+
+    // Responsable de varias sedes: opera en las suyas
+    await assign(["principal", "norte"]);
+    await get("tpv.getSale", { saleId: sale.id });
+    await get("tpv.getActiveSession", { registerId: central });
+    expect((await ess.m("a", "tpv.addCashMovement", { sessionId, type: "in", amount: 5, reason: "prueba" }, agA)).status).toBe(200);
+    // Lo que afecta a toda la empresa exige todas las sedes
+    expect(errCode(await ess.m("a", "tpv.setCutoffTime", { cutoff: "00:00" }, agA))).toBe("FORBIDDEN");
+    await assign(["principal", "norte", "sur", "este", "oeste"]);
+    expect((await ess.m("a", "tpv.setCutoffTime", { cutoff: "00:00" }, agA)).status).toBe(200);
+    // Administración, sin cambios
+    expect((await ess.m("a", "tpv.addCashMovement", { sessionId, type: "in", amount: 5, reason: "prueba" }, adA)).status).toBe(200);
+    expect(ids(await get("tpv.getRegisters", undefined, adA)).sort()).toEqual([central, norte].sort());
+    await assign(["norte"]);
+  });
+
   it("aislamiento: la empresa B no ve las sedes, cajas ni ventas de A", async () => {
     const b = data(await ess.q("b", "sites.list", undefined, adB));
     expect(b.sites.map((s: any) => s.siteId)).toEqual(["principal"]);

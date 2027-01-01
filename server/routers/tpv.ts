@@ -146,7 +146,8 @@ import { integrationEnv } from "../_core/tenantConfig";
 import { issuerSnapshotForNewInvoice } from "../issuerSnapshot";
 import { cashSaleDocument, formatRecipientAddress, invoicePaymentMethodFromTicket, proposeTicketInvoiceRecipient } from "../../shared/ticketInvoice";
 import { applyTpvPricingRules, tpvLinePrices } from "../pricingRulesDb";
-import { resolveSiteFilter, resolveSiteForWrite, siteCondition, userMayUseSite, userSiteScope, companySites } from "../sitesDb";
+import { resolveSiteFilter, resolveSiteForWrite, siteCondition, userSiteScope, companySites, assertAllSites, assertUserSite, siteRestrictionSql, userSiteRestriction } from "../sitesDb";
+import { assertRegisterSiteAccess, assertSaleSiteAccess, assertSessionSiteAccess } from "../tpvSiteAccess";
 import { siteOfStored } from "../../shared/sites";
 
 type FiscalData = { fiscalRegime: "reav" | "general" | "mixed"; taxRate: number; providerPercent: number; agencyMarginPercent: number };
@@ -381,8 +382,9 @@ export async function sendCashCloseEmailForSession(
 
 export const tpvRouter = router({
   // -- REGISTERS --------------------------------------------------------------
-  getRegisters: tpvAccessProc.query(async () => {
-    return await db.select().from(cashRegisters).where(eq(cashRegisters.isActive, true));
+  getRegisters: tpvAccessProc.query(async ({ ctx }) => {
+    const sites = await userSiteRestriction(ctx.user);
+    return await db.select().from(cashRegisters).where(and(eq(cashRegisters.isActive, true), sites ? siteRestrictionSql(cashRegisters.siteId, sites) : undefined));
   }),
 
   // Cajas activas con su sesión abierta (si la hay): selector de caja de la pantalla de venta
@@ -427,9 +429,10 @@ export const tpvRouter = router({
   // Alta de caja: una empresa nueva no trae ninguna y sin caja no se puede abrir sesión
   createRegister: tpvBackofficeProc
     .input(z.object({ name: z.string().trim().min(1).max(100), location: z.string().trim().max(200).optional(), siteId: z.string().max(63).optional() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       // Sede de la caja (Business, multi-site): sin indicarla, la principal
       const siteId = await resolveSiteForWrite(input.siteId);
+      await assertUserSite(ctx.user, siteId);
       // Límite de cajas activas del plan (Essential 1, Business 3, Enterprise uso razonable), comprobado aquí y con
       // el bloqueo de cajas de la empresa: dos altas a la vez no lo superan. Las cajas que ya hay no se tocan.
       const id = await withRegisterSlot(async () => {
@@ -444,7 +447,8 @@ export const tpvRouter = router({
   // libera su plaza; activarla ocupa una plaza del plan. Con una sesión abierta no se desactiva.
   setRegisterActive: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), active: z.boolean() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await assertRegisterSiteAccess(ctx.user, input.registerId);
       const [register] = await db.select({ id: cashRegisters.id, isActive: cashRegisters.isActive }).from(cashRegisters).where(eq(cashRegisters.id, input.registerId));
       if (!register) throw new TRPCError({ code: "NOT_FOUND", message: "La caja no existe" });
       if (register.isActive !== input.active) {
@@ -466,8 +470,9 @@ export const tpvRouter = router({
     }),
 
   // Todas las cajas (también las desactivadas, con su histórico) para la administración del TPV
-  listAllRegisters: tpvBackofficeProc.query(async () => {
-    return await db.select().from(cashRegisters).orderBy(desc(cashRegisters.isActive), cashRegisters.id);
+  listAllRegisters: tpvBackofficeProc.query(async ({ ctx }) => {
+    const sites = await userSiteRestriction(ctx.user);
+    return await db.select().from(cashRegisters).where(sites ? siteRestrictionSql(cashRegisters.siteId, sites) : undefined).orderBy(desc(cashRegisters.isActive), cashRegisters.id);
   }),
 
   // Lo que incluye el plan en la caja y el uso actual: lo pinta el panel; quien decide es el servidor
@@ -488,7 +493,9 @@ export const tpvRouter = router({
   // Hora de corte operativo: de la empresa (registerId ausente) o de una caja (null = la de la empresa)
   setCutoffTime: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive().optional(), cutoff: z.string().regex(CUTOFF_RE).nullable() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      if (input.registerId) await assertRegisterSiteAccess(ctx.user, input.registerId);
+      else await assertAllSites(ctx.user);
       if (input.registerId) {
         const [register] = await db.select({ id: cashRegisters.id }).from(cashRegisters).where(eq(cashRegisters.id, input.registerId));
         if (!register) throw new TRPCError({ code: "NOT_FOUND", message: "La caja no existe" });
@@ -502,10 +509,13 @@ export const tpvRouter = router({
   // Cambiar la caja de sede (Business, multi-site). Las sesiones ya abiertas o cerradas conservan la sede que tenían.
   setRegisterSite: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), siteId: z.string().max(63) }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const [register] = await db.select({ id: cashRegisters.id }).from(cashRegisters).where(eq(cashRegisters.id, input.registerId));
       if (!register) throw new TRPCError({ code: "NOT_FOUND", message: "La caja no existe" });
       const siteId = await resolveSiteForWrite(input.siteId);
+      // Ni la sede que deja ni la que recibe pueden ser ajenas
+      await assertRegisterSiteAccess(ctx.user, input.registerId);
+      await assertUserSite(ctx.user, siteId);
       await db.update(cashRegisters).set({ siteId }).where(eq(cashRegisters.id, input.registerId));
       const [updated] = await db.select().from(cashRegisters).where(eq(cashRegisters.id, input.registerId));
       return updated;
@@ -517,7 +527,7 @@ export const tpvRouter = router({
 
   getActiveSession: tpvAccessProc
     .input(z.object({ registerId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const sessions = await db
         .select()
         .from(cashSessions)
@@ -528,6 +538,8 @@ export const tpvRouter = router({
           )
         )
         .limit(1);
+      if (sessions[0]) await assertUserSite(ctx.user, sessions[0].siteId);
+      else await assertRegisterSiteAccess(ctx.user, input.registerId);
       return sessions[0] ?? null;
     }),
 
@@ -545,7 +557,7 @@ export const tpvRouter = router({
       const [register] = await db.select({ id: cashRegisters.id, siteId: cashRegisters.siteId }).from(cashRegisters).where(and(eq(cashRegisters.id, input.registerId), eq(cashRegisters.isActive, true)));
       if (!register) throw new TRPCError({ code: "NOT_FOUND", message: "La caja no existe o está desactivada" });
       // Varias sedes (Business): solo se abre una caja de una sede en la que trabaja el usuario
-      if (!(await userMayUseSite(ctx.user, register.siteId ?? null))) throw new TRPCError({ code: "FORBIDDEN", message: "Esta caja es de una sede en la que no trabajas" });
+      await assertUserSite(ctx.user, register.siteId ?? null);
       // Operadores por caja (Business): con operadores asignados, solo ellos y la administración del TPV
       await assertRegisterOperator(input.registerId, ctx.user);
       // Apertura idempotente: repetir con la misma clave devuelve la sesión ya abierta (sin otro correo)
@@ -642,6 +654,7 @@ export const tpvRouter = router({
         .from(cashSessions)
         .where(eq(cashSessions.id, input.sessionId));
       if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Sesión no encontrada" });
+      await assertUserSite(ctx.user, session.siteId);
       await assertRegisterOperator(session.registerId, ctx.user);
       const replayOf = (s: typeof session) => (input.idempotencyKey && s.closeKey === input.idempotencyKey ? s : null);
       if (session.status === "closed") {
@@ -802,9 +815,10 @@ export const tpvRouter = router({
 
   getSessionSummary: tpvOpenCloseProc
     .input(z.object({ sessionId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const [session] = await db.select().from(cashSessions).where(eq(cashSessions.id, input.sessionId));
       if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Sesión no encontrada" });
+      await assertUserSite(ctx.user, session.siteId);
 
       // Ventas cobradas de la sesión (también las anuladas o devueltas después) — mismo criterio que closeSession.
       const sales = await db.select().from(tpvSales).where(and(
@@ -843,13 +857,10 @@ export const tpvRouter = router({
       const base = Date.parse(`${input.day}T00:00:00Z`);
       if (!Number.isFinite(base)) throw new TRPCError({ code: "BAD_REQUEST", message: "Fecha no válida" });
       // Margen de un día a cada lado (zona horaria y hora de corte); después se filtra por el día operativo exacto
-      const candidates = await db.select().from(cashSessions).where(and(gte(cashSessions.openedAt, base - 86_400_000), lte(cashSessions.openedAt, base + 2 * 86_400_000)));
-      let registers = await db.select().from(cashRegisters);
-      const scope = await userSiteScope(ctx.user);
-      if (scope) {
-        const primary = registers.some((r) => !r.siteId) ? (await companySites()).primarySiteId : "";
-        registers = registers.filter((r) => scope.includes(siteOfStored(r.siteId, primary)));
-      }
+      // Varias sedes: cuenta la sede de cada sesión, no la que hoy tenga su caja
+      const sites = await userSiteRestriction(ctx.user);
+      const candidates = await db.select().from(cashSessions).where(and(gte(cashSessions.openedAt, base - 86_400_000), lte(cashSessions.openedAt, base + 2 * 86_400_000), sites ? siteRestrictionSql(cashSessions.siteId, sites) : undefined));
+      const registers = await db.select().from(cashRegisters);
       const regById = new Map(registers.map((r) => [r.id, r]));
       const company = await companyCutoff();
       // Sesiones cerradas: el día operativo que quedó en la foto del cierre (no cambia si después cambia la hora de corte)
@@ -887,19 +898,34 @@ export const tpvRouter = router({
   // -- BUSINESS: OPERADORES POR CAJA ---------------------------------------------
   registerOperators: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive().optional() }).optional())
-    .query(async ({ input }) => listRegisterOperators(input?.registerId)),
+    .query(async ({ input, ctx }) => {
+      const operators = await listRegisterOperators(input?.registerId);
+      const sites = await userSiteRestriction(ctx.user);
+      if (!sites) return operators;
+      const own = new Set((await db.select({ id: cashRegisters.id }).from(cashRegisters).where(siteRestrictionSql(cashRegisters.siteId, sites))).map((r) => r.id));
+      return operators.filter((o) => own.has(o.registerId));
+    }),
 
   addRegisterOperator: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES).default("operator") }))
-    .mutation(async ({ input, ctx }) => addRegisterOperator(input.registerId, input.userId, input.role, ctx.user)),
+    .mutation(async ({ input, ctx }) => {
+      await assertRegisterSiteAccess(ctx.user, input.registerId);
+      return addRegisterOperator(input.registerId, input.userId, input.role, ctx.user);
+    }),
 
   setRegisterOperatorRole: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(OPERATOR_ROLES) }))
-    .mutation(async ({ input }) => setRegisterOperatorRole(input.registerId, input.userId, input.role)),
+    .mutation(async ({ input, ctx }) => {
+      await assertRegisterSiteAccess(ctx.user, input.registerId);
+      return setRegisterOperatorRole(input.registerId, input.userId, input.role);
+    }),
 
   removeRegisterOperator: tpvBackofficeProc
     .input(z.object({ registerId: z.number().int().positive(), userId: z.number().int().positive() }))
-    .mutation(async ({ input, ctx }) => removeRegisterOperator(input.registerId, input.userId, ctx.user)),
+    .mutation(async ({ input, ctx }) => {
+      await assertRegisterSiteAccess(ctx.user, input.registerId);
+      return removeRegisterOperator(input.registerId, input.userId, ctx.user);
+    }),
 
   // Usuarios que se pueden asignar a una caja (personal con acceso al TPV)
   assignableOperators: tpvBackofficeProc.query(async () => {
@@ -927,9 +953,9 @@ export const tpvRouter = router({
     .mutation(async ({ input, ctx }) => decideReturn(input, ctx.user)),
 
   // -- ENTERPRISE: SUPERVISIÓN CENTRALIZADA ----------------------------------------
-  supervision: tpvBackofficeProc.query(async () => {
+  supervision: tpvBackofficeProc.query(async ({ ctx }) => {
     await assertTpvFeature("centralSupervision");
-    return supervisionOverview();
+    return supervisionOverview(await userSiteRestriction(ctx.user));
   }),
 
   // Corrección trazable de una caja YA cerrada (entrada, salida o ajuste del recuento): con motivo, autor y clave;
@@ -946,6 +972,7 @@ export const tpvRouter = router({
     .mutation(async ({ input, ctx }) => {
       const [session] = await db.select({ status: cashSessions.status }).from(cashSessions).where(eq(cashSessions.id, input.sessionId));
       if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Sesión no encontrada" });
+      await assertSessionSiteAccess(ctx.user, input.sessionId);
       if (session.status !== "closed") throw new TRPCError({ code: "BAD_REQUEST", message: "La caja está abierta: registra un movimiento de caja normal" });
       if (input.kind !== "count_adjustment" && input.amount < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "El importe de una entrada o salida es positivo" });
       // Repetición de una corrección ya grabada: se devuelve sin pedir otra autorización
@@ -986,6 +1013,7 @@ export const tpvRouter = router({
       })
     )
     .mutation(async ({ input: raw, ctx }) => {
+      await assertSessionSiteAccess(ctx.user, raw.sessionId);
       // Operadores por caja (Business)
       await assertSessionOperator(raw.sessionId, ctx.user);
       // Sin la contabilidad general en uso (licencia y acc_settings iniciado; ver cashKindsInUse), el TPV es el de siempre: solo «gasto» (por defecto) o
@@ -1355,6 +1383,8 @@ export const tpvRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      // Antes que nada (también antes de repetir un cobro ya grabado): solo en sesiones de sus sedes
+      await assertSessionSiteAccess(ctx.user, input.sessionId);
       // Operadores por caja (Business): con operadores asignados, solo ellos y la administración del TPV cobran
       await assertSessionOperator(input.sessionId, ctx.user);
       // -- 0. Reglas de precios (Business): ajustan el precio por unidad de los productos del catálogo antes de los
@@ -2119,7 +2149,8 @@ export const tpvRouter = router({
 
   getSale: tpvAccessProc
     .input(z.object({ saleId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      await assertSaleSiteAccess(ctx.user, input.saleId);
       const result = await loadSaleResult(input.saleId);
       if (!result.sale) throw new TRPCError({ code: "NOT_FOUND", message: "Venta no encontrada" });
       return result;
@@ -2127,7 +2158,8 @@ export const tpvRouter = router({
 
   getSessionSales: tpvAccessProc
     .input(z.object({ sessionId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      await assertSessionSiteAccess(ctx.user, input.sessionId);
       return await db
         .select()
         .from(tpvSales)
@@ -2145,13 +2177,15 @@ export const tpvRouter = router({
         siteId: z.string().max(63).optional(),
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const offset = (input.page - 1) * input.limit;
       const site = await resolveSiteFilter(input.siteId);
+      if (site) await assertUserSite(ctx.user, site.isPrimary ? null : site.siteId, "No trabajas en esa sede");
+      const own = await userSiteRestriction(ctx.user);
       const sessions = await db
         .select()
         .from(cashSessions)
-        .where(site ? siteCondition(cashSessions.siteId, site) : undefined)
+        .where(and(site ? siteCondition(cashSessions.siteId, site) : undefined, own ? siteRestrictionSql(cashSessions.siteId, own) : undefined))
         .orderBy(desc(cashSessions.openedAt))
         .limit(input.limit)
         .offset(offset);
@@ -2194,8 +2228,9 @@ export const tpvRouter = router({
 
   getBackofficeSalesByProduct: tpvBackofficeProc
     .input(z.object({ sessionId: z.number().optional() }))
-    .query(async ({ input }) => {
-      const items = await db.select().from(tpvSaleItems);
+    .query(async ({ ctx }) => {
+      const own = await userSiteRestriction(ctx.user);
+      const items = await db.select().from(tpvSaleItems).where(own ? sql`${tpvSaleItems.saleId} IN (SELECT id FROM tpv_sales WHERE ${siteRestrictionSql(sql`site_id`, own)})` : undefined);
       // Group by product name
       const grouped: Record<string, { productName: string; productType: string; totalQty: number; totalRevenue: number }> = {};
       for (const item of items) {
@@ -2222,13 +2257,14 @@ export const tpvRouter = router({
         email: z.string().email(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const [sale] = await db
         .select()
         .from(tpvSales)
         .where(eq(tpvSales.ticketNumber, input.ticketNumber))
         .limit(1);
       if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "Venta no encontrada" });
+      await assertSessionSiteAccess(ctx.user, sale.sessionId);
 
       const items = await db.select().from(tpvSaleItems).where(eq(tpvSaleItems.saleId, sale.id));
       const payments = await db.select().from(tpvSalePayments).where(eq(tpvSalePayments.saleId, sale.id));
