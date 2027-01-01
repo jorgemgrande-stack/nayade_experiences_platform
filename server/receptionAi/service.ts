@@ -11,6 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
+import { guideBlock } from "../../shared/knowledgeGuide";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -93,6 +94,8 @@ export function applyProfileToAssistant(base: Record<string, unknown>, s: Recept
 }
 
 export interface ReceptionDeps {
+  /** Guía de comportamiento aprobada y encendida para ese canal; null = ninguna. */
+  behaviourGuide?: (assistant: "voice" | "web_chat") => Promise<string | null>;
   store: ReceptionStore;
   companyName: () => string;
   /**
@@ -366,7 +369,11 @@ export class ReceptionService {
         knowledgeBlock = undefined; // Knowledge caido: el prompt no cambia
       }
     }
-    return buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
+    const prompt = buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
+    // Al escribir en Vapi un fallo de lectura sube: publicar sin la guía la retiraría diciendo éxito
+    const read = this.d.behaviourGuide?.(channel === "voice" ? "voice" : "web_chat");
+    const guide = (channel === "voice" ? await read : await read?.catch(() => null)) ?? null;
+    return guide ? `${prompt}\n\n${guideBlock(guide)}` : prompt;
   }
 
   previewPrompt(channel: ReceptionChannel) {

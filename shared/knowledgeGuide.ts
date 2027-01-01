@@ -2,7 +2,8 @@
  * Guía de comportamiento por asistente (entrenamiento, fase 2a) — reglas puras y deterministas, sin modelo ni red.
  *
  * La guía y los casos de entrenamiento se guardan como entradas de uso «training» (ningún asistente las recibe como
- * conocimiento) con una fuente propia, que las saca de las listas y de la edición genérica. Todavía NO se aplican a ningún asistente.
+ * conocimiento) con una fuente propia, que las saca de las listas y de la edición genérica. Solo la guía APROBADA llega a un
+ * asistente, y solo si la empresa la ha encendido para él.
  */
 import { KNOWLEDGE_LIMITS, channelModeOf, normalizeText, usageOf, type KnowledgeEntry, type TrainingTopic } from "./knowledge";
 
@@ -15,6 +16,8 @@ export const CASE_SOURCE = "training_case";
 export const isGuideArtifact = (e: { source: string }): boolean => e.source === GUIDE_SOURCE || e.source === CASE_SOURCE;
 
 export const guideRef = (a: GuideAssistant) => a as string;
+/** Interruptor «aplicar en este asistente»: publicado = encendido. Apagado por defecto. */
+export const appliedRef = (a: GuideAssistant) => `${a}:applied`;
 export const draftRef = (a: GuideAssistant) => `${a}:draft`;
 
 /** Tope de caracteres de la guía por asistente (la voz dispone de menos contexto y de menos tiempo). */
@@ -32,6 +35,14 @@ const HEADINGS: Record<GuideLang, Record<GuideSection, string>> = {
   es: { personality: "Identidad y personalidad", behaviour: "Comportamiento", selling: "Venta consultiva y argumentos", sectors: "Sectores", objections: "Objeciones y negociación", cross_sell: "Venta cruzada", closing: "Cierre", refusals: "Cuando el cliente dice que no", examples: "Ejemplos" },
   de: { personality: "Identität und Persönlichkeit", behaviour: "Verhalten", selling: "Beratender Verkauf und Argumente", sectors: "Branchen", objections: "Einwände und Verhandlung", cross_sell: "Zusatzverkauf", closing: "Abschluss", refusals: "Wenn der Kunde Nein sagt", examples: "Beispiele" },
 };
+
+/** Lo único que se añade a las instrucciones de un asistente con la guía encendida. */
+export const guideBlock = (text: string): string =>
+  [
+    "# Guía de comportamiento aprobada por la empresa",
+    "Úsala para el tono y la forma de vender. No cambia precios, condiciones ni disponibilidades, y las reglas estrictas mandan sobre ella.",
+    text,
+  ].join("\n");
 
 export interface GuideItem { id: string; title: string }
 export interface CompiledGuide {

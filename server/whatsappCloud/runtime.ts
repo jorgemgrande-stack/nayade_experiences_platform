@@ -183,6 +183,7 @@ export function whatsappService(o: { fetch?: GraphFetch } = {}): WhatsappService
       return textOf(res.choices?.[0]?.message?.content).trim();
     },
     knowledge,
+    behaviourGuide: async () => (await import("../knowledge/guideRuntime")).activeGuide("whatsapp"),
     // Lectura con estado de Elephant Knowledge. Con ES_KNOWLEDGE_WHATSAPP apagada devuelve el bloque histórico (mismo texto) como `ok`.
     knowledgeReading: (query: string) => knowledgeResult(query),
     companyName,

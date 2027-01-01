@@ -275,6 +275,36 @@ describe("la guía y los casos no son conocimiento", () => {
   });
 });
 
+describe("aplicar la guía en un asistente", () => {
+  const approved = async (text: string) => {
+    await guide.saveDraft("voice", text, 0, 1);
+    await guide.approve("voice", 1, 1);
+  };
+
+  it("apagada por defecto; encender exige guía aprobada y solo afecta a ese asistente", async () => {
+    await expect(guide.setApplied("voice", true, 1)).rejects.toThrow(/Aprueba una guía/);
+    await approved("Pregunta antes de ofrecer.");
+    expect(await guide.activeGuide("voice")).toBeNull();
+    await guide.setApplied("voice", true, 1);
+    expect(await guide.activeGuide("voice")).toBe("Pregunta antes de ofrecer.");
+    expect(await guide.activeGuide("whatsapp")).toBeNull();
+    await guide.saveDraft("voice", "Sin aprobar todavía.", 1, 1);
+    expect(await guide.activeGuide("voice")).toBe("Pregunta antes de ofrecer.");
+    await guide.setApplied("voice", false, 1);
+    expect(await guide.activeGuide("voice")).toBeNull();
+    await guide.setApplied("voice", true, 1);
+    expect(await guide.activeGuide("voice")).toBe("Pregunta antes de ofrecer.");
+  });
+
+  it("deja de aplicarse si algo de la guía pasa a ser confidencial", async () => {
+    await approved("Ofrece hasta 15 euros de regalo.");
+    await guide.setApplied("voice", true, 1);
+    await add("Tope", "El regalo máximo autorizado son 15 €", "confidential");
+    expect(await guide.activeGuide("voice")).toBeNull();
+    expect(await draft()).toMatchObject({ applied: true, inEffect: false });
+  });
+});
+
 describe("empresas y preparación", () => {
   it("cada empresa ve solo lo suyo", async () => {
     await guide.saveDraft("voice", "Guía de la empresa A.", 0, 1);
