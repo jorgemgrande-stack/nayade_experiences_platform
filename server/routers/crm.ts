@@ -7495,11 +7495,12 @@ export const crmRouter = router({
 
   // --- PIPELINE (embudo comercial) ---
   pipeline: router({
-    summary: staff.query(async () => {
+    summary: staff.query(async ({ ctx }) => {
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       const [leadsData, quotesData, reservationsData] = await Promise.all([
         db.select({ cnt: count(), status: leads.opportunityStatus }).from(leads).groupBy(leads.opportunityStatus),
         db.select({ cnt: count(), status: quotes.status, total: sum(quotes.total) }).from(quotes).groupBy(quotes.status),
-        db.select({ cnt: count(), total: sum(reservations.amountPaid) }).from(reservations).where(eq(reservations.status, "paid")),
+        db.select({ cnt: count(), total: sum(reservations.amountPaid) }).from(reservations).where(and(eq(reservations.status, "paid"), own.reservation?.id(reservations.id))),
       ]);
 
       return { leads: leadsData, quotes: quotesData, reservations: reservationsData };

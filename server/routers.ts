@@ -1,4 +1,7 @@
 import { COOKIE_NAME } from "@shared/const";
+import { assertAllSites } from "./sitesDb";
+import { assertSalesSiteInput } from "./salesSiteGuard";
+import { tpvSiteFilters } from "./tpvSiteAccess";
 import { CONTENT_ENTITY_TYPES } from "./i18nService";
 import { clearSessionCookies } from "./_core/sessionCookie";
 import { readStoredFile } from "./storage";
@@ -314,6 +317,11 @@ import { chromeGlobalKeys } from "../shared/studio/chromeAdvanced";
 import type { PageBlock } from "../shared/pageBlocks";
 import { PAGE_LIMITS } from "../shared/pageBlocks";
 const adminProcedure = permissionProcedure("settings.manage", ["admin"]);
+/** La contabilidad es de toda la empresa: con varias sedes, solo quien trabaja en todas. */
+const companyAccountingProcedure = adminProcedure.use(async ({ ctx, next }) => {
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
 
 /** Constructor de la web: los avisos para la persona (dirección repetida, portada…) llegan como petición incorrecta. */
 /** Quién guarda en Studio: el id de la persona (dueña de sus puntos de restauración); sin sesión de persona, ninguno. */
@@ -2631,7 +2639,7 @@ export const appRouter = router({
 
   // ─── ADMIN: ACCOUNTING ────────────────────────────────────────────────────
   accounting: router({
-    getTransactions: adminProcedure
+    getTransactions: companyAccountingProcedure
       .input(z.object({
         type: z.string().optional(),
         status: z.string().optional(),
@@ -2647,7 +2655,7 @@ export const appRouter = router({
         return getAllTransactions(input);
       }),
 
-    getTransactionsCount: adminProcedure
+    getTransactionsCount: companyAccountingProcedure
       .input(z.object({
         type: z.string().optional(),
         status: z.string().optional(),
@@ -2662,7 +2670,7 @@ export const appRouter = router({
       }),
 
     /** Totales del filtro completo (ingresos, salidas, neto, nº): solo lectura, mismos filtros que el listado. */
-    getTransactionsSummary: adminProcedure
+    getTransactionsSummary: companyAccountingProcedure
       .input(z.object({
         type: z.string().optional(),
         status: z.string().optional(),
@@ -2676,7 +2684,7 @@ export const appRouter = router({
         return getTransactionsSummary(input);
       }),
 
-    getReports: adminProcedure
+    getReports: companyAccountingProcedure
       .input(z.object({
         from: z.string().optional(),
         to: z.string().optional(),
@@ -2685,31 +2693,31 @@ export const appRouter = router({
         return getAccountingReports(input);
       }),
 
-    getTpvReservationsToday: adminProcedure.query(async () => {
+    getTpvReservationsToday: companyAccountingProcedure.query(async () => {
       return getTpvReservationsToday();
     }),
 
-    getDashboardMetrics: adminProcedure.query(async () => {
+    getDashboardMetrics: companyAccountingProcedure.query(async () => {
       return getDashboardMetrics();
     }),
     // Resumen con los datos reales de la empresa (ventas, cobros, facturas y gastos por mes y por categoría)
-    getSummary: adminProcedure
+    getSummary: companyAccountingProcedure
       .input(z.object({ withQuotes: z.boolean().default(false) }).optional())
       .query(async ({ input }) => {
         const { getAccountingSummary } = await import("./accountingSummaryDb");
         return getAccountingSummary({ withQuotes: input?.withQuotes ?? false });
       }),
-    getOverview: adminProcedure.query(async () => {
+    getOverview: companyAccountingProcedure.query(async () => {
       return getDashboardOverview();
     }),
 
-    getTransactionById: adminProcedure
+    getTransactionById: companyAccountingProcedure
       .input(z.object({ id: z.number().int() }))
       .query(async ({ input }) => {
         return getTransactionById(input.id);
       }),
 
-    deleteTransaction: adminProcedure
+    deleteTransaction: companyAccountingProcedure
       .input(z.object({ id: z.number().int() }))
       .mutation(async ({ input }) => {
         await deleteTransaction(input.id);
@@ -3196,14 +3204,16 @@ export const appRouter = router({
         limit: z.number().default(50),
         offset: z.number().default(0),
       }))
-      .query(async ({ input }) => {
-        return getAllReservations(input);
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
+        return getAllReservations(input, own.reservation?.id(reservationsSchema.id));
       }),
 
     /** Detalle de una reserva para el panel de admin */
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        await assertSalesSiteInput(ctx.user, "crm.reservations.get", input);
         const r = await getReservationById(input.id);
         if (!r) throw new TRPCError({ code: "NOT_FOUND" });
         return r;
