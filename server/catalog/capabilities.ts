@@ -79,7 +79,7 @@ export const CAPABILITIES: readonly CapabilityDef[] = [
   // ── ENTERPRISE (3) ───────────────────────────────────────────────────────────
   c("multi-fiscal", "Varias entidades jurídicas/fiscales", "enterprise", "enterprise", "planned"),
   c("api-integrations", "API e integraciones personalizadas", "enterprise", "enterprise", "planned"),
-  c("audit-advanced", "Auditoría de actividad y trazabilidad avanzada", "enterprise", "enterprise", "partial"),
+  c("audit-advanced", "Auditoría de actividad y trazabilidad avanzada", "enterprise", "enterprise", "planned"),
   // ── EXTRAS (27) ──────────────────────────────────────────────────────────────
   c("contracts-esign", "Contratos y firma electrónica", "extra", "business", "partial"),
   c("multichannel", "Venta multicanal y marketplaces", "extra", "ecommerce", "planned"),

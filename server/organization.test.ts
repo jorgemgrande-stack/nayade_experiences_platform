@@ -46,12 +46,12 @@ describe("sedes y entidades fiscales", () => {
     await org.createSite("acme", { siteId: "central", name: "Central" }, "t");
     await expect(org.createSite("acme", { siteId: "norte", name: "Norte" }, "t")).rejects.toMatchObject({ code: "limit" });
   });
-  it("Business: 5 sedes más las adicionales contratadas; una sola entidad fiscal (varias requieren Enterprise)", async () => {
+  it("Business: 5 sedes más las adicionales contratadas; una sola entidad fiscal (varias todavía no están disponibles)", async () => {
     await markPartial("addon-site-business");
     await subscribe("business", [{ key: "addon-site-business", quantity: 2 }]);
     expect(await org.limits("acme")).toMatchObject({ sites: 7, fiscal_entities: 1 });
     await org.createFiscalEntity("acme", { entityId: "acme-sl", legalName: "Acme SL", taxId: "B12345678" }, "t");
-    await expect(org.createFiscalEntity("acme", { entityId: "acme-dos", legalName: "Acme Dos SL", taxId: "B87654321" }, "t")).rejects.toThrow(/Enterprise/);
+    await expect(org.createFiscalEntity("acme", { entityId: "acme-dos", legalName: "Acme Dos SL", taxId: "B87654321" }, "t")).rejects.toThrow(/todavía no están disponibles/);
     for (let i = 1; i <= 7; i++) await org.createSite("acme", { siteId: `sede-${i}`, name: `Sede ${i}` }, "t");
     await expect(org.createSite("acme", { siteId: "sede-8", name: "Sede 8" }, "t")).rejects.toMatchObject({ code: "limit" });
     // La sede usa la entidad fiscal por defecto

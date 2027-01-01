@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { seedElephantSource } from "./catalog/seed";
+import { applyListingReview } from "./catalog/review20261108fichas";
+import { TPV_LISTINGS_2026_11_09 } from "./catalog/review20261109tpv";
 import {
   ENTERPRISE_AUDIT_CAPABILITY,
   ENTERPRISE_DESCRIPTION,
@@ -35,7 +37,8 @@ async function production() {
   const saved = await svc.save("product", "enterprise", { draft: old, expectedVersion: e.draftVersion }, "operator:1");
   await svc.publish("product", "enterprise", saved.draftVersion, "operator:1");
   const cap = (await store.getEntry("capability", ENTERPRISE_AUDIT_CAPABILITY))!;
-  if (cap.publication !== "published") await svc.publish("capability", ENTERPRISE_AUDIT_CAPABILITY, cap.draftVersion, "operator:1");
+  const partial = await svc.save("capability", ENTERPRISE_AUDIT_CAPABILITY, { draft: { ...capabilityDraft.parse(cap.draft), technicalStatus: "partial" }, expectedVersion: cap.draftVersion }, "operator:1");
+  await svc.publish("capability", ENTERPRISE_AUDIT_CAPABILITY, partial.draftVersion, "operator:1");
   return { store, svc };
 }
 const entry = async (store: MemoryWebStore) => (await store.getEntry("product", "enterprise"))!;
@@ -83,5 +86,23 @@ describe("revisión del 01/01/2027: Enterprise solo con lo disponible", () => {
     const r = await applyEnterpriseReview(k.svc, k.store, { apply: true, author: AUTHOR });
     expect(r.conflicts).toHaveLength(1);
     expect((await published(k.store)).description).toBe("Texto propio");
+  });
+
+  it("catalog-review repetido: la estrategia del TPV no da conflicto por la descripción nueva, con y sin borrador", async () => {
+    for (const withDraft of [false, true]) {
+      const k = await production();
+      const tpv = () => applyListingReview(k.svc, k.store, { apply: true, author: "operacion:tpv", changes: TPV_LISTINGS_2026_11_09.filter((c) => c.key === "enterprise"), overDraft: true });
+      if (withDraft) {
+        const e = await entry(k.store);
+        await k.svc.save("product", "enterprise", { draft: { ...productDraft.parse(e.draft), billingNote: "Nota sin publicar" }, expectedVersion: e.draftVersion }, "operator:1");
+      }
+      expect((await tpv()).conflicts).toEqual([]);
+      expect((await applyEnterpriseReview(k.svc, k.store, { apply: true, author: AUTHOR })).conflicts).toEqual([]);
+      const again = await tpv();
+      expect(again.conflicts).toEqual([]);
+      expect(again.changed).toEqual([]);
+      expect((await applyEnterpriseReview(k.svc, k.store, { apply: true, author: AUTHOR })).changed).toEqual([]);
+      expect((await published(k.store)).description).toBe(ENTERPRISE_DESCRIPTION);
+    }
   });
 });
