@@ -262,7 +262,9 @@ const lastRead = (prior: string[], label: string): string | null => {
 /** Con el 34 delante y sin «+» también es un número español; lo que no forme un número completo no vale. */
 const requestPhone = (raw: string | null): string | null => {
   const s = (raw ?? "").replace(/[\s.\-()]/g, "");
-  return normalizePhone(/^34[6789]\d{8}$/.test(s) ? `+${s}` : s);
+  const phone = normalizePhone(/^34[6789]\d{8}$/.test(s) ? `+${s}` : s);
+  // Un número español tiene exactamente nueve cifras: «+34» con ocho está a medias
+  return phone?.startsWith("+34") && !/^\+34[6789]\d{8}$/.test(phone) ? null : phone;
 };
 
 /** Un dato leído ya tres veces sin acuerdo no se vuelve a leer. */
@@ -639,7 +641,7 @@ export class ReceptionService {
       const nombre = argStr(a, "nombre", 160);
       const phoneRaw = argStr(a, "telefono", 40);
       // Sin teléfono en una devolución: «llámame a este mismo número», que da la red y no hay que leerlo
-      const sameNumber = isCallback && !phoneRaw ? turn.caller : null;
+      const sameNumber = isCallback && !phoneRaw ? requestPhone(turn.caller ?? null) : null;
       const phone = customerNumber(sameNumber ?? requestPhone(phoneRaw), ownNumbers);
       if (!nombre || !phone) {
         // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto
@@ -656,12 +658,14 @@ export class ReceptionService {
       // diga «confirmado». Quien aún tiene la herramienta antigua (sin ese campo) confirma repitiendo la petición
       // Solo se vuelve a leer lo que sea nuevo o haya cambiado
       const heard = turn.prior.filter((m) => !m.includes(`[${turn.toolCallId}]`));
-      const unread = spokenFields(nombre, phone, email).filter(([label, value]) => lastRead(heard, label) !== value);
+      // El número de la red no se dicta ni se lee; el nombre y el correo, sí
+      const unread = spokenFields(nombre, phone, email).filter(([label, value]) => !(sameNumber && label === "teléfono") && lastRead(heard, label) !== value);
       // Lo que pedía antes de cambiar de canal («mejor que me llamen») no se pierde
-      const asked = /^(.+?) sin confirmar: ([\s\S]*)$/.exec(conv?.summary ?? "");
-      const before = asked && asked[1] !== intent.label ? ` · Antes pidió ${asked[1]}: ${asked[2]}`.slice(0, 700) : "";
-      const direct = !!sameNumber && a.confirmado === true;
-      if (conv && !direct && unread.length) {
+      // Con una solicitud ya en el CRM no hay nada anterior que arrastrar
+      const asked = conv?.leadId ? null : /^(.+?) sin confirmar: ([\s\S]*)$/.exec(conv?.summary ?? "");
+      const earlier = !asked ? "" : asked[1] !== intent.label ? ` · Antes pidió ${asked[1]}: ${asked[2]}` : /( · Antes pidió [\s\S]*)$/.exec(asked[2])?.[1] ?? "";
+      const before = earlier.slice(0, 700);
+      if (conv && unread.length) {
         const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}${before}`;
         if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
         if (unread.some(([label]) => timesRead(heard, label) >= MAX_READS)) {
