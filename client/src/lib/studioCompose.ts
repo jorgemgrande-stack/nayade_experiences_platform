@@ -62,7 +62,8 @@ export function measureForCompose(ids: string[]): { items: Measured[]; others: R
       const box = containerOf(wrap, win, doc, abs, fixedPos);
       const refEl = fixedPos ? doc.documentElement : box.el;
       const rootFs = n(win.getComputedStyle(doc.documentElement).fontSize) || 16;
-      const rotated = /matrix\(([^)]+)\)/.test(cs.transform) && (() => {
+      // Con giro 3D el navegador devuelve matrix3d(): tampoco se puede redimensionar (la caja medida está proyectada)
+      const rotated = cs.transform.startsWith("matrix3d(") || /matrix\(([^)]+)\)/.test(cs.transform) && (() => {
         const m = /matrix\(([^)]+)\)/.exec(cs.transform)?.[1].split(",").map(Number) ?? [];
         return Math.abs(m[1] ?? 0) > 0.0001 || Math.abs(m[2] ?? 0) > 0.0001;
       })();

@@ -7,6 +7,7 @@ import { useContext, useState } from "react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/DeviceDesign";
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
+import { NumInput } from "@/components/admin/studio/NumInput";
 import { cn } from "@/lib/utils";
 import type { PageBlock } from "@shared/pageBlocks";
 import { POS_ANCHORS, POS_MODES, POS_OVERFLOW, circularLayout, copyPosToAll, setPosSpec, normalizePosition, type PosAnchor, type PosSpec } from "@shared/studio/position";
@@ -98,11 +99,11 @@ export function PositionEditor({ block, update }: { block: PageBlock; update: (f
       </div>
       <div className="grid grid-cols-3 gap-2">
         <label className="space-y-1 text-xs text-muted-foreground">{tx("Giro 3D lateral (°)")}
-          <input type="number" step="any" min={-60} max={60} value={own.tiltY ?? ""} placeholder="0" onChange={(e) => (e.target.value === "" ? clear("tiltY") : patch({ tiltY: Number(e.target.value) }, "tiltY"))} className={fieldCls} /></label>
+          <NumInput step="any" min={-60} max={60} value={own.tiltY ?? ""} placeholder="0" onCommit={(e) => (e.target.value === "" ? clear("tiltY") : patch({ tiltY: Number(e.target.value) }, "tiltY"))} className={fieldCls} /></label>
         <label className="space-y-1 text-xs text-muted-foreground">{tx("Giro 3D vertical (°)")}
-          <input type="number" step="any" min={-60} max={60} value={own.tiltX ?? ""} placeholder="0" onChange={(e) => (e.target.value === "" ? clear("tiltX") : patch({ tiltX: Number(e.target.value) }, "tiltX"))} className={fieldCls} /></label>
+          <NumInput step="any" min={-60} max={60} value={own.tiltX ?? ""} placeholder="0" onCommit={(e) => (e.target.value === "" ? clear("tiltX") : patch({ tiltX: Number(e.target.value) }, "tiltX"))} className={fieldCls} /></label>
         <label className="space-y-1 text-xs text-muted-foreground">{tx("Perspectiva (px)")}
-          <input type="number" step="100" min={200} max={5000} value={own.perspective ?? ""} placeholder="1200" onChange={(e) => (e.target.value === "" ? clear("perspective") : patch({ perspective: Number(e.target.value) }, "perspective"))} className={fieldCls} /></label>
+          <NumInput step="100" min={200} max={5000} value={own.perspective ?? ""} placeholder="1200" onCommit={(e) => (e.target.value === "" ? clear("perspective") : patch({ perspective: Number(e.target.value) }, "perspective"))} className={fieldCls} /></label>
       </div>
       {(own.rotate || own.scale || own.tiltX || own.tiltY) && (
         <div className="flex items-center gap-3">
