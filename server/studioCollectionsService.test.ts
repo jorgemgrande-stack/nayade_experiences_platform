@@ -29,6 +29,14 @@ class MemStore implements CollectionStore {
   async listEntries(cid: number, f: { status?: string; category?: string; q?: string } = {}) {
     return this.entries.filter((e) => e.collectionId === cid && (!f.status || e.status === f.status) && (!f.category || e.category === f.category) && (!f.q || e.title.toLowerCase().includes(f.q.toLowerCase()))).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id).map((e) => ({ ...e }));
   }
+  async publishedStamp(cid: number) { const es = await this.listEntries(cid, { status: "published" }); return `${es.length}.${Math.max(0, ...es.map((e) => e.updatedAt))}.${es.reduce((n, e) => n + e.version, 0)}`; }
+  keyReads = 0;
+  loaded: number[] = [];
+  async listPublishedKeys(cid: number, dateKey: string | undefined) {
+    this.keyReads++;
+    return (await this.listEntries(cid, { status: "published" })).filter((e) => e.published).map((e) => ({ id: e.id, title: e.published!.content.title, date: String((dateKey && e.published!.content.data[dateKey]) || ""), sortOrder: e.sortOrder, publishedAt: e.publishedAt ?? 0 }));
+  }
+  async getPublishedByIds(ids: number[]) { this.loaded.push(ids.length); return this.entries.filter((e) => ids.includes(e.id) && e.published).map((e) => ({ id: e.id, published: e.published! })); }
   async getEntryById(id: number) { const e = this.entries.find((x) => x.id === id); return e ? { ...e } : null; }
   async getEntryBySlug(cid: number, slug: string) { const e = this.entries.find((x) => x.collectionId === cid && x.slug === slug); return e ? { ...e } : null; }
   async insertEntry(e: Parameters<CollectionStore["insertEntry"]>[0], _a: number | null, now: number) {
@@ -47,7 +55,7 @@ class MemStore implements CollectionStore {
 }
 
 /** Una empresa: su almacén, sus páginas-plantilla y sus redirecciones (nada se comparte entre empresas). */
-function company(prices: PriceAdapter = NO_PRICE_ADAPTER) {
+function company(prices: PriceAdapter = NO_PRICE_ADAPTER, scope?: string) {
   const store = new MemStore();
   const templates = new Map<string, { published: PageBlock[] | null; draft: PageBlock[] }>();
   const redirects: Array<{ from: string; to: string; kind: "rename" | "create" }> = [];
@@ -62,6 +70,7 @@ function company(prices: PriceAdapter = NO_PRICE_ADAPTER) {
     redirects: { async rename(from, to) { redirects.push({ from, to, kind: "rename" }); }, async create(from, to) { redirects.push({ from, to, kind: "create" }); } },
     prices,
     now: () => (clock += 10),
+    ...(scope ? { cacheScope: () => scope } : {}),
   };
   return { svc: new CollectionsService(store, ports), store, templates, redirects, site: { origin: "https://acme.test", brand: "Acme" } };
 }
@@ -275,6 +284,25 @@ describe("listado público y relaciones", () => {
     // un campo de tipo inexistente se ignora (no filtra por datos ajenos)
     expect((await c.svc.publicListing("equipo", { typeField: "cargo" })).items[0].type).toBe("Técnica");
     expect(await c.svc.publicListing("no-existe")).toMatchObject({ found: false, items: [] });
+  });
+  it("carga el contenido solo de las fichas que muestra", async () => {
+    const c = await setup();
+    for (const t of ["Carla", "Ana", "Bea"]) await c.svc.publish((await newEntry(c, t)).id, ACTOR);
+    const l = await c.svc.publicListing("equipo", { sort: "title", maxItems: 2 });
+    expect(l.items.map((i) => i.title)).toEqual(["Ana", "Bea"]);
+    expect(c.store.loaded).toEqual([2]);
+  });
+  it("la caché no sirve contenido anterior a un cambio ni de otra empresa", async () => {
+    const c = await setup(company(NO_PRICE_ADAPTER, "empresa-cache-a"));
+    const e = await newEntry(c, "Ana");
+    await c.svc.publish(e.id, ACTOR);
+    await c.svc.publicListing("equipo");
+    expect((await c.svc.publicListing("equipo")).items).toHaveLength(1);
+    expect(c.store.keyReads).toBe(1);
+    await c.svc.unpublish(e.id, {}, ACTOR);
+    expect((await c.svc.publicListing("equipo")).items).toEqual([]);
+    const otra = await setup(company(NO_PRICE_ADAPTER, "empresa-cache-b"));
+    expect((await otra.svc.publicListing("equipo")).items).toEqual([]);
   });
   it("una relación solo enlaza fichas publicadas", async () => {
     const c = await setup();

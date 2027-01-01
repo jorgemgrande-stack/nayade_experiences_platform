@@ -88,11 +88,13 @@ const colOf = (f: FieldDef, data: Record<string, unknown>): { name: string } | n
 };
 
 export function BlockInspector({
-  block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null, effects,
+  block, update, targets, pro, tab, onTab, columnModules = [], onAddToColumn, onSelectBlock, inside = null, effects, pageBlocks,
 }: {
   block: PageBlock;
   update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
   targets: LinkTarget[];
+  /** Bloques de toda la página (para enlazar con sus pestañas) */
+  pageBlocks?: PageBlock[];
   pro: boolean;
   tab: InspectorTab;
   onTab: (t: InspectorTab) => void;
@@ -264,7 +266,7 @@ export function BlockInspector({
               <div className="p-1"><ButtonPrecisionEditor block={block} update={update} /></div>
             </details>
           )}
-          <VectorEditor block={block} update={update} />
+          <VectorEditor block={block} update={update} pageBlocks={pageBlocks} />
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}
           {pro && <LookEditor block={block} update={update} />}

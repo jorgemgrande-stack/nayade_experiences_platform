@@ -5,7 +5,7 @@
  */
 import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, Minus, X } from "lucide-react";
+import { ArrowRight, Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
@@ -187,6 +187,16 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
   );
 }
 
+/** Número con color propio: suave en reposo y macizo en la pestaña activa, con el texto que más contraste tenga. */
+export function numberStyle(color: string | undefined, active: boolean): { color: string; backgroundColor: string } | undefined {
+  const m = /^#([0-9a-f]{6})$/i.exec(color ?? "");
+  if (!m) return undefined;
+  // En reposo el número va sobre un fondo suave: se mezcla con el color del texto del tema para que se lea en claro y en oscuro
+  if (!active) return { color: `color-mix(in srgb, #${m[1]} 40%, var(--foreground))`, backgroundColor: `#${m[1]}2e` };
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return { color: 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}` };
+}
+
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 const NO_GEO = () => ({});
 export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
@@ -209,6 +219,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       const i = indexForHash(anchors, window.location.hash);
       if (i < 0) return;
       setActive(i);
+      ixTab.arrive(i);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: "start", behavior: "auto" }));
     };
     fromHash();
@@ -384,12 +395,13 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               side
                 ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
-                : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+                : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.activeMark === "arrow" && "inline-flex items-center gap-2", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
             )}
           >
-            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>{num(i)}</span>}
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberStyle(t.numberColor, on)}>{num(i)}</span>}
             <span {...inner.attrs(`items.${i}.label`)} className={cn("min-w-0 flex-1", inner.hidden(`items.${i}.label`) && "sr-only")}>{t.label || `${words().tab} ${i + 1}`}</span>
             {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
+            {d.activeMark === "arrow" && <ArrowRight className={cn("h-4 w-4 shrink-0", !on && "invisible")} aria-hidden="true" />}
           </button>
         );
       })}
