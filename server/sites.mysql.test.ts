@@ -287,6 +287,159 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     await assign(["norte"]);
   });
 
+  it("sedes asignadas: gestión, informes y gastos se limitan aunque el rol tenga permisos de administración", async () => {
+    const agId = await ess.userId("a", "agente");
+    await ess.setCapability("a", "roles-custom", "active");
+    // Módulos con licencia: sin ella las comprobaciones de acceso no llegarían a ejecutarse
+    for (const cap of ["travel-net", "tax-filings", "bill-cash", "bill-reports", "accounting-general", "shop-orders", "care-net"]) await ess.setCapability("a", cap, "active");
+    const permissions = [
+      "tpv.access", "tpv.sell", "tpv.open_close", "tpv.backoffice", "accounting.daily_control", "settings.manage",
+      "crm.reservations.manage", "accounting.cash.view", "accounting.reports.view", "gestoria.view",
+      "accounting.expenses.view", "accounting.expenses.manage",
+    ];
+    expect((await ess.m("a", "customRoles.create", { name: "Responsable de sede", baseRole: "agente", permissions }, adA)).status).toBe(200);
+    const [role] = await ess.sql("a", "SELECT id FROM custom_roles WHERE name = 'Responsable de sede'");
+    expect((await ess.m("a", "customRoles.assign", { userId: agId, roleId: Number(role.id) }, adA)).status).toBe(200);
+    expect((await ess.m("a", "sites.setUserSites", { userId: agId, siteIds: ["norte"] }, adA)).status).toBe(200);
+
+    // Una venta en la sede principal (ajena) y otra en Norte (propia), cada una con su cliente
+    const regs = await ess.sql("a", "SELECT id, name FROM cash_registers");
+    const central = regs.find((r: any) => r.name === "Caja central")!.id;
+    const norte = regs.find((r: any) => r.name === "Caja norte")!.id;
+    const sessionOf = async (registerId: number, cookie: string) => {
+      const [open] = await ess.sql("a", "SELECT id FROM cash_sessions WHERE registerId = ? AND status_cs = 'open'", [registerId]);
+      if (open) return Number(open.id);
+      const r = await ess.m("a", "tpv.openSession", { registerId, openingAmount: 50 }, cookie);
+      expect(r.status).toBe(200);
+      return Number(data(r).id);
+    };
+    const sessions = { central: await sessionOf(central, adA), norte: await sessionOf(norte, agA) };
+    const sell = async (sessionId: number, customerName: string, cookie: string) => {
+      const r = await ess.m("a", "tpv.createSale", {
+        sessionId, customerName,
+        items: [{ productType: "experience", productId: productId.a, productName: "Servicio", quantity: 1, unitPrice: 10 }],
+        payments: [{ method: "cash", amount: 10 }],
+      }, cookie);
+      expect(r.status).toBe(200);
+      const [row] = await ess.sql("a", "SELECT reservationId FROM tpv_sales WHERE sessionId = ? ORDER BY id DESC LIMIT 1", [sessionId]);
+      return Number(row.reservationId);
+    };
+    const AJENO = "Zutano Central";
+    const foreign = await sell(sessions.central, AJENO, adA);
+    const own = await sell(sessions.norte, "Fulano Norte", agA);
+
+    // Listados y agregados: quien administra ve la venta central; quien trabaja en Norte, no
+    const today = new Date().toISOString().slice(0, 10);
+    const lists: Array<[string, unknown]> = [
+      ["dailyControl.get", { date: today }],
+      ["crm.reservations.list", {}],
+      ["bookings.getAll", { limit: 100 }],
+      ["cancellations.searchReservations", { query: "Zutano" }],
+    ];
+    for (const [proc, input] of lists) {
+      const all = await ess.q("a", proc, input, adA);
+      const mine = await ess.q("a", proc, input, agA);
+      expect([proc, all.status, all.text.includes(AJENO)]).toEqual([proc, 200, true]);
+      expect([proc, mine.status, mine.text.includes(AJENO)]).toEqual([proc, 200, false]);
+    }
+    expect((await ess.q("a", "crm.reservations.get", { id: own }, agA)).status).toBe(200);
+
+    // Por identificador y en escrituras
+    const [legacy] = await ess.sql("a", "SELECT id FROM bookings WHERE reservationId = ?", [foreign]);
+    const snapshot = async () => JSON.stringify([
+      await ess.sql("a", "SELECT * FROM reservations ORDER BY id"),
+      await ess.sql("a", "SELECT id, status FROM bookings ORDER BY id"),
+      await ess.sql("a", "SELECT id FROM cancellation_requests ORDER BY id"),
+    ]);
+    const before = await snapshot();
+    const denied: Array<["q" | "m", string, unknown]> = [
+      ["q", "crm.reservations.get", { id: foreign }],
+      ["m", "crm.reservations.delete", { id: foreign }],
+      ["m", "careNet.sendReminderNow", { reservationId: foreign }],
+      ["m", "cancellations.cancelReservationDirect", { reservationId: foreign, reason: "otra", compensationType: "ninguna" }],
+      ["m", "dailyControl.cancelOperation", { type: "reservation", id: foreign }],
+      ...(legacy ? [["m", "bookings.updateStatus", { id: Number(legacy.id), status: "cancelado" }] as ["m", string, unknown]] : []),
+    ];
+    for (const [kind, proc, input] of denied) expect([proc, errCode(await ess[kind]("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
+    expect(await snapshot()).toBe(before);
+    // El rechazo del recordatorio se debe a la sede: administración llega a la comprobación de la cita
+    expect(errCode(await ess.m("a", "careNet.sendReminderNow", { reservationId: foreign }, adA))).not.toBe("FORBIDDEN");
+
+    // Lo que suma toda la empresa exige trabajar en todas las sedes
+    const company = ["cashRegister.listAccounts", "gestoria.executiveSummary", "financial.profitLoss.report", "financial.recurring.list"];
+    for (const proc of company) {
+      expect([proc, errCode(await ess.q("a", proc, {}, agA))]).toEqual([proc, "FORBIDDEN"]);
+      expect([proc, errCode(await ess.q("a", proc, {}, adA)) === "FORBIDDEN"]).toEqual([proc, false]);
+    }
+
+    // Gastos: las retiradas de sus turnos y los que registró; nada más
+    expect((await ess.m("a", "financial.costCenters.create", { name: "Centro prueba" }, adA)).status).toBe(200);
+    expect((await ess.m("a", "financial.categories.create", { name: "Categoría prueba" }, adA)).status).toBe(200);
+    const [cc] = await ess.sql("a", "SELECT id FROM cost_centers LIMIT 1");
+    const [cat] = await ess.sql("a", "SELECT id FROM expense_categories LIMIT 1");
+    const expense = (concept: string) => ({ date: today, concept, amount: "5.00", categoryId: Number(cat.id), costCenterId: Number(cc.id) });
+    const adminId = Number(data(await ess.m("a", "financial.expenses.create", expense("Gasto de dirección"), adA)).id);
+    const mineId = Number(data(await ess.m("a", "financial.expenses.create", expense("Gasto propio"), agA)).id);
+    const withdraw = async (sessionId: number, reason: string, cookie: string) => {
+      expect((await ess.m("a", "tpv.addCashMovement", { sessionId, type: "out", amount: 2, reason }, cookie)).status).toBe(200);
+      // El gasto de la salida se registra después de responder
+      for (let i = 0; i < 40; i++) {
+        const [row] = await ess.sql("a", "SELECT id FROM expenses WHERE notes LIKE ?", [`%Motivo: ${reason}`]);
+        if (row) return Number(row.id);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      throw new Error(`sin gasto para la salida ${reason}`);
+    };
+    const foreignOut = await withdraw(sessions.central, "salida central", adA);
+    const ownOut = await withdraw(sessions.norte, "salida norte", agA);
+    const listed = async (cookie: string) => data(await ess.q("a", "financial.expenses.list", {}, cookie)).items.map((x: any) => x.id).sort();
+    expect(await listed(agA)).toEqual([mineId, ownOut].sort());
+    expect(await listed(adA)).toEqual(expect.arrayContaining([adminId, mineId, foreignOut, ownOut]));
+    expect(data(await ess.q("a", "financial.expenses.filterSummary", {}, agA)).count).toBe(2);
+    for (const id of [adminId, foreignOut]) {
+      expect(errCode(await ess.q("a", "financial.expenses.getById", { id }, agA))).toBe("FORBIDDEN");
+      expect(errCode(await ess.m("a", "financial.expenses.delete", { id }, agA))).toBe("FORBIDDEN");
+    }
+    expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM expenses WHERE id IN (?, ?)", [adminId, foreignOut]))[0].n).toBe(2);
+    expect((await ess.m("a", "financial.expenses.delete", { id: mineId }, agA)).status).toBe(200);
+
+    // Rol de administración adicional (instalaciones con roles RBAC): da el permiso de administración, no otra sede
+    expect((await ess.m("a", "reav.create", { reservationId: foreign }, adA)).status).toBe(200);
+    const [file] = await ess.sql("a", "SELECT id FROM reav_expedients WHERE reservationId = ? ORDER BY id DESC LIMIT 1", [foreign]);
+    await ess.sql("a", "CREATE TABLE rbac_roles (id INT AUTO_INCREMENT PRIMARY KEY, `key` VARCHAR(64) NOT NULL, is_active TINYINT NOT NULL DEFAULT 1)");
+    await ess.sql("a", "CREATE TABLE rbac_permissions (id INT AUTO_INCREMENT PRIMARY KEY, `key` VARCHAR(96) NOT NULL)");
+    await ess.sql("a", "CREATE TABLE rbac_role_permissions (role_id INT NOT NULL, permission_id INT NOT NULL)");
+    await ess.sql("a", "CREATE TABLE rbac_user_roles (user_id INT NOT NULL, role_id INT NOT NULL)");
+    try {
+      await ess.sql("a", "INSERT INTO rbac_roles (id, `key`) VALUES (1, 'admin')");
+      for (const key of ["settings.manage", "crm.view", ...permissions.filter((x) => x !== "settings.manage")]) {
+        await ess.sql("a", "INSERT INTO rbac_permissions (`key`) VALUES (?)", [key]);
+      }
+      await ess.sql("a", "INSERT INTO rbac_role_permissions SELECT 1, id FROM rbac_permissions");
+      await ess.sql("a", "INSERT INTO rbac_user_roles VALUES (?, 1)", [agId]);
+
+      const mine = await ess.q("a", "reav.list", {}, agA);
+      expect(mine.status).toBe(200);
+      expect(data(mine).map((x: any) => x.reservationId)).not.toContain(foreign);
+      expect(data(await ess.q("a", "reav.list", {}, adA)).map((x: any) => x.reservationId)).toContain(foreign);
+      for (const [kind, proc, input] of [
+        ["q", "reav.get", { id: Number(file.id) }],
+        ["m", "reav.recalculate", { id: Number(file.id) }],
+        ["m", "reav.deleteExpedient", { id: Number(file.id) }],
+        ["q", "accounting.getSummary", {}],
+        ["q", "accountingGeneral.overview", {}],
+      ] as Array<["q" | "m", string, unknown]>) {
+        expect([proc, errCode(await ess[kind]("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
+      }
+      expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM reav_expedients WHERE id = ?", [file.id]))[0].n).toBe(1);
+      // Con permiso de administración sigue entrando en lo de su sede
+      const reservations = await ess.q("a", "reservations.getAll", {}, agA);
+      expect([reservations.status, reservations.text.includes(AJENO)]).toEqual([200, false]);
+    } finally {
+      for (const t of ["rbac_user_roles", "rbac_role_permissions", "rbac_permissions", "rbac_roles"]) await ess.sql("a", `DROP TABLE ${t}`);
+    }
+  });
+
   it("aislamiento: la empresa B no ve las sedes, cajas ni ventas de A", async () => {
     const b = data(await ess.q("b", "sites.list", undefined, adB));
     expect(b.sites.map((s: any) => s.siteId)).toEqual(["principal"]);

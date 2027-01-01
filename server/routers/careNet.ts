@@ -179,9 +179,10 @@ export const careNetRouter = router({
     }),
 
   /** Estado del recordatorio de cada cita de SPA de esas fechas (sin la migración, ninguno). */
-  reminderStatus: deskProc.input(z.object({ from: day, to: day })).query(async ({ input }) => {
+  reminderStatus: deskProc.input(z.object({ from: day, to: day })).query(async ({ ctx, input }) => {
     try {
-      const all = await reminders.sendsBetween(input.from, input.to);
+      const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+      const all = (await reminders.sendsBetween(input.from, input.to)).filter((r) => !hidden.has(r.reservationId));
       const by = new Map<number, typeof all>();
       for (const r of all) by.set(r.reservationId, [...(by.get(r.reservationId) ?? []), r]);
       return Array.from(by, ([reservationId, list]) => ({ reservationId, summary: reminderSummary(list) }));
@@ -193,6 +194,7 @@ export const careNetRouter = router({
 
   /** «Enviar recordatorio ahora» de una cita confirmada y futura con correo. */
   sendReminderNow: deskProc.input(z.object({ reservationId: id })).mutation(async ({ ctx, input }) => {
+    await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
     let r: Awaited<ReturnType<typeof sendReminderNow>>;
     try {
       r = await sendReminderNow(input.reservationId, ctx.user.id);

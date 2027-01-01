@@ -33,15 +33,19 @@ export class FakeScanner implements DocumentScanner {
 export class MemoryKnowledgeStore implements KnowledgeStore {
   rows = new Map<number, EntryInput & { version: number; updatedAt: number }>();
   private seq = 0;
+  private history = new Map<number, Array<{ version: number; snapshot: unknown; changedBy: number | null; createdAt: string }>>();
   constructor(private now: () => number = Date.now) {}
+  private keep(id: number, version: number, snapshot: EntryInput, actor?: number | null) {
+    this.history.set(id, [{ version, snapshot: { ...snapshot }, changedBy: actor ?? null, createdAt: new Date(this.now()).toISOString() }, ...(this.history.get(id) ?? [])]);
+  }
   private entry(id: number): KnowledgeEntry { const r = this.rows.get(id)!; return { id: `k:${id}`, ...r } as KnowledgeEntry; }
   async schema(): Promise<SchemaStatus> { return { ready: true, missing: [], legacyReady: true }; }
   async list() { return Array.from(this.rows.keys()).map((i) => this.entry(i)); }
   async legacy() { return []; }
   async get(id: number) { return this.rows.has(id) ? this.entry(id) : null; }
-  async create(i: EntryInput) { const id = ++this.seq; this.rows.set(id, { ...i, version: 1, updatedAt: this.now() }); return id; }
-  async update(id: number, i: EntryInput) { const r = this.rows.get(id); if (!r) return false; this.rows.set(id, { ...i, usage: i.usage ?? r.usage, version: r.version + 1, updatedAt: this.now() }); return true; }
-  async versions() { return []; }
+  async create(i: EntryInput, actor?: number | null) { const id = ++this.seq; this.rows.set(id, { ...i, version: 1, updatedAt: this.now() }); this.keep(id, 1, i, actor); return id; }
+  async update(id: number, i: EntryInput, actor?: number | null) { const r = this.rows.get(id); if (!r) return false; this.rows.set(id, { ...i, usage: i.usage ?? r.usage, version: r.version + 1, updatedAt: this.now() }); this.keep(id, r.version + 1, i, actor); return true; }
+  async versions(id: number) { return this.history.get(id) ?? []; }
   async sources() { return []; }
   async setSourceEnabled() {}
 }

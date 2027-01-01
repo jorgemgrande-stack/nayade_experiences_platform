@@ -596,7 +596,8 @@ export const notificationsRouter = router({
       sourceQuotes(userId),
       sourceCancellations(userId, own),
       sourcePendingPayments(userId, own),
-      sourceTpvAlerts(userId),
+      // Datáfonos y banco son de toda la empresa: sin avisos para quien está acotado a sus sedes
+      own.sale ? sourceTpvAlerts(userId).then((s): FeedSection => ({ ...s, severity: "info", total: 0, items: [] })) : sourceTpvAlerts(userId),
       sourceUpcomingReservations(userId, own),
       sourceTasks(userId),
       sourceCommunities(userId, String(ctx.user.role)),
