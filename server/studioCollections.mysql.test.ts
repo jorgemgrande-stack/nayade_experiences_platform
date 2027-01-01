@@ -58,6 +58,14 @@ describe.skipIf(!URL_)("Studio — colecciones", () => {
     expect((await ess.call("a", "GET", "/servicios/limpieza")).status).toBe(200);
   });
 
+  it("el listado trae la ficha publicada y no cruza empresas", async () => {
+    const q = () => ess.q("a", "studioCollections.publicListing", { collection: "servicios", sort: "title", maxItems: 5 }, a);
+    const first = data(await q()) as { items: Array<{ title: string; linkUrl: string }> };
+    expect(first.items).toMatchObject([{ title: "Limpieza", linkUrl: "/servicios/limpieza" }]);
+    expect(data(await q())).toEqual(first); // segunda lectura: la caché
+    expect((data(await ess.q("b", "studioCollections.publicListing", { collection: "servicios" }, b)) as { found: boolean }).found).toBe(false);
+  });
+
   it("la otra empresa no ve ni la colección ni la ficha", async () => {
     expect((await ess.call("b", "GET", "/servicios/limpieza")).status).toBe(404);
     const list = data(await ess.q("b", "studioCollections.list", undefined, b)) as unknown[];
