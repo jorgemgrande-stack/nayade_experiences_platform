@@ -14,6 +14,7 @@
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
 import { NO_DISCOUNT_RULE } from "../../shared/commercialRules";
+import { unbackedOffer } from "../../shared/discountGuard";
 import { guideBlock } from "../../shared/knowledgeGuide";
 import { isAiExhausted } from "../ai/credits";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
@@ -475,7 +476,7 @@ export class WhatsappService {
    * inválida del modelo es una derivación. Devuelve null si el cliente aún no ha escrito nada. Lanza si la IA no está
    * disponible (sin créditos, sin proveedor o error de red): eso no es una decisión.
    */
-  private async aiReply(settings: WhatsappSettings, conversationId: number, known?: WaMessage[]): Promise<AiDecision | null> {
+  private async aiReply(settings: WhatsappSettings, conversationId: number, known?: WaMessage[]): Promise<(AiDecision & { published?: string }) | null> {
     const history = known ?? (await this.contextHistory(conversationId));
     // Sin ningún mensaje del cliente no hay nada a lo que responder
     if (!history.some((m) => m.direction === "in")) return null;
@@ -486,7 +487,9 @@ export class WhatsappService {
     const gate = knowledgeGate(await this.readKnowledge(query), isConversationalMessage(lastCustomer?.body ?? ""));
     if (!gate.use) throw new KnowledgeBlockedError(gate.reason);
     const messages: LlmMessage[] = [{ role: "system", content: await this.prompt(settings, gate) }, ...history.map((m) => ({ role: (m.direction === "in" ? "user" : "assistant") as "user" | "assistant", content: m.body.slice(0, 2000) }))];
-    return parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" };
+    const decision = parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" as const };
+    // Lo publicado para este canal: contra ello se comprueba una oferta antes de enviarla sola
+    return { ...decision, published: gate.block ?? "" };
   }
 
   /**
@@ -647,7 +650,7 @@ export class WhatsappService {
         await this.d.quota.release(day).catch(() => undefined);
         await releaseConv();
       };
-      let decision: AiDecision | null = null;
+      let decision: (AiDecision & { published?: string }) | null = null;
       let exhausted = false;
       let blocked: KnowledgeSkipReason | null = null;
       try {
@@ -695,6 +698,12 @@ export class WhatsappService {
         return await handoff("ai");
       }
       const reply = decision.reply;
+      // Barrera del servidor: un descuento o una gratuidad que no consta en el conocimiento no se envía solo
+      if (unbackedOffer(reply, decision.published ?? "")) {
+        await releaseAll();
+        await log("discarded", reply);
+        return await handoff("ai");
+      }
       try {
         await this.deliver(c, { kind: "text", body: reply, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, reply), cr);
       } catch {

@@ -47,7 +47,7 @@ export default {
     handoff_asked: "An eine Person übergeben: Der Kunde hat darum gebeten",
     handoff_ai: "An eine Person übergeben: Die KI kann die Anfrage nicht beantworten",
     handoff_limit: "An eine Person übergeben: Höchstzahl an Antworten pro Unterhaltung erreicht (einstellbar unter „Benachrichtigungen und Limit pro Unterhaltung“)",
-    discarded: "Entwurf verworfen: Eine Person hat die Unterhaltung übernommen",
+    discarded: "Entwurf nicht gesendet: Eine Person übernimmt",
     skipped_hours: "Außerhalb der KI-Zeiten: keine Antwort, eine Person kümmert sich (die Zeiten werden unter „KI-Modus“ eingestellt)",
     skipped_quota: "Tageslimit für Antworten erreicht: Erhöhe das Tageslimit unter „KI-Modus“",
     skipped_credits: "Keine KI-Guthaben mehr in diesem Monat: Erweitere das Kontingent oder warte auf die Erneuerung; die Unterhaltung wird nicht pausiert",

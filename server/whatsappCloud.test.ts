@@ -1027,3 +1027,27 @@ describe("asistente comercial: conocimiento íntegro, consulta de ejemplo y lím
     expect(await k.svc.autoReply(a.conversationId, a.messageId)).toBe("handoff");
   });
 });
+
+describe("respuesta automática con un descuento que no consta", () => {
+  it("no se envía: pasa a una persona con el aviso fijo, sin gastar cupo, y el borrador queda en el registro", async () => {
+    const offer = "Sí, y te hago un 15 % de descuento.";
+    const k = setup({ llm: async () => respond(offer) });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const r = await k.svc.handleWebhook(inboundPayload());
+    expect(await k.svc.autoReply(r.inbound[0].conversationId, r.inbound[0].messageId)).toBe("handoff");
+    const bodies = k.graph.calls.filter((c) => c.method === "POST" && c.url.includes("/messages")).map((c) => JSON.stringify(c.body));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain("15 %");
+    expect([...k.used.values()].every((n) => n === 0)).toBe(true);
+    const log = await k.store.aiLog({ limit: 10 });
+    expect(log.some((l) => l.outcome === "discarded" && l.reply === offer)).toBe(true);
+    expect((await k.store.conversation(r.inbound[0].conversationId))?.needsHuman).toBe(true);
+  });
+
+  it("una oferta publicada sí se envía", async () => {
+    const k = setup({ knowledge: "- Grupos: 10 % de descuento para grupos.", llm: async () => respond("Hacemos un 10 % de descuento para grupos.") });
+    await k.svc.saveSettings(AUTO_ALL, 1);
+    const r = await k.svc.handleWebhook(inboundPayload());
+    expect(await k.svc.autoReply(r.inbound[0].conversationId, r.inbound[0].messageId)).toBe("sent");
+  });
+});

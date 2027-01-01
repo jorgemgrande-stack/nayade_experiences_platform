@@ -589,6 +589,26 @@ describe("servicio: chat de la web", () => {
     await expect(w.svc.chatSend(s, T, "   ")).rejects.toMatchObject({ code: "invalid_input" });
   });
 
+  it("un descuento que no consta no se enseña: respuesta segura, el turno cuenta y queda por revisar", async () => {
+    const s = await w.store.settings();
+    w.llm.reply = "Claro, te hago un 15 % de descuento.";
+    expect(await w.svc.chatSend(s, T, "¿Me haces precio?")).toEqual({ origin: "fallback" });
+    const view = await w.svc.chatView(s, T);
+    expect(view.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(JSON.stringify(view.messages)).not.toContain("15 %");
+    expect(w.store.convs[0].outcome).toBe("review");
+    expect(await w.svc.tryChat("¿Me haces precio?")).toMatchObject({ ai: false });
+  });
+
+  it("una oferta que figura en el conocimiento sí se responde; las indicaciones del negocio no la respaldan", async () => {
+    await w.svc.addKnowledge({ kind: "faq", question: "¿Descuentos para grupos?", answer: "10 % de descuento para grupos." }, 1);
+    const s = await w.store.settings();
+    w.llm.reply = "Hacemos un 10 % de descuento para grupos.";
+    expect(await w.svc.chatSend(s, T, "¿Grupos?")).toEqual({ origin: "ai" });
+    w.llm.reply = "Hay un 30 % de descuento para estudiantes.";
+    expect(await w.svc.chatSend({ ...s, extraRules: "30 % de descuento para estudiantes." }, T, "¿Estudiantes?")).toEqual({ origin: "fallback" });
+  });
+
   it("sin IA o al llegar al máximo diario, respuesta fija sin llamar a la IA", async () => {
     const s = await w.store.settings();
     w.llm.fail = true;

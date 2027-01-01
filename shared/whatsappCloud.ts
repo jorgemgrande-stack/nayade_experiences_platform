@@ -88,7 +88,7 @@ export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   handoff_asked: "Pasada a una persona: el cliente lo ha pedido",
   handoff_ai: "Pasada a una persona: la IA no sabe responder a la consulta",
   handoff_limit: "Pasada a una persona: máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»)",
-  discarded: "Borrador descartado: la tomó una persona",
+  discarded: "Borrador no enviado: lo atiende una persona",
   skipped_hours: "Fuera del horario de la IA: no respondió; atiende una persona (el horario se ajusta en «Modo de la IA»)",
   skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
   skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
