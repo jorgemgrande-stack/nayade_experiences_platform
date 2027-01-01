@@ -6,14 +6,14 @@
  * - El tenant NUNCA lo da el modelo: se resuelve por el `assistantId` de la llamada (campo del servidor, no del modelo).
  *   Cualquier argumento `tenant`/`empresa` que envíe el modelo se ignora.
  * - Se exige assistantId (la guarda `belongs()` de Reception AI acepta peticiones sin él; aquí NO).
- * - Respuesta de 1 a 3 fragmentos y como mucho ~900 caracteres (las tarifas vigentes van delante); con timeout y fallback fijo.
+ * - Respuesta de 1 a 3 fragmentos y como mucho ~1600 caracteres (las tarifas vigentes van delante y no deben dejar sin sitio a la ficha que responde); con timeout y fallback fijo.
  */
 import { z } from "zod";
 import { resolveFlags, type FlagsSource } from "../flags";
 import type { KnowledgeService } from "../service";
 
 export const VOICE_KNOWLEDGE_TOOL_NAME = "consultar_conocimiento";
-export const VOICE_TOOL_LIMITS = { maxChars: 900, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
+export const VOICE_TOOL_LIMITS = { maxChars: 1600, maxFragments: 3, timeoutMs: 1500, questionMax: 200 } as const;
 export const VOICE_TOOL_FALLBACK = "No tengo ese dato; el equipo le contactará.";
 
 export const voiceToolContract = {
@@ -30,6 +30,16 @@ export interface VoiceToolDeps {
   /** Resuelve el servicio de la empresa dueña de ese assistantId; null si no es de ninguna empresa. */
   resolveTenant: (assistantId: string) => Promise<Pick<KnowledgeService, "forConsumer"> | null>;
   timeoutMs?: number;
+}
+
+/** Solo frases completas: una frase cortada puede dejar un importe, un «sin IVA» o una condición a medias. */
+function wholeSentences(text: string, room: number): string {
+  const head = text.slice(0, room + 1);
+  const last = (re: RegExp) => Array.from(head.matchAll(re)).reduce((_, m) => m.index ?? -1, -1);
+  // Fin de frase: puntuación seguida de mayúscula («aprox. sin IVA» no lo es). Si no hay ninguna, se corta entre elementos de una lista.
+  let end = last(/(?<!\b(?:Sr|Sra|Dr|núm|nº|máx|mín|aprox|ej|incl))[.!?](?=\s+["«¿¡(]?[A-ZÁÉÍÓÚÑ0-9])/g);
+  if (end < 0) end = last(/;(?=\s)/g);
+  return end > 0 ? head.slice(0, end + 1) : "";
 }
 
 export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args: unknown }, deps: VoiceToolDeps): Promise<string> {
@@ -51,11 +61,13 @@ export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args:
     const parts: string[] = [];
     let used = 0;
     for (const h of hits.slice(0, VOICE_TOOL_LIMITS.maxFragments)) {
-      const text = (h.entry.answer ?? h.entry.content ?? "").replace(/\s+/g, " ").trim();
+      // Una línea sin puntuación (lista, tabla) cuenta como frase: así se puede cortar sin partirla
+      const text = (h.entry.answer ?? h.entry.content ?? "").replace(/([^.!?:;,\s])[ \t]*\r?\n/g, "$1;\n").replace(/\s+/g, " ").trim();
       if (!text) continue;
       const room = VOICE_TOOL_LIMITS.maxChars - used - (parts.length ? 1 : 0);
       if (room < 20) break;
-      const cut = text.length > room ? `${text.slice(0, room - 1).trimEnd()}…` : text;
+      const cut = text.length > room ? wholeSentences(text, room) : text;
+      if (!cut) continue;
       parts.push(cut);
       used += cut.length + (parts.length > 1 ? 1 : 0);
     }
