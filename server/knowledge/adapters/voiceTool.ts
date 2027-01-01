@@ -37,7 +37,7 @@ function wholeSentences(text: string, room: number): string {
   const head = text.slice(0, room + 1);
   const last = (re: RegExp) => Array.from(head.matchAll(re)).reduce((_, m) => m.index ?? -1, -1);
   // Fin de frase: puntuación seguida de mayúscula («aprox. sin IVA» no lo es). Si no hay ninguna, se corta entre elementos de una lista.
-  let end = last(/(?<!\b(?:Sr|Sra|Dr|núm|aprox|ej|incl))[.!?](?=\s+["«¿¡(]?[A-ZÁÉÍÓÚÑ0-9])/g);
+  let end = last(/(?<!\b(?:Sr|Sra|Dr|núm|nº|máx|mín|aprox|ej|incl))[.!?](?=\s+["«¿¡(]?[A-ZÁÉÍÓÚÑ0-9])/g);
   if (end < 0) end = last(/;(?=\s)/g);
   return end > 0 ? head.slice(0, end + 1) : "";
 }
