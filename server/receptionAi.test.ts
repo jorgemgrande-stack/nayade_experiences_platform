@@ -429,6 +429,9 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(await say({ ...base, tipo: "presupuesto", email: "ana arroba ejemplo" })).toMatch(/no es válido/);
       expect(await say({ ...base, tipo: "presupuesto", email: "ana@ejemplo.es" })).toMatch(/a n a arroba e j e m p l o punto e s/);
       expect(await say({ ...base, tipo: "presupuesto", email: "anna@ejemplo.es" })).toMatch(/a n n a arroba/);
+      // El teléfono español sin el 34 y en grupos; un dominio corriente se dice entero
+      const read = await say({ ...base, telefono: "+34 600 111 222", tipo: "presupuesto", email: "ana@gmail.com" });
+      expect(read).toContain("teléfono 6 0 0, 1 1 1, 2 2 2; correo a n a arroba gmail punto com.");
       expect(w2.leads).toHaveLength(0);
       expect(await say({ ...base, tipo: "presupuesto", email: "anna@ejemplo.es" })).toMatch(/^Solicitud registrada/);
       expect(w2.leads.map((l) => l.email)).toEqual(["anna@ejemplo.es"]);

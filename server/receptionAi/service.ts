@@ -241,7 +241,12 @@ const READBACK = "Antes de registrar";
 /** Lo que hay que repetir al cliente antes de registrar: el teléfono cifra a cifra y el correo letra a letra. */
 const readback = (nombre: string, phone: string, email: string | null): string => {
   const spell = (s: string) => [...s].map((c) => ({ "@": "arroba", ".": "punto", "-": "guion", _: "guion bajo" })[c] ?? c).join(" ");
-  return `${READBACK}, repite y pide que confirme: nombre ${nombre}; teléfono ${spell(phone.replace(/^\+/, ""))}${email ? `; correo ${spell(email)}` : ""}.`;
+  // Un número español se lee como lo dicta el cliente: sin el 34, que sonaba a cifras de más, y en grupos de tres
+  const national = /^\+34\d{9}$/.test(phone) ? phone.slice(3) : null;
+  const digits = national ? national.match(/\d{3}/g)!.map(spell).join(", ") : `más ${spell(phone.replace(/^\+/, ""))}`;
+  const mail = email?.replace(/@(gmail|hotmail|outlook|yahoo|icloud)\.(com|es)$/, "");
+  const domain = email && mail !== email ? ` arroba ${email.slice(mail!.length + 1).replace(".", " punto ")}` : "";
+  return `${READBACK}, repite y pide que confirme: nombre ${nombre}; teléfono ${digits}${mail ? `; correo ${spell(mail)}${domain}` : ""}.`;
 };
 
 const argInt = (a: Record<string, unknown>, k: string) => {
