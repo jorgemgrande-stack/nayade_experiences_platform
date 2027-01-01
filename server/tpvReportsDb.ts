@@ -5,7 +5,7 @@
 import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { cashRegisters, cashSessions, categories, experiences, tpvSaleItems, tpvSalePayments, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
-import { siteCondition } from "./sitesDb";
+import { siteCondition, siteRestrictionSql, type SiteRestriction } from "./sitesDb";
 import {
   computeTpvReport,
   madridRangeMs,
@@ -25,6 +25,8 @@ export interface TpvReportFilter {
   registerId?: number | null;
   /** Sede (Business): ventas por su sede y cierres por la de su sesión; la principal incluye lo que no tiene sede. */
   site?: { siteId: string; isPrimary: boolean } | null;
+  /** Sedes a las que está acotado quien consulta. */
+  ownSites?: SiteRestriction;
 }
 
 export class TpvReportRangeError extends Error {}
@@ -80,6 +82,7 @@ export async function getTpvReport(f: TpvReportFilter): Promise<TpvReport> {
       sql`${saleAt} < ${toMsExclusive}`,
       registerId != null ? eq(cashSessions.registerId, registerId) : undefined,
       f.site ? siteCondition(tpvSales.siteId, f.site) : undefined,
+      f.ownSites ? siteRestrictionSql(tpvSales.siteId, f.ownSites) : undefined,
     ));
 
   const ids = sales.map((s) => s.id);
@@ -144,12 +147,13 @@ export async function getTpvReport(f: TpvReportFilter): Promise<TpvReport> {
       lt(cashSessions.closedAt, toMsExclusive),
       registerId != null ? eq(cashSessions.registerId, registerId) : undefined,
       f.site ? siteCondition(cashSessions.siteId, f.site) : undefined,
+      f.ownSites ? siteRestrictionSql(cashSessions.siteId, f.ownSites) : undefined,
     ));
 
   return computeTpvReport({ dateFrom: f.dateFrom, dateTo: f.dateTo, registerId, sales, items, payments, sessions });
 }
 
 /** Cajas de la empresa para el filtro del informe (también las desactivadas: tienen historial). */
-export async function listReportRegisters() {
-  return legacyDb().select({ id: cashRegisters.id, name: cashRegisters.name, isActive: cashRegisters.isActive }).from(cashRegisters).orderBy(cashRegisters.name);
+export async function listReportRegisters(ownSites: SiteRestriction = null) {
+  return legacyDb().select({ id: cashRegisters.id, name: cashRegisters.name, isActive: cashRegisters.isActive }).from(cashRegisters).where(ownSites ? siteRestrictionSql(cashRegisters.siteId, ownSites) : undefined).orderBy(cashRegisters.name);
 }

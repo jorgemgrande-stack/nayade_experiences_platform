@@ -19,6 +19,7 @@ import { hotelChargesEnabled, listInHouseGuests } from "../hotelFolioCharges";
 import * as kds from "../restaurantKdsDb";
 import * as qr from "../netPublic/restaurantTable";
 import { INCIDENT_TYPES, KITCHEN_FLOW, STATION_TONES } from "../../shared/restaurantKds";
+import { assertUserSite } from "../sitesDb";
 import { MENU_TAX_RATES, PAYMENT_METHODS, ROOM_KINDS, TABLE_SHAPES, madridToday } from "../../shared/restaurantNet";
 import type { TrpcContext } from "../_core/context";
 
@@ -124,7 +125,12 @@ export const restaurantNetRouter = router({
     .input(z.object({ tableId: id, guests: z.number().int().min(1).max(50).default(2), customerName: z.string().max(255).nullish() }))
     .mutation(({ ctx, input }) => rn.openOrder(guardOf(ctx), input, ctx.user.id)),
 
-  getOrder: adminrestProcedure.input(z.object({ orderId: id })).query(({ ctx, input }) => rn.getOrder(guardOf(ctx), input.orderId)),
+  getOrder: adminrestProcedure.input(z.object({ orderId: id })).query(async ({ ctx, input }) => {
+    const detail = await rn.getOrder(guardOf(ctx), input.orderId);
+    // Una comanda cobrada tiene la sede de su venta de caja
+    if (detail.order.status === "paid") await assertUserSite({ id: ctx.user.id, role: String(ctx.user.role) }, detail.order.siteId, "La comanda se cobró en una sede en la que no trabajas");
+    return detail;
+  }),
 
   updateOrder: adminrestProcedure
     .input(z.object({ orderId: id, guests: z.number().int().min(1).max(50).optional(), customerName: z.string().max(255).nullish(), notes: z.string().max(2000).nullish() }))
@@ -166,6 +172,9 @@ export const restaurantNetRouter = router({
       const cash = await getCapabilityAccess().check("bill-cash", { write: true }).catch(() => ({ allowed: false }));
       if (!cash.allowed) throw new TRPCError({ code: "FORBIDDEN", message: "La caja (TPV) no está incluida en tu plan o está en solo lectura: no se puede cobrar." });
       const tpv = tpvRouter.createCaller(ctx);
+      // Repetir el cobro de una comanda ya cobrada devuelve su venta: solo a quien trabaja en su sede
+      const { order } = await rn.getOrder(guardOf(ctx), input.orderId);
+      if (order.status === "paid") await assertUserSite({ id: ctx.user.id, role: String(ctx.user.role) }, order.siteId, "La comanda se cobró en una sede en la que no trabajas");
       return rn.checkout(guardOf(ctx), input, async (req) => {
         const r = await tpv.createSale({ ...req, discountAmount: 0, items: req.items.map((i) => ({ ...i, isManual: false })) });
         return { saleId: Number(r.sale?.id), ticketNumber: String(r.sale?.ticketNumber ?? ""), total: Number(r.sale?.total ?? 0), replayed: Boolean(r.replayed) };

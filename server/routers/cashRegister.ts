@@ -20,14 +20,20 @@ const cashMovementFilterInput = z.object({
   dateTo: z.string().optional(),
   search: z.string().optional(),
 });
+import { assertAllSites } from "../sitesDb";
+
 const db = legacyDb();
 
 // RBAC-aware procedures. Fallback: admin only (cash module is admin-only by default).
 const cashViewProc   = permissionProcedure("accounting.cash.view",   ["admin"]).use(async ({ ctx, next }) => {
+  // Saldos y cierres son de toda la empresa y no se pueden repartir por sedes
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
   await assertModuleEnabled("cash_register_module_enabled");
   return next({ ctx });
 });
 const cashManageProc = permissionProcedure("accounting.cash.manage", ["admin"]).use(async ({ ctx, next }) => {
+  // Saldos y cierres son de toda la empresa y no se pueden repartir por sedes
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
   await assertModuleEnabled("cash_register_module_enabled");
   return next({ ctx });
 });

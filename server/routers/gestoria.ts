@@ -5,6 +5,7 @@
 // obligaciones del ejercicio, cambio de estado con auditoría y dashboard.
 // El motor de cálculo (303/390/111/190/200/202) llega en fases posteriores.
 
+import { assertAllSites } from "../sitesDb";
 import { z } from "zod";
 import { hashOneTimeToken } from "../oneTimeToken";
 import { companyName } from "../tenantBrand";
@@ -49,8 +50,20 @@ type EstimateLine = { concept: string; base: string; rate: string | null; amount
 const _pool = legacyPool();
 const db = legacyDb();
 
-const gestoriaView = permissionProcedure("gestoria.view", ["admin"]);
-const gestoriaManage = permissionProcedure("gestoria.manage", ["admin"]);
+const externalGestoria = gestoriaProcedure.use(async ({ ctx, next }) => {
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
+const gestoriaView = permissionProcedure("gestoria.view", ["admin"]).use(async ({ ctx, next }) => {
+  // La gestoría trabaja sobre toda la empresa: con varias sedes, solo quien trabaja en todas
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
+const gestoriaManage = permissionProcedure("gestoria.manage", ["admin"]).use(async ({ ctx, next }) => {
+  // La gestoría trabaja sobre toda la empresa: con varias sedes, solo quien trabaja en todas
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
 
 const OBLIGATION_STATUSES = [
   "pendiente", "estimado", "revisado", "enviado_gestoria", "presentado", "pagado", "aplazado", "cerrado",
@@ -681,7 +694,7 @@ export const gestoriaRouter = router({
       }),
 
     /** Obligaciones del ejercicio visibles para la gestoría. */
-    obligations: gestoriaProcedure
+    obligations: externalGestoria
       .input(z.object({ year: z.number().int() }))
       .query(async ({ input }) => {
         await ensureYearObligations(input.year);
@@ -691,12 +704,12 @@ export const gestoriaRouter = router({
       }),
 
     /** Expedientes disponibles para descarga. */
-    dossiers: gestoriaProcedure.query(async () => {
+    dossiers: externalGestoria.query(async () => {
       return db.select().from(taxDossiers).orderBy(desc(taxDossiers.createdAt));
     }),
 
     /** La gestoría marca un modelo como presentado. */
-    markPresented: gestoriaProcedure
+    markPresented: externalGestoria
       .input(z.object({ id: z.number().int(), note: z.string().optional() }))
       .mutation(async ({ input, ctx }) => {
         const [ob] = await db.select().from(taxObligations).where(eq(taxObligations.id, input.id));

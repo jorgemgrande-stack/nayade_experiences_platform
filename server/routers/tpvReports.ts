@@ -8,7 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { permissionProcedure, router } from "../_core/trpc";
 import { getTpvReport, listReportRegisters, TpvReportRangeError } from "../tpvReportsDb";
 import { REPORT_SECTIONS, reportCsvFilename, reportSectionCsv } from "../tpvReports";
-import { resolveSiteFilter } from "../sitesDb";
+import { assertUserSite, resolveSiteFilter, userSiteRestriction } from "../sitesDb";
 import { assertTpvFeature } from "../tpvRulesDb";
 import { consolidatedReport } from "../tpvBusinessDb";
 
@@ -28,10 +28,12 @@ const filterInput = z.object({
   siteId: z.string().max(63).nullish(),
 });
 
-async function loadReport(input: z.infer<typeof filterInput>) {
+async function loadReport(input: z.infer<typeof filterInput>, user: { id: number; role: string }) {
   try {
     const { siteId, ...rest } = input;
-    return await getTpvReport({ ...rest, site: await resolveSiteFilter(siteId) });
+    const site = await resolveSiteFilter(siteId);
+    if (site) await assertUserSite(user, site.isPrimary ? null : site.siteId, "No trabajas en esa sede");
+    return await getTpvReport({ ...rest, site, ownSites: await userSiteRestriction(user) });
   } catch (e) {
     if (e instanceof TpvReportRangeError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
     throw e;
@@ -39,22 +41,22 @@ async function loadReport(input: z.infer<typeof filterInput>) {
 }
 
 export const tpvReportsRouter = router({
-  registers: tpvReportsProc.query(() => listReportRegisters()),
+  registers: tpvReportsProc.query(async ({ ctx }) => listReportRegisters(await userSiteRestriction(ctx.user))),
 
-  summary: detailedReportsProc.input(filterInput).query(({ input }) => loadReport(input)),
+  summary: detailedReportsProc.input(filterInput).query(({ input, ctx }) => loadReport(input, ctx.user)),
 
   exportCsv: detailedReportsProc
     .input(filterInput.extend({ section: z.enum(REPORT_SECTIONS) }))
-    .query(async ({ input }) => {
-      const report = await loadReport(input);
+    .query(async ({ input, ctx }) => {
+      const report = await loadReport(input, ctx.user);
       return { filename: reportCsvFilename(report, input.section), csv: reportSectionCsv(report, input.section) };
     }),
 
   // Informes consolidados por establecimiento (Enterprise)
   consolidated: tpvReportsProc
     .input(z.object({ dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       await assertTpvFeature("consolidatedReports");
-      return consolidatedReport(input.dateFrom, input.dateTo);
+      return consolidatedReport(input.dateFrom, input.dateTo, await userSiteRestriction(ctx.user));
     }),
 });

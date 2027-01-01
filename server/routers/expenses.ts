@@ -1,3 +1,4 @@
+import { assertAllSites } from "../sitesDb";
 import { z } from "zod";
 import { router, permissionProcedure } from "../_core/trpc";
 
@@ -5,6 +6,17 @@ import { router, permissionProcedure } from "../_core/trpc";
 // Fallback sin RBAC: users.role === "admin".
 const adminProcedure = permissionProcedure("accounting.expenses.view", ["admin"]);
 const manageProcedure = permissionProcedure("accounting.expenses.manage", ["admin"]);
+// Lo que suma o mueve datos de toda la empresa: con varias sedes, solo quien trabaja en todas
+const allSites = async (user: { id: number; role: unknown }) => assertAllSites({ id: user.id, role: String(user.role) });
+const companyView = adminProcedure.use(async ({ ctx, next }) => {
+  await allSites(ctx.user);
+  return next();
+});
+const companyManage = manageProcedure.use(async ({ ctx, next }) => {
+  await allSites(ctx.user);
+  return next();
+});
+const asUser = (user: { id: number; role: unknown }) => ({ id: user.id, role: String(user.role) });
 const _pool = legacyPool();
 const db = legacyDb();
 import {
@@ -27,6 +39,8 @@ import { TRPCError } from "@trpc/server";
 import { getDefaultCashAccountId, createCashMovementIfNotExists } from "./cashRegisterHelper";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 import { listExpenses, summarizeExpenses } from "../expensesQuery";
+import { assertOwnExpense, expenseSiteFilter } from "../tpvSiteAccess";
+import { assertOwnReservation } from "../salesSiteGuard";
 
 // --- helpers -----------------------------------------------------------------
 function randomSuffix() {
@@ -228,16 +242,17 @@ const expensesRouter = router({
       limit: z.number().default(100),
       offset: z.number().default(0),
     }))
-    .query(async ({ input }) => listExpenses(db, input)),
+    .query(async ({ input, ctx }) => listExpenses(db, input, await expenseSiteFilter(asUser(ctx.user)))),
 
   /** Totales del filtro COMPLETO (no de la página): solo lectura, mismos filtros que `list`. */
   filterSummary: adminProcedure
     .input(z.object(expenseFilterShape))
-    .query(async ({ input }) => summarizeExpenses(db, input)),
+    .query(async ({ input, ctx }) => summarizeExpenses(db, input, await expenseSiteFilter(asUser(ctx.user)))),
 
   getById: adminProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      await assertOwnExpense(asUser(ctx.user), input.id);
       const [row] = await db.select().from(expenses).where(eq(expenses.id, input.id));
       if (!row) throw new TRPCError({ code: "NOT_FOUND" });
       const files = await db.select().from(expenseFiles).where(eq(expenseFiles.expenseId, input.id));
@@ -247,6 +262,7 @@ const expensesRouter = router({
   create: manageProcedure
     .input(expenseInputSchema)
     .mutation(async ({ input, ctx }) => {
+      if (input.reservationId) await assertOwnReservation(asUser(ctx.user), input.reservationId);
       const [res] = await db.insert(expenses).values({
         ...input,
         supplierId: input.supplierId ?? null,
@@ -282,6 +298,14 @@ const expensesRouter = router({
     .input(expenseInputSchema.extend({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const { id, ...data } = input;
+      if (await expenseSiteFilter(asUser(ctx.user))) {
+        await assertOwnExpense(asUser(ctx.user), id);
+        if (data.reservationId) await assertOwnReservation(asUser(ctx.user), data.reservationId);
+        // La retirada de caja conserva la referencia a su turno, que decide en qué sede se ve
+        const [current] = await db.select({ source: expenses.source, notes: expenses.notes }).from(expenses).where(eq(expenses.id, id));
+        const turn = current?.source === "tpv" ? current.notes?.match(/#\d+/)?.[0] : undefined;
+        if (turn && data.notes?.match(/#\d+/)?.[0] !== turn) data.notes = current.notes ?? undefined;
+      }
       await db.update(expenses).set({
         ...data,
         supplierId: data.supplierId ?? null,
@@ -313,7 +337,8 @@ const expensesRouter = router({
 
   delete: manageProcedure
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await assertOwnExpense(asUser(ctx.user), input.id);
       await db.delete(expenseFiles).where(eq(expenseFiles.expenseId, input.id));
       await db.delete(expenses).where(eq(expenses.id, input.id));
       return { ok: true };
@@ -324,7 +349,7 @@ const expensesRouter = router({
    * Para los gastos antiguos sin `taxBase`, estima base/IVA al 21 % y los deja
    * en `fiscalReviewStatus = "pendiente"` para que se revisen manualmente.
    */
-  backfillFiscal: manageProcedure
+  backfillFiscal: companyManage
     .mutation(async () => {
       const rows = await db
         .select({ id: expenses.id, amount: expenses.amount })
@@ -353,7 +378,8 @@ const expensesRouter = router({
       mimeType: z.string(),
       base64: z.string(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await assertOwnExpense(asUser(ctx.user), input.expenseId);
       const buffer = Buffer.from(input.base64, "base64");
       const key = `expenses/${input.expenseId}/${input.fileName}-${randomSuffix()}`;
       const { url } = await storagePut(key, buffer, input.mimeType, { category: "expense", originalName: input.fileName, owner: { type: "expense", id: input.expenseId } });
@@ -368,8 +394,9 @@ const expensesRouter = router({
 
   deleteFile: manageProcedure
     .input(z.object({ fileId: z.number() }))
-    .mutation(async ({ input }) => {
-      const [file] = await db.select({ filePath: expenseFiles.filePath }).from(expenseFiles).where(eq(expenseFiles.id, input.fileId)).limit(1);
+    .mutation(async ({ input, ctx }) => {
+      const [file] = await db.select({ filePath: expenseFiles.filePath, expenseId: expenseFiles.expenseId }).from(expenseFiles).where(eq(expenseFiles.id, input.fileId)).limit(1);
+      if (file) await assertOwnExpense(asUser(ctx.user), file.expenseId);
       await db.delete(expenseFiles).where(eq(expenseFiles.id, input.fileId));
       // Borrado autorizado (adminProcedure) del objeto almacenado, si es del servicio de ficheros
       const objectId = objectIdFromUrl(file?.filePath);
@@ -380,7 +407,8 @@ const expensesRouter = router({
   /** Devuelve el vínculo bancario confirmado de un gasto (si existe). */
   getExpenseBankLink: adminProcedure
     .input(z.object({ expenseId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      await assertOwnExpense(asUser(ctx.user), input.expenseId);
       const [link] = await db
         .select()
         .from(bankMovementLinks)
@@ -399,7 +427,7 @@ const expensesRouter = router({
     }),
 
   /** Encuentra movimientos bancarios negativos candidatos para vincular a un gasto. */
-  suggestBankMovements: adminProcedure
+  suggestBankMovements: companyView
     .input(z.object({ expenseId: z.number() }))
     .query(async ({ input }) => {
       const [expense] = await db.select().from(expenses).where(eq(expenses.id, input.expenseId));
@@ -459,10 +487,10 @@ const expensesRouter = router({
       groupBy: z.enum(["category", "costCenter", "paymentMethod", "month"]).default("category"),
       includeTaxOnly: z.boolean().default(false),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const conds = [gte(expenses.date, input.dateFrom), lte(expenses.date, input.dateTo)];
       if (!input.includeTaxOnly) conds.push(eq(expenses.isOperational, true));
-      const rows = await db.select().from(expenses).where(and(...conds));
+      const rows = await db.select().from(expenses).where(and(...conds, await expenseSiteFilter(asUser(ctx.user))));
 
       const total = rows.reduce((sum: number, r: typeof rows[number]) => sum + parseFloat(r.amount), 0);
 
@@ -515,7 +543,8 @@ const expensesRouter = router({
       year: z.number().int().min(2000).max(2100).optional(),
       month: z.number().int().min(1).max(12).optional(),
     }).default({}))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const visible = await expenseSiteFilter(asUser(ctx.user));
       const now = new Date();
       const year = input.year ?? now.getFullYear();
       const month = input.month ?? (now.getMonth() + 1);
@@ -531,16 +560,19 @@ const expensesRouter = router({
           eq(expenses.isOperational, false),
           gte(expenses.date, yStart),
           lte(expenses.date, yEnd),
+          visible,
         )),
         db.select({ amount: expenses.amount }).from(expenses).where(and(
           eq(expenses.isOperational, false),
           gte(expenses.date, mStart),
           lte(expenses.date, mEnd),
+          visible,
         )),
         db.select({ amount: expenses.amount }).from(expenses).where(and(
           eq(expenses.isOperational, true),
           gte(expenses.date, yStart),
           lte(expenses.date, yEnd),
+          visible,
         )),
       ]);
 
@@ -566,11 +598,11 @@ const expensesRouter = router({
 
 // --- Recurring Expenses -------------------------------------------------------
 const recurringExpensesRouter = router({
-  list: adminProcedure.query(async () => {
+  list: companyView.query(async () => {
     return db.select().from(recurringExpenses).orderBy(recurringExpenses.nextExecutionDate);
   }),
 
-  create: manageProcedure
+  create: companyManage
     .input(z.object({
       concept: z.string().min(1),
       amount: z.string().min(1),
@@ -590,7 +622,7 @@ const recurringExpensesRouter = router({
       return { id: res.insertId };
     }),
 
-  update: manageProcedure
+  update: companyManage
     .input(z.object({
       id: z.number(),
       concept: z.string().min(1),
@@ -609,7 +641,7 @@ const recurringExpensesRouter = router({
       return { ok: true };
     }),
 
-  delete: manageProcedure
+  delete: companyManage
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       await db.delete(recurringExpenses).where(eq(recurringExpenses.id, input.id));
@@ -617,7 +649,7 @@ const recurringExpensesRouter = router({
     }),
 
   // Manually trigger a recurring expense (creates an expense and advances next date)
-  trigger: manageProcedure
+  trigger: companyManage
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const [rec] = await db.select().from(recurringExpenses).where(eq(recurringExpenses.id, input.id));
@@ -750,7 +782,7 @@ const profitLossRouter = router({
    * La comparativa con el período anterior usa la MISMA vista para que las
    * cifras sean comparables.
    */
-  report: adminProcedure
+  report: companyView
     .input(z.object({
       dateFrom: z.string(),
       dateTo: z.string(),
@@ -781,14 +813,14 @@ const profitLossRouter = router({
 
 // --- Email Ingestion sub-router ----------------------------------------------
 const emailIngestionRouter = router({
-  triggerSync: manageProcedure
+  triggerSync: companyManage
     .mutation(async () => {
       const { runExpenseEmailIngestion } = await import("../services/expenseEmailIngestionService");
       const result = await runExpenseEmailIngestion();
       return result;
     }),
 
-  listLogs: adminProcedure
+  listLogs: companyView
     .input(z.object({ limit: z.number().int().min(1).max(200).default(50) }))
     .query(async ({ input }) => {
       return db

@@ -24,6 +24,7 @@
 
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
+import { tpvSiteFilters } from "../tpvSiteAccess";
 import { listLedgerIncidents, listPaymentIncidents } from "../paymentRecovery/incidents";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, isNull, lte, or, sql, inArray, not, lt } from "drizzle-orm";
@@ -106,6 +107,8 @@ function dateAgoYmd(days: number): string {
   const d = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 10);
 }
+
+type SiteFilters = Awaited<ReturnType<typeof tpvSiteFilters>>;
 
 async function getDismissedIds(userId: number, kind: FeedKind): Promise<Set<number>> {
   const rows = await db
@@ -218,7 +221,7 @@ async function sourceQuotes(userId: number): Promise<FeedSection> {
   };
 }
 
-async function sourceCancellations(userId: number): Promise<FeedSection> {
+async function sourceCancellations(userId: number, own: SiteFilters): Promise<FeedSection> {
   const dismissed = await getDismissedIds(userId, "cancellation");
 
   const rows = await db
@@ -231,9 +234,9 @@ async function sourceCancellations(userId: number): Promise<FeedSection> {
       createdAt: cancellationRequests.createdAt,
     })
     .from(cancellationRequests)
-    .where(inArray(cancellationRequests.operationalStatus, [
+    .where(and(inArray(cancellationRequests.operationalStatus, [
       "recibida", "en_revision", "pendiente_documentacion", "pendiente_decision",
-    ] as any))
+    ] as any), own.requests))
     .orderBy(desc(cancellationRequests.createdAt));
 
   const filtered = rows.filter(r => !dismissed.has(r.id));
@@ -259,7 +262,7 @@ async function sourceCancellations(userId: number): Promise<FeedSection> {
   };
 }
 
-async function sourcePendingPayments(userId: number): Promise<FeedSection> {
+async function sourcePendingPayments(userId: number, own: SiteFilters): Promise<FeedSection> {
   const dismissed = await getDismissedIds(userId, "pending_payment");
   const today = todayYmd();
 
@@ -276,6 +279,7 @@ async function sourcePendingPayments(userId: number): Promise<FeedSection> {
     .where(and(
       eq(pendingPayments.status, "pending"),
       lt(pendingPayments.dueDate, today),
+      own.reservation?.id(pendingPayments.reservationId),
     ))
     .orderBy(pendingPayments.dueDate);
 
@@ -366,7 +370,7 @@ async function sourceTpvAlerts(userId: number): Promise<FeedSection> {
   };
 }
 
-async function sourceUpcomingReservations(userId: number): Promise<FeedSection> {
+async function sourceUpcomingReservations(userId: number, own: SiteFilters): Promise<FeedSection> {
   const dismissed = await getDismissedIds(userId, "upcoming_reservation");
   const tomorrow = tomorrowYmd();
 
@@ -384,6 +388,7 @@ async function sourceUpcomingReservations(userId: number): Promise<FeedSection> 
     .where(and(
       eq(reservations.status, "paid"),
       eq(reservations.bookingDate, tomorrow),
+      own.reservation?.id(reservations.id),
     ))
     .orderBy(reservations.createdAt);
 
@@ -583,15 +588,17 @@ export const notificationsRouter = router({
    */
   feed: staffProcedure.query(async ({ ctx }) => {
     const userId = ctx.user.id;
+    const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
     const [
       sLeads, sQuotes, sCancellations, sPending, sTpv, sUpcoming, sTasks, sCommunities, sAutomations, sIncidents,
     ] = await Promise.all([
       sourceLeads(userId),
       sourceQuotes(userId),
-      sourceCancellations(userId),
-      sourcePendingPayments(userId),
-      sourceTpvAlerts(userId),
-      sourceUpcomingReservations(userId),
+      sourceCancellations(userId, own),
+      sourcePendingPayments(userId, own),
+      // Datáfonos y banco son de toda la empresa: sin avisos para quien está acotado a sus sedes
+      own.sale ? sourceTpvAlerts(userId).then((s): FeedSection => ({ ...s, severity: "info", total: 0, items: [] })) : sourceTpvAlerts(userId),
+      sourceUpcomingReservations(userId, own),
       sourceTasks(userId),
       sourceCommunities(userId, String(ctx.user.role)),
       sourceAutomations(userId),
@@ -653,6 +660,7 @@ export const notificationsRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       const userId = ctx.user.id;
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       // Recolectar entityIds vigentes de la sección y dismiss-arlos todos.
       let entityIds: number[] = [];
       if (input.kind === "lead") {
@@ -670,19 +678,19 @@ export const notificationsRouter = router({
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "cancellation") {
         const rows = await db.select({ id: cancellationRequests.id }).from(cancellationRequests)
-          .where(inArray(cancellationRequests.operationalStatus, [
+          .where(and(inArray(cancellationRequests.operationalStatus, [
             "recibida", "en_revision", "pendiente_documentacion", "pendiente_decision",
-          ] as any));
+          ] as any), own.requests));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "pending_payment") {
         const rows = await db.select({ id: pendingPayments.id }).from(pendingPayments)
-          .where(eq(pendingPayments.status, "pending"));
+          .where(and(eq(pendingPayments.status, "pending"), own.reservation?.id(pendingPayments.reservationId)));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "tpv_alert") {
         entityIds = TPV_ALERT_KEYS.map(k => k.entityId);
       } else if (input.kind === "upcoming_reservation") {
         const rows = await db.select({ id: reservations.id }).from(reservations)
-          .where(eq(reservations.bookingDate, tomorrowYmd()));
+          .where(and(eq(reservations.bookingDate, tomorrowYmd()), own.reservation?.id(reservations.id)));
         entityIds = rows.map(r => r.id);
       } else if (input.kind === "task") {
         entityIds = (await dueTasksFor(userId).catch(() => [])).map(t => t.id);

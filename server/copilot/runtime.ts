@@ -13,6 +13,7 @@ import { COPILOT_DATA_CAPABILITIES, COPILOT_PERMISSIONS, type CopilotAccess, typ
 import { TenantDbCopilotData } from "./data";
 import { CopilotService, type LlmFn } from "./service";
 import { TenantDbCopilotStore } from "./store";
+import type { SiteFilters } from "../tpvSiteAccess";
 
 const store = new TenantDbCopilotStore();
 const data = new TenantDbCopilotData();
@@ -70,6 +71,6 @@ export async function resolveCopilotAccess(user: { id: number; role: unknown }):
   return { permissions, capabilities };
 }
 
-export function copilotService(): CopilotService {
-  return new CopilotService({ store, data, llm: coreLlm, companyName, scope: getTenantIdOrDefault });
+export function copilotService(own?: SiteFilters): CopilotService {
+  return new CopilotService({ store, data: own?.reservation ? new TenantDbCopilotData(own) : data, llm: coreLlm, companyName, scope: getTenantIdOrDefault });
 }

@@ -2,9 +2,21 @@ import { z } from "zod";
 import { publicProcedure, router, permissionProcedure } from "../_core/trpc";
 
 // RBAC-aware procedures. Fallback legacy: view?admin+agente, manage?admin only.
+/** Varias sedes: los códigos de bonos de ventas de otra sede no se ven ni se tocan. */
+async function visibleCodes(user: { id: number; role: unknown }) {
+  const own = await tpvSiteFilters({ id: user.id, role: String(user.role) });
+  if (!own.requests) return undefined;
+  return sql`(${discountCodes.compensationVoucherId} IS NULL OR ${discountCodes.compensationVoucherId} IN (SELECT ${compensationVouchers.id} FROM ${compensationVouchers} JOIN ${cancellationRequests} ON ${cancellationRequests.id} = ${compensationVouchers.requestId} WHERE ${own.requests}))`;
+}
+async function assertCodeSite(user: { id: number; role: unknown }, codeId: number): Promise<void> {
+  const [c] = await legacyDb().select({ voucherId: discountCodes.compensationVoucherId }).from(discountCodes).where(eq(discountCodes.id, codeId));
+  if (c?.voucherId) await assertSalesSiteInput(user, "cancellations.getVoucherById", { id: c.voucherId });
+}
 const discViewProc   = permissionProcedure("discounts.view",   ["admin", "agente"]);
 const discManageProc = permissionProcedure("discounts.manage", ["admin"]);
-import { discountCodes, discountCodeUses, compensationVouchers } from "../../drizzle/schema";
+import { discountCodes, discountCodeUses, compensationVouchers, cancellationRequests } from "../../drizzle/schema";
+import { assertSalesSiteInput } from "../salesSiteGuard";
+import { tpvSiteFilters } from "../tpvSiteAccess";
 import { eq, desc, like, and, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
@@ -187,7 +199,7 @@ export const discountsRouter = router({
       page: z.number().default(1),
       pageSize: z.number().default(20),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const offset = (input.page - 1) * input.pageSize;
       const conditions = [];
       if (input.search) {
@@ -199,7 +211,8 @@ export const discountsRouter = router({
       if (input.status !== "all") {
         conditions.push(eq(discountCodes.status, input.status as any));
       }
-      const where = conditions.length > 0 ? and(...conditions) : undefined;
+      conditions.push(await visibleCodes(ctx.user));
+      const where = and(...conditions.filter((c) => c !== undefined));
       const [items, countResult] = await Promise.all([
         db.select().from(discountCodes)
           .where(where)
@@ -214,7 +227,8 @@ export const discountsRouter = router({
   /** Obtener un código por ID (admin) */
   getById: discViewProc
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.id);
       const [row] = await db.select().from(discountCodes).where(eq(discountCodes.id, input.id));
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Código no encontrado" });
       return row;
@@ -264,7 +278,8 @@ export const discountsRouter = router({
       observations: z.string().optional(),
       status: z.enum(["active", "inactive", "expired"]).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.id);
       const { id, ...data } = input;
       const updateData: Record<string, any> = {};
       if (data.name !== undefined) updateData.name = data.name;
@@ -282,7 +297,8 @@ export const discountsRouter = router({
   /** Activar/desactivar un código (admin) */
   toggleStatus: discManageProc
     .input(z.object({ id: z.number(), active: z.boolean() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.id);
       await db.update(discountCodes)
         .set({ status: input.active ? "active" : "inactive" })
         .where(eq(discountCodes.id, input.id));
@@ -292,7 +308,8 @@ export const discountsRouter = router({
   /** Duplicar un código (admin) */
   duplicate: discManageProc
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.id);
       const [original] = await db.select().from(discountCodes).where(eq(discountCodes.id, input.id));
       if (!original) throw new TRPCError({ code: "NOT_FOUND", message: "Código no encontrado" });
       const newCode = `${original.code}-COPIA-${Date.now().toString().slice(-4)}`;
@@ -314,7 +331,8 @@ export const discountsRouter = router({
   /** Eliminar un código (admin) — solo si no tiene usos */
   delete: discManageProc
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.id);
       const [row] = await db.select().from(discountCodes).where(eq(discountCodes.id, input.id));
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Código no encontrado" });
       if (row.currentUses > 0) {
@@ -329,9 +347,11 @@ export const discountsRouter = router({
   /** Historial de usos de un código (admin) */
   getUses: discViewProc
     .input(z.object({ discountCodeId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await assertCodeSite(ctx.user, input.discountCodeId);
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       return db.select().from(discountCodeUses)
-        .where(eq(discountCodeUses.discountCodeId, input.discountCodeId))
+        .where(and(eq(discountCodeUses.discountCodeId, input.discountCodeId), own.reservation?.id(discountCodeUses.reservationId)))
         .orderBy(desc(discountCodeUses.appliedAt))
         .limit(100);
     }),

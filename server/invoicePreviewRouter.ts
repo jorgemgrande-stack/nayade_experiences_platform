@@ -7,12 +7,14 @@
  */
 
 import { Router } from "express";
+import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { invoices } from "../drizzle/schema";
 import { buildInvoiceHtml } from "./invoiceHtml";
 import { resolveSessionUser } from "./_core/expressAuth";
 import { checkRbacOrLegacy } from "./_core/rbac";
 import { verifyInvoiceLink } from "./_core/signedLinks";
+import { assertSalesSiteInput } from "./salesSiteGuard";
 import { legacyDb, legacyPool } from "./_core/legacyDb";
 
 const _pool = legacyPool();
@@ -29,8 +31,11 @@ invoicePreviewRouter.get("/api/invoices/preview", async (req, res) => {
 
   // Acceso: enlace firmado (el número correlativo por sí solo es enumerable) o sesión del equipo.
   let allowed = verifyInvoiceLink(n, req.query.sig);
+  // Con sesión (sin enlace firmado) se respetan además las sedes del usuario
+  let member: { id: number; role: unknown } | null = null;
   if (!allowed) {
     const user = await resolveSessionUser(req);
+    member = user ?? null;
     allowed =
       !!user &&
       user.isActive !== false &&
@@ -46,6 +51,15 @@ invoicePreviewRouter.get("/api/invoices/preview", async (req, res) => {
     if (!invoice) {
       res.status(404).send("Factura no encontrada.");
       return;
+    }
+    if (member) {
+      try {
+        await assertSalesSiteInput(member, "crm.invoices.get", { id: invoice.id });
+      } catch (e) {
+        if (!(e instanceof TRPCError) || e.code !== "FORBIDDEN") throw e;
+        res.status(403).send("La factura es de una sede en la que no trabajas.");
+        return;
+      }
     }
 
     const html = await buildInvoiceHtml({
