@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { contractHref, hasLinkedPlan, linkedPriceView, parseBillingPeriod, readPriceRef, readWithPeriod } from "../shared/priceRef";
+import { contractHref, manualPeriodHref, hasLinkedPlan, linkedPriceView, parseBillingPeriod, readPriceRef, readWithPeriod } from "../shared/priceRef";
 
 /** CAP-04: el selector mensual/anual gobierna también los planes enlazados al catálogo (global por página). */
 const read = (tariff: string, plan = "plan-pro") => readPriceRef({ priceRefPlan: plan, priceRefTariff: tariff, priceRefV: "1", price: "99 € obsoleto" });
@@ -69,8 +69,9 @@ describe("CAP-04 · el bloque lo cablea sin pintar el precio manual", () => {
     expect(card).toContain("const effRead = readWithPeriod(read, toggle ? billing : null);");
     expect(card).toContain("usePriceProjection(effRead, lang)");
     expect(card).toContain("linkedPriceView(effRead, status, lang)");
-    expect(card).toContain("view ? contractHref(p.buttonUrl");
-    expect(card).toContain("view ? contractHref(p.button2Url");
+    expect(card).toContain("view ? contractHref(url, effRead, cfg) : toggle ? manualPeriodHref(url, billing, cfg) : url");
+    expect(card).toContain('planHref(p.buttonUrl');
+    expect(card).toContain('planHref(p.button2Url');
     expect(card).toContain("const useAnnual = !linked && toggle");
     expect(card).toContain("const contract = !view || view.canContract;");
   });
@@ -91,5 +92,18 @@ describe("CAP-04 · el bloque lo cablea sin pintar el precio manual", () => {
     expect(s).toContain("sessionStorage");
     expect(s).not.toMatch(/document\.cookie|localStorage/);
     expect(s).toContain("useSyncExternalStore");
+  });
+});
+
+describe("periodo en planes con precio escrito a mano", () => {
+  it("añade el periodo a un enlace de contratación que ya indica el plan, sin tocar el resto", () => {
+    expect(manualPeriodHref("/contratacion?plan=enterprise&motivo=proposal", "yearly")).toBe("/contratacion?plan=enterprise&motivo=proposal&periodo=anual");
+    expect(manualPeriodHref("/de/contratacion?plan=enterprise&periodo=anual#f", "monthly")).toBe("/de/contratacion?plan=enterprise&periodo=mensual#f");
+  });
+
+  it("no cambia enlaces sin plan, a otras páginas o externos", () => {
+    for (const url of ["/contratacion", "/solicitar-demostracion?plan=enterprise", "https://otra.example/contratacion?plan=a", "#precios"]) {
+      expect(manualPeriodHref(url, "yearly")).toBe(url);
+    }
   });
 });

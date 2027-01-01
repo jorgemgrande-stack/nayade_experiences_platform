@@ -191,5 +191,18 @@ export function contractHref(url: string, read: PriceRefRead, cfg: PeriodConfig 
   return `${m[1]}?${qs.toString()}${m[3] ?? ""}`;
 }
 
+/**
+ * Plan con precio escrito a mano (sin referencia al catálogo): si el botón lleva a una página de contratación Y ya dice qué plan
+ * (`/contratacion?plan=enterprise`), se añade el periodo elegido en el selector. Sin plan en la dirección no se toca nada.
+ */
+export function manualPeriodHref(url: string, tariff: PriceTariff, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): string {
+  const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(url.trim());
+  if (!m || !isContractPath(m[1], cfg)) return url;
+  const qs = new URLSearchParams(m[2] ?? "");
+  if (!qs.get(cfg.planParam)) return url;
+  qs.set(cfg.periodParam, cfg.values[tariff]);
+  return `${m[1]}?${qs.toString()}${m[3] ?? ""}`;
+}
+
 /** Hay un plan enlazado (válido o roto): el selector mensual/anual tiene algo que gobernar aunque no haya precios anuales manuales. */
 export const hasLinkedPlan = (plans: Array<Record<string, unknown>>) => plans.some((p) => isLinked(p));
