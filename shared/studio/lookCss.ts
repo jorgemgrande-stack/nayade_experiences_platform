@@ -42,7 +42,7 @@ function maskCss(kind: string, size: number): string {
 }
 
 /** Declaraciones de un estado. `base` es el estado normal: lo compuesto (sombras, filtro, bordes) se calcula sobre base+estado. */
-export function lookDeclarations(s: LookState, base: LookState | undefined): string[] {
+export function lookDeclarations(s: LookState, base: LookState | undefined, plated = false): string[] {
   const out: string[] = [];
   if (s.opacity !== undefined) out.push(`opacity:${n(s.opacity / 100)}`);
   if (s.fill) out.push(...fillCss(s.fill));
@@ -54,7 +54,8 @@ export function lookDeclarations(s: LookState, base: LookState | undefined): str
   }
   if (s.radius) {
     for (const c of LOOK_CORNERS) if (s.radius[c] !== undefined) out.push(`border-${CORNER_CSS[c]}-radius:${n(s.radius[c]!)}px`);
-    out.push("overflow:hidden");
+    // La placa asoma por fuera: recortar el bloque la escondería
+    if (!plated && !(s.plate ?? base?.plate)) out.push("overflow:hidden");
   }
   if (s.shadows || s.glow || s.halo) {
     const m = { ...(base ?? {}), ...s };
@@ -85,6 +86,33 @@ export function lookDeclarations(s: LookState, base: LookState | undefined): str
   return out;
 }
 
+/** Borde en degradado y placa desplazada: van en pseudoelementos (o en las propias imágenes), así no tocan el contenido. */
+function decorRules(sel: string, s: LookState, base?: LookState): Array<[string, string[]]> {
+  const out: Array<[string, string[]]> = [];
+  const { ring, plate } = s;
+  // `:where` no suma especificidad: la posición propia del bloque (absoluta, fija) sigue mandando
+  if ((ring && ring.target !== "media") || plate) out.push([`:where(${sel.split(":")[0]})`, ["position:relative", ...(plate ? ["isolation:isolate"] : [])]]);
+  const images = `${sel} img:not([data-fx="icon"])`;
+  // Un tamaño o estado que cambia el sitio del borde retira el del estado normal
+  if (ring && base?.ring && base.ring.target !== ring.target) {
+    if (ring.target === "media") out.push([`${sel}::before`, ["content:none"]]);
+    else out.push([images, ["padding:0!important", "background:none!important"]]);
+  }
+  if (ring) {
+    const gradient = gradientCss("linear", color(ring.color), color(ring.color2), ring.angle);
+    if (ring.target === "media") out.push([images, [`padding:${n(ring.w)}px!important`, `background:${gradient}!important`]]);
+    else {
+      const full = "linear-gradient(#000 0 0)";
+      out.push([`${sel}::before`, ['content:""', "position:absolute", "inset:0", `padding:${n(ring.w)}px`, "border-radius:inherit", `background:${gradient}`, `-webkit-mask:${full} content-box,${full}`, "-webkit-mask-composite:xor", `mask:${full} content-box,${full}`, "mask-composite:exclude", "pointer-events:none", "z-index:1"]]);
+    }
+  }
+  if (plate) {
+    const fill = plate.color2 ? gradientCss("linear", color(plate.color, plate.alpha), color(plate.color2, plate.alpha), plate.angle) : color(plate.color, plate.alpha);
+    out.push([`${sel}::after`, ['content:""', "position:absolute", `inset:${n(plate.inset ?? 0)}px`, "border-radius:inherit", `background:${fill}`, `transform:translate(${n(plate.x)}px,${n(plate.y)}px) rotate(${n(plate.rotate ?? 0)}deg)`, "pointer-events:none", "z-index:-1"]]);
+  }
+  return out;
+}
+
 const STATE_SELECTORS: Record<"hover" | "active" | "focus" | "disabled" | "selected" | "open" | "closed", string[]> = {
   selected: ['[data-lk-state="selected"]', '[aria-selected="true"]', '[aria-pressed="true"]', '[aria-current="true"]', ':has([aria-selected="true"])', ':has([aria-pressed="true"])', '[data-state="selected"]'],
   open: ['[data-lk-state="open"]', "[open]", '[aria-expanded="true"]', '[data-state="open"]', ":has([aria-expanded=\"true\"])", ":has(details[open])", ":has([data-state=\"open\"])"],
@@ -110,11 +138,15 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   };
   const hasStates = !!(look.hover || look.active || look.focus || look.disabled || look.selected || look.open || look.closed);
   const base = look.base;
-  const baseDecl = base ? lookDeclarations(base, base) : [];
+  // Con placa en cualquier tamaño o estado, el bloque no se recorta: la placa asoma por fuera
+  const plated = [look.base, look.tablet, look.mobile, ...(["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const).map((k) => look[k])].some((s) => !!s?.plate);
+  const baseDecl = base ? lookDeclarations(base, base, plated) : [];
   if (look.video) baseDecl.push("position:relative", "isolation:isolate");
   rule(sel, baseDecl);
-  if (look.tablet) rule(sel, lookDeclarations(look.tablet, base), DEVICE_MEDIA.tablet);
-  if (look.mobile) rule(sel, lookDeclarations(look.mobile, base), DEVICE_MEDIA.mobile);
+  const decor = (selector: string, s: LookState, media?: string) => decorRules(selector, s, s === base ? undefined : base).forEach(([x, d]) => rule(x, d, media));
+  if (base) decor(sel, base);
+  if (look.tablet) { rule(sel, lookDeclarations(look.tablet, base, plated), DEVICE_MEDIA.tablet); decor(sel, look.tablet, DEVICE_MEDIA.tablet); }
+  if (look.mobile) { rule(sel, lookDeclarations(look.mobile, base, plated), DEVICE_MEDIA.mobile); decor(sel, look.mobile, DEVICE_MEDIA.mobile); }
   if (hasStates || look.transition) {
     const t = look.transition ?? { ms: 200, ease: "ease" as const };
     const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
@@ -124,10 +156,15 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   for (const k of ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const) {
     const st = look[k];
     if (!st) continue;
-    const decl = lookDeclarations(st, base);
+    const decl = lookDeclarations(st, base, plated);
     // El efecto de pasar el ratón solo en dispositivos que lo tienen (en táctil se quedaría «pegado»)
-    for (const suffix of STATE_SELECTORS[k]) rule(`${sel}${suffix}`, decl, k === "hover" ? "(hover:hover)" : undefined);
+    for (const suffix of STATE_SELECTORS[k]) {
+      const media = k === "hover" ? "(hover:hover)" : undefined;
+      rule(`${sel}${suffix}`, decl, media);
+      decor(`${sel}${suffix}`, st, media);
+    }
   }
+  if (plated) css.push("body{overflow-x:clip}");
   if (lookPaintsBackground(look)) css.push(`${sel}>*,${sel}>.container>*{background:none!important}`);
   return css.join("");
 }

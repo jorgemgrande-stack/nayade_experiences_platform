@@ -90,7 +90,7 @@ function ContainerFields({ id, c, onChange }: { id: string; c: ContainerSpec; on
   );
 }
 
-const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", actions: "Fila de botones" };
+const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", answers: "Respuesta de cada apartado", actions: "Fila de botones" };
 const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
 
 const GEO_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, string>>>> = { tabs: { content: "Conjunto de pestañas", items: "Panel de contenido", rows: "Cada botón del selector", actions: "Selector de pestañas" } };

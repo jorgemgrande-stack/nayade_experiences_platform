@@ -67,6 +67,7 @@ describe("medidas interiores: el lienzo, la vista previa y la web pintan lo mism
     content: () => 'data-geo="content"',
     items: (t) => (t === "tabs" ? "data-tab-box" : t === "accordion" || t === "faq" ? 'data-geo="item"' : 'data-fx="item"'),
     rows: () => 'data-geo="row"',
+    answers: () => 'data-geo="answer"',
     actions: () => 'data-geo="actions"',
   };
   it("cada parte ofrecida existe en el HTML del bloque", () => {

@@ -105,6 +105,7 @@ export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 /** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
 export const IMAGE_FRAMES = ["none", "browser", "phone", "tablet"] as const;
 export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export type FrameDots = "color" | "first" | "muted" | "none";
 export const IMAGE_SHADOWS = ["m", "none", "s", "l"] as const;
 export type ImageShadow = (typeof IMAGE_SHADOWS)[number];
 export const IMAGE_TILTS = ["none", "left", "right"] as const;
@@ -143,6 +144,8 @@ export interface BlockDataMap {
     shape?: "default" | "circle";
     /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
     frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
+    /** Barra de la ventana de navegador: título, puntos y color propios */
+    frameTitle?: string; frameDots?: FrameDots; frameBarColor?: string;
     /** «on»: imagen decorativa, sin descripción a propósito (alt vacío; los lectores de pantalla la omiten). Ausente = hay que describirla. */
     decorative?: "on" | "off";
   };
@@ -183,7 +186,7 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+  tabs: { title: string; items: TabItem[]; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
@@ -231,7 +234,7 @@ export interface BlockDataMap {
   filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[]; /** Elementos por página («Mostrar más»); sin él, todos a la vez */ pageSize?: number };
   collection_list: { title: string; intro: string; collection: string; typeField: string; modeField: string; groupByCategory: OnOff; sort: string; maxItems: string; pageSize: string; layout: "grid" | "list"; buttonLabel: string; showIndex: OnOff };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
-  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string; /** «natural»: cada imagen con su proporción */ fit?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
   cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; /** ES-012 (solo diseño «Foto arriba»; todo opcional, «auto» = el aspecto de siempre) */ cardRadius?: "auto" | "none" | "s" | "l"; cardShadow?: "auto" | "none" | "s" | "l"; cardBorder?: "auto" | "none" | "strong"; cardRatio?: "auto" | "wide" | "square" | "tall"; cardOrientation?: "auto" | "horizontal"; cardAlign?: "auto" | "center"; cardLinkAll?: "auto" | "on"; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
@@ -458,6 +461,8 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** Título de la ventana que enmarca la imagen de esta pestaña */
+  frameTitle?: string;
   /** ES-039: orden propio del interior de esta pestaña (lista de partes separada por comas; vacío = el de toda la pestañas) */
   order?: string;
   /** BE-03: orden propio de esta pestaña en tableta y móvil (herencia: móvil → tableta → escritorio) */
@@ -577,6 +582,8 @@ export interface CardItem {
   /** Tarjeta comercial (todo opcional; vacío = la tarjeta de siempre) */
   /** Encuadre vertical de la foto dentro de la tarjeta (para no cortar caras) */
   imageFocus?: CardImageFocus;
+  /** Antetítulo sobre el título, con estilo propio */
+  eyebrow?: string;
   /** Etiqueta sobre la foto (modalidad) */
   badge?: string;
   /** CAP-22: insignia semántica junto a la etiqueta */
@@ -623,6 +630,8 @@ export interface FeatureItem {
   icon: string;
   /** ES-013: icono propio (SVG saneado); sustituye al de serie */
   svg?: string;
+  /** Antetítulo sobre el título, con estilo propio */
+  eyebrow?: string;
   title: string;
   text: string;
   /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
