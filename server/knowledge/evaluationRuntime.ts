@@ -4,7 +4,10 @@
  */
 import type { GuideAssistant } from "../../shared/knowledgeGuide";
 import { getCapabilityAccess } from "../_core/capabilities/access";
-import { isMultiTenant } from "../_core/tenant";
+import { getTenantIdOrDefault, isMultiTenant } from "../_core/tenant";
+import type { ReceptionService } from "../receptionAi/service";
+import type { ProfileOptions } from "../voiceElea";
+import type { VoiceSetupDeps } from "../voiceSetup";
 import type { AssistantReply } from "./evaluation";
 
 /** Productos que dan derecho a usar cada asistente con clientes. */
@@ -28,8 +31,34 @@ export async function assistantLicensed(assistant: GuideAssistant): Promise<bool
   return false;
 }
 
+/**
+ * Instrucciones del asistente de voz cuando salen de «Llamadas IA» (perfil construido en el servidor: base, ajustes de la
+ * empresa, guía y reglas de herramientas). Undefined: las construye la recepcionista. Solo lectura: no llama a Vapi.
+ */
+export async function voiceEvaluationInstructions(
+  service: Pick<ReceptionService, "voiceAssistantSource">,
+  deps: Pick<VoiceSetupDeps, "tenantId"> & Partial<Pick<VoiceSetupDeps, "vault">>,
+  guide: string,
+  opts: ProfileOptions = {},
+): Promise<string | undefined> {
+  const source = await service.voiceAssistantSource();
+  const { buildPrompt, isEleaTenant, receptionProfileFor } = await import("../voiceElea");
+  if (source === "own" || (source === "none" && !isEleaTenant(deps.tenantId()))) return undefined;
+  try {
+    const profile = await receptionProfileFor(deps, { ...opts, behaviourGuide: async () => guide });
+    return profile.systemPrompt ?? buildPrompt(profile);
+  } catch (e) {
+    // Asistente conectado sin perfil en la plataforma: sus instrucciones no salen de aquí
+    if ((e as { code?: string }).code === "PRECONDITION_FAILED") return undefined;
+    throw e;
+  }
+}
+
 export const assistantReply: AssistantReply = async (assistant, turns, guide) => {
   if (assistant === "whatsapp") return (await import("../whatsappCloud/runtime")).whatsappService().evaluationReply(turns, guide);
   const service = (await import("../receptionAi/runtime")).receptionService();
-  return service.evaluationReply(assistant === "voice" ? "voice" : "chat", turns, guide);
+  if (assistant !== "voice") return service.evaluationReply("chat", turns, guide);
+  const vault = isMultiTenant() ? (await import("../_core/credentials/runtime")).getVault : undefined;
+  const instructions = await voiceEvaluationInstructions(service, { tenantId: () => getTenantIdOrDefault(), ...(vault ? { vault: () => vault() } : {}) }, guide);
+  return service.evaluationReply("voice", turns, guide, instructions);
 };

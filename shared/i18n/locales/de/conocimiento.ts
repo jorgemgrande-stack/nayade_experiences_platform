@@ -27,7 +27,7 @@ export default {
       kind: { confidential: "vertrauliche Informationen", training: "Trainingstext, der nicht im Leitfaden steht", api_key: "ein Schlüssel oder Token", password: "ein Passwort", iban: "eine IBAN", card: "eine Kartennummer", email: "eine E-Mail-Adresse", phone: "eine Telefonnummer", id_document: "eine Ausweisnummer (DNI/NIE)" },
       title: "Testgespräche",
       help: "Testen Sie, wie der Assistent antworten würde, bevor Sie den Leitfaden einschalten. Jede Antwort verbraucht KI-Guthaben (bis zu {cases} Fälle pro Durchlauf). Nichts wird gespeichert oder an Kunden gesendet. Getestet wird der gespeicherte Entwurf.",
-      voiceNote: "Telefon: eine schriftliche Annäherung mit den Anweisungen der Rezeption, ohne Anruf und ohne Werkzeuge. Eigene Anweisungen Ihres Telefonassistenten werden nicht nachgebildet. Die Sprachkonfiguration bleibt unverändert.",
+      voiceNote: "Telefon: ein schriftlicher Test, kein Anruf. Nachgebildet werden die Anweisungen, die die Plattform heute für Ihren Telefonassistenten erstellt (Grundtext, Unternehmenseinstellungen, dieser Leitfaden und die Regeln zu den Werkzeugen). Nicht nachgebildet werden: das KI-Modell (hier antwortet die zentrale KI, nicht das Modell des Anrufs), die Werkzeuge (sie werden nicht ausgeführt: Wenn die Antwort sagt, sie habe etwas nachgeschlagen, weitergeleitet oder notiert, ist das nicht geschehen), Begrüßung, Stimme und Spracherkennung. Wurde der Assistent direkt in Vapi geändert oder noch nicht aktualisiert, kann der Anruf abweichen. Die Sprachkonfiguration bleibt unverändert.",
       source: "Zu testender Leitfaden",
       approved: "Genehmigter Leitfaden",
       draft: "Gespeicherter Entwurf",

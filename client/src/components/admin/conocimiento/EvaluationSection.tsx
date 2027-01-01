@@ -21,7 +21,7 @@ export function EvaluationSection({ assistant, approvedVersion, draftVersion }: 
       <h2 id="g-eval-title" className="text-base font-semibold text-foreground">{t("conocimiento.guides.eval.title")}</h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("conocimiento.guides.eval.help", { cases: EVAL_LIMITS.casesPerRun })}</p>
       {licensed.data === false && <Notice tone="warning" title={t("conocimiento.guides.eval.demoTitle")}>{t("conocimiento.guides.eval.demo", { product: t(`conocimiento.channel.${assistant}`) })}</Notice>}
-      {assistant === "voice" && <Notice tone="warning" title={t("conocimiento.guides.eval.voiceNote")} />}
+      {assistant === "voice" && <Notice tone="warning">{t("conocimiento.guides.eval.voiceNote")}</Notice>}
       <Field label={t("conocimiento.guides.eval.source")} htmlFor="e-source" className="max-w-xs">
         <Select value={current} onValueChange={(v) => setSource(v as EvalSource)}>
           <SelectTrigger id="e-source"><SelectValue /></SelectTrigger>

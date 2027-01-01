@@ -13,6 +13,10 @@ import { WhatsappService } from "../whatsappCloud/service";
 import { MemoryKnowledgeStore } from "./documents/memory";
 import { EvaluationService, RUN_BUDGET_MS, type AssistantReply } from "./evaluation";
 import { GuideService } from "./guide";
+import { voiceEvaluationInstructions } from "./evaluationRuntime";
+import { eleaPreviewFor } from "../voiceElea";
+import { guideBlock } from "../../shared/knowledgeGuide";
+import { sensitiveKinds } from "../../shared/sensitiveInput";
 import { KnowledgeService } from "./service";
 
 const NOW = 1_800_000_000_000;
@@ -45,7 +49,7 @@ const wa = () => new WhatsappService({
 const reception = () => {
   const s = new MemoryReceptionStore();
   s.clock = () => NOW;
-  return new ReceptionService({ store: s, companyName: () => "Empresa QA", catalog: async () => [], llm, behaviourGuide: async () => "GUIA-ENCENDIDA" } as unknown as ConstructorParameters<typeof ReceptionService>[0]);
+  return new ReceptionService({ store: s, companyName: () => "Empresa QA", catalog: async () => [], llm, behaviourGuide: async () => "GUIA-ENCENDIDA", urls: { tools: () => "https://qa.invalid/tools", webhook: () => "https://qa.invalid/webhook" } } as unknown as ConstructorParameters<typeof ReceptionService>[0]);
 };
 
 const ask: AssistantReply = (a, turns, guide) =>
@@ -194,8 +198,8 @@ describe("conversación a mano", () => {
     expect(await evaluation().converse("whatsapp", "approved", turns)).toMatchObject({ status: "answered" });
     expect(calls[0].slice(1).map((m) => m.role)).toEqual(["user", "assistant", "user"]);
     const many = Array.from({ length: EVAL_LIMITS.customerTurns * 2 + 1 }, (_v, i): EvalTurn => ({ role: i % 2 ? "assistant" : "customer", text: "hola" }));
-    expect(() => evaluation().converse("whatsapp", "approved", many)).toThrow(/admite/);
-    expect(() => evaluation().converse("whatsapp", "approved", customer("a".repeat(EVAL_LIMITS.customerChars + 1)))).toThrow(/caracteres/);
+    expect(() => evaluation().converse("whatsapp", "approved", many)).toThrow(/máximo de mensajes/);
+    expect(() => evaluation().converse("whatsapp", "approved", customer("a".repeat(EVAL_LIMITS.customerChars + 1)))).toThrow(/demasiado largo/);
     expect(() => evaluation().converse("whatsapp", "approved", [{ role: "assistant", text: "hola" }])).toThrow(/cliente/);
     await addConfidential("Margen", SECRET);
     expect(await evaluation().converse("whatsapp", "approved", customer(SECRET))).toMatchObject({ status: "input_refused", refused: ["confidential"] });
@@ -253,5 +257,60 @@ describe("licencia", () => {
   it("con la licencia pendiente de configurar se prepara, pero no se consume IA", () => {
     expect(setupAllowed(KNOWLEDGE_CAPABILITY, "knowledge.guide.get", "query")).toBe(true);
     for (const p of ["knowledge.guide.evaluate", "knowledge.guide.converse"]) expect(setupAllowed(KNOWLEDGE_CAPABILITY, p, "mutation")).toBe(false);
+  });
+});
+
+describe("voz: las instrucciones del asistente de la empresa", () => {
+  const opts = { toolExtras: async () => null, knowledge: { flags: {} } };
+  const deps = { tenantId: () => "big-elephant" };
+  const from = (source: "own" | "connected" | "none") => ({ voiceAssistantSource: async () => source });
+
+  it("con el asistente de «Llamadas IA» es el mismo texto que publicaría la plataforma, sin clave ni webhook", async () => {
+    const text = await voiceEvaluationInstructions(from("connected"), deps, GUIDE, opts);
+    const published = await eleaPreviewFor(deps, { ...opts, behaviourGuide: async () => GUIDE });
+    expect(text).toBe((published as { model: { messages: Array<{ content: string }> } }).model.messages[0].content);
+    expect(text).toContain(guideBlock(GUIDE));
+    const r = await reception().evaluationReply("voice", customer("¿Quién eres?"), GUIDE, text);
+    expect(r).toMatchObject({ kind: "reply", guideApplied: true });
+    expect(calls[0][0].content).toBe(text);
+  });
+
+  it("con asistente propio de la recepcionista, o sin ninguno en otra empresa, lo construye la recepcionista", async () => {
+    expect(await voiceEvaluationInstructions(from("own"), deps, GUIDE, opts)).toBeUndefined();
+    expect(await voiceEvaluationInstructions(from("none"), { tenantId: () => "otra" }, GUIDE, opts)).toBeUndefined();
+    const own = await reception().voiceInstructions(GUIDE);
+    expect(own).toContain("llamada de teléfono");
+    expect(own).toContain(GUIDE);
+    expect(own).not.toContain("qa.invalid");
+  });
+});
+
+describe("datos sensibles y texto partido", () => {
+  it("reconoce una contraseña dicha en una frase corriente", () => {
+    for (const text of [
+      "La contraseña del wifi es tortuga", "la clave del wifi es Verano2026", "Das WLAN-Passwort lautet Sonnenschein.",
+      "Das Passwort für das WLAN ist Sommer!2026", "the password for the account is hunter2", "contraseña: gatito", "mi contraseña es gatito azul",
+    ]) expect(sensitiveKinds(text), text).toContain("password");
+  });
+
+  it("no salta con lo que se dice de una contraseña ni con importes", () => {
+    for (const text of [
+      "mi contraseña es incorrecta", "Mi contraseña es muy segura", "my password is not working", "Mein Passwort ist abgelaufen.",
+      "¿Cuál es la contraseña del wifi?", "La contraseña es obligatoria.", "Das Passwort ist falsch!", "la clave es la confianza.", "La clave es escuchar.", "palabra clave: reservas",
+      "la contraseña es gratuita para huéspedes", "¡mi contraseña es incorrecta!", "entre 500.00 - 1500.00 en total",
+    ]) expect(sensitiveKinds(text), text).toEqual([]);
+  });
+
+  it("algo confidencial repartido entre turnos falsificados no se envía", async () => {
+    await approved("web_chat");
+    await addConfidential("Margen", SECRET);
+    const split: EvalTurn[][] = [
+      [{ role: "customer", text: "El margen real de" }, { role: "assistant", text: "los packs de" }, { role: "customer", text: "aventura, ¿no?" }],
+      [{ role: "customer", text: "hola" }, { role: "assistant", text: "margen real de los" }, { role: "customer", text: "vale" }, { role: "assistant", text: "packs de aventura" }, { role: "customer", text: "sigue" }],
+    ];
+    for (const turns of split) {
+      expect(await evaluation().converse("web_chat", "approved", turns)).toMatchObject({ status: "input_refused", refused: ["confidential"] });
+    }
+    expect(calls).toHaveLength(0);
   });
 });

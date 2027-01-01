@@ -24,7 +24,7 @@ export default {
       kind: { confidential: "información confidencial", training: "texto de entrenamiento que no está en la guía", api_key: "una clave o token", password: "una contraseña", iban: "un IBAN", card: "un número de tarjeta", email: "un correo electrónico", phone: "un teléfono", id_document: "un DNI o NIE" },
       title: "Conversaciones de prueba",
       help: "Prueba cómo respondería el asistente antes de encender la guía. Cada respuesta consume créditos de IA (hasta {cases} casos por tanda). No se guarda nada ni se envía a ningún cliente. Se prueba el borrador guardado.",
-      voiceNote: "Voz: es una aproximación por escrito con las instrucciones de la recepcionista, sin llamada ni herramientas. Si tu asistente de voz usa instrucciones propias, no se reproducen. La configuración de voz no se toca.",
+      voiceNote: "Voz: prueba por escrito, no una llamada. Se reproducen las instrucciones que la plataforma prepara hoy para tu asistente de voz (texto base, ajustes de la empresa, esta guía y reglas de las herramientas). No se reproducen: el modelo de IA (aquí responde la IA central, no el de la llamada), las herramientas (no se ejecutan: si la respuesta dice que ha consultado, transferido o anotado algo, no ha ocurrido), el saludo, la voz ni el reconocimiento del habla. Si el asistente se ha cambiado directamente en Vapi o está sin actualizar, la llamada puede ser distinta. La configuración de voz no se toca.",
       source: "Guía a probar",
       approved: "Guía aprobada",
       draft: "Borrador guardado",

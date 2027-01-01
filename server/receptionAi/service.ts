@@ -398,17 +398,32 @@ export class ReceptionService {
   /**
    * Evaluación de la guía desde el panel: el prompt del canal real con la guía indicada en lugar de la encendida, y la
    * conversación de prueba. El último turno es del cliente. Solo lectura: no guarda nada, no consume cupo y no toca Vapi.
+   * `instructions`: texto de sistema ya construido (voz del asistente conectado en «Llamadas IA»).
    */
-  async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string): Promise<EvaluationReply> {
+  async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string, instructions?: string): Promise<EvaluationReply> {
     const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
     // Los mismos recortes que el chat real: mensaje del cliente, respuestas anteriores e historial
     const past = turns.slice(-(RECEPTION_LIMITS.chatHistoryMax + 1)).map((t) => ({
       role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
       content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
     }));
-    const system = channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await sandbox.promptFor("voice");
+    const system = instructions ?? (channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await this.voiceInstructions(guide));
     const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
-    return { kind: "reply", reply: reply ?? "", guideApplied: true };
+    return { kind: "reply", reply: reply ?? "", guideApplied: instructions === undefined || instructions.includes(guideBlock(guide)) };
+  }
+
+  /** Las instrucciones que publicaría hoy la recepcionista en su asistente de voz, con la guía indicada. Solo lectura. */
+  async voiceInstructions(guide: string): Promise<string> {
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
+    // Mismo ensamblado que al publicar. Sin clave de verificación: del cuerpo solo sale el texto de sistema
+    const payload = await sandbox.assistantPayload(await this.d.store.settings(), "", false);
+    return (payload as unknown as { model: { messages: Array<{ content: string }> } }).model.messages[0].content;
+  }
+
+  /** De dónde sale la voz de la empresa: asistente propio de la recepcionista, el conectado en «Llamadas IA» o ninguno aún. */
+  async voiceAssistantSource(): Promise<"own" | "connected" | "none"> {
+    if (await this.d.store.settings().then((s) => s.vapiAssistantId).catch(() => null)) return "own";
+    return (await this.d.connectedAssistant?.().catch(() => null)) ? "connected" : "none";
   }
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────

@@ -99,8 +99,8 @@ export class EvaluationService {
     if (turns[turns.length - 1]?.role !== "customer" || turns.some((t) => !t.text.trim())) throw invalid("Escribe lo que dice el cliente.");
     // Empieza el cliente y se alternan
     if (turns.some((t, i) => t.role !== (i % 2 ? "assistant" : "customer"))) throw invalid("La conversación no es válida. Empieza otra.");
-    if (customer.length > EVAL_LIMITS.customerTurns) throw invalid(`La conversación de prueba admite ${EVAL_LIMITS.customerTurns} mensajes del cliente. Empieza otra.`);
-    if (customer.some((t) => t.text.length > EVAL_LIMITS.customerChars)) throw invalid(`Cada mensaje admite ${EVAL_LIMITS.customerChars} caracteres.`);
+    if (customer.length > EVAL_LIMITS.customerTurns) throw invalid("La conversación de prueba ha llegado a su máximo de mensajes del cliente. Empieza otra.");
+    if (customer.some((t) => t.text.length > EVAL_LIMITS.customerChars)) throw invalid("El mensaje es demasiado largo. Acórtalo.");
     if (turns.some((t) => t.text.length > EVAL_LIMITS.replyChars)) throw invalid("La conversación es demasiado larga. Empieza otra.");
     return this.exclusive(async () => {
       const ctx = await this.guides.evaluationContext(assistant, source);
@@ -113,6 +113,13 @@ export class EvaluationService {
         if (copiesTraining(t.text, ctx.entries, ctx.guide)) refused.add("training");
         return { role: t.role, text: maskSensitive(t.text).text };
       });
+      // Algo confidencial partido entre turnos no salta turno a turno: se revisa también la conversación unida, entera y
+      // por interlocutor
+      for (const role of [null, "customer", "assistant"] as const) {
+        const joined = turns.filter((t) => !role || t.role === role).map((t) => t.text).join(" ");
+        if (confidentialLeaks(joined, ctx.entries).length) refused.add("confidential");
+        if (copiesTraining(joined, ctx.entries, ctx.guide)) refused.add("training");
+      }
       if (refused.size) return none("input_refused", Array.from(refused));
       return this.one(ctx, assistant, clean, ctx.cases);
     });
