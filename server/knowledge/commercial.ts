@@ -29,6 +29,8 @@ export interface Tariff {
   perSite?: boolean;
   /** IVA de cada periodo cuando difiere del general. */
   taxByPeriod?: { monthly?: boolean; yearly?: boolean; once?: boolean };
+  /** Plan de la plataforma que se comercializa con propuesta mientras Dirección no confirme su disponibilidad (Enterprise). */
+  proposal?: boolean;
   /** Precio de entrada: la cuota final depende del contrato. */
   from: boolean;
   /** Cuotas incluidas publicadas (solo planes). */
@@ -38,12 +40,15 @@ export interface Tariff {
 const STATUS_TEXT: Record<TariffStatus, string> = {
   available: "",
   on_request: "se contrata bajo solicitud",
-  // La web publica estos productos como «Implantación asistida» (server/catalog/commercial/offer.ts): se ofrecen con propuesta, no en línea
-  in_preparation: "con implantación asistida: el equipo confirma alcance, plazos y condiciones en una propuesta, no se contrata en línea",
+  in_preparation: "en preparación, todavía no se puede contratar",
   coming_soon: "próximamente, todavía no disponible",
   waitlist: "solo lista de espera",
   paused: "no disponible por ahora",
 };
+
+const PROPOSAL_TEXT = "mediante propuesta personalizada e implantación asistida; la disponibilidad está pendiente de confirmar";
+/** Lo que todavía no se vende: no se enumera si no preguntan por ello. */
+const unsold = (t: Tariff) => t.status === "coming_soon" || t.status === "waitlist" || t.status === "paused";
 
 /** Palabras que indican una pregunta sobre precios o contratación (es, de, en, fr). */
 const INTENT = /\b(preci\w*|tarifa\w*|cuest\w*|coste\w*|costo\w*|cuanto valen?|planes|plan|contrat\w*|cuota\w*|mensual\w*|anual\w*|iva|pagar|suscripci\w*|preis\w*|kost\w*|tarif\w*|price\w*|cost\w*|pricing|subscri\w*|how much|combien|prix)\b/;
@@ -82,9 +87,9 @@ export function tariffLine(t: Tariff, askedYearly = false): string {
   const amounts = periods.map((p) => (sameVat ? p.text : `${p.text} (${vat(p.included)})`)).join(" o ");
   const unit = t.unit ? ` por ${t.unit}` : t.perSite ? " por sede" : "";
   const price = periods.length ? `${t.from ? "desde " : ""}${amounts}${unit}${sameVat ? `, ${vat(periods[0].included)}` : ""}` : "precio a consultar";
-  const status = STATUS_TEXT[t.status];
+  const status = t.proposal ? PROPOSAL_TEXT : STATUS_TEXT[t.status];
   // Si preguntan por el año y solo hay cuota mensual, se dice: así nadie multiplica por doce ni da el dato por desconocido
-  const monthlyOnly = askedYearly && t.monthlyCents != null && t.yearlyCents == null ? " No tiene tarifa anual: se factura cada mes." : "";
+  const monthlyOnly = askedYearly && (t.status === "available" || t.status === "on_request") && t.monthlyCents != null && t.yearlyCents == null ? " No tiene tarifa anual: se factura cada mes." : "";
   return `${t.name}: ${price}${status ? ` (${status})` : ""}.${monthlyOnly}`;
 }
 
@@ -108,7 +113,7 @@ export function tariffAnswer(tariffs: readonly Tariff[], query: string, maxChars
   const intent = INTENT.test(normalizeText(query));
   if (!named.length && !intent) return "";
   // En la lista general no se ocupa sitio con lo que aún no se vende; si lo nombran, se responde
-  const main = named.length ? named.slice(0, 5) : tariffs.filter((t) => t.isPlan && t.status !== "coming_soon" && t.status !== "waitlist" && t.status !== "paused");
+  const main = named.length ? named.slice(0, 5) : tariffs.filter((t) => t.isPlan && !unsold(t));
   const askedYearly = /\b(anual\w*|al ano|por ano|year\w*|annual\w*|jahr\w*)\b/.test(normalizeText(query));
   const chosen = main.length ? main : tariffs.slice(0, 6);
   const rest = named.length ? [] : tariffs.filter((t) => !chosen.includes(t));
@@ -124,7 +129,7 @@ export function tariffAnswer(tariffs: readonly Tariff[], query: string, maxChars
   }
   if (out.length <= lines[0].length) return "";
   // Lo que no quepa no desaparece en silencio: se nombran los que entren y se dice que hay más
-  const others = [...chosen.filter((t) => !out.includes(tariffLine(t, askedYearly))), ...rest];
+  const others = [...chosen.filter((t) => !out.includes(tariffLine(t, askedYearly))), ...rest.filter((t) => !unsold(t) && t.status !== "in_preparation")];
   const head = " Hay además otros productos con precio propio (pregunta por el que interese):";
   const names: string[] = [];
   for (const t of others) {
@@ -192,6 +197,7 @@ async function grantedTariffs(tenantId: string): Promise<Tariff[]> {
         currency: String(i.currency ?? "EUR"), taxIncluded: i.taxIncluded === true, unit: i.unit ?? null, perSite: i.scope === "site",
         // Misma regla que el cotizador: un plan con alguna cuota «por contrato» publica un precio de entrada
         from: i.family === "core_plan" && quotas.some((q) => q.included === null), quotas: i.family === "core_plan" ? quotas : [],
+        proposal: i.family === "core_plan" && i.commercialStatus === "in_preparation",
       };
     });
   } catch (e) {

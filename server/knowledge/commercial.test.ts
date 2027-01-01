@@ -17,7 +17,7 @@ describe("tarifas vigentes para los asistentes", () => {
   it("«¿qué planes tenéis?» devuelve los planes con periodo, IVA, desde y disponibilidad", () => {
     const r = tariffAnswer(CAT, "¿Qué planes tenéis para contratar?");
     expect(r).toContain("Básico: 11 € al mes o 110 € al año, más IVA.");
-    expect(r).toContain("Grande: desde 99 € al mes, más IVA (con implantación asistida: el equipo confirma alcance, plazos y condiciones en una propuesta, no se contrata en línea).");
+    expect(r).toContain("Grande: desde 99 € al mes, más IVA (en preparación, todavía no se puede contratar).");
     expect(r).toContain("Básico incluye 2 usuarios.");
     expect(r).toContain("Elephant Voz"); // los demás, por nombre y sin importe
     expect(r).not.toContain("33 €");

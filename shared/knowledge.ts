@@ -157,7 +157,7 @@ const STOPWORDS = new Set([
 ]);
 
 /** Palabras de relleno de una pregunta hablada o escrita (solo se quitan de la CONSULTA). */
-const QUERY_FILLER = new Set(["teneis", "tienen", "tienes", "tenemos", "ofreceis", "ofrecen", "quiero", "quisiera", "saber", "podeis", "puedes", "podria", "vuestros", "vuestras", "hola", "favor", "gustaria", "usar", "utilizar", "actual", "preparen", "prepareis", "hablar"]);
+const QUERY_FILLER = new Set(["teneis", "tienen", "tienes", "tenemos", "ofreceis", "ofrecen", "quiero", "quisiera", "saber", "podeis", "puedes", "podria", "vuestros", "vuestras", "hola", "favor", "gustaria"]);
 
 /** Minúsculas, sin acentos ni signos; conserva ß→ss. */
 export function normalizeText(s: string): string {

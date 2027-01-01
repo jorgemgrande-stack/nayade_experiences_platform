@@ -35,7 +35,10 @@ export interface VoiceToolDeps {
 /** Solo frases completas: una frase cortada puede dejar un importe, un «sin IVA» o una condición a medias. */
 function wholeSentences(text: string, room: number): string {
   const head = text.slice(0, room + 1);
-  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "));
+  const last = (re: RegExp) => Array.from(head.matchAll(re)).reduce((_, m) => m.index ?? -1, -1);
+  // Fin de frase: puntuación seguida de mayúscula («aprox. sin IVA» no lo es). Si no hay ninguna, se corta entre elementos de una lista.
+  let end = last(/(?<!\b(?:Sr|Sra|Dr|núm|aprox|ej|incl))[.!?](?=\s+["«¿¡(]?[A-ZÁÉÍÓÚÑ0-9])/g);
+  if (end < 0) end = last(/;(?=\s)/g);
   return end > 0 ? head.slice(0, end + 1) : "";
 }
 
@@ -58,7 +61,8 @@ export async function runVoiceKnowledgeTool(input: { assistantId: unknown; args:
     const parts: string[] = [];
     let used = 0;
     for (const h of hits.slice(0, VOICE_TOOL_LIMITS.maxFragments)) {
-      const text = (h.entry.answer ?? h.entry.content ?? "").replace(/\s+/g, " ").trim();
+      // Una línea sin puntuación (lista, tabla) cuenta como frase: así se puede cortar sin partirla
+      const text = (h.entry.answer ?? h.entry.content ?? "").replace(/([^.!?:;,\s])[ \t]*\r?\n/g, "$1;\n").replace(/\s+/g, " ").trim();
       if (!text) continue;
       const room = VOICE_TOOL_LIMITS.maxChars - used - (parts.length ? 1 : 0);
       if (room < 20) break;
