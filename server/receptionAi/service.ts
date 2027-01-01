@@ -11,7 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
-import { guideBlock } from "../../shared/knowledgeGuide";
+import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -54,6 +54,7 @@ import {
 } from "../../shared/receptionAi";
 import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
+import { ReceptionNotInstalled } from "./store";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
 
@@ -393,6 +394,45 @@ export class ReceptionService {
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
     }
+  }
+
+  /**
+   * Evaluación de la guía desde el panel: el prompt del canal real con la guía indicada en lugar de la encendida, y la
+   * conversación de prueba. El último turno es del cliente. Solo lectura: no guarda nada, no consume cupo y no toca Vapi.
+   * `instructions`: texto de sistema ya construido (voz del asistente conectado en «Llamadas IA»).
+   */
+  async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string, instructions?: string): Promise<EvaluationReply> {
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
+    // Los mismos recortes que el chat real: mensaje del cliente, respuestas anteriores e historial
+    const past = turns.slice(-(RECEPTION_LIMITS.chatHistoryMax + 1)).map((t) => ({
+      role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
+      content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
+    }));
+    const system = instructions ?? (channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await this.voiceInstructions(guide));
+    const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
+    return { kind: "reply", reply: reply ?? "", guideApplied: instructions === undefined || instructions.includes(guideBlock(guide)) };
+  }
+
+  /** Las instrucciones que publicaría hoy la recepcionista en su asistente de voz, con la guía indicada. Solo lectura. */
+  async voiceInstructions(guide: string): Promise<string> {
+    // Lecturas que al publicar se toleran y aquí no: una prueba con instrucciones incompletas parecería fiel
+    const settings = await this.d.store.settings();
+    const saved = this.d.profile ? await this.d.profile() : null;
+    if (settings.includeCatalog) await this.d.catalog();
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide, ...(saved ? { profile: async () => saved } : {}) });
+    // Mismo ensamblado que al publicar. Sin clave de verificación: del cuerpo solo sale el texto de sistema
+    const payload = await sandbox.assistantPayload(settings, "", false);
+    return (payload as unknown as { model: { messages: Array<{ content: string }> } }).model.messages[0].content;
+  }
+
+  /** De dónde sale la voz de la empresa: asistente propio de la recepcionista, el conectado en «Llamadas IA» o ninguno aún. */
+  async voiceAssistantSource(): Promise<"own" | "connected" | "none"> {
+    const own = await this.d.store.settings().then((s) => s.vapiAssistantId).catch((e) => {
+      if (e instanceof ReceptionNotInstalled) return null; // sin sus tablas no hay asistente propio
+      throw e;
+    });
+    if (own) return "own";
+    return (await this.d.connectedAssistant?.()) ? "connected" : "none";
   }
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────
