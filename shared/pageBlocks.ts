@@ -543,6 +543,8 @@ export interface FormFieldItem {
   showValue: string;
   /** CAP-07: clave estable del enlace de precarga (`#ancla?clave=valor`); vacío = la derivada de la pregunta (shared/studio/formPrefill.ts) */
   param?: string;
+  /** Solo texto corto y largo: textos iniciales según la dirección, una regla «condición => texto» por línea (shared/studio/formPrefill.ts) */
+  autoText?: string;
   /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
   help?: string;
   accept?: string;

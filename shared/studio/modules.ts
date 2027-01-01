@@ -145,6 +145,7 @@ export const FEATURE_ICONS = [
   { value: "handshake", label: "Acuerdo" },
   { value: "message", label: "Mensaje" },
   { value: "video", label: "Vídeo" },
+  { value: "playcircle", label: "Reproducir" },
   { value: "download", label: "Descarga" },
   { value: "compass", label: "Brújula" },
   { value: "building", label: "Edificio" },
@@ -824,6 +825,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "maxMb", label: "Tamaño máximo por archivo", kind: "select", options: FORM_FILE_SIZES.map((v) => ({ value: v, label: `${v} MB` })), onlyKind: "file" },
         { key: "placeholder", label: "Texto de ayuda dentro del campo (opcional)", kind: "text", max: 150, advanced: true },
         { key: "param", label: "Parámetro del enlace de precarga", kind: "text", sparse: true, max: 40, onlyKinds: ["select", "radio"], placeholder: "experiencia", hint: "Nombre estable para rellenar este campo desde un enlace: #formulario?nombre=Opción. Si lo escribes, cambiar la pregunta no rompe los enlaces ya repartidos. Vacío: se deriva de la pregunta." },
+        { key: "autoText", label: "Texto inicial según el enlace", kind: "text", sparse: true, max: 1500, multiline: true, onlyKinds: ["text", "textarea"], placeholder: "modulo=life-net&aviso=1 => Quiero que me aviséis cuando esté disponible: Life Net", hint: "Una regla por línea: condición => texto. Solo se rellena si la dirección de la página cumple la condición y el visitante aún no ha escrito nada. Al traducir, deja igual lo que va antes de =>." },
         {
           key: "role", label: "Dato del contacto para el CRM", kind: "select",
           options: [{ value: "none", label: "Ninguno" }, { value: "name", label: "Nombre completo" }, { value: "first_name", label: "Nombre (solo el nombre)" }, { value: "last_name", label: "Apellidos" }, { value: "email", label: "Correo" }, { value: "phone", label: "Teléfono" }, { value: "company", label: "Empresa" }],
