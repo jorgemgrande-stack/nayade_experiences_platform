@@ -5,6 +5,7 @@
  * conocimiento) con una fuente propia, que las saca de las listas y de la edición genérica. Solo la guía APROBADA llega a un
  * asistente, y solo si la empresa la ha encendido para él.
  */
+import { isRuleArtifact } from "./commercialRules";
 import { KNOWLEDGE_LIMITS, channelModeOf, normalizeText, usageOf, type KnowledgeEntry, type TrainingTopic } from "./knowledge";
 
 export const GUIDE_ASSISTANTS = ["voice", "whatsapp", "web_chat"] as const;
@@ -171,9 +172,11 @@ export function confidentialLeaks(guide: string, entries: readonly KnowledgeEntr
   const out: ConfidentialLeak[] = [];
   for (const e of entries) {
     if (usageOf(e) !== "confidential") continue;
-    const text = copied(haystack, e);
+    // De una regla comercial solo cuentan sus cifras: su nombre y su producto pueden decirse.
+    const rule = isRuleArtifact(e);
+    const text = rule ? null : copied(haystack, e);
     if (text) out.push({ entryId: e.id, title: e.title, kind: "text", fragment: text });
-    const all = [e.title, e.question, e.answer, e.content].filter(Boolean).join("\n");
+    const all = (rule ? [e.answer] : [e.title, e.question, e.answer, e.content]).filter(Boolean).join("\n");
     const own = new Set(amounts(all));
     const bare = bareNumbers(all);
     const amount = guideAmounts.find((a) => own.has(a) || bare.has(Number(a.slice(0, -1))));
