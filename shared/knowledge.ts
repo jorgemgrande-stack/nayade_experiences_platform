@@ -249,7 +249,7 @@ export function relevantEnough(e: KnowledgeEntry, qTokens: readonly string[], mi
   if (qTokens.length < 2 || queryCoverage(e, qTokens) >= minCoverage || titleNamed(e, qTokens)) return true;
   const topic = qTokens.filter((t) => !NOT_TOPIC.has(t));
   const about = new Set(tokenize(`${e.title} ${e.question ?? ""} ${e.tags.join(" ")}`).map(stem));
-  return topic.filter((t) => about.has(stem(t))).length >= 2 && queryCoverage(e, topic) >= minCoverage;
+  return new Set(topic.map(stem).filter((_, i) => about.has(stem(topic[i])))).size >= 2 && queryCoverage(e, topic) >= minCoverage;
 }
 
 export interface Retrieved {

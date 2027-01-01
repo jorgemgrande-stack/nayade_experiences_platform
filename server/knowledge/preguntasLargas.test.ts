@@ -40,3 +40,9 @@ describe("lo que no debe colarse (casos de la revisión independiente)", () => {
     expect(only(entry("k:9", "Qué es Big Elephant y para quién", "Big Elephant es una plataforma de gestión."), "¿Qué hace Big Elephant?")).toEqual(["k:9"]);
   });
 });
+
+it("una palabra repetida no cuenta dos veces", () => {
+  const mesa = entry("k:9", "Reservas de mesa", "Las reservas de mesa en el restaurante son gratis.");
+  const q = "Necesito saber cómo gestiona mi hotel las reservas y si este plan incluye todo lo de las reservas sin pagar nada";
+  expect(retrieveKnowledge([mesa], q, { channel: "voice" }).hits).toEqual([]);
+});
