@@ -134,7 +134,7 @@ export function amounts(s: string): string[] {
  * Cifras sin unidad («descuento máximo: 25»). Se decide por ficha: si en cualquier parte habla de una condición comercial, cuentan
  * todas; «el equipo tiene 20 personas» no habla de ninguna.
  */
-const CONDITION = /descuent|margen|rebaja|comisi[oó]n|tope|l[ií]mite|m[aá]xim|\bm[aá]x\b|m[ií]nim|coste|precio|rabatt|marge|provision|preis|kosten|h[oö]chst/i;
+const CONDITION = /descuent|m[aá]rgen|tarifa|neto|como mucho|einkauf|rebaja|comisi[oó]n|tope|l[ií]mite|m[aá]xim|\bm[aá]x\b|m[ií]nim|coste|precio|rabatt|marge|provision|preis|kosten|h[oö]chst/i;
 const bareNumbers = (s: string) =>
   new Set(CONDITION.test(s) ? (prepare(s).replace(AMOUNT, " ").match(new RegExp(NUMBER, "g")) ?? []).map((n) => value(n, "€")) : []);
 
@@ -161,7 +161,7 @@ function copied(haystack: string, e: KnowledgeEntry): string | null {
 
 /**
  * ¿Lleva la guía texto o cifras de algo confidencial? Determinista: copia literal (salvo mayúsculas, acentos y signos), códigos e
- * importes o porcentajes. LÍMITES: no detecta paráfrasis, traducciones, cifras escritas con letras, cifras que en la guía van sin
+ * importes o porcentajes. LÍMITES: no detecta paráfrasis, traducciones, cifras escritas con letras, cifras sueltas en fichas que no nombran ninguna condición comercial, cifras que en la guía van sin
  * «%» o «€», copias de menos de cinco palabras de un texto más largo ni consignas de una sola palabra sin cifras. Es una red de
  * seguridad: no sustituye la lectura humana antes de aprobar.
  */
