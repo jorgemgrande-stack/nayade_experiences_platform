@@ -4,8 +4,8 @@
  *
  * Contra el sondeo (un «sí/no» repetido permite acotar el límite por bisección):
  *  - por defecto (modo «person») no se evalúa nada: todo descuento lo revisa una persona;
- *  - en modo «decide»: hace falta conversación y cliente identificados; una sola respuesta real por conversación (otra petición
- *    distinta pasa a una persona); y topes de conversaciones por cliente y por empresa.
+ *  - en modo «decide»: hace falta conversación y cliente identificados; una sola respuesta real por conversación cada 24 h
+ *    (otra petición distinta pasa a una persona); y topes de conversaciones por cliente y por empresa.
  * Los topes viven en memoria del proceso: se reinician con él y se multiplican por el número de réplicas.
  *
  * Todavía NO está conectado a ningún asistente.
@@ -50,13 +50,13 @@ export class ProbeGuard {
   }
 
   /**
-   * Lo que se puede contestar. Comprueba y anota en el mismo paso (sin esperas), así que dos peticiones simultáneas no cuelan
+   * Lo que se puede contestar (`outcome` es lo que dicen las reglas AHORA: si cambiaron, no se repite lo contestado). Comprueba y anota en el mismo paso (sin esperas), así que dos peticiones simultáneas no cuelan
    * dos respuestas. Lleno: nunca se olvida a nadie para hacer sitio, se pasa a una persona.
    */
   answer(keys: { tenant: string; conversation: string; subject: string }, asked: string, outcome: DiscountOutcome): DiscountOutcome {
     const conv = JSON.stringify([keys.tenant, keys.conversation]);
     const prior = this.conversations.get(conv);
-    if (prior && prior.at > this.now() - this.limits.windowMs) return prior.asked === asked ? prior.outcome : "needs_person";
+    if (prior && prior.at > this.now() - this.limits.windowMs) return prior.asked === asked && prior.outcome === outcome ? outcome : "needs_person";
     if (this.conversations.size >= this.limits.maxKeys || this.spent.size >= this.limits.maxKeys) {
       this.prune();
       if (this.conversations.size >= this.limits.maxKeys || this.spent.size >= this.limits.maxKeys) return "needs_person";

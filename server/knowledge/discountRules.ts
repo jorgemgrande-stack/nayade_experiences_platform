@@ -2,7 +2,7 @@
  * Reglas de descuento: gestión y evaluación. La evaluación completa (con motivo y regla) es solo para el administrador;
  * lo que puede oír un asistente sale de `discountDecision.ts`.
  */
-import { contentHash, normalizeText, type KnowledgeEntry } from "../../shared/knowledge";
+import { contentHash, normalizeText, stem, tokenize, type KnowledgeEntry } from "../../shared/knowledge";
 import {
   DISCOUNT_MODES, RULE_LIMITS, RULE_SCOPES, RULE_SOURCE, isRuleArtifact,
   type DiscountMode, type DiscountOutcome, type DiscountReason, type DiscountRequest, type DiscountRule, type DiscountRuleInput,
@@ -23,6 +23,11 @@ export interface Evaluation {
 // ── Evaluación (pura) ─────────────────────────────────────────────────────────
 const words = (s: string | null | undefined) => normalizeText(s ?? "").split(" ").filter(Boolean);
 const within = (a: string[], b: string[]) => a.length > 0 && a.every((w) => b.includes(w));
+/** ¿Comparten alguna palabra con contenido? («bono 5» y «bono 10 sesiones»). */
+const overlap = (a: string, b: string) => {
+  const own = new Set(tokenize(a).map(stem));
+  return tokenize(b).some((w) => own.has(stem(w)));
+};
 
 const SEVERITY: Record<DiscountOutcome, number> = { allowed: 0, needs_person: 1, not_allowed: 2 };
 const strictest = (list: Evaluation[]) => list.reduce((a, b) => (SEVERITY[b.outcome] > SEVERITY[a.outcome] ? b : a));
@@ -73,8 +78,8 @@ export function evaluateDiscount(rules: readonly DiscountRule[], q: DiscountRequ
     if (!asked.length) return person("unidentified");
     const matched = scoped.filter((r) => within(words(r.target), asked));
     if (matched.length) return strictest(byTarget(matched).map((g) => evaluateGroup(g, q)));
-    // «bono» cuando las reglas hablan de «bono 10»: no se sabe cuál es.
-    return scoped.some((r) => within(asked, words(r.target))) ? person("unidentified") : "none";
+    // «bono» o «bono 5» cuando las reglas hablan de «bono 10»: puede ser ese; no se cae a una regla más general.
+    return scoped.some((r) => within(asked, words(r.target)) || overlap(r.target!, value!)) ? person("unidentified") : "none";
   };
 
   const product = pick("product", q.product);
@@ -126,8 +131,8 @@ function entryInput(over: Pick<EntryInput, "title" | "content" | "answer" | "sta
 export interface RuleBook {
   mode: DiscountMode;
   rules: DiscountRule[];
-  /** Reglas guardadas que no se pueden interpretar. */
-  unreadable: number;
+  /** Reglas guardadas que no se pueden interpretar (solo se pueden borrar). */
+  unreadable: Array<{ id: number; name: string }>;
 }
 
 export class DiscountRuleService {
@@ -157,7 +162,7 @@ export class DiscountRuleService {
     const stored = all.filter((e) => e.sourceRef !== MODE_REF && e.status !== "archived");
     const rules = stored.map(toRule).filter((r): r is DiscountRule => r !== null).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
     const mode = all.find((e) => e.sourceRef === MODE_REF);
-    return { mode: mode?.status === "published" && mode.content === "decide" ? "decide" : "person", rules, unreadable: stored.length - rules.length };
+    return { mode: mode?.status === "published" && mode.content === "decide" ? "decide" : "person", rules, unreadable: stored.filter((e) => !toRule(e)).map((e) => ({ id: Number(e.id.slice(2)), name: e.title })) };
   }
 
   /** Lo que dicen las reglas, con el motivo. Solo para el administrador y para `discountDecision.ts`. */
@@ -165,7 +170,7 @@ export class DiscountRuleService {
     const book = await this.book();
     if (!book) return { ...person("unavailable"), mode: "person" };
     // Una regla ilegible podría ser la más estricta: mientras exista, decide una persona.
-    return { ...(book.unreadable ? person("unavailable") : evaluateDiscount(book.rules, q)), mode: book.mode };
+    return { ...(book.unreadable.length ? person("unavailable") : evaluateDiscount(book.rules, q)), mode: book.mode };
   }
 
   private find(all: readonly KnowledgeEntry[], id: number) {

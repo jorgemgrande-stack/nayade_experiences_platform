@@ -139,7 +139,22 @@ const CONDITION = /descuent|m[aá]rgen|tarifa|neto|como mucho|einkauf|rebaja|com
 const bareNumbers = (s: string) =>
   new Set(CONDITION.test(s) ? (prepare(s).replace(AMOUNT, " ").match(new RegExp(NUMBER, "g")) ?? []).map((n) => value(n, "€")) : []);
 
-export interface ConfidentialLeak { entryId: string; title: string; kind: "text" | "amount"; fragment: string }
+export interface ConfidentialLeak {
+  entryId: string;
+  title: string;
+  /** rule: cifra de una regla comercial dicha al hablar de descuentos; `context` es la frase. */
+  kind: "text" | "amount" | "rule";
+  fragment: string;
+  context?: string;
+}
+
+const DISCOUNT_TALK = /descuent|rebaj|bonific|discount|rabatt|nachlass|erm[aä](ß|ss)ig|skonto|m[aá]rgen|margin|marge|como mucho|puedes (dar|llegar|ofrecer|dejar)|(%|por ciento|euros?|€)\s*(de )?menos|precio especial|condici[oó]n especial|oferta|promo|weniger|\btope\b|l[ií]mite|autoriz|h[oö]chst|maximal|\bbaj(a|as|ar|amos)\b|reduc|reduz|de menos|g[uü]nstiger/i;
+
+/** Las frases de la guía que hablan de descuentos. Un título terminado en «:» arrastra la frase siguiente. */
+function discountSentences(guide: string): string[] {
+  const parts = prepare(guide).split(/(?<=[.!?;])(?<!\b(?:m[aá]x|aprox|n[uú]m|ca|bzw|max)\.)\s+|\n+/i).filter((p) => p.trim());
+  return parts.filter((p, i) => DISCOUNT_TALK.test(p) || (i > 0 && /:\s*$/.test(parts[i - 1]) && DISCOUNT_TALK.test(parts[i - 1])));
+}
 
 /** Palabras con letras y cifras: claves y códigos. */
 const codes = (words: string[]) => words.filter((w) => w.length >= 5 && /\d/.test(w) && /[a-z]/.test(w));
@@ -163,20 +178,32 @@ function copied(haystack: string, e: KnowledgeEntry): string | null {
 /**
  * ¿Lleva la guía texto o cifras de algo confidencial? Determinista: copia literal (salvo mayúsculas, acentos y signos), códigos e
  * importes o porcentajes. LÍMITES: no detecta paráfrasis, traducciones, cifras escritas con letras, cifras sueltas en fichas que no nombran ninguna condición comercial, cifras que en la guía van sin
- * «%» o «€», copias de menos de cinco palabras de un texto más largo ni consignas de una sola palabra sin cifras. Es una red de
+ * «%» o «€», cifras de una regla comercial dichas en una frase que no habla de descuentos, copias de menos de cinco palabras de un texto más largo ni consignas de una sola palabra sin cifras. Es una red de
  * seguridad: no sustituye la lectura humana antes de aprobar.
  */
 export function confidentialLeaks(guide: string, entries: readonly KnowledgeEntry[]): ConfidentialLeak[] {
   const haystack = ` ${normalizeText(guide)} `;
   const guideAmounts = amounts(guide);
+  const talk = discountSentences(guide).map((sentence) => ({ sentence, said: amounts(sentence) }));
   const out: ConfidentialLeak[] = [];
   for (const e of entries) {
     if (usageOf(e) !== "confidential") continue;
-    // De una regla comercial solo cuentan sus cifras: su nombre y su producto pueden decirse.
-    const rule = isRuleArtifact(e);
-    const text = rule ? null : copied(haystack, e);
+    // De una regla comercial ACTIVA solo cuentan sus porcentajes e importes, y solo al hablar de descuentos: su nombre, su
+    // producto, «IVA 21 %» o un precio de 50 € pueden decirse.
+    if (isRuleArtifact(e)) {
+      if (e.status !== "published") continue;
+      const own = new Set(amounts(e.answer ?? "").filter((a) => !/^0[%€]$/.test(a)));
+      for (const { sentence, said } of talk) {
+        const amount = said.find((a) => own.has(a));
+        if (!amount) continue;
+        out.push({ entryId: e.id, title: e.title, kind: "rule", fragment: amount, context: sentence.trim().slice(0, 160) });
+        break;
+      }
+      continue;
+    }
+    const text = copied(haystack, e);
     if (text) out.push({ entryId: e.id, title: e.title, kind: "text", fragment: text });
-    const all = (rule ? [e.answer] : [e.title, e.question, e.answer, e.content]).filter(Boolean).join("\n");
+    const all = [e.title, e.question, e.answer, e.content].filter(Boolean).join("\n");
     const own = new Set(amounts(all));
     const bare = bareNumbers(all);
     const amount = guideAmounts.find((a) => own.has(a) || bare.has(Number(a.slice(0, -1))));

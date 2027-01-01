@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
+import { parseDecimal } from "./logic";
 import { toastError } from "@/lib/errorMessage";
 import { RULE_LIMITS, RULE_SCOPES, type DiscountMode, type DiscountRule, type RuleScope } from "../../../../../shared/commercialRules";
 import {
@@ -17,11 +18,9 @@ interface RuleForm {
 }
 const EMPTY: RuleForm = { id: null, version: 0, name: "", scope: "all", target: "", minQuantity: "", minAmount: "", maxPercent: "", autoPercent: "0", active: true };
 
-/** Vacío → null; admite coma decimal. Lo que no es un número lo rechaza el servidor. */
-const toNumber = (s: string) => {
-  const v = s.trim().replace(",", ".");
-  return v && Number.isFinite(Number(v)) ? Number(v) : null;
-};
+/** Lo guardado, tal como se volverá a leer. */
+const written = (n: number | null) => (n == null ? "" : String(n).replace(".", ","));
+const unreadableNumber = (s: string) => !!s.trim() && parseDecimal(s) == null;
 
 export function DiscountRulesTab() {
   const { t } = useI18n();
@@ -46,18 +45,17 @@ export function DiscountRulesTab() {
   };
   const edit = (r: DiscountRule) => setForm({
     id: r.id, version: r.version, name: r.name, scope: r.scope, target: r.target ?? "", active: r.active,
-    minQuantity: r.minQuantity == null ? "" : String(r.minQuantity), minAmount: r.minAmount == null ? "" : String(r.minAmount),
-    maxPercent: String(r.maxPercent), autoPercent: String(r.autoPercent),
+    minQuantity: written(r.minQuantity), minAmount: written(r.minAmount), maxPercent: written(r.maxPercent), autoPercent: written(r.autoPercent),
   });
-  const del = async (r: DiscountRule) => {
+  const del = async (r: { id: number; name: string }) => {
     if (await confirmAction({ description: t("conocimiento.discounts.deleteConfirm", { title: r.name }), confirmLabel: t("conocimiento.discounts.delete"), destructive: true })) remove.mutate({ id: r.id });
   };
   const set = (patch: Partial<RuleForm>) => setForm((f) => (f ? { ...f, ...patch } : f));
-  const complete = !!form && !!form.name.trim() && (form.scope === "all" || !!form.target.trim()) && toNumber(form.maxPercent) != null && toNumber(form.autoPercent) != null
-    && [form.minQuantity, form.minAmount].every((v) => !v.trim() || toNumber(v) != null);
+  const complete = !!form && !!form.name.trim() && (form.scope === "all" || !!form.target.trim()) && parseDecimal(form.maxPercent) != null && parseDecimal(form.autoPercent) != null
+    && [form.minQuantity, form.minAmount].every((v) => !v.trim() || parseDecimal(v) != null);
   const submit = () => form && save.mutate({
     id: form.id, expectedVersion: form.version, name: form.name, scope: form.scope, target: form.scope === "all" ? null : form.target, active: form.active,
-    minQuantity: toNumber(form.minQuantity), minAmount: toNumber(form.minAmount), maxPercent: toNumber(form.maxPercent)!, autoPercent: toNumber(form.autoPercent)!,
+    minQuantity: parseDecimal(form.minQuantity), minAmount: parseDecimal(form.minAmount), maxPercent: parseDecimal(form.maxPercent)!, autoPercent: parseDecimal(form.autoPercent)!,
   });
   const describe = (r: DiscountRule) => [
     r.scope === "all" ? t("conocimiento.discounts.scopes.all") : r.target,
@@ -67,7 +65,7 @@ export function DiscountRulesTab() {
     r.active ? null : t("conocimiento.discounts.inactive"),
   ].filter(Boolean).join(" · ");
   const numberField = (key: "minQuantity" | "minAmount" | "maxPercent" | "autoPercent", hint?: string) => (
-    <Field label={t(`conocimiento.discounts.${key}`)} htmlFor={`d-${key}`} hint={hint}>
+    <Field label={t(`conocimiento.discounts.${key}`)} htmlFor={`d-${key}`} hint={hint} error={unreadableNumber(form?.[key] ?? "") ? t("conocimiento.discounts.badNumber") : null}>
       <Input id={`d-${key}`} inputMode="decimal" value={form?.[key] ?? ""} onChange={(e) => set({ [key]: e.target.value })} />
     </Field>
   );
@@ -76,7 +74,18 @@ export function DiscountRulesTab() {
     <div className="space-y-6">
       <p className="max-w-3xl text-sm text-muted-foreground">{t("conocimiento.discounts.intro")}</p>
       <Notice title={t("conocimiento.discounts.notConnected")} />
-      {data.unreadable > 0 && <Notice tone="danger" title={t("conocimiento.discounts.unreadable", { n: data.unreadable })} />}
+      {data.unreadable.length > 0 && (
+        <Notice tone="danger" title={t("conocimiento.discounts.unreadable", { n: data.unreadable.length })}>
+          <ul className="space-y-1">
+            {data.unreadable.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="break-words">{r.name}</span>
+                <Button type="button" variant="outline" size="sm" disabled={remove.isPending} onClick={() => void del(r)}>{t("conocimiento.discounts.delete")}</Button>
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
 
       <fieldset className="space-y-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-sm font-medium text-foreground">{t("conocimiento.discounts.modeTitle")}</legend>
@@ -164,9 +173,12 @@ function TestBox() {
   const { t, locale } = useI18n();
   const [req, setReq] = useState(NO_REQUEST);
   const test = trpc.knowledge.discounts.test.useMutation({ onError: (e) => toastError(e) });
-  const percent = toNumber(req.percent);
+  const percent = parseDecimal(req.percent);
+  const numbers = ["percent", "quantity", "amount"] as const;
+  // Un dato escrito a medias no se envía como «sin dato».
+  const ready = percent != null && !numbers.some((k) => unreadableNumber(req[k]));
   const field = (key: keyof typeof NO_REQUEST, decimal = false) => (
-    <Field label={t(`conocimiento.discounts.${key}`)} htmlFor={`t-${key}`}>
+    <Field label={t(`conocimiento.discounts.${key}`)} htmlFor={`t-${key}`} error={decimal && unreadableNumber(req[key]) ? t("conocimiento.discounts.badNumber") : null}>
       <Input id={`t-${key}`} inputMode={decimal ? "decimal" : "text"} value={req[key]} maxLength={200} onChange={(e) => { setReq((r) => ({ ...r, [key]: e.target.value })); test.reset(); }} />
     </Field>
   );
@@ -179,14 +191,14 @@ function TestBox() {
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (percent == null) return;
-          test.mutate({ percent, product: req.product || null, category: req.category || null, quantity: toNumber(req.quantity), amount: toNumber(req.amount), lang: locale === "de" ? "de" : "es" });
+          if (!ready) return;
+          test.mutate({ percent: percent!, product: req.product || null, category: req.category || null, quantity: parseDecimal(req.quantity), amount: parseDecimal(req.amount), lang: locale === "de" ? "de" : "es" });
         }}
       >
         <div className="grid gap-4 sm:grid-cols-3">
           {field("percent", true)}{field("product")}{field("category")}{field("quantity", true)}{field("amount", true)}
         </div>
-        <Button type="submit" disabled={percent == null || test.isPending}>{t("conocimiento.discounts.run")}</Button>
+        <Button type="submit" disabled={!ready || test.isPending}>{t("conocimiento.discounts.run")}</Button>
       </form>
       {r && (
         <div className="grid gap-4 sm:grid-cols-2" role="status">

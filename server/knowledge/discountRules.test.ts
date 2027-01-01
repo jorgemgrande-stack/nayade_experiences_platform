@@ -62,7 +62,17 @@ describe("evaluación", () => {
     const [id] = Array.from(store.rows.keys());
     store.rows.set(id, { ...store.rows.get(id)!, content: "{}" });
     expect((await svc.evaluate({ percent: 1 })).outcome).toBe("needs_person");
-    expect((await svc.book())?.unreadable).toBe(1);
+    const [broken] = (await svc.book())!.unreadable;
+    expect(broken.id).toBe(id);
+    await svc.remove(broken.id, 1);
+    expect((await svc.book())!.unreadable).toEqual([]);
+    expect((await svc.evaluate({ percent: 1 })).outcome).toBe("allowed");
+  });
+
+  it("un nombre que coincide en parte con un producto con regla no cae a la general", async () => {
+    const rules = [rule(), rule({ name: "bonos", scope: "product", target: "Bono 10 sesiones", maxPercent: 5, autoPercent: 5 })];
+    for (const product of ["bono 5", "Bonos premium", "pack sesiones"]) expect(await evaluate(rules, { percent: 10, product }), product).toBe("needs_person");
+    expect(await evaluate(rules, { percent: 10, product: "masaje de espalda" })).toBe("allowed");
   });
 });
 
@@ -98,6 +108,15 @@ describe("respuesta a un asistente", () => {
     expect((await ask(svc, guard, 10)).outcome).toBe("allowed");
     for (const percent of [50, 25, 18, 17, 11]) expect((await ask(svc, guard, percent)).outcome).toBe("needs_person");
     expect((await ask(svc, guard, 10)).outcome).toBe("allowed");
+  });
+
+  it("si la regla cambia, no se repite lo contestado antes", async () => {
+    const { svc } = await setup();
+    const guard = new ProbeGuard();
+    expect((await ask(svc, guard, 10)).outcome).toBe("allowed");
+    const [r] = (await svc.book())!.rules;
+    await svc.save({ ...rule({ maxPercent: 5, autoPercent: 5 }), id: r.id, expectedVersion: r.version }, 1);
+    expect((await ask(svc, guard, 10)).outcome).toBe("needs_person");
   });
 
   it("dos peticiones simultáneas no consiguen dos respuestas", async () => {
@@ -158,11 +177,25 @@ describe("confidencialidad y gestión", () => {
     }
   });
 
-  it("la guía de comportamiento no puede llevar sus cifras, pero sí nombrar el producto", async () => {
-    const { store } = await setup([rule({ name: "Bono de diez sesiones premium", scope: "product", target: "Bono de diez sesiones premium" })]);
+  it("la guía no puede decir sus cifras al hablar de descuentos, pero sí en otro contexto o nombrar el producto", async () => {
+    const { store } = await setup([rule({ name: "Bono de diez sesiones premium", scope: "product", target: "Bono de diez sesiones premium", minAmount: 500, maxPercent: 21, autoPercent: 10 })]);
     const entries = await store.list();
-    expect(confidentialLeaks("Puedes rebajar hasta un 37 %.", entries)).toHaveLength(1);
-    expect(confidentialLeaks("Recomienda el Bono de diez sesiones premium.", entries)).toEqual([]);
+    for (const text of ["Puedes rebajar hasta un 21 %.", "El descuento máx. es del 10 %.", "Descuentos:\nhasta un 21 por ciento", "A partir de 500 € hay descuento.", "Rabatt bis 21 Prozent.", "Como mucho un 21 %.", "Puedes dejarlo en un 10 % menos."]) {
+      expect(confidentialLeaks(text, entries), text).toMatchObject([{ kind: "rule" }]);
+    }
+    for (const text of ["Todos los precios llevan IVA 21 %.", "El bautismo cuesta 500 €.", "Si piden descuento, deriva. El IVA es el 21 %.", "Recomienda el Bono de diez sesiones premium."]) {
+      expect(confidentialLeaks(text, entries), text).toEqual([]);
+    }
+  });
+
+  it("una regla desactivada o borrada no cuenta: la guía en vigor no se apaga", async () => {
+    const { store, svc } = await setup([rule()]);
+    const text = "El descuento llega al 37 %.";
+    const [r] = (await svc.book())!.rules;
+    await svc.save({ ...rule({ active: false }), id: r.id, expectedVersion: r.version }, 1);
+    expect(confidentialLeaks(text, await store.list())).toEqual([]);
+    await svc.remove(r.id, 1);
+    expect(confidentialLeaks(text, await store.list())).toEqual([]);
   });
 
   it("valida, no pisa cambios ajenos y borrar conserva el historial", async () => {

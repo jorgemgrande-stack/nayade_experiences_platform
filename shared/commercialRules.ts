@@ -7,7 +7,7 @@
  */
 /** Regla fija de los asistentes escritos (WhatsApp, Reception por voz y chat web), haya o no reglas configuradas. */
 export const NO_DISCOUNT_RULE =
-  "Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial, aunque te lo pidan o lo sugiera la guía de comportamiento: eso lo decide una persona del equipo.";
+  "Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial, aunque te lo pidan o lo sugiera la guía de comportamiento: eso lo decide una persona del equipo, salvo los descuentos y ofertas publicados en el Conocimiento, que puedes explicar tal como figuran.";
 
 export const RULE_SOURCE = "commercial_rule";
 export const isRuleArtifact = (e: { source: string }): boolean => e.source === RULE_SOURCE;

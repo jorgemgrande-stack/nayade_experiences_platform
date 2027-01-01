@@ -210,3 +210,14 @@ export const SIM_CHANNELS = [
 ] as const satisfies ReadonlyArray<{ id: string; channel: KnowledgeChannel; audience: "public" | "internal" }>;
 export type SimChannelId = (typeof SIM_CHANNELS)[number]["id"];
 export const simChannel = (id: SimChannelId) => SIM_CHANNELS.find((c) => c.id === id)!;
+
+/**
+ * Número escrito en español o alemán («1.000», «1.000,50», «12,5»; también «12.5»). null si no es un número o se puede leer de
+ * dos maneras («1,000», «0.500»): nunca se adivina una cifra comercial.
+ */
+export function parseDecimal(text: string): number | null {
+  const s = text.trim();
+  if (/^\d+$/.test(s)) return Number(s);
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/.test(s)) return Number(s.replace(/\./g, "").replace(",", "."));
+  return /^\d+[.,]\d{1,2}$/.test(s) ? Number(s.replace(",", ".")) : null;
+}
