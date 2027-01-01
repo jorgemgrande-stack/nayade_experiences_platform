@@ -75,7 +75,14 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
   const perms = useStudioPermissions();
   const denied = useStudioDeniedText();
   const after = () => Promise.all([utils.cms.sitePages.invalidate(), utils.cms.pageEditor.invalidate({ slug: page.slug })]);
-  const menu = trpc.cms.setPageInMenu.useMutation({ onSuccess: after, onError: (e) => toast.error(e.message) });
+  const menu = trpc.cms.setPageInMenu.useMutation({
+    onSuccess: (r) => {
+      if ("inChromeDraft" in r) toast.success(tx("Guardado en el borrador: la web no cambia hasta que lo publiques."));
+      void utils.studioChromeDraft.invalidate();
+      void after();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const home = trpc.cms.setHomePage.useMutation({
     onSuccess: () => {
       toast.success(tx("Es la nueva portada de tu web"));

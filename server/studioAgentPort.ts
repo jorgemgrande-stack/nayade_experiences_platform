@@ -76,9 +76,13 @@ export async function pageBuilderPort(): Promise<AgentPagePort> {
       const [{ getSystemSetting }, { SITE_CHROME_KEYS }] = await Promise.all([import("./config"), import("./_core/theme")]);
       const out: Record<string, string> = {};
       for (const k of SITE_CHROME_KEYS) out[k] = await getSystemSetting(k, "");
+      // Con un borrador de cabecera y pie, se lee lo que se está preparando
+      const { readChromeDraft, draftOverrides } = await import("./studioChromeDraftDb");
+      const draft = await readChromeDraft();
+      if (draft) Object.assign(out, draftOverrides(draft, out));
       return out;
     },
-    async saveSiteChrome(clean) { return (await import("./routers/integrations")).persistThemeValues(clean); },
+    async saveSiteChrome(clean) { return (await (await import("./studioChromeDraftDb")).saveChromeValues(clean)).saved; },
     async listGlobals() {
       const g = await globals();
       return (await g.svc.listGlobals(g.repo)).map(({ blocks: _b, blocksArePublished: _p, updatedAt: _u, publishedAt: _a, ...s }) => s);

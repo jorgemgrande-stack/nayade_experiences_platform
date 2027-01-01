@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { PartInspector } from "./PartInspector";
 import { useStudioText } from "./useStudioText";
 
-export function ChromePartPanel({ partKey, parts, dirty, saving, onChange, onSave, onDiscard, onClose }: {
+export function ChromePartPanel({ partKey, inDraft = false, parts, dirty, saving, onChange, onSave, onDiscard, onClose }: {
   partKey: string;
+  /** Con la cabecera y el pie en borrador, guardar no publica */
+  inDraft?: boolean;
   parts: PartStyles | undefined;
   dirty: boolean;
   saving: boolean;
@@ -36,7 +38,7 @@ export function ChromePartPanel({ partKey, parts, dirty, saving, onChange, onSav
         <span className="font-medium">{tx(def?.label ?? "Parte")}</span>
       </nav>
       <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-foreground">
-        {tx("Este ajuste es común a todas las páginas de tu web. Se ve aquí al momento y se aplica en la web al pulsar «Guardar ajustes de la web»; no espera a «Publicar».")}
+        {inDraft ? tx("Este ajuste es común a todas las páginas. Con el borrador activo, «Guardar» no cambia tu web hasta que publiques la cabecera y el pie.") : tx("Este ajuste es común a todas las páginas de tu web. Se ve aquí al momento y se aplica en la web al pulsar «Guardar ajustes de la web»; no espera a «Publicar».")}
       </p>
       <PartInspector
         key={partKey}
@@ -47,7 +49,7 @@ export function ChromePartPanel({ partKey, parts, dirty, saving, onChange, onSav
       />
       <div className="sticky bottom-0 flex gap-2 border-t border-border bg-background pt-3">
         <Button type="button" size="sm" disabled={!dirty || saving} onClick={onSave} data-chrome-save>
-          {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden /> : null}{tx("Guardar ajustes de la web")}
+          {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden /> : null}{inDraft ? tx("Guardar en el borrador") : tx("Guardar ajustes de la web")}
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={!dirty || saving} onClick={onDiscard}>{tx("Descartar cambios")}</Button>
       </div>

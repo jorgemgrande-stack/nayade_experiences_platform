@@ -14,6 +14,7 @@ import CartDrawer from "@/components/CartDrawer";
 import { trackPhoneClick } from "@/lib/ga4";
 import { useHeaderCtaText } from "@/lib/useHeaderCtaText";
 import { TenantBrand, useTenantTheme } from "@/components/TenantTheme";
+import { useChromePreview } from "@/lib/chromePreview";
 import { usePublicSite } from "@/hooks/usePublicSite";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -370,7 +371,9 @@ function PublicNavReady({ overlay }: { overlay?: HeaderOverlayState }) {
     { zone: "header", locale: previewLocale ?? "" },
     { enabled: !!previewLocale, retry: false, refetchOnWindowFocus: false }
   );
-  const menuData = previewLocale ? previewMenu : publicMenu;
+  // Borrador de cabecera y pie (solo vista previa y lienzo): su menú, ya en el idioma de la vista
+  const chromePreview = useChromePreview();
+  const menuData: any[] | undefined = chromePreview?.header ?? (previewLocale ? previewMenu : publicMenu);
 
   // Construir estructura de navegación a partir de los datos de BD
   const navLinks: NavItem[] = (() => {

@@ -15,9 +15,9 @@ describe("Cabecera y pie: enlaces secundarios editables desde Studio", () => {
     }
   });
 
-  it("el editor usa los mismos procedimientos del CMS (una sola fuente de datos) y permite hijos", () => {
+  it("el editor usa un solo camino para los menús (con o sin borrador) y permite hijos", () => {
     const editor = src("client/src/components/admin/studio/SiteChromeEditor.tsx");
-    for (const p of ["createMenuItem", "updateMenuItem", "deleteMenuItem", "reorderMenuItems"]) expect(editor).toContain(`trpc.cms.${p}`);
+    for (const p of ["createMenuItem", "updateMenuItem", "deleteMenuItem", "reorderMenuItems"]) expect(editor).toContain(`trpc.studioChromeDraft.${p}`);
     expect(editor).toMatch(/parentId: m\.id/);
     expect(editor).toMatch(/target: targetFor\(url\)/);
   });

@@ -28,7 +28,7 @@ import { cleanThemeValues, THEME_EDITABLE_KEYS, ThemeValueError } from "../_core
 
 /** Ajustes de identidad editables por el administrador del tenant (web y pantalla de acceso). */
 const THEME_KEYS = THEME_EDITABLE_KEYS;
-const THEME_LABEL: Record<string, string> = {
+export const THEME_LABEL: Record<string, string> = {
   brand_name: "Nombre comercial", brand_logo_url: "Logotipo", panel_logo_url: "Logotipo del panel", brand_favicon_url: "Favicon",
   theme_primary_color: "Color principal", theme_accent_color: "Color de acento", theme_text_color: "Color del texto", theme_font_family: "Tipografía",
   theme_radius: "Radio de bordes", seo_description: "Descripción (SEO)", seo_og_image_url: "Imagen para compartir (SEO)", brand_phone: "Teléfono",
@@ -97,8 +97,8 @@ async function assertManageable(providerId: string): Promise<void> {
 }
 
 /** Guarda ajustes de tema YA validados con `cleanThemeValues` (los usa `themeSave` y las herramientas de agentes de Studio, ES-049). */
-export async function persistThemeValues(clean: Record<string, string>): Promise<string[]> {
-  const db = await getDb();
+export async function persistThemeValues(clean: Record<string, string>, executor?: NonNullable<Awaited<ReturnType<typeof getDb>>>): Promise<string[]> {
+  const db = executor ?? (await getDb());
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
   for (const [k, v] of Object.entries(clean)) {
     await db.execute(sql`INSERT INTO system_settings (${sql.raw("`key`")}, value, category, label) VALUES (${k}, ${v}, 'theme', ${THEME_LABEL[k] ?? k})

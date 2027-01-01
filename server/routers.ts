@@ -219,6 +219,7 @@ import { whatsappCloudRouter } from "./whatsappCloud/router";
 import { zadarmaRouter } from "./zadarma/router";
 import { aiCreditsRouter } from "./ai/router";
 import { whatsappButtonRouter } from "./routers/whatsappButton";
+import { studioChromeDraftRouter } from "./routers/studioChromeDraft";
 import { studioGlobalBlocksRouter } from "./routers/studioGlobalBlocks";
 import { copilotRouter } from "./copilot/router";
 import { automationsRouter } from "./automations/router";
@@ -3755,6 +3756,7 @@ export const appRouter = router({
   zadarma: zadarmaRouter,
   aiCredits: aiCreditsRouter,
   whatsappButton: whatsappButtonRouter,
+  studioChromeDraft: studioChromeDraftRouter,
   studioGlobalBlocks: studioGlobalBlocksRouter,
   copilot: copilotRouter,
   automations: automationsRouter,

@@ -6,7 +6,8 @@
  *   sus datos y páginas propias; nunca los textos de otra empresa.
  * - En un solo tenant (producción actual) `neutralSite` es falso y nada cambia.
  */
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { useChromePreview } from "@/lib/chromePreview";
 import { PUBLIC_THEME_QUERY } from "@/lib/publicThemeQuery";
 import { CookieSettingsButton } from "@/components/CookieSettingsButton";
 import { useSiteLocale } from "@/hooks/useSiteLocale";
@@ -43,9 +44,12 @@ import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
 export function useTenantTheme() {
   const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
+  // Vista previa y lienzo de Studio con un borrador de cabecera y pie; en la web pública no hay proveedor
+  const preview = useChromePreview();
+  const data = useMemo(() => (q.data && preview ? { ...q.data, ...preview.theme } : q.data), [q.data, preview]);
   // Versión de la política de cookies de la empresa: antes de que nadie lea la elección guardada (CAP-13)
   setConsentVersion(q.data?.siteUi?.consent?.version);
-  return { theme: q.data ?? null, isLoading: q.isLoading };
+  return { theme: data ?? null, isLoading: q.isLoading };
 }
 
 function contrast(hex: string): string | null {
@@ -266,10 +270,11 @@ function TenantFooterStd({ theme }: { theme: Theme }) {
   const { prefix: footerLocale, locale } = useSiteLocale();
   const ui = siteUiText(locale);
   const menu = trpc.public.getMenuItems.useQuery({ zone: "footer", ...(footerLocale ? { locale: footerLocale } : {}) }, { staleTime: 5 * 60_000, retry: false });
+  const preview = useChromePreview();
   // Texto del pie en el idioma de la página: en otro idioma, solo su traducción validada (nunca el de otro idioma)
   const footerText = trpc.public.getFooterText.useQuery({ ...(footerLocale ? { locale: footerLocale } : {}) }, { staleTime: 5 * 60_000, retry: false });
-  const tagline = footerText.data ? footerText.data.text : null;
-  const all = (menu.data ?? []) as unknown as FooterMenuItem[];
+  const tagline = preview ? preview.footerText : footerText.data ? footerText.data.text : null;
+  const all = (preview?.footer ?? menu.data ?? []) as unknown as FooterMenuItem[];
   const { columns, bottom } = footerLayout(all);
   type FooterLink = { id: number; label: string; url: string; target?: string | null };
   const footerLinks = bottom as unknown as FooterLink[];
@@ -277,7 +282,7 @@ function TenantFooterStd({ theme }: { theme: Theme }) {
   const own = new Set(footerLinks.map((l) => pageSlugOfUrl(l.url)).filter(Boolean));
   const ownLegal = new Set(footerLinks.map((l) => legalKindOfUrl(l.url)).filter(Boolean));
   // Solo con el menú ya cargado: mientras carga se veían los de serie (que en una web en otro idioma no existen)
-  const legalLinks = menu.isFetched ? LEGAL_FOOTER_LINKS.filter((l) => !own.has(pageSlugOfUrl(l.url)) && !ownLegal.has(legalKindOfUrl(l.url))) : [];
+  const legalLinks = preview || menu.isFetched ? LEGAL_FOOTER_LINKS.filter((l) => !own.has(pageSlugOfUrl(l.url)) && !ownLegal.has(legalKindOfUrl(l.url))) : [];
   const social = f.social ?? [];
   const payments = f.payments ?? [];
   const structured = columns.length > 0 || social.length > 0;
@@ -285,7 +290,7 @@ function TenantFooterStd({ theme }: { theme: Theme }) {
   // Pie editorial (acabado «Editorial» y pie oscuro): navegación prioritaria = las tres primeras del menú y el contacto
   const editorial = theme.finish === "editorial" && f.style === "dark";
   const headerMenu = trpc.public.getMenuItems.useQuery({ zone: "header", ...(footerLocale ? { locale: footerLocale } : {}) }, { staleTime: 5 * 60_000, retry: false, enabled: editorial });
-  const roots = ((headerMenu.data ?? []) as unknown as Array<{ id: number; label: string; url: string | null; parentId: number | null; isActive?: boolean; sortOrder: number }>)
+  const roots = ((preview?.header ?? headerMenu.data ?? []) as unknown as Array<{ id: number; label: string; url: string | null; parentId: number | null; isActive?: boolean; sortOrder: number }>)
     .filter((m) => !m.parentId && m.isActive !== false && !!m.url)
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const contactItem = roots.find((m) => isContactUrl(m.url as string));

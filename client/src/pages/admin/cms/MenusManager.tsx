@@ -188,6 +188,7 @@ export default function MenusManager() {
 
   const { data: allItems = [], isLoading, isError, error, refetch } = trpc.cms.getMenuItems.useQuery({ zone });
 
+  const chromeDraft = trpc.studioChromeDraft.state.useQuery(undefined, { retry: false });
   const updateMut = trpc.cms.updateMenuItem.useMutation({
     onSuccess: () => utils.cms.getMenuItems.invalidate(),
     onError: (e) => toastError(e),
@@ -268,6 +269,9 @@ export default function MenusManager() {
       <div className="py-6">
       <CmsSectionNav />
         <StudioPermissionNotice level="publish" />
+        {chromeDraft.data?.active && (
+          <p role="note" className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">{tx("Hay un borrador de cabecera y pie en Studio. Lo que cambies aquí se publica al momento; lo preparado en el borrador se publica desde Studio.")}</p>
+        )}
       <PanelPageHeader
         icon={<Navigation />}
         title={tx("Menú de tu web")}

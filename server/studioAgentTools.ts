@@ -666,7 +666,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: async (ctx, i) => siteCall(() => ctx.port.unpublishGlobal({ id: i.id, confirmLivePages: i.confirmarPaginasEnVivo }, ctx.actor.id)),
   }),
   tool({
-    name: "guardar_cabecera_pie", description: "Guarda ajustes de cabecera, pie y apariencia de TODA la web (cambia la web en vivo). Exige el nivel de administración de Studio, igual que `integrations.themeSave` en la interfaz. Solo las claves de leer_cabecera_pie; se validan con las mismas reglas que Studio (listas cerradas, colores, enlaces). Valor vacío = volver al predeterminado.", level: "admin", kind: "write", available: true,
+    name: "guardar_cabecera_pie", description: "Guarda ajustes de cabecera, pie y apariencia de TODA la web (cambia la web en vivo; si la empresa tiene un borrador de cabecera y pie abierto en Studio, los de cabecera y pie van a ese borrador y se publican desde Studio). Exige el nivel de administración de Studio, igual que `integrations.themeSave` en la interfaz. Solo las claves de leer_cabecera_pie; se validan con las mismas reglas que Studio (listas cerradas, colores, enlaces). Valor vacío = volver al predeterminado.", level: "admin", kind: "write", available: true,
     input: strict({ valores: z.record(z.string().max(64), z.string().max(2000)).refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 40, "Entre 1 y 40 ajustes") }),
     run: async (ctx, i) => {
       const fuera = Object.keys(i.valores).filter((k) => !(SITE_CHROME_KEYS as readonly string[]).includes(k));
@@ -680,7 +680,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   }),
   tool({
-    name: "establecer_menu", description: "Añade o quita una página del menú de la cabecera o del pie (cambia la navegación en vivo).", level: "publish", kind: "write", available: true,
+    name: "establecer_menu", description: "Añade o quita una página del menú de la cabecera o del pie (cambia la navegación en vivo, salvo que haya un borrador de cabecera y pie abierto en Studio: entonces va a él).", level: "publish", kind: "write", available: true,
     input: strict({ slug, zona: z.enum(["header", "footer"]), enMenu: z.boolean() }),
     run: async (ctx, i) => { await needEditor(ctx, i.slug); await siteCall(() => ctx.port.setPageInMenu(i.slug, i.zona, i.enMenu)); return { slug: i.slug, zona: i.zona, enMenu: i.enMenu }; },
   }),
