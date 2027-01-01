@@ -18,6 +18,8 @@ export const CAROUSEL_EASINGS: Record<string, string> = {
 export type CarDev = "mobile" | "tablet" | "desktop";
 export interface CarouselPro {
   on: boolean;
+  /** Cada imagen conserva su proporción (sin recorte a 4:3) */
+  natural: boolean;
   /** Separación exacta por dispositivo (px, con decimales) */
   gapBy: Record<CarDev, number>;
   /** Posición inicial (0 = la primera) */
@@ -112,6 +114,7 @@ export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPr
   const tr = g("transition");
   return {
     on: g("pro") === "on",
+    natural: g("fit") === "natural",
     gapBy: { desktop: gapD, tablet: gapT, mobile: gapM },
     start: start === undefined ? 0 : start - 1,
     height: { ...(hD ? { desktop: hD } : {}), ...(hT ? { tablet: hT } : {}), ...(hM ? { mobile: hM } : {}) },
