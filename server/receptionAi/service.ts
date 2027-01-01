@@ -95,7 +95,7 @@ export function applyProfileToAssistant(base: Record<string, unknown>, s: Recept
 
 export interface ReceptionDeps {
   /** Guía de comportamiento aprobada y encendida para ese canal; null = ninguna. */
-  behaviourGuide?: (assistant: "voice" | "web_chat") => Promise<string | null>;
+  behaviourGuide?: (assistant: "voice" | "web_chat", strict: boolean) => Promise<string | null>;
   store: ReceptionStore;
   companyName: () => string;
   /**
@@ -357,7 +357,7 @@ export class ReceptionService {
     return live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt;
   }
 
-  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings): Promise<string> {
+  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings, writing = false): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
     const companyName = this.d.companyName();
@@ -370,9 +370,12 @@ export class ReceptionService {
       }
     }
     const prompt = buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
-    // Al escribir en Vapi un fallo de lectura sube: publicar sin la guía la retiraría diciendo éxito
-    const read = this.d.behaviourGuide?.(channel === "voice" ? "voice" : "web_chat");
-    const guide = (channel === "voice" ? await read : await read?.catch(() => null)) ?? null;
+    // Al escribir en Vapi un fallo de lectura sube: publicar sin la guía la retiraría diciendo éxito. Al consultar, no rompe la pantalla
+    const read = this.d.behaviourGuide?.(channel === "voice" ? "voice" : "web_chat", writing);
+    const guide = (await read?.catch(() => {
+      if (writing) throw new ReceptionError("unavailable", "No se ha podido leer la guía de comportamiento: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+      return null;
+    })) ?? null;
     return guide ? `${prompt}\n\n${guideBlock(guide)}` : prompt;
   }
 
@@ -398,9 +401,9 @@ export class ReceptionService {
     try { return this.d.ownNumbers ? await this.d.ownNumbers() : undefined; } catch { return undefined; }
   }
 
-  private async assistantPayload(settings: ReceptionSettings, secret: string) {
+  private async assistantPayload(settings: ReceptionSettings, secret: string, writing = false) {
     const knowledgeTool = await this.d.voiceKnowledge?.enabled().catch(() => false) ?? false;
-    const base = buildVapiAssistant({ knowledgeTool, ownNumbers: await this.ownNumbersSafe(), companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
+    const base = buildVapiAssistant({ knowledgeTool, ownNumbers: await this.ownNumbersSafe(), companyName: this.d.companyName(), settings, systemPrompt: await this.promptFor("voice", settings, writing), toolsUrl: this.d.urls.tools(), webhookUrl: this.d.urls.webhook(), secret });
     let saved: { saved: boolean; profile: ReceptionProfile } | null = null;
     try { saved = this.d.profile ? await this.d.profile() : null; } catch { saved = null; } // sin poder leer el perfil: el asistente no cambia
     return saved?.saved ? applyProfileToAssistant(base, settings, saved.profile, this.d.companyName()) : base;
@@ -460,7 +463,7 @@ export class ReceptionService {
       if (existing) throw new ReceptionError("not_configured", `Tu empresa ya tiene el asistente «${existing.name ?? "sin nombre"}» conectado en «Llamadas IA»: se reutiliza ese y aquí no se crea otro.`);
     }
     await this.d.vapi.beforeCall?.();
-    const payload = await this.assistantPayload(settings, secret);
+    const payload = await this.assistantPayload(settings, secret, true);
     const headers = { Authorization: `Bearer ${creds.apiKey}`, "Content-Type": "application/json" };
     const choice = await this.d.voiceChoice?.().catch(() => null);
     const send = (method: "POST" | "PATCH", url: string, body: Record<string, unknown> = payload) => this.d.vapi.fetch(url, { method, headers, body: JSON.stringify(applyVoiceChoice(body, choice)), signal: AbortSignal.timeout(15_000) });

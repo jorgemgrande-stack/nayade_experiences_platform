@@ -463,7 +463,8 @@ export class WhatsappService {
     if (gate.caution !== "none") rules.push(CAUTION_RULES[gate.caution]);
     if (gate.block === null) rules.push(CONVERSATIONAL_RULE);
     if (settings.extraRules) rules.push(`Indicaciones del negocio: ${oneLine(settings.extraRules)}`);
-    const guide = (await this.d.behaviourGuide?.().catch(() => null)) ?? null;
+    // Solo con conocimiento utilizable: sin él se conversa sin dar datos, y un ejemplo de la guía podría traer uno
+    const guide = gate.block === null ? null : ((await this.d.behaviourGuide?.().catch(() => null)) ?? null);
     return `${rules.map((r) => `- ${r}`).join("\n")}${guide ? `\n\n${guideBlock(guide)}` : ""}\n\n# Conocimiento\n${knowledge}`;
   }
 

@@ -61,7 +61,7 @@ export async function receptionLicensed(write: boolean, o: { setup?: boolean } =
 export function receptionService(): ReceptionService {
   return new ReceptionService({
     store,
-    behaviourGuide: async (a) => (await import("../knowledge/guideRuntime")).activeGuide(a, a === "voice"),
+    behaviourGuide: async (a, strict) => (await import("../knowledge/guideRuntime")).activeGuide(a, strict),
     companyName,
     dtmfKeys: async () => {
       const t = parseDtmfTransfer((await getVault().resolve("vapi")).setupVoiceTransfer);

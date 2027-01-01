@@ -99,7 +99,7 @@ export function GuidesTab() {
           <Label htmlFor="g-applied">{t("conocimiento.guides.applyLabel")}</Label>
         </div>
         <p className="text-xs text-muted-foreground">{t(assistant === "voice" ? "conocimiento.guides.applyHintVoice" : "conocimiento.guides.applyHint")}</p>
-        {data.applied && !data.inEffect && <Notice tone="warning" title={t("conocimiento.guides.applyBlocked")} />}
+        {data.applied && !data.inEffect && <Notice tone={assistant === "voice" ? "danger" : "warning"} title={t(assistant === "voice" ? "conocimiento.guides.applyBlockedVoice" : "conocimiento.guides.applyBlocked")} />}
       </div>
 
       <section className="space-y-3" aria-labelledby="g-draft-title">

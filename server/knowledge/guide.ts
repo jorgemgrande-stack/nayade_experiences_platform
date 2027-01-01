@@ -87,6 +87,12 @@ export class GuideService {
   }
 
   async activeGuide(assistant: GuideAssistant): Promise<string | null> {
+    // Apagada (lo habitual): basta mirar el interruptor, sin leer todo el conocimiento en cada mensaje
+    if (this.store.bySource) {
+      try {
+        if (this.find(await this.store.bySource(GUIDE_SOURCE), appliedRef(assistant))?.status !== "published") return null;
+      } catch (e) { if (e instanceof KnowledgeNotInstalled) return null; throw e; }
+    }
     const all = await this.entries();
     return all ? this.inEffect(all, assistant) : null;
   }

@@ -159,6 +159,11 @@ describe("barrera frente a lo confidencial", () => {
     expect(confidentialLeaks(text, entries)).toMatchObject([{ kind: "amount", fragment: found }]);
   });
 
+  it("una nota confidencial con un número que no es una condición no bloquea la guía", () => {
+    const entries = [{ id: "k:1", usage: "confidential", title: "x", answer: "El equipo tiene 20 personas. Revisar el día 10." }] as never;
+    expect(confidentialLeaks("Ofrece un 20 % y hasta 10 €.", entries)).toEqual([]);
+  });
+
   it("un decimal pequeño no se confunde con una cifra grande", () => {
     expect(amounts("0,125 %")).toEqual(["0.125%"]);
   });
