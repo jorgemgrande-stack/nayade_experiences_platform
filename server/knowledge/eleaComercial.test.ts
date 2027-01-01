@@ -58,7 +58,7 @@ describe("Elea comercial: tarifas", () => {
 
   it("el plan en preparación de la plataforma se ofrece con propuesta, sin darlo por disponible", () => {
     const r = tariffAnswer([plan], "¿qué planes hay?");
-    expect(r).toContain("propuesta personalizada e implantación asistida; la disponibilidad está pendiente de confirmar");
+    expect(r).toContain("propuesta personalizada e implantación asistida; la disponibilidad está sujeta a confirmación");
     expect(r).not.toContain("no se puede contratar");
   });
 
