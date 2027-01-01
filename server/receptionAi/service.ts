@@ -721,7 +721,7 @@ export class ReceptionService {
     let outcome = reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData);
     // Marcar no confirma que contestaran: si además pidió una persona, no se da por «devolver la llamada» ni por
     // transferida; queda por revisar. Una solicitud ya registrada o una llamada fallida no cambian
-    if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" ? "review" : "derived";
+    if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" || conv.outcome === "review" ? "review" : "derived";
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
