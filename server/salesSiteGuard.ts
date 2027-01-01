@@ -32,6 +32,8 @@ export const SITE_GUARDED: Record<string, Ref[]> = {
   ...many("cancellations", "voucher", "id", ["getVoucherById", "deleteVoucher"]),
   ...many("cancellations", "voucher", "voucherId", ["uploadVoucherPdf", "resendVoucherEmail", "extendVoucherExpiry", "cancelVoucher"]),
   "cancellations.cancelReservationDirect": [["reservation", "reservationId"]],
+  "cancellations.markVoucherSent": [["request", "id"], ["voucher", "voucherId"]],
+  "cancellations.createManualRequest": [["reservation", "linkedReservationId"]],
   "cancellations.linkToReservation": [["request", "requestId"], ["reservation", "reservationId"]],
 };
 

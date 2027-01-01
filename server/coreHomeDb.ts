@@ -7,6 +7,7 @@
 import { and, count, countDistinct, desc, eq, gte, inArray, isNull, ne, sql, sum } from "drizzle-orm";
 import { clients, invoices, leads, quotes, reservations, tpvSales } from "../drizzle/schema";
 import { getDb } from "./db";
+import { tpvSiteFilters } from "./tpvSiteAccess";
 import { getCapabilityAccess } from "./_core/capabilities/access";
 import { orderActivityTitle } from "../shared/cashSaleLabel";
 import { notTestLead, notTestSql } from "./coreHomeQueuesDb";
@@ -59,10 +60,11 @@ async function allowedKinds(): Promise<Set<RecentKind>> {
   return out;
 }
 
-export async function recentActivity(limit = 8): Promise<RecentItem[]> {
+export async function recentActivity(limit = 8, user: { id: number; role: string } | null = null): Promise<RecentItem[]> {
   const db = await getDb();
   if (!db) return [];
   const kinds = await allowedKinds();
+  const own = await tpvSiteFilters(user);
   const tasks: Array<Promise<RecentItem[]>> = [];
   if (kinds.has("client")) {
     tasks.push(
@@ -85,19 +87,19 @@ export async function recentActivity(limit = 8): Promise<RecentItem[]> {
   if (kinds.has("order")) {
     tasks.push(
       db.select({ customer: reservations.customerName, invoiceClient: invoices.clientName, product: reservations.productName, at: reservations.createdAt })
-        .from(reservations).leftJoin(invoices, eq(invoices.id, reservations.invoiceId)).where(notTestSql(reservations.customerEmail, reservations.customerName)).orderBy(desc(reservations.createdAt)).limit(PER_SOURCE)
+        .from(reservations).leftJoin(invoices, eq(invoices.id, reservations.invoiceId)).where(and(notTestSql(reservations.customerEmail, reservations.customerName), own.reservation?.id(reservations.id))).orderBy(desc(reservations.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "order" as const, title: orderActivityTitle({ customerName: r.customer, invoiceClientName: r.invoiceClient }), detail: r.product, at: ts(r.at), href: "/admin/crm?tab=reservations" }))),
     );
   }
   if (kinds.has("invoice")) {
     tasks.push(
-      db.select({ number: invoices.invoiceNumber, client: invoices.clientName, total: invoices.total, at: invoices.createdAt }).from(invoices).where(notTestSql(invoices.clientEmail, invoices.clientName)).orderBy(desc(invoices.createdAt)).limit(PER_SOURCE)
+      db.select({ number: invoices.invoiceNumber, client: invoices.clientName, total: invoices.total, at: invoices.createdAt }).from(invoices).where(and(notTestSql(invoices.clientEmail, invoices.clientName), own.reservation?.id(invoices.reservationId), own.reservation?.invoice(invoices.id))).orderBy(desc(invoices.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "invoice" as const, title: `Factura ${r.number}`, detail: [r.client, money(r.total)].filter(Boolean).join(" · "), at: ts(r.at), href: "/admin/crm?tab=invoices" }))),
     );
   }
   if (kinds.has("sale")) {
     tasks.push(
-      db.select({ number: tpvSales.ticketNumber, total: tpvSales.total, at: tpvSales.createdAt }).from(tpvSales).orderBy(desc(tpvSales.createdAt)).limit(PER_SOURCE)
+      db.select({ number: tpvSales.ticketNumber, total: tpvSales.total, at: tpvSales.createdAt }).from(tpvSales).where(own.sale).orderBy(desc(tpvSales.createdAt)).limit(PER_SOURCE)
         .then((rows) => rows.map((r) => ({ kind: "sale" as const, title: `Venta en caja ${r.number}`, detail: money(r.total), at: ts(r.at), href: "/admin/tpv" }))),
     );
   }

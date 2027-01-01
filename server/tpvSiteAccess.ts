@@ -2,8 +2,8 @@
  * Acceso por sede en el TPV (varias sedes, Business): toda operación sobre una caja, una sesión o una venta exige
  * trabajar en su sede. La sesión y sus ventas conservan la sede que tenían, aunque después la caja cambie de sede.
  */
-import { eq, sql, type SQLWrapper } from "drizzle-orm";
-import { cashRegisters, cashSessions, tpvSales } from "../drizzle/schema";
+import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
+import { cancellationRequests, cashRegisters, cashSessions, tpvSales } from "../drizzle/schema";
 import { legacyDb } from "./_core/legacyDb";
 import { assertUserSite, siteRestrictionSql, userSiteRestriction } from "./sitesDb";
 
@@ -28,20 +28,36 @@ export async function assertSaleSiteAccess(user: User, saleId: number): Promise<
 /** Filtros SQL para quien tiene sedes asignadas; sin restricción no añaden nada (`undefined`). */
 export async function tpvSiteFilters(user: User | null) {
   const r = user && (await userSiteRestriction(user));
-  if (!r) return { sale: undefined, reservation: undefined, session: undefined };
+  if (!r) return { sale: undefined, reservation: undefined, session: undefined, requests: undefined };
   const own = sql`SELECT ${cashSessions.id} FROM ${cashSessions} WHERE ${siteRestrictionSql(cashSessions.siteId, r)}`;
   const foreign = (column: typeof tpvSales.reservationId | typeof tpvSales.invoiceId | typeof tpvSales.id) =>
     sql`SELECT ${column} FROM ${tpvSales} WHERE ${column} IS NOT NULL AND ${tpvSales.sessionId} NOT IN (${own})`;
+  const invoice = (column: SQLWrapper) => sql`${column} NOT IN (${foreign(tpvSales.invoiceId)})`;
+  const reservationId = (column: SQLWrapper) => sql`(${column} IS NULL OR ${column} NOT IN (${foreign(tpvSales.reservationId)}))`;
   return {
+    /** Solicitudes de anulación visibles. */
+    requests: and(
+      reservationId(cancellationRequests.linkedReservationId),
+      sql`(${cancellationRequests.linkedInvoiceId} IS NULL OR ${invoice(cancellationRequests.linkedInvoiceId)})`,
+    ),
     /** Ventas de caja de sus sedes. */
     sale: sql`${tpvSales.sessionId} IN (${own})`,
     /** Fuera lo que nació de una venta de caja de otra sede (lo demás no tiene sede). */
     reservation: {
-      id: (column: SQLWrapper) => sql`(${column} IS NULL OR ${column} NOT IN (${foreign(tpvSales.reservationId)}))`,
-      invoice: (column: SQLWrapper) => sql`${column} NOT IN (${foreign(tpvSales.invoiceId)})`,
+      id: reservationId,
+      invoice,
       sale: (column: SQLWrapper) => sql`(${column} IS NULL OR ${column} NOT IN (${foreign(tpvSales.id)}))`,
     },
     /** Turnos de caja de sus sedes. */
     session: (column: SQLWrapper) => sql`${column} IN (${own})`,
   };
+}
+
+/** Reservas nacidas de ventas de caja de otras sedes, para las consultas en SQL directo (vacío: sin restricción). */
+export async function foreignReservationIds(user: User): Promise<number[]> {
+  const own = await tpvSiteFilters(user);
+  if (!own.sale) return [];
+  const rows = await legacyDb().select({ id: tpvSales.reservationId }).from(tpvSales)
+    .where(and(sql`${tpvSales.reservationId} IS NOT NULL`, sql`NOT (${own.sale})`));
+  return rows.map((r) => Number(r.id));
 }

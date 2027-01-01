@@ -1,8 +1,5 @@
 /**
- * CRM Router — Skicenterimport { assertSalesSiteInput } from "../salesSiteGuard";
-import { tpvSiteFilters } from "../tpvSiteAccess";
-import { assertAllSites } from "../sitesDb";
-
+ * CRM Router — Skicenter
  * Ciclo completo: Lead ? Presupuesto ? Pago Redsys ? Reserva ? Factura PDF
  */
 
@@ -53,6 +50,9 @@ import {
 } from "../../drizzle/schema";
 import { recordDiscountUse } from "./discounts";
 import { getDefaultCashAccountId, createCashMovementIfNotExists } from "./cashRegisterHelper";
+import { assertSalesSiteInput } from "../salesSiteGuard";
+import { tpvSiteFilters } from "../tpvSiteAccess";
+import { assertAllSites } from "../sitesDb";
 import { eq, desc, and, gte, lte, like, or, sql, count, sum, isNull, max, ne, notInArray, inArray, isNotNull, getTableColumns } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { sendEmail as sharedSendEmail } from "../mailer";
@@ -7293,7 +7293,7 @@ export const crmRouter = router({
           : Promise.resolve([]),
         cancellationConditions.length
           ? db.select().from(cancellationRequests)
-              .where(and(or(...cancellationConditions), own.reservation?.id(cancellationRequests.linkedReservationId)))
+              .where(and(or(...cancellationConditions), own.requests))
               .orderBy(desc(cancellationRequests.createdAt))
           : Promise.resolve([]),
       ]);

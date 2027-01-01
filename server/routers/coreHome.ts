@@ -18,7 +18,7 @@ const logRead = (block: string) => (e: unknown) => opsLog("warn", "Home", "read_
 
 export const coreHomeRouter = router({
   /** Últimos movimientos reales de la empresa: clientes, oportunidades, presupuestos, pedidos, facturas y caja. */
-  recentActivity: staffProcedure.query(async () => ({ items: await recentActivity(8) })),
+  recentActivity: staffProcedure.query(async ({ ctx }) => ({ items: await recentActivity(8, { id: ctx.user.id, role: String(ctx.user.role) }) })),
   /** Cifras reales del Inicio (ventas de hoy y del mes, cobros, presupuestos, clientes y pedidos online). */
   indicators: staffProcedure.query(async () => homeIndicators()),
   /**

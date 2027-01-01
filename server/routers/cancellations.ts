@@ -601,16 +601,8 @@ const adminProcedure = permissionProcedure("crm.reservations.manage", ["admin"])
   return next({ ctx });
 });
 
-/** Solicitudes visibles según las sedes del usuario (`undefined` = todas). */
-async function ownRequests(user: { id: number; role: unknown }) {
-  const own = await tpvSiteFilters({ id: user.id, role: String(user.role) });
-  return {
-    reservation: own.reservation,
-    requests: own.reservation
-      ? and(own.reservation.id(cancellationRequests.linkedReservationId), sql`(${cancellationRequests.linkedInvoiceId} IS NULL OR ${own.reservation.invoice(cancellationRequests.linkedInvoiceId)})`)
-      : undefined,
-  };
-}
+/** Lo visible según las sedes del usuario. */
+const ownRequests = (user: { id: number; role: unknown }) => tpvSiteFilters({ id: user.id, role: String(user.role) });
 
 // --- Router -------------------------------------------------------------------
 
@@ -2302,6 +2294,9 @@ export const cancellationsRouter = router({
         .select({ id: reservations.id, reservationNumber: reservations.reservationNumber, status: reservations.status })
         .from(reservations)
         .where(inArray(reservations.reservationNumber, input.reservationNumbers));
+
+      // Todas deben ser de sus sedes antes de escribir nada
+      for (const r of rows) await assertSalesSiteInput(ctx.user, "cancellations.cancelReservationDirect", { reservationId: r.id });
 
       const toCancel = rows.filter(r => r.status !== "cancelled");
       // Origen anotado en todas las pedidas (también las que ya estaban anuladas por abandono)
