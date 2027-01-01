@@ -16,6 +16,7 @@ import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
 import { tabStatesCss } from "@shared/studio/tabStates";
 import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
+import { WindowBar } from "@/components/site/WindowBar";
 
 type RenderLink = (href: string, children: ReactNode, className?: string) => ReactNode;
 
@@ -266,8 +267,21 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     const customInner = order.join(",") !== TAB_PARTS_DEFAULT || t.panelLayout === "side" || devOrder;
     const inv = t.panelStyle === "brand" || t.panelStyle === "dark";
     const frame = PANEL_FRAME[t.panelStyle ?? "default"] ?? PANEL_FRAME.default;
+    // Marco de ventana y margen de la imagen: con ellos, la caja que envuelve es la que se ordena (`data-part`)
+    const framed = d.imageFrame === "browser";
+    const inset = Math.min(80, Math.max(0, Number(d.imageInset) || 0));
+    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
+    const image = () => {
+      if (!framed && !inset) return box("image", key("imageUrl"), picture(own("image", key("imageUrl")), customInner));
+      const shot = picture(inner.attrs(key("imageUrl")), !framed);
+      return (
+        <div key="image" {...dp("image")} data-tab-image style={inset ? { padding: inset } : undefined}>
+          {framed ? <div data-frame="browser" className="overflow-hidden rounded-xl border border-border bg-card shadow-xl"><WindowBar title={t.frameTitle} dots={d.frameDots} barColor={d.frameBarColor} />{shot}</div> : shot}
+        </div>
+      );
+    };
     const parts: Record<string, ReactNode> = {
-      image: t.imageUrl ? box("image", key("imageUrl"), <img {...own("image", key("imageUrl"))} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", customInner && "rounded-xl")} />) : null,
+      image: t.imageUrl ? image() : null,
       title: t.title ? txt("title", t.title, "h3", cn("font-heading text-xl font-semibold md:text-2xl", !inv && "text-foreground")) : null,
       text: t.text ? txt("text", t.text, "p", cn("whitespace-pre-line", inv ? "opacity-80" : "text-muted-foreground")) : null,
       bullets: bullets.length > 0 ? box("bullets", key("bullets"), (

@@ -41,7 +41,14 @@ export interface LookShadow { x: number; y: number; blur: number; spread: number
 /** Resplandor y halo: luz alrededor del elemento (`size` en px, `alpha` 0–100). */
 export interface LookGlow { color: string; size: number; alpha: number }
 
+/** Borde en degradado, de grosor `w` px. `target: "media"`: alrededor de las imágenes del bloque en lugar del bloque entero. */
+export interface LookRing { w: number; color: string; color2: string; angle: number; target?: "media" }
+/** Placa de color detrás del bloque, desplazada (x, y), girada y metida hacia dentro (`inset`) en px. */
+export interface LookPlate { color: string; color2?: string; angle?: number; alpha?: number; x: number; y: number; rotate?: number; inset?: number }
+
 export interface LookState {
+  ring?: LookRing;
+  plate?: LookPlate;
   /** Opacidad del elemento entero, 0–100 exacta */
   opacity?: number;
   fill?: LookFill;
@@ -154,6 +161,23 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
   if (g) out.glow = g;
   const halo = glow(raw.halo, 300, h);
   if (halo) out.halo = halo;
+  if (isObj(raw.ring) && h.isColor(raw.ring.color) && h.isColor(raw.ring.color2)) {
+    const r = raw.ring;
+    const w = rng(r.w, 0, 32, 1);
+    if (w !== undefined) out.ring = { w, color: r.color as string, color2: r.color2 as string, angle: rng(r.angle, 0, 360, 0) ?? 135, ...(r.target === "media" ? { target: "media" as const } : {}) };
+  }
+  if (isObj(raw.plate) && h.isColor(raw.plate.color)) {
+    const p = raw.plate;
+    const plate: LookPlate = { color: p.color as string, x: rng(p.x, -200, 200, 1) ?? 0, y: rng(p.y, -200, 200, 1) ?? 0 };
+    if (h.isColor(p.color2)) { plate.color2 = p.color2 as string; plate.angle = rng(p.angle, 0, 360, 0) ?? 135; }
+    const alpha = rng(p.alpha, 0, 100);
+    if (alpha !== undefined && alpha !== 100) plate.alpha = alpha;
+    const rotate = rng(p.rotate, -45, 45, 1);
+    if (rotate) plate.rotate = rotate;
+    const inset = rng(p.inset, 0, 200, 0);
+    if (inset) plate.inset = inset;
+    out.plate = plate;
+  }
   const blur = rng(raw.blur, 0, 40, 1);
   if (blur !== undefined) out.blur = blur;
   const backdrop = rng(raw.backdrop, 0, 60, 1);

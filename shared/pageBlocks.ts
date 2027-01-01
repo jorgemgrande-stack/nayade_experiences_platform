@@ -105,6 +105,7 @@ export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 /** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
 export const IMAGE_FRAMES = ["none", "browser", "phone", "tablet"] as const;
 export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export type FrameDots = "color" | "first" | "muted" | "none";
 export const IMAGE_SHADOWS = ["m", "none", "s", "l"] as const;
 export type ImageShadow = (typeof IMAGE_SHADOWS)[number];
 export const IMAGE_TILTS = ["none", "left", "right"] as const;
@@ -143,6 +144,8 @@ export interface BlockDataMap {
     shape?: "default" | "circle";
     /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
     frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
+    /** Barra de la ventana de navegador: título, puntos y color propios */
+    frameTitle?: string; frameDots?: FrameDots; frameBarColor?: string;
     /** «on»: imagen decorativa, sin descripción a propósito (alt vacío; los lectores de pantalla la omiten). Ausente = hay que describirla. */
     decorative?: "on" | "off";
   };
@@ -183,7 +186,7 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+  tabs: { title: string; items: TabItem[]; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
@@ -458,6 +461,8 @@ export interface PricingPlan {
 /** Pestaña: nombre, título, texto, lista de puntos, imagen asociada, etiqueta y enlace opcionales */
 export interface TabItem {
   label: string;
+  /** Título de la ventana que enmarca la imagen de esta pestaña */
+  frameTitle?: string;
   /** ES-039: orden propio del interior de esta pestaña (lista de partes separada por comas; vacío = el de toda la pestañas) */
   order?: string;
   /** BE-03: orden propio de esta pestaña en tableta y móvil (herencia: móvil → tableta → escritorio) */
