@@ -12,7 +12,7 @@
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
 import { guideBlock } from "../../shared/knowledgeGuide";
-import { DISCOUNT_FALLBACK, unbackedOffer } from "../../shared/discountGuard";
+import { discountFallback, unbackedOffer } from "../../shared/discountGuard";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -351,7 +351,7 @@ export class ReceptionService {
   }
 
   /** Prompt del chat: el de siempre más las tarifas que pida la pregunta, si la empresa comparte su catálogo. */
-  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<{ prompt: string; published: string; language: string }> {
+  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<{ prompt: string; published: string; held: string }> {
     const s = settings ?? (await this.d.store.settings());
     const out = { published: "" };
     const prompt = await this.promptFor("chat", s, false, out);
@@ -359,7 +359,7 @@ export class ReceptionService {
     return {
       prompt: live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt,
       published: `${out.published}\n${live}`,
-      language: s.language,
+      held: discountFallback(s.language, s.leadEnabled || s.callbackEnabled),
     };
   }
 
@@ -399,7 +399,7 @@ export class ReceptionService {
       const p = await this.chatPrompt(q);
       const reply = cleanText(await this.d.llm([{ role: "system", content: p.prompt }, { role: "user", content: q }]), 2000);
       // La prueba enseña lo mismo que vería el cliente
-      if (reply && unbackedOffer(reply, p.published)) return { reply: DISCOUNT_FALLBACK[p.language] ?? DISCOUNT_FALLBACK.es, ai: false };
+      if (reply && unbackedOffer(reply, p.published)) return { reply: p.held, ai: false };
       return reply ? { reply, ai: true } : { reply: FALLBACK_REPLY, ai: false };
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
@@ -814,7 +814,7 @@ export class ReceptionService {
         if (reply) origin = "ai";
         // Oferta sin respaldo: no se enseña. El turno sí cuenta (la IA se ha usado: si no, se podría insistir sin límite)
         if (reply && unbackedOffer(reply, p.published)) {
-          reply = DISCOUNT_FALLBACK[p.language] ?? DISCOUNT_FALLBACK.es;
+          reply = p.held;
           origin = "fallback";
           held = true;
         }

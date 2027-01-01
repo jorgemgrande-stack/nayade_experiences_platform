@@ -618,7 +618,7 @@ export class WhatsappService {
         const canWrite = inHours && cr && cr.phoneNumberId === c.phoneNumberId && windowOpen(c.lastInboundAt, this.now());
         const notice = canWrite ? handoffNotice(await this.customerTexts(conversationId)) : null;
         if (knowledgeReason) await log("skipped_knowledge", notice, knowledgeReason);
-        else await log(reason === "requested" || reason === "ai" || reason === "limit" ? HANDOFF_OUTCOME_BY_REASON[reason] : "handoff", notice);
+        else await log(reason === "requested" || reason === "ai" || reason === "limit" || reason === "offer" ? HANDOFF_OUTCOME_BY_REASON[reason] : "handoff", notice);
         if (notice) await this.deliver(c, { kind: "text", body: notice, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, notice), cr!).catch(() => undefined);
         await this.notify(conversationId, reason);
         return "handoff";
@@ -702,7 +702,7 @@ export class WhatsappService {
       if (unbackedOffer(reply, decision.published ?? "")) {
         await releaseAll();
         await log("discarded", reply);
-        return await handoff("ai");
+        return await handoff("offer");
       }
       try {
         await this.deliver(c, { kind: "text", body: reply, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, reply), cr);

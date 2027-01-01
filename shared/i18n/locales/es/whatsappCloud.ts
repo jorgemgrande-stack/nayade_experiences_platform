@@ -53,6 +53,7 @@ export default {
     error: "La IA no respondió",
   },
   handoffReason: {
+    offer: "La respuesta de la IA ofrecía un descuento o algo gratis que no consta en el conocimiento: no se ha enviado (está en el registro de la IA).",
     requested: "El cliente ha pedido hablar con una persona.",
     ai: "La IA no sabe responder a la consulta del cliente.",
     limit: "La conversación ha llegado al máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»).",

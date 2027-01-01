@@ -598,6 +598,11 @@ describe("servicio: chat de la web", () => {
     expect(JSON.stringify(view.messages)).not.toContain("15 %");
     expect(w.store.convs[0].outcome).toBe("review");
     expect(await w.svc.tryChat("¿Me haces precio?")).toMatchObject({ ai: false });
+    // Sin solicitudes ni llamadas activadas no hay formulario que mencionar
+    await w.svc.chatSend({ ...s, leadEnabled: false, callbackEnabled: false }, "d".repeat(32), "¿Me haces precio?");
+    const other = await w.svc.chatView(s, "d".repeat(32));
+    expect(other.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(other.messages.at(-1)!.content).not.toContain("formulario");
   });
 
   it("una oferta que figura en el conocimiento sí se responde; las indicaciones del negocio no la respaldan", async () => {

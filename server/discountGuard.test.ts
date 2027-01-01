@@ -80,6 +80,79 @@ describe("unbackedOffer", () => {
   });
 });
 
+const TRIAL = "- ¿Hay prueba?: Sí, prueba gratis de 14 días.";
+const GROUPS = "- Grupos: 10 % de descuento para grupos.";
+
+describe("una respuesta que no dice de qué no hereda la oferta de otra ficha", () => {
+  it.each([
+    [TRIAL, "Sí, es gratis."],
+    [TRIAL, "Sí, te lo regalamos."],
+    [TRIAL, "No te cobramos."],
+    [TRIAL, "Ja, das ist kostenlos."],
+    [GROUPS, "Sí, hay descuento."],
+    [GROUPS, "Tienes un 10 % de descuento."],
+    ["- Pago anual: 2 meses gratis respecto al pago mensual.", "Tienes 2 meses gratis para grupos."],
+    ["- Pago anual: 2 meses gratis.", "Tienes 2 meses gratis."],
+  ])("%s → se retiene: %s", (published, reply) => expect(unbackedOffer(reply, published)).not.toBeNull());
+  it("sin condición publicada, las mismas cifras bastan", () => {
+    expect(unbackedOffer("Tienes un 10 % de descuento.", "- Descuento: 10 %.")).toBeNull();
+  });
+});
+
+describe("ofertas dichas de forma natural: se retienen", () => {
+  it.each([
+    "Te hago precio: 20 € en vez de 25 €.",
+    "Te lo puedo dejar en 20 €.",
+    "Te quito el 10 %.",
+    "Te aplico un -20%.",
+    "No tendrás que pagar la matrícula.",
+    "No te va a costar nada.",
+    "La segunda persona no paga.",
+    "La primera sesión corre de nuestra parte.",
+    "La matrícula te la perdonamos.",
+    "Pagas 2 y vienen 3.",
+    "¿Descuento? ¡Claro que sí!",
+    "Wir haben einen Sonderpreis für Sie.",
+    "Ich kann den Preis auf 20 € senken.",
+    "20 € statt 25 €.",
+    "Das zweite Kind zahlt nichts.",
+    "Die Anmeldegebühr erlassen wir Ihnen.",
+    "Das kostet Sie nichts.",
+    "Das geht aufs Haus.",
+    "Ohne Aufpreis.",
+  ])("%s", (reply) => {
+    expect(unbackedOffer(reply, "")).not.toBeNull();
+    expect(unbackedOffer(reply, `${TRIAL}\n${GROUPS}`)).not.toBeNull();
+  });
+});
+
+describe("negativas, remisiones, preguntas y presupuestos: se envían", () => {
+  it.each([
+    "Lamentablemente no trabajamos con descuentos.",
+    "No está permitido aplicar descuentos.",
+    "No estoy autorizada a ofrecer descuentos.",
+    "Los descuentos los gestiona el equipo.",
+    "No dispongo de información sobre descuentos.",
+    "Zu Rabatten habe ich keine Informationen.",
+    "Rabatte bieten wir leider keine an.",
+    "No puedo prometerte nada gratis.",
+    "¿Buscas algún descuento?",
+    "Sobre descuentos, déjanos tus datos y te llamamos.",
+    "Te preparamos un presupuesto gratis.",
+    "Te preparamos un presupuesto sin coste.",
+    "Ein Angebot ist für Sie kostenlos und unverbindlich.",
+    "Gerne erstellen wir Ihnen eine Offerte.",
+  ])("%s", (reply) => expect(unbackedOffer(reply, "")).toBeNull());
+  it("un presupuesto gratis no arrastra otra gratuidad", () => {
+    expect(unbackedOffer("El presupuesto es gratis y la instalación es gratuita.", "")).not.toBeNull();
+  });
+  it.each([
+    [TRIAL, "Puedes probarlo gratis durante 14 días."],
+    ["- Cancelación gratuita hasta 24 horas antes.", "Puedes cancelar gratis hasta 24 horas antes."],
+    ["- Stornierung: kostenlos bis 24 Stunden vorher.", "Sie können bis 24 Stunden vorher kostenfrei stornieren."],
+  ])("publicado «%s», dicho de otra forma: %s", (published, reply) => expect(unbackedOffer(reply, published)).toBeNull());
+});
+
 describe("ningún asistente puede conceder un descuento", () => {
   it("el servicio de decisión no está conectado a ningún asistente", () => {
     for (const file of ["server/whatsappCloud/service.ts", "server/whatsappCloud/runtime.ts", "server/receptionAi/service.ts", "server/receptionAi/runtime.ts", "server/voiceElea.ts"]) {

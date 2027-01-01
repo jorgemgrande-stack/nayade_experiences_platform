@@ -56,6 +56,7 @@ export default {
     error: "Die KI hat nicht geantwortet",
   },
   handoffReason: {
+    offer: "Die Antwort der KI bot einen Rabatt oder etwas Kostenloses an, das nicht im Wissen steht: Sie wurde nicht gesendet (siehe KI-Protokoll).",
     requested: "Der Kunde hat darum gebeten, mit einer Person zu sprechen.",
     ai: "Die KI kann die Anfrage des Kunden nicht beantworten.",
     limit: "Die Unterhaltung hat die Höchstzahl an Antworten pro Unterhaltung erreicht (einstellbar unter „Benachrichtigungen und Limit pro Unterhaltung“).",
