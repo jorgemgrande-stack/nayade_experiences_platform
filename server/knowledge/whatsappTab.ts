@@ -25,10 +25,18 @@ export async function addForWhatsapp(input: { kind: "faq" | "service" | "info"; 
   return { id };
 }
 
+/** La pestaña de WhatsApp no toca entrenamiento ni confidencial, aunque le llegue su identificador. */
+async function assertInformation(id: number) {
+  const e = (await knowledgeService().list()).find((x) => x.id === `k:${id}`);
+  if (e && usageOf(e) !== "information") throw new Error("Esta entrada se gestiona en «Conocimiento de mi empresa».");
+}
+
 export async function updateForWhatsapp(id: number, input: { kind: "faq" | "service" | "info"; question: string; answer: string }, actor: number | null) {
+  await assertInformation(id);
   await knowledgeService().update(id, { kind: input.kind, title: input.question.slice(0, 200), question: input.question, answer: input.answer, level: "commercial", channels: ["whatsapp"] }, actor);
 }
 
 export async function archiveForWhatsapp(id: number, archived: boolean, actor: number | null) {
+  await assertInformation(id);
   await knowledgeService().setStatus(id, archived ? "archived" : "published", actor);
 }

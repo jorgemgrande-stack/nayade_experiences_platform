@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { confirmAction } from "@/components/admin/ConfirmHost";
-import { KNOWLEDGE_USES, type KnowledgeUse, KNOWLEDGE_LEVELS, type KnowledgeChannel, type KnowledgeLevel } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_USES, strictestUse, type KnowledgeUse, KNOWLEDGE_LEVELS, type KnowledgeChannel, type KnowledgeLevel } from "../../../../../shared/knowledge";
 import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
@@ -90,7 +90,11 @@ function ApproveDialog({ doc, onClose, onDone }: { doc: Row | null; onClose: () 
   const { t } = useI18n();
   const [level, setLevel] = useState<KnowledgeLevel | "">("");
   const [channels, setChannels] = useState<KnowledgeChannel[]>([]);
-  const [usage, setUsage] = useState<KnowledgeUse>("information");
+  const [chosen, setUsage] = useState<KnowledgeUse>("information");
+  const preview = trpc.knowledge.documents.preview.useQuery({ id: doc?.id ?? 1 }, { enabled: doc != null });
+  // Una versión nueva no rebaja sola lo que las anteriores tenían reservado (el servidor aplica lo mismo)
+  const minUsage = preview.data?.minUsage ?? "information";
+  const usage = strictestUse(chosen, minUsage);
   const usageReady = trpc.knowledge.usageReady.useQuery(undefined, { retry: false }).data === true;
   const information = usage === "information";
   // Entrenamiento y confidencial: la visibilidad la fija el servidor
@@ -113,10 +117,12 @@ function ApproveDialog({ doc, onClose, onDone }: { doc: Row | null; onClose: () 
             <Field label={t("conocimiento.use.title")} htmlFor="kn-doc-use" hint={t(`conocimiento.use.${usage}Help`)}>
               <Select value={usage} onValueChange={(v) => setUsage(v as KnowledgeUse)}>
                 <SelectTrigger id="kn-doc-use" aria-label={t("conocimiento.use.title")}><SelectValue /></SelectTrigger>
-                <SelectContent>{KNOWLEDGE_USES.map((u) => <SelectItem key={u} value={u}>{t(`conocimiento.use.${u}`)}</SelectItem>)}</SelectContent>
+                <SelectContent>{KNOWLEDGE_USES.filter((u) => strictestUse(u, minUsage) === u).map((u) => <SelectItem key={u} value={u}>{t(`conocimiento.use.${u}`)}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
           )}
+          {minUsage !== "information" && <Notice tone="warning">{t("conocimiento.use.fromPrevious", { use: t(`conocimiento.use.${minUsage}`) })}</Notice>}
+          {(preview.data?.classified ?? 0) > 0 && <Notice tone="warning">{t("conocimiento.use.keptFragments", { n: preview.data!.classified })}</Notice>}
           {usage === "training" && <Notice tone="warning">{t("conocimiento.use.trainingNotice")}</Notice>}
           {usage === "confidential" && <Notice tone="warning">{t("conocimiento.use.confidentialNotice")}</Notice>}
           {information && <Field label={t("conocimiento.documents.levelLabel")} htmlFor="kn-doc-level" hint={t("conocimiento.documents.levelHint")}>

@@ -4,6 +4,8 @@ export default {
   tab: { improvements: "Mejoras sugeridas", summary: "Resumen", entries: "Preguntas e información", sources: "Fuentes", test: "Probar conocimiento", assistants: "Asistentes", documents: "Documentos" },
   common: { all: "Todos", none: "Sin clasificar", yes: "Sí", no: "No", cancel: "Cancelar", save: "Guardar", close: "Cerrar", retry: "Reintentar", never: "Nunca", unknown: "Sin dato", more: "Más opciones" },
   use: {
+    fromPrevious: "Una versión anterior de este documento era «{use}»: la nueva no puede ser menos reservada.",
+    keptFragments: "{n} fragmentos ya clasificados conservan su uso.",
     title: "Para qué se usa",
     information: "Información", informationHelp: "El asistente puede contársela al cliente, según quién puede verla.",
     training: "Entrenamiento", trainingHelp: "Orienta cómo se comporta y vende el asistente. No se entrega como respuesta.",
@@ -12,7 +14,7 @@ export default {
     topics: { personality: "Personalidad y estilo", behaviour: "Comportamiento", arguments: "Argumentarios", objections: "Objeciones", negotiation: "Negociación", cross_sell: "Venta cruzada", sectors: "Recomendaciones por sector", closing: "Técnicas de cierre", examples: "Ejemplos de conversación" },
     trainingChannels: "Asistentes a los que irá dirigido",
     trainingNotice: "Se guarda y se revisa ya, pero los asistentes todavía no lo aplican: llegará con la guía de comportamiento. No escribas aquí márgenes ni límites de descuento.",
-    confidentialNotice: "Solo lo ven los administradores en esta pantalla. Ningún asistente lo recibe, ni para responder ni para orientarse.",
+    confidentialNotice: "Solo lo ven los administradores en esta pantalla. Ningún asistente lo recibe, ni para responder ni para orientarse. Si antes se publicó como información y ya está en las instrucciones de un asistente de voz, actualiza esas instrucciones.",
   },
   summary: {
     reviewTitle: "Información que conviene revisar",

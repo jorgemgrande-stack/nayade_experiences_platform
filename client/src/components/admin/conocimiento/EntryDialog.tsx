@@ -58,7 +58,7 @@ export function EntryDialog({ open, onClose, entry, initialKind }: { open: boole
               <legend className="mb-1 text-sm font-medium text-foreground">{t("conocimiento.use.title")}</legend>
               {KNOWLEDGE_USES.map((u) => (
                 <label key={u} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                  <input type="radio" name="k-use" className="mt-1 accent-primary" checked={form.usage === u} onChange={() => set("usage", u as KnowledgeUse)} />
+                  <input type="radio" name="k-use" className="mt-1 accent-primary" checked={form.usage === u} onChange={() => setForm((f) => ({ ...f, usage: u as KnowledgeUse, category: (u === "training") === (f.usage === "training") ? f.category : "" }))} />
                   <span>
                     <span className="block font-medium text-foreground">{t(`conocimiento.use.${u}`)}</span>
                     <span className="block text-muted-foreground">{t(`conocimiento.use.${u}Help`)}</span>

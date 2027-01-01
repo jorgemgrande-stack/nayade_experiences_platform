@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { KNOWLEDGE_CHANNELS, accessDecision, usageOf, type KnowledgeConsumer, type KnowledgeEntry } from "../../shared/knowledge";
 import { KnowledgeService } from "./service";
-import { MemoryKnowledgeStore } from "./documents/memory";
+import { FakeScanner, MemoryDocumentStore, MemoryFileStore, MemoryKnowledgeStore } from "./documents/memory";
+import { DocumentService } from "./documents/service";
 
 const SECRET = "SYNTH-MARGEN-37";
 const PLAY = "SYNTH-ARGUMENTO-OBJECION";
@@ -78,5 +79,39 @@ describe("uso del contenido", () => {
     await expect(svc.create({ ...entry("a", "b"), usage: "confidential" }, 1)).rejects.toThrow(/todavía no está disponible/);
     await expect(svc.create(entry("a", "b"), 1)).resolves.toBeTruthy();
     expect(await svc.usageReady()).toBe(false);
+  });
+});
+
+describe("documentos: aprobar nunca rebaja una clasificación", () => {
+  const docs = async () => {
+    const knowledge = new MemoryKnowledgeStore();
+    const documents = new MemoryDocumentStore();
+    const svc = new DocumentService({ documents, files: new MemoryFileStore(), scanner: new FakeScanner(), extractor: { extract: async (d) => ({ text: d.toString("utf8") }) }, knowledge });
+    const upload = async (text: string) => {
+      const { id } = await svc.register({ name: "politica.txt", data: Buffer.from(text), actor: 1 });
+      await svc.process(id, { force: true });
+      return id;
+    };
+    return { knowledge, svc, upload, ask: () => new KnowledgeService(knowledge).forConsumer({ channel: "whatsapp" }, "margen descuento") };
+  };
+
+  it("un fragmento ya marcado como confidencial no vuelve a ser información al aprobar el documento", async () => {
+    const { knowledge, svc, upload, ask } = await docs();
+    const id = await upload(`Margen y descuento internos ${SECRET} para la campaña.`);
+    const [e] = await knowledge.list();
+    await new KnowledgeService(knowledge).update(Number(e.id.slice(2)), { kind: "document", title: e.title, content: e.content, usage: "confidential" }, 1);
+    expect((await svc.preview(id))?.classified).toBe(1);
+    await svc.approve(id, 1, { level: "public" });
+    expect((await knowledge.list())[0]).toMatchObject({ usage: "confidential", level: "restricted", channelMode: "none" });
+    expect((await ask()).block).not.toContain(SECRET);
+  });
+
+  it("una versión nueva de un documento confidencial sigue siendo confidencial", async () => {
+    const { svc, upload, ask } = await docs();
+    await svc.approve(await upload(`Margen y descuento internos ${SECRET} versión uno.`), 1, { level: "restricted", usage: "confidential" });
+    const v2 = await upload(`Margen y descuento internos ${SECRET} versión dos.`);
+    expect((await svc.preview(v2))?.minUsage).toBe("confidential");
+    await svc.approve(v2, 1, { level: "public" });
+    expect((await ask()).block).not.toContain(SECRET);
   });
 });

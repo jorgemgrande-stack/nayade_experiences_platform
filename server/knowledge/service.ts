@@ -325,11 +325,12 @@ export class KnowledgeService {
       const schema = await this.store.schema();
       const entries = await this.forChannel(consumer);
       const r = await this.retrieve(entries, query, consumer, opts);
-      const published = entries.filter((e) => e.status === "published");
+      const usable = entries.filter((e) => usageOf(e) === "information");
+      const published = usable.filter((e) => e.status === "published");
       const usableTotal = published.filter((e) => accessDecision(e, consumer, this.now()).allowed).length;
       const stale = published.filter((e) => e.validUntil != null && e.validUntil < this.now()).length;
       const live = r.hits.some((h) => h.entry.source === "live_tariffs") ? 1 : 0;
-      const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: entries.length + live, usable: usableTotal + live, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
+      const state = deriveState({ schemaReady: schema.ready === false && schema.legacyReady ? true : schema.ready, total: usable.length + live, usable: usableTotal + live, staleCount: stale, conflicts: r.conflicts.filter((c) => !c.winnerId).length });
       const notes: string[] = [];
       if (r.insufficient) notes.push("sin evidencia suficiente para la consulta");
       return { state, block: r.hits.length ? renderKnowledgeBlock(r.hits) : "", notes, sources: Array.from(new Set(r.hits.map((h) => h.entry.source))), retrieval: r };

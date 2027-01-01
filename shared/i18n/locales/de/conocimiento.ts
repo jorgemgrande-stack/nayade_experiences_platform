@@ -7,6 +7,8 @@ export default {
   tab: { improvements: "Verbesserungsvorschläge", summary: "Übersicht", entries: "Fragen und Informationen", sources: "Quellen", test: "Wissen testen", assistants: "Assistenten", documents: "Dokumente" },
   common: { all: "Alle", none: "Nicht eingestuft", yes: "Ja", no: "Nein", cancel: "Abbrechen", save: "Speichern", close: "Schließen", retry: "Erneut versuchen", never: "Nie", unknown: "Keine Angabe", more: "Weitere Optionen" },
   use: {
+    fromPrevious: "Eine frühere Version dieses Dokuments war «{use}»: Die neue darf nicht weniger geschützt sein.",
+    keptFragments: "{n} bereits eingestufte Abschnitte behalten ihre Verwendung.",
     title: "Wofür wird es verwendet",
     information: "Information", informationHelp: "Der Assistent darf sie dem Kunden mitteilen, je nachdem, wer sie sehen darf.",
     training: "Training", trainingHelp: "Lenkt, wie sich der Assistent verhält und verkauft. Wird nicht als Antwort ausgegeben.",
@@ -15,7 +17,7 @@ export default {
     topics: { personality: "Persönlichkeit und Stil", behaviour: "Verhalten", arguments: "Argumentation", objections: "Einwände", negotiation: "Verhandlung", cross_sell: "Zusatzverkauf", sectors: "Empfehlungen nach Branche", closing: "Abschlusstechniken", examples: "Gesprächsbeispiele" },
     trainingChannels: "Für welche Assistenten",
     trainingNotice: "Wird bereits gespeichert und geprüft, aber die Assistenten wenden es noch nicht an: Das kommt mit dem Verhaltensleitfaden. Keine Margen oder Rabattgrenzen hier eintragen.",
-    confidentialNotice: "Nur Administratoren sehen dies auf dieser Seite. Kein Assistent erhält es, weder zum Antworten noch zur Orientierung.",
+    confidentialNotice: "Nur Administratoren sehen dies auf dieser Seite. Kein Assistent erhält es, weder zum Antworten noch zur Orientierung. War dies früher als Information veröffentlicht und steht schon in den Anweisungen eines Sprachassistenten, aktualisiere diese Anweisungen.",
   },
   summary: {
     reviewTitle: "Zu prüfende Informationen",
