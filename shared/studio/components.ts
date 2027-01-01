@@ -500,6 +500,10 @@ export function remapInteractIds<T extends PageBlock>(blocks: readonly T[], map:
         },
       } as PageBlock;
     }
+    if (next.vec) {
+      const re = <V extends { react?: Array<{ key: string }> }>(x: V): V => (x.react ? { ...x, react: x.react.map((r) => ({ ...r, key: key(r.key) as string })) } : x);
+      next = { ...next, vec: { ...next.vec, ...(next.vec.shapes ? { shapes: next.vec.shapes.map(re) } : {}), ...(next.vec.connectors ? { connectors: next.vec.connectors.map(re) } : {}) } } as PageBlock;
+    }
     if (next.type === "section" || next.type === "modal") return { ...next, data: { ...next.data, columns: next.data.columns.map((c) => ({ blocks: c.blocks.map(one) })) } } as PageBlock;
     return next;
   };

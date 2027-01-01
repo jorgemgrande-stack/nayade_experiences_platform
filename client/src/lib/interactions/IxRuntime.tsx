@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
 import { tabAltMechanismDevices, type TabDevice } from "@shared/studio/tabResponsive";
-import { vectorEmits } from "@shared/studio/vector";
+import { vectorEmits, vectorReadsTabs } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
 import { safeHref } from "@shared/studio/blockLink";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
@@ -88,6 +88,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
       if (block.anim?.seq) linked.add(block.id);
       if (block.anim?.trigger === "after" && block.anim.after) { linked.add(block.id); chained.add(block.anim.after.id); }
       byId.set(block.id, block);
+      if (vectorReadsTabs(block.vec)) linked.add(block.id);
       if (hasInteract(block) || vectorEmits(block.vec)) involved.add(block.id);
       for (const rule of block.interact?.on ?? []) {
         rules.push({ blockId: block.id, rule });

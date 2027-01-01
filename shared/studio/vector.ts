@@ -200,7 +200,8 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
 /** Estilo efectivo con el estado de la página: las reacciones que se cumplen se aplican en orden sobre el estilo base. */
 export function effectiveVecStyle(base: VecStyle | undefined, react: VecReact[] | undefined, state: Readonly<Record<string, string>>): VecStyle {
   let s: VecStyle = { ...(base ?? {}) };
-  for (const r of react ?? []) if (stateIs(state, r.key, r.is)) s = { ...s, ...r.style };
+  // Pestañas y carruseles empiezan en la primera: sin nadie que haya pulsado todavía, `tab:<bloque>` vale 0
+  for (const r of react ?? []) if (stateIs(r.key.startsWith("tab:") && state[r.key] === undefined ? { [r.key]: "0" } : state, r.key, r.is)) s = { ...s, ...r.style };
   return s;
 }
 
@@ -266,6 +267,9 @@ export function connectorGeometry(a: Rect, b: Rect, o: { fromAnchor?: VecAnchor;
 }
 
 /** La capa tiene alguna forma o conector que origina eventos (necesita el ejecutor de interacciones). */
+/** ¿Alguna forma o línea cambia según la pestaña activa? La página tiene entonces que llevar la cuenta, aunque no haya más interacciones. */
+export const vectorReadsTabs = (v: BlockVector | undefined): boolean => !!v && [...(v.shapes ?? []), ...(v.connectors ?? [])].some((x) => !!x.react?.some((r) => r.key.startsWith("tab:")));
+
 export const vectorEmits = (v: BlockVector | undefined): boolean => !!v && [...(v.shapes ?? []), ...(v.connectors ?? [])].some((x) => !!x.emit);
 
 /** Identificadores de los componentes a los que apuntan conectores del bloque (necesitan un elemento localizable en la página). */

@@ -3,6 +3,7 @@
  * conectores entre los módulos de una sección que los siguen cuando cambian de posición, con trazo, relleno, degradado, líneas
  * discontinuas y un estilo distinto cuando se cumple un estado de la página (por ejemplo, el elemento seleccionado).
  */
+import { flatBlocks } from "@shared/studio/components";
 import { createContext, useContext, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
@@ -57,24 +58,44 @@ function StyleFields({ id, s, onChange, fillToo }: { id: string; s: VecStyle; on
   );
 }
 
-function ReactFields({ id, react, onChange }: { id: string; react: VecReact[] | undefined; onChange: (r: VecReact[] | undefined) => void }) {
+/** Bloques de pestañas de la página, para elegirlos por su nombre en vez de escribir su identificador. */
+type TabSource = { id: string; label: string; items: string[] };
+
+function ReactFields({ id, react, tabs, onChange }: { id: string; react: VecReact[] | undefined; tabs: TabSource[]; onChange: (r: VecReact[] | undefined) => void }) {
   const tx = useStudioText();
   const list = react ?? [];
   const set = (i: number, p: Partial<VecReact>) => onChange(list.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <div className="space-y-1.5 rounded bg-muted/50 p-1.5">
       <p className="text-xs font-medium">{tx("Cambia de estilo cuando…")}</p>
-      {list.map((r, i) => (
+      {list.map((r, i) => {
+        const source = tabs.find((t) => r.key === `tab:${t.id}`);
+        return (
         <div key={i} className="space-y-1">
+          {tabs.length > 0 && (
+            <select aria-label={tx("Se activa con")} value={source ? r.key : ""} onChange={(e) => set(i, e.target.value ? { key: e.target.value, is: "0" } : { key: "seleccion", is: "1" })} className={fieldCls}>
+              <option value="">{tx("Una clave de estado propia")}</option>
+              {tabs.map((t) => <option key={t.id} value={`tab:${t.id}`}>{tx("Pestaña activa de «{name}»", { name: t.label })}</option>)}
+            </select>
+          )}
           <div className="flex items-center gap-1">
-            <input aria-label={tx("Estado")} placeholder={tx("Estado")} value={r.key} onChange={(e) => set(i, { key: e.target.value })} className={fieldCls} />
-            <span>=</span>
-            <input aria-label={tx("Valor")} placeholder={tx("Valor")} value={r.is} onChange={(e) => set(i, { is: e.target.value })} className={fieldCls} />
+            {source ? (
+              <select aria-label={tx("Pestaña que lo activa")} value={r.is} onChange={(e) => set(i, { is: e.target.value })} className={fieldCls}>
+                {source.items.map((name, j) => <option key={j} value={String(j)}>{name || j + 1}</option>)}
+              </select>
+            ) : (
+              <>
+                <input aria-label={tx("Estado")} placeholder={tx("Estado")} value={r.key} onChange={(e) => set(i, { key: e.target.value })} className={fieldCls} />
+                <span>=</span>
+                <input aria-label={tx("Valor")} placeholder={tx("Valor")} value={r.is} onChange={(e) => set(i, { is: e.target.value })} className={fieldCls} />
+              </>
+            )}
             <button type="button" aria-label={tx("Quitar reacción")} onClick={() => onChange(list.filter((_, j) => j !== i).length ? list.filter((_, j) => j !== i) : undefined)} className="rounded p-1 hover:bg-muted"><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
           </div>
           <StyleFields id={`${id}-r${i}`} s={r.style} onChange={(st) => set(i, { style: st })} />
         </div>
-      ))}
+        );
+      })}
       {list.length < VEC_LIMITS.react && <button type="button" className={linkClass} onClick={() => onChange([...list, { key: "seleccion", is: "1", style: { stroke: "primary", width: 3 } }])}><Plus className="h-3 w-3" aria-hidden />{tx("Añadir un estilo por estado")}</button>}
     </div>
   );
@@ -155,13 +176,14 @@ function RadialTool({ onRun }: { onRun: (count: number, radius: number) => void 
 const pointsText = (p: number[] | undefined): string => (p ?? []).reduce<string[]>((a, n, i) => (i % 2 ? a : [...a, `${n},${p![i + 1]}`]), []).join(" ");
 const parsePoints = (t: string): number[] => t.trim().split(/\s+/).flatMap((pair) => pair.split(",").map(Number)).filter((n) => Number.isFinite(n));
 
-export function VectorEditor({ block, update, icon = false }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; /** Solo las formas, para dibujar un icono (sin capa, máscaras, estados ni conectores) */ icon?: boolean }) {
+export function VectorEditor({ block, update, icon = false, pageBlocks }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void; /** Toda la página: de aquí salen las pestañas que se pueden elegir */ pageBlocks?: PageBlock[]; /** Solo las formas, para dibujar un icono (sin capa, máscaras, estados ni conectores) */ icon?: boolean }) {
   const tx = useStudioText();
   if (block.type !== "section") return null;
   const vec: BlockVector = block.vec ?? {};
   const shapes = vec.shapes ?? [];
   const conns = vec.connectors ?? [];
   const inner = block.data.columns.flatMap((c) => c.blocks);
+  const tabs: TabSource[] = flatBlocks(pageBlocks ?? [block]).flatMap((b) => (b.type === "tabs" ? [{ id: b.id, label: b.label || b.data.title || tx("Pestañas"), items: b.data.items.map((t) => t.label) }] : []));
   const label = (b: PageBlock) => {
     const d = b.data as unknown as Record<string, unknown>;
     const t = [d.title, d.label, d.heading, d.text].find((v) => typeof v === "string" && v.trim());
@@ -235,7 +257,7 @@ export function VectorEditor({ block, update, icon = false }: { block: PageBlock
           )}
           {(s.kind === "rect" || s.kind === "ellipse") && !s.maskOf && <RadialTool onRun={(c, r) => radial(i, c, r)} />}
           {s.kind !== "line" && s.kind !== "arrow" && s.kind !== "path" ? <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo /> : <StyleFields id={`${block.id}-s${i}`} s={s.style ?? {}} onChange={(st) => setShape(i, { style: st })} fillToo={s.kind === "path"} />}
-          {!icon && <ReactFields id={`${block.id}-s${i}`} react={s.react} onChange={(r) => setShape(i, { react: r })} />}
+          {!icon && <ReactFields id={`${block.id}-s${i}`} tabs={tabs} react={s.react} onChange={(r) => setShape(i, { react: r })} />}
           {!icon && <EmitFields id={`${block.id}-s${i}`} emit={s.emit} onChange={(e) => setShape(i, { emit: e })} />}
         </fieldset>
       ))}
@@ -267,7 +289,7 @@ export function VectorEditor({ block, update, icon = false }: { block: PageBlock
             <label className="space-y-1 text-xs text-muted-foreground">{tx("Flechas")}<select value={c.arrow ?? "none"} onChange={(e) => setConn(i, { arrow: e.target.value === "none" ? undefined : (e.target.value as VecConnector["arrow"]) })} className={fieldCls}>{VEC_ARROWS.map((a) => <option key={a} value={a}>{tx(ARROW_LABEL[a])}</option>)}</select></label>
           </div>
           <StyleFields id={`${block.id}-c${i}`} s={c.style ?? {}} onChange={(st) => setConn(i, { style: st })} />
-          <ReactFields id={`${block.id}-c${i}`} react={c.react} onChange={(r) => setConn(i, { react: r })} />
+          <ReactFields id={`${block.id}-c${i}`} tabs={tabs} react={c.react} onChange={(r) => setConn(i, { react: r })} />
           <EmitFields id={`${block.id}-c${i}`} emit={c.emit} onChange={(e) => setConn(i, { emit: e })} />
         </fieldset>
       ))}
