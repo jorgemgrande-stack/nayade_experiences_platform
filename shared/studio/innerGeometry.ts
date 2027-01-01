@@ -16,7 +16,7 @@ import { DEVICE_MEDIA } from "./responsive";
 import { dimCss, normalizeDim, type BlockBoxModel, type Dim } from "./boxModel";
 import { isObj, lenCss, num, oneOf, normalizeLen, type Len } from "./lengths";
 
-export const GEO_REGIONS = ["page", "content", "items", "rows", "actions"] as const;
+export const GEO_REGIONS = ["page", "content", "items", "rows", "answers", "actions"] as const;
 export type GeoRegion = (typeof GEO_REGIONS)[number];
 export const GEO_ALIGNS = ["start", "center", "end"] as const;
 export type GeoAlign = (typeof GEO_ALIGNS)[number];
@@ -44,7 +44,7 @@ const GRID: GeoField[] = ["maxW", "align", "gap"];
 const ITEMS: GeoField[] = ["maxW", "minH", "pad"];
 const ACTIONS: GeoField[] = ["align", "gap"];
 const page = { page: PAGE };
-const list = { page: PAGE, content: BOX, items: ["pad"] as GeoField[], rows: ["minH", "pad"] as GeoField[] };
+const list = { page: PAGE, content: BOX, items: ["pad"] as GeoField[], rows: ["minH", "pad"] as GeoField[], answers: ["pad"] as GeoField[] };
 const cards = { page: PAGE, content: GRID, items: ITEMS };
 
 /** Qué partes (y qué medidas de cada una) tiene cada tipo de bloque. Lo que no está aquí no se ofrece ni genera CSS. */
@@ -122,6 +122,7 @@ function selectors(type: BlockType, id: string, lay: string): Record<GeoRegion, 
     content: `${lay} [data-geo="content"]`,
     items: `${lay} ${type === "accordion" || type === "faq" ? '[data-geo="item"]' : '[data-fx="item"]'}`,
     rows: `${lay} [data-geo="row"]`,
+    answers: `${lay} [data-geo="answer"]`,
     actions: `${lay} [data-geo="actions"]`,
   };
 }

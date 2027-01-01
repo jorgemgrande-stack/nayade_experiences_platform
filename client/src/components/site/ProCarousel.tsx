@@ -253,7 +253,8 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
       };
   const slideH = pro.height[device];
   const slideStyle: CSSProperties | undefined = slideH ? { height: `${slideH.v}${slideH.u}` } : undefined;
-  const slideCls = slideH ? "[&_img]:!aspect-auto [&_img]:!h-full [&_img]:object-cover [&>*]:h-full" : "";
+  // Con proporción propia, una altura fija encaja la imagen entera en vez de recortarla
+  const slideCls = slideH ? cn("[&_img]:!aspect-auto [&_img]:!h-full [&>*]:h-full", pro.natural ? "[&_img]:object-contain" : "[&_img]:object-cover") : pro.natural ? "self-center" : "";
   const visible = pro.fade ? [idx] : visibleRange(idx, n, view, center, loop);
   const arrowCls = cn(
     "z-10 flex items-center justify-center text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40",

@@ -6,6 +6,7 @@ export const STUDIO_DE_GEOMETRIA_INTERIOR: Record<string, string> = {
   "Caja del contenido": "Inhaltsbox",
   "Cada tarjeta o apartado": "Jede Karte bzw. jeder Abschnitt",
   "Fila visible de cada apartado": "Sichtbare Zeile jedes Abschnitts",
+  "Respuesta de cada apartado": "Antwort jedes Abschnitts",
   "Fila de botones": "Button-Zeile",
   "Colocación": "Position",
   "Relleno arriba": "Innenabstand oben",

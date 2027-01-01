@@ -231,7 +231,7 @@ export interface BlockDataMap {
   filter_list: { title: string; intro: string; typeLabel: string; modeLabel: string; layout: "grid" | "list"; showIndex: OnOff; startOpen: "open" | "closed"; anchorPrefix: string; items: FilterListItem[]; /** Elementos por página («Mostrar más»); sin él, todos a la vez */ pageSize?: number };
   collection_list: { title: string; intro: string; collection: string; typeField: string; modeField: string; groupByCategory: OnOff; sort: string; maxItems: string; pageSize: string; layout: "grid" | "list"; buttonLabel: string; showIndex: OnOff };
   map: { title: string; source: "sede" | "custom"; locationSlug: string; embedUrl: string; address: string; linkUrl: string; linkLabel: string; height: "s" | "m" | "l" | "xl" };
-  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string };
+  carousel: { title: string; images: CarouselMedia[]; perView: "2" | "3" | "4"; autoplay: OnOff; lightbox: OnOff; /** CAP-10: segundos por elemento de serie (3-15) */ interval?: string; /** «natural»: cada imagen con su proporción */ fit?: string };
   /** Tarjetas con imagen, título, texto y botón, en rejilla o en carrusel */
   cards: { title: string; intro: string; layout: "grid" | "carousel"; columns: "2" | "3" | "4"; /** «overlay»: foto de fondo con icono, texto y botón encima; «flip»: anverso y reverso */ variant?: "standard" | "overlay" | "flip"; /** ES-012 (solo diseño «Foto arriba»; todo opcional, «auto» = el aspecto de siempre) */ cardRadius?: "auto" | "none" | "s" | "l"; cardShadow?: "auto" | "none" | "s" | "l"; cardBorder?: "auto" | "none" | "strong"; cardRatio?: "auto" | "wide" | "square" | "tall"; cardOrientation?: "auto" | "horizontal"; cardAlign?: "auto" | "center"; cardLinkAll?: "auto" | "on"; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string; items: CardItem[] };
   /** Formulario a medida: cada envío entra en el CRM de la empresa como oportunidad, con todas las respuestas */
@@ -577,6 +577,8 @@ export interface CardItem {
   /** Tarjeta comercial (todo opcional; vacío = la tarjeta de siempre) */
   /** Encuadre vertical de la foto dentro de la tarjeta (para no cortar caras) */
   imageFocus?: CardImageFocus;
+  /** Antetítulo sobre el título, con estilo propio */
+  eyebrow?: string;
   /** Etiqueta sobre la foto (modalidad) */
   badge?: string;
   /** CAP-22: insignia semántica junto a la etiqueta */
@@ -623,6 +625,8 @@ export interface FeatureItem {
   icon: string;
   /** ES-013: icono propio (SVG saneado); sustituye al de serie */
   svg?: string;
+  /** Antetítulo sobre el título, con estilo propio */
+  eyebrow?: string;
   title: string;
   text: string;
   /** Foto opcional de la tarjeta (sustituye al icono) y su descripción para lectores de pantalla */
