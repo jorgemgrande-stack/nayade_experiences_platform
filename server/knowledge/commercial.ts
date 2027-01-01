@@ -38,7 +38,8 @@ export interface Tariff {
 const STATUS_TEXT: Record<TariffStatus, string> = {
   available: "",
   on_request: "se contrata bajo solicitud",
-  in_preparation: "en preparación, todavía no se puede contratar",
+  // La web publica estos productos como «Implantación asistida» (server/catalog/commercial/offer.ts): se ofrecen con propuesta, no en línea
+  in_preparation: "con implantación asistida: el equipo confirma alcance, plazos y condiciones en una propuesta, no se contrata en línea",
   coming_soon: "próximamente, todavía no disponible",
   waitlist: "solo lista de espera",
   paused: "no disponible por ahora",
@@ -73,7 +74,7 @@ const money = (cents: number, currency: string) => {
   return `${v} ${currency === "EUR" ? "€" : currency}`;
 };
 
-export function tariffLine(t: Tariff): string {
+export function tariffLine(t: Tariff, askedYearly = false): string {
   const vat = (included: boolean) => (included ? "IVA incluido" : "más IVA");
   const periods = ([["monthly", t.monthlyCents, "al mes"], ["yearly", t.yearlyCents, "al año"], ["once", t.onceCents, "en pago único"]] as const)
     .flatMap(([key, cents, label]) => (cents != null ? [{ text: `${money(cents, t.currency)} ${label}`, included: t.taxByPeriod?.[key] ?? t.taxIncluded }] : []));
@@ -82,7 +83,9 @@ export function tariffLine(t: Tariff): string {
   const unit = t.unit ? ` por ${t.unit}` : t.perSite ? " por sede" : "";
   const price = periods.length ? `${t.from ? "desde " : ""}${amounts}${unit}${sameVat ? `, ${vat(periods[0].included)}` : ""}` : "precio a consultar";
   const status = STATUS_TEXT[t.status];
-  return `${t.name}: ${price}${status ? ` (${status})` : ""}.`;
+  // Si preguntan por el año y solo hay cuota mensual, se dice: así nadie multiplica por doce ni da el dato por desconocido
+  const monthlyOnly = askedYearly && t.monthlyCents != null && t.yearlyCents == null ? " No tiene tarifa anual: se factura cada mes." : "";
+  return `${t.name}: ${price}${status ? ` (${status})` : ""}.${monthlyOnly}`;
 }
 
 const QUOTA_TEXT: Record<string, string> = { users: "usuarios", sites: "sedes", websites: "webs", storage_gb: "GB de almacenamiento" };
@@ -104,12 +107,14 @@ export function tariffAnswer(tariffs: readonly Tariff[], query: string, maxChars
   const named = namedTariffs(tariffs, query);
   const intent = INTENT.test(normalizeText(query));
   if (!named.length && !intent) return "";
-  const main = named.length ? named.slice(0, 5) : tariffs.filter((t) => t.isPlan);
+  // En la lista general no se ocupa sitio con lo que aún no se vende; si lo nombran, se responde
+  const main = named.length ? named.slice(0, 5) : tariffs.filter((t) => t.isPlan && t.status !== "coming_soon" && t.status !== "waitlist" && t.status !== "paused");
+  const askedYearly = /\b(anual\w*|al ano|por ano|year\w*|annual\w*|jahr\w*)\b/.test(normalizeText(query));
   const chosen = main.length ? main : tariffs.slice(0, 6);
   const rest = named.length ? [] : tariffs.filter((t) => !chosen.includes(t));
   const lines = [
     "Tarifas vigentes publicadas:",
-    ...chosen.map(tariffLine),
+    ...chosen.map((t) => tariffLine(t, askedYearly)),
     ...chosen.map(quotaLine),
   ].filter(Boolean);
   let out = "";
@@ -119,7 +124,7 @@ export function tariffAnswer(tariffs: readonly Tariff[], query: string, maxChars
   }
   if (out.length <= lines[0].length) return "";
   // Lo que no quepa no desaparece en silencio: se nombran los que entren y se dice que hay más
-  const others = [...chosen.filter((t) => !out.includes(tariffLine(t))), ...rest];
+  const others = [...chosen.filter((t) => !out.includes(tariffLine(t, askedYearly))), ...rest];
   const head = " Hay además otros productos con precio propio (pregunta por el que interese):";
   const names: string[] = [];
   for (const t of others) {
