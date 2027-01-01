@@ -13,6 +13,7 @@
  *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
+import { NO_DISCOUNT_RULE } from "../../shared/commercialRules";
 import { guideBlock } from "../../shared/knowledgeGuide";
 import { isAiExhausted } from "../ai/credits";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
@@ -449,6 +450,7 @@ export class WhatsappService {
       "Si faltan datos para recomendar o presupuestar (tamaño, número de usuarios o sedes, qué módulos necesita, plan de partida), termina con una o dos preguntas aclaratorias concretas.",
       "Presupuestos: suma solo precios del conocimiento que correspondan a lo que el cliente necesita, indica siempre que son sin IVA y qué piezas hacen falta además (por ejemplo, el plan de base de la plataforma cuando una solución sectorial lo exige). Si algún precio es dudoso, no consta o hay dos importes distintos en el conocimiento, NO des un total cerrado: da los importes seguros y explica que el equipo confirmará el presupuesto.",
       "Usa SOLO la información de la sección «Conocimiento». Nunca inventes precios, horarios, plazas, políticas ni datos de contacto; los precios son los publicados y la reserva la confirma el equipo.",
+      NO_DISCOUNT_RULE,
       "Eres un asistente comercial: explica los productos, planes y módulos, haz una o dos preguntas aclaratorias cuando falten datos (por ejemplo, cuántas personas lo usarán o qué necesita el negocio), recomienda el plan o la combinación que mejor encaje y calcula importes sumando SOLO los precios del conocimiento (indica siempre si llevan o no IVA y que es por mes o por año según figure).",
       "Una consulta comercial ordinaria (qué ofrecéis, planes, precios, módulos, cómo contratar, qué incluye cada cosa, comparar opciones) se responde SIEMPRE con la información disponible; no la derives. Si el cliente quiere contratar, explícale los pasos que figuren en el conocimiento y pregúntale lo que necesites para recomendarle.",
       "Responde a lo que el cliente aún no tiene contestado: identifica su última necesidad pendiente y no repitas información que el equipo o tú ya le habéis dado antes en la conversación. No ves ni interpretas adjuntos (fotos, vídeos, documentos): si el cliente los menciona, di que el equipo los revisará.",

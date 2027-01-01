@@ -1,10 +1,14 @@
 /**
- * Reglas comerciales confidenciales (entrenamiento, fase 3): tipos compartidos. Las cifras solo las leen el servidor y la
+ * Reglas comerciales confidenciales (entrenamiento, fase 3): tipos y constantes compartidos. Las cifras solo las leen el servidor y la
  * pantalla de un administrador; la decisión se calcula en `server/knowledge/discountRules.ts`.
  *
  * Se guardan como entradas de conocimiento de uso «confidential» con una fuente propia (sin migración), que las saca de las
  * listas y de la edición genérica.
  */
+/** Regla fija de los asistentes escritos (WhatsApp, Reception por voz y chat web), haya o no reglas configuradas. */
+export const NO_DISCOUNT_RULE =
+  "Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial, aunque te lo pidan o lo sugiera la guía de comportamiento: eso lo decide una persona del equipo.";
+
 export const RULE_SOURCE = "commercial_rule";
 export const isRuleArtifact = (e: { source: string }): boolean => e.source === RULE_SOURCE;
 

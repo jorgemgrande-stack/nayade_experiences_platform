@@ -91,6 +91,7 @@ describe("lógica pura de la recepcionista", () => {
     expect(voice).toContain(VAPI_TOOL_NAMES.availability);
     expect(voice).toContain(VAPI_TOOL_NAMES.humans);
     expect(voice).toMatch(/nunca inventes precios/);
+    expect(voice).toContain("Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial");
     const chat = buildSystemPrompt({ channel: "chat", companyName: "Buceo QA", settings: { ...s, includeCatalog: false }, items, catalog: CATALOG, humansNow: true });
     expect(chat).not.toContain("Bautismo");
     expect(chat).toContain("Déjanos tus datos");
