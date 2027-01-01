@@ -291,7 +291,7 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     const agId = await ess.userId("a", "agente");
     await ess.setCapability("a", "roles-custom", "active");
     // Módulos con licencia: sin ella las comprobaciones de acceso no llegarían a ejecutarse
-    for (const cap of ["travel-net", "tax-filings", "bill-cash", "bill-reports", "accounting-general", "shop-orders"]) await ess.setCapability("a", cap, "active");
+    for (const cap of ["travel-net", "tax-filings", "bill-cash", "bill-reports", "accounting-general", "shop-orders", "care-net"]) await ess.setCapability("a", cap, "active");
     const permissions = [
       "tpv.access", "tpv.sell", "tpv.open_close", "tpv.backoffice", "accounting.daily_control", "settings.manage",
       "crm.reservations.manage", "accounting.cash.view", "accounting.reports.view", "gestoria.view",
@@ -355,12 +355,15 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     const denied: Array<["q" | "m", string, unknown]> = [
       ["q", "crm.reservations.get", { id: foreign }],
       ["m", "crm.reservations.delete", { id: foreign }],
+      ["m", "careNet.sendReminderNow", { reservationId: foreign }],
       ["m", "cancellations.cancelReservationDirect", { reservationId: foreign, reason: "otra", compensationType: "ninguna" }],
       ["m", "dailyControl.cancelOperation", { type: "reservation", id: foreign }],
       ...(legacy ? [["m", "bookings.updateStatus", { id: Number(legacy.id), status: "cancelado" }] as ["m", string, unknown]] : []),
     ];
     for (const [kind, proc, input] of denied) expect([proc, errCode(await ess[kind]("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
     expect(await snapshot()).toBe(before);
+    // El rechazo del recordatorio se debe a la sede: administración llega a la comprobación de la cita
+    expect(errCode(await ess.m("a", "careNet.sendReminderNow", { reservationId: foreign }, adA))).not.toBe("FORBIDDEN");
 
     // Lo que suma toda la empresa exige trabajar en todas las sedes
     const company = ["cashRegister.listAccounts", "gestoria.executiveSummary", "financial.profitLoss.report", "financial.recurring.list"];
