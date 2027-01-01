@@ -29,8 +29,17 @@ const PHRASES = {
 } as const;
 export const dtmfPhrases = (language: string) => PHRASES[language.slice(0, 2).toLowerCase() as keyof typeof PHRASES] ?? PHRASES.es;
 
-/** El interlocutor dictando teclas («marca asterisco…»): con eso en su último turno, la herramienta no se ejecuta. */
-export const DTMF_DICTATED = "([Aa]sterisco|ASTERISCO|[Aa]lmohadilla|ALMOHADILLA|[*#]|\\b([Mm]arca|[Pp]ulsa|[Tt]eclea)(me|r)? +(el |la |los |las )?([0-9]|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b)";
+/**
+ * El interlocutor dictando teclas («marca asterisco…»): con eso en su último turno, la herramienta no se ejecuta. Sin
+ * marcas en línea «(?i)» (no consta cómo las trata Vapi): cada letra admite mayúscula y minúscula.
+ */
+const anyCase = (words: string): string => words.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+export const DTMF_DICTATED = [
+  "(", anyCase("asterisco"), "|", anyCase("almohadilla"), "|[*#]|",
+  "\\b(", anyCase("marca"), "|", anyCase("pulsa"), "|", anyCase("teclea"), ")(", anyCase("me"), "|", anyCase("r"), ")? +",
+  "((", anyCase("el"), "|", anyCase("la"), "|", anyCase("los"), "|", anyCase("las"), ") )?",
+  "([0-9]|", ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"].map(anyCase).join("|"), ")\\b)",
+].join("");
 
 /**
  * Plantilla de rechazo: «false» (se ejecuta) solo si hay alguna llamada a «dtmf» sin resultado todavía y todas ellas
