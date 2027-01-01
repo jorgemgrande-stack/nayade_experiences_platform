@@ -8,6 +8,7 @@
  * Aquí solo hay tipos, valores iniciales, plantillas y reglas de la dirección de la página: nada de servidor.
  */
 
+import { remapVecIds } from "./studio/vector";
 import type { Framing, Responsive } from "./studio/responsive";
 import type { BlockSpace } from "./studio/spacing";
 import type { BgLayer } from "./studio/layers";
@@ -186,7 +187,7 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+  tabs: { title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
@@ -463,6 +464,8 @@ export interface TabItem {
   label: string;
   /** Título de la ventana que enmarca la imagen de esta pestaña */
   frameTitle?: string;
+  /** Color del número de la pestaña (con «Numerar las pestañas»); vacío = los del tema */
+  numberColor?: string;
   /** ES-039: orden propio del interior de esta pestaña (lista de partes separada por comas; vacío = el de toda la pestañas) */
   order?: string;
   /** BE-03: orden propio de esta pestaña en tableta y móvil (herencia: móvil → tableta → escritorio) */
@@ -542,6 +545,8 @@ export interface FormFieldItem {
   showValue: string;
   /** CAP-07: clave estable del enlace de precarga (`#ancla?clave=valor`); vacío = la derivada de la pregunta (shared/studio/formPrefill.ts) */
   param?: string;
+  /** Solo texto corto y largo: textos iniciales según la dirección, una regla «condición => texto» por línea (shared/studio/formPrefill.ts) */
+  autoText?: string;
   /** Solo «file»: texto de ayuda bajo el campo, formatos admitidos («pdf,jpg») y tamaño máximo en MB (shared/formFiles.ts) */
   help?: string;
   accept?: string;
@@ -1188,7 +1193,14 @@ export function duplicateBlock(b: PageBlock): PageBlock {
  */
 export function duplicateBlocks(blocks: readonly PageBlock[]): PageBlock[] {
   const ids = new Map<string, string>();
-  return remapEffects(blocks.map((b) => copyBlock(b, ids)), ids);
+  return remapEffects(blocks.map((b) => copyBlock(b, ids)), ids).map((b) => remapCopiedVec(b, ids));
+}
+
+/** Los gráficos de la copia apuntan a los bloques de la copia; lo que quedó fuera de lo copiado no se toca. */
+function remapCopiedVec(b: PageBlock, ids: Map<string, string>): PageBlock {
+  const next = b.vec ? ({ ...b, vec: remapVecIds(b.vec, (id) => ids.get(id)) } as PageBlock) : b;
+  if (next.type !== "section" && next.type !== "modal") return next;
+  return { ...next, data: { ...next.data, columns: next.data.columns.map((c) => ({ blocks: c.blocks.map((x) => remapCopiedVec(x, ids)) })) } } as PageBlock;
 }
 
 function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {

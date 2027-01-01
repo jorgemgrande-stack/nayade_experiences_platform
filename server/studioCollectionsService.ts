@@ -12,7 +12,7 @@
 import type { PageBlock } from "../shared/pageBlocks";
 import {
   LIMITS, SCHEMA_TYPES, SORT_MODES, bindEntryToBlocks, brokenFieldLinks, buildEntrySeo, collectionSlugProblem, defaultTemplateBlocks,
-  entryPath, entrySlugProblem, entryToCsvRow, listingItems, planCsvImport, prefixProblem, slugify, templateSlugFor, toCsv, validateEntry,
+  entryPath, entrySlugProblem, entryToCsvRow, listingItems, planCsvImport, prefixProblem, slugify, sortRows, templateSlugFor, toCsv, validateEntry,
   validateFieldDefs,
   type CollectionDef, type EntryContent, type EntryData, type EntrySeo, type EntryStatus, type FieldDef, type ListRow, type ListingOptions,
   type ResolvedPrice, type SchemaType, type SortMode, type EntryInputRaw,
@@ -26,8 +26,16 @@ export class CollectionsError extends Error {
   }
 }
 
+export type PublicListing = { items: ReturnType<typeof listingItems>; typeLabel: string; modeLabel: string; found: boolean };
+const LISTING_MAX = 120;
+const LISTING_CACHE_MS = 30_000;
+const LISTING_CACHE_ENTRIES = 200;
+const listingCache = new Map<string, { at: number; value: PublicListing }>();
+
 export interface CollectionRow extends CollectionDef { id: number; version: number; createdAt: number; updatedAt: number }
 export interface PublishedSnapshot { slug: string; content: EntryContent }
+/** Lo mínimo de una ficha publicada para ordenar el listado: sin su contenido. */
+export interface PublishedKey { id: number; title: string; date: string; sortOrder: number; publishedAt: number }
 export interface EntryRow {
   id: number;
   collectionId: number;
@@ -60,6 +68,10 @@ export interface CollectionStore {
   replaceFields(id: number, fields: FieldDef[], now: number): Promise<void>;
   deleteCollection(id: number): Promise<void>;
   listEntries(collectionId: number, f?: { status?: EntryStatus; category?: string; q?: string }): Promise<EntryRow[]>;
+  /** Huella de las fichas publicadas: cambia al publicar, retirar, editar o eliminar cualquiera de ellas. */
+  publishedStamp(collectionId: number): Promise<string>;
+  listPublishedKeys(collectionId: number, dateKey: string | undefined): Promise<PublishedKey[]>;
+  getPublishedByIds(ids: number[]): Promise<Array<{ id: number; published: PublishedSnapshot }>>;
   getEntryById(id: number): Promise<EntryRow | null>;
   getEntryBySlug(collectionId: number, slug: string): Promise<EntryRow | null>;
   insertEntry(e: Omit<EntryRow, "id" | "version" | "createdAt" | "updatedAt" | "published" | "publishedAt" | "status">, actor: number | null, now: number): Promise<number>;
@@ -98,6 +110,8 @@ export interface Ports {
   };
   prices: PriceAdapter;
   now(): number;
+  /** Identifica a la empresa en curso para la caché de listados; sin él no hay caché. */
+  cacheScope?(): string;
 }
 export interface Actor { id?: number | null; name?: string | null }
 
@@ -453,15 +467,40 @@ export class CollectionsService {
     return out;
   }
 
-  /** Listado público de una colección: solo fichas PUBLICADAS, con los elementos de la «lista filtrable» existente. */
-  async publicListing(collectionSlug: string, o: ListingOptions = {}): Promise<{ items: ReturnType<typeof listingItems>; typeLabel: string; modeLabel: string; found: boolean }> {
+  /**
+   * Listado público de una colección: solo fichas PUBLICADAS, con los elementos de la «lista filtrable» existente.
+   * Para ordenar se lee lo mínimo de cada ficha; el contenido completo, solo de las que se muestran. El resultado se guarda
+   * unos segundos por empresa, y la huella de las publicadas impide servir uno anterior a un cambio.
+   */
+  async publicListing(collectionSlug: string, o: ListingOptions = {}): Promise<PublicListing> {
     const col = await this.store.getCollectionBySlug(collectionSlug);
     if (!col) return { items: [], typeLabel: "", modeLabel: "", found: false };
-    const rows: ListRow[] = (await this.store.listEntries(col.id, { status: "published" })).filter((e) => e.published).map((e) => ({ slug: e.published!.slug, title: e.published!.content.title, category: e.published!.content.category, sortOrder: e.sortOrder, publishedAt: e.publishedAt ?? 0, data: e.published!.content.data }));
-    const fieldLabel = (k?: string) => col.fields.find((f) => f.key === k && f.type === "select")?.label ?? "";
-    const ok = (k?: string) => (k && col.fields.some((f) => f.key === k && f.type === "select") ? k : undefined);
+    const scope = this.ports.cacheScope?.();
+    const key = scope === undefined ? null : JSON.stringify([scope, col.id, col.version, col.updatedAt, await this.store.publishedStamp(col.id), o.typeField, o.modeField, o.groupByCategory, o.sort, o.maxItems, o.buttonLabel]);
+    const now = this.ports.now();
+    const hit = key === null ? undefined : listingCache.get(key);
+    if (hit && now - hit.at < LISTING_CACHE_MS) return hit.value;
+
+    const dateKey = col.fields.find((f) => f.role === "date")?.key;
+    const keys = await this.store.listPublishedKeys(col.id, dateKey);
+    const shown = sortRows(
+      keys.map((k) => ({ ...k, slug: "", category: "", data: (dateKey ? { [dateKey]: k.date } : {}) as EntryData })),
+      (o.sort || col.sort) as SortMode, dateKey,
+    ).slice(0, Math.max(1, Math.min(o.maxItems ?? LISTING_MAX, LISTING_MAX)));
+    const snapshots = new Map((await this.store.getPublishedByIds(shown.map((k) => k.id))).map((e) => [e.id, e.published]));
+    const rows: ListRow[] = shown.flatMap((k) => {
+      const p = snapshots.get(k.id);
+      return p ? [{ slug: p.slug, title: p.content.title, category: p.content.category, sortOrder: k.sortOrder, publishedAt: k.publishedAt, data: p.content.data }] : [];
+    });
+    const fieldLabel = (f?: string) => col.fields.find((x) => x.key === f && x.type === "select")?.label ?? "";
+    const ok = (f?: string) => (f && col.fields.some((x) => x.key === f && x.type === "select") ? f : undefined);
     const opts: ListingOptions = { ...o, typeField: ok(o.typeField), modeField: ok(o.modeField) };
-    return { items: listingItems(col, rows, opts), typeLabel: opts.typeField ? fieldLabel(opts.typeField) : "Categoría", modeLabel: fieldLabel(opts.modeField), found: true };
+    const value = { items: listingItems(col, rows, opts), typeLabel: opts.typeField ? fieldLabel(opts.typeField) : "Categoría", modeLabel: fieldLabel(opts.modeField), found: true };
+    if (key !== null) {
+      if (listingCache.size >= LISTING_CACHE_ENTRIES) listingCache.delete(listingCache.keys().next().value!);
+      listingCache.set(key, { at: now, value });
+    }
+    return value;
   }
 
   // ─── CSV ────────────────────────────────────────────────────────────────────

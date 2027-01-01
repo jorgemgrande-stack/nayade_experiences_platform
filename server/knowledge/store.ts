@@ -66,6 +66,8 @@ export interface KnowledgeStore {
   schema(): Promise<SchemaStatus>;
   /** ¿Se puede guardar entrenamiento y confidencial? (migración 0121). Los almacenes en memoria no lo implementan: sí. */
   supportsUsage?(): Promise<boolean>;
+  /** Solo las entradas de una fuente. Sin él, se filtra sobre `list()`. */
+  bySource?(source: string): Promise<KnowledgeEntry[]>;
   list(): Promise<KnowledgeEntry[]>;
   legacy(): Promise<KnowledgeEntry[]>;
   /** Identificadores («r:<n>») que la empresa no quiere usar en WhatsApp. */
@@ -190,6 +192,8 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
     if (i.usage !== "information") throw new Error("El entrenamiento de asistentes todavía no está preparado en esta empresa");
     return false;
   }
+
+  bySource(source: string) { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries WHERE source = ${source}`)).map(toEntry)); }
 
   list() { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries ORDER BY priority DESC, id`)).map(toEntry)); }
 

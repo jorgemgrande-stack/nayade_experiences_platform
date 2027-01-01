@@ -282,7 +282,7 @@ function GlobalEditor({ id, canEdit, canPublish, canAdmin, denied, onGone }: { i
           {chosen ? (
             <ItemFocusContext.Provider value={{ focus: null, setFocus: () => {} }}>
               <StudioDeviceContext.Provider value="desktop">
-                <BlockInspector key={chosen.id} block={chosen} update={(fn) => !readOnly && edit(fn)} targets={[]} pro={false} tab={tab} onTab={setTab} />
+                <BlockInspector key={chosen.id} block={chosen} pageBlocks={blocks} update={(fn) => !readOnly && edit(fn)} targets={[]} pro={false} tab={tab} onTab={setTab} />
               </StudioDeviceContext.Provider>
             </ItemFocusContext.Provider>
           ) : (

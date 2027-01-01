@@ -4,6 +4,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getDb } from "./db";
+import { peekTenantContext } from "./_core/tenant";
 import { sanitizeRichHtml } from "./_core/htmlSanitize";
 import { CollectionsService, NO_PRICE_ADAPTER, type Actor, type PriceAdapter, type PriceOption, type Ports } from "./studioCollectionsService";
 import { TenantDbCollectionStore } from "./studioCollectionsStore";
@@ -65,6 +66,7 @@ export function defaultPorts(prices: PriceAdapter = experiencesPriceAdapter): Po
     },
     prices,
     now: () => Date.now(),
+    cacheScope: () => peekTenantContext()?.tenantId ?? "single",
   };
 }
 
