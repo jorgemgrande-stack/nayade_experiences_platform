@@ -2,7 +2,9 @@
  * Equivalencia exacta del comportamiento histórico de Elea (big-elephant), con Knowledge desactivado. Fija el hash del prompt
  * y del cuerpo del asistente que se sincroniza con Vapi: cualquier cambio (accidental o por la integración con Knowledge)
  * rompe esta prueba y obliga a una decisión expresa y a una nueva aprobación de Jorge antes de sincronizar.
- * Última decisión expresa (31/12, Dirección): se retira la prohibición de informar de planes y precios.
+ * Decisión expresa (31/12, Dirección): se retira la prohibición de informar de planes y precios.
+ * Última (1/1/2027, Dirección): el dato «callbackRequested» del análisis exige que pidan expresamente que les llamen. El
+ * prompt no cambia; del cuerpo del asistente solo cambia esa descripción.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -19,7 +21,7 @@ describe("Elea histórica: hashes fijados", () => {
     expect(sha(ELEA_KNOWLEDGE)).toBe("889e60919038716eac34fb128be656e9e4b0592e0396a59c8ac02909fc7a45ad");
   });
   it("cuerpo del asistente (sin webhook ni secreto)", () => {
-    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("b8ecf7751d75e519908d4da8a3cc90800fdd16e7abc01235770eb57b1df7265d");
+    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("de86cec91e2e9e5229a1fb75ef46f3cc366e37f51161c9c8626a7cb4ff8e56ed");
   });
   it("big-elephant resuelve exactamente el perfil histórico; la vista previa coincide byte a byte", async () => {
     const d = { tenantId: () => "big-elephant" };
