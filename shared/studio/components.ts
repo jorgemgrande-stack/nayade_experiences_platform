@@ -21,6 +21,7 @@
  */
 import { DEFAULT_BLOCK_STYLE, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_TONES, type BlockOf, type BlockStyle, type PageBlock } from "../pageBlocks";
 import { isPartColor } from "./parts";
+import { remapVecIds } from "./vector";
 import { walk } from "./tree";
 
 export const COMP_PROP_TYPES = ["text", "image", "color", "link", "visibility", "icon"] as const;
@@ -500,6 +501,7 @@ export function remapInteractIds<T extends PageBlock>(blocks: readonly T[], map:
         },
       } as PageBlock;
     }
+    if (next.vec) next = { ...next, vec: remapVecIds(next.vec, map) } as PageBlock;
     if (next.type === "section" || next.type === "modal") return { ...next, data: { ...next.data, columns: next.data.columns.map((c) => ({ blocks: c.blocks.map(one) })) } } as PageBlock;
     return next;
   };

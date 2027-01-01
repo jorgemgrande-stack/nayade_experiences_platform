@@ -92,4 +92,6 @@ export const STUDIO_DE_VECTORIAL: Record<string, string> = {
   "Al pasar el cursor (vuelve al salir)": "Beim Überfahren (kehrt beim Verlassen zurück)",
   "Texto alternativo (lectores de pantalla)": "Alternativtext (Screenreader)",
   "Sin texto alternativo, el control se anuncia con el nombre del estado.": "Ohne Alternativtext wird das Steuerelement mit dem Namen des Zustands angesagt.",
+  "Se activa con": "Ausgelöst durch",
+  "Pestaña que lo activa": "Auslösender Reiter",
 };

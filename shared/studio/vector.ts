@@ -266,6 +266,20 @@ export function connectorGeometry(a: Rect, b: Rect, o: { fromAnchor?: VecAnchor;
 }
 
 /** La capa tiene alguna forma o conector que origina eventos (necesita el ejecutor de interacciones). */
+/** ¿Alguna forma o línea cambia según la pestaña activa? La página tiene entonces que llevar la cuenta, aunque no haya más interacciones. */
+export const vectorTabIds = (v: BlockVector | undefined): string[] => [...(v?.shapes ?? []), ...(v?.connectors ?? [])].flatMap((x) => (x.react ?? []).flatMap((r) => (r.key.startsWith("tab:") ? [r.key.slice(4)] : [])));
+
+/** Lleva a los bloques nuevos de una copia todo lo que un gráfico dice de otros bloques: extremos, máscaras y pestañas que sigue. */
+export function remapVecIds(v: BlockVector, map: (id: string) => string | undefined): BlockVector {
+  const to = (id: string): string => map(id) ?? id;
+  const react = <T extends { react?: VecReact[] }>(x: T): T => (x.react ? { ...x, react: x.react.map((r) => (r.key.startsWith("tab:") ? { ...r, key: `tab:${to(r.key.slice(4))}` } : r)) } : x);
+  return {
+    ...v,
+    ...(v.shapes ? { shapes: v.shapes.map((s) => react(s.maskOf ? { ...s, maskOf: to(s.maskOf) } : s)) } : {}),
+    ...(v.connectors ? { connectors: v.connectors.map((c) => react({ ...c, from: to(c.from), to: to(c.to) })) } : {}),
+  };
+}
+
 export const vectorEmits = (v: BlockVector | undefined): boolean => !!v && [...(v.shapes ?? []), ...(v.connectors ?? [])].some((x) => !!x.emit);
 
 /** Identificadores de los componentes a los que apuntan conectores del bloque (necesitan un elemento localizable en la página). */
