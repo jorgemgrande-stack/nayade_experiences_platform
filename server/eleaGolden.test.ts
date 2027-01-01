@@ -54,3 +54,18 @@ describe("Elea: instrucciones sin contradicciones con sus herramientas", () => {
     expect(await promptWith(false)).not.toContain("consultar_conocimiento");
   });
 });
+
+describe("guía de comportamiento en la voz de Elea", () => {
+  const d = { tenantId: () => "big-elephant" };
+  const none = async () => null;
+
+  it("apagada: las instrucciones son idénticas; encendida: solo se añade la guía", async () => {
+    const base = await receptionProfileFor(d, { toolExtras: none, behaviourGuide: none });
+    expect(base).toEqual(ELEA_PROFILE);
+    const guided = await receptionProfileFor(d, { toolExtras: none, behaviourGuide: async () => "SYNTH-GUIA pregunta primero" });
+    const { systemPrompt, ...rest } = guided;
+    expect(rest).toEqual(ELEA_PROFILE);
+    expect(systemPrompt!.startsWith(`${buildPrompt(ELEA_PROFILE)}\n\n# Guía de comportamiento`)).toBe(true);
+    expect(systemPrompt!.endsWith("SYNTH-GUIA pregunta primero")).toBe(true);
+  });
+});

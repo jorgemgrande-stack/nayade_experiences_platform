@@ -3,8 +3,8 @@
  * Cada pareja `nombre=valor` rellena el campo cuya pregunta se llama así (sin tildes ni mayúsculas, con guiones: «Experiencia»
  * → `experiencia`, «Tipo de viaje» → `tipo-de-viaje`) SOLO si es un selector o botones de opción y el valor coincide con
  * una de sus opciones (sin distinguir tildes ni mayúsculas). El parámetro puede ser el nombre completo de la pregunta o una
- * de sus palabras si identifica un solo campo («¿Qué experiencia te interesa?» → `experiencia`). Nada se escribe en campos de texto: un enlace no puede meter texto
- * libre en el formulario de otra persona.
+ * de sus palabras si identifica un solo campo («¿Qué experiencia te interesa?» → `experiencia`). Un enlace nunca mete texto libre: los campos de texto
+ * solo reciben textos escritos por la empresa (ver `autoText`).
  *
  * CAP-07: el nombre del parámetro es VISIBLE y editable por campo (`param`): si la empresa lo escribe, ese nombre manda y
  * renombrar la pregunta no rompe los enlaces ya repartidos. Sin `param`, se deriva de la pregunta como siempre.
@@ -31,6 +31,27 @@ export function fieldKey(f: { label: string; param?: string }): string {
 
 /** Campos que admiten precarga por enlace (solo selectores y botones de opción). */
 export const isPrefillable = (kind: string): boolean => kind === "select" || kind === "radio";
+
+/** Campos de texto que admiten un texto inicial elegido por la dirección. */
+export const takesAutoText = (kind: string): boolean => kind === "text" || kind === "textarea";
+
+/**
+ * Texto inicial de un campo de texto según la dirección. Una regla por línea: `modulo=life-net&aviso=1 => Quiero que me aviséis…`.
+ * Los parámetros SOLO eligen entre los textos que escribió la empresa (nada de la dirección llega al formulario) y deben coincidir
+ * todos exactamente; gana la primera línea que se cumple. Sin condición antes de `=>`, la línea no hace nada.
+ */
+export function autoText(raw: string | undefined, query: string): string {
+  if (!raw || !query) return "";
+  const params = new URLSearchParams(query);
+  for (const line of raw.split(/\r?\n/)) {
+    const at = line.indexOf("=>");
+    if (at < 0) continue;
+    const wanted = Array.from(new URLSearchParams(line.slice(0, at).trim()));
+    const text = line.slice(at + 2).trim();
+    if (wanted.length && text && wanted.every(([k, v]) => v !== "" && params.get(k) === v)) return text;
+  }
+  return "";
+}
 
 /** Parámetros repetidos entre campos (el segundo nunca se alcanzaría): lista de los nombres duplicados. */
 export function duplicateParams(fields: Array<{ kind: string; label: string; param?: string }>): string[] {

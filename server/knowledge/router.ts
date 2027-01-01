@@ -11,6 +11,7 @@ import { listConsumerFlags, setConsumerFlag } from "./consumerFlags";
 import { documentsRouter } from "./documentsRouter";
 import { contractedConsumers } from "./rights";
 import { webExternaRouter } from "./webExternaRouter";
+import { guideRouter } from "./guideRouter";
 import { improvementsRouter } from "./improvementsRouter";
 import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
 import { getTenantIdOrDefault } from "../_core/tenant";
@@ -82,6 +83,7 @@ function runAutoSource(source: AutoSource, mode: "preview" | "apply", actor?: nu
 export const knowledgeRouter = router({
   documents: documentsRouter,
   webExterna: webExternaRouter,
+  guide: guideRouter,
   /** Asistentes que pueden usar el conocimiento en ESTA empresa (todo apagado por defecto; reversible; auditado). */
   /** Vista previa SOLO LECTURA de la transición del conocimiento histórico de Reception (no escribe nada; aplicar queda sin exponer hasta autorización de Dirección). */
   transitionPreview: adminProcedure.query(async () => handle(async () => (await import("./transition/runtime")).receptionTransitionPreview())),

@@ -1,6 +1,6 @@
 /** Iconos de las ventajas o servicios (módulo «Ventajas o servicios»): la lista cerrada de shared/studio/modules.ts. Un icono desconocido no rompe la página. */
 import {
-  Award, Baby, Bike, BookOpen, Briefcase, Building2, Calendar, Camera, Car, Check, Coffee, Compass, Download, Dumbbell, Flame, Gift, Globe, GraduationCap, Handshake, House, Key, Lightbulb, Lock, Mail, MessageCircle, Moon, Mountain, Music, Palette, PawPrint, Plane, Rocket, Search, Settings, Stethoscope, Sun, Target, ThumbsUp, TreePine, Trophy, Utensils, Video, Waves, Clock, Heart, Leaf, MapPin, Phone, Shield, Smile, Sparkles, Star, Crown, Tags, Truck, UserCog, Users, Wallet, Zap, type LucideIcon,
+  Award, Baby, Bike, BookOpen, Briefcase, Building2, Calendar, Camera, Car, Check, CirclePlay, Coffee, Compass, Download, Dumbbell, Flame, Gift, Globe, GraduationCap, Handshake, House, Key, Lightbulb, Lock, Mail, MessageCircle, Moon, Mountain, Music, Palette, PawPrint, Plane, Rocket, Search, Settings, Stethoscope, Sun, Target, ThumbsUp, TreePine, Trophy, Utensils, Video, Waves, Clock, Heart, Leaf, MapPin, Phone, Shield, Smile, Sparkles, Star, Crown, Tags, Truck, UserCog, Users, Wallet, Zap, type LucideIcon,
 } from "lucide-react";
 
 export const FEATURE_ICON_COMPONENTS: Record<string, LucideIcon> = {
@@ -38,6 +38,7 @@ export const FEATURE_ICON_COMPONENTS: Record<string, LucideIcon> = {
   handshake: Handshake,
   message: MessageCircle,
   video: Video,
+  playcircle: CirclePlay,
   download: Download,
   compass: Compass,
   building: Building2,

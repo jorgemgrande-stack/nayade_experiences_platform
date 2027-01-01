@@ -534,7 +534,7 @@ function tabsPlan(b: BlockOf<"tabs">, first: boolean, nested: boolean): Composit
   const notes: ConversionNote[] = [];
   nonDefaultParts(b, losses);
   if (d.layout && d.layout !== "top") losses.push({ code: "blockField", field: "layout" });
-  unmappedFields(d, TAB_KEYS_MAPPED, { selectorAlign: "start", selectorFallback: "auto", transition: "none", numbered: "off", deepLink: "off" }, losses);
+  unmappedFields(d, TAB_KEYS_MAPPED, { selectorAlign: "start", selectorFallback: "auto", transition: "none", numbered: "off", deepLink: "off", activeMark: "none" }, losses);
   d.items.forEach((t, i) => {
     for (const [k, v] of Object.entries(t)) if (!TAB_ITEM_MAPPED.has(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   });

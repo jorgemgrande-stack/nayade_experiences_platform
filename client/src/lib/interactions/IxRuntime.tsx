@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Device, PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
 import { tabAltMechanismDevices, type TabDevice } from "@shared/studio/tabResponsive";
-import { vectorEmits } from "@shared/studio/vector";
+import { vectorEmits, vectorTabIds } from "@shared/studio/vector";
 import { modalHref } from "@shared/studio/modal";
 import { safeHref } from "@shared/studio/blockLink";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
@@ -31,6 +31,7 @@ interface IxApi {
   setKey: (key: string, value: string | null) => void;
   /** Cambio de pestaña hecho por una persona: se publica para que otras reglas reaccionen */
   setTab: (blockId: string, index: number) => void;
+  follows: (blockId: string) => boolean;
   /** BE-03: dispositivos (d, t, m) en los que otra regla de la página elige las pestañas de este bloque */
   tabAltDevices: (blockId: string) => TabDevice[];
 }
@@ -88,13 +89,17 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
       if (block.anim?.seq) linked.add(block.id);
       if (block.anim?.trigger === "after" && block.anim.after) { linked.add(block.id); chained.add(block.anim.after.id); }
       byId.set(block.id, block);
+      if (vectorTabIds(block.vec).length) linked.add(block.id);
       if (hasInteract(block) || vectorEmits(block.vec)) involved.add(block.id);
       for (const rule of block.interact?.on ?? []) {
         rules.push({ blockId: block.id, rule });
         for (const a of rule.do) if (a.target) involved.add(a.target);
       }
     });
-    return { byId, rules, involved, linked, chained };
+    // Pestañas (o carruseles) de esta página que sigue algún gráfico: empiezan en la primera
+    const followed = new Set<string>();
+    for (const b of Array.from(byId.values())) for (const id of vectorTabIds(b.vec)) { const t = byId.get(id)?.type; if (t === "tabs" || t === "carousel") followed.add(id); }
+    return { byId, rules, involved, linked, chained, followed };
   }, [blocks]);
 
   const [state, setState] = useState<IxState>({});
@@ -190,7 +195,9 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
 
-  const api = useMemo<IxApi>(() => ({ state, active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id) }), [state, model, fire, rulesFor, setTab, setKey]);
+  // Solo para pintar: las reglas siguen trabajando con el estado real, así que nada se dispara al cargar
+  const shown = useMemo<IxState>(() => (model.followed.size ? { ...Object.fromEntries(Array.from(model.followed, (id) => [tabKey(id), "0"])), ...state } : state), [model, state]);
+  const api = useMemo<IxApi>(() => ({ state: shown, follows: (id) => model.followed.has(id), active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id) }), [shown, model, fire, rulesFor, setTab, setKey]);
   if (!enabled || !(model.involved.size || model.linked.size)) return <>{children}</>;
   return (
     <IxCtx.Provider value={api}>
@@ -288,12 +295,13 @@ export function useIxOpen(blockId: string | undefined): { requested: number[] | 
  * Pestañas: sincroniza la pestaña activa con el estado de la página (`tab:<bloque>`), en los dos sentidos.
  * Devuelve la pestaña pedida por una acción (o null) y una función para anunciar el cambio hecho por una persona.
  */
-export function useIxTab(blockId: string | undefined, count: number): { requested: number | null; announce: (i: number) => void; altDevices: TabDevice[] } {
+export function useIxTab(blockId: string | undefined, count: number): { requested: number | null; announce: (i: number) => void; /** Pestaña abierta por la dirección: solo se anuncia si algún gráfico la sigue */ arrive: (i: number) => void; altDevices: TabDevice[] } {
   const ix = useIx();
   const raw = ix && blockId ? ix.state[tabKey(blockId)] : undefined;
   const n = raw === undefined ? null : Number(raw);
   const requested = n !== null && Number.isFinite(n) && count > 0 ? Math.min(count - 1, Math.max(0, n)) : null;
   const announce = useCallback((i: number) => { if (ix && blockId) ix.setTab(blockId, i); }, [ix, blockId]);
   const altDevices = ix && blockId ? ix.tabAltDevices(blockId) : [];
-  return { requested, announce, altDevices };
+  const arrive = useCallback((i: number) => { if (ix && blockId && ix.follows(blockId)) ix.setTab(blockId, i); }, [ix, blockId]);
+  return { requested, announce, arrive, altDevices };
 }

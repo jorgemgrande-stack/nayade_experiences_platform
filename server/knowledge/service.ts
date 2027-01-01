@@ -8,6 +8,7 @@ import {
   renderKnowledgeBlock, retrieveKnowledge, type KnowledgeChannel, type KnowledgeConsumer, type KnowledgeEntry, type KnowledgeLevel, type KnowledgeResult,
   type KnowledgeStatus, type RetrieveResult, type Retrieved,
 } from "../../shared/knowledge";
+import { isGuideArtifact } from "../../shared/knowledgeGuide";
 import { tariffAnswer, tariffEntry, type Tariff } from "./commercial";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
@@ -145,7 +146,8 @@ export class KnowledgeService {
     let entries: KnowledgeEntry[] = [];
     let installed = true;
     try { entries = await this.store.list(); } catch (e) { if (e instanceof KnowledgeNotInstalled) installed = false; else throw e; }
-    return { entries: [...entries, ...(await this.store.legacy())], installed };
+    // La guía de comportamiento y los casos no son conocimiento: ni listas, ni cifras, ni fuentes, ni consumidores.
+    return { entries: [...entries.filter((e) => !isGuideArtifact(e)), ...(await this.store.legacy())], installed };
   }
 
   /** Lo que un canal puede llegar a ver: WhatsApp no recibe lo heredado que la empresa excluyó. */
@@ -227,7 +229,8 @@ export class KnowledgeService {
 
   private async mustGet(id: number) {
     const e = await this.store.get(id);
-    if (!e) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
+    // Sus identificadores tampoco sirven en las acciones genéricas: se gestionan solo en «Guías y casos».
+    if (!e || isGuideArtifact(e)) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
     return e;
   }
 
@@ -259,7 +262,10 @@ export class KnowledgeService {
     await this.store.update(id, applyUseRules<EntryInput>({ ...toInput(cur), level, ...(() => { const ch = Array.from(new Set(channels)).filter((c) => EXTERNAL_CHANNELS.includes(c)); const m = normalizeChannelMode(channelMode, ch); return { channels: m === "none" ? [] : ch, channelMode: m }; })(), manualOverride: true }), actor);
   }
 
-  versions(id: number) { return this.store.versions(id); }
+  async versions(id: number) {
+    const e = await this.store.get(id);
+    return e && isGuideArtifact(e) ? [] : this.store.versions(id);
+  }
   /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
   async sources() {
     const rows = await this.store.sources();

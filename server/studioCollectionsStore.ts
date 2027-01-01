@@ -7,7 +7,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getDb } from "./db";
-import type { CollectionRow, CollectionStore, EntryRow, PublishedSnapshot, VersionRow } from "./studioCollectionsService";
+import type { CollectionRow, CollectionStore, EntryRow, PublishedKey, PublishedSnapshot, VersionRow } from "./studioCollectionsService";
 import type { EntryData, EntryStatus, FieldDef, FieldRole, FieldType, SchemaType, SortMode } from "../shared/studio/collections";
 
 export class CollectionsNotInstalled extends Error {
@@ -123,6 +123,24 @@ export class TenantDbCollectionStore implements CollectionStore {
     if (f.category) conds.push(sql`category = ${f.category}`);
     if (f.q) conds.push(sql`(title LIKE ${`%${f.q.replace(/[%_\\]/g, "\\$&")}%`} OR slug LIKE ${`%${f.q.replace(/[%_\\]/g, "\\$&")}%`})`);
     return (await rows(sql`SELECT * FROM studio_collection_entries WHERE ${sql.join(conds, sql` AND `)} ORDER BY sort_order ASC, id ASC`)).map(toEntry);
+  }
+  async publishedStamp(collectionId: number) {
+    const [r] = await rows(sql`SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS m, COALESCE(SUM(version), 0) AS v FROM studio_collection_entries WHERE collection_id = ${collectionId} AND status = 'published'`);
+    return `${Number(r.n)}.${Number(r.m)}.${Number(r.v)}`;
+  }
+  async listPublishedKeys(collectionId: number, dateKey: string | undefined): Promise<PublishedKey[]> {
+    // Sin campo de fecha, una ruta que no existe: la columna sale vacía
+    const path = `$.content.data.${dateKey ?? "sin_fecha"}`;
+    const r = await rows(sql`SELECT id, sort_order, published_at, JSON_UNQUOTE(JSON_EXTRACT(published, '$.content.title')) AS title, IF(JSON_TYPE(JSON_EXTRACT(published, ${path})) = 'STRING', JSON_UNQUOTE(JSON_EXTRACT(published, ${path})), '') AS date_value FROM studio_collection_entries WHERE collection_id = ${collectionId} AND status = 'published' AND published IS NOT NULL ORDER BY sort_order ASC, id ASC`);
+    return r.map((x) => ({ id: Number(x.id), title: String(x.title ?? ""), date: String(x.date_value ?? ""), sortOrder: Number(x.sort_order), publishedAt: x.published_at == null ? 0 : Number(x.published_at) }));
+  }
+  async getPublishedByIds(ids: number[]) {
+    if (!ids.length) return [];
+    const r = await rows(sql`SELECT id, published FROM studio_collection_entries WHERE id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) AND status = 'published'`);
+    return r.flatMap((x) => {
+      const published = json<PublishedSnapshot | null>(x.published, null);
+      return published ? [{ id: Number(x.id), published }] : [];
+    });
   }
   async getEntryById(id: number) { const r = await rows(sql`SELECT * FROM studio_collection_entries WHERE id = ${id}`); return r[0] ? toEntry(r[0]) : null; }
   async getEntryBySlug(collectionId: number, slug: string) { const r = await rows(sql`SELECT * FROM studio_collection_entries WHERE collection_id = ${collectionId} AND slug = ${slug}`); return r[0] ? toEntry(r[0]) : null; }

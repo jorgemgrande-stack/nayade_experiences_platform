@@ -9,6 +9,7 @@
  * El texto fijo no lleva importes: los precios vigentes los da `consultar_conocimiento` (Elephant Knowledge) cuando la empresa la
  * tiene activada. Lo que el asistente no sepa, lo reconoce y ofrece contacto humano.
  */
+import { guideBlock } from "../shared/knowledgeGuide";
 import { dtmfChoice, dtmfRule, dtmfTools, hasMaskedValue, parseDtmfTransfer, type DtmfTransfer } from "./voiceDtmfTransfer";
 import { markSent, preserveLiveAssistant, type ChosenByCompany } from "./voicePreserve";
 import { applyVoiceChoice } from "./voiceChoice";
@@ -248,6 +249,8 @@ export interface ProfileOptions {
   toolExtras?: () => Promise<ToolExtras | null>;
   /** Al escribir en Vapi: un fallo al leer lo activado detiene la operación en vez de retirar herramientas. */
   strictTools?: boolean;
+  /** Guía de comportamiento aprobada y encendida para voz; null = ninguna. Por defecto, la de la empresa en curso. */
+  behaviourGuide?: () => Promise<string | null>;
   /** Asistente que la recepcionista creó desde su propia pantalla (pruebas). Por defecto: el de la configuración de la empresa. */
   receptionAssistantId?: () => Promise<string | null>;
 }
@@ -317,8 +320,12 @@ const isMissingTable = (err: unknown): boolean => {
 };
 
 async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: ProfileOptions): Promise<AssistantProfile> {
+  // Quien sustituye los datos de la empresa (`toolExtras`, solo pruebas) los sustituye todos: no se lee la base por detrás
+  const guide = await (opts.behaviourGuide ?? (opts.toolExtras ? async () => null : () => companyVoiceGuide(!!opts.strictTools)))();
+  // Sin guía devuelve el mismo perfil: las instrucciones no cambian ni un byte
+  const guided = (p: AssistantProfile): AssistantProfile => (guide ? { ...p, systemPrompt: `${p.systemPrompt ?? buildPrompt(p)}\n\n${guideBlock(guide)}` } : p);
   const found = await (opts.toolExtras ?? (() => companyToolExtras(deps.tenantId(), !!opts.strictTools)))();
-  if (!found || !found.settings.enabled) return profile;
+  if (!found || !found.settings.enabled) return guided(profile);
   const consented = deps.vault ? { ...found, transferConsent: (await deps.vault().resolve("vapi")).setupVoiceTransfer || null } : found;
   const x = { ...consented, dtmfExtensions: authorizedDtmf(deps.tenantId(), consented) };
   if (opts.strictTools && parseDtmfTransfer(x.transferConsent) && x.ownNumbers === undefined) throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer tu centralita: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
@@ -326,8 +333,17 @@ async function withTools(profile: AssistantProfile, deps: ProfileDeps, opts: Pro
   // big-elephant parte del perfil histórico de Elea: con la recepcionista activada se le suma lo que la empresa ha guardado
   // en su pantalla (las demás empresas ya lo llevan en su propio perfil). El texto base sabe qué herramientas habrá.
   if (isEleaTenant(deps.tenantId())) profile = withCompanySettings(active ? { ...profile, toolExtras: x } : profile, found.settings);
+  profile = guided(profile);
   if (!active) return profile;
   return { ...profile, systemPrompt: `${profile.systemPrompt ?? buildPrompt(profile)}\n${toolRules(x)}`, toolExtras: x };
+}
+
+async function companyVoiceGuide(strict: boolean): Promise<string | null> {
+  try {
+    return await (await import("./knowledge/guideRuntime")).activeGuide("voice", strict);
+  } catch {
+    throw new VoiceSetupError("BAD_GATEWAY", "No se ha podido leer la guía de comportamiento: no se ha cambiado nada en Vapi. Inténtalo de nuevo.");
+  }
 }
 
 /** Big Elephant tiene además confirmadas las extensiones de personas de su centralita, aunque se configurasen fuera de la plataforma. */

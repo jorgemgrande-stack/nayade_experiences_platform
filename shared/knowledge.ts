@@ -106,7 +106,7 @@ export interface KnowledgeEntry {
 export const KNOWLEDGE_USES = ["information", "training", "confidential"] as const;
 export type KnowledgeUse = (typeof KNOWLEDGE_USES)[number];
 /** Materias del entrenamiento; se guardan en `category`. */
-export const TRAINING_TOPICS = ["personality", "behaviour", "arguments", "objections", "negotiation", "cross_sell", "sectors", "closing", "examples"] as const;
+export const TRAINING_TOPICS = ["personality", "behaviour", "arguments", "objections", "negotiation", "cross_sell", "sectors", "closing", "refusals", "examples"] as const;
 export type TrainingTopic = (typeof TRAINING_TOPICS)[number];
 export const usageOf = (e: { usage?: KnowledgeUse }): KnowledgeUse => e.usage ?? "information";
 /** El más reservado de varios usos: una operación en bloque (aprobar un documento) nunca rebaja una clasificación. */
