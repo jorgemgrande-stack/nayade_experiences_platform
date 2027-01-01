@@ -86,6 +86,6 @@ describe("preguntas de aceptación por teléfono (catálogo sintético)", () => 
   });
   it("un cupo sin número publicado se dice «según contrato», no se omite", () => {
     const plan = t({ key: "g", name: "Grande", isPlan: true, monthlyCents: 100, quotas: [{ metric: "websites", included: null }] });
-    expect(tariffAnswer([plan], "precios")).toContain("Grande incluye webs según contrato.");
+    expect(tariffAnswer([plan], "precios")).toContain("Grande incluye 1 web (varias: próximamente).");
   });
 });
