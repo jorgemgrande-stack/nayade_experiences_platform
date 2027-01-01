@@ -153,6 +153,38 @@ describe("negativas, remisiones, preguntas y presupuestos: se envían", () => {
   ])("publicado «%s», dicho de otra forma: %s", (published, reply) => expect(unbackedOffer(reply, published)).toBeNull());
 });
 
+describe("más formas de ofrecer (segunda revisión)", () => {
+  it.each([
+    "Puedo dejártelo en 20 €.",
+    "Podemos dejártelo en 20 €.",
+    "Para ti serían 20 € en lugar de 25.",
+    "Te puedo hacer un 15 %.",
+    "Te podemos hacer un 15 %.",
+    "Podemos aplicar un 15 %.",
+    "Ich kann Ihnen 15 % anbieten.",
+    "Wir gewähren Ihnen 10 %.",
+    "El primer mes no se cobra.",
+    "El primer mes no te lo cobraremos.",
+    "No vas a pagar matrícula.",
+    "La matrícula no la pagas.",
+    "Sie müssen die Anmeldegebühr nicht zahlen.",
+    "Die Anmeldegebühr entfällt.",
+  ])("se retiene: %s", (reply) => {
+    expect(unbackedOffer(reply, "")).not.toBeNull();
+    expect(unbackedOffer(reply, `${TRIAL}\n${GROUPS}`)).not.toBeNull();
+  });
+});
+
+describe("pregunta repetida", () => {
+  it.each([
+    "¿Quieres probarlo gratis? Si quieres te ayudo.",
+    "¿Buscas la prueba gratis? Claro, dura 14 días.",
+    "¿Quieres probarlo gratis? Sí, son 14 días.",
+  ])("con la prueba publicada se envía: %s", (reply) => expect(unbackedOffer(reply, TRIAL)).toBeNull());
+  it.each(["¿Descuento? ¡Claro que sí!", "¿Descuento? Sí.", "¿Buscas la instalación gratis? Claro, sin problema."])("sin respaldo se retiene: %s", (reply) =>
+    expect(unbackedOffer(reply, TRIAL)).not.toBeNull());
+});
+
 describe("ningún asistente puede conceder un descuento", () => {
   it("el servicio de decisión no está conectado a ningún asistente", () => {
     for (const file of ["server/whatsappCloud/service.ts", "server/whatsappCloud/runtime.ts", "server/receptionAi/service.ts", "server/receptionAi/runtime.ts", "server/voiceElea.ts"]) {

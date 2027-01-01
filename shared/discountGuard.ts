@@ -25,8 +25,10 @@ const TERMS: ReadonlyArray<{ kind: Kind; figure?: boolean; re: RegExp }> = [
   { kind: "price", re: /\b(descuent\w*|dtos?\b|descont\w+|rebaj\w+|bonific\w+|precios? especial\w*|condicion(es)? especial\w*|mitad de precio|(te|os|se|le) lo (dejo|dejamos|dejaria)|(te|os|le) (quito|quitamos|resto|restamos)|discount\w*|half price|rabatt\w*|\w*nachlass\w*|ermassig\w*|skonto|halben preis|remise\w*|reduction\w*|scont[oi]\w*|desconto\w*)/g },
   { kind: "price", re: /\b((te|os|le) (hago|hacemos) (un )?(buen )?precio|(te|os|se|le) l[oa]s? (puedo|podemos|podria|podriamos) dejar|(te|os|le) (aplico|aplicamos|hago|hacemos) (un |el )?-? ?\d+(?:[.,]\d+)? ?%|sonderpreis\w*|(senk|reduzier)\w+|auf \d+(?:[.,]\d+)? ?(€|euros?\b) (senken|reduzieren|runter\w*))|(?<![\w.,])- ?\d+(?:[.,]\d+)? ?%|\b(en vez de|en lugar de|statt|anstatt|instead of) \d+(?:[.,]\d+)? ?(€|euros?\b)/g },
   { kind: "free", re: /\b(no (tendras|tienes|tiene|tendra|tendreis|tendran|teneis) que (pagar|abonar)( nada)?|no (te|os|le) (va a |vas a |van a )?(costar\w*|cuesta\w*) (nada|ni un\w*)|no (cuesta|costara) nada|no paga[ns]?\b|corre[ns]? (de|por) (nuestra )?(parte|cuenta)( nuestra)?|(te|os|le) l[oa]s? (perdon|exoner|regal)\w+|paga[sn]? \d+ y (vienen|te llevas|llevas|disfrutas) \d+|(llevas|te llevas) \d+ y pagas \d+|(zahl(t|st|en)|kostet( (sie|dich|euch|ihnen))?) nichts|erlass\w+|geht aufs haus|ohne aufpreis)/g },
+  { kind: "price", re: /\b((puedo|podemos|podria|podriamos) (dejar(te|os|se|le)l[oa]s? (en|a|por)\b|(hacer|aplicar|ofrecer)(te|os|le)? un \d+(?:[.,]\d+)? ?%)|(ihnen|dir|euch) \d+(?:[.,]\d+)? ?% (anbieten|geben|gewahren)|(gewahren|gebe|geben|biete|bieten) (wir |ich )?(ihnen|dir|euch) \d+(?:[.,]\d+)? ?%)|\d+(?:[.,]\d+)? ?(€|euros?) (en vez de|en lugar de|statt|anstatt) \d+(?:[.,]\d+)?/g },
+  { kind: "free", re: /\b(no (se |te |os |le )?(l[oa]s? )?(cobr\w+|pagas\b|pagaras\b)|no (vas a|va a|van a|vais a) (tener que )?pagar)|(?<=\b(muss|brauch)\w*\b[^.!?]{0,60})\bnicht (zu )?(be)?zahlen\b|(?<=(gebuhr|kosten|pauschale|beitrag|zuschlag)\w*( \w+){0,2} )entfall\w+/g },
   { kind: "price", figure: true, re: /\b(ahorr\w+|saves?\b|savings?\b|spar(en|st|t|e)\b|ersparnis|economis\w+|risparmi\w+|poupa\w+)|(%|€|\beuros?\b|por ciento|prozent|percent) (de )?(menos|off\b|weniger|de moins)|\bmas (barato|economico)\b|\bgunstiger\b|\bcheaper\b/g },
-  { kind: "free", re: /\b(gratis\b|gratuit\w*|sin (ningun )?(coste|costo|cargo)\b|no (tiene|tendra|lleva|supone) (ningun )?(coste|costo|cargo)|de regalo\b|(te|os|le|les) (lo |la )?regal\w+|regalamos|regalaremos|invita la casa|por cuenta de la casa|no (te |os |le )?(cobr\w+|pagas\b|pagaras\b)|(te|os|le) (perdon|exoner)\w+|kostenlos\w*|kostenfrei\w*|umsonst|geschenkt\b|schenken|(?<!feel )free\b(?! to\b)|offerts?\b|(est|sera|vous) offertes?\b|omaggio|[23] ?x ?[12]\b)|(?<![\d.,])0 ?(€|euros?\b)/g },
+  { kind: "free", re: /\b(gratis\b|gratuit\w*|sin (ningun )?(coste|costo|cargo)\b|no (tiene|tendra|lleva|supone) (ningun )?(coste|costo|cargo)|de regalo\b|(te|os|le|les) (lo |la )?regal\w+|regalamos|regalaremos|invita la casa|por cuenta de la casa|(te|os|le) (perdon|exoner)\w+|kostenlos\w*|kostenfrei\w*|umsonst|geschenkt\b|schenken|(?<!feel )free\b(?! to\b)|offerts?\b|(est|sera|vous) offertes?\b|omaggio|[23] ?x ?[12]\b)|(?<![\d.,])0 ?(€|euros?\b)/g },
 ];
 
 /** Lo que puede haber entre la negación y la oferta para que sea una negativa («no puedo hacerte un 10 % de descuento»). */
@@ -48,8 +50,8 @@ const CONTACT = /\b(dejanos|deja(nos)? (tus|sus) datos|te llamamos|te contact\w+
 const GRANTS = /\b(aplic\w+|hacemos|hago|haremos|damos|doy|dejo|dejamos|ofrec\w+)/;
 /** «¿Buscas algún descuento?»: pregunta al cliente, no ofrece. */
 const ASKS = /^\W*(buscas?|buscan|preguntas?( por)?|te interesa|le interesa|necesitas?|suchen|suchst|interessier\w+)\b[^\d]*\?$/;
-/** «¿Descuento? ¡Claro que sí!» */
-const ECHO_YES = /\b(descuent\w*|rebaj\w*|rabatt\w*|discount\w*|gratis|gratuit\w*)[^.?!\n]*\?\s*[¡!]*\s*(si|claro(?! que no)|por supuesto|ja|naturlich|gern\w*|klar|of course|yes)\b/;
+/** «¿Descuento? ¡Claro que sí!». Sobre el texto con acentos: «Si quieres…» es condicional, no un sí. */
+const YES = /^[\s¡!]*(sí(?![a-záéíóúñ])|si(?=\s*(?:[,.!]|$))|claro(?!\s+que\s+no)|por supuesto|ja(?![a-zäöü])|natürlich|gern|klar|of course|yes\b)/i;
 /** Un presupuesto gratis y sin compromiso no es una condición comercial. */
 const QUOTE_NOUN = String.raw`(?:presupuestos?|angebot\w*|offerten?|kostenvoranschlag|quotes?|devis|preventivo|orcamento)`;
 const QUOTE_FREE = String.raw`(?:gratis|gratuit\w*|sin (?:ningun )?(?:coste|costo|cargo|compromiso)|kostenlos\w*|kostenfrei\w*|free)`;
@@ -58,10 +60,10 @@ const QUOTE = new RegExp(String.raw`\b${QUOTE_NOUN}(?:\s+(?:es|ist|sale|fur sie|
 interface Hit { kind: Kind; clause: string; token: string }
 
 /** Ofertas afirmadas (no negadas) de una frase. */
-function offers(sentence: string): Hit[] {
+function offers(sentence: string, asked = false): Hit[] {
   const out: Hit[] = [];
   const figure = /\d/.test(sentence);
-  if (ASKS.test(sentence)) return out;
+  if (!asked && ASKS.test(sentence)) return out;
   for (const clause of clauses(sentence.replace(QUOTE, " presupuesto "))) {
     for (const t of TERMS) {
       if (t.figure && !figure) continue;
@@ -78,7 +80,7 @@ function offers(sentence: string): Hit[] {
 
 const COMMON = new Set(
   ("claro si tambien ademas puedes puede podemos tienes tiene tenemos teneis hay es son esta estan ofrecemos ofrece hacemos incluye incluido incluida incluimos disponemos recuerda perfecto genial bien totalmente completamente todo toda siempre hola gracias exacto correcto efectivamente ahora actualmente solo pues vale nuestro nuestra vuestro euros euro eur por ciento lo la los las un una unos unas el de del en con para y o que al te os le se tu su ti " +
-    "cuesta cuestan precio vale sale hago durante hasta antes vorher bis mes meses dia dias hora horas semana semanas ano anos monat monate monaten tag tage tagen stunde stunden konnen kann " +
+    "quieres quiere buscas busca preguntas interesa ihnen dir euch cuesta cuestan precio vale sale hago durante hasta antes vorher bis mes meses dia dias hora horas semana semanas ano anos monat monate monaten tag tage tagen stunde stunden konnen kann " +
     "your the is are you we have get our with for and of it ja nein der die das den dem ist sind sie wir du mit und fur bei ein eine einen es gibt auch ihr ihre naturlich gerne").split(" "),
 );
 const subject = (s: string) => {
@@ -115,20 +117,11 @@ export function unbackedOffer(reply: string, published: string): string | null {
     .filter((u) => u.kinds.size > 0);
   const anywhere = new Set(numbers(norm(published)));
 
-  const echo = norm(reply);
-  if (ECHO_YES.test(echo)) return echo;
-
-  for (const sentence of sentences(reply)) {
-    const hits = offers(sentence);
-    if (!hits.length) continue;
+  const backed = (sentence: string, hits: Hit[]) => {
     const figures = numbers(sentence);
-    if (!figures.length && hits.every((h) => h.kind === "price")) {
-      if (PERSON.test(sentence) && DECIDES.test(sentence)) continue;
-      if (ABOUT.test(sentence) && CONTACT.test(sentence) && !GRANTS.test(sentence)) continue;
-    }
     const percents = amounts(sentence).filter((a) => a.endsWith("%"));
     const euros = new Set(amounts(sentence).filter((a) => a.endsWith("€")).map((a) => a.slice(0, -1)));
-    const backed = hits.every((hit) => {
+    return hits.every((hit) => {
       const own = subject(hit.clause);
       const words = own.length ? own : subject(sentence);
       return units.some((u) => {
@@ -141,7 +134,25 @@ export function unbackedOffer(reply: string, published: string): string | null {
         return figures.length > 0 && u.words.size === 0;
       });
     });
-    if (!backed) return sentence;
+  };
+
+  // Una pregunta repetida y contestada que sí afirma lo que pregunta
+  const raw = reply.split(/(?<=[.!?…])\s+|\n+/).filter((p) => p.trim());
+  for (let i = 0; i + 1 < raw.length; i++) {
+    if (!raw[i].trim().endsWith("?") || !YES.test(raw[i + 1])) continue;
+    const question = norm(raw[i]);
+    const hits = offers(question, true);
+    if (hits.length && !backed(question, hits)) return question;
+  }
+
+  for (const sentence of sentences(reply)) {
+    const hits = offers(sentence);
+    if (!hits.length) continue;
+    if (!numbers(sentence).length && hits.every((h) => h.kind === "price")) {
+      if (PERSON.test(sentence) && DECIDES.test(sentence)) continue;
+      if (ABOUT.test(sentence) && CONTACT.test(sentence) && !GRANTS.test(sentence)) continue;
+    }
+    if (!backed(sentence, hits)) return sentence;
   }
   return null;
 }
