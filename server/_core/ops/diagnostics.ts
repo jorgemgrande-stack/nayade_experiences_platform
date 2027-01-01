@@ -35,6 +35,8 @@ export interface DiagnosticsDeps {
   quotas?: { listQuotas(tenantId: string): Promise<Quota[]> };
   /** Última versión de esquema esperada (migración más reciente conocida). */
   expectedSchemaVersion?: string;
+  /** Migraciones retenidas: anotadas en una empresa, no cuentan como su última versión. */
+  heldSchemaVersions?: string[];
   now?: () => number;
 }
 
@@ -85,8 +87,9 @@ export async function diagnoseTenant(d: DiagnosticsDeps, tenantId: string): Prom
           );
           check("schema_present", Number(h[0].n) > 0, `${h[0].n} tablas`);
           try {
-            const [m] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM __elephant_migrations ORDER BY id DESC LIMIT 1");
-            const last = (m[0]?.id as string | undefined) ?? null;
+            const [m] = await conn.query<mysql.RowDataPacket[]>("SELECT id FROM __elephant_migrations ORDER BY id DESC");
+            const held = new Set(d.heldSchemaVersions ?? []);
+            const last = m.map((r) => r.id as string).find((id) => !held.has(id)) ?? null;
             if (d.expectedSchemaVersion) {
               check("schema_up_to_date", last === d.expectedSchemaVersion, `aplicada ${last ?? "ninguna"}, esperada ${d.expectedSchemaVersion}`);
             }

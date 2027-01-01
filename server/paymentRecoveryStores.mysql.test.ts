@@ -32,7 +32,7 @@ describe("interruptor y retención de la 0119 (sin base de datos)", () => {
     const { migrations, errors } = loadMigrations(DIR);
     expect(errors).toEqual([]);
     expect(validateMigrations(migrations)).toEqual([]);
-    expect(migrations.filter((m) => m.held).map((m) => m.id)).toEqual([ID]);
+    expect(migrations.filter((m) => m.held).map((m) => m.id)).toEqual([ID, "0121_knowledge_usage"]);
     expect(tenantMigrations(DIR)).not.toContain(ID);
   });
 });

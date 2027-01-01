@@ -158,9 +158,6 @@ const isMissingColumn = (e: unknown) => /ER_BAD_FIELD_ERROR|Unknown column|1054/
 
 const NEW_TABLES = ["knowledge_entries", "knowledge_versions", "knowledge_sources"] as const;
 
-/** Bases de datos en las que ya se ha visto la columna (solo se recuerda el sí: la migración puede llegar en caliente). */
-const usageColumn = new WeakMap<object, true>();
-
 export class TenantDbKnowledgeStore implements KnowledgeStore {
   private async exec<T>(fn: (db: NonNullable<Awaited<ReturnType<typeof getTenantDatabase>>>) => Promise<T>): Promise<T> {
     const db = await getTenantDatabase();
@@ -180,10 +177,9 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
   async supportsUsage() {
     const db = await getTenantDatabase();
     if (!db) return false;
-    if (usageColumn.has(db)) return true;
+    // Sin recordar el resultado: la columna puede llegar o retirarse (0121 y su reversión) sin reiniciar el proceso
     try { await db.execute(sql.raw("SELECT usage_class FROM knowledge_entries LIMIT 0")); }
     catch (e) { if (isMissingColumn(e) || isMissingTable(e)) return false; throw e; }
-    usageColumn.set(db, true);
     return true;
   }
 

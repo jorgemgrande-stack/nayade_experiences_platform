@@ -305,7 +305,7 @@ import { SHARED_COST_MAX_LINES, SharedCostMonthExists, allocateSharedMonth, brea
 import { costModelInputSchema } from "../_core/erm/costs";
 import { OVERAGE_POLICY, WATCHED, collectorStatus, dailyUsage, detectAnomalies, exportDailyCsv, lastFullMadridDay } from "../_core/erm/insights";
 import { integrationStatus, mysqlIntegrationRows, type IntegrationRow } from "./tenantIntegrations";
-import { pendingCount, schemaState, tenantMigrations } from "./schemaVersions";
+import { heldTenantMigrations, pendingCount, schemaState, tenantMigrations } from "./schemaVersions";
 import { createSaleTraceRouter } from "../commerce/saleTraceApi";
 import { createTelephonyRouter } from "./telephonyApi";
 import { ConnectRequestError, ConnectRequestService, createConnectRequestsRouter, type ConnectRequestStore } from "./connectRequests";
@@ -2496,7 +2496,7 @@ export function createControlPlaneApp(d: ControlPlaneDeps): Express {
     wrap(async (req, res) => {
       const id = idSchema.parse(req.params.id);
       const expectedSchemaVersion = (d.schemaMigrations ?? tenantMigrations)().at(-1);
-      const out = await diagnoseTenant({ reader: d.reader, registry: d.registry, entitlements: d.entitlements, quotas: d.quotas, expectedSchemaVersion }, id);
+      const out = await diagnoseTenant({ reader: d.reader, registry: d.registry, entitlements: d.entitlements, quotas: d.quotas, expectedSchemaVersion, heldSchemaVersions: heldTenantMigrations() }, id);
       if (!out.ok) opsLog("warn", "Diagnostics", "tenant_not_healthy", { tenantId: id, failed: out.checks.filter((c) => !c.ok).map((c) => c.name) });
       res.json(out);
     }),
