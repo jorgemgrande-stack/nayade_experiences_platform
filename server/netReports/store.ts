@@ -43,6 +43,11 @@ export type SiteFilter = { siteId: string | null; isPrimary: boolean; own?: NonN
 
 // ─── Restaurant Net ───────────────────────────────────────────────────────────
 
+/** Bonos: como `siteWhere`, pero los que no nacieron de una venta de caja son de toda la empresa. */
+function packSiteWhere(site: SiteFilter): SQL {
+  return site?.own && site.siteId === null ? sql`(site_id IS NULL AND tpv_sale_id IS NULL OR ${siteWhere("site_id", site)})` : siteWhere("site_id", site);
+}
+
 /** Comandas cobradas abiertas en el periodo (de los restaurantes permitidos: null = todos). */
 export async function restaurantData(p: Period, site: SiteFilter, restaurantIds: readonly number[] | null) {
   const { fromMs, toMs } = periodMs(p.from, p.to);
@@ -92,7 +97,7 @@ export async function careData(p: Period, site: SiteFilter, hiddenReservationIds
     .map((a): CareAppointment => ({ slotId: n(a.slot_id), treatmentId: n(a.treatmentId), treatmentName: a.treatment_name ?? `Tratamiento ${a.treatmentId}`, amountCents: n(a.amount_total), paid: a.status === "paid", people: Math.max(1, n(a.units)) }));
   const purchases = (await rows<{ pack_name: string; price: string; purchased_at: number }>(sql`
     SELECT pack_name, price, purchased_at FROM care_pack_purchases
-    WHERE purchased_at IS NOT NULL AND purchased_at >= ${fromMs} AND purchased_at < ${toMs} AND status <> 'cancelled' AND ${siteWhere("site_id", site)}`))
+    WHERE purchased_at IS NOT NULL AND purchased_at >= ${fromMs} AND purchased_at < ${toMs} AND status <> 'cancelled' AND ${packSiteWhere(site)}`))
     .map((x): CarePurchase => ({ packName: x.pack_name, priceCents: cents(x.price), purchasedAt: n(x.purchased_at) }));
   const consumptions = (await rows<{ consumed_at: number }>(sql`
     SELECT consumed_at FROM care_pack_consumptions WHERE status = 'consumed' AND consumed_at >= ${fromMs} AND consumed_at < ${toMs} AND ${siteWhere("site_id", site)}`))
@@ -100,7 +105,7 @@ export async function careData(p: Period, site: SiteFilter, hiddenReservationIds
   const expired = (await rows<{ pack_name: string; left_: number }>(sql`
     SELECT pack_name, sessions_total - sessions_used AS left_ FROM care_pack_purchases
     WHERE purchased_at IS NOT NULL AND expires_at >= ${fromMs} AND expires_at < ${toMs} AND sessions_used < sessions_total AND status <> 'cancelled'
-      AND ${siteWhere("site_id", site)}`))
+      AND ${packSiteWhere(site)}`))
     .map((x): CareExpiry => ({ packName: x.pack_name, sessionsLeft: n(x.left_) }));
   return { slots, appointments, purchases, consumptions, expired };
 }

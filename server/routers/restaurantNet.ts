@@ -172,6 +172,9 @@ export const restaurantNetRouter = router({
       const cash = await getCapabilityAccess().check("bill-cash", { write: true }).catch(() => ({ allowed: false }));
       if (!cash.allowed) throw new TRPCError({ code: "FORBIDDEN", message: "La caja (TPV) no está incluida en tu plan o está en solo lectura: no se puede cobrar." });
       const tpv = tpvRouter.createCaller(ctx);
+      // Repetir el cobro de una comanda ya cobrada devuelve su venta: solo a quien trabaja en su sede
+      const { order } = await rn.getOrder(guardOf(ctx), input.orderId);
+      if (order.status === "paid") await assertUserSite({ id: ctx.user.id, role: String(ctx.user.role) }, order.siteId, "La comanda se cobró en una sede en la que no trabajas");
       return rn.checkout(guardOf(ctx), input, async (req) => {
         const r = await tpv.createSale({ ...req, discountAmount: 0, items: req.items.map((i) => ({ ...i, isManual: false })) });
         return { saleId: Number(r.sale?.id), ticketNumber: String(r.sale?.ticketNumber ?? ""), total: Number(r.sale?.total ?? 0), replayed: Boolean(r.replayed) };
