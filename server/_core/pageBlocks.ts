@@ -736,7 +736,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "features":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
-        if (b.data.items.length) parts.push(`<ul>${b.data.items.map((it) => `<li><strong>${esc(it.title)}</strong> ${esc(it.text)}</li>`).join("")}</ul>`);
+        if (b.data.items.length) parts.push(`<ul>${b.data.items.map((it) => `<li>${it.eyebrow ? `${esc(it.eyebrow)} · ` : ""}<strong>${esc(it.title)}</strong> ${esc(it.text)}</li>`).join("")}</ul>`);
         break;
       case "testimonials":
         parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...b.data.items.map((it) => `<blockquote><p>${esc(it.quote)}</p><p>${esc([it.author, it.role].filter(Boolean).join(", "))}</p></blockquote>`));
@@ -846,7 +846,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         break;
       case "cards":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");
-        b.data.items.forEach((c) => parts.push(h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel), ...(b.data.variant === "flip" ? [h(4, c.backTitle ?? ""), c.backText ? `<p>${esc(c.backText)}</p>` : "", img(c.backImageUrl ?? "", c.backImageAlt ?? ""), link(c.backButtonUrl ?? "", c.backButtonLabel ?? "")] : [])));
+        b.data.items.forEach((c) => parts.push(c.eyebrow ? `<p>${esc(c.eyebrow)}</p>` : "", h(3, c.title), c.meta ? `<p>${esc(c.meta.replace(/\s*\n\s*/g, " · "))}</p>` : "", c.text ? `<p>${esc(c.text)}</p>` : "", c.price ? `<p>${esc([c.priceLabel, c.price, c.priceNote].filter(Boolean).join(" "))}</p>` : "", img(c.imageUrl, c.imageAlt), link(c.buttonUrl, c.buttonLabel), ...(b.data.variant === "flip" ? [h(4, c.backTitle ?? ""), c.backText ? `<p>${esc(c.backText)}</p>` : "", img(c.backImageUrl ?? "", c.backImageAlt ?? ""), link(c.backButtonUrl ?? "", c.backButtonLabel ?? "")] : [])));
         break;
       case "form":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "");

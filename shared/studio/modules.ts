@@ -906,6 +906,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "progress", label: "Indicador de progreso", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (barra bajo el carrusel)" }] },
     { key: "thumbs", label: "Miniaturas", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (fila de miniaturas)" }] },
     ...carouselExtraFields("", { key: "pro", value: "on" }, false),
+    { key: "fit", label: "Proporción de las imágenes", kind: "select", optional: true, options: [{ value: "crop", label: "Recortar a 4:3" }, { value: "natural", label: "Cada imagen con su proporción (sin recortar)" }] },
   ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
   mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
@@ -979,6 +980,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "iconSvg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
         { key: "overlayColor", label: "Color de la capa sobre la foto", kind: "color", hint: "Solo en el diseño «Texto sobre la foto». Sin elegir, negro." },
         { key: "overlayOpacity", label: "Intensidad de la capa (0 a 100 %, exacta)", kind: "text", max: 6, placeholder: "60", hint: "Cualquier valor de 0 a 100, con decimales: lo que escribes es lo que se publica." },
+        { key: "eyebrow", label: "Antetítulo de la tarjeta (opcional)", kind: "text", sparse: true, max: 80 },
         { key: "badge", label: "Etiqueta sobre la foto (opcional)", kind: "text", max: 60 },
         { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "title", label: "Título", kind: "text", max: 120 },
@@ -1027,6 +1029,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
         { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
+        { key: "eyebrow", label: "Antetítulo de la tarjeta (opcional)", kind: "text", sparse: true, max: 80 },
         { key: "title", label: "Título", kind: "text", max: 120 },
         { key: "text", label: "Texto", kind: "text", max: 400, multiline: true },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", max: 60 },

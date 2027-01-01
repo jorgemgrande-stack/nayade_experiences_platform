@@ -1206,7 +1206,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
       g.kind === "video" ? (
         <CarouselVideo key={i} item={g} playing={playing === i} disabled={!!ed} onPlay={() => setPlaying(i)} onStop={() => setPlaying((p) => (p === i ? null : p))} />
       ) : (
-        <GalleryThumb key={i} g={g} className="aspect-[4/3] w-full rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]" onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} sizes={pro.on ? carouselImageSizes(pro, { container: true, index: i }) : undefined} />
+        <GalleryThumb key={i} g={g} className={cn(d.fit === "natural" ? "h-auto" : "aspect-[4/3] object-cover", "w-full rounded-xl transition duration-300 group-hover:scale-[1.03]")} onOpen={zoom ? () => setOpen(photos.indexOf(g)) : undefined} sizes={pro.on ? carouselImageSizes(pro, { container: true, index: i }) : undefined} />
       );
     // Sin pie de foto el elemento es el de siempre (las páginas existentes no cambian)
     // BE-02: el pie de foto es la parte `images.N.caption` (N = posición en los datos, no en lo publicado): su color propio gana al del bloque
@@ -1382,6 +1382,8 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
 const CARD_RADIUS: Record<string, string> = { auto: "rounded-2xl", none: "rounded-none", s: "rounded-lg", l: "rounded-[2rem]" };
 const CARD_SHADOW: Record<string, string> = { auto: "shadow-sm hover:shadow-md", none: "shadow-none", s: "shadow-md", l: "shadow-xl" };
 const CARD_BORDER: Record<string, string> = { auto: "border border-border", none: "border-0", strong: "border-2 border-foreground/30" };
+/** Antetítulo de una tarjeta (cuadrículas de tarjetas y de ventajas) */
+const CARD_EYEBROW = "text-xs font-semibold uppercase tracking-widest text-primary";
 const CARD_RATIO: Record<string, string> = { auto: "aspect-[4/3]", wide: "aspect-video", square: "aspect-square", tall: "aspect-[3/4]" };
 const CARD_COLS: Record<string, string> = { "2": "sm:grid-cols-2", "3": "sm:grid-cols-2 lg:grid-cols-3", "4": "sm:grid-cols-2 lg:grid-cols-4" };
 
@@ -1428,6 +1430,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       {sk.layers}
       <div data-fx="layer" {...geoAttr(b, "pad")} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
         {(c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
+        {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={cn(CARD_EYEBROW, "text-white/80")} placeholder="Antetítulo" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
         {(link || second) && (
@@ -1524,6 +1527,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
         )}
         <div {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col items-center gap-3 p-5 text-center", !image && "justify-center")}>
           {(icon || iconSvg) && <IconPart k={`items.${i}.${isBack ? "backIconUrl" : "iconUrl"}`} src={icon ?? ""} svg={iconSvg} />}
+          {!isBack && c.eyebrow && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow} as="p" className={CARD_EYEBROW} />}
           <Txt k={`items.${i}.${titleKey}`} value={(isBack ? c.backTitle : c.title) ?? ""} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder={isBack ? "Título del reverso" : "Título de la tarjeta"} />
           <Txt k={`items.${i}.${textKey}`} value={(isBack ? c.backText : c.text) ?? ""} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
           {(isBack ? back : front || second) && (
@@ -1617,6 +1621,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           </div>
         </ImageSlot>
         <div data-fx="layer" {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
+          {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={CARD_EYEBROW} placeholder="Antetítulo" />}
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
           <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="flex-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground" placeholder="Texto (opcional)" />
@@ -2365,7 +2370,11 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
                 <Txt k={`items.${i}.title`} value={it.title} placeholder="Nombre del apartado" />
                 <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
-              <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
+              {hasGeo(b) && (it.text || ed) && !partGone(b, `items.${i}.text`) ? (
+                <div data-geo="answer" className="pb-4"><Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line text-muted-foreground" placeholder="Contenido" /></div>
+              ) : (
+                <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className="whitespace-pre-line pb-4 text-muted-foreground" placeholder="Contenido" />
+              )}
             </details>
           ))}
         </div>
@@ -2545,6 +2554,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
               </span>
               )}
               <div className="min-w-0">
+              {(it.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={it.eyebrow ?? ""} as="p" className={cn("min-w-0 [overflow-wrap:anywhere]", CARD_EYEBROW)} placeholder="Antetítulo" />}
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
@@ -2836,7 +2846,11 @@ function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
                 <Txt k={`items.${i}.question`} value={it.question} placeholder="La pregunta" />
                 <ItemMarker marker={d.marker} color={d.markerColor} />
               </summary>
-              <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className={geo ? "-mt-1 whitespace-pre-line pb-4 text-muted-foreground" : "mt-3 whitespace-pre-line text-muted-foreground"} placeholder="La respuesta" />
+              {geo && (it.answer || ed) && !partGone(b, `items.${i}.answer`) ? (
+                <div data-geo="answer" className="-mt-1 pb-4"><Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className="whitespace-pre-line text-muted-foreground" placeholder="La respuesta" /></div>
+              ) : (
+                <Txt k={`items.${i}.answer`} value={it.answer} as="p" multiline className={geo ? "-mt-1 whitespace-pre-line pb-4 text-muted-foreground" : "mt-3 whitespace-pre-line text-muted-foreground"} placeholder="La respuesta" />
+              )}
             </details>
           ))}
         </div>
