@@ -8,6 +8,7 @@
  * Aquí solo hay tipos, valores iniciales, plantillas y reglas de la dirección de la página: nada de servidor.
  */
 
+import { remapVecIds } from "./studio/vector";
 import type { Framing, Responsive } from "./studio/responsive";
 import type { BlockSpace } from "./studio/spacing";
 import type { BgLayer } from "./studio/layers";
@@ -1188,7 +1189,14 @@ export function duplicateBlock(b: PageBlock): PageBlock {
  */
 export function duplicateBlocks(blocks: readonly PageBlock[]): PageBlock[] {
   const ids = new Map<string, string>();
-  return remapEffects(blocks.map((b) => copyBlock(b, ids)), ids);
+  return remapEffects(blocks.map((b) => copyBlock(b, ids)), ids).map((b) => remapCopiedVec(b, ids));
+}
+
+/** Los gráficos de la copia apuntan a los bloques de la copia; lo que quedó fuera de lo copiado no se toca. */
+function remapCopiedVec(b: PageBlock, ids: Map<string, string>): PageBlock {
+  const next = b.vec ? ({ ...b, vec: remapVecIds(b.vec, (id) => ids.get(id)) } as PageBlock) : b;
+  if (next.type !== "section" && next.type !== "modal") return next;
+  return { ...next, data: { ...next.data, columns: next.data.columns.map((c) => ({ blocks: c.blocks.map((x) => remapCopiedVec(x, ids)) })) } } as PageBlock;
 }
 
 function copyBlock(b: PageBlock, ids: Map<string, string>): PageBlock {

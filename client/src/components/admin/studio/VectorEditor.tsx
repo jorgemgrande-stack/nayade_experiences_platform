@@ -81,6 +81,7 @@ function ReactFields({ id, react, tabs, onChange }: { id: string; react: VecReac
           <div className="flex items-center gap-1">
             {source ? (
               <select aria-label={tx("Pestaña que lo activa")} value={r.is} onChange={(e) => set(i, { is: e.target.value })} className={fieldCls}>
+                {!source.items[Number(r.is || NaN)] && <option value={r.is}>—</option>}
                 {source.items.map((name, j) => <option key={j} value={String(j)}>{name || j + 1}</option>)}
               </select>
             ) : (

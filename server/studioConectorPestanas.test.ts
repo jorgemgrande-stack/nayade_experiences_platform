@@ -1,26 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { effectiveVecStyle, vectorReadsTabs, type BlockVector } from "../shared/studio/vector";
+import { effectiveVecStyle, vectorTabIds, type BlockVector } from "../shared/studio/vector";
 import { remapToCopy } from "../shared/studio/components";
-import type { PageBlock } from "../shared/pageBlocks";
+import { createBlock, duplicateBlocks, type PageBlock } from "../shared/pageBlocks";
 
 const react = [{ key: "tab:pes1", is: "0", style: { stroke: "primary", width: 4 } }];
 const vec: BlockVector = { connectors: [{ id: "c1", from: "a", to: "b", react }] };
 
 describe("conectores que siguen a las pestañas", () => {
-  it("la primera pestaña cuenta como activa antes de que nadie pulse", () => {
-    expect(effectiveVecStyle({ width: 1 }, react, {}).width).toBe(4);
-    expect(effectiveVecStyle({ width: 1 }, react, { "tab:pes1": "1" }).width).toBe(1);
+  it("sin pulsar nada la forma no adivina: la pestaña inicial la pone la página", () => {
+    expect(effectiveVecStyle({ width: 1 }, react, {}).width).toBe(1);
     expect(effectiveVecStyle({ width: 1 }, react, { "tab:pes1": "0" }).width).toBe(4);
   });
 
-  it("las claves que no son de pestañas siguen sin valor de partida", () => {
-    expect(effectiveVecStyle({ width: 1 }, [{ key: "seleccion", is: "0", style: { width: 4 } }], {}).width).toBe(1);
+  it("sabe qué pestañas sigue un gráfico", () => {
+    expect(vectorTabIds(vec)).toEqual(["pes1"]);
+    expect(vectorTabIds(undefined)).toEqual([]);
   });
 
-  it("basta una línea que lea pestañas para que la página lleve el estado", () => {
-    expect(vectorReadsTabs(vec)).toBe(true);
-    expect(vectorReadsTabs({ connectors: [{ id: "c1", from: "a", to: "b" }] })).toBe(false);
-    expect(vectorReadsTabs(undefined)).toBe(false);
+  it("al duplicar de verdad, extremos y pestañas pasan a la copia", () => {
+    const tabs = createBlock("tabs");
+    const a = createBlock("heading");
+    const section = createBlock("section", { columns: [{ blocks: [a] }] });
+    const withVec = { ...section, vec: { connectors: [{ id: "c1", from: a.id, to: "fuera", react: [{ ...react[0], key: `tab:${tabs.id}` }] }] } } as PageBlock;
+    const [tabsCopy, sectionCopy] = duplicateBlocks([tabs, withVec]) as [PageBlock, PageBlock & { vec: BlockVector; data: { columns: Array<{ blocks: PageBlock[] }> } }];
+    const line = sectionCopy.vec.connectors![0];
+    expect(line.from).toBe(sectionCopy.data.columns[0].blocks[0].id);
+    expect(line.to).toBe("fuera");
+    expect(line.react![0].key).toBe(`tab:${tabsCopy.id}`);
   });
 
   it("al copiar, la línea de la copia sigue a las pestañas de la copia", () => {

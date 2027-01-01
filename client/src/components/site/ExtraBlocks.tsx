@@ -209,7 +209,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       const i = indexForHash(anchors, window.location.hash);
       if (i < 0) return;
       setActive(i);
-      ixTab.announce(i);
+      ixTab.arrive(i);
       requestAnimationFrame(() => list.current?.scrollIntoView({ block: "start", behavior: "auto" }));
     };
     fromHash();
