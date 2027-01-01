@@ -27,7 +27,11 @@ export function SmartLink({ href: rawHref, preview, className, children, openIn,
           e.preventDefault();
           // En la Vista previa se puede probar el salto dentro de la página (en el lienzo, el clic sigue siendo editar).
           // Ventanas emergentes, envíos y enlaces hacia fuera siguen bloqueados.
-          if (href.startsWith("#") && !href.startsWith("#modal-") && !e.currentTarget.closest("[data-studio-block]")) scrollToHash(href);
+          if (href.startsWith("#") && !href.startsWith("#modal-") && !e.currentTarget.closest("[data-studio-block]")) {
+            const q = hashQuery(href);
+            if (q) window.dispatchEvent(new CustomEvent("studio:prefill", { detail: q }));
+            scrollToHash(href);
+          }
         }}
       >
         {children}

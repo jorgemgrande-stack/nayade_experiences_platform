@@ -133,9 +133,10 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
   const captchaKey = trpc.public.studioFormCaptcha.useQuery(undefined, { enabled: useCaptcha, staleTime: 5 * 60_000 });
   const siteKey = useCaptcha ? captchaKey.data?.siteKey ?? null : null;
   const [captchaToken, setCaptchaToken] = useState("");
-  // Enlaces con la elección hecha («#solicitud?experiencia=Viaje del Alma»): el formulario llega ya rellenado
+  // Enlaces con la elección hecha («#solicitud?experiencia=Viaje del Alma»): el formulario llega ya rellenado, también en la vista
+  // previa (allí no se envía nada). En el lienzo del editor no, para no confundir lo escrito con lo que trae la dirección.
   useEffect(() => {
-    if (editing || preview) return;
+    if (editing) return;
     const apply = (query: string) => {
       const p = formPrefill(form.fields, query);
       if (Object.keys(p).length) setValues((s) => ({ ...s, ...p }));
@@ -151,7 +152,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
       window.removeEventListener("studio:prefill", onEvent);
       window.removeEventListener("hashchange", onHash);
     };
-  }, [form.fields, editing, preview]);
+  }, [form.fields, editing]);
   /** Último texto puesto por la dirección en cada campo: se puede cambiar por otro mientras nadie lo haya tocado */
   const autoFilled = useRef<Record<string, string>>({});
   // Texto inicial elegido por la dirección: solo en campos que nadie ha tocado (también en la vista previa, donde no se envía nada)
