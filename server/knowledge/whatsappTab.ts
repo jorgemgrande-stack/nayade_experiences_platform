@@ -4,6 +4,7 @@
  * editándose desde su propio panel; aquí solo se listan y gestionan las entradas del conocimiento común.
  * Una alta hecha a mano aquí es una acción humana explícita: nace publicada, comercial y solo para WhatsApp.
  */
+import { usageOf } from "../../shared/knowledge";
 import { knowledgeService } from "./runtime";
 
 export interface WhatsappKnowledgeRow { id: number; kind: "faq" | "service" | "info"; question: string; answer: string; archived: boolean }
@@ -13,7 +14,8 @@ const mapKind = (k: string): WhatsappKnowledgeRow["kind"] => ((KINDS as readonly
 export async function listForWhatsapp(): Promise<WhatsappKnowledgeRow[]> {
   const entries = await knowledgeService().list();
   return entries
-    .filter((e) => /^k:\d+$/.test(e.id) && e.source !== "reception_legacy")
+    // El entrenamiento y lo confidencial se gestionan solo en «Conocimiento de mi empresa»
+    .filter((e) => /^k:\d+$/.test(e.id) && e.source !== "reception_legacy" && usageOf(e) === "information")
     .map((e) => ({ id: Number(e.id.slice(2)), kind: mapKind(e.kind), question: e.question ?? e.title, answer: e.answer ?? e.content ?? "", archived: e.status === "archived" }));
 }
 

@@ -6,7 +6,7 @@
  * revocar deja el conocimiento derivado en obsolete/archived. El texto del documento es dato no confiable.
  */
 import { createHash } from "node:crypto";
-import { KNOWLEDGE_LEVELS, EXTERNAL_CHANNELS, contentHash, type KnowledgeChannel, type KnowledgeEntry } from "../../../shared/knowledge";
+import { KNOWLEDGE_LEVELS, KNOWLEDGE_USES, EXTERNAL_CHANNELS, applyUseRules, contentHash, type KnowledgeChannel, type KnowledgeEntry } from "../../../shared/knowledge";
 import { detectContentType, safeDisplayName } from "../../_core/files/contentType";
 import type { EntryInput, KnowledgeStore } from "../store";
 import { INSTRUCTION_TAG, looksLikeInstruction, sanitizeText, splitSections } from "./text";
@@ -214,6 +214,11 @@ export class DocumentService {
     if (doc.revokedAt != null) throw new DocumentError("conflict", "El documento fue retirado.");
     if (doc.state !== "pending_review") throw new DocumentError("conflict", "El documento aún no está listo para revisión.");
     const channels = Array.from(new Set(input.channels ?? [])).filter((c): c is KnowledgeChannel => EXTERNAL_CHANNELS.includes(c));
+    const usage = input.usage ?? "information";
+    if (!KNOWLEDGE_USES.includes(usage)) throw new DocumentError("invalid", "Uso del contenido no válido.");
+    if (usage !== "information" && this.d.knowledge.supportsUsage && !(await this.d.knowledge.supportsUsage())) {
+      throw new DocumentError("invalid", "El entrenamiento de asistentes todavía no está disponible para tu empresa.");
+    }
     const excluded = new Set(input.excludeSections ?? []);
     let published = 0;
     for (const entryId of doc.entryIds) {
@@ -221,7 +226,7 @@ export class DocumentService {
       if (!e || e.source !== `document:${doc.id}`) continue; // defensa: solo entradas de ESTE documento
       const idx = Number((e.sourceRef ?? "").split(":")[1]);
       if (excluded.has(idx)) { await this.archiveEntry(entryId, "archived", actor); continue; }
-      await this.d.knowledge.update(entryId, { ...toInput(e), status: "published", level: input.level, channels, manualOverride: true }, actor);
+      await this.d.knowledge.update(entryId, applyUseRules<EntryInput>({ ...toInput(e), usage, status: "published", level: input.level, channels, manualOverride: true }), actor);
       published++;
     }
     if (published === 0) throw new DocumentError("invalid", "No queda ningún fragmento por publicar.");

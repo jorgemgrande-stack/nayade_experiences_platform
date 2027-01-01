@@ -7,8 +7,8 @@ import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
 import { readWhatsappExcluded } from "./whatsappExclusions";
 import {
-  KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES, channelModeOf,
-  type KnowledgeChannel, type KnowledgeEntry, type KnowledgeKind,
+  KNOWLEDGE_CHANNELS, KNOWLEDGE_KINDS, KNOWLEDGE_LEVELS, KNOWLEDGE_ORIGINS, KNOWLEDGE_STATUSES, KNOWLEDGE_USES, channelModeOf,
+  type KnowledgeChannel, type KnowledgeEntry, type KnowledgeKind, type KnowledgeUse,
 } from "../../shared/knowledge";
 
 export class KnowledgeNotInstalled extends Error {
@@ -20,6 +20,8 @@ export class KnowledgeNotInstalled extends Error {
 }
 
 export interface EntryInput {
+  /** Sin indicar: no se cambia lo guardado. */
+  usage?: KnowledgeUse;
   kind: KnowledgeKind;
   title: string;
   question: string | null;
@@ -62,6 +64,8 @@ export interface SchemaStatus {
 
 export interface KnowledgeStore {
   schema(): Promise<SchemaStatus>;
+  /** ¿Se puede guardar entrenamiento y confidencial? (migración 0121). Los almacenes en memoria no lo implementan: sí. */
+  supportsUsage?(): Promise<boolean>;
   list(): Promise<KnowledgeEntry[]>;
   legacy(): Promise<KnowledgeEntry[]>;
   /** Identificadores («r:<n>») que la empresa no quiere usar en WhatsApp. */
@@ -102,6 +106,8 @@ export function toEntry(r: Row): KnowledgeEntry {
   const level = KNOWLEDGE_LEVELS.includes(r.level) ? r.level : null;
   return {
     id: `k:${r.id}`,
+    // Sin la columna (antes de 0121) todo es información; un valor que no se conoce se trata como confidencial
+    usage: r.usage_class == null ? "information" : pick(r.usage_class, KNOWLEDGE_USES, "confidential"),
     kind: pick(r.kind, KNOWLEDGE_KINDS, "info"),
     title: String(r.title ?? ""),
     question: r.question ?? null,
@@ -148,7 +154,12 @@ export function legacyToEntry(r: Row): KnowledgeEntry {
 const MISSING = /ER_NO_SUCH_TABLE|doesn't exist|1146/i;
 export const isMissingTable = (e: unknown) => MISSING.test(String((e as any)?.code ?? "") + " " + String((e as any)?.message ?? "") + " " + String((e as any)?.cause?.message ?? "") + " " + String((e as any)?.cause?.code ?? ""));
 
+const isMissingColumn = (e: unknown) => /ER_BAD_FIELD_ERROR|Unknown column|1054/i.test(`${(e as any)?.code ?? ""} ${(e as any)?.message ?? ""} ${(e as any)?.cause?.message ?? ""} ${(e as any)?.cause?.code ?? ""}`);
+
 const NEW_TABLES = ["knowledge_entries", "knowledge_versions", "knowledge_sources"] as const;
+
+/** Bases de datos en las que ya se ha visto la columna (solo se recuerda el sí: la migración puede llegar en caliente). */
+const usageColumn = new WeakMap<object, true>();
 
 export class TenantDbKnowledgeStore implements KnowledgeStore {
   private async exec<T>(fn: (db: NonNullable<Awaited<ReturnType<typeof getTenantDatabase>>>) => Promise<T>): Promise<T> {
@@ -166,6 +177,24 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
     return { ready: missing.length === 0, missing, legacyReady: await probe("reception_knowledge") };
   }
 
+  async supportsUsage() {
+    const db = await getTenantDatabase();
+    if (!db) return false;
+    if (usageColumn.has(db)) return true;
+    try { await db.execute(sql.raw("SELECT usage_class FROM knowledge_entries LIMIT 0")); }
+    catch (e) { if (isMissingColumn(e) || isMissingTable(e)) return false; throw e; }
+    usageColumn.set(db, true);
+    return true;
+  }
+
+  /** ¿Hay que escribir la columna? Sin ella, jamás se guarda como información algo que no lo es. */
+  private async writesUsage(i: EntryInput): Promise<boolean> {
+    if (i.usage === undefined) return false;
+    if (await this.supportsUsage()) return true;
+    if (i.usage !== "information") throw new Error("El entrenamiento de asistentes todavía no está preparado en esta empresa");
+    return false;
+  }
+
   list() { return this.exec(async (db) => rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries ORDER BY priority DESC, id`)).map(toEntry)); }
 
   async whatsappExcluded() {
@@ -181,7 +210,8 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
   get(id: number) { return this.exec(async (db) => { const r = rowsOf(await db.execute(sql`SELECT * FROM knowledge_entries WHERE id = ${id}`))[0]; return r ? toEntry(r) : null; }); }
 
   /** Entrada + copia de versión 1 en UNA transacción: si falla la copia, no queda una entrada sin historial. */
-  create(i: EntryInput, actor: number | null) {
+  async create(i: EntryInput, actor: number | null) {
+    const usage = await this.writesUsage(i);
     return this.exec((db) => db.transaction(async (tx) => {
       const res: any = await tx.execute(sql`
         INSERT INTO knowledge_entries (kind, title, question, answer, content, category, lang, tags, level, channels, status, origin, source, source_ref, url, priority,
@@ -190,13 +220,15 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
           ${i.status}, ${i.origin}, ${i.source}, ${i.sourceRef}, ${i.url}, ${i.priority}, ${i.validFrom}, ${i.validUntil}, ${i.hash}, ${i.conflictKey},
           ${i.manualOverride ? 1 : 0}, ${i.dynamic ? 1 : 0}, ${actor}, ${actor})`);
       const id = Number(res[0]?.insertId);
+      if (usage) await tx.execute(sql`UPDATE knowledge_entries SET usage_class = ${i.usage} WHERE id = ${id}`);
       await tx.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, 1, ${JSON.stringify(i)}, ${actor})`);
       return id;
     }));
   }
 
   /** Bloqueo de fila + UPDATE + copia de versión en UNA transacción: dos escrituras simultáneas se serializan (versiones consecutivas, sin choque con uq_knowledge_version). */
-  update(id: number, i: EntryInput, actor: number | null) {
+  async update(id: number, i: EntryInput, actor: number | null) {
+    const usage = await this.writesUsage(i);
     return this.exec((db) => db.transaction(async (tx) => {
       const cur = rowsOf(await tx.execute(sql`SELECT version FROM knowledge_entries WHERE id = ${id} FOR UPDATE`))[0];
       if (!cur) return false;
@@ -206,6 +238,7 @@ export class TenantDbKnowledgeStore implements KnowledgeStore {
           tags=${JSON.stringify(i.tags)}, level=${i.level}, channels=${serializeChannels(i)}, status=${i.status}, origin=${i.origin}, url=${i.url}, priority=${i.priority},
           valid_from=${i.validFrom}, valid_until=${i.validUntil}, hash=${i.hash}, conflict_key=${i.conflictKey}, manual_override=${i.manualOverride ? 1 : 0},
           is_dynamic=${i.dynamic ? 1 : 0}, version=${v}, updated_by=${actor} WHERE id = ${id}`);
+      if (usage) await tx.execute(sql`UPDATE knowledge_entries SET usage_class = ${i.usage} WHERE id = ${id}`);
       await tx.execute(sql`INSERT INTO knowledge_versions (entry_id, version, snapshot, changed_by) VALUES (${id}, ${v}, ${JSON.stringify(i)}, ${actor})`);
       return true;
     }));

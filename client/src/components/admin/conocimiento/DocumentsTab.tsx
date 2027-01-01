@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { useI18n, useFormat } from "@/i18n/I18nProvider";
 import { toastError } from "@/lib/errorMessage";
 import { confirmAction } from "@/components/admin/ConfirmHost";
-import { KNOWLEDGE_LEVELS, type KnowledgeChannel, type KnowledgeLevel } from "../../../../../shared/knowledge";
+import { KNOWLEDGE_USES, type KnowledgeUse, KNOWLEDGE_LEVELS, type KnowledgeChannel, type KnowledgeLevel } from "../../../../../shared/knowledge";
 import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Notice, PanelCellMain, PanelDataList, PanelEmpty, PanelError, PanelLoading, PanelRowActions,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusBadge, type PanelColumn, type PanelRowAction,
@@ -90,11 +90,17 @@ function ApproveDialog({ doc, onClose, onDone }: { doc: Row | null; onClose: () 
   const { t } = useI18n();
   const [level, setLevel] = useState<KnowledgeLevel | "">("");
   const [channels, setChannels] = useState<KnowledgeChannel[]>([]);
+  const [usage, setUsage] = useState<KnowledgeUse>("information");
+  const usageReady = trpc.knowledge.usageReady.useQuery(undefined, { retry: false }).data === true;
+  const information = usage === "information";
+  // Entrenamiento y confidencial: la visibilidad la fija el servidor
+  const effective: KnowledgeLevel | "" = information ? level : usage === "training" ? "internal" : "restricted";
+  const withChannels = usage === "training" || (information && level === "commercial");
   const m = trpc.knowledge.documents.approve.useMutation({
     onSuccess: () => { toast.success(t("conocimiento.documents.approved")); onDone(); },
     onError: (e) => toastError(e),
   });
-  const close = () => { setLevel(""); setChannels([]); onClose(); };
+  const close = () => { setLevel(""); setChannels([]); setUsage("information"); onClose(); };
   return (
     <Dialog open={!!doc} onOpenChange={(o) => !o && close()}>
       <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-0 p-0">
@@ -103,16 +109,26 @@ function ApproveDialog({ doc, onClose, onDone }: { doc: Row | null; onClose: () 
           <DialogDescription className="break-words">{doc?.name}</DialogDescription>
         </DialogHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <Field label={t("conocimiento.documents.levelLabel")} htmlFor="kn-doc-level" hint={t("conocimiento.documents.levelHint")}>
+          {usageReady && (
+            <Field label={t("conocimiento.use.title")} htmlFor="kn-doc-use" hint={t(`conocimiento.use.${usage}Help`)}>
+              <Select value={usage} onValueChange={(v) => setUsage(v as KnowledgeUse)}>
+                <SelectTrigger id="kn-doc-use" aria-label={t("conocimiento.use.title")}><SelectValue /></SelectTrigger>
+                <SelectContent>{KNOWLEDGE_USES.map((u) => <SelectItem key={u} value={u}>{t(`conocimiento.use.${u}`)}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+          )}
+          {usage === "training" && <Notice tone="warning">{t("conocimiento.use.trainingNotice")}</Notice>}
+          {usage === "confidential" && <Notice tone="warning">{t("conocimiento.use.confidentialNotice")}</Notice>}
+          {information && <Field label={t("conocimiento.documents.levelLabel")} htmlFor="kn-doc-level" hint={t("conocimiento.documents.levelHint")}>
             <Select value={level} onValueChange={(v) => setLevel(v as KnowledgeLevel)}>
               <SelectTrigger id="kn-doc-level" aria-label={t("conocimiento.documents.levelLabel")}><SelectValue placeholder={t("conocimiento.documents.levelPlaceholder")} /></SelectTrigger>
               <SelectContent>{KNOWLEDGE_LEVELS.map((l) => <SelectItem key={l} value={l}>{t(`conocimiento.level.${l}`)}</SelectItem>)}</SelectContent>
             </Select>
-          </Field>
-          {isInternalLevel(level) && <Notice tone="warning">{t("conocimiento.documents.internalWarning")}</Notice>}
-          {level === "commercial" && (
+          </Field>}
+          {information && isInternalLevel(level) && <Notice tone="warning">{t("conocimiento.documents.internalWarning")}</Notice>}
+          {withChannels && (
             <fieldset className="space-y-2">
-              <legend className="text-sm font-medium text-foreground">{t("conocimiento.documents.channels")}</legend>
+              <legend className="text-sm font-medium text-foreground">{t(usage === "training" ? "conocimiento.use.trainingChannels" : "conocimiento.documents.channels")}</legend>
               {APPROVE_CHANNELS.map((c) => (
                 <label key={c} className="flex items-center gap-2 text-sm text-foreground">
                   <Checkbox checked={channels.includes(c)} onCheckedChange={(v) => setChannels((cur) => (v ? cur.concat([c]) : cur.filter((x) => x !== c)))} aria-label={t(`conocimiento.channel.${c}`)} />
@@ -124,7 +140,7 @@ function ApproveDialog({ doc, onClose, onDone }: { doc: Row | null; onClose: () 
         </div>
         <DialogFooter className="gap-2 border-t border-border p-4">
           <Button type="button" variant="outline" onClick={close}>{t("conocimiento.common.cancel")}</Button>
-          <Button type="button" disabled={!canApprove(level) || m.isPending || !doc} onClick={() => { if (doc && level) m.mutate({ id: doc.id, level, channels: level === "commercial" ? channels : undefined }); }}>{t("conocimiento.documents.approve")}</Button>
+          <Button type="button" disabled={!canApprove(effective) || m.isPending || !doc} onClick={() => { if (doc && effective) m.mutate({ id: doc.id, usage, level: effective, channels: withChannels ? channels : undefined }); }}>{t("conocimiento.documents.approve")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
