@@ -55,7 +55,7 @@ import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, Subscript, Superscript, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { contractHref, hasLinkedPlan, linkedPriceView, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
+import { contractHref, hasLinkedPlan, linkedPriceView, manualPeriodHref, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
 import { applyPeriodFromUrl, registerPeriodControl, useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
 import { StatusBadge } from "@/components/site/StatusBadge";
 import { parseState, periodicityText, stateAllowsAction, stateFromPrice, type SemanticState } from "@shared/studio/status";
@@ -2064,6 +2064,8 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
         const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
   const contract = !view || view.canContract;
   const sk = skinOf(p.app);
+  // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
+  const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
   return (
           <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
             {sk.layers}
@@ -2105,14 +2107,14 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
             )}
             {contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (
               <Button asChild className={cn(BW.md, "mt-6 w-full", b1.className)} variant={b1.variant}>
-                <SmartLink href={ed || preview ? (view ? contractHref(p.buttonUrl || "#", effRead, cfg) : p.buttonUrl || "#") : applyLinkParams(view ? contractHref(p.buttonUrl || "#", effRead, cfg) : p.buttonUrl || "#", p.buttonParams, linkContext(lang, { ...(effRead.kind === "ref" ? { plan: effRead.ref.plan, periodo: cfg.values[effRead.ref.tariff] } : {}) }))} preview={preview}>
+                <SmartLink href={ed || preview ? planHref(p.buttonUrl || "#") : applyLinkParams(planHref(p.buttonUrl || "#"), p.buttonParams, linkContext(lang, { ...(effRead.kind === "ref" ? { plan: effRead.ref.plan, periodo: cfg.values[effRead.ref.tariff] } : {}) }))} preview={preview}>
                   <Txt k={`plans.${i}.buttonLabel`} value={p.buttonLabel} placeholder="Botón (opcional)" />
                 </SmartLink>
               </Button>
             )}
             {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
               <Button asChild className={cn(BW.md, "mt-3 w-full", b2.className)} variant={b2.variant}>
-                <SmartLink href={view ? contractHref(p.button2Url || "#", effRead, cfg) : p.button2Url || "#"} preview={preview}>
+                <SmartLink href={planHref(p.button2Url || "#")} preview={preview}>
                   <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
               </Button>
