@@ -85,7 +85,7 @@ describe("transferencia por teclado (DTMF)", () => {
   it("la plantilla de rechazo solo conoce el código de la modalidad elegida", async () => {
     const a = await build(extras({ transferConsent: "dtmf:directa:101" }));
     const liquid = a.model.tools[2].rejectionPlan.conditions[0].conditions[1].liquid as string;
-    expect(liquid).toContain(`args != '{"keys":"#101#"}'`);
+    expect(liquid).toContain(`a == '{"keys":"#101#"}'`);
     expect(liquid).not.toContain("*101#");
   });
   it("lee las teclas marcadas del informe y distingue un traspaso de otra cosa", () => {
