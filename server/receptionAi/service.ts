@@ -54,6 +54,7 @@ import {
 } from "../../shared/receptionAi";
 import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
+import { ReceptionNotInstalled } from "./store";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
 
@@ -414,16 +415,24 @@ export class ReceptionService {
 
   /** Las instrucciones que publicaría hoy la recepcionista en su asistente de voz, con la guía indicada. Solo lectura. */
   async voiceInstructions(guide: string): Promise<string> {
-    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
+    // Lecturas que al publicar se toleran y aquí no: una prueba con instrucciones incompletas parecería fiel
+    const settings = await this.d.store.settings();
+    const saved = this.d.profile ? await this.d.profile() : null;
+    if (settings.includeCatalog) await this.d.catalog();
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide, ...(saved ? { profile: async () => saved } : {}) });
     // Mismo ensamblado que al publicar. Sin clave de verificación: del cuerpo solo sale el texto de sistema
-    const payload = await sandbox.assistantPayload(await this.d.store.settings(), "", false);
+    const payload = await sandbox.assistantPayload(settings, "", false);
     return (payload as unknown as { model: { messages: Array<{ content: string }> } }).model.messages[0].content;
   }
 
   /** De dónde sale la voz de la empresa: asistente propio de la recepcionista, el conectado en «Llamadas IA» o ninguno aún. */
   async voiceAssistantSource(): Promise<"own" | "connected" | "none"> {
-    if (await this.d.store.settings().then((s) => s.vapiAssistantId).catch(() => null)) return "own";
-    return (await this.d.connectedAssistant?.().catch(() => null)) ? "connected" : "none";
+    const own = await this.d.store.settings().then((s) => s.vapiAssistantId).catch((e) => {
+      if (e instanceof ReceptionNotInstalled) return null; // sin sus tablas no hay asistente propio
+      throw e;
+    });
+    if (own) return "own";
+    return (await this.d.connectedAssistant?.()) ? "connected" : "none";
   }
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────

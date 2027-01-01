@@ -25,10 +25,10 @@ const PASSWORD_OF = String.raw`(?:\s+(?:wi-?fi|wlan))?(?:\s+(?:de|del|para|für|
 const PASSWORD_SEP = String.raw`(?:\s*[:=]\s*|\s+(?:es|ist|is|lautet|sería|será)\s+)["'«“„]?`;
 /** Lo que se dice DE una contraseña y no es la contraseña («es incorrecta», «ist abgelaufen», «is not working») */
 const NOT_A_PASSWORD = String.raw`(?!(?:${[
-  "el|la|lo|los|las|un|una|muy|no|ni|ya|mi|tu|su|esta|este|esa|ese|que|como|para|por|donde|cuando|igual|misma|mismo|incorrecta|correcta|errónea|falsa|válida|inválida|segura|insegura|obligatoria|opcional|necesaria|gratis|gratuita|larga|corta|débil|fuerte|diferente|distinta|personal|privada|secreta|olvidada|caducada|demasiado",
-  "der|die|das|ein|eine|nicht|kein|keine|sehr|schon|noch|auch|jetzt|leider|zu|falsch|richtig|korrekt|sicher|unsicher|erforderlich|optional|kostenlos|gleich|gleiche|dasselbe|derselbe|lang|kurz|schwach|stark|geheim|privat|dein|sein|ihr|mein|dieses|dieser|abgelaufen|ungültig|gültig|vergessen",
-  "the|an|not|very|incorrect|correct|wrong|right|required|free|same|different|secure|safe|weak|strong|secret|expired|invalid|valid|working|broken|too|long|short|your|my|their|this|that|forgotten|missing",
-].join("|")})(?![\p{L}\p{N}]))`;
+  "el|la|lo|los|las|un|una|muy|no|ni|ya|mi|tu|su|esta|este|esa|ese|que|como|para|por|donde|cuando|igual|misma|mismo|incorrecta|correcta|errónea|falsa|válida|inválida|segura|insegura|obligatoria|opcional|necesaria|gratis|gratuita|larga|corta|débil|fuerte|diferente|distinta|personal|privada|secreta|olvidada|caducada|demasiado|importante|nueva|nuevo|obligatorio|necesario|seguro|incorrecto|correcto|válido|inválido|sencilla|sencillo|única|único|temporal",
+  "der|die|das|ein|eine|nicht|kein|keine|sehr|schon|noch|auch|jetzt|leider|zu|falsch|richtig|korrekt|sicher|unsicher|erforderlich|optional|kostenlos|gleich|gleiche|dasselbe|derselbe|lang|kurz|schwach|stark|geheim|privat|dein|sein|ihr|mein|dieses|dieser|abgelaufen|ungültig|gültig|vergessen|neu|wichtig|einfach|vorläufig",
+  "the|an|not|very|incorrect|correct|wrong|right|required|free|same|different|secure|safe|weak|strong|secret|expired|invalid|valid|working|broken|too|long|short|your|my|their|this|that|forgotten|missing|important|new|mandatory|temporary",
+].join("|")})[.,;!?)"'»”“]*(?:\s|$))`;
 
 // El orden importa al tachar: lo más largo y específico primero
 const RULES: Rule[] = [
@@ -37,8 +37,10 @@ const RULES: Rule[] = [
   { kind: "api_key", re: /\b(?:sk|pk|rk|whsec)[-_][\w-]{16,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bAIza[\w-]{30,}|\bEAA[A-Za-z0-9]{30,}/g },
   { kind: "api_key", re: /\bbearer\s+[\w.~+/-]{20,}|\b(?:api[ _-]?key|api[ _-]?secret|access[ _-]?token|token|secret|clave api)\s*[:=]\s*\S{8,}/gi },
   { kind: "api_key", re: /\b[\w-]{32,}\b/g, ok: (m) => /\d/.test(m) && /[a-z]/.test(m) && /[A-Z]/.test(m) },
+  // Con «:» o «=» cuenta cualquier valor
+  { kind: "password", re: new RegExp(String.raw`\b${PASSWORD_WORD}${PASSWORD_OF}\s*[:=]\s*\S{3,}`, "giu") },
   // Con cifras o símbolos es una contraseña; una palabra corriente solo cuenta si cierra la frase o es «la mía»
-  { kind: "password", re: new RegExp(String.raw`\b${PASSWORD_WORD}${PASSWORD_OF}${PASSWORD_SEP}(?=\S*(?:\d|[!@#$%^&*_](?=\S*[\p{L}\p{N}])))\S{3,}`, "giu") },
+  { kind: "password", re: new RegExp(String.raw`\b${PASSWORD_WORD}${PASSWORD_OF}${PASSWORD_SEP}${NOT_A_PASSWORD}(?=\S*[\d!@#$%^&*_?])\S{4,}`, "giu") },
   { kind: "password", re: new RegExp(String.raw`\b${PASSWORD_WORD}${PASSWORD_OF}${PASSWORD_SEP}${NOT_A_PASSWORD}[\p{L}-]{3,}["'»”“]?(?=\s*(?:$|[.,;!)\n]|(?:y|und|and)\s))`, "giu") },
   { kind: "password", re: new RegExp(String.raw`\b(?:mi|mein|my)\s+${PASSWORD_WORD}${PASSWORD_OF}${PASSWORD_SEP}${NOT_A_PASSWORD}\S{3,}`, "giu") },
   { kind: "email", re: new RegExp(String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`, "gu") },

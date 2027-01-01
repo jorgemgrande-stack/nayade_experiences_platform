@@ -217,4 +217,6 @@ export default {
   guideNoDraft: "Es gibt keinen Entwurf zum Testen.",
   guideNoApproved: "Es gibt keinen freigegebenen Leitfaden zum Testen.",
   guideConfidentialTest: "Der Leitfaden enthält vertrauliche Informationen: Korrigieren Sie ihn vor dem Testen.",
+  guideTooLongTest: "Der Leitfaden ist für diesen Assistenten zu lang: Kürzen Sie ihn vor dem Testen.",
+  evalVoiceNotReproducible: "Die Anweisungen Ihres Telefonassistenten konnten nicht nachgebildet werden, daher wurde kein Test durchgeführt. Prüfen Sie die Einrichtung Ihrer Rezeption.",
 } satisfies Mirror<typeof es>;

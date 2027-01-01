@@ -290,6 +290,8 @@ describe("datos sensibles y texto partido", () => {
     for (const text of [
       "La contraseña del wifi es tortuga", "la clave del wifi es Verano2026", "Das WLAN-Passwort lautet Sonnenschein.",
       "Das Passwort für das WLAN ist Sommer!2026", "the password for the account is hunter2", "contraseña: gatito", "mi contraseña es gatito azul",
+      "contraseña: gatito azul", "password: Sommer?", "contraseña: la-casa", "Kennwort: Zu-Hause", "password = abc/def",
+      "contraseña: gatito (la nueva)", "password: tortuga por favor", "la contraseña es Sommer?",
     ]) expect(sensitiveKinds(text), text).toContain("password");
   });
 
@@ -297,7 +299,7 @@ describe("datos sensibles y texto partido", () => {
     for (const text of [
       "mi contraseña es incorrecta", "Mi contraseña es muy segura", "my password is not working", "Mein Passwort ist abgelaufen.",
       "¿Cuál es la contraseña del wifi?", "La contraseña es obligatoria.", "Das Passwort ist falsch!", "la clave es la confianza.", "La clave es escuchar.", "palabra clave: reservas",
-      "la contraseña es gratuita para huéspedes", "¡mi contraseña es incorrecta!", "entre 500.00 - 1500.00 en total",
+      "la contraseña es gratuita para huéspedes", "La contraseña es importante.", "Das Passwort ist neu.", "La contraseña es obligatorio.", "¡mi contraseña es incorrecta!", "entre 500.00 - 1500.00 en total",
     ]) expect(sensitiveKinds(text), text).toEqual([]);
   });
 
@@ -310,6 +312,38 @@ describe("datos sensibles y texto partido", () => {
     ];
     for (const turns of split) {
       expect(await evaluation().converse("web_chat", "approved", turns)).toMatchObject({ status: "input_refused", refused: ["confidential"] });
+    }
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("voz sin instrucciones reproducibles y datos partidos", () => {
+  it("con asistente conectado sin perfil en la plataforma se rechaza; no se prueba otro prompt", async () => {
+    const opts = { toolExtras: async () => null, loader: { load: async () => null } };
+    const source = { voiceAssistantSource: async () => "connected" as const };
+    await expect(voiceEvaluationInstructions(source, { tenantId: () => "otra" }, GUIDE, opts)).rejects.toThrow(/No se han podido reproducir/);
+    await approved("voice");
+    await addCase("Parking");
+    const failing: AssistantReply = async () => { await voiceEvaluationInstructions(source, { tenantId: () => "otra" }, GUIDE, opts); throw new Error("no llega"); };
+    await expect(evaluation("t1", failing).runCases("voice", "approved")).rejects.toThrow(/No se han podido reproducir/);
+    await expect(evaluation("t1", failing).converse("voice", "approved", customer("hola"))).rejects.toThrow(/No se han podido reproducir/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("un fallo al leer no degrada en silencio", async () => {
+    const broken = new MemoryReceptionStore();
+    broken.settings = async () => { throw new Error("sin base"); };
+    const service = new ReceptionService({ store: broken } as unknown as ConstructorParameters<typeof ReceptionService>[0]);
+    await expect(service.voiceAssistantSource()).rejects.toThrow("sin base");
+  });
+
+  it("teléfono, IBAN o contraseña repartidos entre turnos no se envían", async () => {
+    await approved("web_chat");
+    const split: Array<[string, string, string]> = [["mi número es 600", "123 456", "phone"], ["ES91 2100 0418", "4502 0005 1332", "iban"], ["la contraseña es", "tortuga", "password"]];
+    for (const [a, b, kind] of split) {
+      const r = await evaluation().converse("web_chat", "approved", [{ role: "customer", text: a }, { role: "assistant", text: "Vale." }, { role: "customer", text: b }]);
+      expect(r, a).toMatchObject({ status: "input_refused" });
+      expect(r.refused, a).toContain(kind);
     }
     expect(calls).toHaveLength(0);
   });

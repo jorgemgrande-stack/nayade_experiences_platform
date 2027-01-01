@@ -54,6 +54,8 @@ export class EvaluationService {
     try {
       r = await this.ask(assistant, turns, ctx.guide);
     } catch (e) {
+      // Sin poder reproducir las instrucciones no hay prueba: se dice por qué
+      if (e instanceof KnowledgeError) throw e;
       if (isAiExhausted(e)) return none("no_credits");
       return none((e as Error)?.name === "AiUnavailableError" ? "ai_unavailable" : "error");
     }
@@ -119,6 +121,11 @@ export class EvaluationService {
         const joined = turns.filter((t) => !role || t.role === role).map((t) => t.text).join(" ");
         if (confidentialLeaks(joined, ctx.entries).length) refused.add("confidential");
         if (copiesTraining(joined, ctx.entries, ctx.guide)) refused.add("training");
+      }
+      // Un teléfono, una cuenta o una contraseña partidos entre turnos (lo reconocido dentro de un turno ya está tachado)
+      for (const role of [null, "customer", "assistant"] as const) {
+        const joined = clean.filter((t) => !role || t.role === role).map((t) => t.text).join(" ");
+        sensitiveKinds(joined).filter((k) => k === "phone" || k === "iban" || k === "password").forEach((k) => refused.add(k));
       }
       if (refused.size) return none("input_refused", Array.from(refused));
       return this.one(ctx, assistant, clean, ctx.cases);

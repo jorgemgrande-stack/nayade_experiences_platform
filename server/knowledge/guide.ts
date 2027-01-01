@@ -109,7 +109,7 @@ export class GuideService {
     if (!text) throw invalid(source === "draft" ? "No hay ningún borrador que probar." : "No hay ninguna guía aprobada que probar.");
     const checks = this.checks(all, assistant, text);
     if (checks.confidential.length) throw invalid("La guía contiene información confidencial: corrígela antes de probarla.");
-    if (checks.overBudget) throw invalid(`La guía pasa de ${GUIDE_BUDGET[assistant]} caracteres: acórtala antes de probarla.`);
+    if (checks.overBudget) throw invalid("La guía es demasiado larga para este asistente: acórtala antes de probarla.");
     const cases = this.casesOf(all).filter((c) => !c.assistants.length || c.assistants.includes(assistant)).sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
     return { guide: text, cases, entries: all };
   }

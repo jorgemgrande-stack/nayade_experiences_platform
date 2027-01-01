@@ -215,4 +215,6 @@ export default {
   guideNoDraft: "No hay ningún borrador que probar.",
   guideNoApproved: "No hay ninguna guía aprobada que probar.",
   guideConfidentialTest: "La guía contiene información confidencial: corrígela antes de probarla.",
+  guideTooLongTest: "La guía es demasiado larga para este asistente: acórtala antes de probarla.",
+  evalVoiceNotReproducible: "No se han podido reproducir las instrucciones de tu asistente de voz y no se ha hecho la prueba. Revisa la puesta en marcha de tu recepcionista.",
 };

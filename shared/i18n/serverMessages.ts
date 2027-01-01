@@ -220,4 +220,6 @@ export const SERVER_MESSAGE_KEYS: Record<string, string> = {
   "No hay ningún borrador que probar.": "serverMessages.guideNoDraft",
   "No hay ninguna guía aprobada que probar.": "serverMessages.guideNoApproved",
   "La guía contiene información confidencial: corrígela antes de probarla.": "serverMessages.guideConfidentialTest",
+  "La guía es demasiado larga para este asistente: acórtala antes de probarla.": "serverMessages.guideTooLongTest",
+  "No se han podido reproducir las instrucciones de tu asistente de voz y no se ha hecho la prueba. Revisa la puesta en marcha de tu recepcionista.": "serverMessages.evalVoiceNotReproducible",
 };

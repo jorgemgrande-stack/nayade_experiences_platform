@@ -9,6 +9,9 @@ import type { ReceptionService } from "../receptionAi/service";
 import type { ProfileOptions } from "../voiceElea";
 import type { VoiceSetupDeps } from "../voiceSetup";
 import type { AssistantReply } from "./evaluation";
+import { KnowledgeError } from "./service";
+
+const VOICE_NOT_REPRODUCIBLE = "No se han podido reproducir las instrucciones de tu asistente de voz y no se ha hecho la prueba. Revisa la puesta en marcha de tu recepcionista.";
 
 /** Productos que dan derecho a usar cada asistente con clientes. */
 const CHANNEL_CAPABILITIES: Record<GuideAssistant, readonly string[]> = {
@@ -43,13 +46,14 @@ export async function voiceEvaluationInstructions(
 ): Promise<string | undefined> {
   const source = await service.voiceAssistantSource();
   const { buildPrompt, isEleaTenant, receptionProfileFor } = await import("../voiceElea");
+  const { VoiceSetupError } = await import("../voiceSetup");
   if (source === "own" || (source === "none" && !isEleaTenant(deps.tenantId()))) return undefined;
   try {
-    const profile = await receptionProfileFor(deps, { ...opts, behaviourGuide: async () => guide });
+    const profile = await receptionProfileFor(deps, { ...opts, strictTools: true, behaviourGuide: async () => guide });
     return profile.systemPrompt ?? buildPrompt(profile);
   } catch (e) {
-    // Asistente conectado sin perfil en la plataforma: sus instrucciones no salen de aquí
-    if ((e as { code?: string }).code === "PRECONDITION_FAILED") return undefined;
+    // Nunca se sustituyen por las de la recepcionista: se probaría otra cosa sin decirlo
+    if (e instanceof VoiceSetupError) throw new KnowledgeError("invalid_input", VOICE_NOT_REPRODUCIBLE);
     throw e;
   }
 }
