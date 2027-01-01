@@ -72,8 +72,9 @@ export async function assertBookingSite(user: User, bookingId: number): Promise<
 }
 
 export async function assertPurchaseSite(user: User, purchaseId: number): Promise<void> {
-  const [p] = await raw(sql`SELECT site_id FROM care_pack_purchases WHERE id = ${purchaseId}`);
-  if (p) await assertUserSite(user, (p.site_id as string | null) ?? null, "El bono se vendió en una sede en la que no trabajas");
+  const [p] = await raw(sql`SELECT site_id, tpv_sale_id FROM care_pack_purchases WHERE id = ${purchaseId}`);
+  // Sin venta de caja todavía no tiene sede: es de toda la empresa
+  if (p && (p.site_id != null || p.tpv_sale_id != null)) await assertUserSite(user, (p.site_id as string | null) ?? null, "El bono se vendió en una sede en la que no trabajas");
 }
 
 export async function assertConsumptionSite(user: User, consumptionId: number): Promise<void> {

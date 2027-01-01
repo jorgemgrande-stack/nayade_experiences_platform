@@ -10,6 +10,8 @@
  */
 import { assertConsumptionSite, assertOwnReservation, assertPurchaseSite } from "../salesSiteGuard";
 import { foreignReservationIds } from "../tpvSiteAccess";
+import { companySites, userSiteScope } from "../sitesDb";
+import { siteOfStored, userWorksAtSite } from "../../shared/sites";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, permissionProcedure } from "../_core/trpc";
@@ -24,6 +26,16 @@ import { REMINDER_EXTRA_TEXT_MAX, REMINDER_LEAD_OPTIONS, reminderSummary, settin
 
 const manageProc = permissionProcedure("settings.manage", ["admin"]);
 const deskProc = permissionProcedure("tpv.sell", ["admin", "agente"]);
+
+/** El saldo de un bono es de la empresa; el importe y la venta, solo de quien trabaja en la sede que lo vendió. */
+async function purchaseView(user: { id: number; role: unknown }) {
+  const scope = await userSiteScope({ id: user.id, role: String(user.role) });
+  const primary = scope ? (await companySites()).primarySiteId : "";
+  return (p: care.Purchase): care.Purchase =>
+    !scope || (p.siteId == null && p.tpvSaleId == null) || userWorksAtSite(scope, siteOfStored(p.siteId, primary))
+      ? p
+      : { ...p, price: 0, tpvSaleId: null, siteId: null, otherSite: true };
+}
 
 const id = z.number().int().positive();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -59,7 +71,10 @@ export const careNetRouter = router({
   /** Vuelve a intentar el cobro de un bono que quedó pendiente. */
   payPurchase: deskProc
     .input(z.object({ purchaseId: id, sessionId: id, payments: z.array(payment).min(1).max(10) }))
-    .mutation(async ({ ctx, input }) => care.payPurchase(input.purchaseId, input.sessionId, input.payments, await packSaleOf(ctx))),
+    .mutation(async ({ ctx, input }) => {
+      await assertPurchaseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.purchaseId);
+      return care.payPurchase(input.purchaseId, input.sessionId, input.payments, await packSaleOf(ctx));
+    }),
 
   cancelPendingPurchase: deskProc.input(z.object({ purchaseId: id })).mutation(async ({ ctx, input }) => {
     await assertPurchaseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.purchaseId);
@@ -68,9 +83,22 @@ export const careNetRouter = router({
 
   clientsWithPacks: deskProc
     .input(z.object({ filter: z.enum(["active", "expired", "all"]).default("active"), search: z.string().max(100).optional() }))
-    .query(({ input }) => care.clientsWithPacks(input.filter, input.search)),
+    .query(async ({ ctx, input }) => {
+      const view = await purchaseView(ctx.user);
+      return (await care.clientsWithPacks(input.filter, input.search)).map((c) => ({ ...c, purchases: c.purchases.map(view) }));
+    }),
 
-  clientPacks: deskProc.input(z.object({ clientId: id })).query(({ input }) => care.clientPacks(input.clientId)),
+  clientPacks: deskProc.input(z.object({ clientId: id })).query(async ({ ctx, input }) => {
+    const view = await purchaseView(ctx.user);
+    const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+    const d = await care.clientPacks(input.clientId);
+    return {
+      ...d,
+      purchases: d.purchases.map(view),
+      consumptions: d.consumptions.map((k) =>
+        k.reservationId != null && hidden.has(k.reservationId) ? { ...k, reservationId: null, treatmentName: null, date: null, time: null, revertReason: null } : k),
+    };
+  }),
 
   // ── Reservas de SPA y consumo ───────────────────────────────────────────
   spaReservations: deskProc.input(z.object({ from: day, to: day })).query(async ({ ctx, input }) => {
