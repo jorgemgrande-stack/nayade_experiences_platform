@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createChromeMenuItem, deleteChromeMenuItem, discardChromeDraft, draftFollowPage, draftPageInMenu, effectiveMenu, publishChromeDraft,
-  readChromeDraft, reorderChromeMenuItems, saveChromeValues, setChromeStore, startChromeDraft, updateChromeMenuItem, CHROME_DRAFT_SETTING,
+  readChromeDraft, reorderChromeMenuItems, saveChromeValues, setChromeStore, startChromeDraft, updateChromeMenuItem, CHROME_DRAFT_SETTING, ChromeDraftStale,
   type ChromeStore,
 } from "./studioChromeDraftDb";
 import { mergeMenu, type MenuEntry, type MenuZone } from "../shared/studio/chromeDraft";
@@ -138,6 +138,15 @@ describe("con borrador: lo publicado no cambia hasta publicar", () => {
     expect(published()).toBe(before);
   });
 
+  it("si el borrador no se puede guardar, seguir a una página movida o eliminada no hace fallar la operación", async () => {
+    await startChromeDraft(null);
+    await draftPageInMenu("header", "Equipo", ["/equipo"], true);
+    setChromeStore({ ...memory, writeDraft: async () => { throw new Error("sin espacio"); } });
+    await expect(draftFollowPage("equipo", "otro")).resolves.toBeUndefined();
+    await expect(draftFollowPage("equipo", null)).resolves.toBeUndefined();
+    setChromeStore(memory);
+  });
+
   it("un valor no válido guardado a mano no se publica ni a medias", async () => {
     await startChromeDraft(null);
     await updateChromeMenuItem(1, { label: "Cambiado" });
@@ -149,10 +158,86 @@ describe("con borrador: lo publicado no cambia hasta publicar", () => {
     expect(await readChromeDraft()).not.toBeNull();
   });
 
-  it("fusión: lo que cuelga de un enlace quitado se va con él", () => {
+  it("fusión: un sub-enlace publicado después bajo un enlace quitado pasa al primer nivel, no se borra", () => {
     const base = [entry(1, "A", "/a", 1)];
     const live = [...base, entry(2, "hijo nuevo", "/h", 2, 1)];
-    expect(mergeMenu(live, base, [])).toEqual([]);
+    expect(mergeMenu(live, base, [])).toEqual([entry(2, "hijo nuevo", "/h", 2, null)]);
+  });
+
+  it("publicar conserva el sub-enlace publicado bajo un enlace quitado en el borrador", async () => {
+    await startChromeDraft(null);
+    await deleteChromeMenuItem(2);
+    menus.header.push(entry(9, "Sub nuevo", "/sub", 30, 2));
+    await publishChromeDraft();
+    expect(menus.header.find((e) => e.id === 9)).toMatchObject({ parentId: null });
+    expect(menus.header.map((e) => e.id)).toEqual([1, 9]);
+  });
+
+  it("eliminar una página no borra el enlace publicado que el borrador apuntaba a ella: vuelve a como estaba", async () => {
+    await startChromeDraft(null);
+    await updateChromeMenuItem(2, { url: "/equipo", label: "Equipo" });
+    await draftFollowPage("equipo", null);
+    await publishChromeDraft();
+    expect(menus.header.find((e) => e.id === 2)).toMatchObject({ url: "/servicios", label: "Servicios" });
+  });
+
+  it("eliminar una página con un enlace nuevo y sub-enlaces nuevos no deja huérfanos y se puede publicar", async () => {
+    await startChromeDraft(null);
+    const parent = await createChromeMenuItem({ label: "Equipo", url: "/equipo", sortOrder: 30 });
+    const child = await createChromeMenuItem({ label: "Personas", url: "/personas", parentId: parent.id });
+    await createChromeMenuItem({ label: "Nietos", url: "/nietos", parentId: child.id });
+    await updateChromeMenuItem(1, { label: "Portada" });
+    await draftFollowPage("equipo", null);
+    expect((await effectiveMenu("header")).map((e) => e.label)).toEqual(["Portada", "Servicios"]);
+    await expect(publishChromeDraft()).resolves.toMatchObject({ published: true });
+    expect(menus.header.map((e) => e.label)).toEqual(["Portada", "Servicios"]);
+  });
+});
+
+describe("una ventana antigua no escribe sobre otro borrador", () => {
+  /** Lo que enviaría una ventana que cargó con `expected` */
+  const writes = (expected: string | null) => [
+    () => saveChromeValues({ site_footer_text: "De la ventana antigua" }, expected),
+    () => createChromeMenuItem({ label: "x", url: "/x" }, expected),
+    () => updateChromeMenuItem(1, { label: "x" }, expected),
+    () => deleteChromeMenuItem(1, expected),
+    () => reorderChromeMenuItems([{ id: 1, sortOrder: 99 }], expected),
+    () => draftPageInMenu("header", "x", ["/x"], true, expected),
+    () => publishChromeDraft(expected),
+    () => discardChromeDraft(expected),
+  ];
+  const identity = async () => (await readChromeDraft())?.startedAt ?? null;
+
+  it("borrador descartado o publicado: nada llega a la web", async () => {
+    await startChromeDraft(null);
+    const old = await identity();
+    await discardChromeDraft(old);
+    const before = published();
+    for (const w of writes(old)) await expect(w()).rejects.toThrow(ChromeDraftStale);
+    expect(published()).toBe(before);
+  });
+
+  it("borrador empezado en otra ventana: quien veía lo publicado no escribe en vivo ni en él", async () => {
+    await startChromeDraft(null);
+    const before = published();
+    const draft = settings.get(CHROME_DRAFT_SETTING);
+    for (const w of writes(null)) await expect(w()).rejects.toThrow(ChromeDraftStale);
+    expect(published()).toBe(before);
+    expect(settings.get(CHROME_DRAFT_SETTING)).toBe(draft);
+  });
+
+  it("publicar entre la lectura previa y el bloqueo no acaba en una escritura en vivo (sin identidad: agentes)", async () => {
+    await startChromeDraft(null);
+    const before = published();
+    setChromeStore({ ...memory, transaction: (fn) => { settings.set(CHROME_DRAFT_SETTING, ""); return fn(memory); } });
+    await expect(saveChromeValues({ site_footer_text: "x" })).rejects.toThrow(ChromeDraftStale);
+    expect(published()).toBe(before);
+  });
+
+  it("con la identidad correcta se escribe", async () => {
+    expect((await saveChromeValues({ site_footer_text: "vivo" }, null)).draft).toBe(false);
+    await startChromeDraft(null);
+    expect((await saveChromeValues({ site_footer_text: "borrador" }, await identity())).draft).toBe(true);
   });
 });
 
@@ -169,10 +254,19 @@ describe("permisos y aislamiento de la web pública", () => {
     const anon = appRouter.createCaller({ user: null, req: { headers: {} }, res: {} } as never);
     const calls = [
       anon.studioChromeDraft.state(), anon.studioChromeDraft.preview({}), anon.studioChromeDraft.menu({ zone: "header" }), anon.studioChromeDraft.start(),
-      anon.studioChromeDraft.publish(), anon.studioChromeDraft.discard(), anon.studioChromeDraft.save({ values: {} }), anon.studioChromeDraft.deleteMenuItem({ id: 1 }),
+      anon.studioChromeDraft.publish({ expectedDraft: null }), anon.studioChromeDraft.discard({ expectedDraft: null }), anon.studioChromeDraft.save({ expectedDraft: null, values: {} }), anon.studioChromeDraft.deleteMenuItem({ expectedDraft: null, id: 1 }),
     ];
     for (const c of calls) await expect(c).rejects.toMatchObject({ code: expect.stringMatching(/UNAUTHORIZED|FORBIDDEN/) });
   }, 240_000);
+
+  it("toda escritura exige decir sobre qué borrador se hace, y la dirección de un enlace no pasa de 512", async () => {
+    const routers = readFileSync(new URL("./routers/studioChromeDraft.ts", import.meta.url), "utf8");
+    for (const p of ["discard", "publish", "save", "createMenuItem", "updateMenuItem", "deleteMenuItem", "reorderMenuItems"]) {
+      expect(routers.slice(routers.indexOf(`  ${p}: adminProcedure`)).split("\n").slice(0, 2).join(" "), p).toContain("expectedDraft");
+    }
+    expect(routers).toContain("const menuUrl = z.string().max(512)");
+    expect(routers.match(/url: menuUrl/g)).toHaveLength(2);
+  });
 
   it("ningún procedimiento público lee el borrador", () => {
     const routers = readFileSync(new URL("./routers.ts", import.meta.url), "utf8");

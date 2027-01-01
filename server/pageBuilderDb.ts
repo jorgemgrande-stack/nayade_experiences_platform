@@ -698,8 +698,18 @@ export async function createSitePage(input: { title: string; slug: string; templ
   const d = await db();
   await d.insert(staticPages).values({ slug: input.slug, title, content: "", isPublished: false, metaTitle: title, metaDescription: input.metaDescription?.trim() || null });
   await writeDraft(input.slug, normalizeBlocks(templateBlocks(input.template, title)));
-  if (input.addToMenu && !(await (await import("./studioChromeDraftDb")).draftPageInMenu("header", title, [`/${input.slug}`], true))) await addMenuLink("header", title, `/${input.slug}`);
-  return { success: true, slug: input.slug };
+  // La página ya está creada: si el borrador de cabecera y pie no admite el enlace, se avisa (sin publicarlo en vivo)
+  let menuWarning: string | undefined;
+  if (input.addToMenu) {
+    const chrome = await import("./studioChromeDraftDb");
+    try {
+      if (!(await chrome.draftPageInMenu("header", title, [`/${input.slug}`], true))) await addMenuLink("header", title, `/${input.slug}`);
+    } catch (e) {
+      if (!(e instanceof chrome.ChromeDraftError)) throw e;
+      menuWarning = `La página se ha creado, pero no se ha añadido al menú: ${e.message}`;
+    }
+  }
+  return { success: true, slug: input.slug, ...(menuWarning ? { menuWarning } : {}) };
 }
 
 /** Título, dirección y textos para buscadores. Al cambiar la dirección se actualizan su contenido y su menú. */
@@ -794,13 +804,19 @@ export async function deleteSitePage(slug: string, opts: { confirmLegal?: boolea
 }
 
 /** Añade o quita el enlace de una página en el menú de cabecera o en el pie. */
-export async function setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean) {
+export async function setPageInMenu(slug: string, zone: "header" | "footer", inMenu: boolean, expectedDraft?: string | null) {
   const page = await requirePage(slug);
   const home = await getHomeSlug();
   const url = pageUrl(slug, home);
   // Con un borrador de cabecera y pie, el menú publicado no se toca
   const urls = Array.from(new Set([url, `/${slug}`]));
-  if (await (await import("./studioChromeDraftDb")).draftPageInMenu(zone, page.title, urls, inMenu)) return { success: true, inChromeDraft: true };
+  const chrome = await import("./studioChromeDraftDb");
+  try {
+    if (await chrome.draftPageInMenu(zone, page.title, urls, inMenu, expectedDraft)) return { success: true, inChromeDraft: true };
+  } catch (e) {
+    if (e instanceof chrome.ChromeDraftError) throw new PageBlocksError(e.message);
+    throw e;
+  }
   const d = await db();
   if (inMenu) await addMenuLink(zone, page.title, url);
   else {

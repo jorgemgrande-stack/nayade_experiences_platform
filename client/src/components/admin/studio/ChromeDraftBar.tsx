@@ -11,6 +11,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 
+/** El borrador que se está viendo, para enviarlo al guardar: el servidor rechaza la escritura si ya no es ese. */
+export const draftIdentity = (state: { active: boolean; startedAt?: string } | undefined): string | null => (state?.active ? state.startedAt ?? null : null);
+/** Rechazo porque el borrador cambió en otra ventana: hay que volver a cargar */
+export const isStaleDraft = (e: unknown): boolean => (e as { data?: { code?: string } } | null)?.data?.code === "CONFLICT";
+
 export function useChromeDraftState() {
   return trpc.studioChromeDraft.state.useQuery(undefined, { retry: false, refetchOnMount: "always" });
 }
@@ -25,7 +30,10 @@ export function ChromeDraftBar({ onChanged, onPreview, offerStart = false }: { /
     toast.success(message);
     onChanged();
   };
-  const onError = (e: { message: string }) => toast.error(e.message || tx("No se ha podido guardar"));
+  const onError = (e: { message: string }) => {
+    toast.error(e.message || tx("No se ha podido guardar"));
+    if (isStaleDraft(e)) void utils.studioChromeDraft.invalidate().then(onChanged);
+  };
   const start = trpc.studioChromeDraft.start.useMutation({ onSuccess: () => after(tx("Borrador empezado: la web no cambia hasta que lo publiques.")), onError });
   const publish = trpc.studioChromeDraft.publish.useMutation({ onSuccess: () => after(tx("Cabecera y pie publicados: ya se ven en toda tu web.")), onError });
   const discard = trpc.studioChromeDraft.discard.useMutation({ onSuccess: () => after(tx("Borrador descartado: la web sigue como estaba.")), onError });
@@ -60,7 +68,11 @@ export function ChromeDraftBar({ onChanged, onPreview, offerStart = false }: { /
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tx("Cancelar")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => (confirm === "publish" ? publish.mutate() : discard.mutate())}>{confirm === "publish" ? tx("Publicar cabecera y pie") : tx("Descartar borrador")}</AlertDialogAction>
+            <AlertDialogAction onClick={() => {
+              const input = { expectedDraft: draftIdentity(state.data) };
+              if (confirm === "publish") publish.mutate(input);
+              else discard.mutate(input);
+            }}>{confirm === "publish" ? tx("Publicar cabecera y pie") : tx("Descartar borrador")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

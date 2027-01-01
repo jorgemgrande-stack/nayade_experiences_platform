@@ -16,19 +16,24 @@ import { CHROME_DRAFT_KEYS, MENU_ZONES } from "../../shared/studio/chromeDraft";
 import { chromeGlobalKeys } from "../../shared/studio/chromeAdvanced";
 import type { PageBlock } from "../../shared/pageBlocks";
 import {
-  ChromeDraftError, createChromeMenuItem, deleteChromeMenuItem, discardChromeDraft, draftOverrides, effectiveMenu, publishChromeDraft,
+  ChromeDraftError, ChromeDraftStale, createChromeMenuItem, deleteChromeMenuItem, discardChromeDraft, draftOverrides, effectiveMenu, publishChromeDraft,
   readChromeDraft, reorderChromeMenuItems, saveChromeValues, startChromeDraft, updateChromeMenuItem,
 } from "../studioChromeDraftDb";
 import { THEME_LABEL } from "./integrations";
 
 const zone = z.enum(["header", "footer"]);
 const target = z.enum(["_self", "_blank"]);
+/** Obligatorio en toda escritura: el borrador que veía quien guarda (`startedAt`), o null si no había */
+const expectedDraft = z.string().max(40).nullable();
+/** El ancho de la columna `menu_items.url` */
+const menuUrl = z.string().max(512).nullable().optional();
 
 async function call<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
     if (e instanceof ThemeValueError) throw new TRPCError({ code: "BAD_REQUEST", message: `${THEME_LABEL[e.key] ?? e.key}: ${e.message}` });
+    if (e instanceof ChromeDraftStale) throw new TRPCError({ code: "CONFLICT", message: e.message });
     if (e instanceof ChromeDraftError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
     throw e;
   }
@@ -92,44 +97,44 @@ export const studioChromeDraftRouter = router({
     return state();
   }),
 
-  discard: adminProcedure.mutation(async ({ ctx }) => {
-    await call(discardChromeDraft);
+  discard: adminProcedure.input(z.object({ expectedDraft })).mutation(async ({ ctx, input }) => {
+    await call(() => discardChromeDraft(input.expectedDraft));
     console.warn(JSON.stringify({ ctx: "ChromeDraft", event: "discarded", user: ctx.user.id }));
     return state();
   }),
 
-  publish: adminProcedure.mutation(async ({ ctx }) => {
+  publish: adminProcedure.input(z.object({ expectedDraft })).mutation(async ({ ctx, input }) => {
     // Sesión corporativa: además del permiso de ajustes, el de publicar (como al cambiar un menú en vivo)
     const corp = (ctx as { corporate?: Parameters<typeof corporateAgentAllow>[0] }).corporate;
     if (!corporateAgentAllow(corp, "publish")) throw new TRPCError({ code: "FORBIDDEN", message: "Necesitas permiso de publicación" });
-    const r = await call(publishChromeDraft);
+    const r = await call(() => publishChromeDraft(input.expectedDraft));
     console.warn(JSON.stringify({ ctx: "ChromeDraft", event: "published", fields: r.settings, menus: r.menus, user: ctx.user.id }));
     return r;
   }),
 
   /** Como `integrations.themeSave`, pero al borrador si lo hay. */
   save: adminProcedure
-    .input(z.object({ values: z.record(z.string().max(64), z.string().max(2000)) }))
+    .input(z.object({ expectedDraft, values: z.record(z.string().max(64), z.string().max(2000)) }))
     .mutation(async ({ ctx, input }) => {
-      const r = await call(() => saveChromeValues(cleanThemeValues(input.values)));
+      const r = await call(() => saveChromeValues(cleanThemeValues(input.values), input.expectedDraft));
       console.warn(JSON.stringify({ ctx: "Theme", event: r.draft ? "draft_saved" : "saved", fields: r.saved, user: ctx.user.id }));
       return r;
     }),
 
   createMenuItem: adminProcedure
-    .input(z.object({ label: z.string().min(1).max(128), url: z.string().nullable().optional(), parentId: z.number().nullable().optional(), target: target.default("_self"), sortOrder: z.number().default(0), isActive: z.boolean().default(true), menuZone: zone.default("header") }))
-    .mutation(({ input }) => call(() => createChromeMenuItem(input))),
+    .input(z.object({ expectedDraft, label: z.string().min(1).max(128), url: menuUrl, parentId: z.number().nullable().optional(), target: target.default("_self"), sortOrder: z.number().default(0), isActive: z.boolean().default(true), menuZone: zone.default("header") }))
+    .mutation(({ input }) => call(() => createChromeMenuItem(input, input.expectedDraft))),
 
   updateMenuItem: adminProcedure
-    .input(z.object({ id: z.number(), label: z.string().min(1).max(128).optional(), url: z.string().nullable().optional(), parentId: z.number().nullable().optional(), target: target.optional(), sortOrder: z.number().optional(), isActive: z.boolean().optional() }))
+    .input(z.object({ expectedDraft, id: z.number(), label: z.string().min(1).max(128).optional(), url: menuUrl, parentId: z.number().nullable().optional(), target: target.optional(), sortOrder: z.number().optional(), isActive: z.boolean().optional() }))
     .mutation(({ input }) => {
-      const { id, ...patch } = input;
-      return call(() => updateChromeMenuItem(id, patch));
+      const { id, expectedDraft: expected, ...patch } = input;
+      return call(() => updateChromeMenuItem(id, patch, expected));
     }),
 
-  deleteMenuItem: adminProcedure.input(z.object({ id: z.number() })).mutation(({ input }) => call(() => deleteChromeMenuItem(input.id))),
+  deleteMenuItem: adminProcedure.input(z.object({ expectedDraft, id: z.number() })).mutation(({ input }) => call(() => deleteChromeMenuItem(input.id, input.expectedDraft))),
 
   reorderMenuItems: adminProcedure
-    .input(z.object({ items: z.array(z.object({ id: z.number(), sortOrder: z.number() })).max(200) }))
-    .mutation(({ input }) => call(() => reorderChromeMenuItems(input.items))),
+    .input(z.object({ expectedDraft, items: z.array(z.object({ id: z.number(), sortOrder: z.number() })).max(200) }))
+    .mutation(({ input }) => call(() => reorderChromeMenuItems(input.items, input.expectedDraft))),
 });

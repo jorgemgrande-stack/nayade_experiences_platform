@@ -26,7 +26,7 @@ import ImageUploader from "@/components/ImageUploader";
 import { FooterSocialEditor } from "@/components/admin/studio/FooterSocialEditor";
 import { FooterTranslationsButton } from "@/components/admin/studio/FooterTranslationsPanel";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
-import { useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
+import { draftIdentity, isStaleDraft, useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
 import { PAYMENT_LABELS, PAYMENT_METHODS, parseFooterPayments, parseFooterSocial } from "@shared/footer";
 import { linkOrigins, type LinkOriginSource, type MenuLike } from "@shared/studio/linkOrigins";
 
@@ -44,6 +44,8 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
   const [v, setV] = useState<ChromeValues | null>(null);
   /** Lo último guardado: «Deshacer» vuelve a ello */
   const lastSaved = useRef<ChromeValues | null>(null);
+  /** El borrador (o ninguno) sobre el que se cargó el formulario: se envía en cada escritura */
+  const [loadedDraft, setLoadedDraft] = useState<string | null>(null);
   /** Valores anteriores al último guardado: el botón «Deshacer el último guardado» vuelve a ellos (no depende del aviso, que en un panel modal no se puede pulsar) */
   const [undoTo, setUndoTo] = useState<ChromeValues | null>(null);
   /** Acento que de verdad tiene la web cuando no se ha elegido uno propio (el heredado de la marca) */
@@ -53,7 +55,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
 
   useEffect(() => {
     // Con borrador se edita lo preparado: hay que saber si lo hay antes de cargar el formulario
-    if (!theme.data || v || !draftState.isFetched || draftState.isFetching) return;
+    if (!theme.data || theme.isFetching || v || !draftState.isFetched || draftState.isFetching) return;
     const d = { ...(theme.data as Record<string, string>), ...(draftState.data?.active ? draftState.data.values : {}) };
     const loaded: ChromeValues = {
       site_header_cta: d.site_header_cta || "auto",
@@ -85,8 +87,9 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       studio_site_ui: d.studio_site_ui ?? "",
     };
     lastSaved.current = loaded;
+    setLoadedDraft(draftIdentity(draftState.data));
     setV(loaded);
-  }, [theme.data, v, draftState.data, draftState.isFetched, draftState.isFetching]);
+  }, [theme.data, theme.isFetching, v, draftState.data, draftState.isFetched, draftState.isFetching]);
 
   if (!v) {
     return (
@@ -95,12 +98,20 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
     );
   }
   const set = (p: Partial<ChromeValues>) => setV({ ...v, ...p });
+  // El borrador cambió en otra ventana: el formulario y los menús se vuelven a cargar con lo que hay ahora
+  const reload = async () => {
+    setV(null);
+    setUndoTo(null);
+    lastSaved.current = null;
+    await Promise.all([utils.studioChromeDraft.invalidate(), utils.integrations.themeGet.invalidate()]);
+    onChanged();
+  };
   const customIncomplete = v.site_header_cta === "custom" && (!v.site_header_cta_label.trim() || !v.site_header_cta_url.trim());
 
   const onUndo = async () => {
     if (!undoTo) return;
     try {
-      await save.mutateAsync({ values: undoTo });
+      await save.mutateAsync({ values: undoTo, expectedDraft: loadedDraft });
       await utils.studioChromeDraft.invalidate();
       lastSaved.current = undoTo;
       setV(undoTo);
@@ -110,6 +121,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       onChanged();
     } catch (e) {
       toast.error((e as Error).message || tx("No se ha podido guardar"));
+      if (isStaleDraft(e)) void reload();
     }
   };
 
@@ -117,7 +129,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
     if (customIncomplete) return toast.error(tx("Para un botón propio, escribe su texto y elige a dónde lleva."));
     try {
       const before = lastSaved.current;
-      const r = await save.mutateAsync({ values: v });
+      const r = await save.mutateAsync({ values: v, expectedDraft: loadedDraft });
       await utils.studioChromeDraft.invalidate();
       lastSaved.current = v;
       await utils.integrations.themeGet.invalidate();
@@ -126,6 +138,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
       onChanged();
     } catch (e) {
       toast.error((e as Error).message || tx("No se ha podido guardar"));
+      if (isStaleDraft(e)) void reload();
     }
   };
 
@@ -310,7 +323,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
             <LinkPicker value={v.site_header_cta_url} onChange={(url) => set({ site_header_cta_url: url })} targets={targets} />
           </div>
         )}
-        <MenuEditor zone="header" title={tx("Menú de la cabecera")} targets={targets} onChanged={onChanged} />
+        <MenuEditor expectedDraft={loadedDraft} onStale={() => void reload()} zone="header" title={tx("Menú de la cabecera")} targets={targets} onChanged={onChanged} />
       </section>
 
       <section className="space-y-4 border-t border-border pt-6">
@@ -369,7 +382,7 @@ export function SiteChromeEditor({ targets, onChanged, focusMenuItem, onOpenGlob
           </div>
           <p className="text-xs text-muted-foreground">{tx("Se muestran como etiquetas en el pie. No cambian cómo cobras.")}</p>
         </fieldset>
-        <MenuEditor zone="footer" title={tx("Enlaces del pie")} targets={targets} onChanged={onChanged} focusItem={focusMenuItem ?? null} />
+        <MenuEditor expectedDraft={loadedDraft} onStale={() => void reload()} zone="footer" title={tx("Enlaces del pie")} targets={targets} onChanged={onChanged} focusItem={focusMenuItem ?? null} />
         <p className="text-xs text-muted-foreground">{tx("Para organizar el pie en columnas, crea en «Menús» del CMS (zona Pie) un elemento sin enlace como título de columna y cuelga de él sus enlaces: hasta 4 columnas. Los elementos con enlace de primer nivel forman la franja legal inferior.")}</p>
         <FooterTranslationsButton />
       </section>
@@ -488,7 +501,7 @@ function ChromeColor({ id, label, value, onChange }: { id: string; label: string
 type MenuRow = { id: number; label: string; url: string | null; parentId: number | null; sortOrder: number; isActive: boolean };
 
 /** Enlaces de un menú y los de dentro de cada uno (columnas del pie, submenús): renombrar, cambiar a dónde llevan, ocultar, ordenar, quitar y añadir. */
-function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zone: "header" | "footer"; title: string; targets: LinkTarget[]; onChanged: () => void; focusItem?: number | null }) {
+function MenuEditor({ zone, title, targets, onChanged, expectedDraft, onStale, focusItem = null }: { expectedDraft: string | null; onStale: () => void; zone: "header" | "footer"; title: string; targets: LinkTarget[]; onChanged: () => void; focusItem?: number | null }) {
   const tx = useStudioText();
   const utils = trpc.useUtils();
   const q = trpc.studioChromeDraft.menu.useQuery({ zone });
@@ -496,7 +509,10 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
     await Promise.all([utils.studioChromeDraft.invalidate(), utils.cms.getMenuItems.invalidate({ zone })]);
     onChanged();
   };
-  const onError = (e: { message: string }) => toast.error(e.message || tx("No se ha podido guardar el menú"));
+  const onError = (e: { message: string }) => {
+    toast.error(e.message || tx("No se ha podido guardar el menú"));
+    if (isStaleDraft(e)) onStale();
+  };
   const create = trpc.studioChromeDraft.createMenuItem.useMutation({ onSuccess: done, onError });
   const update = trpc.studioChromeDraft.updateMenuItem.useMutation({ onSuccess: done, onError });
   const remove = trpc.studioChromeDraft.deleteMenuItem.useMutation({ onSuccess: done, onError });
@@ -531,7 +547,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
     const j = i + dir;
     if (j < 0 || j >= next.length) return;
     [next[i], next[j]] = [next[j], next[i]];
-    reorder.mutate({ items: next.map((m, k) => ({ id: m.id, sortOrder: (k + 1) * 10 })) });
+    reorder.mutate({ expectedDraft, items: next.map((m, k) => ({ id: m.id, sortOrder: (k + 1) * 10 })) });
   };
 
   const renderRow = (m: MenuRow, list: MenuRow[], i: number, depth: 0 | 1) => {
@@ -553,7 +569,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
             className="h-8 min-w-[8rem] flex-1"
             onBlur={(e) => {
               const label = e.target.value.trim();
-              if (label && label !== m.label) update.mutate({ id: m.id, label });
+              if (label && label !== m.label) update.mutate({ expectedDraft, id: m.id, label });
               else if (!label) e.target.value = m.label;
             }}
           />
@@ -564,7 +580,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
             <ArrowDown className="h-4 w-4" />
           </Button>
           {confirmId === m.id ? (
-            <Button type="button" variant="destructive" size="sm" className="h-8" disabled={busy} onClick={() => (remove.mutate({ id: m.id }), setConfirmId(null))}>{tx("Quitar")}</Button>
+            <Button type="button" variant="destructive" size="sm" className="h-8" disabled={busy} onClick={() => (remove.mutate({ expectedDraft, id: m.id }), setConfirmId(null))}>{tx("Quitar")}</Button>
           ) : (
             <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setConfirmId(m.id)} aria-label={tx("Quitar este enlace")}>
               <Trash2 className="h-4 w-4" />
@@ -576,12 +592,12 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
         )}
         <LinkPicker
           value={m.url ?? ""}
-          onChange={(url) => url !== (m.url ?? "") && update.mutate({ id: m.id, url, target: targetFor(url) })}
+          onChange={(url) => url !== (m.url ?? "") && update.mutate({ expectedDraft, id: m.id, url, target: targetFor(url) })}
           targets={targets}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>{depth === 0 && kids.length ? tx("{n} enlaces dentro", { n: kids.length }) : ""}</span>
-          <label className="flex items-center gap-2">{tx("Visible")}<Switch checked={m.isActive} onCheckedChange={(x) => update.mutate({ id: m.id, isActive: x })} aria-label={tx("Visible")} />
+          <label className="flex items-center gap-2">{tx("Visible")}<Switch checked={m.isActive} onCheckedChange={(x) => update.mutate({ expectedDraft, id: m.id, isActive: x })} aria-label={tx("Visible")} />
           </label>
         </div>
         {depth === 0 && expanded && (
@@ -593,7 +609,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => create.mutate({ label: tx("Nuevo enlace"), url: "/", parentId: m.id, menuZone: zone, sortOrder: ((kids.at(-1)?.sortOrder ?? 0) || kids.length * 10) + 10, target: "_self", isActive: true })}
+              onClick={() => create.mutate({ expectedDraft, label: tx("Nuevo enlace"), url: "/", parentId: m.id, menuZone: zone, sortOrder: ((kids.at(-1)?.sortOrder ?? 0) || kids.length * 10) + 10, target: "_self", isActive: true })}
             >
               <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Añadir enlace aquí dentro")}</Button>
           </div>
@@ -617,7 +633,7 @@ function MenuEditor({ zone, title, targets, onChanged, focusItem = null }: { zon
         variant="outline"
         size="sm"
         disabled={busy}
-        onClick={() => create.mutate({ label: tx("Nuevo enlace"), url: "/", menuZone: zone, sortOrder: ((rows.at(-1)?.sortOrder ?? 0) || rows.length * 10) + 10, target: "_self", isActive: true })}
+        onClick={() => create.mutate({ expectedDraft, label: tx("Nuevo enlace"), url: "/", menuZone: zone, sortOrder: ((rows.at(-1)?.sortOrder ?? 0) || rows.length * 10) + 10, target: "_self", isActive: true })}
       >
         <Plus className="mr-1.5 h-4 w-4" />{" "}{tx("Añadir enlace")}</Button>
     </div>

@@ -1957,10 +1957,10 @@ export const appRouter = router({
       }),
 
     setPageInMenu: adminProcedure
-      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), zone: z.enum(["header", "footer"]), inMenu: z.boolean() }))
+      .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), zone: z.enum(["header", "footer"]), inMenu: z.boolean(), expectedDraft: z.string().max(40).nullable().optional() }))
       .mutation(async ({ input }) => {
         const { setPageInMenu } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => setPageInMenu(input.slug, input.zone, input.inMenu));
+        return pageBuilderCall(() => setPageInMenu(input.slug, input.zone, input.inMenu, input.expectedDraft));
       }),
 
     upsertPage: adminProcedure

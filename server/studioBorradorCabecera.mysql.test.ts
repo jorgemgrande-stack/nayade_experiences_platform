@@ -41,10 +41,10 @@ describe.skipIf(!URL_)("borrador de cabecera y pie (aplicación real, dos empres
     const before = await web("a");
     const otherBefore = await web("b");
 
-    await ok(ess.m("a", "studioChromeDraft.start", undefined, admA));
-    await ok(ess.m("a", "studioChromeDraft.save", { values: { site_footer_text: "Pie preparado", site_header_style: "centered" } }, admA));
-    await ok(ess.m("a", "studioChromeDraft.updateMenuItem", { id: link.id, label: "Escríbenos" }, admA));
-    await ok(ess.m("a", "studioChromeDraft.createMenuItem", { label: "Nuevo", url: "/contacto", sortOrder: 99 }, admA));
+    const { startedAt: expectedDraft } = await ok(ess.m("a", "studioChromeDraft.start", undefined, admA));
+    await ok(ess.m("a", "studioChromeDraft.save", { expectedDraft, values: { site_footer_text: "Pie preparado", site_header_style: "centered" } }, admA));
+    await ok(ess.m("a", "studioChromeDraft.updateMenuItem", { expectedDraft, id: link.id, label: "Escríbenos" }, admA));
+    await ok(ess.m("a", "studioChromeDraft.createMenuItem", { expectedDraft, label: "Nuevo", url: "/contacto", sortOrder: 99 }, admA));
 
     expect(await web("a")).toEqual(before);
     const preview = data(await ess.q("a", "studioChromeDraft.preview", {}, admA));
@@ -53,15 +53,34 @@ describe.skipIf(!URL_)("borrador de cabecera y pie (aplicación real, dos empres
     expect(data(await ess.q("b", "studioChromeDraft.state", undefined, admB))).toEqual({ active: false });
 
     expect((await ess.q("a", "studioChromeDraft.preview", {}, agA)).status).toBe(403);
-    expect((await ess.m("a", "studioChromeDraft.publish", undefined, agA)).status).toBe(403);
+    expect((await ess.m("a", "studioChromeDraft.publish", { expectedDraft }, agA)).status).toBe(403);
     expect((await ess.q("b", "studioChromeDraft.preview", {}, admA)).status).not.toBe(200);
 
-    expect((await ok(ess.m("a", "studioChromeDraft.publish", undefined, admA))).published).toBe(true);
+    expect((await ok(ess.m("a", "studioChromeDraft.publish", { expectedDraft }, admA))).published).toBe(true);
     const after = await web("a");
     expect(after).toMatchObject({ footer: "Pie preparado", style: "centered", text: "Pie preparado" });
     expect(after.header).toEqual(expect.arrayContaining([[link.id, "Escríbenos"]]));
     expect(after.header.map((x: any) => x[1])).toContain("Nuevo");
     expect(await web("b")).toEqual(otherBefore);
     expect(data(await ess.q("a", "studioChromeDraft.state", undefined, admA))).toEqual({ active: false });
+
+    // Una ventana que seguía en el borrador ya publicado no escribe nada en la web
+    expect((await ess.m("a", "studioChromeDraft.save", { expectedDraft, values: { site_footer_text: "Ventana antigua" } }, admA)).status).toBe(409);
+    expect((await ess.m("a", "studioChromeDraft.deleteMenuItem", { expectedDraft, id: link.id }, admA)).status).toBe(409);
+    expect(await web("a")).toEqual(after);
+    // Y con la identidad correcta, sin borrador, se publica como siempre (transacción real)
+    await ok(ess.m("a", "studioChromeDraft.save", { expectedDraft: null, values: { site_footer_text: "En vivo" } }, admA));
+    await ok(ess.m("a", "studioChromeDraft.createMenuItem", { expectedDraft: null, label: "Directo", url: "/contacto", sortOrder: 100 }, admA));
+    const live = await web("a");
+    expect(live.footer).toBe("En vivo");
+    expect(live.header.map((x: any) => x[1])).toContain("Directo");
+
+    // Borrador lleno: la página se crea igual y se avisa; el menú publicado no se toca
+    await ok(ess.m("a", "studioChromeDraft.start", undefined, admA));
+    const full = { startedAt: new Date().toISOString(), startedBy: null, settings: { site_footer_text: "x".repeat(59_850) }, siteUi: {}, menus: {}, nextId: -1 };
+    await ess.sql("a", "UPDATE system_settings SET value = ? WHERE `key` = 'site_chrome_draft'", [JSON.stringify(full)]);
+    const page = await ok(ess.m("a", "cms.createSitePage", { title: "Equipo", slug: "equipo-borrador", template: "blank", addToMenu: true }, admA));
+    expect(page.menuWarning).toMatch(/demasiado grande/);
+    expect((await web("a")).header).toEqual(live.header);
   });
 });

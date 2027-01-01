@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { SEO_LIMITS, pageSlugProblem, slugFromTitle } from "@shared/pageBlocks";
 import { descendantsOf, parentPath } from "@shared/studio/pagePaths";
 import { isLegalPageSlug } from "@shared/tenantNav";
+import { draftIdentity, useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { PageSeoSettings, SiteSeoSettings } from "@/components/admin/studio/PageSeoSettings";
 import { StudioPermissionNotice, useStudioDeniedText, useStudioPermissions } from "@/hooks/useStudioPermissions";
@@ -81,8 +82,16 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
       void utils.studioChromeDraft.invalidate();
       void after();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      toast.error(e.message);
+      // El borrador pudo cambiar en otra ventana: se vuelve a leer qué hay en el menú
+      void utils.studioChromeDraft.invalidate();
+      void after();
+    },
   });
+  const chromeDraft = useChromeDraftState();
+  const setInMenu = (zone: "header" | "footer", inMenu: boolean) =>
+    menu.mutate({ slug: page.slug, zone, inMenu, ...(chromeDraft.data ? { expectedDraft: draftIdentity(chromeDraft.data) } : {}) });
   const home = trpc.cms.setHomePage.useMutation({
     onSuccess: () => {
       toast.success(tx("Es la nueva portada de tu web"));
@@ -176,11 +185,11 @@ export function PageSettings({ page, pages, onSaved, beforeSave, pendingRef }: {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Menú de tu web")}</h3>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-header" className="font-normal">{tx("En el menú de arriba")}</Label>
-          <Switch className="shrink-0" id="ps-header" checked={page.inHeader} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "header", inMenu: v })} />
+          <Switch className="shrink-0" id="ps-header" checked={page.inHeader} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => setInMenu("header", v)} />
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="ps-footer" className="font-normal">{tx("En el pie de página")}</Label>
-          <Switch className="shrink-0" id="ps-footer" checked={page.inFooter} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => menu.mutate({ slug: page.slug, zone: "footer", inMenu: v })} />
+          <Switch className="shrink-0" id="ps-footer" checked={page.inFooter} disabled={menu.isPending || !perms.canPublish} onCheckedChange={(v) => setInMenu("footer", v)} />
         </div>
         {!page.isPublished && <p className="text-xs text-muted-foreground">{tx("Mientras la página no esté publicada, su enlace no aparece en el menú.")}</p>}
       </section>

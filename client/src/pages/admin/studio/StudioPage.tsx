@@ -94,7 +94,7 @@ import { PageSettings, type SitePage } from "@/components/admin/studio/PageSetti
 import { VersionsPanel } from "@/components/admin/studio/VersionsPanel";
 import { SiteChromeEditor } from "@/components/admin/studio/SiteChromeEditor";
 import { ChromePartPanel } from "@/components/admin/studio/ChromePartPanel";
-import { ChromeDraftBar, useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
+import { ChromeDraftBar, draftIdentity, isStaleDraft, useChromeDraftState } from "@/components/admin/studio/ChromeDraftBar";
 import { parseChromeParts, serializeChromeParts } from "@shared/studio/chrome";
 import type { PartStyles } from "@shared/studio/parts";
 import { fromServer, WhatsAppButtonEditor, type WhatsappDraft } from "@/components/admin/studio/WhatsAppButtonEditor";
@@ -377,9 +377,11 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const chromeSaved = useMemo(() => parseChromeParts(preparedParts ?? (themeSettings.data as Record<string, string> | undefined)?.site_chrome_parts), [themeSettings.data, preparedParts]);
   // Se vuelve a cargar el formulario de la hoja al empezar, publicar o descartar
   const [chromeEpoch, setChromeEpoch] = useState(0);
+  /** El borrador (o ninguno) sobre el que se cargaron las partes: se envía al guardarlas */
+  const [chromeBase, setChromeBase] = useState<string | null>(null);
   const [chromeDraft, setChromeDraft] = useState<PartStyles | undefined>(undefined);
   const [chromeLoaded, setChromeLoaded] = useState(false);
-  useEffect(() => { if (themeSettings.data && chromeDraftState.isFetched && !chromeDraftState.isFetching && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeLoaded(true); } }, [themeSettings.data, chromeDraftState.isFetched, chromeDraftState.isFetching, chromeSaved, chromeLoaded]);
+  useEffect(() => { if (themeSettings.data && chromeDraftState.isFetched && !chromeDraftState.isFetching && !chromeLoaded) { setChromeDraft(chromeSaved); setChromeBase(draftIdentity(chromeDraftState.data)); setChromeLoaded(true); } }, [themeSettings.data, chromeDraftState.isFetched, chromeDraftState.isFetching, chromeSaved, chromeLoaded]);
   const chromeDirty = chromeLoaded && serializeChromeParts(chromeDraft) !== serializeChromeParts(chromeSaved);
   const chromeSave = trpc.studioChromeDraft.save.useMutation();
   // Al cambiar el estilo global se vuelve a cargar el lienzo para verlo aplicado
@@ -2014,13 +2016,17 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                   onClose={() => setChromeSel(null)}
                   onSave={async () => {
                     try {
-                      const r = await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) } });
+                      const r = await chromeSave.mutateAsync({ values: { site_chrome_parts: serializeChromeParts(chromeDraft) }, expectedDraft: chromeBase });
                       await utils.studioChromeDraft.invalidate();
                       await utils.integrations.themeGet.invalidate();
                       await utils.public.getTheme.invalidate();
                       toast.success(r.draft ? tx("Guardado en el borrador: la web no cambia hasta que lo publiques.") : tx("Ajustes de la cabecera y el pie guardados: ya se ven en toda tu web."));
                     } catch (e) {
                       toast.error((e as Error).message || tx("No se ha podido guardar"));
+                      if (isStaleDraft(e)) {
+                        await Promise.all([utils.studioChromeDraft.invalidate(), utils.integrations.themeGet.invalidate()]);
+                        onChromeDraftChanged();
+                      }
                     }
                   }}
                 />

@@ -35,6 +35,15 @@ export interface ChromeDraft {
 }
 
 export class ChromeDraftError extends Error {}
+/** Quien escribe creía estar en otro borrador (o en ninguno): no se escribe nada y el editor se vuelve a cargar. */
+export class ChromeDraftStale extends ChromeDraftError {
+  constructor() {
+    super("La cabecera y el pie han cambiado en otra ventana (el borrador se publicó, se descartó o se empezó otro). No se ha guardado nada: revisa lo que ves y vuelve a intentarlo.");
+  }
+}
+
+/** El borrador que veía quien escribe: su `startedAt`, `null` si no había ninguno. Sin indicarlo (agentes, importación) vale el que haya al empezar. */
+export type ExpectedDraft = string | null | undefined;
 
 /** Lo que necesita la lógica de la base de datos (en las pruebas, una copia en memoria). */
 export interface ChromeStore {
@@ -130,18 +139,20 @@ function serialize(draft: ChromeDraft): string {
   return raw;
 }
 
+const expectedNow = async (expected: ExpectedDraft): Promise<string | null> => (expected === undefined ? (await readChromeDraft())?.startedAt ?? null : expected);
+
 /**
- * Ejecuta `change` sobre el borrador con su fila bloqueada. Si no hay borrador devuelve `null` sin llamar a nada: quien
- * llama hace entonces lo de siempre.
+ * TODA escritura pasa por aquí: con la fila del borrador bloqueada se comprueba que sigue siendo el que veía quien escribe
+ * y, en la misma transacción, se escribe en él o (si no hay) en vivo. Así publicar o descartar no puede colarse en medio.
  */
-async function withDraft<T>(change: (draft: ChromeDraft, tx: ChromeStore) => Promise<T>): Promise<{ value: T } | null> {
-  if (!(await readChromeDraft())) return null;
+async function guarded<T>(expected: ExpectedDraft, change: (draft: ChromeDraft | null, tx: ChromeStore) => Promise<T>): Promise<T> {
+  const wanted = await expectedNow(expected);
   return current().transaction(async (tx) => {
     const draft = parseChromeDraft(await tx.lockDraft());
-    if (!draft) return null;
+    if ((draft?.startedAt ?? null) !== wanted) throw new ChromeDraftStale();
     const value = await change(draft, tx);
-    await tx.writeDraft(serialize(draft));
-    return { value };
+    if (draft) await tx.writeDraft(serialize(draft));
+    return value;
   });
 }
 
@@ -153,9 +164,10 @@ export async function startChromeDraft(userId: number | null): Promise<void> {
   invalidateConfigCache();
 }
 
-export async function discardChromeDraft(): Promise<void> {
+export async function discardChromeDraft(expected?: ExpectedDraft): Promise<void> {
+  const wanted = await expectedNow(expected);
   await current().transaction(async (tx) => {
-    await tx.lockDraft();
+    if ((parseChromeDraft(await tx.lockDraft())?.startedAt ?? null) !== wanted) throw new ChromeDraftStale();
     await tx.writeDraft("");
   });
   invalidateConfigCache();
@@ -183,11 +195,14 @@ export function draftOverrides(draft: ChromeDraft, live: Record<string, string>)
  * Guarda ajustes YA validados con `cleanThemeValues`. Con borrador, los de cabecera y pie van a él; el resto (estilo
  * global) y, sin borrador, todos, se publican al momento como siempre.
  */
-export async function saveChromeValues(clean: Record<string, string>): Promise<{ saved: string[]; draft: boolean }> {
-  const drafted = await withDraft(async (draft, tx) => {
-    const keys = Object.keys(clean).filter(isChromeDraftKey);
+export async function saveChromeValues(clean: Record<string, string>, expected?: ExpectedDraft): Promise<{ saved: string[]; draft: boolean }> {
+  const inDraft = await guarded(expected, async (draft, tx) => {
+    if (!draft) {
+      await tx.writeThemeValues(clean);
+      return false;
+    }
     const live = await tx.readSettings([...CHROME_DRAFT_KEYS]);
-    for (const k of keys) {
+    for (const k of Object.keys(clean).filter(isChromeDraftKey)) {
       const value = clean[k];
       if (k === SITE_UI_SETTING) {
         const next = siteUiOf(value);
@@ -204,12 +219,11 @@ export async function saveChromeValues(clean: Record<string, string>): Promise<{
     }
     const rest = Object.fromEntries(Object.entries(clean).filter(([k]) => !isChromeDraftKey(k)));
     if (Object.keys(rest).length) await tx.writeThemeValues(rest);
-    return Object.keys(clean);
+    return true;
   });
+  // Después de confirmar: lo leído mientras duraba la transacción no se queda en la caché
   invalidateConfigCache();
-  if (drafted) return { saved: drafted.value, draft: true };
-  await current().writeThemeValues(clean);
-  return { saved: Object.keys(clean), draft: false };
+  return { saved: Object.keys(clean), draft: inDraft };
 }
 
 /** El menú tal como quedará: el publicado y, encima, lo cambiado en el borrador. Sin borrador, el publicado. */
@@ -221,27 +235,42 @@ export async function effectiveMenu(zone: MenuZone, draft?: ChromeDraft | null):
 }
 
 /**
- * Aplica un cambio a los menús del borrador. Antes, la copia se pone al día con lo publicado (conservando lo cambiado).
- * Devuelve `null` si no hay borrador.
+ * Aplica un cambio a los menús: con borrador, sobre él (antes, la copia se pone al día con lo publicado conservando lo
+ * cambiado); sin borrador, `live` escribe en vivo dentro de la misma transacción.
  */
-async function editDraftMenus<T>(change: (zones: Record<MenuZone, MenuEntry[]>, draft: ChromeDraft) => T): Promise<{ value: T } | null> {
-  return withDraft(async (draft, tx) => {
-    const live = {} as Record<MenuZone, MenuEntry[]>;
+async function editMenus<T>(
+  expected: ExpectedDraft,
+  change: (zones: Record<MenuZone, MenuEntry[]>, draft: ChromeDraft) => T,
+  live: (tx: ChromeStore) => Promise<T>,
+): Promise<{ value: T; draft: boolean }> {
+  return guarded(expected, async (draft, tx) => {
+    if (!draft) return { value: await live(tx), draft: false };
+    const published = {} as Record<MenuZone, MenuEntry[]>;
     const zones = {} as Record<MenuZone, MenuEntry[]>;
     for (const zone of MENU_ZONES) {
-      live[zone] = await tx.menu(zone);
+      published[zone] = await tx.menu(zone);
       const z = draft.menus[zone];
-      zones[zone] = z ? mergeMenu(live[zone], z.base, z.items) : live[zone].map((e) => ({ ...e }));
+      zones[zone] = z ? mergeMenu(published[zone], z.base, z.items) : published[zone].map((e) => ({ ...e }));
     }
     const value = change(zones, draft);
     for (const zone of MENU_ZONES) {
       const items = zones[zone];
-      const unchanged = items.length === live[zone].length && items.every((e) => live[zone].some((l) => l.id === e.id && sameEntry(l, e)));
+      const unchanged = items.length === published[zone].length && items.every((e) => published[zone].some((l) => l.id === e.id && sameEntry(l, e)));
       if (unchanged) delete draft.menus[zone];
-      else draft.menus[zone] = { base: live[zone], items };
+      else draft.menus[zone] = { base: published[zone], items };
     }
-    return value;
+    return { value, draft: true };
   });
+}
+
+/** Esos enlaces y todo lo que cuelga de ellos. */
+function withDescendants(items: readonly MenuEntry[], ids: Iterable<number>): Set<number> {
+  const out = new Set(ids);
+  for (let size = -1; size !== out.size; ) {
+    size = out.size;
+    for (const e of items) if (e.parentId !== null && out.has(e.parentId)) out.add(e.id);
+  }
+  return out;
 }
 
 const zoneOf = (zones: Record<MenuZone, MenuEntry[]>, id: number): MenuZone => {
@@ -257,95 +286,116 @@ const assertLiveIds = (ids: Array<number | null | undefined>) => {
   if (ids.some((id) => typeof id === "number" && id < 0)) throw new ChromeDraftError("El borrador ya se publicó o se descartó. Vuelve a abrir «Cabecera y pie».");
 };
 
-export async function createChromeMenuItem(input: NewMenuEntry): Promise<{ id: number; draft: boolean }> {
+export async function createChromeMenuItem(input: NewMenuEntry, expected?: ExpectedDraft): Promise<{ id: number; draft: boolean }> {
   const zone = input.menuZone ?? "header";
   const entry = { label: input.label, url: input.url ?? null, parentId: input.parentId ?? null, target: input.target ?? "_self", sortOrder: input.sortOrder ?? 0, isActive: input.isActive ?? true } as const;
-  const drafted = await editDraftMenus((zones, draft) => {
+  const r = await editMenus(expected, (zones, draft) => {
     if (entry.parentId !== null && !zones[zone].some((e) => e.id === entry.parentId)) throw new ChromeDraftError("El enlace principal ya no existe.");
     const id = draft.nextId--;
     zones[zone] = [...zones[zone], { id, ...entry }].sort((a, b) => a.sortOrder - b.sortOrder);
     return id;
+  }, (tx) => {
+    assertLiveIds([entry.parentId]);
+    return tx.insertMenu(zone, entry);
   });
-  if (drafted) return { id: drafted.value, draft: true };
-  assertLiveIds([entry.parentId]);
-  return { id: await current().insertMenu(zone, entry), draft: false };
+  return { id: r.value, draft: r.draft };
 }
 
-export async function updateChromeMenuItem(id: number, patch: Partial<Omit<MenuEntry, "id">>): Promise<{ draft: boolean }> {
-  const drafted = await editDraftMenus((zones) => {
+export async function updateChromeMenuItem(id: number, patch: Partial<Omit<MenuEntry, "id">>, expected?: ExpectedDraft): Promise<{ draft: boolean }> {
+  const r = await editMenus(expected, (zones) => {
     const zone = zoneOf(zones, id);
     zones[zone] = zones[zone].map((e) => (e.id === id ? toMenuEntry({ ...e, ...patch }) : e)).sort((a, b) => a.sortOrder - b.sortOrder);
+  }, async (tx) => {
+    assertLiveIds([id, patch.parentId]);
+    await tx.updateMenu(id, patch);
   });
-  if (drafted) return { draft: true };
-  assertLiveIds([id, patch.parentId]);
-  await current().updateMenu(id, patch);
-  return { draft: false };
+  return { draft: r.draft };
 }
 
-export async function deleteChromeMenuItem(id: number): Promise<{ draft: boolean }> {
-  const drafted = await editDraftMenus((zones) => {
+export async function deleteChromeMenuItem(id: number, expected?: ExpectedDraft): Promise<{ draft: boolean }> {
+  const r = await editMenus(expected, (zones) => {
     const zone = zoneOf(zones, id);
-    zones[zone] = zones[zone].filter((e) => e.id !== id && e.parentId !== id);
+    const gone = withDescendants(zones[zone], [id]);
+    zones[zone] = zones[zone].filter((e) => !gone.has(e.id));
+  }, async (tx) => {
+    assertLiveIds([id]);
+    const all = [...(await tx.menu("header")), ...(await tx.menu("footer"))];
+    await tx.deleteMenu([...all.filter((e) => e.parentId === id).map((e) => e.id), id]);
   });
-  if (drafted) return { draft: true };
-  assertLiveIds([id]);
-  const s = current();
-  const all = [...(await s.menu("header")), ...(await s.menu("footer"))];
-  await s.deleteMenu([...all.filter((e) => e.parentId === id).map((e) => e.id), id]);
-  return { draft: false };
+  return { draft: r.draft };
 }
 
-export async function reorderChromeMenuItems(items: { id: number; sortOrder: number }[]): Promise<{ draft: boolean }> {
+export async function reorderChromeMenuItems(items: { id: number; sortOrder: number }[], expected?: ExpectedDraft): Promise<{ draft: boolean }> {
   const order = new Map(items.map((i) => [i.id, i.sortOrder]));
-  const drafted = await editDraftMenus((zones) => {
+  const r = await editMenus(expected, (zones) => {
     for (const zone of MENU_ZONES) zones[zone] = zones[zone].map((e) => ({ ...e, sortOrder: order.get(e.id) ?? e.sortOrder })).sort((a, b) => a.sortOrder - b.sortOrder);
+  }, async (tx) => {
+    assertLiveIds(items.map((i) => i.id));
+    for (const i of items) await tx.updateMenu(i.id, { sortOrder: i.sortOrder });
   });
-  if (drafted) return { draft: true };
-  assertLiveIds(items.map((i) => i.id));
-  for (const i of items) await current().updateMenu(i.id, { sortOrder: i.sortOrder });
-  return { draft: false };
+  return { draft: r.draft };
 }
 
 /** «En el menú» de una página (ajustes de la página, asistente e importación): al borrador si lo hay. `false` = no hay borrador. */
-export async function draftPageInMenu(zone: MenuZone, label: string, urls: string[], inMenu: boolean): Promise<boolean> {
-  const drafted = await editDraftMenus((zones, draft) => {
+export async function draftPageInMenu(zone: MenuZone, label: string, urls: string[], inMenu: boolean, expected?: ExpectedDraft): Promise<boolean> {
+  // Sin borrador a la vista, quien llama publica como siempre (no se abre ninguna transacción)
+  const seen = expected ? null : await readChromeDraft();
+  if (!expected && !seen) return false;
+  const r = await editMenus(expected === undefined ? seen!.startedAt : expected, (zones, draft) => {
     const mine = zones[zone].filter((e) => e.url !== null && urls.includes(e.url));
     if (!inMenu) {
-      const ids = new Set(mine.map((e) => e.id));
-      zones[zone] = zones[zone].filter((e) => !ids.has(e.id) && !(e.parentId !== null && ids.has(e.parentId)));
+      const gone = withDescendants(zones[zone], mine.map((e) => e.id));
+      zones[zone] = zones[zone].filter((e) => !gone.has(e.id));
     } else if (!mine.length) {
       const sortOrder = zones[zone].reduce((m, e) => Math.max(m, e.sortOrder), -1) + 1;
       zones[zone] = [...zones[zone], { id: draft.nextId--, parentId: null, label: label.slice(0, 128), url: urls[0], target: "_self", sortOrder, isActive: true }];
     }
-  });
-  return !!drafted;
+  }, async () => undefined);
+  return r.draft;
 }
 
-/** Una página cambió de dirección (`to`) o se eliminó (`to` null): los enlaces que solo existen en el borrador la siguen. */
+/**
+ * Una página cambió de dirección (`to`) o se eliminó (`to` null): lo que el borrador apuntaba a ella la sigue. Se llama
+ * con la página ya cambiada, así que nunca hace fallar esa operación.
+ */
 export async function draftFollowPage(from: string, to: string | null): Promise<void> {
-  const draft = await readChromeDraft();
-  const url = `/${from}`;
-  if (!draft || !MENU_ZONES.some((z) => draft.menus[z]?.items.some((e) => e.url === url))) return;
-  await withDraft(async (d) => {
-    for (const zone of MENU_ZONES) {
-      const z = d.menus[zone];
-      if (!z) continue;
-      // Solo lo cambiado en el borrador: los enlaces publicados ya los actualiza quien mueve o borra la página
-      const published = new Map(z.base.map((e) => [e.id, e.url]));
-      const own = (e: MenuEntry) => e.url === url && published.get(e.id) !== url;
-      z.items = to === null ? z.items.filter((e) => !own(e)) : z.items.map((e) => (own(e) ? { ...e, url: `/${to}` } : e));
-    }
-  });
+  try {
+    const draft = await readChromeDraft();
+    const url = `/${from}`;
+    if (!draft || !MENU_ZONES.some((z) => draft.menus[z]?.items.some((e) => e.url === url))) return;
+    await guarded(draft.startedAt, async (d) => {
+      for (const zone of MENU_ZONES) {
+        const z = d?.menus[zone];
+        if (!z) continue;
+        // Solo lo cambiado en el borrador: los enlaces publicados ya los actualiza quien mueve o borra la página
+        const base = new Map(z.base.map((e) => [e.id, e]));
+        const own = (e: MenuEntry) => e.url === url && base.get(e.id)?.url !== url;
+        if (to !== null) {
+          z.items = z.items.map((e) => (own(e) ? { ...e, url: `/${to}` } : e));
+          continue;
+        }
+        // Un enlace publicado que el borrador había apuntado a la página vuelve a como estaba (no se borra el publicado);
+        // uno nuevo se va con lo nuevo que colgaba de él
+        const gone = withDescendants(z.items.filter((e) => e.id < 0), z.items.filter((e) => e.id < 0 && own(e)).map((e) => e.id));
+        z.items = z.items
+          .filter((e) => !gone.has(e.id))
+          .map((e) => (e.id > 0 && own(e) ? base.get(e.id) ?? e : e.parentId !== null && gone.has(e.parentId) ? { ...e, parentId: base.get(e.id)?.parentId ?? null } : e));
+      }
+    });
+  } catch (e) {
+    console.warn(JSON.stringify({ ctx: "ChromeDraft", event: "follow_page_failed", error: e instanceof Error ? e.message : "error" }));
+  }
 }
 
 /**
  * Publica el borrador en una sola transacción: ajustes (con la validación de siempre) y menús (conservando los
  * identificadores de los enlaces existentes). Si algo falla no cambia nada y el borrador sigue ahí.
  */
-export async function publishChromeDraft(): Promise<{ published: boolean; settings: string[]; menus: MenuZone[] }> {
-  if (!(await readChromeDraft())) return { published: false, settings: [], menus: [] };
+export async function publishChromeDraft(expected?: ExpectedDraft): Promise<{ published: boolean; settings: string[]; menus: MenuZone[] }> {
+  const wanted = await expectedNow(expected);
   const result = await current().transaction(async (tx) => {
     const draft = parseChromeDraft(await tx.lockDraft());
+    if ((draft?.startedAt ?? null) !== wanted) throw new ChromeDraftStale();
     if (!draft) return { published: false, settings: [] as string[], menus: [] as MenuZone[] };
     const clean = cleanThemeValues(draftOverrides(draft, await tx.readSettings([SITE_UI_SETTING])));
     if (Object.keys(clean).length) await tx.writeThemeValues(clean);

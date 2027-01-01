@@ -65,17 +65,9 @@ export function mergeMenu(live: readonly MenuEntry[], base: readonly MenuEntry[]
     out.push(next as unknown as MenuEntry);
   }
   for (const d of draft) if (d.id < 0 && !inBase.has(d.id)) out.push(d);
-  // Los enlaces que cuelgan de uno quitado se van con él (como al borrar en vivo)
+  // Nunca se borra en silencio lo que cuelga de un enlace que ya no está (p. ej. un sub-enlace publicado mientras se
+  // preparaba el borrador): pasa al primer nivel. Lo que se quita a propósito ya no llega hasta aquí
   const kept = new Set(out.map((e) => e.id));
-  const gone = new Set([...base.map((e) => e.id), ...draft.map((e) => e.id)].filter((id) => !kept.has(id)));
-  for (let changed = true; changed; ) {
-    changed = false;
-    out = out.filter((e) => {
-      if (e.parentId === null || !gone.has(e.parentId)) return true;
-      gone.add(e.id);
-      changed = true;
-      return false;
-    });
-  }
+  out = out.map((e) => (e.parentId !== null && !kept.has(e.parentId) && (inBase.has(e.parentId) || e.parentId < 0) ? { ...e, parentId: null } : e));
   return out.sort((a, b) => a.sortOrder - b.sortOrder);
 }
