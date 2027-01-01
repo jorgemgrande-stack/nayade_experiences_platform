@@ -67,7 +67,8 @@ describe("órdenes de operación permitidas", () => {
     // pre-migration-copies (lectura) y la restauración de una copia previa en base NUEVA (nunca --switch)
     // +3 (28/12/2026, piloto de recuperación de pagos autorizado por Dirección): comprobar, copia|aplicar y anotar activada
     // en production, SOLO para big-elephant
-    expect(DRILL_ALLOWED.length).toBe(43);
+    // +3 (01/01/2027): knowledge-usage (0121 retenida) — lectura, copia|revertir y aplicar con su copia; en production solo big-elephant
+    expect(DRILL_ALLOWED.length).toBe(46);
     const rec = "node dist-cp/backup-job.js payment-recovery";
     for (const [orden, resto] of [["comprobar", ""], ["copia", " --actor gh:1:a"], ["aplicar", " --actor gh:1:a"]]) {
       expect(isAllowedDrill(`${rec} ${orden} big-elephant --entorno production${resto}`), orden).toBe(true);
