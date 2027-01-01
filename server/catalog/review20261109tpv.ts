@@ -43,6 +43,7 @@
  * simulación por defecto; sin precios, estados, cupos ni capacidades. Los planes conservan su evidencia (solo cambian textos).
  */
 import { ENTERPRISE_DESCRIPTION } from "./review20270101enterprise";
+import { BUSINESS_SITES_DESCRIPTION } from "./review20270101sedes";
 import { ASSISTED_FAQ, type ListingChange } from "./review20261108fichas";
 import { REQUEST_STEP } from "./review20261108connect";
 
@@ -110,6 +111,8 @@ export const TPV_LISTINGS_2026_11_09: readonly ListingChange[] = [
       description: {
         from: "Todo Essential, más: Operativo hoy: varias sedes (hasta 5, con cajas, equipo y ventas del TPV por sede), inventario por sede (existencias, alertas de mínimo, entradas, ajustes, traspasos y descuento automático al vender en TPV y tienda online), embudo de ventas configurable (etapas propias, Kanban y previsión ponderada), reglas de precios (descuentos y recargos por producto, categoría, fechas y canal en tienda online, TPV y presupuestos), roles personalizados del equipo, reservas y citas, gastos y compras, cuenta de resultados y centros de coste, hasta 15 usuarios, 100.000 contactos y 50 GB, y soporte prioritario. Próximamente, en desarrollo y sin fecha comprometida: portal de clientes, suscripciones de tus productos, varias webs por empresa, informes avanzados ampliados y Copilot básico.",
         to: "Todo Essential, más: Operativo hoy: varias sedes (hasta 5, con equipo y ventas del TPV por sede), caja para equipos (hasta 3 cajas activas, operadores y permisos por caja, devoluciones y anulaciones autorizadas, supervisión de cierres, informes por caja, por empleado y por periodo, y gestión de diferencias de caja), inventario por sede (existencias, alertas de mínimo, entradas, ajustes, traspasos y descuento automático al vender en TPV y tienda online), embudo de ventas configurable (etapas propias, Kanban y previsión ponderada), reglas de precios (descuentos y recargos por producto, categoría, fechas y canal en tienda online, TPV y presupuestos), roles personalizados del equipo, reservas y citas, gastos y compras, cuenta de resultados y centros de coste, hasta 15 usuarios, 100.000 contactos y 50 GB, y soporte prioritario. Próximamente, en desarrollo y sin fecha comprometida: portal de clientes, suscripciones de tus productos, varias webs por empresa, informes avanzados ampliados y Copilot básico.",
+        // Revisión del 01/01/2027 (varias sedes disponibles): no es un conflicto
+        laterTo: [BUSINESS_SITES_DESCRIPTION],
       },
     },
   },
