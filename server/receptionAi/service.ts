@@ -11,6 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
+import { dtmfKeysSent, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
 import { buildProfileBlock } from "../receptionProfile";
@@ -696,12 +697,16 @@ export class ReceptionService {
     const endedReason = typeof msg.endedReason === "string" ? msg.endedReason.slice(0, 80) : typeof call.endedReason === "string" ? call.endedReason.slice(0, 80) : null;
     const summary = cleanText(msg.analysis?.summary ?? msg.summary, 2000);
     const phone = this.callerOf(call.customer?.number, await this.ownNumbersSafe());
+    // Transferencia por teclado: consta como iniciada (no como atendida) y cualquier otra tecla marcada se avisa
+    const keys = dtmfKeysSent(msg);
+    if (keys.some((k) => !isTransferKeys(k))) console.warn(JSON.stringify({ ctx: "ReceptionAI", event: "dtmf_unexpected", conversationId: conv.id }));
+    const reason = keys.some(isTransferKeys) ? "dtmf-transfer" : endedReason;
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
       ...(summary ? { summary } : {}),
       ...(!conv.customerPhone && phone ? { customerPhone: phone } : {}),
-      ...(conv.outcomeSource === "manual" ? {} : { outcome: reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData) }),
+      ...(conv.outcomeSource === "manual" ? {} : { outcome: reportedOutcome(conv.outcome, reason, duration, msg.analysis?.structuredData) }),
     });
     return true;
   }

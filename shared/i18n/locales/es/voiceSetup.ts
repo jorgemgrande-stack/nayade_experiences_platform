@@ -227,6 +227,10 @@ export default {
       voiceTransferOff: "No pasar llamadas",
       voiceTransferNumber: "Al teléfono {number}",
       voiceTransferExtension: "A la extensión {extension} de la centralita (SIP)",
+    voiceTransferDtmf: {
+      consulta: "Por teclado a la extensión {extension}, avisando antes (en pruebas)",
+      directa: "Por teclado a la extensión {extension}, sin avisar (en pruebas)",
+    },
     voiceTransferHelp: "Vale para la voz, aparte del chat. Se aplica al pulsar «Actualizar instrucciones de {name}», también si cambias o quitas el número.",
     updating: "Actualizando…",
     updateConfirm: "Se actualizarán en tu cuenta de Vapi las instrucciones, el conocimiento y los avisos de {name} (el mismo asistente, sin crear otro; sin grabaciones). Si la atención telefónica está encendida, se vuelve a aplicar su saludo al apagar y encender. ¿Continuar?",

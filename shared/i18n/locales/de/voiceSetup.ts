@@ -230,6 +230,10 @@ export default {
       voiceTransferOff: "Nicht weiterleiten",
       voiceTransferNumber: "An die Nummer {number}",
       voiceTransferExtension: "An die Nebenstelle {extension} der Telefonanlage (SIP)",
+    voiceTransferDtmf: {
+      consulta: "Per Tastenwahl an Nebenstelle {extension}, mit Ankündigung (im Test)",
+      directa: "Per Tastenwahl an Nebenstelle {extension}, ohne Ankündigung (im Test)",
+    },
     voiceTransferHelp: "Gilt für die Sprache, getrennt vom Chat. Wird mit «Anweisungen von {name} aktualisieren» übernommen, auch wenn Sie die Nummer ändern oder entfernen.",
     updating: "Wird aktualisiert…",
     updateConfirm: "In deinem Vapi-Konto werden Anweisungen, Wissen und Benachrichtigungen für {name} aktualisiert (derselbe Assistent, kein neuer; ohne Aufzeichnungen). Ist die telefonische Annahme eingeschaltet, wird ihre Begrüßung beim Aus- und Einschalten neu gesetzt. Fortfahren?",

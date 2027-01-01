@@ -5,6 +5,7 @@
  * los avisos, la privacidad (sin grabaciones) y lo que la empresa haya elegido expresamente en su panel.
  */
 import { VAPI_TOOL_NAMES } from "../shared/receptionAi";
+import { isOwnDtmf } from "./voiceDtmfTransfer";
 
 export interface ChosenByCompany {
   voice?: boolean;
@@ -53,7 +54,10 @@ export function preserveLiveAssistant(body: Record<string, unknown>, live: unkno
   const model = obj(cur.model);
   if (model && next.model) {
     const own = (next.model.tools as any[] | undefined) ?? [];
-    const kept = (Array.isArray(model.tools) ? model.tools : []).filter((t: any) => !isManaged(t, own.some((x) => x?.type === "transferCall")));
+    // Las de teclado y colgar solo se retiran si las pusimos nosotros (o si vamos a enviar otra igual)
+    const addedEndCall = obj(cur.metadata)?.elephantEndCall === true;
+    const replaced = (t: any) => isOwnDtmf(t) || (t?.type === "dtmf" && own.some((x) => x?.type === "dtmf")) || (t?.type === "endCall" && (addedEndCall || own.some((x) => x?.type === "endCall")));
+    const kept = (Array.isArray(model.tools) ? model.tools : []).filter((t: any) => !isManaged(t, own.some((x) => x?.type === "transferCall")) && !replaced(t));
     const tools = [...own, ...kept];
     const { tools: _old, messages: _messages, ...params } = model;
     out.model = { ...next.model, ...params, messages: next.model.messages, ...(tools.length ? { tools } : {}) };
@@ -76,6 +80,8 @@ export function preserveLiveAssistant(body: Record<string, unknown>, live: unkno
   }
   if (obj(cur.analysisPlan) && next.analysisPlan) out.analysisPlan = { ...cur.analysisPlan, ...next.analysisPlan };
   if (obj(cur.metadata)) out.metadata = { ...cur.metadata, ...(obj(next.metadata) ?? {}) };
+  // Si dejamos de enviar «colgar», la anotación de que era nuestra se retira
+  if (obj(cur.metadata)?.elephantEndCall && !obj(next.metadata)?.elephantEndCall) out.metadata = { ...(obj(out.metadata) ?? {}), elephantEndCall: false };
   // Sin grabaciones, por cualquiera de las dos vías (decisión de Dirección)
   out.artifactPlan = { ...(obj(cur.artifactPlan) ?? {}), ...(obj(next.artifactPlan) ?? {}), recordingEnabled: false, videoRecordingEnabled: false };
   return markSent(out, sent);

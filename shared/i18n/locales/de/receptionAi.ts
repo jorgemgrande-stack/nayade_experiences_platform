@@ -159,7 +159,7 @@ export default {
       voice: "Stimme",
       keep: "Die aktuelle Stimme des Assistenten",
       speed: "Sprechtempo",
-      speedHint: "Zwischen 0,5 und 2 (1 ist normal). Leer: nicht ändern.",
+      speedHint: "Zwischen 0,5 und 2 (1 ist normal). Leer: nicht ändern. Eine in Vapi eingestellte Stimme eines anderen Anbieters (ElevenLabs…) wird nicht ersetzt.",
       save: "Stimme speichern",
       saved: "Stimme gespeichert. Aktualisiere die Anweisungen, um sie anzuwenden.",
     },

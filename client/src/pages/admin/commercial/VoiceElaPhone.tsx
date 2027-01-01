@@ -26,7 +26,7 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
   const apply = trpc.voiceSetup.eleaApply.useMutation();
   const phone = trpc.zadarma.overview.useQuery(undefined, { enabled: ready, retry: false });
   const transfer = trpc.voiceSetup.voiceTransfer.useQuery(undefined, { enabled: ready, retry: false });
-  const [choice, setChoice] = useState<"off" | "number" | "100" | "101" | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
   if (!ready) return null;
   const s = q.data;
   const name = s?.assistantName || t("voiceSetup.phone.defaultName");
@@ -70,13 +70,14 @@ export function VoiceElaPhone({ ready }: { ready: boolean }) {
         <div className={dt}><dt className={dtCls}>{t("voiceSetup.phone.cost")}</dt><dd>{s?.activity?.costUsd != null ? `${s.activity.costUsd.toFixed(2)} USD` : "—"}</dd></div>
         {s?.error && <div className={`${dt} sm:col-span-2 lg:col-span-3`}><dt className={dtCls}>{t("voiceSetup.phone.lastError")}</dt><dd role="alert" className="text-danger">{s.error}</dd></div>}
       </dl>
-      {s?.ready && transfer.data && (transfer.data.number || transfer.data.extensions.length > 0) && (
+      {s?.ready && transfer.data && (transfer.data.number || transfer.data.extensions.length > 0 || transfer.data.dtmfExtensions.length > 0) && (
         <label className="block space-y-1 text-sm">
           <span>{t("voiceSetup.phone.voiceTransfer", { name })}</span>
-          <select className="block min-h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" value={choice ?? transfer.data.extension ?? (transfer.data.consented ? "number" : "off")} onChange={(e) => setChoice(e.target.value as "off" | "number" | "100" | "101")}>
+          <select className="block min-h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" value={choice ?? (transfer.data.dtmf ? `dtmf:${transfer.data.dtmf.mode}:${transfer.data.dtmf.extension}` : null) ?? transfer.data.extension ?? (transfer.data.consented ? "number" : "off")} onChange={(e) => setChoice(e.target.value as "off" | "number" | "100" | "101")}>
             <option value="off">{t("voiceSetup.phone.voiceTransferOff")}</option>
             {transfer.data.number && <option value="number">{t("voiceSetup.phone.voiceTransferNumber", { number: transfer.data.number })}</option>}
             {transfer.data.extensions.map((x) => <option key={x} value={x}>{t("voiceSetup.phone.voiceTransferExtension", { extension: x })}</option>)}
+            {transfer.data.dtmfExtensions.flatMap((x) => (["consulta", "directa"] as const).map((m) => <option key={`${m}-${x}`} value={`dtmf:${m}:${x}`}>{t(`voiceSetup.phone.voiceTransferDtmf.${m}`, { extension: x })}</option>))}
           </select>
           <span className="block text-xs text-muted-foreground">{t("voiceSetup.phone.voiceTransferHelp", { name })}</span>
         </label>

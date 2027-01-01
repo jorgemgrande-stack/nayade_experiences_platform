@@ -156,7 +156,7 @@ export default {
       voice: "Voz",
       keep: "La que ya tiene el asistente",
       speed: "Velocidad",
-      speedHint: "Entre 0,5 y 2 (1 es la normal). Vacío: no cambiar.",
+      speedHint: "Entre 0,5 y 2 (1 es la normal). Vacío: no cambiar. No sustituye una voz de otro proveedor (ElevenLabs…) puesta en Vapi.",
       save: "Guardar voz",
       saved: "Voz guardada. Actualiza las instrucciones para aplicarla.",
     },

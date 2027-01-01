@@ -347,6 +347,11 @@ describe("servicio: configuración, conocimiento y voz", () => {
     w2.store.convs[0].outcome = "lead_created";
     await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, analysis: { structuredData: { callbackRequested: true } } } });
     expect(w2.store.convs[0].outcome).toBe("lead_created");
+    // Teclas de traspaso marcadas: consta como transferencia iniciada
+    w2.store.convs[0].outcome = "review";
+    const artifact = { messages: [{ toolCalls: [{ function: { name: "dtmf", arguments: { keys: "*101#" } } }] }] };
+    await w2.svc.recordCallReport({ message: { ...report("asst_voz_1").message, artifact } });
+    expect(w2.store.convs[0].outcome).toBe("derived");
     await w2.svc.saveSettings(input({ enabled: false }), 1);
     expect(await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: "otra", assistantId: "asst_voz_1" } } })).toBe(false);
   });
