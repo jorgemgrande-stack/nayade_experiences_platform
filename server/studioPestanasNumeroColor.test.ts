@@ -16,7 +16,9 @@ describe("número con color propio y señal de pestaña activa", () => {
 
   it("pinta la flecha solo en la pestaña activa y el color solo donde se eligió", () => {
     const out = html({ activeMark: "arrow", items: base.items.map((t, i) => (i === 0 ? { ...t, numberColor: "#facc15" } : t)) });
-    expect(out.match(/lucide-arrow-right/g)).toHaveLength(1);
+    // Se reserva el hueco en todas para que nada salte al cambiar; solo la activa la enseña
+    expect(out.match(/lucide-arrow-right/g)).toHaveLength(base.items.length);
+    expect(out.match(/lucide-arrow-right[^"]*invisible/g)).toHaveLength(base.items.length - 1);
     expect(out).toContain("background-color:#facc15");
   });
 
