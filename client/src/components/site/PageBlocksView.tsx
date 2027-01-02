@@ -52,6 +52,7 @@ import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared
 import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
 import { groupRun } from "@shared/studio/groups";
+import { CanvasItem, type CanvasItemProps } from "./canvasMemo";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { linkedBlockIds } from "@shared/studio/sectionLinks";
 import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liveCommit";
@@ -5057,71 +5058,91 @@ function withBackgroundRuns(blocks: PageBlock[], runs: BackgroundRun[], nodes: R
   out.push(...nodes.slice(at));
   return out;
 }
+
+/** Un bloque con lo que lo envuelve, igual en la web y en el lienzo. */
+function blockBody(b: PageBlock, ed: StudioEdit | null, first: boolean, sharedBg: boolean, preview?: boolean, pageTitle?: string) {
+  const reactLay = !!(b.interact?.react ?? []).some((r) => r.pos || r.box);
+  const inner = (
+    <BlockCtx.Provider value={b}>
+      <FxTarget id={b.id}>
+      <LinkedTarget id={b.id}>
+      {/* ES-038: reacciones, visibilidad y eventos del bloque (en el lienzo de edición no se ejecuta nada) */}
+      <IxBlock block={b}>
+        {(ixb) => {
+          const eb = sharedBg ? { ...ixb, layers: undefined } : ixb;
+          return (
+          /* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */
+          eb.type === "modal" ? (
+            renderBlock(eb, false, preview || !!ed, pageTitle)
+          ) : (
+            ed ? (
+              <StyleFrame block={eb} edit>
+                {renderBlock(eb, first, true, pageTitle)}
+              </StyleFrame>
+            ) : (
+              // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
+              // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
+              withReactCss(
+                reactLay && ixb !== b ? layoutCss(eb) : "",
+                <LinkFrame b={eb} preview={preview}>
+                  <StyleFrame block={eb} edit={false}>
+                    {renderBlock(eb, first, !!preview, pageTitle)}
+                  </StyleFrame>
+                </LinkFrame>,
+              )
+            )
+          )
+          );
+        }}
+      </IxBlock>
+      </LinkedTarget>
+      </FxTarget>
+    </BlockCtx.Provider>
+  );
+  /* ES-042: animaciones del bloque (línea de tiempo, parallax y trazado SVG) */
+  const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
+  const lay = layoutCss(b);
+  const framed = (node: ReactNode) => (lay || (reactLay && !ed) ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);
+  return { content, framed };
+}
+
+/** Un bloque del lienzo, con su marco de edición. Va memorizado (canvasMemo.ts): el contexto de edición que ven sus textos es el de este bloque. */
+function renderCanvasItem({ ed, block: b, index, count, parent, col, pageTitle, preview, first, sharedBg, group, groupStart, groupEnd }: CanvasItemProps) {
+  const { content, framed } = blockBody(b, ed, first, sharedBg, preview, pageTitle);
+  return (
+    <StudioEditContext.Provider value={ed}>
+      {/* Límites de un conjunto (solo en el editor) */}
+      {groupStart && <GroupEdge label={`Conjunto «${group}»`} />}
+      <div className={group !== null ? "border-x-2 border-dashed border-primary/50" : "contents"}>
+        {framed(
+          <EditFrame ed={ed} b={b} index={index} count={count} parent={parent} col={col}>
+            {content}
+          </EditFrame>,
+        )}
+      </div>
+      {groupEnd && <GroupEdge label={`Fin de «${group}»`} end />}
+    </StudioEditContext.Provider>
+  );
+}
+
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
   // Fondo continuo: las capas de estos bloques se pintan en un envoltorio común, no en cada bloque
   const spans = backgroundRuns(blocks);
   const shared = new Set(spans.map((s) => blocks[s.from].id));
   const nodes = blocks.map((b, i) => {
-        const reactLay = !!(b.interact?.react ?? []).some((r) => r.pos || r.box);
-        const inner = (
-          <BlockCtx.Provider value={b}>
-            <FxTarget id={b.id}>
-            <LinkedTarget id={b.id}>
-            {/* ES-038: reacciones, visibilidad y eventos del bloque (en el lienzo de edición no se ejecuta nada) */}
-            <IxBlock block={b}>
-              {(ixb) => {
-                const eb = shared.has(b.id) ? { ...ixb, layers: undefined } : ixb;
-                return (
-                /* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */
-                eb.type === "modal" ? (
-                  renderBlock(eb, false, preview || !!ed, pageTitle)
-                ) : (
-                  ed ? (
-                    <StyleFrame block={eb} edit>
-                      {renderBlock(eb, i === firstTitled, true, pageTitle)}
-                    </StyleFrame>
-                  ) : (
-                    // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
-                    // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
-                    withReactCss(
-                      reactLay && ixb !== b ? layoutCss(eb) : "",
-                      <LinkFrame b={eb} preview={preview}>
-                        <StyleFrame block={eb} edit={false}>
-                          {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
-                        </StyleFrame>
-                      </LinkFrame>,
-                    )
-                  )
-                )
-                );
-              }}
-            </IxBlock>
-            </LinkedTarget>
-            </FxTarget>
-          </BlockCtx.Provider>
-        );
-        /* ES-042: animaciones del bloque (línea de tiempo, parallax y trazado SVG) */
-        const content = b.anim && hasAnim(b) ? <AnimFrame id={b.id} anim={b.anim} editing={!!ed}>{inner}</AnimFrame> : inner;
-        const run = ed && parent === null ? groupRun(blocks, i) : null;
-        const lay = layoutCss(b);
-        const framed = (node: ReactNode) => (lay || (reactLay && !ed) ? <LayoutFrame id={b.id} css={lay}>{node}</LayoutFrame> : node);
-        return ed ? (
-          <Fragment key={b.id}>
-            {/* Límites de un conjunto (solo en el editor) */}
-            {run?.from === i && <GroupEdge label={`Conjunto «${run.name}»`} />}
-            <div className={run ? "border-x-2 border-dashed border-primary/50" : "contents"}>
-              {framed(
-                <EditFrame ed={ed} b={b} index={i} count={blocks.length} parent={parent} col={col}>
-                  {content}
-                </EditFrame>,
-              )}
-            </div>
-            {run?.to === i && <GroupEdge label={`Fin de «${run.name}»`} end />}
-          </Fragment>
-        ) : (
-          <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
-        );
+    if (ed) {
+      const run = parent === null ? groupRun(blocks, i) : null;
+      return (
+        <CanvasItem key={b.id} render={renderCanvasItem} ed={ed} block={b} index={i} count={blocks.length} parent={parent} col={col}
+          preview={preview} pageTitle={pageTitle} first={i === firstTitled} sharedBg={shared.has(b.id)} breakpoints={getActiveBreakpoints()}
+          group={run?.name ?? null} groupStart={run?.from === i} groupEnd={run?.to === i} />
+      );
+    }
+    const { content, framed } = blockBody(b, null, i === firstTitled, shared.has(b.id), preview, pageTitle);
+    return (
+      <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
+    );
   });
   return (
     <>

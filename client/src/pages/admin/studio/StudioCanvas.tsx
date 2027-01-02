@@ -18,6 +18,7 @@ import { ChromeDraftPreviewProvider } from "@/components/admin/studio/ChromeDraf
 import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView, StudioEditContext, type StudioEdit, type StudioEditA11y } from "@/components/site/PageBlocksView";
 import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { shareStructure } from "@/components/site/canvasMemo";
 import { PageCrumbsProvider } from "@/lib/pageCrumbs";
 import { hasOwnCrumbs } from "@shared/studio/crumbsBlock";
 import { DRAG_MIME, isToCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
@@ -72,7 +73,9 @@ export default function StudioCanvas() {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.source !== window.parent || !isToCanvas(e.data)) return;
-      setState(e.data);
+      // Lo que llega igual que antes conserva su identidad: así cada bloque sabe si tiene que volver a pintarse
+      const data = e.data;
+      setState((prev) => ({ ...shareStructure<ToCanvas>(prev, data) }));
     };
     window.addEventListener("message", onMessage);
     post({ kind: "ready" });
@@ -323,29 +326,41 @@ export default function StudioCanvas() {
     [announce, focusBlock, select],
   );
 
-  const a11y: StudioEditA11y | null = useMemo(() => {
-    if (!state) return null;
-    const levels = new Map<string, number>();
-    const modals = new Set<string>();
-    walk(state.blocks, (f) => {
-      levels.set(f.block.id, f.depth + 1);
-      if (f.block.type === "modal") modals.add(f.block.id);
+  // Las ayudas de accesibilidad solo cambian si cambian los contenedores (o el idioma): escribir no repinta todos los bloques
+  const containers = useMemo(() => {
+    const list: [string, number, boolean][] = [];
+    walk(state?.blocks ?? [], (f) => {
+      if (f.block.type === "section" || f.block.type === "modal") list.push([f.block.id, f.depth + 1, f.block.type === "modal"]);
     });
-    const roving = rovingId && levels.has(rovingId) ? rovingId : state.selectedId && levels.has(state.selectedId) ? state.selectedId : firstBlockId(state.blocks);
+    return JSON.stringify(list);
+  }, [state?.blocks]);
+  const a11yBase = useMemo(() => {
+    const list = JSON.parse(containers) as [string, number, boolean][];
+    const levels = new Map(list.map(([id, level]) => [id, level]));
+    const modals = new Set(list.filter((c) => c[2]).map((c) => c[0]));
     return {
-      rovingId: roving,
       treeLabel: tx("Bloques de la página"),
-      itemLabel: (b, parent, col) => {
+      itemLabel: (b: PageBlock, parent: string | null, col: number) => {
         const type = tx(blockLabel(b.type));
         if (parent === null) return type;
         return modals.has(parent) ? tx("{type}, ventana emergente", { type }) : tx("{type}, columna {n}", { type, n: col + 1 });
       },
-      columnLabel: (n) => tx("Columna {v}", { v: n }),
-      level: (parent) => (parent === null ? 1 : (levels.get(parent) ?? 1) + 1),
-      onFocusItem: (id) => setRovingId(id),
+      columnLabel: (n: number) => tx("Columna {v}", { v: n }),
+      level: (parent: string | null) => (parent === null ? 1 : (levels.get(parent) ?? 1) + 1),
+      onFocusItem: (id: string) => setRovingId(id),
       onKeyDown: onItemKey,
     };
-  }, [state, rovingId, tx, onItemKey]);
+  }, [containers, tx, onItemKey]);
+
+  const a11y: StudioEditA11y | null = useMemo(() => {
+    if (!state) return null;
+    const ids = new Set<string>();
+    walk(state.blocks, (f) => {
+      ids.add(f.block.id);
+    });
+    const roving = rovingId && ids.has(rovingId) ? rovingId : state.selectedId && ids.has(state.selectedId) ? state.selectedId : firstBlockId(state.blocks);
+    return { ...a11yBase, rovingId: roving };
+  }, [state, rovingId, a11yBase]);
 
   // Cabecera y pie: sus ajustes propios (con los cambios sin guardar) y el contorno de la parte seleccionada
   const chromeParts = state?.chromeParts ?? null;
@@ -357,43 +372,53 @@ export default function StudioCanvas() {
     return `${chromeCss(chromeParts ?? undefined)}${hover}{outline:1px dashed #5b5bf6;outline-offset:2px;cursor:pointer}${sel}`;
   }, [chromeParts, chromeSelected]);
 
+  // Lo que el lienzo avisa al editor: las mismas funciones siempre (si cambiaran, cada bloque se volvería a pintar)
+  const actions = useMemo(
+    () =>
+      ({
+        onSelect: select,
+        onText: (id, key, value) => post({ kind: "text", id, key, value }),
+        onTyping: (pending) => post({ kind: "typing", pending }),
+        onPart: (id, key) => post({ kind: "part", id, key }),
+        onUndoKey: (redo) => post({ kind: "key", key: "z", ctrl: true, shift: redo }),
+        onItemFocus: (id, index) => post({ kind: "item", id, index }),
+        onVec: (id, vec) => post({ kind: "vec", id, vec }),
+        onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
+        onAction: (id, action) => post({ kind: "action", id, action }),
+        onAddAt: (index, parent, col) => post({ kind: "addAt", index, parent, col }),
+        onDrop: (payload, index, parent, col) => {
+          const p = parseDragPayload(payload);
+          if (!p) return;
+          if (p.what === "block") post({ kind: "move", id: p.value, index, parent, col });
+          else post({ kind: "drop", payload, index, parent, col });
+        },
+        dragTypes: (types) => types.includes(DRAG_MIME) || types.includes("text/plain"),
+        readDrop: (dt) => {
+          const v = dt.getData(DRAG_MIME) || dt.getData("text/plain");
+          return parseDragPayload(v) ? v : "";
+        },
+      }) satisfies Partial<StudioEdit>,
+    [select],
+  );
+
   const edit: StudioEdit | null = useMemo(() => {
     if (!state) return null;
     return {
+      ...actions,
       a11y: a11y ?? undefined,
       selectedId: state.selectedId,
       device: state.device,
       readOnly: state.readOnly,
       productionView: !!state.productionView,
       raw: rawMap(state.blocks),
-      onSelect: select,
-      onText: (id, key, value) => post({ kind: "text", id, key, value }),
-      onTyping: (pending) => post({ kind: "typing", pending }),
       itemFocus: state.itemFocus,
       selectedPart: state.selectedPart ?? null,
-      onPart: (id, key) => post({ kind: "part", id, key }),
-      onUndoKey: (redo) => post({ kind: "key", key: "z", ctrl: true, shift: redo }),
       fx: state.fx,
-      onItemFocus: (id, index) => post({ kind: "item", id, index }),
-      onVec: (id, vec) => post({ kind: "vec", id, vec }),
-      onPickImage: (id, key) => post({ kind: "pickImage", id, key }),
-      onAction: (id, action) => post({ kind: "action", id, action }),
-      onAddAt: (index, parent, col) => post({ kind: "addAt", index, parent, col }),
-      onDrop: (payload, index, parent, col) => {
-        const p = parseDragPayload(payload);
-        if (!p) return;
-        if (p.what === "block") post({ kind: "move", id: p.value, index, parent, col });
-        else post({ kind: "drop", payload, index, parent, col });
-      },
-      dragTypes: (types) => types.includes(DRAG_MIME) || types.includes("text/plain"),
-      readDrop: (dt) => {
-        const v = dt.getData(DRAG_MIME) || dt.getData("text/plain");
-        return parseDragPayload(v) ? v : "";
-      },
     };
-  }, [state, select, a11y]);
+  }, [state, actions, a11y]);
 
-  const shown = useMemo(() => (state ? renderTokens(state.blocks, state.tokens) : []), [state]);
+  const shownRef = useRef<PageBlock[]>([]);
+  const shown = useMemo(() => (shownRef.current = shareStructure<PageBlock[]>(shownRef.current, state ? renderTokens(state.blocks, state.tokens) : [])), [state]);
 
   return (
     <div
