@@ -9,7 +9,7 @@ export const MODULE_ICONS: Record<string, LucideIcon> = {
   columns: Columns2, cta: Megaphone, form: Mail, gallery: Images, features: LayoutGrid, testimonials: MessageSquareQuote, faq: HelpCircle,
   products: ShoppingBag, slideshow: PanelsTopLeft, carousel: GalleryHorizontalEnd, cards: LayoutDashboard, "form-builder": ClipboardList, pricing: BadgeEuro, stats: BarChart3, logos: Award, section: Columns3, blog: Newspaper, modal: AppWindow, calendar: CalendarDays,
   "before-after": SplitSquareHorizontal, announcement: BellRing, countdown: Timer, podcast: Podcast, tabs: PanelTop, timeline: Milestone, comparison: Table2, quote: Calculator,
-  icon: Star, spacer: MoveVertical, "button-group": RectangleEllipsis, accordion: ChevronsUpDown,
+  icon: Star, spacer: MoveVertical, breadcrumbs: Milestone, "button-group": RectangleEllipsis, accordion: ChevronsUpDown,
   map: MapPin, html: Code, global: Link2,
 };
 

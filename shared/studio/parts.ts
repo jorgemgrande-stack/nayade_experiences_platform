@@ -288,7 +288,7 @@ const PART_NAMES: Record<string, string> = {
   imageUrl: "Imagen", photoUrl: "Foto", iconUrl: "Icono", backImageUrl: "Imagen del reverso", backIconUrl: "Icono del reverso",
   title: "Titular", subtitle: "Subtítulo", titleHighlight: "Línea destacada del titular", eyebrow: "Antetítulo", text: "Texto", intro: "Introducción",
   buttonLabel: "Botón", button2Label: "Segundo botón", backButtonLabel: "Botón del reverso", label: "Texto", caption: "Pie de foto", badge: "Etiqueta",
-  meta: "Datos clave", price: "Precio", priceLabel: "Antes del precio", priceNote: "Aclaración del precio", name: "Nombre", description: "Descripción",
+  crumbs: "Migas de pan", meta: "Datos clave", price: "Precio", priceLabel: "Antes del precio", priceNote: "Aclaración del precio", name: "Nombre", description: "Descripción",
   headerLogo: "Logotipo de la cabecera", headerNav: "Navegación de la cabecera", headerPhone: "Teléfono de la cabecera", headerCta: "Botón de la cabecera",
   footerLinks: "Enlaces del pie", footerContact: "Contacto del pie",
   linkLabel: "Botón o enlace", icon: "Icono", bullets: "Puntos destacados",

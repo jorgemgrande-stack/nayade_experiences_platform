@@ -7,7 +7,7 @@
  * Nunca cambia precios ni estados: los precios viven en sus propias entradas y la política comercial sigue apagada
  * (lo que se publica no lleva reglas). La web se regenera aparte, con la siguiente publicación del Core.
  */
-import { productDraft } from "../../web/schemas";
+import { productDraft, publishedContent } from "../../web/schemas";
 import type { WebAdminService } from "../../web/service";
 import type { WebStore } from "../../web/store";
 import { foreignChanges } from "./importSpecs";
@@ -73,7 +73,7 @@ export async function planPublication(svc: WebAdminService, store: WebStore, opt
     const foreign = foreignChanges(productDraft.parse(prev.snapshot) as unknown as Record<string, unknown>, parsed.data as unknown as Record<string, unknown>);
     if (foreign.length) item.reasons.push(`el borrador trae cambios ajenos a la ficha sin publicar (${foreign.join(", ")}): se publican desde el CRM`);
     // Reversión garantizada: lo publicado hoy debe poder reconstruirse exactamente desde su versión
-    if (stable(await svc.publishedViewOf("product", cur.key, cur.publishedVersion)) !== stable(cur.published)) item.reasons.push(`lo publicado (v${cur.publishedVersion}) no se puede reconstruir desde el historial: no se garantizaría la reversión`);
+    if (stable(await svc.publishedViewOf("product", cur.key, cur.publishedVersion)) !== stable(publishedContent(cur.published))) item.reasons.push(`lo publicado (v${cur.publishedVersion}) no se puede reconstruir desde el historial: no se garantizaría la reversión`);
     item.reasons.push(...(await svc.publishProblems("product", cur.key)));
     if (!item.reasons.length) item.decision = "publish";
   }

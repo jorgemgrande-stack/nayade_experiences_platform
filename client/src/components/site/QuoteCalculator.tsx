@@ -27,7 +27,7 @@ const WORDS = {
     assisted: "{plan} se fija por contrato: el importe es «desde» y te asesoramos para ajustarlo.", savings: "Ahorros", savingYear: "Con el plan anual ahorras {n} al año frente a 12 mensualidades.", savingBundle: "«{name}»: ahorras {n} al mes frente a contratar por separado.",
     suggestion: "Con «{name}» ahorrarías {n} al mes.", pick: "Elegir {name}", problems: "Revisa tu configuración", warnings: "Avisos", stateSelf: "Se puede contratar directamente", stateRequest: "Se contrata por solicitud", stateNo: "No disponible para contratar ahora",
     blocking: "Todavía no disponible: {names}", planFromUrl: "El plan de la dirección no existe; se usa {plan}.", notice: QUOTE_DEFAULT_NOTICE,
-    oneOff: "pago único", onceFee: "Pagos únicos", inclVat: "IVA incluido", vatIncl: "de los que IVA ({rate})", requestOpen: "Rellenar la solicitud", editorFormHint: "En la web, aquí se abre el formulario de solicitud de presupuesto (se ve en la vista previa).", afterTrial: "Probar",
+    oneOff: "pago único", onceFee: "Pagos únicos", inclVat: "IVA incluido", vatIncl: "de los que IVA ({rate})", requestOpen: "Rellenar la solicitud", seeSummary: "Ver resumen", editorFormHint: "En la web, aquí se abre el formulario de solicitud de presupuesto (se ve en la vista previa).", afterTrial: "Probar",
     fam: { extension: "Extensiones", industry_module: "Módulos sectoriales", usage: "Uso", service: "Servicios", net_module: "Módulos Net", net_bundle: "Paquetes Net", connect: "Connect", connect_bundle: "Paquetes Connect", extra: "Extras" },
   },
   de: {
@@ -39,7 +39,7 @@ const WORDS = {
     assisted: "{plan} wird vertraglich festgelegt: Der Betrag gilt „ab“, wir beraten Sie zur Anpassung.", savings: "Ersparnis", savingYear: "Mit dem Jahrestarif sparen Sie {n} pro Jahr gegenüber 12 Monatsbeiträgen.", savingBundle: "„{name}“: Sie sparen {n} pro Monat gegenüber Einzelbuchung.",
     suggestion: "Mit „{name}“ sparen Sie {n} pro Monat.", pick: "{name} wählen", problems: "Bitte prüfen Sie Ihre Konfiguration", warnings: "Hinweise", stateSelf: "Direkt buchbar", stateRequest: "Buchung auf Anfrage", stateNo: "Derzeit nicht buchbar",
     blocking: "Noch nicht verfügbar: {names}", planFromUrl: "Der Tarif aus der Adresse existiert nicht; es wird {plan} verwendet.", notice: "Nichts wird automatisch gebucht: Das Team prüft Ihre Konfiguration und bestätigt Ihnen Preis und Bedingungen schriftlich",
-    oneOff: "Einmalzahlung", onceFee: "Einmalzahlungen", inclVat: "inkl. MwSt.", vatIncl: "davon MwSt. ({rate})", requestOpen: "Anfrage ausfüllen", editorFormHint: "Auf der Website öffnet sich hier das Formular für die Angebotsanfrage (in der Vorschau sichtbar).", afterTrial: "Testen",
+    oneOff: "Einmalzahlung", onceFee: "Einmalzahlungen", inclVat: "inkl. MwSt.", vatIncl: "davon MwSt. ({rate})", requestOpen: "Anfrage ausfüllen", seeSummary: "Zur Zusammenfassung", editorFormHint: "Auf der Website öffnet sich hier das Formular für die Angebotsanfrage (in der Vorschau sichtbar).", afterTrial: "Testen",
     fam: { extension: "Erweiterungen", industry_module: "Branchenmodule", usage: "Nutzung", service: "Dienste", net_module: "Net-Module", net_bundle: "Net-Pakete", connect: "Connect", connect_bundle: "Connect-Pakete", extra: "Extras" },
   },
   en: {
@@ -51,7 +51,7 @@ const WORDS = {
     assisted: "{plan} is set by contract: the amount is “from” and we advise you to adjust it.", savings: "Savings", savingYear: "With the yearly plan you save {n} a year compared with 12 monthly payments.", savingBundle: "“{name}”: you save {n} a month compared with buying separately.",
     suggestion: "With “{name}” you would save {n} a month.", pick: "Choose {name}", problems: "Please review your configuration", warnings: "Notices", stateSelf: "Can be contracted directly", stateRequest: "Contracted by request", stateNo: "Not available to contract now",
     blocking: "Not available yet: {names}", planFromUrl: "The plan in the address does not exist; {plan} is used.", notice: "Nothing is contracted automatically: the team reviews your configuration and confirms price and conditions to you in writing",
-    oneOff: "one-off payment", onceFee: "One-off payments", inclVat: "incl. VAT", vatIncl: "of which VAT ({rate})", requestOpen: "Fill in the request", editorFormHint: "On the website the quote request form opens here (visible in the preview).", afterTrial: "Try",
+    oneOff: "one-off payment", onceFee: "One-off payments", inclVat: "incl. VAT", vatIncl: "of which VAT ({rate})", requestOpen: "Fill in the request", seeSummary: "View summary", editorFormHint: "On the website the quote request form opens here (visible in the preview).", afterTrial: "Try",
     fam: { extension: "Extensions", industry_module: "Industry modules", usage: "Usage", service: "Services", net_module: "Net modules", net_bundle: "Net bundles", connect: "Connect", connect_bundle: "Connect bundles", extra: "Extras" },
   },
 };
@@ -108,7 +108,7 @@ export interface QuoteCalculatorProps {
   intro?: ReactNode;
   /** Mensaje fijo ya montado (editable en el lienzo); si falta, se pinta el texto de las opciones. */
   noticeNode?: ReactNode;
-  renderLink?: (href: string, children: ReactNode, className?: string) => ReactNode;
+  renderLink?: (href: string, children: ReactNode, className?: string, plain?: boolean) => ReactNode;
 }
 
 export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, heading, intro, noticeNode, renderLink, configurator, bxButtons = false }: QuoteCalculatorProps) {
@@ -246,6 +246,19 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
         </dd>
       </div>
     ) : null;
+  // Barra de total en móvil (opcional): mismo importe que el resumen; «sticky» dentro de las opciones, así desaparece al llegar a él
+  const mobileBar = (d as { mobileBar?: string }).mobileBar === "on";
+  const summaryId = `${uid}-resumen`;
+  const barYearly = st.interval === "year" && !!totals && totals.yearlyCents > 0;
+  const barTotal = totals ? `${fromPrefix}${money(barYearly ? totals.yearlyCents : totals.monthlyCents, cur)}${barYearly ? w.perYear : w.perMonth}` : w.consult;
+  // Enlace de prueba: el aspecto es de presentación (botón de siempre o solo texto); «{plan}» se cambia por el plan elegido
+  const trialPlain = (d as { trialStyle?: string }).trialStyle === "link";
+  const trialText = configurator ? (configurator.trialLabel || "Probar gratis 15 días").replace(/\{plan\}/g, () => plan?.name ?? planKey) : "";
+  const trialLink = (href: string) => {
+    if (!trialPlain) return link(href, trialText, false, "configurador-enlace-prueba");
+    const cls = cn("block min-h-11 w-full rounded-md py-3 text-center text-sm font-medium text-foreground underline decoration-primary underline-offset-4 [overflow-wrap:anywhere]", FOCUS);
+    return renderLink ? <span data-testid="configurador-enlace-prueba" className="block">{renderLink(href, trialText, cls, true)}</span> : <a data-testid="configurador-enlace-prueba" href={href} className={cls}>{trialText}</a>;
+  };
   const stateText = result.contracting.state === "self_service" ? w.stateSelf : result.contracting.state === "request" ? w.stateRequest : w.stateNo;
 
   const metricInput = (id: string, label: string, metric: QuoteMetric, value: string, set: (v: string) => void, lim: { min: number; max: number }, placeholder?: string) => {
@@ -346,9 +359,18 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
             ))}
           </div>
         )}
+        {mobileBar && (
+          <div data-testid="cotizador-barra-movil" className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-border bg-card px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-card-foreground shadow-lg lg:hidden">
+            <span className="min-w-0 text-lg font-bold [overflow-wrap:anywhere]">{barTotal}</span>
+            <a href={`#${summaryId}`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11", FOCUS)}
+              onClick={(e) => { e.preventDefault(); const el = document.getElementById(summaryId); el?.scrollIntoView({ block: "start" }); el?.focus({ preventScroll: true }); }}>
+              {w.seeSummary}
+            </a>
+          </div>
+        )}
       </div>
 
-      <aside data-testid="cotizador-resumen" aria-label={w.summary} className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 text-card-foreground lg:sticky lg:top-4">
+      <aside id={mobileBar ? summaryId : undefined} tabIndex={mobileBar ? -1 : undefined} data-testid="cotizador-resumen" aria-label={w.summary} className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5 text-card-foreground lg:sticky lg:top-4">
         <h3 className="text-lg font-semibold">{w.summary}</h3>
         <ul data-testid="cotizador-lineas" className="space-y-2 text-sm">
           {result.lines.map((l, i) => (
@@ -419,7 +441,7 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
                     after={opts.reqAfterLabel && opts.reqAfterUrl ? <div data-testid="cotizador-solicitud-despues">{link(opts.reqAfterUrl, opts.reqAfterLabel, false, "cotizador-solicitud-enlace")}</div> : undefined} />)}
             </>
           )}
-          {cfgLinks && configurator && link(cfgLinks.trial, configurator.trialLabel || "Probar gratis 15 días", false, "configurador-enlace-prueba")}
+          {cfgLinks && configurator && trialLink(cfgLinks.trial)}
           <div data-testid="cotizador-aviso">{notice}</div>
         </div>
       </aside>

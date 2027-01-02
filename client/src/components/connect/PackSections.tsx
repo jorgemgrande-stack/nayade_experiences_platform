@@ -59,11 +59,16 @@ export function PackIncluded({ items }: { items: ConnectCatalogItem[] }) {
                     </span>
                   </div>
                 </div>
-                <ul className="space-y-1.5 text-sm text-muted-foreground">
-                  {PACK_MODULE_HIGHLIGHTS[key].map((h) => (
-                    <li key={h} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{commsText(h, locale)}</span></li>
-                  ))}
-                </ul>
+                {/* CATALOG-01: lo que aporta cada componente es su propuesta publicada; la lista fija solo cubre su ausencia */}
+                {item?.sheet.valueProposition ? (
+                  <p className="break-words text-sm text-muted-foreground">{item.sheet.valueProposition}</p>
+                ) : (
+                  <ul className="space-y-1.5 text-sm text-muted-foreground">
+                    {PACK_MODULE_HIGHLIGHTS[key].map((h) => (
+                      <li key={h} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{commsText(h, locale)}</span></li>
+                    ))}
+                  </ul>
+                )}
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
                   {cents !== null && <p className="text-sm text-muted-foreground">{formatCents(cents, locale)} {commsText(PACK_UI.perMonth, locale)} {commsText(PACK_UI.separately, locale)}</p>}
                   <Button asChild size="sm" variant="outline" className="h-auto min-h-10 rounded-xl py-2 font-semibold">
@@ -142,29 +147,32 @@ export function PackFeaturedCard({ items }: { items: ConnectCatalogItem[] }) {
   const eco = packEconomics(packPricesOf(items));
   if (!pack || !eco) return null;
   const f = (c: number) => formatCents(c, locale);
+  // CATALOG-01: a quien ya lo tiene no se le presenta como una compra; se le ofrece abrirlo o terminar de configurarlo
+  const held = HELD.has(pack.state);
+  const lead = pack.sheet.valueProposition || commsText(PACK_UI.featuredTitle, locale);
   return (
     <article data-testid="pack-featured" data-pack-featured className="relative overflow-hidden rounded-2xl border-2 border-primary/50 bg-gradient-to-br from-primary/15 via-card to-card p-5 shadow-lg sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />{commsText(PACK_UI.featuredBadge, locale)}</span>
-        {eco.hasSaving && <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-bold text-success">{commsText(PACK_UI.featuredTag, locale)}</span>}
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />{commsText(held ? PACK_UI.ownedBadge : PACK_UI.featuredBadge, locale)}</span>
+        {!held && eco.hasSaving && <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-bold text-success">{commsText(PACK_UI.featuredTag, locale)}</span>}
       </div>
       <div className="mt-4 grid gap-5 md:grid-cols-[1fr_auto] md:items-center">
         <div className="min-w-0 space-y-3">
           <h3 className="break-words text-xl font-extrabold leading-tight text-foreground sm:text-2xl">{pack.name}</h3>
-          <p className="text-sm text-muted-foreground sm:text-base">{commsText(PACK_UI.featuredTitle, locale)}</p>
+          <p className="text-sm text-muted-foreground sm:text-base">{lead}</p>
           <ul className="flex flex-wrap gap-3" aria-label={pack.name}>
             {PACK_MODULES.map((k) => { const Icon = MODULE_ICON[k]; return <li key={k} className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-sm font-medium text-foreground ring-1 ring-border"><Icon className="h-4 w-4 text-primary" aria-hidden="true" />{COMMS_IDENTITY[k].name}</li>; })}
           </ul>
         </div>
-        <div className="space-y-1 md:text-right">
+        {!held && <div className="space-y-1 md:text-right">
           <p className="text-3xl font-extrabold text-foreground">{f(eco.packCents)}<span className="ml-1 text-sm font-medium text-muted-foreground">{commsText(PACK_UI.perMonth, locale)}</span></p>
           <p className="text-xs text-muted-foreground">{commsText(PACK_UI.taxNote, locale)}</p>
           <p className="text-sm text-muted-foreground">{f(eco.separateCents)} {commsText(PACK_UI.compareMonthly, locale)} {commsText(PACK_UI.separately, locale)}</p>
           {eco.hasSaving && <p className="text-sm font-semibold text-success">{f(eco.annualSavingCents)} {commsText(PACK_UI.savingYear, locale)}</p>}
-        </div>
+        </div>}
       </div>
       <div className="mt-4">
-        <Button asChild className="h-auto min-h-11 rounded-xl py-2 font-semibold"><Link href={PACK_ROUTE}>{commsText(PACK_UI.featuredCta, locale)}<ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" /></Link></Button>
+        <Button asChild className="h-auto min-h-11 rounded-xl py-2 font-semibold"><Link href={PACK_ROUTE}>{commsText(!held ? PACK_UI.featuredCta : pack.state === "pending_setup" ? PACK_UI.completeSetup : PACK_UI.managePack, locale)}<ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" /></Link></Button>
       </div>
     </article>
   );

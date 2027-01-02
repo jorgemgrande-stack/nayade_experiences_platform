@@ -11,6 +11,7 @@
  * información» abre una incidencia de soporte como hasta ahora y «Me interesa» no está disponible. La respuesta dice
  * lo que ha pasado DE VERDAD (`via`), para que el panel no prometa otra cosa.
  */
+import { resolveShelves, type ConnectShelf } from "../../shared/connectShelves";
 import crypto from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -31,7 +32,7 @@ import { corporateStateOf } from "../../shared/connectCorporate";
 import { readinessOf, serviceReady } from "../../shared/connectReadiness";
 import { integrationHealth } from "../_core/credentials/health";
 import { isInternalPilot } from "../internalTenants/pilots";
-import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceRoot } from "../connectCard";
+import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceInternal, parseMarketplaceShelves, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
 import { CONNECT_EVENT_TYPES, autoplayDelay, resolveSlides, type ActivationRetryOutcome, type ResolvedSlide } from "../../shared/connectShowcase";
 import { acceptEvents, forwardEvents, navOpenPathResolver, openPathResolver } from "../connectShowcase";
@@ -64,6 +65,8 @@ export interface ConnectCatalogView {
   interestEnabled: boolean;
   /** Cabeceras de Elephant Connect y Elephant Net (del catálogo central o, si no vienen, las de siempre). */
   brands: ConnectBrandHeaders;
+  /** Familias comerciales del escaparate, en su orden (las publicadas en el CRM y, detrás, las de partida). */
+  shelves: ConnectShelf[];
   /** Diapositivas del carrusel publicadas por el canal (ya comprobadas contra el catálogo de la empresa). */
   slides: ResolvedSlide[];
   /** Pausa entre diapositivas (ms); 0 = sin rotación automática. */
@@ -169,7 +172,7 @@ export const connectRouter = router({
     // Gestionar módulos: el permiso corporativo de la sesión (si entró por Mi Big Elephant) o, sin él, ser administración
     const canManage = corporate && (ctx.corporate ? ctx.corporate.caps.has("modules.manage") : role === "admin");
     if (getTenantMode() !== "multi") {
-      return { available: false, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), slides: [], autoplayMs: autoplayDelay(null), conversion: null, ...base };
+      return { available: false, purchasesEnabled: false, canPurchase: false, purchaseBlock: "unavailable", canRetryActivation: false, plan: null, items: [], requestsEnabled: false, interestEnabled: false, brands: brandHeaders(null), shelves: resolveShelves(), slides: [], autoplayMs: autoplayDelay(null), conversion: null, ...base };
     }
     // En multiempresa el catálogo existe siempre: sin canal con el plano de control es una avería (configuración del
     // Core), no un catálogo vacío. Se devuelve un error recuperable para que la página ofrezca reintentar.
@@ -182,7 +185,7 @@ export const connectRouter = router({
       const tenantId = getTenantId();
       const [rawCatalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; authorized?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
       // Empresa interna: la oferta corporativa del mismo catálogo (sin planes base ni ampliaciones; con Elephant Studio)
-      const catalog = corporate ? { ...rawCatalog, items: corporateChannelItems(rawCatalog.items) } : rawCatalog;
+      const catalog = corporate ? { ...rawCatalog, items: corporateChannelItems(rawCatalog.items, parseMarketplaceInternal(rawCatalog.marketplace)) } : rawCatalog;
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;
@@ -208,7 +211,7 @@ export const connectRouter = router({
       const activeKeys = new Set(items0.filter((i) => i.state === "active" || i.state === "pending_setup").map((i) => i.key));
       const items = corporate
         ? items0.map((i) => {
-            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null, serviceReady: serviceReady(readinessOf(catalog.items.find((c) => c.key === i.key)?.capabilities ?? [], health, { display: true })) }, isInternalPilot(i.key), (k) => activeKeys.has(k));
+            const r = corporateStateOf({ key: i.key, state: i.state, dependencies: i.dependencies.map((d) => d.key), technical: (catalog.items.find((c) => c.key === i.key) as { technicalStatus?: string } | undefined)?.technicalStatus ?? null, serviceReady: serviceReady(readinessOf(catalog.items.find((c) => c.key === i.key)?.capabilities ?? [], health, { display: true })), commercialStatus: i.commercialStatus }, isInternalPilot(i.key), (k) => activeKeys.has(k));
             return { ...i, state: r.state, corporateLabel: r.label, corporateKind: r.kind };
           })
         : items0;
@@ -227,6 +230,7 @@ export const connectRouter = router({
         requestsEnabled: !corporate,
         interestEnabled: corporate ? false : interestEnabled,
         brands: brandHeaders(parseMarketplaceHeaders(catalog.marketplace)),
+        shelves: resolveShelves(parseMarketplaceShelves(catalog.marketplace)),
         slides: resolveSlides(showcase.slides, { items, canPurchase: purchaseBlock === null, now: Date.now() }),
         autoplayMs: autoplayDelay(showcase.autoplayMs),
         conversion,

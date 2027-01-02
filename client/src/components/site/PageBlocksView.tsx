@@ -11,6 +11,7 @@ import { overlaySpotStyle } from "@shared/studio/overlaySpot";
 import { gridColumnSteps, lastRowCss } from "@shared/studio/lastRow";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
+import { markPlainPaste, pasteKeepingFormat } from "@/lib/studio/pasteSafe";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
 import { MobileSource } from "@/components/site/MobileSource";
@@ -32,6 +33,9 @@ import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
+import { CrumbsTrail } from "@/components/site/CrumbsTrail";
+import { usePageCrumbs } from "@/lib/pageCrumbs";
+import { crumbsOwnerId } from "@shared/studio/crumbsBlock";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { walk } from "@shared/studio/tree";
 import { carouselItemEmpty, publishedSlides } from "@shared/studio/emptySlide";
@@ -667,12 +671,10 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
             cancelled.current = true;
             e.currentTarget.blur();
           }
+          markPlainPaste(e);
           e.stopPropagation();
         }}
-        onPaste={(e) => {
-          e.preventDefault();
-          document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
-        }}
+        onPaste={(e) => pasteKeepingFormat(e, e.currentTarget.ownerDocument)}
       />
     </div>
   );
@@ -774,6 +776,34 @@ function heroButtonClass(style: string | undefined, media: boolean, split: boole
   return media ? undefined : "bg-white text-primary hover:bg-white/90";
 }
 
+/** Bloque dueño de las migas de la página: si hay varios que las piden, solo pinta el primero. */
+const CrumbsOwnerCtx = createContext<string | null>(null);
+
+function PageCrumbsSlot({ blockId, separator, align, preview, attrs }: { blockId: string; separator?: "chevron" | "slash"; align?: string; preview?: boolean; attrs?: Record<string, unknown> }) {
+  const ed = useContext(StudioEditContext);
+  const owner = useContext(CrumbsOwnerCtx);
+  const page = usePageCrumbs();
+  const note = (text: string) => (ed ? <p {...attrs} className="rounded-md border border-dashed border-current px-3 py-2 text-sm opacity-70">{text}</p> : null);
+  if (owner !== null && owner !== blockId) return note("Las migas ya salen más arriba en esta página: solo se pintan una vez.");
+  // En las miniaturas de la biblioteca no hay página: un ejemplo
+  const data = page ?? (preview ? { crumbs: [{ name: "Inicio", path: "/" }, { name: "Esta página", path: "/" }], ariaLabel: "Migas de pan", home: false } : null);
+  if (!data?.crumbs || data.crumbs.length < 2) return note(data?.home ? "La portada no lleva migas." : "Las migas están apagadas en Ajustes de la página.");
+  return <CrumbsTrail crumbs={data.crumbs} ariaLabel={data.ariaLabel} separator={separator} align={align} preview={preview || !!ed} attrs={attrs} />;
+}
+
+function BreadcrumbsBlock({ b, preview }: { b: BlockOf<"breadcrumbs">; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const owner = useContext(CrumbsOwnerCtx);
+  const page = usePageCrumbs();
+  // Sin migas que pintar, en la web no queda ni el contenedor
+  if (!ed && !preview && (!page?.crumbs || page.crumbs.length < 2 || (owner !== null && owner !== b.id))) return null;
+  return (
+    <div className="container py-2">
+      <PageCrumbsSlot blockId={b.id} separator={b.data.separator} align={b.style?.align} preview={preview} />
+    </div>
+  );
+}
+
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
   // Con la imagen de fondo quitada desde el inspector se pinta la portada sin ella (la foto se conserva)
   const d = b.parts?.imageUrl?.hidden ? { ...b.data, imageUrl: "" } : b.data;
@@ -781,7 +811,9 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
   const showSecondary = useShowButton(d.secondaryLabel ?? "", d.secondaryUrl ?? "", b.id);
-  const split = d.layout === "split" && !!d.imageUrl;
+  // «fade» es la variante a sangre de la foto lateral: mismos colores (los del bloque), otra composición
+  const fade = d.layout === "fade" && !!d.imageUrl;
+  const split = (d.layout === "split" && !!d.imageUrl) || fade;
   const media = !split && !!(d.imageUrl || d.videoUrl);
   // El ancho del contenido estrecha el texto, nunca la foto
   const inherited = media && b.style?.contentWidth && b.style.contentWidth !== "auto" ? b.style.contentWidth : undefined;
@@ -796,6 +828,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const links = (d.links ?? []).filter((l) => l.label && (l.url || ed));
   const content = (
     <>
+      {d.crumbs === "on" && !partGone(b, "crumbs") && <PageCrumbsSlot blockId={b.id} separator={d.crumbsSeparator} align={align} preview={preview} attrs={partAttrs(ed, b, "crumbs")} />}
       {(d.eyebrow || (ed && ed.selectedId === b.id)) && (
         <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-xs font-semibold uppercase tracking-[0.2em] opacity-90 md:text-sm" placeholder="Antetítulo (opcional)" />
       )}
@@ -836,12 +869,27 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       )}
     </>
   );
+  if (fade) {
+    return (
+      <section className="relative overflow-hidden" data-composition="fade">
+        <div data-qr-height className={cn("relative z-10 container flex flex-col py-14 text-foreground md:min-h-[460px] md:py-20", d.textY === "top" ? "md:justify-start" : d.textY === "bottom" ? "md:justify-end" : "md:justify-center")}>
+          <div data-qr-box className="flex min-w-0 flex-col gap-4 md:w-1/2">{content}</div>
+        </div>
+        <div className="container pb-10 md:contents">
+          <picture className="contents">
+            {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
+            <img {...responsiveImage(d.imageUrl, "(max-width: 768px) 100vw, 60vw")} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="aspect-[16/10] w-full rounded-2xl object-cover md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:h-full md:w-3/5 md:rounded-none md:[mask-image:linear-gradient(to_right,transparent,#000_45%)]" fetchPriority={first ? "high" : undefined} />
+          </picture>
+        </div>
+      </section>
+    );
+  }
   if (split) {
     return (
       <section className="relative overflow-hidden">
         <div data-qr-height className={cn("relative container grid items-center gap-8 py-14 text-foreground md:grid-cols-2 md:gap-12 md:py-20", d.textY === "top" ? "md:items-start" : d.textY === "bottom" ? "md:items-end" : "")}>
           <div data-qr-box className="flex min-w-0 flex-col gap-4">{content}</div>
-          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className={cn("h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl", IMG_RESERVE)} fetchPriority={first ? "high" : undefined} />
         </div>
       </section>
     );
@@ -851,7 +899,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       {d.imageUrl && (
         <picture>
           {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
-          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.full)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="absolute inset-0 h-full w-full object-cover" fetchPriority={first ? "high" : undefined} />
         </picture>
       )}
       {d.videoUrl && !ed && <HeroVideo url={d.videoUrl} poster={d.imageUrl} labels={{ pause: ui.videoPause, play: ui.videoPlay }} />}
@@ -999,11 +1047,30 @@ function BackgroundImageButton({ blockId, k }: { blockId: string; k: string }) {
   );
 }
 
+/** Antetítulo opcional sobre el título de un bloque. Sin texto no ocupa nada en la web; en el lienzo, con el bloque seleccionado, se escribe ahí. */
+function BlockEyebrow({ blockId, value, className }: { blockId: string; value?: string; className?: string }) {
+  const ed = useContext(StudioEditContext);
+  if (!value && !(ed && !ed.readOnly && ed.selectedId === blockId)) return null;
+  return <Txt k="eyebrow" value={value ?? ""} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.14em] text-primary", className)} placeholder="Antetítulo (opcional)" />;
+}
+
+/** Aspecto propio del apartado abierto (acordeón y preguntas); solo colores #rrggbb. */
+type OpenLook = { openBg?: string; openBorder?: string; openTitleColor?: string };
+function OpenItemCss({ id, d }: { id: string; d: OpenLook }) {
+  const safe = (c?: string) => (c && BLOCK_COLOR_RE.test(c) ? c : "");
+  const sel = `[data-acc-open="${id.replace(/[^a-z0-9_-]/gi, "")}"]>details[open]`;
+  const box = [safe(d.openBg) && `background-color:${d.openBg}`, safe(d.openBorder) && `box-shadow:inset 0 0 0 2px ${d.openBorder}`].filter(Boolean).join(";");
+  const css = [box && `${sel}{${box}}`, safe(d.openTitleColor) && `${sel}>summary{color:${d.openTitleColor}}`].filter(Boolean).join("");
+  return css ? <style>{css}</style> : null;
+}
+const openAttr = (id: string, d: OpenLook) => (d.openBg || d.openBorder || d.openTitleColor ? { "data-acc-open": id.replace(/[^a-z0-9_-]/gi, "") } : {});
+
 function TextBlock({ b, first }: { b: BlockOf<"text">; first: boolean }) {
   const center = b.data.align === "center";
   return (
     <section className="container py-8 md:py-10">
       <div {...geoAttr(b, "content")} className={cn("max-w-3xl", center && "mx-auto text-center")}>
+        <BlockEyebrow blockId={b.id} value={b.data.eyebrow} />
         <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4")} placeholder="Título de la sección (opcional)" />
         <Rich html={b.data.html} className={center ? "[&_ul]:inline-block [&_ul]:text-left [&_ol]:inline-block [&_ol]:text-left" : undefined} />
       </div>
@@ -1797,6 +1864,15 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   );
 }
 
+const COLUMNS_ASPECT: Record<string, string> = { "4-3": "aspect-[4/3]", "16-10": "aspect-[16/10]", "16-9": "aspect-video", "3-2": "aspect-[3/2]", "1-1": "aspect-square", "4-5": "aspect-[4/5]", natural: "[aspect-ratio:auto_4/3]" };
+const COLUMNS_ASPECT_MD: Record<string, string> = { "4-3": "md:aspect-[4/3]", "16-10": "md:aspect-[16/10]", "16-9": "md:aspect-video", "3-2": "md:aspect-[3/2]", "1-1": "md:aspect-square", "4-5": "md:aspect-[4/5]", natural: "md:[aspect-ratio:auto_4/3]" };
+/** Proporción de la foto de «Texto e imagen»; sin elegir, las clases de siempre (4:3). */
+function columnsAspect(ratio?: string, mobile?: string): string {
+  const desktop = ratio ?? "4-3";
+  const small = mobile && mobile !== "same" ? mobile : desktop;
+  return small === desktop ? COLUMNS_ASPECT[desktop] : `${COLUMNS_ASPECT[small]} ${COLUMNS_ASPECT_MD[desktop]}`;
+}
+
 function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
@@ -1819,7 +1895,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
         {d.imageUrl && (
           <div className={cn(d.imagePosition === "left" ? "md:order-first" : "md:order-last")}>
             <ImageSlot k="imageUrl" filled>
-              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} className="aspect-[4/3] w-full rounded-2xl object-cover" loading="lazy" />
+              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} className={cn(columnsAspect(d.ratio, d.ratioMobile), "w-full rounded-2xl object-cover")} loading="lazy" />
             </ImageSlot>
           </div>
         )}
@@ -2006,6 +2082,23 @@ function PriceBoxBlock({ b, first, preview }: { b: BlockOf<"pricebox">; first: b
   );
 }
 
+/** Tarjeta destacada: desplazamiento (solo desde 768 px), borde y sitio del distintivo. Lo de serie es el aspecto de siempre. */
+const FEATURED_LIFT = { sm: "md:-translate-y-2", none: "", md: "md:-translate-y-4", lg: "md:-translate-y-6" } as const;
+const FEATURED_BORDER = {
+  accent: "border-primary shadow-lg ring-1 ring-primary",
+  thick: "border-2 border-primary shadow-lg ring-2 ring-primary",
+  thin: "border-primary shadow-lg",
+  none: "border-border shadow-lg",
+} as const;
+const BADGE_POSITION = {
+  top: "absolute -top-3 left-1/2 -translate-x-1/2",
+  left: "absolute -top-3 left-6",
+  right: "absolute -top-3 right-6",
+  inside: "mb-3 self-start",
+} as const;
+/** Sitio del selector mensual/anual; «header» lo pone a la derecha del título (en móvil, debajo). */
+const BILLING_POSITION = { center: "mx-auto mb-8", left: "mr-auto mb-8", right: "ml-auto mb-8", header: "mx-auto md:mx-0 md:shrink-0" } as const;
+
 const PRICE_COLS: Record<number, string> = { 1: "max-w-md mx-auto", 2: "md:grid-cols-2 max-w-4xl mx-auto", 3: "md:grid-cols-3", 4: "md:grid-cols-2 lg:grid-cols-4", 5: "md:grid-cols-3", 6: "md:grid-cols-3" };
 
 /** Tabla de precios: los importes son textos de la empresa (no se cobra desde aquí). */
@@ -2040,16 +2133,17 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
     applyPeriodFromUrl(cfg);
     return registerPeriodControl();
   }, [toggle, cfg]);
-  return (
-    <section className="container py-10 md:py-14">
-      {(d.title || d.intro || ed) && (
-        <div className="mx-auto mb-8 max-w-2xl text-center md:mb-10">
-          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
-          <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
-        </div>
-      )}
-      {toggle && (
-        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+  const position = d.billingPosition ?? "center";
+  const inHeader = toggle && position === "header";
+  const hasHeading = !!(d.title || d.intro || ed);
+  const heading = hasHeading && (
+    <div className={inHeader ? "max-w-2xl text-center md:text-left" : "mx-auto mb-8 max-w-2xl text-center md:mb-10"}>
+      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+      <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
+    </div>
+  );
+  const selector = toggle && (
+        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className={cn(BILLING_POSITION[position] ?? BILLING_POSITION.center, "flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold")}>
           {([false, true] as const).map((isAnnual) => (
             <button
               key={String(isAnnual)}
@@ -2067,6 +2161,19 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           ))}
           <span className="sr-only" role="status" aria-live="polite">{annual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}</span>
         </div>
+  );
+  return (
+    <section className="container py-10 md:py-14">
+      {inHeader ? (
+        <div className={cn("mb-8 flex flex-col items-center gap-4 md:mb-10 md:flex-row md:items-end", hasHeading ? "md:justify-between" : "md:justify-end")}>
+          {heading}
+          {selector}
+        </div>
+      ) : (
+        <>
+          {heading}
+          {selector}
+        </>
       )}
       <div {...geoAttr(b, "content")} className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
@@ -2086,6 +2193,7 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   const status = usePriceProjection(effRead, lang);
   const view = linked ? linkedPriceView(effRead, status, lang) : null;
         const hl = p.highlighted === "on";
+        const badgeAt = d.badgePosition ?? "top";
         // Un plan enlazado nunca usa los precios manuales (tampoco los anuales): su tarifa la gobierna el selector vía `effRead`
         const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
         const price = useAnnual ? p.priceAnnual! : p.price;
@@ -2099,9 +2207,9 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
   const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
   return (
-          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
+          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? cn(FEATURED_BORDER[d.featuredBorder ?? "accent"], FEATURED_LIFT[d.featuredLift ?? "sm"]) : "border-border", sk.cls)}>
             {sk.layers}
-            {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
+            {hl && badgeAt !== "none" && <span className={cn(BADGE_POSITION[badgeAt], "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground", p.badge && "w-max max-w-[calc(100%-3rem)] text-center [overflow-wrap:anywhere]")}>{p.badge || recommended}</span>}
             <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
             <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
             {view ? (
@@ -2408,6 +2516,7 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   return (
     <section className="container py-8 md:py-10">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
         {(d.toggleAll === "on" || d.showCount === "on") && (
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -2420,8 +2529,9 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
             {d.showCount === "on" && <span role="status" aria-live="polite" data-testid="acordeon-contador" className="text-muted-foreground">{openSet.size} {aw.of} {d.items.length} {aw.open}</span>}
           </div>
         )}
-        <div {...listFrame(b.id, d)}>
+        <div {...listFrame(b.id, d)} {...openAttr(b.id, d)}>
           <ListFrameCss id={b.id} color={d.lineColor} />
+          <OpenItemCss id={b.id} d={d} />
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
             <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className={cn("group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
@@ -2737,6 +2847,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
   return (
     <section className="container py-8 text-center md:py-10">
+      {b.type === "tabs" && <BlockEyebrow blockId={b.id} value={b.data.eyebrow} />}
       {title}
       {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
       <div className="text-left">{body}</div>
@@ -2809,7 +2920,10 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const siteLocale = useSiteLocale().locale;
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
-  const renderLink = (href: string, children: ReactNode, className?: string) => (
+  // Un enlace con apariencia de texto no recibe la precisión de los botones del bloque
+  const renderLink = (href: string, children: ReactNode, className?: string, plain?: boolean) => plain ? (
+    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+  ) : (
     <SmartLink href={href} preview={preview} data-bx-btn={b.bx ? "" : undefined} className={className}>{children}</SmartLink>
   );
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
@@ -2946,9 +3060,11 @@ function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
   return (
     <section className="container py-10 md:py-14">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título" />
-        <div {...listFrame(b.id, d)}>
+        <div {...listFrame(b.id, d)} {...openAttr(b.id, d)}>
           <ListFrameCss id={b.id} color={d.lineColor} />
+          <OpenItemCss id={b.id} d={d} />
           {d.items.map((it, i) => (
             <details key={i} {...geoAttr(b, "item")} className={cn("group px-5", !geo && "py-4", "[&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={!!ed && (i === 0 || ed.selectedId === b.id)}>
               {/* Con el bloque seleccionado las respuestas quedan abiertas y la pregunta se edita sin plegarlas */}
@@ -2976,6 +3092,7 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   return (
     <section className="container py-12 md:py-16">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl text-center">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
         <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
@@ -4360,6 +4477,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <CollectionListBlock b={b} first={first} preview={preview} />;
     case "icon":
       return <IconBlock b={b} preview={preview} />;
+    case "breadcrumbs":
+      return <BreadcrumbsBlock b={b} preview={preview} />;
     case "spacer":
       return <SpacerBlock b={b} />;
     case "page_accent":
@@ -4843,6 +4962,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);
   const firstTitled = ownH1 ? -1 : blocks.findIndex(hasTitle);
+  const crumbsOwner = useMemo(() => crumbsOwnerId(blocks), [blocks]);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
@@ -4856,6 +4976,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // En el lienzo no se oculta nada mientras se edita
   const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
   return (
+    <CrumbsOwnerCtx.Provider value={crumbsOwner}>
     <IxProvider blocks={blocks} enabled={!editing}>
     <FxCtx.Provider value={fx}>
     <LinkedCtx.Provider value={linked}>
@@ -4876,5 +4997,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
     </LinkedCtx.Provider>
     </FxCtx.Provider>
     </IxProvider>
+    </CrumbsOwnerCtx.Provider>
   );
 }

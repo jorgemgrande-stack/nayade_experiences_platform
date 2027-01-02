@@ -14,7 +14,7 @@
  * por defecto. La venta directa de GEO Control y Contratos la abre después la revisión de venta directa
  * (review20261108connect.ts), cuando sus Prices de Stripe Live estén enlazados.
  */
-import { productDraft, type ProductDraft } from "../web/schemas";
+import { productDraft, publishedContent, type ProductDraft } from "../web/schemas";
 import type { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { reviewOverDraft, type OverDraftReport } from "./overDraft";
@@ -353,7 +353,7 @@ export async function applyListingReview(svc: WebAdminService, store: WebStore, 
       // Si esta misma revisión cambia el ámbito de ese producto, solo vale que ESTA ejecución lo haya dejado resuelto (con
       // su precio y sus valores de partida): no basta con que el ámbito publicado coincida por otra vía
       const ownChange = q.key !== c.key && changes.some((x) => x.key === q.key && x.catalogScope);
-      const oc = scoped.get(q.key) ?? (ownChange ? null : other ? productDraft.parse(other.published ?? other.draft).catalog : null);
+      const oc = scoped.get(q.key) ?? (ownChange ? null : other ? productDraft.parse(publishedContent(other.published) ?? other.draft).catalog : null);
       if (ownChange && !oc) pre.push(`depende de «${q.key}», que esta revisión no ha podido dejar por empresa (ver su conflicto)`);
       else if (!oc || oc.scope !== q.scope || (oc.chargeUnit ?? null) !== q.chargeUnit) pre.push(`antes hay que cambiar el ámbito de «${q.key}» a «${q.scope}» y su unidad de cobro a «${q.chargeUnit ?? "ninguna"}» (ahora «${oc?.scope ?? "?"}», «${oc?.chargeUnit ?? "ninguna"}»)`);
     }

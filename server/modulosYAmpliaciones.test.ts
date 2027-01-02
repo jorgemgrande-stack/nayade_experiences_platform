@@ -148,7 +148,8 @@ describe("Módulos y ampliaciones frente a Elephant Connect", () => {
     const { card, by, connect } = await view(QUANTUM);
     for (const [key, name, has] of [["connect-pack-marketing", "Paquete Marketing", "Elephant Campaigns"], ["connect-pack-communications", "Paquete Communications", "Elephant WhatsApp AI"]]) {
       expect(by(key).state, key).not.toBe("pending_setup");
-      expect(connect.items.find((i) => i.key === key)?.state, key).toBe(by(key).state);
+      // Connect no distingue «en preparación» de «próximamente» en su estado (sí en la etiqueta)
+      expect(connect.items.find((i) => i.key === key)?.state, key).toBe(by(key).state === "in_preparation" ? "coming_soon" : by(key).state);
       expect(card(name), name).not.toMatch(/Contratado|Gestionar|Añadir/);
       expect(card(name), name).toContain(`Ya tienes ${has}. Para ampliar a este paquete`);
     }

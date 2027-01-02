@@ -313,6 +313,7 @@ const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: stri
 });
 
 /** Origen, selección y presentación del catálogo del cotizador y del configurador: todo con selectores sobre el catálogo, sin escribir claves. */
+const QUOTE_MOBILE_BAR: FieldDef = { key: "mobileBar", label: "Barra de total en móvil", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí: total fijo abajo con acceso al resumen" }], hint: "Por debajo de 1024 px de ancho, mientras se eligen las opciones." };
 const QUOTE_CATALOG_FIELDS: FieldDef[] = [
   { key: "source", label: "Catálogo", kind: "select", optional: true, options: [{ value: "granted", label: "Catálogo concedido a mi empresa" }, { value: "own", label: "Catálogo propio de mi empresa" }] },
   { key: "planKeys", label: "Planes que se ofrecen", kind: "quoteCatalog", pick: "plans", optional: true, max: 6500, hint: "Si no marcas ninguno, se ofrecen todos los planes publicados." },
@@ -362,6 +363,8 @@ const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => 
   return [...all.filter((o) => o.value === first), ...all.filter((o) => o.value !== first)];
 };
 const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
+const CRUMB_SEPARATORS = [{ value: "chevron", label: "Flecha" }, { value: "slash", label: "Barra" }];
+const COLUMNS_RATIOS = [{ value: "4-3", label: "4:3 (de serie)" }, { value: "16-10", label: "16:10" }, { value: "16-9", label: "16:9" }, { value: "3-2", label: "3:2" }, { value: "1-1", label: "Cuadrada" }, { value: "4-5", label: "Vertical 4:5" }, { value: "natural", label: "La de la imagen" }];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
 export const MODULES: readonly ModuleDef[] = [
@@ -426,6 +429,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
   ]),
   mod("text", "basicos", "text", "texto enriquecido titulo y texto parrafo contenido negrita cursiva lista enlace editor", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título de la sección (opcional)", kind: "text", max: 200, inline: true },
     { key: "html", label: "Texto", kind: "rich", inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
@@ -476,6 +480,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
   ]),
+  mod("breadcrumbs", "basicos", "breadcrumbs", "migas de pan breadcrumbs ruta navegacion donde estoy cabecera", [
+    { key: "separator", label: "Separador de las migas", kind: "select", options: CRUMB_SEPARATORS },
+  ], { note: "Son automáticas: se activan y se nombran en Ajustes de la página. La portada no lleva migas. Con este bloque no se pinta además la franja superior." }),
   mod("spacer", "basicos", "spacer", "espaciador espacio hueco separacion margen aire altura", [
     { key: "size", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
     { key: "mobileSize", label: "En el móvil", kind: "select", options: [{ value: "same", label: "Igual" }, { value: "half", label: "La mitad" }] },
@@ -492,6 +499,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
   ]),
   mod("accordion", "estructura", "accordion", "acordeon desplegable plegable apartados secciones contenido ocultar mostrar", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "deepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, options: [{ value: "off", label: "Solo los que tengan ancla propia" }, { value: "on", label: "Todos (ancla derivada del nombre)" }], hint: "Abre el apartado al entrar con #ancla y actualiza la dirección al abrirlo." },
     { key: "toggleAll", label: "Botones «Abrir todo» y «Cerrar todo»", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
@@ -499,6 +507,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "marker", label: "Indicador de cada apartado", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por apartado" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
@@ -558,6 +569,8 @@ export const MODULES: readonly ModuleDef[] = [
     ...carouselExtraFields("car", { key: "carPro", value: "on" }, true),
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
   mod("hero", "secciones", "hero", "cabecera portada banner imagen grande antetitulo boton secundario enlaces", [
+    { key: "crumbs", label: "Migas de pan", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Automáticas" }], hint: "Salen encima del antetítulo. Se activan y se nombran en Ajustes de la página." },
+    { key: "crumbsSeparator", label: "Separador de las migas", kind: "select", optional: true, options: CRUMB_SEPARATORS, onlyWhen: { key: "crumbs", value: "on" } },
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión»." },
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
     { key: "titleHighlight", label: "Segunda parte del titular (otro color)", kind: "text", optional: true, max: 200, inline: true },
@@ -592,7 +605,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "icon", label: "Icono", kind: "select", options: HERO_LINK_ICONS },
       ],
     },
-    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }], advanced: true },
+    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }, { value: "fade", label: "Foto lateral fundida con el fondo" }], advanced: true },
   ]),
   mod("columns", "secciones", "columns", "columnas texto imagen dos", [
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, independiente de él." },
@@ -601,10 +614,13 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
     { key: "imageAlt", label: ALT, kind: "text", max: 300 },
     { key: "imagePosition", label: "Imagen a la", kind: "select", options: [{ value: "left", label: "Izquierda" }, { value: "right", label: "Derecha" }] },
+    { key: "ratio", label: "Proporción de la foto en ordenador", kind: "select", optional: true, options: COLUMNS_RATIOS },
+    { key: "ratioMobile", label: "Proporción de la foto en móvil", kind: "select", optional: true, options: [{ value: "same", label: "Igual que en ordenador" }, { value: "4-3", label: "4:3" }, ...COLUMNS_RATIOS.slice(1)] },
     { key: "buttonLabel", label: "Texto del botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
   ]),
   mod("cta", "marketing", "cta", "llamada accion cta contacto destacado", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "text", label: "Texto", kind: "text", max: 500, multiline: true, inline: true },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, inline: true },
@@ -682,9 +698,14 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "periodAnnual", label: "Periodo anual", kind: "text", sparse: true, max: 40 },
         { key: "noteAnnual", label: "Nota de facturación anual", kind: "text", sparse: true, max: 200 },
         { key: "highlighted", label: "Destacar este plan", kind: "select", options: ON_OFF },
+        { key: "badge", label: "Texto del distintivo (opcional)", kind: "text", sparse: true, max: 40, hint: "Solo en el plan destacado. Vacío: «Recomendado» en el idioma de la página." },
       ],
     },
+    { key: "badgePosition", label: "Posición del distintivo", kind: "select", optional: true, options: [{ value: "top", label: "Arriba, en el centro" }, { value: "left", label: "Arriba, a la izquierda" }, { value: "right", label: "Arriba, a la derecha" }, { value: "inside", label: "Dentro de la tarjeta, sobre el nombre" }, { value: "none", label: "Sin distintivo" }] },
+    { key: "featuredLift", label: "Desplazamiento de la tarjeta destacada", kind: "select", optional: true, options: [{ value: "sm", label: "Elevada 8 px (de serie)" }, { value: "none", label: "A la misma altura" }, { value: "md", label: "Elevada 16 px" }, { value: "lg", label: "Elevada 24 px" }], hint: "Solo desde 768 px de ancho; en el móvil las tarjetas van una debajo de otra." },
+    { key: "featuredBorder", label: "Borde de la tarjeta destacada", kind: "select", optional: true, options: [{ value: "accent", label: "Acento con anillo (de serie)" }, { value: "thick", label: "Acento grueso" }, { value: "thin", label: "Acento fino" }, { value: "none", label: "Como las demás tarjetas" }] },
     { key: "billing", label: "Selector mensual / anual", kind: "select", optional: true, options: [{ value: "off", label: "No mostrar" }, { value: "on", label: "Mostrar (precio anual de cada plan; los enlazados al catálogo usan su tarifa anual)" }] },
+    { key: "billingPosition", label: "Posición del selector mensual / anual", kind: "select", optional: true, onlyWhen: { key: "billing", value: "on" }, options: [{ value: "center", label: "En el centro, sobre los planes" }, { value: "left", label: "A la izquierda, sobre los planes" }, { value: "right", label: "A la derecha, sobre los planes" }, { value: "header", label: "A la derecha del título" }] },
     { key: "monthlyLabel", label: "Rótulo «mensual»", kind: "text", optional: true, max: 30 },
     { key: "annualLabel", label: "Rótulo «anual»", kind: "text", optional: true, max: 30 },
     { key: "annualBadge", label: "Etiqueta junto a «anual» (opcional)", kind: "text", optional: true, max: 30 },
@@ -748,6 +769,7 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
     { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
@@ -839,6 +861,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "fold", label: "Grupo plegable", kind: "select", sparse: true, onlyKinds: ["group"], options: [{ value: "on", label: "Sí, se puede plegar" }, { value: "off", label: "No: siempre abierto" }] },
         { key: "note", label: "Nota del grupo (opcional)", kind: "text", sparse: true, max: 80, onlyKinds: ["group"] },
         { key: "key", label: "Diferencia clave (se destaca arriba, hasta 8)", kind: "select", sparse: true, onlyKinds: ["text", "price"], options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+        { key: "pin", label: "Al plegar su grupo", kind: "select", sparse: true, onlyKinds: ["text", "price"], options: [{ value: "off", label: "La fila se oculta" }, { value: "on", label: "La fila sigue a la vista" }] },
         { key: "anchor", label: "Ancla de la fila (opcional)", kind: "text", sparse: true, max: 40, onlyKinds: ["text", "price"], placeholder: "hotel-net-pms", hint: "Enlace estable a esta fila: la página seguida de #ancla abre su grupo y la lleva a la vista. Minúsculas, números y guiones. Vacío: una ancla automática que cambia si reordenas las filas." },
         { key: "a", label: "Valor de la opción 1", kind: "text", max: 200, onlyKinds: ["text"], colCell: 0, hint: "Escribe «sí» (marca), «no» (ausente), «parcial» o un valor corto como «5 usuarios»." },
         { key: "b", label: "Valor de la opción 2", kind: "text", max: 200, onlyKinds: ["text"], colCell: 1 },
@@ -851,6 +874,7 @@ export const MODULES: readonly ModuleDef[] = [
       ],
     },
     { key: "startOpen", label: "Grupos al abrir la página", kind: "select", options: [{ value: "open", label: "Abiertos" }, { value: "closed", label: "Cerrados" }] },
+    { key: "narrow", label: "En pantallas estrechas", kind: "select", optional: true, options: [{ value: "scroll", label: "La tabla se desplaza a los lados (de serie)" }, { value: "stack", label: "Apilar: el nombre de la fila encima de los valores" }, { value: "stackHeader", label: "Apilar y dejar fijos arriba los nombres de las columnas" }], hint: "Por debajo de 900 px de ancho." },
     { key: "headerStyle", label: "Estilo de la cabecera de la tabla", kind: "select", optional: true, options: [{ value: "soft", label: "Fondo suave" }, { value: "accent", label: "Color de acento" }, { value: "plain", label: "Sin fondo" }] },
     { key: "groupStyle", label: "Estilo de las filas de grupo", kind: "select", optional: true, options: [{ value: "soft", label: "Fondo suave" }, { value: "accent", label: "Tinte de acento" }, { value: "line", label: "Línea de acento" }, { value: "caps", label: "Mayúsculas" }] },
     { key: "followPeriod", label: "Precios enlazados: seguir el selector mensual/anual de la página", kind: "select", optional: true, options: [{ value: "on", label: "Sí (si la página tiene el selector)" }, { value: "off", label: "No: cada columna usa su tarifa" }] },
@@ -863,6 +887,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
     { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
     { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
+    QUOTE_MOBILE_BAR,
     ...QUOTE_REQUEST_FIELDS,
   ], { note: "Los importes, el IVA, las cuotas incluidas, las dependencias y los paquetes salen siempre del catálogo publicado: aquí no se escriben. Sin catálogo disponible se muestra «Consultar precio». El botón solo lleva a la página de contratación; no se crea ningún pedido ni se envía nada. Si hay varios cotizadores en una página, solo el primero guarda su configuración en la dirección." }),
   mod("configurator", "marketing", "quote", "configurador configurar elephant plan modulos sectores paquetes items precio total prueba gratuita contratacion solicitud presupuesto", [
@@ -872,6 +897,8 @@ export const MODULES: readonly ModuleDef[] = [
     ...QUOTE_CATALOG_FIELDS,
     { key: "notice", label: "Mensaje bajo el resultado", kind: "text", max: 400, multiline: true, inline: true },
     { key: "trialLabel", label: "Texto del botón de prueba gratuita", kind: "text", max: 60 },
+    { key: "trialStyle", label: "Aspecto del enlace de prueba gratuita", kind: "select", optional: true, options: [{ value: "button", label: "Botón con borde (de serie)" }, { value: "link", label: "Enlace de texto" }], hint: "En el texto puedes escribir {plan} y se cambia por el plan elegido." },
+    QUOTE_MOBILE_BAR,
     { key: "requestLabel", label: "Texto del botón «Solicitar presupuesto»", kind: "text", max: 60 },
     { key: "contractLabel", label: "Texto del botón «Contratar»", kind: "text", max: 60 },
     { key: "trialPath", label: "Página de la prueba gratuita", kind: "text", max: 200, hint: "Ruta de tu sitio, por ejemplo /prueba-gratuita. Recibe el plan elegido." },
@@ -1154,10 +1181,14 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("faq", "contenido", "faq", "preguntas frecuentes faq acordeon dudas", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "marker", label: "Indicador de cada pregunta", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por pregunta" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Preguntas", kind: "list", max: 30, itemLabel: "Pregunta", newItem: { question: "Nueva pregunta", answer: "Su respuesta." },
@@ -1270,6 +1301,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "sectorPlaceholder", label: "Texto del sector sin elegir", kind: "text", max: 80, onlyWhen: { key: "mode", value: "signup" } },
     { key: "countryLabel", label: "Etiqueta: país", kind: "text", max: 80, onlyWhen: { key: "mode", value: "signup" } },
     { key: "phoneLabel", label: "Etiqueta: teléfono", kind: "text", max: 80, onlyWhen: { key: "mode", value: "signup" } },
+    { key: "pairLayout", label: "Colocación de sector y país", kind: "select", optional: true, onlyWhen: { key: "mode", value: "signup" }, options: [{ value: "auto", label: "En paralelo desde 640 px (de serie)" }, { value: "stack", label: "Uno debajo de otro" }, { value: "always", label: "En paralelo también en el móvil" }] },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, onlyWhen: { key: "mode", value: "signup" } },
     { key: "consentText", label: "Texto de la casilla de aceptación", kind: "text", max: 400, multiline: true, onlyWhen: { key: "mode", value: "signup" }, hint: "Casilla obligatoria y desmarcada. Se registra con la versión indicada abajo, la fecha y la procedencia." },
     { key: "privacyLabel", label: "Texto del enlace a la privacidad", kind: "text", max: 80, onlyWhen: { key: "mode", value: "signup" } },
@@ -1496,7 +1528,7 @@ export interface LibraryElementGroup {
  * en una y solo una.
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
-  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html", "page_accent"] },
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "breadcrumbs", "html", "page_accent"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal", "floating"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
