@@ -363,6 +363,11 @@
     background-color: #0d1526;
     color: #e8eaf0;
   }
+  /* Foto lateral de la cabecera dividida: reserva su sitio mientras carga (sin saltos). Cargada, manda su proporción natural.
+     Va en la hoja y no en el marcado para que lo ya guardado publique el mismo HTML; con :where cualquier ajuste propio gana */
+  :where([data-qr-box]) + :where(img[data-qs-frame="0"]) {
+    aspect-ratio: auto 3 / 2;
+  }
 }
 
 @layer utilities {

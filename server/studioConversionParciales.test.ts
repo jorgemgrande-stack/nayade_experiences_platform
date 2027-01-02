@@ -50,6 +50,17 @@ describe("011 y 012 pestañas convertidas", () => {
   });
 });
 
+describe("011 selector lateral «side»", () => {
+  it("queda a la izquierda, con la misma rejilla que el módulo", () => {
+    const b = tabs({ layout: "side" });
+    expect(plan(b).losses).toEqual([]);
+    expect(saved(b)[0].data).toMatchObject({ tabsPosition: "left" });
+    const grid = "md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
+    expect(html(normalizeBlocks(JSON.parse(JSON.stringify([b]))))).toContain(grid);
+    expect(html(saved(b))).toContain(grid);
+  });
+});
+
 describe("089 marco de la lista, estilos por parte y lado del icono", () => {
   const items = [{ title: "P1", text: "R1" }, { title: "P2", text: "R2" }];
   it("solo separadores, con su color", () => {
@@ -92,6 +103,40 @@ describe("005 icono sobre la parte baja de la foto", () => {
   });
 });
 
+describe("005 icono en medio de la foto", () => {
+  const cards = (data: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+    block("cards", { title: "", intro: "", columns: "3", iconPos: "cc", items: [{ imageUrl: "/files/a.jpg", iconSvg: svg, title: "Curso", text: "x" }], ...data }, extra);
+  it("foto e icono comparten contenedor y el icono se ancla a la foto", () => {
+    const b = cards();
+    expect(plan(b).losses).toEqual([]);
+    const wrap = all(b).find((x) => x.type === "section" && x.data.columns[0].blocks.map((k: PageBlock) => k.type).join() === "image,icon")!;
+    expect(wrap).toBeDefined();
+    const icon = all(b).find((x) => x.type === "icon")!;
+    expect(icon.pos.desktop).toMatchObject({ mode: "absolute", anchor: "c", x: { v: 0, u: "px" }, y: { v: 0, u: "px" } });
+    expect(html(saved(b))).toContain("/files/a.jpg");
+  });
+  it("sin niveles libres (dentro de una columna o con envoltorio propio) se avisa y sigue siendo guardable", () => {
+    expect(plan(cards(), { nested: true }).losses).toContainEqual({ code: "overlayIcon", n: 1 });
+    const boxed = cards({ title: "Cursos" }, { style: { background: "color", bgColor: "#112233" } });
+    expect(plan(boxed).losses).toContainEqual({ code: "overlayIcon", n: 1 });
+    expect(() => saved(boxed)).not.toThrow();
+  });
+});
+
+describe("089 estilo propio de un icono de Ventajas", () => {
+  const features = (part: Record<string, unknown>) =>
+    block("features", { title: "", intro: "", columns: "2", iconColor: "#000000", items: [{ icon: "star", title: "A", text: "t" }] }, { parts: { "items.0.icon": part } });
+  it("color, degradado, esquinas y tamaño pasan al bloque «Icono» y mandan sobre los del módulo", () => {
+    const b = features({ v: 2, color: "#ff0000", bg: "#00ff00", bg2: "#0000ff", radius: "full", size: "l" });
+    expect(plan(b).losses).toEqual([]);
+    expect(all(b).find((x) => x.type === "icon")!.data).toMatchObject({ glyphColor: "#ff0000", boxColor: "#00ff00", boxColor2: "#0000ff", radiusPx: "999", boxPx: "80", glyphPx: "44" });
+  });
+  it("lo que el bloque no puede repetir se sigue avisando", () => {
+    expect(plan(features({ v: 2, color: "primary" })).losses).toContainEqual({ code: "parts" });
+    expect(plan(features({ v: 2, align: "center" })).losses).toContainEqual({ code: "parts" });
+  });
+});
+
 describe("088 otro icono al pasar el cursor", () => {
   it("en Ventajas y en «Icono», y se conserva al convertir", () => {
     const b = block("features", { title: "", intro: "", columns: "2", items: [{ icon: "star", hoverIcon: "check", title: "A", text: "t" }] });
@@ -100,6 +145,12 @@ describe("088 otro icono al pasar el cursor", () => {
     expect(plan(b).losses).toEqual([]);
     expect(all(b).find((x) => x.type === "icon")!.data.hoverIcon).toBe("check");
     expect(html(saved(b))).toContain("data-icon-hover");
+  });
+  it("también en el diseño «Píldoras»", () => {
+    const pills = (item: object) => html(normalizeBlocks(JSON.parse(JSON.stringify([block("features", { title: "", intro: "", columns: "2", variant: "pills", items: [{ icon: "star", title: "A", text: "t", ...item }] })]))));
+    expect(pills({ hoverIcon: "check" })).toContain("data-icon-hover");
+    expect(pills({})).not.toContain("data-icon-hover");
+    expect(pills({})).not.toContain("group/ic");
   });
   it("sin elegirlo, no se guarda ni se pinta", () => {
     const out = normalizeBlocks([block("icon", { icon: "star", hoverIcon: "" })]);
