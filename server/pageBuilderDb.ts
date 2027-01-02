@@ -19,6 +19,7 @@ import { withNamedLock } from "./_core/poolHolders";
 import { menuItems, pageBlocks, staticPages, systemSettings } from "../drizzle/schema";
 import { getDb, savePageBlocks } from "./db";
 import { findBlock, walk } from "../shared/studio/tree";
+import { sameContent } from "../shared/studio/sameContent";
 import { prePublishIssues } from "../shared/studio/prePublish";
 import { assertSummaryFits, blocksToHtml, htmlToBlocks, normalizeBlocks, readStoredBlocks, renderBlockTokens, PageBlocksError } from "./_core/pageBlocks";
 import type { BlockDataMap } from "../shared/pageBlocks";
@@ -380,19 +381,23 @@ async function assertFresh(slug: string, guard: WriteGuard | undefined) {
 }
 
 export async function savePageDraft(slug: string, raw: unknown, guard?: WriteGuard) {
-  await requirePage(slug);
+  const page = await requirePage(slug);
   const blocks = normalizeBlocks(raw);
   // El token de la respuesta se calcula DENTRO del cerrojo: si otra sesión guarda justo después, esta no adopta su base sin haber visto sus cambios
-  const token = await withPageLock(slug, async () => {
+  const { token, hasDraft } = await withPageLock(slug, async () => {
     const forced = !!guard?.force && guard.baseToken != null && (await pageToken(slug)) !== guard.baseToken;
     await assertFresh(slug, guard);
     const prev = await getDraft(slug);
     // Lo que se va a sustituir queda recuperable: «conservar la mía» sobre lo de otra sesión, siempre; si no, cada 5 min
     if (prev) await addRestorePoint(slug, guard?.owner, prev.blocks, forced ? "conflicto" : "auto");
-    await writeDraft(slug, blocks);
-    return pageToken(slug);
+    // Deshecho todo: lo guardado es lo que ya se ve en la web, así que no queda un borrador «sin publicar»
+    const published = page.isPublished ? await getPublishedBlocks(slug) : null;
+    const same = !!published && sameContent(blocks, published);
+    if (same) await discardPageDraft(slug);
+    else await writeDraft(slug, blocks);
+    return { token: await pageToken(slug), hasDraft: !same };
   });
-  return { success: true, blocks, token };
+  return { success: true, blocks, token, hasDraft };
 }
 
 export async function discardPageDraft(slug: string) {

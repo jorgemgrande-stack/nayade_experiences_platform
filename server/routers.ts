@@ -360,8 +360,17 @@ async function i18nCall<T>(fn: (repo: import("./i18nService").I18nRepo) => Promi
     return await fn(sqlI18nRepo());
   } catch (e) {
     if (e instanceof I18nError) throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
+    // Versiones de idioma: mismo código estable que la principal cuando otra sesión ha guardado antes (o tiene el cerrojo)
+    if (e instanceof Error && e.name === "PageConflictError") throw new TRPCError({ code: "CONFLICT", message: e.message });
+    if (e instanceof Error && e.name === "PageBlocksError") throw new TRPCError({ code: "BAD_REQUEST", message: e.message });
     throw e;
   }
+}
+
+/** Las versiones de idioma se escriben bajo el cerrojo de su página, como la principal: se lee y se escribe sin que otra sesión se cuele. */
+async function underPageLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+  const { withPageLock } = await import("./pageBuilderDb");
+  return withPageLock(slug, fn);
 }
 
 /** Bloques de referencia del principal: lo publicado o, si aún no hay, lo que abre su editor. */
@@ -1514,7 +1523,7 @@ export const appRouter = router({
         return i18nCall(async (repo) => {
           const page = await repo.principalPageBySlug(input.slug);
           if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-          return savePageTranslationDraft(repo, page.id, input.locale, { slug: input.translatedSlug, title: input.title, metaTitle: input.metaTitle, metaDescription: input.metaDescription, ogImageUrl: input.ogImageUrl, blocks: input.blocks }, await principalBlocksFor(input.slug));
+          return underPageLock(input.slug, async () => savePageTranslationDraft(repo, page.id, input.locale, { slug: input.translatedSlug, title: input.title, metaTitle: input.metaTitle, metaDescription: input.metaDescription, ogImageUrl: input.ogImageUrl, blocks: input.blocks }, await principalBlocksFor(input.slug)));
         });
       }),
 
@@ -1524,7 +1533,7 @@ export const appRouter = router({
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        return copyFromPrincipal(repo, page.id, input.locale, await principalBlocksFor(input.slug));
+        return underPageLock(input.slug, async () => copyFromPrincipal(repo, page.id, input.locale, await principalBlocksFor(input.slug)));
       });
     }),
 
@@ -1534,7 +1543,7 @@ export const appRouter = router({
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        if (!input.validated) return unpublishPageTranslation(repo, page.id, input.locale);
+        if (!input.validated) return underPageLock(input.slug, () => unpublishPageTranslation(repo, page.id, input.locale));
         // Misma vía que Studio: historial y redirección de la dirección anterior
         const { publishTranslation } = await import("./pageVersionsDb");
         return publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null });
@@ -1559,22 +1568,22 @@ export const appRouter = router({
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        return createPageVersion(repo, page.id, input.locale, input.mode, await principalBlocksFor(input.slug));
+        return underPageLock(input.slug, async () => createPageVersion(repo, page.id, input.locale, input.mode, await principalBlocksFor(input.slug)));
       });
     }),
 
-    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks) })).mutation(async ({ input }) => {
-      const { saveTranslationBlocks } = await import("./i18nService");
+    saveTranslationBlocks: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks), baseToken: z.string().max(128).nullish(), force: z.boolean().optional() })).mutation(async ({ input }) => {
+      const { saveTranslationDraft } = await import("./pageVersionsDb");
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        return saveTranslationBlocks(repo, page.id, input.locale, input.blocks);
+        return saveTranslationDraft(input.slug, input.locale, input.blocks, { baseToken: input.baseToken, force: input.force });
       });
     }),
 
-    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional() })).mutation(async ({ input, ctx }) => {
+    publishPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional(), baseToken: z.string().max(128).nullish(), force: z.boolean().optional() })).mutation(async ({ input, ctx }) => {
       const { publishTranslation } = await import("./pageVersionsDb");
-      return i18nCall(() => publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null }, input.blocks));
+      return i18nCall(() => publishTranslation(input.slug, input.locale, { id: ctx.user?.id ?? null, name: ctx.user?.name ?? ctx.user?.email ?? null }, input.blocks, { baseToken: input.baseToken, force: input.force }));
     }),
 
     discardPageTranslation: adminProcedure.input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), locale: z.string().max(35) })).mutation(async ({ input }) => {
@@ -1587,7 +1596,7 @@ export const appRouter = router({
       return i18nCall(async (repo) => {
         const page = await repo.principalPageBySlug(input.slug);
         if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "La página no existe." });
-        return markTranslationReviewed(repo, page.id, input.locale, await principalBlocksFor(input.slug));
+        return underPageLock(input.slug, async () => markTranslationReviewed(repo, page.id, input.locale, await principalBlocksFor(input.slug)));
       });
     }),
 
@@ -1796,7 +1805,7 @@ export const appRouter = router({
       .mutation(async ({ input, ctx }) => {
         if (input.locale) {
           const { restoreTranslationVersion } = await import("./pageVersionsDb");
-          return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id));
+          return i18nCall(() => restoreTranslationVersion(input.slug, input.locale!, input.id, { baseToken: input.baseToken, force: input.force }));
         }
         const { restorePageVersion } = await import("./pageBuilderDb");
         return pageBuilderCall(() => restorePageVersion(input.slug, input.id, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
