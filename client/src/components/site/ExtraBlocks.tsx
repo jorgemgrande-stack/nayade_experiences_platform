@@ -3,6 +3,7 @@
  * pestañas, línea temporal y comparativa. Solo presentan datos: los títulos editables los pinta PageBlocksView y los
  * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
  */
+import { responsiveImage } from "@shared/studio/responsiveImage";
 import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, Minus, X } from "lucide-react";
@@ -187,6 +188,9 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
   );
 }
 
+/** Proporciones de las capturas de Pestañas → ancho y alto que se declaran. */
+const TAB_IMAGE_RATIOS: Record<string, [number, number]> = { "16-10": [1600, 1000], "16-9": [1600, 900], "3-2": [1500, 1000], "4-3": [1600, 1200], "1-1": [1200, 1200] };
+
 /** Número con color propio: suave en reposo y macizo en la pestaña activa, con el texto que más contraste tenga. */
 export function numberStyle(color: string | undefined, active: boolean): { color: string; backgroundColor: string } | undefined {
   const m = /^#([0-9a-f]{6})$/i.exec(color ?? "");
@@ -285,7 +289,9 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     // Marco de ventana y margen de la imagen: con ellos, la caja que envuelve es la que se ordena (`data-part`)
     const framed = d.imageFrame === "browser";
     const inset = Math.min(80, Math.max(0, Number(d.imageInset) || 0));
-    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
+    // 037/038: variantes por densidad en las fotos propias y, con proporción elegida, hueco reservado antes de cargar
+    const ratio = TAB_IMAGE_RATIOS[d.imageRatio ?? ""];
+    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} {...responsiveImage(t.imageUrl ?? "", side ? "(max-width: 767px) 100vw, 900px" : "(max-width: 767px) 100vw, 768px")} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} {...(ratio ? { width: ratio[0], height: ratio[1], style: { aspectRatio: `${ratio[0]} / ${ratio[1]}` } } : {})} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
     const image = () => {
       if (!framed && !inset) return box("image", key("imageUrl"), picture(own("image", key("imageUrl")), customInner));
       const shot = picture(inner.attrs(key("imageUrl")), !framed);
