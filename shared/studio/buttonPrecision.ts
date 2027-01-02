@@ -12,6 +12,7 @@ import { DEVICES, type Device } from "../pageBlocks";
 import { DEVICE_MEDIA } from "./responsive";
 import { dimCss, normalizeDim, type Dim } from "./boxModel";
 import { isObj, lenCss, num, oneOf, type Len } from "./lengths";
+import { sanitizeSvg } from "./svgSafe";
 
 export const BX_PAD_UNITS = ["px", "rem", "em"] as const;
 export const BX_RADIUS_UNITS = ["px", "rem", "%"] as const;
@@ -60,7 +61,8 @@ export interface BxSpec {
   border?: BxBorder;
   fontSize?: Len; weight?: number; tracking?: number;
   align?: (typeof BX_CONTENT_ALIGN)[number];
-  icon?: { side?: (typeof BX_ICON_SIDES)[number]; size?: number; gap?: number };
+  /** `place` es la posición REAL del icono. `side` es el valor heredado (se pinta igual que siempre: «after» invierte la fila). */
+  icon?: { place?: (typeof BX_ICON_SIDES)[number]; side?: (typeof BX_ICON_SIDES)[number]; size?: number; gap?: number };
   /** Solo en grupos */
   group?: { gapX?: Len; gapY?: Len; dir?: (typeof BX_DIRS)[number]; equal?: true; distribute?: (typeof BX_DISTRIBUTE)[number]; alignItems?: (typeof BX_CROSS)[number]; wrap?: boolean };
 }
@@ -68,6 +70,8 @@ export interface BxState_ { bg?: string; color?: string; border?: string; shadow
 export interface ButtonPrecision {
   /** Clave del icono (misma lista que los bloques de icono) */
   icon?: string;
+  /** Icono vectorial propio, ya reconstruido por la lista blanca de `svgSafe`; sustituye al de la lista */
+  svg?: string;
   /** Botón sin acción (aria-disabled), para mostrar el estado «deshabilitado» */
   disabled?: true;
   devices?: Partial<Record<Device, BxSpec>>;
@@ -165,8 +169,11 @@ function normSpec(raw: unknown): BxSpec | undefined {
   const sf = oneOf(BX_CROSS, raw.self); if (sf) s.self = sf;
   if (isObj(raw.icon)) {
     const i: NonNullable<BxSpec["icon"]> = {};
+    const place = oneOf(BX_ICON_SIDES, raw.icon.place);
+    if (place) i.place = place;
     const side = oneOf(BX_ICON_SIDES, raw.icon.side);
-    if (side) i.side = side;
+    // Con posición real elegida, el valor heredado sobra
+    if (side && !place) i.side = side;
     const size = num(raw.icon.size, 8, 64, 1);
     if (size !== undefined) i.size = size;
     const gap = num(raw.icon.gap, 0, 64, 1);
@@ -213,6 +220,10 @@ export function normalizeButtonPrecision(raw: unknown): ButtonPrecision | undefi
   if (!isObj(raw)) return undefined;
   const out: ButtonPrecision = {};
   if (typeof raw.icon === "string" && ICON_RE.test(raw.icon)) out.icon = raw.icon;
+  if (typeof raw.svg === "string" && raw.svg.trim()) {
+    const r = sanitizeSvg(raw.svg);
+    if (r.ok) out.svg = r.svg;
+  }
   if (raw.disabled === true) out.disabled = true;
   if (isObj(raw.devices)) {
     const devices: NonNullable<ButtonPrecision["devices"]> = {};
@@ -271,8 +282,10 @@ function specDecl(s: BxSpec, sel: { btn: string; grp: string; icon: string }): s
   if (s.self) btn.push(`align-self:${JUSTIFY_CSS[s.self]}`);
   if (s.align || s.icon) btn.push("display:inline-flex", "align-items:center", `justify-content:${JUSTIFY_CSS[s.align ?? "center"]}`);
   if (s.icon?.gap !== undefined) btn.push(`gap:${s.icon.gap}px`);
-  if (s.icon?.side) btn.push(`flex-direction:${s.icon.side === "after" ? "row-reverse" : "row"}`);
+  if (s.icon?.place) btn.push("flex-direction:row");
+  else if (s.icon?.side) btn.push(`flex-direction:${s.icon.side === "after" ? "row-reverse" : "row"}`);
   let css = btn.length ? `${sel.btn}{${imp(btn)}}` : "";
+  if (s.icon?.place) css += `${sel.icon}{${imp([`order:${s.icon.place === "before" ? -1 : 0}`])}}`;
   if (s.icon?.size !== undefined) css += `${sel.icon}{${imp([`width:${s.icon.size}px`, `height:${s.icon.size}px`, "flex:none"])}}`;
   if (s.group) {
     const g: string[] = [];
@@ -348,6 +361,16 @@ function bxRulesCss(bx: ButtonPrecision, sel: { btn: string; grp: string; icon: 
   }
   if (bx.disabled) css += `${btn}[aria-disabled="true"]{cursor:not-allowed!important}`;
   return css;
+}
+
+/**
+ * Lado en el que SE VE el icono. `pseudo`: el de «Botones de este bloque», pintado con ::before/::after (el heredado «after» usaba además
+ * fila invertida, así que siempre se veía antes); si no, el elemento propio del botón, que va detrás del texto en el HTML.
+ */
+export function effectiveIconPlace(icon: BxSpec["icon"], pseudo: boolean): (typeof BX_ICON_SIDES)[number] {
+  if (icon?.place) return icon.place;
+  if (pseudo) return "before";
+  return icon?.side === "after" ? "before" : "after";
 }
 
 const toPx = (l: Len | undefined, base = 16): number | undefined => (!l ? undefined : l.u === "px" ? l.v : l.u === "rem" || l.u === "em" ? l.v * base : undefined);

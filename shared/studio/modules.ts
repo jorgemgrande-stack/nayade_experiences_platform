@@ -16,6 +16,7 @@ import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
 import { TAB_PARTS } from "./tabParts";
+import { overlaySpotOptions } from "./overlaySpot";
 import { TAB_FALLBACK_MODES, TAB_SELECTOR_HIDDEN } from "./tabResponsive";
 export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
@@ -56,7 +57,7 @@ type FieldDefBase =
   | { key: string; label: string; kind: "collection"; advanced?: boolean }
   /** Un campo de selección de la colección elegida en `collectionKey` (se guarda su clave; vacío = ninguno) */
   | { key: string; label: string; kind: "collectionField"; collectionKey: string; hint?: string; advanced?: boolean }
-  | { key: string; label: string; kind: "list"; optional?: boolean; /** BE-07: cada elemento admite apariencia propia (`app`: fondo, degradado, imagen, superposición, borde, radio, sombra, texto) */ appearance?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
+  | { key: string; label: string; kind: "list"; optional?: boolean; /** BE-07: cada elemento admite apariencia propia (`app`: fondo, degradado, imagen, superposición, borde, radio, sombra, texto) */ appearance?: boolean; /** La apariencia de cada elemento admite relleno, alto mínimo y ancho propios */ measures?: boolean; max: number; itemLabel: string; fields: FieldDef[]; newItem: Record<string, string>; advanced?: boolean; big?: boolean; addKinds?: ReadonlyArray<{ label: string; item: Record<string, string> }> }
   /** Dentro de una lista: otro elemento anterior de la misma lista (por su pregunta), del que depende este */
   | { key: string; label: string; kind: "fieldRef"; advanced?: boolean }
   /** Dentro de una lista: una de las respuestas del elemento elegido en `refKey` */
@@ -282,6 +283,13 @@ const COLUMNS_2_4 = [
 const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
 /** ES-013: icono propio en código SVG (sustituye al icono de serie). */
 const SVG_LABEL = "Icono propio (código SVG)";
+/** Posición de un elemento superpuesto y su desplazamiento; sin elegir posición no se guarda ni cambia nada. */
+const spotFields = (key: string, label: string, first: string, hint: string, extra: { advanced?: boolean; onlyWhen?: { key: string; value: string } } = {}): FieldDef[] => [
+  { key: `${key}Pos`, label, kind: "select", optional: true, options: overlaySpotOptions(first), hint, ...extra },
+  { key: `${key}X`, label: `${label}: desplazamiento horizontal (px)`, kind: "text", optional: true, max: 4, placeholder: "0", ...extra, advanced: true },
+  { key: `${key}Y`, label: `${label}: desplazamiento vertical (px)`, kind: "text", optional: true, max: 4, placeholder: "0", ...extra, advanced: true },
+];
+const LAST_ROW: FieldDef = { key: "lastRow", label: "Última fila incompleta", kind: "select", optional: true, options: [{ value: "start", label: "A la izquierda" }, { value: "center", label: "Centrada" }, { value: "stretch", label: "Estirada" }] };
 const SVG_HINT = "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.";
 
 const ICON_LAYOUT_DEVICE = [{ value: "auto", label: "Como en la pantalla mayor" }, { value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }];
@@ -731,6 +739,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "selectorHidden", label: "Ocultar el selector según el dispositivo", kind: "select", optional: true, options: TAB_SELECTOR_HIDDEN, hint: "Por ejemplo, oculto en escritorio si los elige un diagrama de iconos. Escritorio: 1024 px o más; tableta: 768–1023 px; móvil: hasta 767 px." },
     { key: "selectorFallback", label: "Selector de respaldo", kind: "select", optional: true, options: TAB_FALLBACK_MODES, hint: "Un desplegable compacto que aparece solo donde has ocultado el selector, para no dejar las fichas inaccesibles. En «Automático» no aparece si una regla de Interacciones elige estas pestañas (acción «Elegir pestaña» o su estado); si el elemento que las dispara está oculto en ese dispositivo, elige «Siempre»." },
     { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
+    { key: "selectorStyle", label: "Estilo del selector", kind: "select", optional: true, options: [{ value: "underline", label: "Subrayado" }, { value: "pills", label: "Píldoras" }, { value: "segmented", label: "Segmentado" }], hint: "Solo con las pestañas arriba o debajo del contenido." },
+    { key: "selectorBarColor", label: "Fondo de la barra del selector", kind: "color", optional: true },
     { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
     { key: "panelOrderTablet", label: "Orden del interior en tableta y móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto del general en pantallas de hasta 1023 px. No cambia las pestañas con orden propio." },
     { key: "panelOrderMobile", label: "Orden del interior en móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto en pantallas de hasta 767 px. Vacío: el de tableta." },
@@ -1022,7 +1032,12 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "columns", label: "Tarjetas por fila en ordenador", kind: "select", options: COLUMNS_2_4 },
     { key: "columnsTablet", label: "Columnas en tableta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "columnsMobile", label: "Columnas en móvil", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
+    LAST_ROW,
     { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }, { value: "flip", label: "Anverso y reverso" }] },
+    { key: "standardIcon", label: "Icono en «Foto arriba»", kind: "select", optional: true, options: [{ value: "auto", label: "No mostrarlo" }, { value: "on", label: "Encima del texto" }], hint: "Muestra el icono de cada tarjeta también en el diseño «Foto arriba»." },
+    ...spotFields("icon", "Posición del icono", "En el texto", "Superpone el icono de cada tarjeta sobre la foto, sin ocupar sitio en el texto.", { advanced: true }),
+    ...spotFields("badge", "Posición de la etiqueta", "De serie", "Solo en el diseño «Foto arriba».", { advanced: true }),
+    ...spotFields("state", "Posición de la insignia de estado", "De serie", "Solo en el diseño «Foto arriba».", { advanced: true }),
     { key: "cardRadius", label: "Esquinas de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Rectas" }, { value: "s", label: "Suaves" }, { value: "l", label: "Muy redondeadas" }], hint: "Solo en el diseño «Foto arriba».", advanced: true },
     { key: "cardShadow", label: "Sombra de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin sombra" }, { value: "s", label: "Ligera" }, { value: "l", label: "Marcada" }], advanced: true },
     { key: "cardBorder", label: "Borde de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin borde" }, { value: "strong", label: "Marcado" }], advanced: true },
@@ -1031,7 +1046,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "cardAlign", label: "Alineación del texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "center", label: "Centrado" }], advanced: true },
     { key: "cardLinkAll", label: "Toda la tarjeta es un enlace", kind: "select", optional: true, options: [{ value: "auto", label: "Solo los botones" }, { value: "on", label: "Toda la tarjeta (usa el primer botón)" }], advanced: true },
     {
-      key: "items", label: "Tarjetas", kind: "list", appearance: true, max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
+      key: "items", label: "Tarjetas", kind: "list", appearance: true, measures: true, max: 12, itemLabel: "Tarjeta", newItem: { imageUrl: "", imageAlt: "", title: "Nueva tarjeta", text: "Describe en una o dos frases lo que quieres destacar.", imageFocus: "center", badge: "", meta: "", priceLabel: "", price: "", priceNote: "", button2Label: "", button2Url: "", buttonLabel: "", buttonUrl: "", iconUrl: "", overlayColor: "", overlayOpacity: "60", backTitle: "", backText: "", backImageUrl: "", backImageAlt: "", backIconUrl: "", backButtonLabel: "", backButtonUrl: "" },
       fields: [
         { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", max: 300 },
@@ -1073,7 +1088,10 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "columns", label: "Columnas", kind: "select", options: [{ value: "1", label: "1 (lista con iconos)" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "columnsTablet", label: "Columnas en tableta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "columnsMobile", label: "Columnas en móvil", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
-    { key: "variant", label: "Diseño", kind: "select", optional: true, options: [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas con icono al lado" }] },
+    { key: "variant", label: "Diseño", kind: "select", optional: true, options: [{ value: "cards", label: "Tarjetas" }, { value: "rows", label: "Filas con icono al lado" }, { value: "pills", label: "Píldoras (icono y texto)" }] },
+    LAST_ROW,
+    { key: "linkBottom", label: "Alinear enlace abajo", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }], hint: "Solo en el diseño «Tarjetas»: los enlaces quedan a la misma altura." },
+    { key: "pillAlign", label: "Alineación de las píldoras", kind: "select", optional: true, onlyWhen: { key: "variant", value: "pills" }, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
     { key: "iconShape", label: "Forma del fondo del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "circle", label: "Círculo" }, { value: "square", label: "Cuadrado" }, { value: "none", label: "Sin fondo" }] },
     { key: "iconSize", label: "Tamaño del icono", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Pequeño" }, { value: "m", label: "Medio" }, { value: "l", label: "Grande" }] },
     { key: "iconColor", label: "Color del icono", kind: "color", optional: true },
@@ -1081,9 +1099,10 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconBoxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconGlyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconRadiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    ...spotFields("icon", "Posición del icono", "En el texto", "Superpone el icono sobre su elemento. Con foto, se ven las dos cosas.", { advanced: true }),
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
-      key: "items", label: "Elementos", kind: "list", appearance: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
+      key: "items", label: "Elementos", kind: "list", appearance: true, measures: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
