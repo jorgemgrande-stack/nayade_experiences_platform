@@ -7,8 +7,8 @@
  * - las capacidades `multi-site` e `inventory-basic` pasan de «planned» a «partial»;
  * - la descripción de Business explica las sedes con la redacción aprobada por Dirección.
  *
- * La frase aprobada sobre el descuento de existencias de las reservas NO se publica: solo descuentan las compras pagadas
- * en la web, no las reservas dadas de alta desde el panel (server/sitesClaims.mysql.test.ts).
+ * Las existencias se describen con la redacción aprobada el 02/01/2027: las reservas dadas de alta desde el panel no
+ * descuentan existencias (server/sitesClaims.mysql.test.ts).
  *
  * NO toca cupos, precios, estado comercial, Stripe, licencias ni contratos. Cada texto parte del publicado; una edición
  * del CRM se respeta (conflicto, sin cambios). Con un borrador ajeno pendiente se aplica sobre lo publicado y el borrador
@@ -22,9 +22,9 @@ import type { WebStore } from "../web/store";
 export const REVIEW_ID_2027_01_01_SEDES = "revision-catalogo-2027-01-01-sedes";
 export const SITES_CAPABILITIES = ["multi-site", "inventory-basic"] as const;
 
-/** Redacción aprobada (las dos frases comprobadas). */
+/** Redacción aprobada por Dirección. */
 export const SITES_APPROVED_TEXT =
-  "Gestiona hasta 5 sedes, incluida la principal, con sus propias cajas, ventas, informes de caja e inventario, y realiza traspasos de existencias entre ellas. Comparte clientes, catálogo, precios, reservas, facturación y contabilidad bajo una misma empresa.";
+  "Gestiona hasta 5 sedes, incluida la principal, con sus propias cajas, ventas, informes de caja e inventario, y realiza traspasos de existencias entre ellas. Comparte clientes, catálogo, precios, reservas, facturación y contabilidad bajo una misma empresa. Inventario independiente por sede, con traspasos entre establecimientos. Las ventas de caja descuentan existencias de la sede correspondiente y las ventas online pagadas, de la sede principal. Las reservas creadas manualmente desde el panel no descuentan existencias automáticamente.";
 /** Descripción publicada por la estrategia del TPV del 09/11/2026 (de partida). */
 export const BUSINESS_FROM_DESCRIPTION =
   "Todo Essential, más: Operativo hoy: varias sedes (hasta 5, con equipo y ventas del TPV por sede), caja para equipos (hasta 3 cajas activas, operadores y permisos por caja, devoluciones y anulaciones autorizadas, supervisión de cierres, informes por caja, por empleado y por periodo, y gestión de diferencias de caja), inventario por sede (existencias, alertas de mínimo, entradas, ajustes, traspasos y descuento automático al vender en TPV y tienda online), embudo de ventas configurable (etapas propias, Kanban y previsión ponderada), reglas de precios (descuentos y recargos por producto, categoría, fechas y canal en tienda online, TPV y presupuestos), roles personalizados del equipo, reservas y citas, gastos y compras, cuenta de resultados y centros de coste, hasta 15 usuarios, 100.000 contactos y 50 GB, y soporte prioritario. Próximamente, en desarrollo y sin fecha comprometida: portal de clientes, suscripciones de tus productos, varias webs por empresa, informes avanzados ampliados y Copilot básico.";

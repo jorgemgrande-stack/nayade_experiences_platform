@@ -7,7 +7,7 @@ import { seedElephantSource } from "./catalog/seed";
 import { applyListingReview } from "./catalog/review20261108fichas";
 import { TPV_LISTINGS_2026_11_09 } from "./catalog/review20261109tpv";
 import { BUSINESS_FROM_DESCRIPTION, BUSINESS_SITES_DESCRIPTION, SITES_APPROVED_TEXT, SITES_CAPABILITIES, applySitesReview } from "./catalog/review20270101sedes";
-import { capabilityDraft, productDraft } from "./web/schemas";
+import { capabilityDraft, productDraft, publishedContent } from "./web/schemas";
 import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
@@ -43,7 +43,7 @@ describe("revisión del 01/01/2027: varias sedes disponibles", () => {
     const r = await applySitesReview(k.svc, k.store, { apply: true, author: AUTHOR });
     expect(r.conflicts).toEqual([]);
     expect(await statuses(k.store)).toEqual(["partial", "partial"]);
-    const text = productDraft.parse((await business(k.store)).published).description;
+    const text = productDraft.parse(publishedContent((await business(k.store)).published)).description;
     expect(text).toBe(BUSINESS_SITES_DESCRIPTION);
     expect(text).toContain(SITES_APPROVED_TEXT);
     expect(text).not.toMatch(/permisos (independientes |propios )?por sede|reservas descuentan/i);
@@ -63,6 +63,6 @@ describe("revisión del 01/01/2027: varias sedes disponibles", () => {
     await k.svc.publish("product", "business", saved.draftVersion, "operator:1");
     const r = await applySitesReview(k.svc, k.store, { apply: true, author: AUTHOR });
     expect(r.conflicts).toHaveLength(1);
-    expect(productDraft.parse((await business(k.store)).published).description).toBe("Texto del CRM.");
+    expect(productDraft.parse(publishedContent((await business(k.store)).published)).description).toBe("Texto del CRM.");
   });
 });
