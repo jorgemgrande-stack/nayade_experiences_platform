@@ -41,6 +41,7 @@ import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts"
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
+import { backgroundRuns, type BackgroundRun } from "@shared/studio/backgroundRuns";
 import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
@@ -3731,16 +3732,19 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
     <>
       {layers.map((l, i) => {
         const common = { opacity: l.opacity / 100, mixBlendMode: l.blend === "normal" ? undefined : l.blend } as CSSProperties;
+        // Capa oculta en algún tamaño: marca propia y su regla con los cortes del sitio
+        const hide = l.hideOn?.join("-");
+        const node = (el: ReactNode) => (hide ? <Fragment key={i}><style>{hideCss(l.hideOn, [`[data-bg-hide="${hide}"]`])}</style>{el}</Fragment> : el);
         if (l.kind === "image" && (l.size !== undefined || l.repeat)) {
           // Tamaño propio o mosaico: va como fondo CSS (la imagen normal se ajusta con object-fit)
           const bgStyle: CSSProperties = { ...common, backgroundImage: `url("${l.url}")`, backgroundRepeat: l.repeat ? "repeat" : "no-repeat", backgroundSize: l.size !== undefined ? `${l.size}% auto` : l.fit === "contain" ? "contain" : "cover", backgroundPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position ?? "center" };
-          return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={bgStyle} />;
+          return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={bgStyle} />);
         }
         if (l.kind === "image") {
-          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
+          return node(<img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer data-bg-hide={hide} className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />);
         }
         const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
-        return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
+        return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />);
       })}
     </>
   );
@@ -4731,11 +4735,32 @@ function LinkFrame({ b, preview, children }: { b: PageBlock; preview?: boolean; 
 }
 
 const withReactCss = (css: string, node: ReactNode): ReactNode => (css ? <><style>{css}</style>{node}</> : node);
+
+/** Envuelve cada tramo de fondo continuo en una caja con las capas del primer bloque, detrás de todos ellos. */
+function withBackgroundRuns(blocks: PageBlock[], runs: BackgroundRun[], nodes: ReactNode[]): ReactNode[] {
+  if (!runs.length) return nodes;
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const r of runs) {
+    out.push(...nodes.slice(at, r.from));
+    const first = blocks[r.from];
+    out.push(
+      <div key={`span-${first.id}`} className="relative isolate" data-bg-span={first.id}>
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><ExtraLayers layers={first.layers!} /></div>
+        {nodes.slice(r.from, r.to + 1)}
+      </div>,
+    );
+    at = r.to + 1;
+  }
+  out.push(...nodes.slice(at));
+  return out;
+}
 function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { blocks: PageBlock[]; parent: string | null; col: number; preview?: boolean; pageTitle?: string; firstTitled: number }) {
   const ed = useContext(StudioEditContext);
-  return (
-    <>
-      {blocks.map((b, i) => {
+  // Fondo continuo: las capas de estos bloques se pintan en un envoltorio común, no en cada bloque
+  const spans = backgroundRuns(blocks);
+  const shared = new Set(spans.map((s) => blocks[s.from].id));
+  const nodes = blocks.map((b, i) => {
         const reactLay = !!(b.interact?.react ?? []).some((r) => r.pos || r.box);
         const inner = (
           <BlockCtx.Provider value={b}>
@@ -4743,7 +4768,9 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
             <LinkedTarget id={b.id}>
             {/* ES-038: reacciones, visibilidad y eventos del bloque (en el lienzo de edición no se ejecuta nada) */}
             <IxBlock block={b}>
-              {(eb) =>
+              {(ixb) => {
+                const eb = shared.has(b.id) ? { ...ixb, layers: undefined } : ixb;
+                return (
                 /* Una ventana emergente no tiene diseño de bloque: ni fondo ni espacios en la página */
                 eb.type === "modal" ? (
                   renderBlock(eb, false, preview || !!ed, pageTitle)
@@ -4756,7 +4783,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                     // ES-038: una reacción de estado que cambia posición o tamaño (p. ej. la escala) se aplica sobre el mismo marco `data-lay`.
                     // La hoja propia solo envuelve cuando hace falta: un nivel de más cambiaría los identificadores de todos los bloques.
                     withReactCss(
-                      reactLay && eb !== b ? layoutCss(eb) : "",
+                      reactLay && ixb !== b ? layoutCss(eb) : "",
                       <LinkFrame b={eb} preview={preview}>
                         <StyleFrame block={eb} edit={false}>
                           {renderBlock(eb, i === firstTitled, !!preview, pageTitle)}
@@ -4765,7 +4792,8 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                     )
                   )
                 )
-              }
+                );
+              }}
             </IxBlock>
             </LinkedTarget>
             </FxTarget>
@@ -4792,7 +4820,10 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
         ) : (
           <Fragment key={b.id}><VisFrame block={b}>{framed(content)}</VisFrame></Fragment>
         );
-      })}
+  });
+  return (
+    <>
+      {withBackgroundRuns(blocks, spans, nodes)}
       {ed && <EndDropZone ed={ed} index={blocks.length} empty={blocks.length === 0} parent={parent} col={col} />}
     </>
   );
