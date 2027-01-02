@@ -39,7 +39,7 @@ import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts"
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
-import { lookCss } from "@shared/studio/lookCss";
+import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
@@ -3733,7 +3733,8 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   useActiveBreakpoints();
   const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
-  if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const insetAbove = hasAboveShadow(block.look);
+  if (!block.style && !block.layers?.length && !insetAbove) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
   if (isCustomized(block, "headingSize")) s.headingSize = "auto";
@@ -3750,6 +3751,11 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   if (block.unclip && bg.layers) {
     bg.cls = cn(bg.cls, "overflow-visible");
     bg.layers = <div aria-hidden data-layers-clip className="pointer-events-none absolute inset-0 overflow-hidden" style={{ borderRadius: "inherit" }}>{bg.layers}</div>;
+  }
+  // Sombra interior «por encima del fondo»: elemento propio sobre las capas y bajo el contenido
+  if (insetAbove) {
+    bg.cls = cn(bg.cls, "relative isolate");
+    bg.layers = <>{bg.layers}<span aria-hidden data-lk-inset={block.id} className="pointer-events-none absolute inset-0" style={{ borderRadius: "inherit" }} /></>;
   }
   // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
   if (s.tone !== "auto" || s.textColor || s.accentColor) {

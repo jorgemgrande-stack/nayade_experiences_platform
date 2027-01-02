@@ -34,3 +34,15 @@ describe("opacidad en «Bordes por lado»", () => {
     expect(lookCss(b.look, "b1")).toContain("border-top:2px solid color-mix(in srgb, #112233 40%, transparent)");
   });
 });
+
+describe("sombra interior sobre las capas y el fondo", () => {
+  const shadow = { x: 0, y: 0, blur: 20, spread: 0, color: "#112233", alpha: 100, inset: true };
+  const css = (extra: object) => lookCss(normalizeBlocks([text({ look: { base: { shadows: [{ ...shadow, ...extra }] } } })])[0].look, "b1");
+  it("sin marcar, el CSS es el de siempre", () => {
+    expect(css({})).toBe('[data-lk="b1"]{box-shadow:inset 0px 0px 20px 0px #112233}');
+    expect(css({ above: "si" })).toBe(css({}));
+  });
+  it("marcada, pasa al elemento propio y no se duplica en el bloque", () => {
+    expect(css({ above: true })).toBe('[data-lk="b1"]{box-shadow:none}[data-lk="b1"] [data-lk-inset="b1"]{box-shadow:inset 0px 0px 20px 0px #112233}');
+  });
+});
