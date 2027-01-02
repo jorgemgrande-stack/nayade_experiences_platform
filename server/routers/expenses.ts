@@ -250,8 +250,9 @@ const expensesRouter = router({
     .mutation(async ({ input, ctx }) => {
       const siteId = await resolveExpenseSite(asUser(ctx.user), input.siteId);
       if (!siteId) throw new TRPCError({ code: "BAD_REQUEST", message: "Tu plan no incluye varias sedes" });
-      await db.update(expenses).set({ siteId }).where(inArray(expenses.id, input.ids));
-      return { ok: true, updated: input.ids.length };
+      // Solo los que no tienen sede: reclasificar uno que ya la tiene se hace editándolo
+      const [res] = await db.update(expenses).set({ siteId }).where(and(inArray(expenses.id, input.ids), isNull(expenses.siteId)));
+      return { ok: true, updated: (res as { affectedRows: number }).affectedRows };
     }),
 
   list: adminProcedure

@@ -589,7 +589,7 @@ export const notificationsRouter = router({
   feed: staffProcedure.query(async ({ ctx }) => {
     const userId = ctx.user.id;
     const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
-    const allSites = (await expenseSites({ id: ctx.user.id, role: String(ctx.user.role) })).global;
+    const allSites = !own.sale || (await expenseSites({ id: ctx.user.id, role: String(ctx.user.role) })).global;
     const [
       sLeads, sQuotes, sCancellations, sPending, sTpv, sUpcoming, sTasks, sCommunities, sAutomations, sIncidents,
     ] = await Promise.all([

@@ -428,6 +428,15 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     const options = data(await ess.q("a", "financial.expenses.siteOptions", undefined, agA));
     expect([options.canClassify, options.sites.map((x: any) => x.siteId)]).toEqual([false, ["norte"]]);
     expect((await ess.m("a", "financial.expenses.delete", { id: mineId }, agA)).status).toBe(200);
+    // Una empresa de una sola sede registra gastos como siempre, sin sede
+    expect(data(await ess.q("b", "financial.expenses.siteOptions", undefined, adB)).multiSite).toBe(false);
+    expect((await ess.m("b", "financial.costCenters.create", { name: "Centro B" }, adB)).status).toBe(200);
+    expect((await ess.m("b", "financial.categories.create", { name: "Categoría B" }, adB)).status).toBe(200);
+    const [ccB] = await ess.sql("b", "SELECT id FROM cost_centers LIMIT 1");
+    const [catB] = await ess.sql("b", "SELECT id FROM expense_categories LIMIT 1");
+    const single = await ess.m("b", "financial.expenses.create", { date: today, concept: "Gasto B", amount: "5.00", categoryId: Number(catB.id), costCenterId: Number(ccB.id) }, adB);
+    expect(single.status).toBe(200);
+    expect((await ess.sql("b", "SELECT site_id FROM expenses WHERE id = ?", [data(single).id]))[0].site_id).toBeNull();
 
     // Rol de administración adicional (instalaciones con roles RBAC): da el permiso de administración, no otra sede
     expect((await ess.m("a", "reav.create", { reservationId: foreign }, adA)).status).toBe(200);
@@ -438,7 +447,7 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     await ess.sql("a", "CREATE TABLE rbac_user_roles (user_id INT NOT NULL, role_id INT NOT NULL)");
     try {
       await ess.sql("a", "INSERT INTO rbac_roles (id, `key`) VALUES (1, 'admin')");
-      for (const key of ["settings.manage", "crm.view", ...permissions.filter((x) => x !== "settings.manage")]) {
+      for (const key of ["settings.manage", "crm.view", "hr.view", ...permissions.filter((x) => x !== "settings.manage")]) {
         await ess.sql("a", "INSERT INTO rbac_permissions (`key`) VALUES (?)", [key]);
       }
       await ess.sql("a", "INSERT INTO rbac_role_permissions SELECT 1, id FROM rbac_permissions");
@@ -458,6 +467,9 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
         expect([proc, errCode(await ess[kind]("a", proc, input, agA))]).toEqual([proc, "FORBIDDEN"]);
       }
       expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM reav_expedients WHERE id = ?", [file.id]))[0].n).toBe(1);
+      // Con permiso de Personal tampoco suma gastos de toda la empresa; administración sí
+      expect(errCode(await ess.q("a", "hr.fiscal.laborExpensesSummary", undefined, agA))).toBe("FORBIDDEN");
+      expect((await ess.q("a", "hr.fiscal.laborExpensesSummary", undefined, adA)).status).toBe(200);
       // Con permiso de administración sigue entrando en lo de su sede
       const reservations = await ess.q("a", "reservations.getAll", {}, agA);
       expect([reservations.status, reservations.text.includes(AJENO)]).toEqual([200, false]);

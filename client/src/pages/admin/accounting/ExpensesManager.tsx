@@ -976,7 +976,7 @@ export default function ExpensesManager() {
                   </div>
                   {multiSite && (
                     <FormField label={t("economyExp.site.label")} required={!editingId}>
-                      <Select value={form.siteId || onlySite} onValueChange={(v) => setForm({ ...form, siteId: v })}>
+                      <Select value={form.siteId || (editingId ? "" : onlySite)} onValueChange={(v) => setForm({ ...form, siteId: v })}>
                         <SelectTrigger className="w-full"><SelectValue placeholder={t("economyExp.site.select")} /></SelectTrigger>
                         <SelectContent>{sites.map((x) => <SelectItem key={x.siteId} value={x.siteId}>{x.name}</SelectItem>)}</SelectContent>
                       </Select>

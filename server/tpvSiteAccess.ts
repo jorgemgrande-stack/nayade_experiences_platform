@@ -75,15 +75,18 @@ export async function foreignSaleIds(user: User): Promise<number[]> {
 
 /** Sedes activas y, de ellas, las de la persona; `global`: trabaja en todas. */
 export async function expenseSites(user: User) {
-  const multiSite = await multiSiteLicensed(false);
-  const active = multiSite ? (await companySites()).sites.filter((x) => x.status === "active") : [];
+  const active = (await multiSiteLicensed(false)) ? (await companySites()).sites.filter((x) => x.status === "active") : [];
+  // Con una sola sede no hay nada que elegir ni que distinguir
+  const multiSite = active.length > 1;
   const scope = await userSiteScope(user);
   const sites = scope ? active.filter((x) => scope.includes(x.siteId)) : active;
-  return { multiSite, scope, sites, global: !scope || sites.length === active.length };
+  return { multiSite, scope, sites, global: !scope || active.every((x) => scope.includes(x.siteId)) };
 }
 
 /** Gastos visibles: los de sus sedes. Los que no tienen sede, solo para quien trabaja en todas. `undefined`: sin restricción. */
 export async function expenseSiteFilter(user: User): Promise<SQL | undefined> {
+  // Sin sedes asignadas (o administración) no hace falta consultar el directorio de sedes
+  if (!(await userSiteScope(user))) return undefined;
   const { scope, global } = await expenseSites(user);
   return global || !scope ? undefined : inArray(expenses.siteId, scope);
 }
@@ -102,7 +105,7 @@ export async function resolveExpenseSite(user: User, requested?: string | null):
 
 /** Sede de una retirada de caja: la de su turno. */
 export async function expenseSiteOfSession(sessionId: number): Promise<string | null> {
-  if (!(await multiSiteLicensed(false))) return null;
+  if (!(await multiSiteLicensed(false)) || (await companySites()).sites.filter((s) => s.status === "active").length < 2) return null;
   const [x] = await legacyDb().select({ siteId: cashSessions.siteId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
   return x?.siteId ?? (await companySites()).primarySiteId;
 }
