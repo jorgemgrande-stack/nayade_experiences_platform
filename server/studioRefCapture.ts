@@ -16,14 +16,20 @@
  *    otra salida: sin excepciones para la máquina local, sin resolución DNS propia, sin QUIC ni UDP fuera del proxy.
  *  - Navegador aislado (`launchIsolatedBrowser`): con sandbox de Chromium o no arranca, sin variables de la aplicación, sin
  *    cookies ni sesión, perfil desechable, sin descargas ni diálogos.
- *  - Una sola ventana: las demás se cierran; sin workers ni conexiones persistentes desde la página.
- *  - En la página: solo GET https:443 a direcciones públicas; la navegación principal no sale de su dominio (máximo 3 redirecciones).
- *  - Una captura a la vez en el proceso, 20 intentos al día por empresa, 25 s en total, 300 peticiones, 12 000 px y 8 MB de imagen.
+ *  - Una sola ventana: las demás se cierran. En los documentos de la página se anulan workers, registro de service workers,
+ *    conexiones persistentes y reglas de especulación escritas en el documento (no las que lleguen por cabecera HTTP). La
+ *    barrera de red es el proxy, no estos bloqueos.
+ *  - La medición se hace aislada de los guiones de la página, con cada valor recortado.
+ *  - En la página: solo GET https:443; la navegación principal no sale de su dominio (máximo 3 redirecciones).
+ *  - Una captura a la vez en el proceso, 20 intentos al día por empresa, 25 s en total (el turno sigue ocupado hasta que termine el arranque),
+ *    300 peticiones, 12 000 px y 8 MB de imagen.
  *  - La imagen no se guarda. Se registra empresa, dominio (sin ruta), resultado, duración y contadores; nunca la URL completa.
  */
 import type { Browser, Dialog, HTTPRequest, Page, Target } from "puppeteer-core";
 import { normalizeFeedUrl } from "./hotelIcal";
 import { resolvePublicTarget, systemResolver, type ResolvedAddress, type Resolver } from "./hotelIcalFetch";
+import { PAGE_BLOCK_SCRIPT, evaluateIsolated, ipv4First, isolationArgs } from "./guardedBrowser";
+export { isolationArgs };
 import { startRefProxy, type Connector, type ProxyLimits, type RefProxy } from "./studioRefProxy";
 import { COMPUTED_KEYS, REF_ELEMENTS_MAX, normalizeRefElements, type RefElement } from "../shared/studio/refAnalysis";
 
@@ -100,43 +106,29 @@ export interface CaptureDeps {
 }
 export interface CaptureResult { png: Buffer; width: number; height: number; truncated: boolean; host: string; elements: RefElement[] }
 
-const PAUSE_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
-
-/** Argumentos de red del navegador: todo por el proxy de la captura y ninguna otra salida. */
-export function isolationArgs(proxyPort: number): string[] {
-  return [
-    `--proxy-server=http://127.0.0.1:${proxyPort}`,
-    "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
-    "--disable-quic",
-    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-    "--dns-prefetch-disable",
-    "--no-pings",
-    "--disable-component-update",
-    "--disable-domain-reliability",
-    "--disable-breakpad",
-    "--renderer-process-limit=2",
-    "--js-flags=--max-old-space-size=256",
-  ];
-}
-
-/** Se ejecuta en cada documento antes que sus guiones: la captura no necesita ventanas, workers ni conexiones persistentes. */
-const DISABLED_PAGE_APIS = ["Worker", "SharedWorker", "WebSocket", "WebSocketStream", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection"];
-function disablePageApis(names: string[]): void {
-  const w = globalThis as unknown as Record<string, unknown>;
-  for (const n of [...names, "open"]) {
-    try { Object.defineProperty(w, n, { value: n === "open" ? () => null : undefined, configurable: false, writable: false }); } catch { /* ya bloqueado */ }
+/** Medición del documento (se evalúa aislada de la página): cada valor y etiqueta salen ya recortados. */
+const MEASURE = `(keys, max) => {
+  const out = [];
+  for (const el of Array.from(document.body.querySelectorAll("*"))) {
+    if (out.length >= max) break;
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") continue;
+    const style = {};
+    for (const k of keys) style[k] = String(cs[k] ?? "").slice(0, 200);
+    out.push({ tag: String(el.tagName).slice(0, 32), x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height, style });
   }
-}
+  return { height: Number(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)) || 0, elements: out };
+}`;
+
+const PAUSE_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
 export async function captureReference(rawUrl: string, widthRaw: number, deps: CaptureDeps): Promise<CaptureResult> {
   // Antes de nada: sin resolver DNS ni abrir el navegador.
   if (!(deps.serverEnabled ?? captureServerEnabled())) throw new CaptureError(CAPTURE_DISABLED_MESSAGE, "forbidden");
   const now = deps.now ?? Date.now;
-  const systemOrInjected = deps.resolve ?? systemResolver;
-  // Primero IPv4: el contenedor puede no tener salida IPv6. Todas las direcciones se validan igualmente.
-  const resolve: Resolver = async (h) => [...(await systemOrInjected(h))].sort((x, y) => x.family - y.family);
+  const resolve = ipv4First(deps.resolve ?? systemResolver);
   if (!rawUrl.trim()) throw new CaptureError("Escribe la dirección de la página que quieres capturar.");
   const norm = normalizeFeedUrl(rawUrl);
   if (!norm.ok) throw new CaptureError(norm.error);
@@ -156,6 +148,7 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
   let proxy: RefProxy | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let expired = false;
+  let launching: Promise<Browser> | null = null;
   let requests = 0;
 
   const run = async (): Promise<Omit<CaptureResult, "host">> => {
@@ -169,9 +162,10 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
     const p = await startRefProxy({ resolve, pinned: { [host]: pinned }, connect: deps.connect, limits: deps.proxyLimits });
     if (expired) { await p.close(); throw new CaptureError("La captura ha tardado demasiado.", "failed"); }
     proxy = p;
-    const b = await deps.launch(isolationArgs(p.port));
-    // Si el plazo venció mientras arrancaba, nadie más lo va a cerrar
-    if (expired) { await b.close().catch(() => {}); throw new CaptureError("La captura ha tardado demasiado.", "failed"); }
+    launching = deps.launch(isolationArgs(p.port));
+    const b = await launching;
+    // Si el plazo venció mientras arrancaba, lo cierra la limpieza pendiente
+    if (expired) throw new CaptureError("La captura ha tardado demasiado.", "failed");
     browser = b;
     const context = await b.createBrowserContext({ downloadBehavior: { policy: "deny" } });
     const page = await context.newPage();
@@ -180,26 +174,13 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
       void t.page().then((other) => (other && other !== page ? other.close() : undefined)).catch(() => {});
     });
     page.on("dialog", (d: Dialog) => void d.dismiss().catch(() => {}));
-    await page.evaluateOnNewDocument(disablePageApis, DISABLED_PAGE_APIS);
-    await guard(page, host, resolve, () => ++requests <= CAPTURE_LIMITS.requests);
+    await page.evaluateOnNewDocument(PAGE_BLOCK_SCRIPT);
+    await guard(page, host, () => ++requests <= CAPTURE_LIMITS.requests);
     await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
     await page.goto(url.toString(), { waitUntil: "load", timeout: Math.max(1, totalMs - 3_000) });
     await new Promise((r) => setTimeout(r, deps.settleMs ?? CAPTURE_LIMITS.settleMs));
     await page.addStyleTag({ content: PAUSE_CSS });
-    const info = await page.evaluate((keys: string[], max: number) => {
-      const out: Array<Record<string, unknown>> = [];
-      for (const el of Array.from(document.body.querySelectorAll("*"))) {
-        if (out.length >= max) break;
-        const r = el.getBoundingClientRect();
-        if (r.width < 8 || r.height < 8) continue;
-        const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.visibility === "hidden") continue;
-        const style: Record<string, string> = {};
-        for (const k of keys) style[k] = (cs as unknown as Record<string, string>)[k];
-        out.push({ tag: el.tagName, x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height, style });
-      }
-      return { height: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight), elements: out };
-    }, Array.from(COMPUTED_KEYS), REF_ELEMENTS_MAX);
+    const info = await evaluateIsolated<{ height: number; elements: Array<Record<string, unknown>> }>(page, `(${MEASURE})(${JSON.stringify(Array.from(COMPUTED_KEYS))}, ${REF_ELEMENTS_MAX})`);
     const height = Math.max(1, Math.min(CAPTURE_LIMITS.maxHeight, Math.ceil(info.height)));
     const shot = await page.screenshot({ type: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height } });
     const png = Buffer.from(shot);
@@ -229,20 +210,18 @@ export async function captureReference(rawUrl: string, widthRaw: number, deps: C
     expired = true;
     await (browser as Browser | null)?.close().catch(() => {});
     await (proxy as RefProxy | null)?.close().catch(() => {});
-    busy = false;
+    const pending = launching as Promise<Browser> | null;
+    // Arranque aún en curso: se cierra lo que llegue y solo entonces se libera el turno
+    if (!browser && pending) void pending.then((late) => late.close()).catch(() => {}).finally(() => { busy = false; });
+    else busy = false;
   }
 }
 
-/** Intercepta todas las peticiones del navegador: https:443 y GET, host público; el documento solo puede quedarse en su host. */
-async function guard(page: Page, host: string, resolve: Resolver, withinBudget: () => boolean): Promise<void> {
+/** Intercepta las peticiones de la página: https:443 y GET; el documento solo puede quedarse en su host. El destino (nombre,
+ *  resolución y dirección pública) lo valida el proxy, única salida y único que consulta el DNS. */
+async function guard(page: Page, host: string, withinBudget: () => boolean): Promise<void> {
   await page.setBypassServiceWorker(true);
   await page.setRequestInterception(true);
-  const checked = new Map<string, Promise<boolean>>();
-  const isPublic = (u: URL) => {
-    let p = checked.get(u.hostname);
-    if (!p) checked.set(u.hostname, (p = resolvePublicTarget(u, resolve).then(() => true, () => false)));
-    return p;
-  };
   let navigations = 0;
   page.on("request", (req: HTTPRequest) => {
     void (async () => {
@@ -255,7 +234,6 @@ async function guard(page: Page, host: string, resolve: Resolver, withinBudget: 
         navigations++;
         if (u.hostname.toLowerCase() !== host || navigations > 1 + CAPTURE_LIMITS.redirects) return req.abort();
       }
-      if (!(await isPublic(u))) return req.abort();
       return req.continue();
     })().catch(() => req.abort().catch(() => {}));
   });

@@ -10,7 +10,7 @@ import { publicBaseUrl } from "../_core/productIdentity";
 import { isMultiTenant } from "../_core/tenant";
 import { currentTenantOrNull } from "../_core/tenantScope";
 import { warmTenantIdentity } from "../_core/tenantIdentity";
-import { launchDisposableBrowser } from "../pdfGenerator";
+import { AUDIT_PROXY_LIMITS, launchGuardedBrowser } from "../guardedBrowser";
 import { runCookieAudit, type AuditTarget } from "./runner";
 
 const KEY = "cookie_audit_last";
@@ -98,7 +98,7 @@ export async function startAudit(run: typeof runCookieAudit = runCookieAudit): P
   }
   failures.delete(tenant);
   // En segundo plano: hereda el contexto de la empresa de esta petición
-  void run(target, { launch: launchDisposableBrowser, onProgress: (done, total) => Object.assign(mine, { done, total }) })
+  void run(target, { launch: () => launchGuardedBrowser(AUDIT_PROXY_LIMITS), onProgress: (done, total) => Object.assign(mine, { done, total }) })
     .then(save)
     .catch((e) => {
       console.warn(JSON.stringify({ ctx: "CookieAudit", event: "failed", message: e instanceof Error ? e.message.slice(0, 200) : "error" }));

@@ -1,14 +1,16 @@
 /**
- * Elephant Studio ES-049/ES-048: capturas de la página PUBLICADA de la propia empresa para agentes de IA. Reutiliza el Chromium que ya
- * lleva el producto (`launchDisposableBrowser`, el de los PDF y «Comprobar cookies») y su comprobación de direcciones públicas
- * (`resolvePublicTarget`). No hay navegador nuevo ni servicio nuevo.
+ * Elephant Studio ES-049/ES-048: capturas de la página PUBLICADA de la propia empresa para agentes de IA. Usa el Chromium que ya
+ * lleva el producto, con la salida de red controlada (`launchGuardedBrowser`: proxy propio, entorno limpio y perfil desechable;
+ * sin sandbox obligatorio), y la comprobación de direcciones públicas (`resolvePublicTarget`). No hay servicio nuevo.
  *
  * Garantías: solo se navega al origen de la empresa en curso (dominio público verificado), nunca a otro; contexto limpio sin cookies ni
  * sesión (se ve lo que ve un visitante); solo https, GET y direcciones públicas (se corta lo demás, también redirecciones); una captura a la
  * vez en el proceso y una pausa entre dos de la misma empresa; tiempo, alto y peso máximos.
  */
-import type { Browser, HTTPRequest } from "puppeteer-core";
+import type { Browser, Dialog, HTTPRequest } from "puppeteer-core";
 import type { Device } from "../shared/pageBlocks";
+import { PAGE_BLOCK_SCRIPT, evaluateIsolated } from "./guardedBrowser";
+import { limitResolver } from "./studioRefProxy";
 import { resolvePublicTarget, systemResolver, type Resolver } from "./hotelIcalFetch";
 import { currentTenantOrNull } from "./_core/tenantScope";
 
@@ -17,6 +19,7 @@ export const CAPTURE_MAX_HEIGHT = 4000;
 export const CAPTURE_MAX_BYTES = 250_000;
 const COOLDOWN_MS = 5_000;
 const TOTAL_MS = 60_000;
+const MAX_REQUESTS = 1_500;
 
 /** Error de captura con un mensaje que el agente puede leer (no es un fallo interno). */
 export class CaptureError extends Error {
@@ -61,7 +64,7 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
     const target = await deps.target();
     if (!target) throw new CaptureError("La web aún no tiene un dominio público verificado: no se puede capturar.");
     const origin = new URL(target.origin);
-    const resolve = deps.resolve ?? systemResolver;
+    const resolve = limitResolver(deps.resolve ?? systemResolver, 120);
     if (!deps.allowPrivate) {
       if (origin.protocol !== "https:") throw new CaptureError("Solo se capturan webs con https.");
       try { await resolvePublicTarget(origin, resolve); } catch { throw new CaptureError("El dominio de la web no resuelve a una dirección pública."); }
@@ -78,9 +81,12 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
     const browser = await deps.launch();
     const timer = setTimeout(() => void browser.close().catch(() => {}), TOTAL_MS);
     try {
-      const context = await browser.createBrowserContext();
+      const context = await browser.createBrowserContext({ downloadBehavior: { policy: "deny" } });
       try {
         const page = await context.newPage();
+        page.on("dialog", (d: Dialog) => void d.dismiss().catch(() => {}));
+        await page.evaluateOnNewDocument(PAGE_BLOCK_SCRIPT);
+        let requests = 0;
         const width = CAPTURE_WIDTH[device];
         await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
         await page.setBypassServiceWorker(true);
@@ -89,13 +95,13 @@ export async function captureOwnPage(path: string, device: Device, deps: Capture
           void (async () => {
             const u = new URL(req.url());
             const v = await requestVerdict(u, req.method(), req.isNavigationRequest() && req.frame() === page.mainFrame(), hosts, isPublic, deps.allowPrivate);
-            return v === "allow" ? req.continue() : req.abort();
+            return v === "allow" && ++requests <= MAX_REQUESTS ? req.continue() : req.abort();
           })().catch(() => req.abort().catch(() => {}));
         });
         const resp = await page.goto(url.href, { waitUntil: "networkidle2", timeout: deps.navigationMs ?? 25_000 }).catch(() => null);
         if (!resp) throw new CaptureError("La página no cargó a tiempo.");
         if (resp.status() >= 400) throw new CaptureError(`La web respondió ${resp.status()} para esa página (¿está publicada?).`);
-        const scrollHeight = Number(await page.evaluate(() => document.documentElement.scrollHeight)) || 900;
+        const scrollHeight = Number(await evaluateIsolated(page, "Number(document.documentElement.scrollHeight)")) || 900;
         const height = Math.max(200, Math.min(CAPTURE_MAX_HEIGHT, Math.floor(scrollHeight)));
         const png = Buffer.from(await page.screenshot({ type: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height } }));
         return await toJpeg(png);
