@@ -538,7 +538,7 @@ export function buildVapiAssistant(p: {
     tools.push(
       fn(
         VAPI_TOOL_NAMES.request,
-        "Registra una solicitud del cliente para que el equipo le conteste. Una llamada por cada cosa que pida. No digas que está registrada hasta que la respuesta lo confirme.",
+        "Registra una solicitud del cliente para que el equipo le conteste. Una solicitud por cada cosa que pida. La primera ejecución devuelve los datos a confirmar; tras el sí del cliente, ejecútala otra vez con confirmado=true. No digas que está registrada hasta que la respuesta lo confirme.",
         {
           tipo: { type: "string", enum: tipos, description: "Qué quiere el cliente." },
           nombre: { type: "string", description: "Nombre del cliente." },
