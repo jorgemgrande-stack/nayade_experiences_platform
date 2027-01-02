@@ -66,3 +66,15 @@ describe("medidas de formulario: modelo", () => {
     }
   });
 });
+
+describe("defectos pequeños de formularios", () => {
+  it("la casilla de sí/no ocupa toda la fila también en móvil", () => {
+    const src = read("client/src/components/site/StudioForm.tsx");
+    expect(src).toContain('cn("col-span-2", cond &&');
+    expect(src).not.toContain('cn("sm:col-span-2", cond &&');
+  });
+  it("«Solicitar presupuesto» en modo formulario recibe la precisión de botón solo si el bloque la tiene", () => {
+    expect(read("client/src/components/site/QuoteCalculator.tsx")).toContain('data-testid="cotizador-solicitud-abrir" data-bx-btn={bxButtons ? "" : undefined}');
+    expect(read("client/src/components/site/PageBlocksView.tsx").match(/bxButtons=\{!!b\.bx\}/g)).toHaveLength(2);
+  });
+});
