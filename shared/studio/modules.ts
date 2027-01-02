@@ -1170,7 +1170,7 @@ export const MODULES: readonly ModuleDef[] = [
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
-        { key: "hoverIcon", label: "Otro icono al pasar el cursor", kind: "select", sparse: true, options: HOVER_ICONS, hint: "Se ve al pasar el cursor o al enfocar dentro del elemento. No se aplica en el diseño «Píldoras»." },
+        { key: "hoverIcon", label: "Otro icono al pasar el cursor", kind: "select", sparse: true, options: HOVER_ICONS, hint: "Se ve al pasar el cursor o al enfocar dentro del elemento. No se aplica con un dibujo propio ni con foto." },
         { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "eyebrow", label: "Antetítulo de la tarjeta (opcional)", kind: "text", sparse: true, max: 80 },

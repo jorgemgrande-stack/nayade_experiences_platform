@@ -101,6 +101,12 @@ describe("088 otro icono al pasar el cursor", () => {
     expect(all(b).find((x) => x.type === "icon")!.data.hoverIcon).toBe("check");
     expect(html(saved(b))).toContain("data-icon-hover");
   });
+  it("también en el diseño «Píldoras»", () => {
+    const pills = (item: object) => html(normalizeBlocks(JSON.parse(JSON.stringify([block("features", { title: "", intro: "", columns: "2", variant: "pills", items: [{ icon: "star", title: "A", text: "t", ...item }] })]))));
+    expect(pills({ hoverIcon: "check" })).toContain("data-icon-hover");
+    expect(pills({})).not.toContain("data-icon-hover");
+    expect(pills({})).not.toContain("group/ic");
+  });
   it("sin elegirlo, no se guarda ni se pinta", () => {
     const out = normalizeBlocks([block("icon", { icon: "star", hoverIcon: "" })]);
     expect("hoverIcon" in out[0].data).toBe(false);

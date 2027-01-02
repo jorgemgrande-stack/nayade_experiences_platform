@@ -14,7 +14,7 @@ import { safeHref } from "@shared/studio/blockLink";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { openKey, selKey } from "@shared/studio/ixState";
 import {
-  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey, groupStep, ixChoice, tabListGroups,
+  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey, groupStep, ixChoice, tabListGroups, tabListCurrent, tabListVertical,
   type IxAction, type IxEvent, type IxRule, type IxState,
 } from "@shared/studio/interactions";
 
@@ -38,8 +38,8 @@ interface IxApi {
   joinTabList: (id: string, key: string, value: string, el: HTMLElement) => () => void;
   /** 045: si el bloque es una pestaña de una lista, si le toca el foco por tabulador y qué bloque controla */
   tabRole: (id: string) => { tabStop: boolean; controls: string } | undefined;
-  /** 045: ¿alguna lista de nodos controla este bloque? */
-  tabPanel: (id: string) => boolean;
+  /** 045: si alguna lista de nodos controla este bloque, el identificador de la pestaña elegida (la que le da nombre) */
+  tabPanel: (id: string) => string | undefined;
 }
 
 const IxCtx = createContext<IxApi | null>(null);
@@ -204,7 +204,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
   // 045: nodos que eligen pestaña. La lista se calcula ya pintada la página: el HTML publicado no cambia
   const nodes = useRef(new Map<string, { id: string; key: string; value: string; el: HTMLElement }>());
   const [joined, setJoined] = useState(0);
-  const [lists, setLists] = useState<ReturnType<typeof tabListGroups>>([]);
+  const [lists, setLists] = useState<Array<ReturnType<typeof tabListGroups>[number] & { vertical: boolean }>>([]);
   const joinTabList = useCallback((id: string, key: string, value: string, el: HTMLElement) => {
     nodes.current.set(id, { id, key, value, el });
     setJoined((n) => n + 1);
@@ -215,7 +215,8 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
       const members = Array.from(nodes.current.values())
         .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
         .map((m) => ({ id: m.id, key: m.key, value: m.value, visible: m.el.getClientRects().length > 0 }));
-      const next = tabListGroups(members);
+      const center = (id: string) => { const r = nodes.current.get(id)!.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const next = tabListGroups(members).map((g) => ({ ...g, vertical: tabListVertical(g.ids.map(center)) }));
       setLists((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     read();
@@ -226,12 +227,14 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   // Solo para pintar: las reglas siguen trabajando con el estado real, así que nada se dispara al cargar
   const shown = useMemo<IxState>(() => (model.followed.size ? { ...Object.fromEntries(Array.from(model.followed, (id) => [tabKey(id), "0"])), ...state } : state), [model, state]);
-  const api = useMemo<IxApi>(() => ({ state: shown, follows: (id) => model.followed.has(id), active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id), joinTabList, tabPanel: (id) => lists.some((g) => g.key === tabKey(id)), tabRole: (id) => {
+  const api = useMemo<IxApi>(() => ({ state: shown, follows: (id) => model.followed.has(id), active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id), joinTabList, tabPanel: (id) => {
+    const g = lists.find((x) => x.key === tabKey(id));
+    return g && `ix-tab-${tabListCurrent(g, shown[g.key])}`;
+  }, tabRole: (id) => {
     const g = lists.find((x) => x.ids.includes(id));
     if (!g) return undefined;
     // Una sola parada de tabulador por lista: la elegida o, si ninguna lo está, la primera
-    const at = g.values.indexOf(shown[g.key] ?? "0");
-    return { tabStop: g.ids[at < 0 ? 0 : at] === id, controls: g.key.slice(4) };
+    return { tabStop: tabListCurrent(g, shown[g.key]) === id, controls: g.key.slice(4) };
   } }), [shown, model, fire, rulesFor, setTab, setKey, joinTabList, lists]);
   if (!enabled || !(model.involved.size || model.linked.size)) return <>{children}</>;
   return (
@@ -240,7 +243,7 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
       {children}
       {/* Los nodos son bloques sueltos: la lista los reúne con `aria-owns`, sin mover nada en la página */}
       {lists.map((g) => (
-        <div key={g.key} role="tablist" className="sr-only" aria-label={model.byId.get(g.key.slice(4))?.label || undefined} aria-owns={g.ids.map((id) => `ix-tab-${id}`).join(" ")} />
+        <div key={g.key} role="tablist" className="sr-only" aria-orientation={g.vertical ? "vertical" : undefined} aria-label={model.byId.get(g.key.slice(4))?.label || undefined} aria-owns={g.ids.map((id) => `ix-tab-${id}`).join(" ")} />
       ))}
     </IxCtx.Provider>
   );
@@ -301,10 +304,14 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
   const memberKey = member?.key, memberValue = member?.value;
   useEffect(() => (memberKey !== undefined && memberValue !== undefined && ref.current ? joinTabList(block.id, memberKey, memberValue, ref.current) : undefined), [joinTabList, block.id, memberKey, memberValue]);
   const tab = member ? ix.tabRole(block.id) : undefined;
+  // El bloque que esos nodos controlan es el panel de la lista (salvo que él mismo sea pestaña o botón)
+  const panelOf = tab || (click && bare) ? undefined : ix.tabPanel(block.id);
   return (
     <div
       ref={ref}
       id={tab ? `ix-tab-${block.id}` : ix.tabPanel(block.id) ? `ix-panel-${block.id}` : undefined}
+      role={panelOf ? "tabpanel" : undefined}
+      aria-labelledby={panelOf}
       data-ix-block={block.id}
       data-ix-selected={selected ? "true" : undefined}
       hidden={hidden || undefined}
