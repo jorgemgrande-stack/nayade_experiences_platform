@@ -9,6 +9,7 @@
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
+import { markPlainPaste, pasteKeepingFormat } from "@/lib/studio/pasteSafe";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
 import { useActiveBreakpoints, useApplySiteBreakpoints } from "@/hooks/useSiteBreakpoints";
 import { MobileSource } from "@/components/site/MobileSource";
@@ -660,12 +661,10 @@ function EditableRich({ ed, block, k, html, className }: { ed: StudioEdit; block
             cancelled.current = true;
             e.currentTarget.blur();
           }
+          markPlainPaste(e);
           e.stopPropagation();
         }}
-        onPaste={(e) => {
-          e.preventDefault();
-          document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
-        }}
+        onPaste={(e) => pasteKeepingFormat(e, e.currentTarget.ownerDocument)}
       />
     </div>
   );
