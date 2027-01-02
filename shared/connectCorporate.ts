@@ -9,7 +9,7 @@
  *
  * Lógica pura (sin consultas): la usan el servidor (qué contexto devuelve) y el panel (qué botón y qué texto pintar).
  */
-import type { ConnectState } from "./connectMarketplace";
+import { isNotYetSellable, type ConnectState } from "./connectMarketplace";
 
 /** Contexto corporativo del marketplace (solo lo envía el servidor a la empresa interna). */
 export interface CorporateConnectView {
@@ -121,6 +121,7 @@ export const CORPORATE_STATE_LABELS = {
   pending_setup: "Pendiente de configuración",
   active: "Activo",
   coming_soon: "Próximamente",
+  in_preparation: "En preparación",
   requires_setup: "Requiere configuración",
 } as const;
 
@@ -133,6 +134,8 @@ export interface CorporateStateInput {
   technical?: string | null;
   /** El servicio responde de verdad (comprobación del conector). `false` = concedido pero sin servicio; null/ausente = sin dato. */
   serviceReady?: boolean | null;
+  /** Estado comercial publicado: lo que está en preparación o próximamente no se ofrece activar (salvo piloto). */
+  commercialStatus?: string | null;
 }
 
 /** Filtros del escaparate corporativo (sustituyen a «Bajo solicitud» y «Contratados», que son comerciales). */
@@ -180,6 +183,10 @@ export function corporateStateOf(item: CorporateStateInput, isPilot: boolean, is
   if (isPilot) {
     if (unmet) return { state: "not_eligible", label: CORPORATE_STATE_LABELS.requires_setup, kind: "pending" };
     return { state: "available", label: CORPORATE_STATE_LABELS.pilot, kind: "pilot" };
+  }
+  // CATALOG-01: publicado «En preparación» o «Próximamente» (y sin piloto autorizado) no se presenta como disponible
+  if (isNotYetSellable(item.commercialStatus)) {
+    return { state: "coming_soon", label: item.commercialStatus === "in_preparation" ? CORPORATE_STATE_LABELS.in_preparation : CORPORATE_STATE_LABELS.coming_soon, kind: "upcoming" };
   }
   // Desarrollo suficiente (parcial o completo): se puede activar internamente aunque comercialmente siga «Próximamente» o «Bajo solicitud»
   const built = item.technical === "partial" || item.technical === "available";

@@ -53,3 +53,24 @@ Lo que más pesa es `R`: al vivir los vectores en memoria, cada reinicio o publi
 - Calibrar el parecido mínimo (`0,35`, provisional) y el peso frente a las palabras con preguntas reales en español y alemán. Un umbral bajo haría que un asistente diera por respuesta algo poco relacionado.
 - Medir la latencia real dentro del presupuesto de voz (1,5 s).
 - Pantalla para el ajuste de la empresa.
+
+## Actualización 02/01/2027: preparada para activar (sigue apagada)
+
+- **Adaptador** (`semantic/provider.ts`): cualquier servicio con `/embeddings` compatible con OpenAI. Sin las variables no existe y no hay llamadas.
+- **Contador por empresa** (`semantic/meter.ts`): tope mensual de tokens guardado en la base de la empresa, sin migración. Al llegar al tope, o si no se puede leer, se busca solo por palabras.
+- **Corte ante fallos:** tres fallos seguidos de consulta dejan de llamar y de esperar durante 60 s.
+- **Híbrida:** puntuación por palabras más `10 × parecido`. En una consulta genérica (sin ninguna palabra propia) el parecido no se aplica, para no recomendar un sector cualquiera.
+- **CPU:** vectores normalizados y cálculo troceado cediendo el hilo. El índice por palabras se guarda en memoria por contenido (medido con fichas sintéticas: 60 ms por consulta con 5.000 fichas; antes 287 ms).
+- **Pantalla:** Conocimiento → Asistentes → «Búsqueda por significado» (estado, interruptor, consumo y registro de cambios).
+
+### Activación (solo el propietario)
+
+1. Aprobar proveedor y encargo de tratamiento.
+2. En el servicio de Core: `ES_KNOWLEDGE_SEMANTIC_URL`, `ES_KNOWLEDGE_SEMANTIC_KEY`, `ES_KNOWLEDGE_SEMANTIC_MODEL` y, si se quiere otro tope, `ES_KNOWLEDGE_SEMANTIC_MONTHLY_TOKENS` (de serie 2.000.000 por empresa y mes; con `text-embedding-3-small` son 0,04 USD).
+3. `ES_KNOWLEDGE_SEMANTIC=on`.
+4. Calibrar el parecido mínimo con preguntas reales antes de encender una empresa (0,35 es provisional).
+5. Encender la empresa desde la pantalla.
+
+Para apagar: el interruptor de la empresa o quitar `ES_KNOWLEDGE_SEMANTIC`.
+
+Pendiente: guardar los vectores en la base (migración), porque hoy cada reinicio vuelve a indexar.

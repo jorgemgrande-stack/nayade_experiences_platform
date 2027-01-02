@@ -538,6 +538,15 @@ export default {
   },
   channelSummary: { toggle: "Was er heute erhalten kann", available: "Für diesen Assistenten verfügbare Einträge: {n}", none: "Derzeit gibt es keinen Eintrag, den dieser Assistent nutzen kann.", documents: "Zugrunde liegende Dokumente: {n}", sources: "Quellen: {list}", updated: "Inhalte zuletzt aktualisiert: {date}", external: "Einschränkungen: nur öffentliche Informationen und geschäftliche, die du für diesen Kanal freigibst; nie interne oder eingeschränkte.", internal: "Einschränkungen: öffentliche, geschäftliche und interne Informationen; nie eingeschränkte.", blocked: "Was ihn nicht erreicht", unclassified: "Nicht eingestuft: {n}", channel: "Für diesen Kanal nicht freigegeben: {n}", pending: "Unveröffentlicht oder in Prüfung: {n}", level: "Durch ihre Stufe vorbehalten: {n}", validity: "Außerhalb der Gültigkeit: {n}", withheld: "Frühere Inhalte von Reception AI, die nicht an neue Assistenten weitergegeben werden: {n}", excluded: "Von dir ausgeschlossene frühere Inhalte von Reception AI: {n}", incidents: "Störungen", enabledEmpty: "Die Einstellung ist aktiv, aber es gibt keine nutzbaren Inhalte.", enabledUnwired: "Die Einstellung ist aktiv, aber der Assistent ist noch nicht angebunden.", conflicts: "Ungelöste widersprüchliche Informationen: {n}", noIncidents: "Keine Störungen im Wissen erkannt.", legacyOff: "Bei ausgeschalteter Einstellung antwortet er weiterhin mit den früheren Inhalten von Reception AI.", off: "Bei ausgeschalteter Einstellung nutzt er das gemeinsame Wissen nicht.", failed: "Die Übersicht für diesen Kanal konnte nicht berechnet werden." },
   assistants: {
+    semantic: {
+      title: "Suche nach Bedeutung",
+      intro: "Findet den Eintrag auch dann, wenn die Kundschaft andere Wörter benutzt. Ergänzt die Wortsuche und überträgt nur veröffentlichte Informationen, niemals Training oder vertrauliche Daten.",
+      available: "Verfügbar",
+      unavailable: "Auf der Plattform noch nicht verfügbar",
+      usage: "Verbrauch in diesem Monat: {used} von {cap} Tokens.",
+      turnedOn: "Eingeschaltet am {date}",
+      turnedOff: "Ausgeschaltet am {date}",
+    },
     contracted: "Gebucht",
     setupPending: "Gebucht · Einrichtung offen",
     notAvailable: "Noch nicht verfügbar: kann nicht aktiviert werden.",

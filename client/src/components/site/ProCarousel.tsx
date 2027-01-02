@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { tabKey } from "@shared/studio/interactions";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
-import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, type CarouselPro } from "@shared/studio/carrusel";
+import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, withAlpha, type CarouselPro } from "@shared/studio/carrusel";
 import { bestTextColor } from "@shared/studio/contrast";
 import { prefersReducedMotion } from "./Carousel";
 
@@ -59,12 +59,17 @@ export interface ProCarouselProps {
   flat?: boolean;
   /** 030: no recortar lo que sobresale (giro, placa, sombra, pie flotante); las diapositivas fuera de la vista se ocultan con `visibility` */
   overflowVisible?: boolean;
+  /** Editor: el tamaño que se está diseñando (el lienzo no mide la ventana del navegador) */
+  device?: Dev;
 }
 
-export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide, overflowVisible = false }: ProCarouselProps) {
+export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide, overflowVisible = false, device: forced }: ProCarouselProps) {
   const T = textFor(locale);
   const n = slides.length;
-  const device = useDevice();
+  const detected = useDevice();
+  const device = forced ?? detected;
+  const arrowPos = pro.arrowPosBy?.[device] ?? pro.arrowPos;
+  const at = pro.arrowAt?.[device];
   const view = pro.fade ? 1 : pro.view[device];
   const gapPx = pro.gapBy[device];
   // Anchuras propias por diapositiva: la pista se mide y se desplaza por posición real, no por fracciones
@@ -261,10 +266,13 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const arrowCls = cn(
     "z-10 flex items-center justify-center text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40",
     ARROW_SIZE[pro.arrowSize],
-    pro.arrowBg && "border-0",
+    pro.arrowBg && !pro.arrowBorder && "border-0",
     pro.arrowStyle === "round" && "rounded-full border border-border bg-background/95 shadow-md hover:bg-background",
     pro.arrowStyle === "square" && "rounded-md border border-border bg-background/95 shadow-md hover:bg-background",
     pro.arrowStyle === "plain" && "rounded-full hover:bg-background/60",
+    // Al pasar el ratón: el color propio va en línea, así que el de «encima» necesita imponerse
+    pro.arrowHoverColor && "hover:text-[var(--pc-hover-color)]!",
+    pro.arrowHoverBg && "hover:bg-[var(--pc-hover-bg)]!",
   );
   const noPrev = !loop && idx === 0;
   const noNext = !loop && idx >= stops - 1;
@@ -272,25 +280,50 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const Next = pro.arrowIcon === "arrow" ? ArrowRight : pro.arrowIcon === "caret" ? StepForward : ChevronRight;
   // BE-02: el botón de pausa lleva sus propios colores; sin ellos toma tinta y fondo de la misma familia (el texto de la sección), así nunca queda claro sobre claro
   const pauseStyle: CSSProperties | undefined = pro.pauseColor || pro.pauseBg ? { ...(pro.pauseColor ? { color: pro.pauseColor } : {}), ...(pro.pauseBg ? { backgroundColor: pro.pauseBg } : {}) } : undefined;
-  const arrowStyleOwn: CSSProperties = { ...(pro.arrowColor ? { color: pro.arrowColor } : {}), ...(pro.arrowBg ? { backgroundColor: pro.arrowBg } : {}) };
-  const arrow = (dir: -1 | 1, cls?: string) => (
-    <button type="button" onClick={() => move(dir)} disabled={dir < 0 ? noPrev : noNext} aria-label={dir < 0 ? T.prev : T.next} className={cn(arrowCls, cls)} style={arrowStyleOwn} data-pc-arrow={dir < 0 ? "prev" : "next"}>
+  const arrowBg = withAlpha(pro.arrowBg, pro.arrowBgAlpha);
+  const arrowStyleOwn: CSSProperties = {
+    ...(pro.arrowColor ? { color: pro.arrowColor } : {}),
+    ...(arrowBg ? { backgroundColor: arrowBg } : {}),
+    ...(pro.arrowBorder ? { borderWidth: 1, borderStyle: "solid", borderColor: withAlpha(pro.arrowBorder, pro.arrowBorderAlpha) } : {}),
+    ...(pro.arrowBlur ? { backdropFilter: `blur(${pro.arrowBlur}px)` } : {}),
+    ...(pro.arrowHoverColor ? { "--pc-hover-color": pro.arrowHoverColor } : {}),
+    ...(pro.arrowHoverBg ? { "--pc-hover-bg": pro.arrowHoverBg } : {}),
+  } as CSSProperties;
+  const arrow = (dir: -1 | 1, cls?: string, place?: CSSProperties) => (
+    <button type="button" onClick={() => move(dir)} disabled={dir < 0 ? noPrev : noNext} aria-label={dir < 0 ? T.prev : T.next} className={cn(arrowCls, cls)} style={place ? { ...arrowStyleOwn, ...place } : arrowStyleOwn} data-pc-arrow={dir < 0 ? "prev" : "next"}>
       {pro.arrowImage ? (
         <img src={pro.arrowImage} alt="" aria-hidden="true" draggable={false} className="h-full w-full object-contain p-1" style={dir < 0 ? { transform: "scaleX(-1)" } : undefined} />
       ) : dir < 0 ? <Prev className={ARROW_ICON[pro.arrowSize]} aria-hidden /> : <Next className={ARROW_ICON[pro.arrowSize]} aria-hidden />}
     </button>
   );
   const arrowsOn = pro.arrows && pro.arrowsBy[device] && many;
-  const side = arrowsOn && pro.arrowPos !== "below";
-  const outside = pro.arrowPos === "outside";
+  const side = arrowsOn && arrowPos !== "below";
+  const outside = arrowPos === "outside";
+  const place = (dir: -1 | 1): CSSProperties | undefined => {
+    const x = dir < 0 ? at?.prev : at?.next;
+    if (x === undefined && at?.top === undefined) return undefined;
+    return { ...(at?.top !== undefined ? { top: `${at.top}%` } : {}), ...(x !== undefined ? (dir < 0 ? { left: x } : { right: x }) : {}) };
+  };
+  // Flechas por fuera del borde: se ven sin crear desplazamiento horizontal en la página
+  const arrowsOutBounds = side && ((at?.prev ?? 0) < 0 || (at?.next ?? 0) < 0);
   const dotBox = (on: boolean): CSSProperties | undefined => {
     if (pro.dotsStyle === "numbers") return undefined;
     const w = on ? pro.dotActivePx : pro.dotsStyle === "dots" ? pro.dotPx : undefined;
     return pro.dotPx || w ? { ...(pro.dotPx ? { height: pro.dotPx } : {}), ...(w ? { width: w } : {}) } : undefined;
   };
+  // 033: degradado y halo del indicador activo
+  const activeDeco = (on: boolean): CSSProperties | undefined => {
+    if (!on || pro.dotsStyle === "numbers" || (!pro.dotActiveColor2 && !pro.dotHalo)) return undefined;
+    const main = pro.dotActiveColor || "var(--primary)";
+    return {
+      ...(pro.dotActiveColor2 ? { backgroundImage: `linear-gradient(135deg, ${main}, ${pro.dotActiveColor2})` } : {}),
+      ...(pro.dotHalo ? { boxShadow: `0 0 0 ${pro.dotHalo}px color-mix(in srgb, ${main} 30%, transparent)` } : {}),
+    };
+  };
+  const dotGap = pro.dotGapPx !== undefined ? { gap: pro.dotGapPx } : undefined;
   const dots = pro.dots && pro.dotsBy[device] && many && (
     <div className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : pro.dotsStyle === "bars" ? "gap-2" : "gap-3", pro.dotsPos === "inside" && "absolute inset-x-0 bottom-3 z-10")} role="group" aria-label={T.pages}>
-      <span className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : "gap-2", pro.dotsPos === "inside" && "rounded-full bg-background/70 px-3 py-1.5")}>
+      <span className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : "gap-2", pro.dotsPos === "inside" && "rounded-full bg-background/70 px-3 py-1.5")} style={dotGap}>
         {Array.from({ length: stops }, (_, i) => (
           <button
             key={i}
@@ -298,7 +331,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
             aria-current={i === idx ? "true" : undefined}
             aria-label={`${T.goto} ${i + 1}`}
             onClick={() => goTo(i)}
-            style={pro.dotColor || pro.dotActiveColor || dotBox(i === idx) ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}), ...dotBox(i === idx) } : undefined}
+            style={pro.dotColor || pro.dotActiveColor || dotBox(i === idx) || activeDeco(i === idx) ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}), ...dotBox(i === idx), ...activeDeco(i === idx) } : undefined}
             className={cn(
               "relative transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               pro.dotsStyle === "numbers"
@@ -310,6 +343,25 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
           </button>
         ))}
       </span>
+    </div>
+  );
+  const controlsAbove = pro.controlsPlace?.[device] === "above";
+  const align = pro.controlsAlign?.[device] ?? "center";
+  const inset = pro.controlsInset?.[device];
+  const pauseBox = pro.pausePx !== undefined ? { width: pro.pausePx, height: pro.pausePx } : undefined;
+  const controls = many && (pro.progress || (pro.dots && pro.dotsPos === "below") || (arrowsOn && arrowPos === "below") || moving || canRun) && (
+    <div
+      className={cn(controlsAbove ? "mb-4" : "mt-4", "flex flex-wrap items-center", align === "start" ? "justify-start" : align === "end" ? "justify-end" : "justify-center", "gap-3")}
+      style={inset && align !== "center" ? (align === "start" ? { paddingLeft: `${inset}%` } : { paddingRight: `${inset}%` }) : undefined}
+    >
+      {arrowsOn && arrowPos === "below" && arrow(-1)}
+      {canRun && (
+        <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} data-pc-pause style={pauseBox ? { ...pauseBox, ...pauseStyle } : pauseStyle} className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground/30 bg-foreground/10 text-foreground hover:bg-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          {stopped === true ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
+        </button>
+      )}
+      {pro.dotsPos === "below" && dots}
+      {arrowsOn && arrowPos === "below" && arrow(1)}
     </div>
   );
   const own = itemSeconds?.[Math.min(idx, n - 1)];
@@ -328,7 +380,8 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
     >
       <style>{"@keyframes pc-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}"}</style>
       {/* Lo que sobresale se ve, pero no crea desplazamiento horizontal en la página */}
-      {overflowVisible && <style>{"body{overflow-x:clip}"}</style>}
+      {(overflowVisible || arrowsOutBounds) && <style>{"body{overflow-x:clip}"}</style>}
+      {controlsAbove && controls}
       <div className={cn("relative", side && outside && "md:px-12")}>
         <div
           ref={port}
@@ -389,25 +442,14 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
         </div>
         {side && (
           <>
-            {arrow(-1, cn("absolute top-1/2 -translate-y-1/2", outside ? "left-1 md:left-0" : "left-2"))}
-            {arrow(1, cn("absolute top-1/2 -translate-y-1/2", outside ? "right-1 md:right-0" : "right-2"))}
+            {arrow(-1, cn("absolute top-1/2 -translate-y-1/2", outside ? "left-1 md:left-0" : "left-2"), place(-1))}
+            {arrow(1, cn("absolute top-1/2 -translate-y-1/2", outside ? "right-1 md:right-0" : "right-2"), place(1))}
           </>
         )}
         {pro.dotsPos === "inside" && dots}
       </div>
       <div aria-live={moving ? "off" : "polite"} aria-atomic="true" className="sr-only">{moving ? "" : slideLabel(idx, n, T.word, T.of)}</div>
-      {many && (pro.progress || (pro.dots && pro.dotsPos === "below") || (arrowsOn && pro.arrowPos === "below") || moving || canRun) && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-          {arrowsOn && pro.arrowPos === "below" && arrow(-1)}
-          {canRun && (
-            <button type="button" onClick={() => setStopped((v) => v !== true)} aria-pressed={stopped === true} aria-label={stopped === true ? T.play : T.pause} data-pc-pause style={pauseStyle} className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground/30 bg-foreground/10 text-foreground hover:bg-foreground/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-              {stopped === true ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
-            </button>
-          )}
-          {pro.dotsPos === "below" && dots}
-          {arrowsOn && pro.arrowPos === "below" && arrow(1)}
-        </div>
-      )}
+      {!controlsAbove && controls}
       {pro.progress && many && (
         <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-foreground/15" role="presentation">
           {moving ? (

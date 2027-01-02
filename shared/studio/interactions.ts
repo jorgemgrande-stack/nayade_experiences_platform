@@ -364,6 +364,29 @@ export function stateTriggered(prev: IxState, next: IxState, rule: IxRule): bool
 export const ruleAppliesOn = (rule: IxRule, device: Device): boolean => !rule.devices || rule.devices.includes(device);
 
 /** Retraso total de cada acción de una regla (milisegundos desde el disparo). */
+/**
+ * 045: elección que representa un bloque pulsable (la primera acción de su regla de clic): poner un estado o elegir una pestaña. Los
+ * bloques con la misma `key` forman un grupo (los nodos de un diagrama y su lista): uno está pulsado y se recorren con el teclado.
+ */
+export function ixChoice(rules: readonly IxRule[] | undefined): { key: string; value: string; /** Valor con el que arranca la página sin haber elegido nada */ initial?: string } | null {
+  for (const r of rules ?? []) {
+    if (r.on !== "click") continue;
+    const a = r.do[0];
+    if (a?.kind === "setState" && a.key) return { key: a.key, value: a.value ?? "" };
+    if (a?.kind === "selectTab" && a.target && !a.step) return { key: tabKey(a.target), value: String(a.index ?? 0), initial: "0" };
+  }
+  return null;
+}
+
+/** Flechas, Inicio y Fin dentro de un grupo de `n` elementos (da la vuelta); `null` = la tecla no es del grupo. */
+export function groupStep(key: string, i: number, n: number): number | null {
+  if (n < 2 || i < 0) return null;
+  if (key === "ArrowRight" || key === "ArrowDown") return (i + 1) % n;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (i - 1 + n) % n;
+  if (key === "Home") return 0;
+  return key === "End" ? n - 1 : null;
+}
+
 export function actionSchedule(rule: IxRule): Array<{ action: IxAction; at: number }> {
   let t = 0;
   return rule.do.map((action) => {

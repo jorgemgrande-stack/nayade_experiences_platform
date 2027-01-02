@@ -36,7 +36,7 @@ import { CrmError, type LeadRequestType } from "../crm/types";
 import { panelCatalog } from "./panelCatalog";
 import { ASSISTED_CONTRACT_COPY, offerSaleKind } from "../../shared/netOffer";
 import { STATUS_LABEL, type ImplementationStore } from "../implementation/store";
-import { addonAssistedOf, assistedRegistryOf } from "../../shared/addonAssisted";
+import { addonAssistedOf } from "../../shared/addonAssisted";
 import { grantActive, type SupportGrant } from "../_core/support/grants";
 
 /** Lector de concesiones de soporte delegado (solicitudes asistidas). */
@@ -160,8 +160,8 @@ export async function receivePanelRequest(
   const visible = d.internal ? d.site : withoutInternal(d.site);
   const item = panelCatalog(quoteCatalogFromSite(visible).products, { version: "", purchasesEnabled: false }).items.find((i) => i.key === b.interest);
   if (!item) throw new PanelRequestError(404, "not_found", "Ese producto no está en tu catálogo");
-  // Un Connect asistido o una ampliación (13/11/2026) «próximamente» o «en preparación» se contrata igual (shared/netOffer.ts → offerSaleKind)
-  const upcoming = (item.commercialStatus === "coming_soon" || item.commercialStatus === "in_preparation") && !assistedRegistryOf(item.key);
+  // CATALOG-01: «próximamente» o «en preparación» solo admite «Me interesa», también un Connect asistido o una ampliación
+  const upcoming = item.commercialStatus === "coming_soon" || item.commercialStatus === "in_preparation";
   if (b.type === "waitlist" && !upcoming) throw new PanelRequestError(409, "invalid_state", "Ese producto ya se puede solicitar: pide información");
   if (b.type === "info" && upcoming) throw new PanelRequestError(409, "invalid_state", "Ese producto todavía no está disponible: usa «Me interesa»");
   // «Contratar e iniciar implantación» (clase B): solo un producto Net de empresa bajo solicitud, operativo y con precio

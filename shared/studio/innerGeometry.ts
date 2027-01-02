@@ -109,7 +109,7 @@ export const GEO_BY_TYPE: Partial<Record<BlockType, Partial<Record<GeoRegion, Ge
   contact_form: { page: PAGE, ...form }, form: { page: PAGE, ...form },
   gallery: page, carousel: page, map: page, pricebox: page, logos: page, icon: page, button_group: page,
   // Pestañas: el conjunto, la tira o lista del selector (su anchura es la de la columna cuando va al lado), cada botón y el panel
-  tabs: { page: PAGE, content: BOX, items: ["minH", "pad"], rows: ["minH", "pad"], actions: ["maxW", "align", "gap"] },
+  tabs: { page: PAGE, content: GRID, items: ["minH", "pad", "gap"], rows: ["minH", "pad"], actions: ["maxW", "align", "gap"] },
   timeline: page, comparison: page, countdown: page, podcast: page, before_after: page,
   filter_list: page, collection_list: page, html: page, video: page, products: page, upcoming_dates: page, contribution: page,
   site_reviews: page, blog_posts: page, legal_doc: page,
@@ -159,6 +159,31 @@ export function normalizeInnerGeometry(raw: unknown): InnerGeometry | undefined 
     if (Object.keys(g).length) out[r] = g;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Pestañas (026): separación entre el selector y el panel («Conjunto de pestañas») y entre la imagen y el texto o las partes del
+ * panel («Panel de contenido»). La horizontal actúa cuando van al lado; la vertical, cuando van uno encima de otro.
+ */
+function tabsGapCss(region: "content" | "items", g: GeoSpec, lay: string): string {
+  const x = g.gapX ? lenCss(g.gapX) : undefined;
+  const y = g.gapY ? lenCss(g.gapY) : undefined;
+  const both = [...(x ? [`column-gap:${x}`] : []), ...(y ? [`row-gap:${y}`] : [])];
+  if (region === "content") {
+    const wrap = `${lay} [data-geo="content"]>div`;
+    let css = rule(wrap, both);
+    if (y) {
+      // Selector arriba o abajo: no hay rejilla, el hueco es el relleno del panel por el lado del selector
+      const plain = `${wrap}:not([data-geo-side])`;
+      css += rule(`${plain}>[role="tablist"]+div>[role="tabpanel"]`, [`padding-top:${y}`]);
+      css += rule(`${plain}>div:has(+[role="tablist"])>[role="tabpanel"]`, [`padding-bottom:${y}`]);
+    }
+    return css;
+  }
+  const box = `${lay} [data-tab-box]`;
+  let css = rule(`${box} [data-geo="pad"],${box}[data-geo="pad"]`, both);
+  if (y) css += rule(`${box} [data-side="rest"]`, [`row-gap:${y}`]) + rule(`${box} .space-y-3>*:not(:last-child)`, ["margin-top:0", `margin-bottom:${y}`]);
+  return css;
 }
 
 const SIDE_CSS: Record<GeoSide, string> = { t: "padding-top", r: "padding-right", b: "padding-bottom", l: "padding-left" };
@@ -241,7 +266,8 @@ export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel
         if (r === "actions") d.push(...(type === "button" ? [`text-align:${g.align}`] : ["align-self:stretch", `justify-content:${g.align === "center" ? "center" : `flex-${g.align}`}`]));
         else d.push(`margin-left:${g.align === "start" ? "0" : "auto"}`, `margin-right:${g.align === "end" ? "0" : "auto"}`);
       }
-      if (fields.includes("gap")) {
+      if (type === "tabs" && (r === "content" || r === "items")) css += tabsGapCss(r, g, `[data-lay="${id}"]`);
+      else if (fields.includes("gap")) {
         if (g.gapX) d.push(`column-gap:${lenCss(g.gapX)}`);
         if (g.gapY) d.push(`row-gap:${lenCss(g.gapY)}`);
       }

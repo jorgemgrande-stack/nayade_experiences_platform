@@ -131,7 +131,8 @@ describe("ES-041 fondos: degradados radial y cónico, posición y tamaño", () =
       { kind: "gradient", color: "primary", shape: "evil", opacity: 100, blend: "normal" },
     ], isColor, safe)!;
     expect(out[0]).toMatchObject({ shape: "conic", cx: 20, cy: 80, opacity: 0 });
-    expect(out[1]).toMatchObject({ shape: "radial", cx: 100, cy: 50, opacity: 1 });
+    // El centro puede quedar fuera de la caja (-100 a 200), para halos que asoman por un borde
+    expect(out[1]).toMatchObject({ shape: "radial", cx: 200, cy: 50, opacity: 1 });
     expect(out[2]).toMatchObject({ posX: 10, posY: 90, size: 400, repeat: true, opacity: 37.5 });
     expect("shape" in out[3]).toBe(false);
   });

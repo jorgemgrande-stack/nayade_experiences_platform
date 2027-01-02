@@ -1,6 +1,7 @@
 /**
  * Texto con formato sencillo para los bloques de la web: negrita, cursiva, subtítulo, listas y enlaces, sin HTML a la
- * vista. Lo que se pega llega como texto sin formato (sin estilos de otras webs ni de procesadores de texto). El
+ * vista. Lo que se pega conserva solo el formato seguro, sin estilos de otras webs ni de procesadores de texto (Ctrl+Mayús+V:
+ * sin formato). El
  * servidor sanea el resultado con su lista blanca al guardar.
  */
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { badgesToTokens, tokensToBadges } from "@shared/siteTokenLabels";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { markPlainPaste, pasteKeepingFormat } from "@/lib/studio/pasteSafe";
 import { applyLevel, levelBlockedBy, type TextLevel } from "@/lib/richTextLevel";
 
 const TOOLS = [
@@ -334,12 +336,14 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
         contentEditable
         suppressContentEditableWarning
         onInput={() => emit()}
-        onKeyDown={headline ? (e) => { if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); emit(); } } : undefined}
+        onKeyDown={headline ? (e) => { if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); emit(); } } : markPlainPaste}
         onBlur={() => emit(false)}
         onPaste={(e) => {
-          e.preventDefault();
-          const text = e.clipboardData.getData("text/plain");
-          document.execCommand("insertText", false, text);
+          // Un titular es una sola línea: siempre texto plano
+          if (headline) {
+            e.preventDefault();
+            document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+          } else pasteKeepingFormat(e, document);
           emit();
         }}
         className={cn(

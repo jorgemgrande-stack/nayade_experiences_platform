@@ -16,7 +16,7 @@ export interface CmpCta { label: string; url: string; style: "outline" | "primar
 export interface CmpCol { name: string; summary: string; highlighted: boolean; ref: Record<string, unknown>; cta: CmpCta | null }
 export type CmpRowKind = "text" | "price" | "group";
 /** `anchor`: ancla propia de la fila (ya limpia y única); vacía = la derivada del bloque y la posición (`cmpAnchor`) */
-export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[]; anchor: string }
+export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[]; anchor: string; /** Se queda a la vista aunque su grupo esté plegado */ pin: boolean }
 /** `fold`: el grupo se puede plegar (de serie sí). `note`: texto breve junto al nombre del grupo. */
 export interface CmpSection { id: number; name: string | null; rows: CmpRow[]; fold: boolean; note: string }
 export interface CmpModel { cols: CmpCol[]; sections: CmpSection[]; keyDiffs: CmpRow[]; hasGroups: boolean; rowCount: number }
@@ -72,7 +72,7 @@ export function comparisonModel(d: Rec): CmpModel {
       current = { id: sections.length + 1, name: s(r.feature).trim() || "—", rows: [], fold: r.fold !== "off", note: s(r.note).trim() };
       return;
     }
-    current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])), anchor: cleanAnchor(r.anchor) });
+    current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])), anchor: cleanAnchor(r.anchor), pin: r.pin === "on" });
   });
   flush();
   const all = sections.flatMap((x) => x.rows);

@@ -14,7 +14,7 @@ import { safeHref } from "@shared/studio/blockLink";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { openKey, selKey } from "@shared/studio/ixState";
 import {
-  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey,
+  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey, groupStep, ixChoice,
   type IxAction, type IxEvent, type IxRule, type IxState,
 } from "@shared/studio/interactions";
 
@@ -241,13 +241,22 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
   // Accesibilidad: un bloque pulsable sin enlace ni botón dentro se comporta como un botón
   const [bare, setBare] = useState(false);
   useEffect(() => { if (click && ref.current) setBare(!ref.current.querySelector("a[href],button,input,select,textarea,[role=button]")); }, [click, eb]);
-  const pressedRule = block.interact?.on?.find((r) => r.on === "click" && r.do[0]?.kind === "setState");
+  const choice = ixChoice(block.interact?.on);
   const selected = ix.state[selKey(block.id)] === "1";
   // Sin elegir nada todavía, la que reacciona al estado vacío es la seleccionada de serie (primera pestaña)
-  const chosen = pressedRule ? ix.state[pressedRule.do[0].key as string] : undefined;
-  const byDefault = !!pressedRule && !chosen && !!block.interact?.react?.some((r) => r.key === pressedRule.do[0].key && r.is === "");
-  const pressed = pressedRule ? byDefault || chosen === (pressedRule.do[0].value ?? "") : (block.interact?.react?.some((r) => r.key === selKey(block.id)) || selected) ? selected : undefined;
-
+  const chosen = choice ? ix.state[choice.key] : undefined;
+  const byDefault = !!choice && !chosen && (choice.initial !== undefined ? choice.value === choice.initial : !!block.interact?.react?.some((r) => r.key === choice.key && r.is === ""));
+  const pressed = choice ? byDefault || chosen === choice.value : (block.interact?.react?.some((r) => r.key === selKey(block.id)) || selected) ? selected : undefined;
+  // 045: dentro de un grupo, las flechas, Inicio y Fin mueven el foco y eligen; las variantes ocultas no cuentan
+  const moveInGroup = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!choice) return;
+    const peers = Array.from(document.querySelectorAll<HTMLElement>('[data-ix-group][role="button"]')).filter((el) => el.dataset.ixGroup === choice.key && el.getClientRects().length > 0);
+    const to = groupStep(e.key, peers.indexOf(e.currentTarget), peers.length);
+    if (to === null) return;
+    e.preventDefault();
+    peers[to].focus();
+    peers[to].click();
+  };
   return (
     <div
       ref={ref}
@@ -269,8 +278,13 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
         role: "button" as const,
         tabIndex: 0,
         "aria-pressed": pressed,
+        "data-ix-group": choice?.key,
         className: "cursor-pointer",
-        onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ix.fire(block.id, "click"); } },
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ix.fire(block.id, "click"); }
+          else moveInGroup(e);
+        },
       } : click ? { className: "cursor-pointer" } : {})}
     >
       {children(eb)}

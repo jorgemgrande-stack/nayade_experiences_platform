@@ -150,7 +150,7 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
       return syncTitleRich({ title: str(d.title, PAGE_LIMITS.title), subtitle: str(d.subtitle), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl), ...extra }) as PageBlock["data"];
     }
     case "text":
-      return { title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
+      return { ...(str(d.eyebrow, 80) ? { eyebrow: str(d.eyebrow, 80) } : {}), title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), align: oneOf(d.align, ["left", "center"] as const, "left") };
     case "image":
       return {
         url: safeImage(d.url), alt: str(d.alt), caption: str(d.caption), size: oneOf(d.size, ["medium", "wide"] as const, "medium"),
@@ -171,12 +171,15 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
     }
     case "button":
       return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d), ...bxField(d) };
-    case "columns":
+    case "columns": {
+      const { ratio, ratioMobile } = optionalFields("columns", d);
       return {
         ...(str(d.eyebrow, 80) ? { eyebrow: str(d.eyebrow, 80) } : {}),
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
         imagePosition: oneOf(d.imagePosition, ["left", "right"] as const, "right"), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl),
-      };
+        ...(ratio ? { ratio } : {}), ...(ratioMobile ? { ratioMobile } : {}),
+      } as PageBlock["data"];
+    }
     case "contact_form":
       return { title: str(d.title, PAGE_LIMITS.title), intro: str(d.intro, 500), buttonLabel: str(d.buttonLabel, 60) || "Enviar mensaje" };
     case "separator":
@@ -715,7 +718,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(h(1, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", img(b.data.imageUrl, b.data.imageAlt), link(b.data.buttonUrl, b.data.buttonLabel));
         break;
       case "text":
-        parts.push(h(i === 0 ? 1 : 2, b.data.title), b.data.html);
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(i === 0 ? 1 : 2, b.data.title), b.data.html);
         break;
       case "image":
         parts.push(img(b.data.url, b.data.alt), b.data.caption ? `<p>${esc(b.data.caption)}</p>` : "");
@@ -746,10 +749,10 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), b.data.subtitle ? `<p>${esc(b.data.subtitle)}</p>` : "", ...b.data.items.map((it) => `<blockquote><p>${esc(it.quote)}</p><p>${esc([it.author, it.role].filter(Boolean).join(", "))}</p></blockquote>`));
         break;
       case "faq":
-        parts.push(h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.question)}<p>${esc(it.answer)}</p>`));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.question)}<p>${esc(it.answer)}</p>`));
         break;
       case "cta":
-        parts.push(h(2, b.data.title), b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.buttonUrl, b.data.buttonLabel), link(b.data.secondaryUrl, b.data.secondaryLabel));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), b.data.text ? `<p>${esc(b.data.text)}</p>` : "", link(b.data.buttonUrl, b.data.buttonLabel), link(b.data.secondaryUrl, b.data.secondaryLabel));
         break;
       case "html":
         // Sin la hoja de estilos: aquí solo importa el contenido
@@ -774,7 +777,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(h(2, b.data.title), b.data.description ? `<p>${esc(b.data.description)}</p>` : "", b.data.priceRefPlan ? "" : `<p>${esc([b.data.price, b.data.period].filter(Boolean).join(" "))}</p>`, link(b.data.buttonUrl, b.data.buttonLabel));
         break;
       case "tabs":
-        parts.push(h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), ...b.data.items.map((t) => `${h(3, t.label)}<p>${esc(t.text)}</p>`));
         break;
       case "timeline":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", ...b.data.items.map((t) => `${h(3, [t.date, t.title].filter(Boolean).join(" · "))}<p>${esc(t.text)}</p>`));
@@ -801,7 +804,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(...b.data.items.map((it) => link(it.url, it.label)));
         break;
       case "accordion":
-        parts.push(h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.title)}<p>${esc(it.text)}</p>`));
+        parts.push(b.data.eyebrow ? `<p>${esc(b.data.eyebrow)}</p>` : "", h(2, b.data.title), ...b.data.items.map((it) => `${h(3, it.title)}<p>${esc(it.text)}</p>`));
         break;
       case "products":
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", link("/tienda", b.data.buttonLabel));

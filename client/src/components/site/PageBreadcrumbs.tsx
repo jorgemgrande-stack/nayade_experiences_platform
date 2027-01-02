@@ -7,14 +7,14 @@
 import { Fragment } from "react";
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
-import { trpc } from "@/lib/trpc";
+import type { PageCrumbs } from "@/lib/pageCrumbs";
 
-export default function PageBreadcrumbs({ slug, locale }: { slug: string; locale?: string }) {
-  const q = trpc.public.getPageCrumbs.useQuery({ slug, ...(locale ? { locale } : {}) }, { retry: false, staleTime: 60_000, refetchOnWindowFocus: false });
-  const crumbs = q.data?.crumbs;
+/** `data` llega con la propia página (sin consulta aparte: las migas no empujan el contenido al aparecer). */
+export default function PageBreadcrumbs({ data }: { data: PageCrumbs | null | undefined }) {
+  const crumbs = data?.crumbs;
   if (!crumbs || crumbs.length < 2) return null;
   return (
-    <nav aria-label={q.data?.ariaLabel} data-page-breadcrumbs="" className="container pt-4 text-sm text-muted-foreground">
+    <nav aria-label={data?.ariaLabel} data-page-breadcrumbs="" className="container pt-4 text-sm text-muted-foreground">
       <ol className="flex flex-wrap items-center gap-1.5">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;

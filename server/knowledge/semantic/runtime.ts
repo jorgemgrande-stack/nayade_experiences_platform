@@ -1,13 +1,22 @@
 /**
- * Ensamblado de la búsqueda por significado. HOY NO HAY PROVEEDOR: `approvedProvider` devuelve null, así que no se puede
- * activar ni con el interruptor encendido. Conectar uno exige decisión del propietario
- * (docs/elephant-source/KNOWLEDGE_BUSQUEDA_SEMANTICA.md).
+ * Ensamblado de la búsqueda por significado. Apagada de serie: hace falta, a la vez, el interruptor de plataforma, la dirección,
+ * la clave y el modelo del proveedor (variables que solo pone el propietario, ver
+ * docs/elephant-source/KNOWLEDGE_BUSQUEDA_SEMANTICA.md) y el ajuste de cada empresa.
  */
 import { getTenantId } from "../../_core/tenant";
 import { SemanticEngine, type SemanticDeps } from "./engine";
+import { tenantMeter } from "./meter";
+import { embeddingProviderFromEnv } from "./provider";
 import { readSemanticSetting } from "./setting";
 
-const approvedProvider: SemanticDeps["provider"] = () => null;
+let wired: ReturnType<SemanticDeps["provider"]> | undefined;
+const approvedProvider: SemanticDeps["provider"] = () => {
+  if (wired === undefined) {
+    const provider = embeddingProviderFromEnv();
+    wired = provider ? { provider, meter: tenantMeter() } : null;
+  }
+  return wired;
+};
 
 /** Interruptor de plataforma: solo `on` lo enciende. */
 export const semanticPlatformOn = (env: Record<string, string | undefined> = process.env) => (env.ES_KNOWLEDGE_SEMANTIC ?? "").trim().toLowerCase() === "on";

@@ -37,7 +37,7 @@
  * historial; cada campo solo cambia desde su valor publicado de partida (el de https://admin.bigelephant.es/cp/v1/public/site
  * del 09/11/2026) o si ya vale el nuevo; los cambios de un borrador ajeno no se publican (salvo los autorizados de Hotel Net, ver arriba); idempotente; simulación salvo `--apply`.
  */
-import { productDraft, type ProductDraft } from "../web/schemas";
+import { productDraft, publishedContent, type ProductDraft } from "../web/schemas";
 import type { WebAdminService } from "../web/service";
 import type { WebStore } from "../web/store";
 import { NET_PRODUCTS, type NetArea } from "../../shared/netProducts";
@@ -439,7 +439,7 @@ export async function catalogGuard(store: WebStore): Promise<Record<string, stri
   const out: Record<string, string> = {};
   for (const e of entries) {
     // Normalizado con el esquema (lo publicado no lleva la parte interna ni los valores por defecto explícitos)
-    const raw = (e.published ?? e.draft) as Record<string, unknown>;
+    const raw = (publishedContent(e.published) ?? e.draft) as Record<string, unknown>;
     const parsed = productDraft.safeParse(raw);
     const d = (parsed.success ? parsed.data : raw) as Partial<ProductDraft> & { catalog?: Record<string, unknown> };
     const { legacy: _l, commercialStatus, implementationLevel, ...catalog } = (d.catalog ?? {}) as Record<string, unknown>;
