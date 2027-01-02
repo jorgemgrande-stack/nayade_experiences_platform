@@ -730,7 +730,7 @@ function tabsPlan(original: BlockOf<"tabs">, first: boolean, nested: boolean): C
   if (d.selector !== "hide") losses.push({ code: "tabsSemantics" });
   if (hasOwnBackground(b)) losses.push({ code: "rowsLook" });
   if (d.layout && d.layout !== "top") losses.push({ code: "blockField", field: "layout" });
-  unmappedFields(d, TAB_KEYS_MAPPED, { selectorAlign: "start", selectorFallback: "auto", transition: "none", numbered: "off", deepLink: "off", activeMark: "none" }, losses);
+  unmappedFields(d, TAB_KEYS_MAPPED, { selectorAlign: "start", selectorFallback: "auto", transition: "none", numbered: "off", deepLink: "off", activeMark: "none", mobileSelector: "wrap" }, losses);
   d.items.forEach((t, i) => {
     for (const [k, v] of Object.entries(t)) if (!TAB_ITEM_MAPPED.has(k) && v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   });

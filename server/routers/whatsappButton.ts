@@ -10,7 +10,7 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import { discardWhatsappDraft, publishWhatsappDraft, readWhatsappState, saveWhatsappDraft, withWhatsappPaths } from "../whatsappButtonDb";
 import {
-  normalizeWhatsapp, normalizeWhatsappLink, parseWhatsappButtonConfig, WHATSAPP_CORNERS, WHATSAPP_DEVICES, WHATSAPP_GREETING_MAX,
+  normalizeWhatsapp, normalizeWhatsappLink, parseWhatsappButtonConfig, WHATSAPP_CORNERS, WHATSAPP_DEVICES, WHATSAPP_GREETING_MAX, WHATSAPP_ICON_SVG_MAX,
   WHATSAPP_LABEL_MAX, WHATSAPP_LINK_MAX, WHATSAPP_LOCALE_RE, WHATSAPP_MESSAGE_MAX, WHATSAPP_MODES, WHATSAPP_OFFSET_MAX, WHATSAPP_PAGES_MAX,
   WHATSAPP_POSITIONS, WHATSAPP_SCOPES, WHATSAPP_SHAPES, WHATSAPP_SIZES,
 } from "../../shared/whatsappButton";
@@ -32,6 +32,8 @@ export const whatsappButtonInput = z
     size: z.enum(WHATSAPP_SIZES).optional(),
     corners: z.enum(WHATSAPP_CORNERS).optional(),
     color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).optional(),
+    /** Se sanea por lista blanca al guardar; vacío (o no seguro) = el icono de WhatsApp. */
+    iconSvg: z.string().max(WHATSAPP_ICON_SVG_MAX).optional(),
     labels: texts(WHATSAPP_LABEL_MAX).optional(),
     greetings: texts(WHATSAPP_GREETING_MAX).optional(),
     offsetX: offset.optional(),

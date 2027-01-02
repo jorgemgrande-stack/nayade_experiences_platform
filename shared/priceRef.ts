@@ -165,6 +165,19 @@ export function isContractPath(path: string, cfg: PeriodConfig = DEFAULT_PERIOD_
   return cfg.paths.some((p) => p === clean || p === bare);
 }
 
+/**
+ * ¿El destino de un botón sirve para contratar? Las páginas de contratación configuradas, las de serie (contratación y prueba
+ * gratuita) y cualquier sitio externo (pasarela o enlace de pago: no se puede saber). Sirve para decidir qué enlaces informativos
+ * se conservan en un plan que no se puede contratar.
+ */
+export function leadsToContract(url: string, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): boolean {
+  const u = url.trim();
+  if (!u || /^(#|mailto:|tel:)/i.test(u)) return false;
+  if (!u.startsWith("/") || u.startsWith("//")) return true;
+  const path = u.split(/[?#]/)[0].toLowerCase().replace(/^(\/(?:es|de|en|fr))?\/pagina\//, "$1/");
+  return isContractPath(path, { ...cfg, paths: [...cfg.paths.map((p) => p.toLowerCase()), "/contratacion", "/prueba-gratuita"] });
+}
+
 const PERIOD_ALIASES: Record<PriceTariff, string[]> = { monthly: ["monthly", "mensual", "monatlich", "month", "mes"], yearly: ["yearly", "annual", "anual", "jaehrlich", "jährlich", "year", "ano", "año"] };
 /** Periodo que trae la dirección (`?periodo=anual`): el valor configurado o un sinónimo habitual; `null` si no hay o no se entiende. */
 export function periodFromSearch(search: string, cfg: PeriodConfig = DEFAULT_PERIOD_CONFIG): PriceTariff | null {

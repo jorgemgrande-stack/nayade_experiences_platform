@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/admin/studio/Inspector";
+import { OwnSvgField } from "@/components/admin/studio/ButtonPrecisionEditor";
 import { localeAutonym } from "@/hooks/useSiteLocale";
 import {
   DEFAULT_WHATSAPP_BUTTON, normalizeWhatsapp, normalizeWhatsappLink, whatsappLinkAcceptsText, whatsappTarget, WHATSAPP_GREEN,
@@ -168,6 +169,11 @@ export function WhatsAppButtonEditor({ pages = [], onDraft, pro = false }: { pag
           <Button type="button" variant="outline" size="sm" disabled={!v.color} onClick={() => patch({ color: "" })}>{tx("Verde de WhatsApp")}</Button>
         </div>
         <p className="text-xs text-muted-foreground">{tx("El icono y el texto pasan a blanco o negro según el contraste.")}</p>
+      </div>
+
+      <div className="space-y-1">
+        <OwnSvgField key={v.iconSvg ?? ""} id="wa-svg" value={v.iconSvg ?? ""} onSave={(svg) => patch({ iconSvg: svg ?? "" })} />
+        <p className="text-xs text-muted-foreground">{tx("Sustituye al icono de WhatsApp. Con «currentColor» toma el color que contrasta con el botón. Vacío: el de WhatsApp.")}</p>
       </div>
 
       <Segmented
