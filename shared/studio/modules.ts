@@ -327,6 +327,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }] },
     { key: "carAutoplay", label: "Avance automático del carrusel", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "carInterval", label: "Segundos por diapositiva", kind: "text", optional: true, max: 3, placeholder: "5", onlyWhen: { key: "composition", value: "carousel" } },
+    { key: "carOverflow", label: "Recorte de la diapositiva", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "clip", label: "Recortar lo que sobresale" }, { value: "visible", label: "Dejar sobresalir (giro, placa, sombra, pie flotante)" }] },
     ...carouselExtraFields("car", { key: "composition", value: "carousel" }, true),
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [

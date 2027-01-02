@@ -4365,6 +4365,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
         label={b.label || "Carrusel"}
         pro={pro}
         autoplay={raw.carAutoplay === "on" && !ed}
+        overflowVisible={raw.carOverflow === "visible"}
         intervalMs={(Number.isFinite(secs) && secs > 0 ? secs : 5) * 1000}
         blockId={b.id}
         editing={!!ed}
