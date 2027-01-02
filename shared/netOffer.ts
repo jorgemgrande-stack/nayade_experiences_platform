@@ -15,7 +15,6 @@
  */
 import { netProductOf, type NetArea, type NetProduct } from "./netProducts";
 import { assistedRegistryOf } from "./addonAssisted";
-import { connectAssistedOf } from "./connectAssisted";
 
 export type NetSaleKind = "checkout" | "assisted_contract" | "request_info" | "interest";
 
@@ -92,13 +91,13 @@ export function netSaleKind(p: NetSaleInput): NetSaleKind | null {
  * contrata con implantación asistida aunque tenga funcionalidades pendientes: lo pendiente se muestra como «en
  * implantación». «Próximamente», «en preparación» (CATALOG-01, 02/01/2027), retirado o sin publicar: fuera. null si no aplica
  * (Connect de contratación directa, extras, Life Net…: siguen con su regla de siempre).
- * Ampliaciones de capacidad del Core (shared/addonAssisted.ts, 13/11/2026): la misma regla que Connect asistido; una
- * ampliación disponible sigue con la compra en línea de siempre («Ampliar»).
+ * Ampliaciones de capacidad del Core (shared/addonAssisted.ts, 13/11/2026): la misma regla que Connect asistido
+ * (también la exclusión de lo que está por llegar, CATALOG-01); una ampliación disponible sigue con la compra en línea de siempre («Ampliar»).
  */
 export function offerSaleKind(p: NetSaleInput): NetSaleKind | null {
   if (assistedRegistryOf(p.key)) {
-    // CATALOG-01: un Connect «Próximamente» o «En preparación» todavía no se contrata (las ampliaciones del Core, sin cambios)
-    if (connectAssistedOf(p.key) && (p.commercialStatus === "coming_soon" || p.commercialStatus === "in_preparation")) return null;
+    // CATALOG-01: lo «Próximamente» o «En preparación» todavía no se contrata, sea un Connect o una ampliación
+    if (p.commercialStatus === "coming_soon" || p.commercialStatus === "in_preparation") return null;
     // Disponible (venta directa con su Checkout), retirado o sin publicar: la regla de siempre, no la asistida
     if (p.commercialStatus === "available" || p.commercialStatus === "unpublished" || p.commercialStatus === "retired") return null;
     return p.hasMonthlyPrice ? "assisted_contract" : "request_info";
