@@ -95,6 +95,10 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
                     <label className="text-xs text-muted-foreground">{tx("Parada del primer color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop1 ?? 0} onChange={(e) => e.target.value !== "" && patch(i, { stop1: Number(e.target.value), stop2: l.stop2 ?? 100 })} className={field} /></label>
                     <label className="text-xs text-muted-foreground">{tx("Parada del segundo color (%)")}<input type="number" min={0} max={100} step="1" value={l.stop2 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { stop2: Number(e.target.value), stop1: l.stop1 ?? 0 })} className={field} /></label>
                   </div>
+                  <div className="grid grid-cols-2 gap-2" data-layer-alphas>
+                    <label className="text-xs text-muted-foreground">{tx("Opacidad del primer color (%)")}<input type="number" min={0} max={100} step="1" value={l.a1 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { a1: Number(e.target.value) >= 100 ? undefined : Number(e.target.value) })} className={field} /></label>
+                    <label className="text-xs text-muted-foreground">{tx("Opacidad del segundo color (%)")}<input type="number" min={0} max={100} step="1" value={l.a2 ?? 100} onChange={(e) => e.target.value !== "" && patch(i, { a2: Number(e.target.value) >= 100 ? undefined : Number(e.target.value) })} className={field} /></label>
+                  </div>
                   {l.shape && (
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
