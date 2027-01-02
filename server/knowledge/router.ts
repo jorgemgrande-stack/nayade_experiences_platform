@@ -17,6 +17,8 @@ import { improvementsRouter } from "./improvementsRouter";
 import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { knowledgeService } from "./runtime";
+import { semanticAvailable } from "./semantic/runtime";
+import { readSemanticAudit, readSemanticSetting, writeSemanticSetting } from "./semantic/setting";
 import { KnowledgeError } from "./service";
 import { KnowledgeNotInstalled, TenantDbKnowledgeStore } from "./store";
 import { TenantDbStudioReader } from "./sources/studio";
@@ -98,6 +100,12 @@ export const knowledgeRouter = router({
     return handle(() => setConsumerFlag(input.consumer, input.enabled, ctx.user.id));
   }),
   improvements: improvementsRouter,
+  /** Búsqueda por significado: apagada hasta que haya proveedor aprobado; cada empresa la activa aparte (cambios auditados). */
+  semantic: adminProcedure.query(() => handle(async () => ({ available: semanticAvailable(), enabled: await readSemanticSetting(), audit: await readSemanticAudit() }))),
+  setSemantic: adminProcedure.input(z.object({ enabled: z.boolean() })).mutation(({ ctx, input }) => {
+    if (input.enabled && !semanticAvailable()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La búsqueda por significado todavía no está disponible." });
+    return handle(() => writeSemanticSetting(input.enabled, ctx.user.id));
+  }),
   summary: adminProcedure.query(() => handle(() => svc().summary())),
   usageReady: adminProcedure.query(() => handle(() => svc().usageReady())),
   channels: adminProcedure.query(() => handle(() => svc().channels())),
@@ -139,7 +147,7 @@ export const knowledgeRouter = router({
   /** Procedencia de una entrada (fuente, referencia, fecha, estado). Sirve a las entradas y al probador. */
   provenance: adminProcedure.input(z.object({ id: z.string().min(1).max(40) })).query(({ input }) => handle(() => svc().provenance(input.id))),
   setSource: adminProcedure.input(z.object({ source: z.string().min(1).max(80), enabled: z.boolean() })).mutation(({ ctx, input }) => handle(() => svc().setSourceEnabled(input.source, input.enabled, ctx.user.id))),
-  /** Simulador determinista: sin modelo, sin créditos. Aplica la misma política que el consumidor real. */
+  /** Simulador: sin modelo de chat. Aplica la misma política que el consumidor real. */
   simulate: adminProcedure
     .input(z.object({ query: z.string().min(1).max(300), channel: z.enum(KNOWLEDGE_CHANNELS).default("whatsapp"), lang: z.string().max(8).nullish() }))
     .query(({ input }) => handle(async () => ({ ...(await svc().simulate(input.query, { channel: input.channel, role: "admin", canSeeRestricted: false, assistant: "simulator" }, { lang: input.lang })), integration: channelIntegration(input.channel, await knowledgeFlags(getTenantIdOrDefault())) }))),

@@ -271,7 +271,14 @@ export interface RetrieveOptions {
   minScore?: number;
   /** Cobertura mínima de los términos de una consulta de 2 o más términos (por defecto 0,5): una sola palabra común no basta. */
   minCoverage?: number;
+  /**
+   * Parecido por significado (0..1) por id de entrada, ya filtrado por umbral (server/knowledge/semantic). Suma puntuación y
+   * basta como evidencia aunque no haya palabras comunes. Nunca salta la política de acceso. Sin él, todo es igual que antes.
+   */
+  semantic?: ReadonlyMap<string, number>;
 }
+/** Peso del parecido frente a la puntuación léxica (que suele moverse entre 3 y 20). */
+export const SEMANTIC_WEIGHT = 10;
 export interface RetrieveResult {
   hits: Retrieved[];
   dropped: Dropped[];
@@ -342,10 +349,15 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   const meaningful = all.filter((t) => !QUERY_FILLER.has(t));
   const qTokens = meaningful.length ? meaningful : all;
   const scored = allowed
-    .map((e) => scoreEntry(e, qTokens, qNorm, opts.lang))
-    .filter((r): r is Retrieved => r !== null && r.score >= minScore)
+    .map((e) => {
+      const words = scoreEntry(e, qTokens, qNorm, opts.lang);
+      const sim = opts.semantic?.get(e.id);
+      if (sim === undefined) return words;
+      return { entry: e, score: (words?.score ?? 0) + sim * SEMANTIC_WEIGHT, reasons: [...(words?.reasons ?? []), "significado"] };
+    })
+    .filter((r): r is Retrieved => r !== null && (r.score >= minScore || !!opts.semantic?.has(r.entry.id)))
     .filter((r) => {
-      if (relevantEnough(r.entry, qTokens, minCoverage)) return true;
+      if (opts.semantic?.has(r.entry.id) || relevantEnough(r.entry, qTokens, minCoverage)) return true;
       dropped.push({ id: r.entry.id, reason: "low_relevance" });
       return false;
     })

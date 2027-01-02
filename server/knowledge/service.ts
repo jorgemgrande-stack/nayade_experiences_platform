@@ -15,6 +15,7 @@ import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./s
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
 import { CHANNELS_BY_ASSISTANT, channelOverview, type ChannelOverview } from "./channelOverview";
 import { KNOWLEDGE_CONSUMERS } from "./flags";
+import type { SemanticSearch } from "./semantic/engine";
 
 export class KnowledgeError extends Error {
   constructor(public readonly code: "invalid_input" | "not_found" | "forbidden", message: string) {
@@ -114,7 +115,7 @@ const TARIFF_MAX_CHARS = 700;
 const TARIFF_WAIT_MS = 700;
 
 export class KnowledgeService {
-  constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now, private readonly tariffs?: () => Promise<Tariff[]>) {}
+  constructor(private readonly store: KnowledgeStore, private readonly now: () => number = Date.now, private readonly tariffs?: () => Promise<Tariff[]>, private readonly semantic?: SemanticSearch) {}
 
   /** Tarifas vigentes que responden a la consulta (dato en vivo, no una entrada guardada). Cualquier fallo: ninguna. */
   private async liveHit(query: string, maxChars: number): Promise<Retrieved | null> {
@@ -133,8 +134,13 @@ export class KnowledgeService {
 
   /** La recuperación de siempre con las tarifas en vivo por delante, cuando la pregunta va de eso. */
   private async retrieve(entries: readonly KnowledgeEntry[], query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null; limit?: number; maxChars?: number; live?: boolean }): Promise<RetrieveResult> {
-    const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts });
-    const live = opts.live === false ? null : await this.liveHit(query, opts.maxChars ?? 3000);
+    // Apagada la búsqueda por significado, `pending` es null y el recorrido es el de siempre
+    const pending = this.semantic?.similarities(entries, query, consumer, this.now()) ?? null;
+    // Encendida, las tarifas se piden a la vez para que las dos esperas no se sumen
+    const early = pending && opts.live !== false ? this.liveHit(query, opts.maxChars ?? 3000) : null;
+    const semantic = pending ? await pending : null;
+    const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts, ...(semantic ? { semantic } : {}) });
+    const live = opts.live === false ? null : await (early ?? this.liveHit(query, opts.maxChars ?? 3000));
     return live ? { ...r, hits: [live, ...r.hits].slice(0, Math.max(1, opts.limit ?? 6)), insufficient: false } : r;
   }
 
@@ -302,7 +308,7 @@ export class KnowledgeService {
     return this.store.setSourceEnabled(source, enabled, actor);
   }
 
-  /** Simulador: misma política y misma recuperación que usa el consumidor real; sin invocar ningún modelo. */
+  /** Simulador: misma política y misma recuperación que usa el consumidor real; sin modelo de chat (ver semantic/). */
   async simulate(query: string, consumer: KnowledgeConsumer, opts: { lang?: string | null } = {}) {
     const entries = await this.forChannel(consumer);
     const r = await this.retrieve(entries, query, consumer, { lang: opts.lang });
