@@ -11,6 +11,7 @@ import { sameContent } from "@shared/studio/sameContent";
 import { autosaveDelay, isRetryableSaveError, retryDelay } from "@shared/studio/autosave";
 import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
+import { isRewinding } from "@/lib/studio/fieldUndo";
 
 /** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
 const SAVE_TIMEOUT_MS = 20_000;
@@ -281,14 +282,14 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     stateRef.current = docReducer(stateRef.current, action);
     dispatch(action);
   }, []);
-  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatchNow({ type: "change", blocks, coalesceKey }), [dispatchNow]);
+  const change = useCallback((blocks: PageBlock[], coalesceKey?: string) => dispatchNow({ type: "change", blocks, coalesceKey, rewind: isRewinding() }), [dispatchNow]);
   /**
    * Cambia un bloque a partir de su versión VIGENTE (lo usan el inspector, el lienzo y las subidas), esté en la página
    * o dentro de una columna. Si es una sección y cambia su reparto, sus columnas se ajustan sin perder contenido.
    */
   const updateBlock = useCallback(
     (id: string, fn: (b: PageBlock) => PageBlock, coalesceKey?: string) =>
-      dispatchNow({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey }),
+      dispatchNow({ type: "apply", fn: (blocks) => mapBlock(blocks, id, (b) => syncSectionColumns(fn(b))), coalesceKey, rewind: isRewinding() }),
     [dispatchNow],
   );
 

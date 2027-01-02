@@ -78,6 +78,7 @@ import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
 import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
 import { StudioUndoContext } from "@/lib/studio/undoContext";
+import { createFieldUndo } from "@/lib/studio/fieldUndo";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import { InteractionsEditor } from "@/components/admin/studio/InteractionsEditor";
@@ -977,6 +978,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Los editores de texto del panel pasan aquí Ctrl+Z / rehacer cuando ya no les queda nada propio que deshacer
   const panelUndo = useCallback((redo: boolean) => keyRef.current("z", true, redo), []);
   useEffect(() => {
+    // Campos de una línea del inspector: primero lo tecleado; agotado, el historial de la página (lib/studio/fieldUndo.ts)
+    const fieldUndo = createFieldUndo(panelUndo);
+    const onFocusIn = (e: FocusEvent) => fieldUndo.focus(e.target);
+    const onInput = (e: Event) => fieldUndo.input(e.target, (e as InputEvent).inputType);
     const onKeyDown = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Ctrl+S guarda también mientras se escribe en un campo (si no, el navegador abre «Guardar página como»)
@@ -985,6 +990,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         keyRef.current("s", true, e.shiftKey);
         return;
       }
+      if (fieldUndo.keydown(e)) return;
       if (t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "") || t?.closest("[role=dialog]")) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
@@ -994,8 +1000,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    window.addEventListener("focusin", onFocusIn);
+    window.addEventListener("input", onInput, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("focusin", onFocusIn);
+      window.removeEventListener("input", onInput, true);
+    };
+  }, [panelUndo]);
 
   // El documento al lienzo
   const shownBlocks = viewing ? ((versionPreview.data?.blocks ?? []) as PageBlock[]) : blocks;
@@ -1862,7 +1874,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </aside>
         )}
         {rightOpen && !waOpen && (
-          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")}>
+          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")} data-studio-inspector={selected ? "" : undefined}>
             <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
               {selected && ModuleIcon ? (
                 <>
