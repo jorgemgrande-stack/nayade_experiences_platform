@@ -631,6 +631,11 @@ function accordionPlan(b: BlockOf<"accordion">): CompositionPlan | { reason: Con
     const key = `${base}-${i}`;
     const openByDefault = d.firstOpen === "on" && i === 0;
     const head = { ...(heading(it.title, "", "h3", "left") as PageBlock), interact: { on: [{ id: `tg${i + 1}`, on: "click" as const, do: [{ kind: "toggleState" as const, key, value: openByDefault ? "c" : "o", value2: openByDefault ? "o" : "c" }] }] } } as unknown as PageBlock;
+    // El summary de serie usa 1rem/1.5 y peso medio. Un h3 sin estilo pasa a 24/32.
+    // No anteponer esos valores a tipografía personalizada que hereda la composición.
+    if (!b.typo || !Object.keys(b.typo).length) {
+      typography(head, "title", { size: 16, line: 24, weight: 500 });
+    }
     const body = { ...(textBlock(paragraphs(it.text)) as PageBlock), interact: { react: openByDefault ? [{ key, is: "c", hidden: true }] : [{ key, is: "", hidden: true }, { key, is: "c", hidden: true }] } } as unknown as PageBlock;
     const sec = section("1", [[head, body]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
     sec.style = { ...((sec.style as Record<string, unknown>) ?? {}), border: "thin", radius: "l", padTop: "s", padBottom: "s", padX: "m" };

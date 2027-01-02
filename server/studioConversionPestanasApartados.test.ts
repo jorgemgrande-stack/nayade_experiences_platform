@@ -52,6 +52,15 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].style.border).toBe("thin");
     const [h0, b0] = rows[0].data.columns[0].blocks;
+    for (const row of rows) {
+      expect(row.data.columns[0].blocks[0]).toMatchObject({
+        typo: { title: { fontSize: { v: 16, u: "px" }, lineHeight: { v: 24, u: "px" }, weight: 500 } },
+      });
+    }
+    const custom = { ...acc, typo: { title: { weight: 650 } } } as PageBlock;
+    const customRows = toComposition(custom)!.filter((b) => b.type === "section");
+    expect(customRows[0]).toMatchObject({ typo: { title: { weight: 650 } } });
+    expect(flat(customRows).filter((b) => b.type === "heading").every((b) => !b.typo)).toBe(true);
     expect(h0.interact!.on![0].do[0]).toMatchObject({ value: "c", value2: "o" });
     expect(b0.interact!.react!.map((r) => r.is)).toEqual(["c"]);
     const [h1, b1] = rows[1].data.columns[0].blocks;
