@@ -16,6 +16,7 @@ import { FORM_FILE_FORMATS, FORM_FILE_SIZES } from "../formFiles";
 import { BLOCK_CATALOG, DEFAULT_BLOCK_STYLE, createBlock, type BlockType, type PageBlock } from "../pageBlocks";
 import { COUNTDOWN_ZONES } from "./countdown";
 import { TAB_PARTS } from "./tabParts";
+import { overlaySpotOptions } from "./overlaySpot";
 import { TAB_FALLBACK_MODES, TAB_SELECTOR_HIDDEN } from "./tabResponsive";
 export { TAB_PARTS, TAB_PARTS_DEFAULT } from "./tabParts";
 
@@ -245,6 +246,12 @@ const COLUMNS_2_4 = [
 const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
 /** ES-013: icono propio en código SVG (sustituye al icono de serie). */
 const SVG_LABEL = "Icono propio (código SVG)";
+/** Posición de un elemento superpuesto y su desplazamiento; sin elegir posición no se guarda ni cambia nada. */
+const spotFields = (key: string, label: string, first: string, hint: string, extra: { advanced?: boolean; onlyWhen?: { key: string; value: string } } = {}): FieldDef[] => [
+  { key: `${key}Pos`, label, kind: "select", optional: true, options: overlaySpotOptions(first), hint, ...extra },
+  { key: `${key}X`, label: `${label}: desplazamiento horizontal (px)`, kind: "text", optional: true, max: 4, placeholder: "0", ...extra, advanced: true },
+  { key: `${key}Y`, label: `${label}: desplazamiento vertical (px)`, kind: "text", optional: true, max: 4, placeholder: "0", ...extra, advanced: true },
+];
 const SVG_HINT = "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.";
 
 const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: string, fields: FieldDef[], extra: { capability?: string; note?: string } = {}): ModuleDef => ({
@@ -968,6 +975,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "columnsMobile", label: "Columnas en móvil", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "1", label: "1" }, { value: "2", label: "2" }, { value: "3", label: "3" }, { value: "4", label: "4" }, { value: "5", label: "5" }, { value: "6", label: "6" }] },
     { key: "variant", label: "Diseño de la tarjeta", kind: "select", options: [{ value: "standard", label: "Foto arriba" }, { value: "overlay", label: "Texto sobre la foto" }, { value: "flip", label: "Anverso y reverso" }] },
     { key: "standardIcon", label: "Icono en «Foto arriba»", kind: "select", optional: true, options: [{ value: "auto", label: "No mostrarlo" }, { value: "on", label: "Encima del texto" }], hint: "Muestra el icono de cada tarjeta también en el diseño «Foto arriba»." },
+    ...spotFields("icon", "Posición del icono", "En el texto", "Superpone el icono de cada tarjeta sobre la foto, sin ocupar sitio en el texto.", { advanced: true }),
+    ...spotFields("badge", "Posición de la etiqueta", "De serie", "Solo en el diseño «Foto arriba».", { advanced: true }),
+    ...spotFields("state", "Posición de la insignia de estado", "De serie", "Solo en el diseño «Foto arriba».", { advanced: true }),
     { key: "cardRadius", label: "Esquinas de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Rectas" }, { value: "s", label: "Suaves" }, { value: "l", label: "Muy redondeadas" }], hint: "Solo en el diseño «Foto arriba».", advanced: true },
     { key: "cardShadow", label: "Sombra de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin sombra" }, { value: "s", label: "Ligera" }, { value: "l", label: "Marcada" }], advanced: true },
     { key: "cardBorder", label: "Borde de la tarjeta", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "none", label: "Sin borde" }, { value: "strong", label: "Marcado" }], advanced: true },
@@ -1026,6 +1036,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconBoxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconGlyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconRadiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
+    ...spotFields("icon", "Posición del icono", "En el texto", "Superpone el icono sobre su elemento. Con foto, se ven las dos cosas.", { advanced: true }),
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
       key: "items", label: "Elementos", kind: "list", appearance: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },

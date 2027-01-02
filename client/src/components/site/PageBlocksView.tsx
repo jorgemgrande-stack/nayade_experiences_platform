@@ -7,6 +7,7 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { overlaySpotStyle } from "@shared/studio/overlaySpot";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
@@ -1419,6 +1420,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
   const sk = skinOf(c.app);
+  const iconSpot = overlaySpotStyle(b.data.iconPos, b.data.iconX, b.data.iconY);
   return (
     <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
@@ -1428,8 +1430,9 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       {sk.layers}
+      {iconSpot && (c.iconUrl || c.iconSvg) && <span data-card-icon="" className="z-10" style={iconSpot}><IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} /></span>}
       <div data-fx="layer" {...geoAttr(b, "pad")} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {(c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
+        {!iconSpot && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
         {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={cn(CARD_EYEBROW, "text-white/80")} placeholder="Antetítulo" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
@@ -1594,6 +1597,9 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const itemLink = !ed && !!itemLinkOf(c);
     const linkAll = d.cardLinkAll === "on" && !ed && !itemLink;
     const ratio = CARD_RATIO[d.cardRatio ?? "auto"] ?? CARD_RATIO.auto;
+    const iconSpot = overlaySpotStyle(d.iconPos, d.iconX, d.iconY);
+    const badgeSpot = overlaySpotStyle(d.badgePos, d.badgeX, d.badgeY);
+    const stateSpot = overlaySpotStyle(d.statePos, d.stateX, d.stateY);
     const sk = skinOf(c.app);
     return (
       <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative", sk.cls)} data-blk-link={itemLink ? "" : undefined}>
@@ -1615,13 +1621,20 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
               </div>
             )}
             {(c.badge || (ed && ed.selectedId === b.id)) && (
-              <Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" />
+              badgeSpot ? (
+                <span className="z-10" style={badgeSpot}><Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="whitespace-nowrap rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" /></span>
+              ) : (
+                <Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" />
+              )
             )}
-            {parseState(c.badgeState) && <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />}
+            {parseState(c.badgeState) && (stateSpot
+              ? <span className="z-10 whitespace-nowrap" style={stateSpot}><StatusBadge state={parseState(c.badgeState)!} locale={lang} className="bg-background/90 shadow-sm" /></span>
+              : <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />)}
+            {iconSpot && (c.iconUrl || c.iconSvg) && <span data-card-icon="" className="z-10" style={iconSpot}><IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} /></span>}
           </div>
         </ImageSlot>
         <div data-fx="layer" {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
-          {d.standardIcon === "on" && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
+          {d.standardIcon === "on" && !iconSpot && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
           {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={CARD_EYEBROW} placeholder="Antetítulo" />}
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
@@ -2531,6 +2544,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
   const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
   const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
   const own = iconMeasures(d.iconBoxPx, d.iconGlyphPx, d.iconRadiusPx);
+  const iconSpot = overlaySpotStyle(d.iconPos, d.iconX, d.iconY);
   const badgeStyle: CSSProperties = { ...own.box, ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
   return (
     <section className="container py-10 md:py-14">
@@ -2545,9 +2559,14 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
           return (
-            <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
+            <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), iconSpot && "relative", sk.cls)}>
               {sk.layers}
-              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
+              {iconSpot && !partGone(b, `items.${i}.icon`) && (
+                <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, "z-10")} style={{ ...badgeStyle, ...iconSpot }}>
+                  <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
+                </span>
+              )}
+              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) || (iconSpot && !it.imageUrl) ? null : it.imageUrl ? (
                 <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
