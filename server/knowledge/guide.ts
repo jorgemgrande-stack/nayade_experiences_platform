@@ -198,7 +198,7 @@ export class GuideService {
     if (draft.version !== expectedVersion) throw invalid(STALE);
     const checks = this.checks(all, assistant, text);
     if (checks.confidential.length) {
-      const named = checks.confidential.map((l) => `«${l.title}» (${l.fragment})`).join(", ");
+      const named = checks.confidential.map((l) => (l.kind === "rule" ? `la regla comercial «${l.title}» (${l.fragment} en «${l.context}»)` : `«${l.title}» (${l.fragment})`)).join(", ");
       throw invalid(`No se puede aprobar: la guía contiene información confidencial de ${named}. Quítala del borrador.`);
     }
     if (checks.overBudget) throw invalid(`No se puede aprobar: la guía pasa de ${GUIDE_BUDGET[assistant]} caracteres. Acórtala.`);

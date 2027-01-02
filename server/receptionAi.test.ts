@@ -91,6 +91,7 @@ describe("lógica pura de la recepcionista", () => {
     expect(voice).toContain(VAPI_TOOL_NAMES.availability);
     expect(voice).toContain(VAPI_TOOL_NAMES.humans);
     expect(voice).toMatch(/nunca inventes precios/);
+    expect(voice).toContain("Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial");
     const chat = buildSystemPrompt({ channel: "chat", companyName: "Buceo QA", settings: { ...s, includeCatalog: false }, items, catalog: CATALOG, humansNow: true });
     expect(chat).not.toContain("Bautismo");
     expect(chat).toContain("Déjanos tus datos");
@@ -663,6 +664,31 @@ describe("servicio: chat de la web", () => {
     expect(w.store.convs[0]).toMatchObject({ channel: "chat", outcome: "review", aiReplies: 2, summary: "¿Qué horario tenéis?" });
     expect(w.store.convs[0].externalRef).not.toContain(T); // solo la huella del identificador
     await expect(w.svc.chatSend(s, T, "   ")).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  it("un descuento que no consta no se enseña: respuesta segura, el turno cuenta y queda por revisar", async () => {
+    const s = await w.store.settings();
+    w.llm.reply = "Claro, te hago un 15 % de descuento.";
+    expect(await w.svc.chatSend(s, T, "¿Me haces precio?")).toEqual({ origin: "fallback" });
+    const view = await w.svc.chatView(s, T);
+    expect(view.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(JSON.stringify(view.messages)).not.toContain("15 %");
+    expect(w.store.convs[0].outcome).toBe("review");
+    expect(await w.svc.tryChat("¿Me haces precio?")).toMatchObject({ ai: false });
+    // Sin solicitudes ni llamadas activadas no hay formulario que mencionar
+    await w.svc.chatSend({ ...s, leadEnabled: false, callbackEnabled: false }, "d".repeat(32), "¿Me haces precio?");
+    const other = await w.svc.chatView(s, "d".repeat(32));
+    expect(other.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(other.messages.at(-1)!.content).not.toContain("formulario");
+  });
+
+  it("una oferta que figura en el conocimiento sí se responde; las indicaciones del negocio no la respaldan", async () => {
+    await w.svc.addKnowledge({ kind: "faq", question: "¿Descuentos para grupos?", answer: "10 % de descuento para grupos." }, 1);
+    const s = await w.store.settings();
+    w.llm.reply = "Hacemos un 10 % de descuento para grupos.";
+    expect(await w.svc.chatSend(s, T, "¿Grupos?")).toEqual({ origin: "ai" });
+    w.llm.reply = "Hay un 30 % de descuento para estudiantes.";
+    expect(await w.svc.chatSend({ ...s, extraRules: "30 % de descuento para estudiantes." }, T, "¿Estudiantes?")).toEqual({ origin: "fallback" });
   });
 
   it("sin IA o al llegar al máximo diario, respuesta fija sin llamar a la IA", async () => {

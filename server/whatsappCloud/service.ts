@@ -13,6 +13,8 @@
  *  - Control humano: en cuanto una persona responde, o la conversación pasa a una persona, la IA queda en pausa hasta
  *    que alguien la reactive. Un borrador que se estuviera escribiendo en ese momento se descarta sin enviarlo.
  */
+import { NO_DISCOUNT_RULE } from "../../shared/commercialRules";
+import { unbackedOffer } from "../../shared/discountGuard";
 import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
 import { isAiExhausted } from "../ai/credits";
 import { AI_EXHAUSTED_MESSAGE } from "../../shared/aiCredits";
@@ -449,6 +451,7 @@ export class WhatsappService {
       "Si faltan datos para recomendar o presupuestar (tamaño, número de usuarios o sedes, qué módulos necesita, plan de partida), termina con una o dos preguntas aclaratorias concretas.",
       "Presupuestos: suma solo precios del conocimiento que correspondan a lo que el cliente necesita, indica siempre que son sin IVA y qué piezas hacen falta además (por ejemplo, el plan de base de la plataforma cuando una solución sectorial lo exige). Si algún precio es dudoso, no consta o hay dos importes distintos en el conocimiento, NO des un total cerrado: da los importes seguros y explica que el equipo confirmará el presupuesto.",
       "Usa SOLO la información de la sección «Conocimiento». Nunca inventes precios, horarios, plazas, políticas ni datos de contacto; los precios son los publicados y la reserva la confirma el equipo.",
+      NO_DISCOUNT_RULE,
       "Eres un asistente comercial: explica los productos, planes y módulos, haz una o dos preguntas aclaratorias cuando falten datos (por ejemplo, cuántas personas lo usarán o qué necesita el negocio), recomienda el plan o la combinación que mejor encaje y calcula importes sumando SOLO los precios del conocimiento (indica siempre si llevan o no IVA y que es por mes o por año según figure).",
       "Una consulta comercial ordinaria (qué ofrecéis, planes, precios, módulos, cómo contratar, qué incluye cada cosa, comparar opciones) se responde SIEMPRE con la información disponible; no la derives. Si el cliente quiere contratar, explícale los pasos que figuren en el conocimiento y pregúntale lo que necesites para recomendarle.",
       "Responde a lo que el cliente aún no tiene contestado: identifica su última necesidad pendiente y no repitas información que el equipo o tú ya le habéis dado antes en la conversación. No ves ni interpretas adjuntos (fotos, vídeos, documentos): si el cliente los menciona, di que el equipo los revisará.",
@@ -502,7 +505,7 @@ export class WhatsappService {
    * inválida del modelo es una derivación. Devuelve null si el cliente aún no ha escrito nada. Lanza si la IA no está
    * disponible (sin créditos, sin proveedor o error de red): eso no es una decisión.
    */
-  private async aiReply(settings: WhatsappSettings, conversationId: number, known?: WaMessage[]): Promise<AiDecision | null> {
+  private async aiReply(settings: WhatsappSettings, conversationId: number, known?: WaMessage[]): Promise<(AiDecision & { published?: string }) | null> {
     const history = known ?? (await this.contextHistory(conversationId));
     // Sin ningún mensaje del cliente no hay nada a lo que responder
     if (!history.some((m) => m.direction === "in")) return null;
@@ -513,7 +516,9 @@ export class WhatsappService {
     const gate = knowledgeGate(await this.readKnowledge(query), isConversationalMessage(lastCustomer?.body ?? ""));
     if (!gate.use) throw new KnowledgeBlockedError(gate.reason);
     const messages: LlmMessage[] = [{ role: "system", content: await this.prompt(settings, gate) }, ...history.map((m) => ({ role: (m.direction === "in" ? "user" : "assistant") as "user" | "assistant", content: m.body.slice(0, 2000) }))];
-    return parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" };
+    const decision = parseAiDecision(await this.d.llm(messages, { structured: "decision" })) ?? { decision: "handoff" as const };
+    // Lo publicado para este canal: contra ello se comprueba una oferta antes de enviarla sola
+    return { ...decision, published: gate.block ?? "" };
   }
 
   /**
@@ -642,7 +647,7 @@ export class WhatsappService {
         const canWrite = inHours && cr && cr.phoneNumberId === c.phoneNumberId && windowOpen(c.lastInboundAt, this.now());
         const notice = canWrite ? handoffNotice(await this.customerTexts(conversationId)) : null;
         if (knowledgeReason) await log("skipped_knowledge", notice, knowledgeReason);
-        else await log(reason === "requested" || reason === "ai" || reason === "limit" ? HANDOFF_OUTCOME_BY_REASON[reason] : "handoff", notice);
+        else await log(reason === "requested" || reason === "ai" || reason === "limit" || reason === "offer" ? HANDOFF_OUTCOME_BY_REASON[reason] : "handoff", notice);
         if (notice) await this.deliver(c, { kind: "text", body: notice, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, notice), cr!).catch(() => undefined);
         await this.notify(conversationId, reason);
         return "handoff";
@@ -674,7 +679,7 @@ export class WhatsappService {
         await this.d.quota.release(day).catch(() => undefined);
         await releaseConv();
       };
-      let decision: AiDecision | null = null;
+      let decision: (AiDecision & { published?: string }) | null = null;
       let exhausted = false;
       let blocked: KnowledgeSkipReason | null = null;
       try {
@@ -722,6 +727,12 @@ export class WhatsappService {
         return await handoff("ai");
       }
       const reply = decision.reply;
+      // Barrera del servidor: un descuento o una gratuidad que no consta en el conocimiento no se envía solo
+      if (unbackedOffer(reply, decision.published ?? "")) {
+        await releaseAll();
+        await log("discarded", reply);
+        return await handoff("offer");
+      }
       try {
         await this.deliver(c, { kind: "text", body: reply, templateName: null, origin: "ai_auto", sentBy: null }, (k) => sendText(this.d.fetch, k, c.waId, reply), cr);
       } catch {

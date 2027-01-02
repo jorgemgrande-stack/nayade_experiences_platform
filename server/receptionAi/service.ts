@@ -12,6 +12,7 @@
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
 import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
+import { discountFallback, unbackedOffer } from "../../shared/discountGuard";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -378,14 +379,19 @@ export class ReceptionService {
   }
 
   /** Prompt del chat: el de siempre más las tarifas que pida la pregunta, si la empresa comparte su catálogo. */
-  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<string> {
+  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<{ prompt: string; published: string; held: string }> {
     const s = settings ?? (await this.d.store.settings());
-    const prompt = await this.promptFor("chat", s);
+    const out = { published: "" };
+    const prompt = await this.promptFor("chat", s, false, out);
     const live = s.includeCatalog && this.d.tariffs ? await this.d.tariffs(question).catch(() => "") : "";
-    return live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt;
+    return {
+      prompt: live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt,
+      published: `${out.published}\n${live}`,
+      held: discountFallback(s.language, s.leadEnabled || s.callbackEnabled),
+    };
   }
 
-  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings, writing = false): Promise<string> {
+  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings, writing = false, out?: { published: string }): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
     const companyName = this.d.companyName();
@@ -398,6 +404,8 @@ export class ReceptionService {
       }
     }
     const prompt = buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
+    // Solo la sección «Conocimiento»: ni las reglas, ni las indicaciones del negocio, ni la guía respaldan una oferta
+    if (out) out.published = prompt.slice(prompt.indexOf("\n\n# Conocimiento\n"));
     // Al escribir en Vapi un fallo de lectura sube: publicar sin la guía la retiraría diciendo éxito. Al consultar, no rompe la pantalla
     const read = this.d.behaviourGuide?.(channel === "voice" ? "voice" : "web_chat", writing);
     const guide = (await read?.catch(() => {
@@ -416,7 +424,10 @@ export class ReceptionService {
     const q = cleanText(question, RECEPTION_LIMITS.chatMessageMax, true);
     if (!q) throw invalid("Escribe una pregunta.");
     try {
-      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.chatPrompt(q) }, { role: "user", content: q }]), 2000);
+      const p = await this.chatPrompt(q);
+      const reply = cleanText(await this.d.llm([{ role: "system", content: p.prompt }, { role: "user", content: q }]), 2000);
+      // La prueba enseña lo mismo que vería el cliente
+      if (reply && unbackedOffer(reply, p.published)) return { reply: p.held, ai: false };
       return reply ? { reply, ai: true } : { reply: FALLBACK_REPLY, ai: false };
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
@@ -435,7 +446,8 @@ export class ReceptionService {
       role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
       content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
     }));
-    const system = instructions ?? (channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await this.voiceInstructions(guide));
+    // La evaluación enseña lo que dice el modelo (para verlo y corregir la guía); la barrera de descuentos actúa en el canal real
+    const system = instructions ?? (channel === "chat" ? (await sandbox.chatPrompt(past[past.length - 1].content)).prompt : await this.voiceInstructions(guide));
     const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
     return { kind: "reply", reply: reply ?? "", guideApplied: instructions === undefined || instructions.includes(guideBlock(guide)) };
   }
@@ -873,22 +885,30 @@ export class ReceptionService {
 
     let reply: string | null = null;
     let origin: "ai" | "fallback" = "fallback";
+    let held = false;
     // Reserva atómica del turno en el cupo diario ANTES de llamar a la IA: dos mensajes a la vez nunca superan el máximo.
     // Si la IA no llega a responder, el turno se devuelve al cupo (como antes, solo cuentan las respuestas de la IA)
     const day = this.today(settings);
     if (await this.d.store.reserveDaily("chat_reply", day, settings.chatDailyLimit)) {
       try {
         const past = history.filter((m): m is StoredMessage & { role: "user" | "assistant" } => m.role !== "tool").slice(-RECEPTION_LIMITS.chatHistoryMax);
-        const messages: LlmMessage[] = [{ role: "system", content: await this.chatPrompt(content, settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
+        const p = await this.chatPrompt(content, settings);
+        const messages: LlmMessage[] = [{ role: "system", content: p.prompt }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
         reply = cleanText(await this.d.llm(messages), 2000);
         if (reply) origin = "ai";
+        // Oferta sin respaldo: no se enseña. El turno sí cuenta (la IA se ha usado: si no, se podría insistir sin límite)
+        if (reply && unbackedOffer(reply, p.published)) {
+          reply = p.held;
+          origin = "fallback";
+          held = true;
+        }
       } catch {
         reply = null;
       }
-      if (origin !== "ai") await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
+      if (origin !== "ai" && !held) await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
     }
     await this.d.store.addMessage(conv.id, "assistant", origin, reply ?? FALLBACK_REPLY);
-    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
+    if ((origin === "ai" || held) && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
     return { origin };
   }
 
