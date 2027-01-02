@@ -224,6 +224,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   }, [pages, overview.data, lang]);
   const pageTitle = (lang ? version?.title ?? localized.find((p) => p.slug === slug)?.title : page?.title) ?? tx("Página");
   const tokens = trpc.cms.studioTokens.useQuery(undefined, { staleTime: 60_000, refetchOnWindowFocus: false });
+  // Migas de la página para el lienzo: las calcula el servidor con el título actual, esté o no publicada
+  const pageCrumbs = trpc.cms.pagePreview.useQuery({ slug: slug ?? "", ...(lang ? { locale: lang } : {}) }, { enabled: !!slug, retry: false, refetchOnWindowFocus: false, select: (d) => d?.pageCrumbs ?? null }).data ?? null;
   const subscription = usePanelSubscription();
   const subReady = subscription.mode !== "loading";
   const modules = useMemo(() => (subReady ? availableModules(subscription.can) : availableModules(() => false)), [subReady, subscription.mode, subscription.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1013,13 +1015,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       chromeParts: chromeDraft ?? null,
       chromeSelected: viewing ? null : chromeSel,
       pagePath,
+      pageCrumbs,
       whatsapp: waShown,
       fx: fxLive || fxPlay ? { live: fxLive, play: fxPlay } : undefined,
       editorHidden: editorHidden.size ? aliveIds(blocks, editorHidden) : undefined,
       locate,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, waShown, fxLive, fxPlay, productionView, editorHidden, locate]);
+  }, [canvasReady, doc.loaded, shownBlocks, globals.forCanvas, selectedId, device, tokens.data, pageTitle, viewing, itemFocus, selectedPart, chromeDraft, chromeSel, pagePath, pageCrumbs, waShown, fxLive, fxPlay, productionView, editorHidden, locate]);
 
   // Cambios sin guardar al cerrar la pestaña; al salir de Studio por el panel, se guardan
   const saveRef = useRef(doc.save);
@@ -1431,6 +1434,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
             tokens={(tokens.data ?? {}) as ToCanvas["tokens"]}
             pageTitle={pageTitle}
             pagePath={pagePath}
+            pageCrumbs={pageCrumbs}
             lang={lang ?? undefined}
             device={device}
             customWidths={customRefWidths}

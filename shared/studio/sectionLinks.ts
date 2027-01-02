@@ -9,7 +9,7 @@ import { BLOCK_HASH } from "./groups";
 import { walk } from "./tree";
 
 /** Bloques que no se ofrecen como destino: no se ven como una sección. */
-const NOT_A_TARGET = new Set(["separator", "spacer", "modal", "button", "button_group", "icon"]);
+const NOT_A_TARGET = new Set(["separator", "spacer", "modal", "button", "button_group", "icon", "breadcrumbs"]);
 /** Cómo llama una persona a la sección, cuando no es el nombre del módulo. */
 const FRIENDLY: Record<string, string> = { contact_form: "Contacto", faq: "Preguntas", accordion: "Preguntas" };
 

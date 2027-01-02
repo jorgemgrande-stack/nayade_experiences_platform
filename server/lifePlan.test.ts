@@ -32,7 +32,7 @@ import { panelCatalog } from "./commerce/panelCatalog";
 import { shownInShowcase } from "../shared/connectMarketplace";
 import { HOUSEHOLD_MEMBERS_METRIC, LIFE_CAPABILITIES, LIFE_PLAN, LIFE_TRIAL_DAYS, PERSONAL_PLANS, PERSONAL_PRODUCTS, priceWithTaxCents } from "../shared/personalPlans";
 import { NET_PRODUCTS } from "../shared/netProducts";
-import { productDraft } from "./web/schemas";
+import { productDraft, publishedContent } from "./web/schemas";
 import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
@@ -329,7 +329,7 @@ describe("revisión del 08/11/2026: alta del plan Life", () => {
     expect((await priceSnapshot(store)).filter((p) => ids.has(p[0]))).toEqual(prices);
     expect(await priceSnapshot(store)).toHaveLength(prices.length + 1);
     const ln = (await store.getEntry("product", "life-net"))!;
-    expect([productDraft.parse(ln.published).presentation.forWho, ln.publishedVersion === ln.draftVersion]).toEqual(["Particulares y familias.", true]);
+    expect([productDraft.parse(publishedContent(ln.published)).presentation.forWho, ln.publishedVersion === ln.draftVersion]).toEqual(["Particulares y familias.", true]);
     // Publicado: el cotizador lo ve
     const q = quote(quoteCatalogFromSite(await svc.site("published")), { plan: "life", interval: "month" });
     expect(q.totals.monthlyCents + q.totals.monthlyTaxCents).toBe(900);

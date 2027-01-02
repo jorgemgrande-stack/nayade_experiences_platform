@@ -202,6 +202,8 @@ export function blockSummary(b: PageBlock, t: (es: string, params?: Record<strin
       return b.data.title || "Configurador";
     case "icon":
       return b.data.label || b.data.alt || "Icono";
+    case "breadcrumbs":
+      return "Migas de pan automáticas";
     case "spacer":
       return "Espacio vertical";
     case "page_accent":

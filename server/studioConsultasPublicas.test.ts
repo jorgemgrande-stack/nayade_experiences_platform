@@ -18,9 +18,8 @@ describe("consultas de la web publicada sin sesión", () => {
     fuentes(RAIZ).flatMap((f) => Array.from(readFileSync(f, "utf8").matchAll(/trpc\s*\.\s*(?:(public)\s*\.\s*(\w+)|(\w+)\s*\.\s*(public\w*))\s*\.\s*use(?:Query|Mutation)/g), (m) => `${m[1] ?? m[3]}.${m[2] ?? m[4]}`)),
   );
 
-  it("encuentra las consultas de puntos de ruptura y migas", () => {
+  it("encuentra las consultas de puntos de ruptura (las migas viajan con la página)", () => {
     expect(usadas.has("public.getSiteBreakpoints")).toBe(true);
-    expect(usadas.has("public.getPageCrumbs")).toBe(true);
   });
 
   it("encuentra las de colecciones", () => {

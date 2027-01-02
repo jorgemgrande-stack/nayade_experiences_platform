@@ -53,6 +53,7 @@ export function PageSeoSettings({ page, pages }: { page: SitePage; pages: SitePa
       toast.success(tx("Ajustes de SEO guardados"));
       setDirty(false);
       void utils.cms.getPageSeo.invalidate({ slug: page.slug });
+      void utils.cms.pagePreview.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -180,6 +181,7 @@ export function SiteSeoSettings() {
       toast.success(tx("Ajustes del sitio guardados"));
       setDirty(false);
       void utils.cms.getPageSeo.invalidate();
+      void utils.cms.pagePreview.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });

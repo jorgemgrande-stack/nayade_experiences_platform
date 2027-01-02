@@ -15,10 +15,11 @@ import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/Bloc
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { ExactLogo } from "@/components/admin/studio/ExactLogo";
 import { ExactTypography } from "@/components/admin/studio/ExactTypography";
+import { PartBoxFields } from "@/components/admin/studio/PartBoxFields";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, readBlockText, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartBox, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -254,6 +255,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
 
       {kind === "button" && <ExactButton style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartButton(b, partKey, device, prop, value), `btn:${device}:${prop}`)} />}
       <ExactEffects style={style} device={device} where={where} text={kind === "text"} image={kind === "image"} onChange={(prop, value) => set((b) => setPartFx(b, partKey, device, prop, value), `fx:${device}:${prop}`)} />
+      {kind !== "logo" && <PartBoxFields style={style} device={device} image={kind === "image" || kind === "icon"} onChange={(prop, value) => set((b) => setPartBox(b, partKey, device, prop, value), `box:${device}:${prop}`)} />}
       {kind === "logo" && <ExactLogo style={style} device={device} where={where} onChange={(prop, value) => set((b) => setPartLogo(b, partKey, device, prop, value), `logo:${device}:${prop}`)} />}
 
       {textual && (

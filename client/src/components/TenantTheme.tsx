@@ -39,6 +39,8 @@ import { usePublicSite } from "@/hooks/usePublicSite";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
 import { BlockStatesProvider } from "@/lib/blockStates";
 import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { PageCrumbsProvider, type PageCrumbs } from "@/lib/pageCrumbs";
+import { hasOwnCrumbs } from "@shared/studio/crumbsBlock";
 import { setConsentVersion } from "@/lib/consent";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
 
@@ -578,6 +580,7 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   if (redirectTo) return <Redirect href={redirectTo} replace />;
   if (!data) return <NotFound />;
   const cookiePolicy = legalKindOfUrl(`/${slug}`) === "cookies";
+  const pageCrumbs = (data as { pageCrumbs?: PageCrumbs }).pageCrumbs ?? { crumbs: null, ariaLabel: "", home: slug === HOME_PAGE_SLUG };
   // Página hecha con el constructor: sus bloques (el mismo componente que la vista previa del panel)
   if (data.blocks) {
     return (
@@ -587,17 +590,19 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
             Esta página todavía no está traducida a este idioma. Se muestra la versión original.
           </p>
         )}
-        {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
-        <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
-          <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
-        </BlockStatesProvider>
+        {slug !== HOME_PAGE_SLUG && !hasOwnCrumbs(data.blocks) && <PageBreadcrumbs data={pageCrumbs} />}
+        <PageCrumbsProvider value={pageCrumbs}>
+          <BlockStatesProvider value={(data as { blockStates?: unknown }).blockStates}>
+            <PageBlocksView blocks={data.blocks} pageTitle={data.title} />
+          </BlockStatesProvider>
+        </PageCrumbsProvider>
         {cookiePolicy && <p className="container pb-10"><CookieSettingsButton /></p>}
       </PublicLayout>
     );
   }
   return (
     <PublicLayout>
-      {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs slug={slug} locale={locale} />}
+      {slug !== HOME_PAGE_SLUG && <PageBreadcrumbs data={pageCrumbs} />}
       <article className={`container py-10 md:py-14 max-w-3xl ${RICH_TEXT_CLASS}`}>
         {!startsWithHeading(data.html) && <h1>{data.title}</h1>}
         {/* HTML saneado en servidor con lista blanca (server/_core/htmlSanitize.ts) */}

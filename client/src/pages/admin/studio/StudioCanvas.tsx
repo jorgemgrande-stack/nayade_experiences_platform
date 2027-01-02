@@ -17,6 +17,9 @@ import PublicLayout from "@/components/PublicLayout";
 import { ChromeDraftPreviewProvider } from "@/components/admin/studio/ChromeDraftPreviewProvider";
 import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView, StudioEditContext, type StudioEdit, type StudioEditA11y } from "@/components/site/PageBlocksView";
+import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { PageCrumbsProvider } from "@/lib/pageCrumbs";
+import { hasOwnCrumbs } from "@shared/studio/crumbsBlock";
 import { DRAG_MIME, isToCanvas, parseDragPayload, type FromCanvas, type ToCanvas } from "@/components/admin/studio/protocol";
 import { renderTokens } from "@/components/admin/studio/tokens";
 import { findBlock, walk } from "@shared/studio/tree";
@@ -429,7 +432,11 @@ export default function StudioCanvas() {
           </div>
         ) : (
           <StudioEditContext.Provider value={edit}>
-            <PageBlocksView blocks={shown} pageTitle={state.pageTitle} />
+            {/* La franja superior, como en la web; sus enlaces no navegan en el lienzo */}
+            {!hasOwnCrumbs(shown) && <div onClickCapture={(e) => e.preventDefault()}><PageBreadcrumbs data={state.pageCrumbs} /></div>}
+            <PageCrumbsProvider value={state.pageCrumbs ?? { crumbs: null, ariaLabel: "" }}>
+              <PageBlocksView blocks={shown} pageTitle={state.pageTitle} />
+            </PageCrumbsProvider>
           </StudioEditContext.Provider>
         )}
       </PublicLayout>

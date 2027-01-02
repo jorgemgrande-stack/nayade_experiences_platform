@@ -8,6 +8,7 @@ import { carouselItemEmpty, slideshowSlideEmpty } from "./emptySlide";
 import { safeMapEmbed } from "../mapEmbed";
 import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
+import { crumbsOwnerId } from "./crumbsBlock";
 import { BLOCK_HASH } from "./groups";
 import { countBlocks, findBlock, walk } from "./tree";
 import { interactionProblems } from "./interactions";
@@ -129,6 +130,7 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     prevLevel = level;
   });
   const anchors = new Set(anchorOwners.keys());
+  const crumbsOwner = crumbsOwnerId(blocks);
   walk(blocks, ({ block }) => {
     const add = (message: string, params?: PublishIssue["params"]) => {
       if (!issues.some((i) => i.blockId === block.id && i.message === message && JSON.stringify(i.params) === JSON.stringify(params))) issues.push({ blockId: block.id, block: blockLabel(block.type), message, ...(params ? { params } : {}) });
@@ -142,6 +144,8 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
       const ratio = contrastRatio(tc, bc);
       if (ratio !== null && ratio < MIN_TEXT_CONTRAST) add("El texto y el fondo de este bloque tienen poco contraste ({ratio}:1; lo recomendable es {min}:1 o más): cuesta leerlo.", { ratio: Math.round(ratio * 10) / 10, min: MIN_TEXT_CONTRAST });
     }
+    // Migas en un bloque oculto en algún dispositivo: ahí no habrá migas (la franja superior no las repone)
+    if (block.id === crumbsOwner && block.style?.hideOn?.length && !hiddenEverywhere(block.style)) add("Las migas de este bloque están ocultas en algún dispositivo: ahí la página no tendrá migas.");
     // ST-21: oculto en móvil, tableta y ordenador a la vez
     if (hiddenEverywhere(block.style)) add("Este bloque está oculto en todos los dispositivos: no se verá en ninguno.");
     if (scheduleOrderError(block.style)) {

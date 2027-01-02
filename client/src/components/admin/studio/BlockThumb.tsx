@@ -235,6 +235,8 @@ function Content({ b, light }: { b: PageBlock; light: boolean }) {
           <Bar w="30%" h={3} />
         </span>
       );
+    case "breadcrumbs":
+      return <span className="flex items-center gap-[3px] py-[2px]"><Bar w="16%" h={2} /><Bar w="22%" h={2} /><Bar w="28%" h={3} color={C.accent} /></span>;
     case "spacer":
       return <span className="flex items-center justify-center rounded-[2px] border border-dashed" style={{ height: 18, borderColor: C.border }} />;
     case "floating":

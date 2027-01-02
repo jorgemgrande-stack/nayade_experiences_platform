@@ -7,6 +7,7 @@ import { useContext } from "react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/DeviceDesign";
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
+import { ColumnRangesEditor } from "@/components/admin/studio/ColumnRangesEditor";
 import type { PageBlock } from "@shared/pageBlocks";
 import type { Len } from "@shared/studio/lengths";
 import { GEO_ALIGNS, GEO_BY_TYPE, GEO_FORM_UNITS, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
@@ -94,6 +95,9 @@ const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content
 const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
 
 const GEO_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, string>>>> = { tabs: { content: "Conjunto de pestañas", items: "Panel de contenido", rows: "Cada botón del selector", actions: "Selector de pestañas" } };
+/** Nombres propios de las separaciones: [horizontal, vertical] */
+const GEO_GAP_LABEL: [string, string] = ["Separación horizontal", "Separación vertical"];
+const GEO_GAP_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, [string, string]>>>> = { tabs: { content: ["Hueco entre selector y panel (al lado)", "Hueco entre selector y panel (uno encima de otro)"], items: ["Hueco entre imagen y texto (al lado)", "Hueco entre las partes del panel"] } };
 /** Medidas de las partes de dentro del bloque (BE-24, BE-28, BE-34): solo las que tiene ese tipo de bloque. */
 function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: PageBlock["type"]; geo: BoxSpec["geo"]; onChange: (region: GeoRegion, p: Partial<GeoSpec>, key: string) => void }) {
   const tx = useStudioText();
@@ -135,8 +139,8 @@ function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: Pa
               ))}
               {fields.includes("gap") && (
                 <>
-                  <LenInput id={`${rid}-gx`} label={tx("Separación horizontal")} value={g.gapX} onChange={(l) => onChange(r, { gapX: l }, "gapX")} />
-                  <LenInput id={`${rid}-gy`} label={tx("Separación vertical")} value={g.gapY} onChange={(l) => onChange(r, { gapY: l }, "gapY")} />
+                  <LenInput id={`${rid}-gx`} label={tx((GEO_GAP_LABEL_BY_TYPE[type]?.[r] ?? GEO_GAP_LABEL)[0])} value={g.gapX} onChange={(l) => onChange(r, { gapX: l }, "gapX")} />
+                  <LenInput id={`${rid}-gy`} label={tx((GEO_GAP_LABEL_BY_TYPE[type]?.[r] ?? GEO_GAP_LABEL)[1])} value={g.gapY} onChange={(l) => onChange(r, { gapY: l }, "gapY")} />
                 </>
               )}
             </fieldset>
@@ -218,6 +222,9 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
             <ContainerFields id={`${block.id}-${device}-inner`} c={own.inner ?? {}} onChange={(c) => patch({ inner: normalizeBoxModel({ [device]: { inner: c } })?.[device]?.inner }, "inner")} />
           </fieldset>
         </>
+      )}
+      {isSection && !block.data.composition && (
+        <ColumnRangesEditor key={block.id} value={block.box?.desktop?.ranges} onChange={(ranges) => write((box) => setBoxSpec(box, "desktop", { ...(box?.desktop ?? {}), ranges }), "ranges")} />
       )}
       <div className="flex flex-wrap gap-3">
         <button type="button" className={linkClass} disabled={!block.box?.[device]} onClick={() => write((box) => setBoxSpec(box, device, undefined), "reset")}>{tx("Restablecer este tamaño")}</button>

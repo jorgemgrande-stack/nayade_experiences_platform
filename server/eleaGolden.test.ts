@@ -1,10 +1,12 @@
 /**
- * Equivalencia exacta del comportamiento histórico de Elea (big-elephant), con Knowledge desactivado. Fija el hash del prompt
+ * Equivalencia exacta del comportamiento histórico de Elea (big-elephant), con Knowledge desactivado. Fija el hash del prompt (actualizado el 02/01/2027: se corrigió la definición de Elephant Net)
  * y del cuerpo del asistente que se sincroniza con Vapi: cualquier cambio (accidental o por la integración con Knowledge)
  * rompe esta prueba y obliga a una decisión expresa y a una nueva aprobación de Jorge antes de sincronizar.
  * Decisión expresa (31/12, Dirección): se retira la prohibición de informar de planes y precios.
  * Última (1/1/2027, Dirección): el dato «callbackRequested» del análisis exige que pidan expresamente que les llamen. El
  * prompt no cambia; del cuerpo del asistente solo cambia esa descripción.
+ * 02/01/2027 (autorización de Dirección): en el prompt, Elephant Net pasa a definirse como las soluciones por sector. Es la
+ * única diferencia respecto a los hashes anteriores (comprobado reponiendo las dos líneas antiguas).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -15,13 +17,13 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 describe("Elea histórica: hashes fijados", () => {
   it("prompt de sistema", () => {
-    expect(sha(buildPrompt(ELEA_PROFILE))).toBe("34a9db048ef7c97f513b5cf98597defe887b0875202c5005eb04590f7ee84588");
+    expect(sha(buildPrompt(ELEA_PROFILE))).toBe("78fb1b014a043c2a8f2865a9e09547e3b0c7ea3011ef2617d10b59dd80562021");
   });
   it("conocimiento histórico", () => {
-    expect(sha(ELEA_KNOWLEDGE)).toBe("889e60919038716eac34fb128be656e9e4b0592e0396a59c8ac02909fc7a45ad");
+    expect(sha(ELEA_KNOWLEDGE)).toBe("deeeca16653a7265558821e5668bcd57f7737883750eec360c262d8b9885d196");
   });
   it("cuerpo del asistente (sin webhook ni secreto)", () => {
-    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("b8757a0b7db4b57414df77e68d5cf456c8a34f35cfebd1adb649f556eb475297");
+    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("540bfba54455d5f2b772746b9a94a9efb4e7f4acb2ad7adec48598d618614bc3");
   });
   it("big-elephant resuelve exactamente el perfil histórico; la vista previa coincide byte a byte", async () => {
     const d = { tenantId: () => "big-elephant" };

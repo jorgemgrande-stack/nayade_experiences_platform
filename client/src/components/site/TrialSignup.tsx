@@ -37,6 +37,9 @@ import {
 } from "@shared/trialSignup";
 
 type Data = BlockDataMap["trial_signup"];
+
+/** Sector y país: lo de siempre (en paralelo desde 640 px), apilados o en paralelo en cualquier ancho. */
+const PAIR_LAYOUT = { auto: "grid gap-4 sm:grid-cols-2", stack: "grid gap-4", always: "grid grid-cols-2 gap-4" } as const;
 const ATTRIBUTION_KEY = "be-trial-attribution";
 
 const TONE: Record<Data["tone"], { input: string; button: string; muted: string; link: string; error: string }> = {
@@ -303,7 +306,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
       <Field id={fid("companyName")} label={data.companyLabel} error={err("companyName")}>
         <input id={fid("companyName")} className={cn(inputClass, tone.input)} type="text" autoComplete="organization" maxLength={160} value={v.companyName} onChange={(e) => set("companyName", e.target.value)} {...bind("companyName")} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={PAIR_LAYOUT[data.pairLayout ?? "auto"]}>
         <Field id={fid("sector")} label={data.sectorLabel} error={err("sector")}>
           <select id={fid("sector")} className={cn(inputClass, tone.input)} value={v.sector} onChange={(e) => set("sector", e.target.value)} {...bind("sector")}>
             <option value="">{data.sectorPlaceholder}</option>

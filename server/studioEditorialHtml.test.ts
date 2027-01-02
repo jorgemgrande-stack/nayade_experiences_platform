@@ -67,7 +67,7 @@ describe("«Limpiar formato» en el editor (P0: lo hace una persona desde la int
     expect(src).toContain('document.execCommand("insertHTML"');
     expect(src).toContain('aria-label={tx("Limpiar formato")}');
   });
-  it("el pegado sigue entrando como texto sin formato y no hay normalización automática", () => {
+  it("el titular sigue pegando texto sin formato y no hay normalización automática", () => {
     expect(src).toContain('e.clipboardData.getData("text/plain")');
     expect((src.match(/normalizeEditorialHtml\(/g) ?? []).length).toBe(1);
   });
