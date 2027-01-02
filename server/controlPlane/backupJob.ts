@@ -134,6 +134,7 @@ import { REVIEW_ID_2026_12_22_VOICE_TEXTOS, VOICE_LISTING_2026_12_22 } from "../
 import { TEXTOS_PACK_2026_12_28, TEXTOS_VOICE_2026_12_28, TEXTOS_RECEPTION_2026_12_28, TEXTOS_VOICE_BENEFICIOS_2026_12_28, REVIEW_ID_2026_12_28_TEXTOS_VOICE_BENEFICIOS, REVIEW_ID_2026_12_28_TEXTOS_PACK, REVIEW_ID_2026_12_28_TEXTOS_VOICE, REVIEW_ID_2026_12_28_TEXTOS_RECEPTION } from "../catalog/review20261228textos";
 import { REVIEW_ID_2027_01_01_ENTERPRISE, applyEnterpriseReview } from "../catalog/review20270101enterprise";
 import { REVIEW_ID_2027_01_01_WEBS, applyWebsCapabilityReview, applyWebsTextReview } from "../catalog/review20270101webs";
+import { REVIEW_ID_2027_01_01_SEDES, applySitesReview } from "../catalog/review20270101sedes";
 import { WHATSAPP_FAQ_2026_12_27, REVIEW_ID_2026_12_27_WHATSAPP_FAQ } from "../catalog/review20261227whatsappFaq";
 import { PHONE_RETIRADA_2026_12_27, REVIEW_ID_2026_12_27_PHONE_RETIRADA } from "../catalog/review20261227phone";
 import { PACK_CONNECT_2026_12_27, PACK_CONNECT_NOMBRE_2026_12_27, REVIEW_ID_2026_12_27_PACK_CONNECT, REVIEW_ID_2026_12_27_PACK_CONNECT_NOMBRE } from "../catalog/review20261227pack";
@@ -993,6 +994,9 @@ async function main() {
           // 01/01/2027: Enterprise solo con lo que funciona hoy (textos, límites de presentación y `audit-advanced`). Va después de la estrategia del TPV
           const repEnterprise = await applyEnterpriseReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_ENTERPRISE}` });
           console.log(`ENTERPRISE ${JSON.stringify({ revision: REVIEW_ID_2027_01_01_ENTERPRISE, ...repEnterprise })}`);
+          // 01/01/2027: varias sedes e inventario de Business disponibles (capacidades y descripción). Va después de la estrategia del TPV
+          const repSites = await applySitesReview(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2027_01_01_SEDES}` });
+          console.log(`SEDES ${JSON.stringify({ revision: REVIEW_ID_2027_01_01_SEDES, ...repSites })}`);
           // 09/12/2026: Elephant Academy visible en «Amplía tu empresa»: capacidad `learning` y ficha `connect-academy` («Próximamente»,
           // sin precio). Solo crea lo que falta; lo existente o en borrador ajeno se respeta
           const repAcademy = await applyAcademyListing(svc, webStore, { apply, author: `operacion:${REVIEW_ID_2026_12_09_ACADEMY}` });
@@ -1051,6 +1055,7 @@ async function main() {
                 { revision: REVIEW_ID_2026_11_10_NET_LEGACY, ...repNetLegacy },
                 { revision: REVIEW_ID_2027_01_01_WEBS, capacidad: repWebsCapability, ...repWebsTextos },
                 { revision: REVIEW_ID_2027_01_01_ENTERPRISE, ...repEnterprise },
+                { revision: REVIEW_ID_2027_01_01_SEDES, ...repSites },
                 { revision: REVIEW_ID_2026_12_10_ACADEMY_SALE, modoStripe: stripeMode, ...repAcademySale, preciosExistentesIntactos: salePricesIntact },
                 { revision: REVIEW_ID_2026_12_12_WHATSAPP_SALE, modoStripe: stripeMode, ...repWhatsappSale },
               ],
