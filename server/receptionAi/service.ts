@@ -711,7 +711,7 @@ export class ReceptionService {
       const saidPhone = argStr(a, "telefono", 200);
       const phoneRaw = saidPhone ? spokenPhone(saidPhone) : null;
       // Sin teléfono en una devolución, o si autoriza «este mismo número»: lo da la red y no hay que leerlo
-      const sameNumber = !phoneRaw && (isCallback || a.mismo_numero === true) ? requestPhone(turn.caller ?? null) : null;
+      const sameNumber = (a.mismo_numero === true ? !requestPhone(phoneRaw) : isCallback && !phoneRaw) ? requestPhone(turn.caller ?? null) : null;
       const phone = customerNumber(sameNumber ?? requestPhone(phoneRaw), ownNumbers);
       if (!nombre || !phone) {
         // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto

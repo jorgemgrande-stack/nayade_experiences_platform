@@ -549,10 +549,10 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(await say({ telefono: "seis uno uno cero cero" })).toMatch(/Solo han llegado 5 cifras/);
       expect(await say({ telefono: "611000111", email: "ana arroba ejemplo" })).toMatch(/detrás de la arroba, con su terminación/);
       expect(await say({ telefono: "611000111", email: "ana punto prueba" })).toMatch(/falta la arroba/);
-      const said = { telefono: "seiscientos once cero cero cero ciento once", email: "ana punto prueba arroba gmail punto com" };
-      expect(await say(said)).toContain("teléfono 6 1 1, 0 0 0, 1 1 1; correo a n a punto p r u e b a arroba gmail punto com.");
+      const said = { telefono: "seiscientos once cero cero cero ciento once", email: "ana punto prueba arroba ejemplo punto es" };
+      expect(await say(said)).toContain("teléfono 6 1 1, 0 0 0, 1 1 1; correo a n a punto p r u e b a arroba e j e m p l o punto e s.");
       expect(await say({ ...said, confirmado: true })).toMatch(/^Solicitud registrada/);
-      expect(w2.leads.map((l) => [l.phone, l.email])).toEqual([["+34611000111", "ana.prueba@gmail.com"]]);
+      expect(w2.leads.map((l) => [l.phone, l.email])).toEqual([["+34611000111", "ana.prueba@ejemplo.es"]]);
     });
 
     it("con permiso usa el número desde el que llama también en un presupuesto, sin leerlo", async () => {

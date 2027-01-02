@@ -61,11 +61,31 @@ export function spokenPhone(raw: string): string {
   return tokens.every((t) => /^(\+?\d+|\+)$/.test(t)) ? tokens.join("") : raw.trim();
 }
 
+const isDigits = (t: string): boolean => /^\d+$/.test(t);
+const isNumber = (t: string): boolean => isDigits(t) || own(UNITS, t) !== undefined || own(TENS, t) !== undefined || own(HUNDREDS, t) !== undefined;
+
+/**
+ * Las palabras dichas entre dos signos. Solo se juntan si son deletreo (letras y cifras sueltas) o una palabra seguida de su
+ * número; cualquier otra cosa («sí, ana», «cinco estrellas», «gracias») se deja separada, que no pasa por correo.
+ */
+function joinGroup(tokens: string[]): string {
+  const doubt = tokens.join(" ");
+  if (tokens.length < 2) return doubt;
+  if (tokens.includes("mil")) return doubt;
+  if (tokens.every((t) => t.length === 1 || isNumber(t) || t === "doble" || t === "triple" || own(LETTERS, t) !== undefined)) {
+    return digitsFromWords(tokens).map((t) => own(LETTERS, t) ?? t).join("");
+  }
+  const from = tokens.findIndex((t) => isNumber(t) || t === "doble" || t === "triple");
+  if (from !== 1) return doubt;
+  const tail = digitsFromWords(tokens.slice(1));
+  return tail.every(isDigits) ? tokens[0] + tail.join("") : doubt;
+}
+
 /** Un correo dictado, escrito. No añade terminaciones ni dominios: si falta algo, sigue faltando. */
 export function spokenEmail(raw: string): string {
   const trimmed = raw.trim();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return trimmed.toLowerCase();
-  let s = ` ${plain(trimmed).replace(/[,;:]/g, " ")} `
+  let s = ` ${plain(trimmed).replace(/[.!?\s]+$/, "").replace(/[,;:]/g, " ")} `
     .replace(/^ (?:(?:mi|el) )?(?:correo|email|e-mail)(?: electronico)? es /, " ")
     .replace(/ (?:guion bajo|barra baja|subrayado) /g, " _ ")
     .replace(/ (?:guion medio|guion) /g, " - ")
@@ -80,13 +100,15 @@ export function spokenEmail(raw: string): string {
     return letter && same ? ` ${letter}` : all;
   });
   s = s.replace(/ doble ([a-zñ]|ele|erre|ese|ene|ce) /g, (_all, name: string) => { const l = name.length === 1 ? name : LETTERS[name]; return ` ${l} ${l} `; });
-  const at = s.split(" @ ");
-  const joined = at.map((part, i) => {
-    let tokens = digitsFromWords(part.split(/\s+/).filter(Boolean));
-    // Los nombres de letra solo se traducen si todo lo dicho antes de la arroba es deletreo: «pe» no rompe una palabra
-    const spelled = i === 0 && tokens.every((t) => t.length === 1 || /^\d+$/.test(t) || own(LETTERS, t) !== undefined);
-    if (spelled && tokens.length > 2) tokens = tokens.map((t) => own(LETTERS, t) ?? t);
-    return tokens.join("");
-  });
-  return joined.join("@");
+  const joined = s.split(" @ ").map((part) => {
+    const groups: string[][] = [[]];
+    const signs: string[] = [];
+    for (const t of part.split(/\s+/).filter(Boolean)) {
+      if (t === "." || t === "_" || t === "-") { signs.push(t); groups.push([]); }
+      else groups[groups.length - 1].push(t);
+    }
+    return groups.map((g, i) => joinGroup(g) + (signs[i] ?? "")).join("");
+  }).join("@");
+  // Un signo suelto al final no forma parte de la dirección
+  return joined.replace(/[._-]+$/, "");
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { spokenEmail, spokenPhone } from "./spokenData";
+import { spokenEmail, spokenPhone } from "../shared/spokenData";
 
 describe("correo dictado", () => {
   it.each([
-    ["ana punto prueba arroba gmail punto com", "ana.prueba@gmail.com"],
+    ["ana punto prueba arroba ejemplo punto com", "ana.prueba@ejemplo.com"],
     ["A N A arroba ejemplo punto es", "ana@ejemplo.es"],
     ["a ene a guion bajo dos tres arroba ejemplo punto es", "ana_23@ejemplo.es"],
     ["uve de Valencia a ele arroba ejemplo punto es", "val@ejemplo.es"],
@@ -14,10 +14,30 @@ describe("correo dictado", () => {
     ["maría arroba ejemplo punto es", "maria@ejemplo.es"],
   ])("%s", (said, written) => expect(spokenEmail(said)).toBe(written));
 
-  it("no completa lo que falta ni rompe palabras", () => {
-    expect(spokenEmail("ana arroba gmail")).toBe("ana@gmail");
-    expect(spokenEmail("ana prueba")).toBe("anaprueba");
-    expect(spokenEmail("pe ruiz arroba ejemplo punto es")).toBe("peruiz@ejemplo.es");
+  it("no completa lo que falta", () => {
+    expect(spokenEmail("ana arroba ejemplo")).toBe("ana@ejemplo");
+  });
+
+  it.each([
+    "si, ana@ejemplo.es",
+    "no, es ana arroba ejemplo punto es",
+    "correo: ana@ejemplo.es",
+    "ana arroba ejemplo punto es, gracias",
+    "ana arroba ejemplo punto com o punto es",
+    "ana@ejemplo.com o ana@ejemplo.es",
+    "ana prueba arroba ejemplo punto es",
+    "info arroba cien por cien punto es",
+    "ventas arroba cinco estrellas punto com",
+    "info arroba una casa punto es",
+    "ana mil novecientos ochenta arroba ejemplo punto es",
+    "ana dos mil arroba ejemplo punto es",
+  ])("ante la duda no forma un correo: %s", (said) => {
+    expect(spokenEmail(said)).not.toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/);
+  });
+
+  it("un signo final no se queda en la dirección", () => {
+    expect(spokenEmail("ana arroba ejemplo punto com.")).toBe("ana@ejemplo.com");
+    expect(spokenEmail("ana arroba ejemplo punto es punto")).toBe("ana@ejemplo.es");
   });
 });
 
