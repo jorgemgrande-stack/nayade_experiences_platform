@@ -119,7 +119,7 @@ describe("configurador, cotizador y prueba gratuita", () => {
     expect(calc).toContain("renderLink(href, trialText, cls, true)");
     expect(calc).toContain("sticky bottom-0");
     expect(calc).toContain("lg:hidden");
-    expect(read("client/src/components/site/PageBlocksView.tsx")).toContain('data-bx-btn={b.bx && !plain ? "" : undefined}');
+    expect(read("client/src/components/site/PageBlocksView.tsx")).toContain("plain?: boolean) => plain ? (");
     expect(read("client/src/components/site/TrialSignup.tsx")).toContain('PAIR_LAYOUT[data.pairLayout ?? "auto"]');
   });
 
