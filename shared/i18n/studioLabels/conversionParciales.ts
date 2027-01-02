@@ -7,5 +7,5 @@ export const STUDIO_DE_CONVERSION_PARCIALES: Record<string, string> = {
   "Con «Cada módulo», el carrusel no tiene el límite de ocho columnas; en el lienzo los módulos se ven apilados.": "Mit „Jedes Modul“ gilt die Grenze von acht Spalten nicht; im Editor werden die Module untereinander angezeigt.",
   "Otro icono al pasar el cursor": "Anderes Symbol beim Überfahren",
   "Se ve al pasar el cursor o al enfocar con el teclado. No se aplica con un dibujo propio.": "Erscheint beim Überfahren oder bei Tastaturfokus. Gilt nicht für eigene Zeichnungen.",
-  "Se ve al pasar el cursor o al enfocar dentro del elemento. No se aplica en el diseño «Píldoras».": "Erscheint beim Überfahren oder bei Fokus im Element. Gilt nicht für das Design „Pillen“.",
+  "Se ve al pasar el cursor o al enfocar dentro del elemento. No se aplica con un dibujo propio ni con foto.": "Erscheint beim Überfahren oder bei Fokus im Element. Gilt nicht mit eigener Zeichnung oder mit Foto.",
 };

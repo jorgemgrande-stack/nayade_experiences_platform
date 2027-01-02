@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupStep, ixChoice, type IxRule } from "../shared/studio/interactions";
+import { groupStep, ixChoice, tabListCurrent, tabListVertical, type IxRule } from "../shared/studio/interactions";
 import { iconPartSelectors, partLookCss } from "../shared/studio/partLooks";
 
 const rule = (on: IxRule["on"], action: IxRule["do"][number]): IxRule => ({ id: "r", on, do: [action] });
@@ -18,6 +18,17 @@ describe("045: diagrama con ratón, teclado, foco y toque", () => {
     expect(groupStep("End", 3, 7)).toBe(6);
     expect(groupStep("Tab", 3, 7)).toBeNull();
     expect(groupStep("ArrowRight", 0, 1)).toBeNull();
+  });
+  it("el panel toma el nombre de la pestaña elegida y, sin elegir, de la primera", () => {
+    const g = { ids: ["a", "b"], values: ["0", "1"] };
+    expect(tabListCurrent(g, "1")).toBe("b");
+    expect(tabListCurrent(g, undefined)).toBe("a");
+    expect(tabListCurrent(g, "9")).toBe("a");
+  });
+  it("la lista se anuncia vertical solo si los nodos se apilan", () => {
+    expect(tabListVertical([{ x: 100, y: 0 }, { x: 110, y: 200 }])).toBe(true);
+    expect(tabListVertical([{ x: 0, y: 100 }, { x: 300, y: 110 }])).toBe(false);
+    expect(tabListVertical([])).toBe(false);
   });
   it("el estilo «Con foco» del recuadro llega al nodo pulsable que lo envuelve", () => {
     const out = partLookCss({ icon: { focus: { outline: { w: 3, color: "#a855f7" } } } }, iconPartSelectors("i1"));

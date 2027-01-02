@@ -2804,14 +2804,16 @@ function FeaturePills({ b, preview, badge, badgeStyle, glyphClass, glyphStyle }:
       {d.items.map((it, i) => {
         const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
         const sk = skinOf(it.app);
+        const Hover = !it.svg && !it.imageUrl && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
         return (
-          <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-card px-4 py-2 text-card-foreground shadow-sm", d.iconGap === "s" ? "gap-1" : d.iconGap === "l" ? "gap-4" : "gap-2", sk.cls)}>
+          <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-card px-4 py-2 text-card-foreground shadow-sm", d.iconGap === "s" ? "gap-1" : d.iconGap === "l" ? "gap-4" : "gap-2", Hover && "group/ic", sk.cls)}>
             {sk.layers}
             {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
               <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, "32px")} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className="h-6 w-6 shrink-0 rounded-full object-cover" />
             ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={badge} style={badgeStyle}>
-                <Icon className={glyphClass} style={glyphStyle} aria-hidden />
+                <Icon className={cn(glyphClass, Hover && ICON_REST)} style={glyphStyle} aria-hidden />
+                {Hover && <Hover data-icon-hover className={cn(glyphClass, ICON_HOVER)} style={glyphStyle} aria-hidden />}
               </span>
             )}
             <span className="min-w-0 [overflow-wrap:anywhere]">
