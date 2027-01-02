@@ -4902,7 +4902,7 @@ function TabsSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview
       {items.map((x, i) => {
         const head = x.data.columns.flatMap((c) => c.blocks)[0];
         return (
-          <div key={x.id} role="tab" id={`${uid}-t${i}`} aria-controls={`${uid}-p${i}`} aria-selected={i === current} tabIndex={i === current ? 0 : -1} onClick={() => choose(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(i); } }} className={tabClass(i === current)}>
+          <div key={x.id} role="tab" id={`${uid}-t${i}`} aria-controls={`${uid}-p${i}`} aria-selected={i === current} tabIndex={i === current ? 0 : -1} onClick={() => choose(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); choose(i); } }} className={tabClass(i === current)}>
             {one(head)}
           </div>
         );
