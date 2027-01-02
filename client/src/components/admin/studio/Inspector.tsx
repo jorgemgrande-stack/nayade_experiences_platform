@@ -23,6 +23,7 @@ import { ItemAppearanceEditor } from "@/components/admin/studio/ItemAppearanceEd
 import { cloneAppearance, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { TypographyEditor } from "@/components/admin/studio/TypographyEditor";
 import { LookEditor } from "@/components/admin/studio/LookEditor";
+import { PartLooksEditor } from "@/components/admin/studio/PartLooksEditor";
 import { PositionEditor } from "@/components/admin/studio/PositionEditor";
 import { AnimationEditor } from "@/components/admin/studio/AnimationEditor";
 import { BoxEditor } from "@/components/admin/studio/BoxEditor";
@@ -270,6 +271,7 @@ export function BlockInspector({
           {pro && <LayersEditor block={block} update={update} />}
           {pro && <TypographyEditor block={block} update={update} />}
           {pro && <LookEditor block={block} update={update} />}
+          {pro && <PartLooksEditor key={block.id} block={block} update={update} />}
           {pro && <DividerEditor block={block} update={update} />}
           <p className="rounded-md bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">{tx("Lo de aquí abajo cambia en los tres tamaños.")}</p>
           {designFields.some((f) => !LEGACY_FOCUS.has(f.key)) && <StyleGroup title={tx("Distribución")}>{designFields.filter((f) => !LEGACY_FOCUS.has(f.key)).map(control)}</StyleGroup>}
@@ -1192,6 +1194,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                 ))}
                 {field.appearance && (
                   <ItemAppearanceEditor
+                    measures={field.measures}
                     app={(item as unknown as { app?: ItemAppearance }).app}
                     canApplyAll={value.length > 1}
                     onChange={(next, k) => write((cur) => patchByKey(cur, key, () => ({ app: next } as unknown as Partial<Record<string, string>>)), !/^(reset|add)/.test(k))}

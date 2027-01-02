@@ -7,6 +7,8 @@
  * edición, un bloque sin diseño propio se pinta exactamente igual que antes de Elephant Studio.
  */
 import { inlineTitleHtml } from "@shared/studio/titleRuns";
+import { overlaySpotStyle } from "@shared/studio/overlaySpot";
+import { gridColumnSteps, lastRowCss } from "@shared/studio/lastRow";
 import { applyMarksToSelection } from "@/lib/richMarksDom";
 import { handleUndoKey } from "@/lib/studio/undoKeys";
 import { useDeviceKind } from "@/hooks/useDeviceKind";
@@ -111,6 +113,7 @@ import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 import { IMAGE_SIZES, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
+import { iconPartSelectors, imagePartSelectors, partLookCss } from "@shared/studio/partLooks";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
@@ -172,6 +175,11 @@ export interface StudioEdit {
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
 const BlockCtx = createContext<PageBlock | null>(null);
+/** 053: pestaña de la parte seleccionada en el editor (`items.N.campo`), para enseñarla en el lienzo. */
+const selectedTab = (ed: StudioEdit | null, blockId: string): number | undefined => {
+  const m = ed?.selectedPart?.blockId === blockId ? /^items\.(\d+)\./.exec(ed.selectedPart.key) : null;
+  return m ? Number(m[1]) : undefined;
+};
 /** Bloque bajo el puntero en el lienzo: solo se resalta el más interior (no la sección que lo contiene) */
 const HoverCtx = createContext<{ id: string | null; set: (id: string | null) => void } | null>(null);
 
@@ -1110,7 +1118,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure {...geoAttr(b, "content")} className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
+      <figure {...geoAttr(b, "content")} {...(b.partLooks ? { "data-img-look": b.id } : {})} className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -1130,6 +1138,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
       </figure>
+      {b.partLooks && <style>{partLookCss(b.partLooks, imagePartSelectors(b.id))}</style>}
     </section>
   );
 }
@@ -1419,6 +1428,8 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
   const second = itemButton(ed, b.id, c.button2Label ?? "", c.button2Url ?? "");
   const button = "border-white/80 bg-transparent text-white hover:bg-white hover:text-black";
   const sk = skinOf(c.app);
+  const iconSpot = overlaySpotStyle(b.data.iconPos, b.data.iconX, b.data.iconY);
+  const pad = ownPad(c.app, `${b.id}-${i}`);
   return (
     <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
@@ -1428,8 +1439,10 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
       {sk.layers}
-      <div data-fx="layer" {...geoAttr(b, "pad")} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
-        {(c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
+      {iconSpot && (c.iconUrl || c.iconSvg) && <span data-card-icon="" className="z-10" style={iconSpot}><IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} /></span>}
+      {pad.rule}
+      <div data-fx="layer" {...geoAttr(b, "pad")} data-ia-pad={pad.attr} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center [text-shadow:0_1px_6px_rgba(0,0,0,0.55)]">
+        {!iconSpot && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
         {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={cn(CARD_EYEBROW, "text-white/80")} placeholder="Antetítulo" />}
         <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-xl font-semibold text-white" placeholder="Título de la tarjeta" />
         <Txt k={`items.${i}.text`} value={c.text} as="p" multiline className="whitespace-pre-line text-sm leading-relaxed text-white/90" placeholder="Texto (opcional)" />
@@ -1594,6 +1607,10 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     const itemLink = !ed && !!itemLinkOf(c);
     const linkAll = d.cardLinkAll === "on" && !ed && !itemLink;
     const ratio = CARD_RATIO[d.cardRatio ?? "auto"] ?? CARD_RATIO.auto;
+    const iconSpot = overlaySpotStyle(d.iconPos, d.iconX, d.iconY);
+    const badgeSpot = overlaySpotStyle(d.badgePos, d.badgeX, d.badgeY);
+    const stateSpot = overlaySpotStyle(d.statePos, d.stateX, d.stateY);
+    const pad = ownPad(c.app, `${b.id}-${i}`);
     const sk = skinOf(c.app);
     return (
       <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("flex h-full flex-col overflow-hidden bg-card text-card-foreground transition", CARD_RADIUS[d.cardRadius ?? "auto"], CARD_BORDER[d.cardBorder ?? "auto"], CARD_SHADOW[d.cardShadow ?? "auto"], horizontal && "md:flex-row", linkAll && "relative", sk.cls)} data-blk-link={itemLink ? "" : undefined}>
@@ -1615,12 +1632,21 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
               </div>
             )}
             {(c.badge || (ed && ed.selectedId === b.id)) && (
-              <Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" />
+              badgeSpot ? (
+                <span className="z-10" style={badgeSpot}><Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="whitespace-nowrap rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" /></span>
+              ) : (
+                <Txt k={`items.${i}.badge`} value={c.badge ?? ""} as="span" className="absolute left-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-sm" placeholder="Etiqueta" />
+              )
             )}
-            {parseState(c.badgeState) && <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />}
+            {parseState(c.badgeState) && (stateSpot
+              ? <span className="z-10 whitespace-nowrap" style={stateSpot}><StatusBadge state={parseState(c.badgeState)!} locale={lang} className="bg-background/90 shadow-sm" /></span>
+              : <StatusBadge state={parseState(c.badgeState)!} locale={lang} className="absolute right-3 top-3 bg-background/90 shadow-sm" />)}
+            {iconSpot && (c.iconUrl || c.iconSvg) && <span data-card-icon="" className="z-10" style={iconSpot}><IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} /></span>}
           </div>
         </ImageSlot>
-        <div data-fx="layer" {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
+        {pad.rule}
+        <div data-fx="layer" {...geoAttr(b, "pad")} data-ia-pad={pad.attr} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
+          {d.standardIcon === "on" && !iconSpot && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
           {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={CARD_EYEBROW} placeholder="Antetítulo" />}
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
@@ -1656,6 +1682,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
     );
   });
   const per = Number(d.columns) || 3;
+  const lastCss = d.layout === "carousel" ? "" : lastRowCss(b.id, cards.length, gridColumnSteps(d.columns, d.columnsTablet, d.columnsMobile), d.lastRow);
   return (
     <section className="container py-10 md:py-14">
       {(d.title || d.intro || ed) && (
@@ -1669,7 +1696,10 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           {cards}
         </Carousel>
       ) : (
-        <div {...geoAttr(b, "content")} className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={deviceCols(d.columnsTablet, d.columnsMobile).style}>{cards}</div>
+        <>
+          {lastCss && <style>{lastCss}</style>}
+          <div {...geoAttr(b, "content")} data-last-row={lastCss ? b.id : undefined} className={cn("grid gap-5 md:gap-6", CARD_COLS[d.columns] ?? CARD_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={deviceCols(d.columnsTablet, d.columnsMobile).style}>{cards}</div>
+        </>
       )}
     </section>
   );
@@ -1727,6 +1757,7 @@ function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: 
   return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
+  if (bx?.svg) return <span data-bx-icon="" aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={bx.svg} className="block h-full w-full object-contain" /></span>;
   const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
   return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
 }
@@ -2262,23 +2293,47 @@ function SeparatorBlock({ b }: { b: BlockOf<"separator"> }) {
 
 const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-12 w-12", icon: "h-6 w-6" }, m: { box: "h-16 w-16", icon: "h-9 w-9" }, l: { box: "h-24 w-24", icon: "h-14 w-14" } };
 
+/** 039: colores propios del icono. Van como variables y clases para que «Estilo de una parte» (estados) pueda sustituirlos. */
+function iconColors(d: BlockOf<"icon">["data"]): { vars: CSSProperties; className: string } {
+  const vars: Record<string, string> = {};
+  const cls: string[] = [];
+  if (d.glyphColor) { vars["--icon-fg"] = d.glyphColor; cls.push("text-[color:var(--icon-fg)]"); }
+  if (d.boxColor) { vars["--icon-bg"] = d.boxColor; cls.push("bg-[color:var(--icon-bg)]"); }
+  if (d.boxColor && d.boxColor2) { vars["--icon-img"] = `linear-gradient(135deg,${d.boxColor},${d.boxColor2})`; cls.push("bg-[image:var(--icon-img)]"); }
+  return { vars: vars as CSSProperties, className: cls.join(" ") };
+}
+/** 046: icono arriba o al lado, por dispositivo (tableta hereda de ordenador y móvil de tableta). */
+function iconFlow(desktop?: string, tablet?: string, mobile?: string): string {
+  const base = desktop === "row" ? "row" : "stack";
+  const t = tablet === "row" || tablet === "stack" ? tablet : base;
+  const m = mobile === "row" || mobile === "stack" ? mobile : t;
+  return cn(
+    base === "row" ? "flex-row gap-3 text-left" : "flex-col gap-2",
+    t !== base && (t === "row" ? "md:max-lg:flex-row md:max-lg:gap-3 md:max-lg:text-left" : "md:max-lg:flex-col md:max-lg:gap-2 md:max-lg:text-center"),
+    m !== base && (m === "row" ? "max-md:flex-row max-md:gap-3 max-md:text-left" : "max-md:flex-col max-md:gap-2 max-md:text-center"),
+  );
+}
+
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
   const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
+  const colors = iconColors(d);
+  const flow = iconFlow(d.layout, d.layoutTablet, d.layoutMobile);
   const body = (
     <>
-      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
+      <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn(flow.includes("flex-row") && "shrink-0", "flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"), colors.className)} style={{ ...own.box, ...colors.vars }}>
         <Icon className={size.icon} style={own.glyph} aria-hidden />
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
   );
-  const box = cn("inline-flex flex-col items-center gap-2", d.linkUrl && "min-h-11 min-w-11");
+  const box = cn("inline-flex items-center", flow, d.linkUrl && "min-h-11 min-w-11");
   return (
-    <section className={cn("container py-4", d.align === "center" && "text-center")}>
+    <section {...(b.partLooks ? { "data-icon-look": b.id } : {})} className={cn("container py-4", d.align === "center" && "text-center")}>
+      {b.partLooks && <style>{partLookCss(b.partLooks, iconPartSelectors(b.id))}</style>}
       {d.linkUrl && !ed ? (
         <SmartLink href={d.linkUrl} preview={preview} className={box}>
           {body}
@@ -2318,7 +2373,7 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
           const link = (
             <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={it.bx?.icon ? it.bx : d.bx} />
+              <BxIcon bx={it.bx?.icon || it.bx?.svg ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -2558,39 +2613,54 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const rows = d.variant === "rows";
-  const shape = d.iconShape ?? (rows ? "circle" : "auto");
+  const pills = d.variant === "pills";
+  const shape = d.iconShape ?? (rows ? "circle" : pills ? "none" : "auto");
   const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
   const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
   const own = iconMeasures(d.iconBoxPx, d.iconGlyphPx, d.iconRadiusPx);
+  const iconSpot = overlaySpotStyle(d.iconPos, d.iconX, d.iconY);
   const badgeStyle: CSSProperties = { ...own.box, ...(d.iconColor ? { color: d.iconColor } : {}), ...(d.iconBg && shape !== "none" ? { backgroundColor: d.iconBg } : {}) };
+  const grid = !rows && !pills;
+  const lastCss = grid && d.columns !== "1" ? lastRowCss(b.id, d.items.length, gridColumnSteps(d.columns, d.columnsTablet, d.columnsMobile), d.lastRow) : "";
+  const linkBottom = grid && d.linkBottom === "on";
   return (
     <section className="container py-10 md:py-14">
+      {lastCss && <style>{lastCss}</style>}
       {(d.title || d.intro || ed) && (
         <div className={cn("mb-8 md:mb-10", !rows && "mx-auto max-w-2xl text-center")}>
           <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
-      <div {...geoAttr(b, "content")} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={rows ? undefined : deviceCols(d.columnsTablet, d.columnsMobile).style}>
+      {pills ? <FeaturePills b={b} preview={preview} badge={cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-6 w-6", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-lg", shape !== "none" && "bg-primary/10")} badgeStyle={badgeStyle} glyphClass={size?.icon ?? "h-5 w-5"} glyphStyle={own.glyph} /> : (
+      <div {...geoAttr(b, "content")} data-last-row={lastCss ? b.id : undefined} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={rows ? undefined : deviceCols(d.columnsTablet, d.columnsMobile).style}>
         {d.items.map((it, i) => {
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
+          const pad = ownPad(it.app, `${b.id}-${i}`);
+          const bleed = !rows && it.app?.box?.pad !== undefined ? it.app.box.pad : undefined;
           return (
-            <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
+            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), iconSpot && "relative", sk.cls)}>
               {sk.layers}
-              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
-                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+              {pad.rule}
+              {iconSpot && !partGone(b, `items.${i}.icon`) && (
+                <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, "z-10")} style={{ ...badgeStyle, ...iconSpot }}>
+                  <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
+                </span>
+              )}
+              {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) || (iconSpot && !it.imageUrl) ? null : it.imageUrl ? (
+                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} style={bleed === undefined ? undefined : { marginInline: -bleed, marginTop: -bleed, width: `calc(100% + ${bleed * 2}px)` }} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
               </span>
               )}
-              <div className="min-w-0">
+              <div className={cn("min-w-0", linkBottom && "flex flex-1 flex-col")}>
               {(it.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={it.eyebrow ?? ""} as="p" className={cn("min-w-0 [overflow-wrap:anywhere]", CARD_EYEBROW)} placeholder="Antetítulo" />}
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
-                <SmartLink href={it.linkUrl} preview={preview} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4">
+                <SmartLink href={it.linkUrl} preview={preview} className={cn(linkBottom ? "mt-auto self-start pt-3" : "mt-3", "inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4")}>
                   {!ed && partIdle(b, `items.${i}.linkLabel`) ? it.linkLabel : <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" />}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
                 </SmartLink>
               ) : null}
@@ -2599,7 +2669,43 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           );
         })}
       </div>
+      )}
     </section>
+  );
+}
+
+/** Ventajas en «Píldoras»: icono y texto en una cápsula ajustada a su contenido, varias por fila. */
+function FeaturePills({ b, preview, badge, badgeStyle, glyphClass, glyphStyle }: { b: BlockOf<"features">; preview?: boolean; badge: string; badgeStyle: CSSProperties; glyphClass: string; glyphStyle: CSSProperties }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  return (
+    <div {...geoAttr(b, "content")} data-pills="" className={cn("flex flex-wrap items-center gap-3", d.pillAlign === "center" && "justify-center", d.pillAlign === "end" && "justify-end")}>
+      {d.items.map((it, i) => {
+        const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
+        const sk = skinOf(it.app);
+        return (
+          <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-card px-4 py-2 text-card-foreground shadow-sm", d.iconGap === "s" ? "gap-1" : d.iconGap === "l" ? "gap-4" : "gap-2", sk.cls)}>
+            {sk.layers}
+            {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
+              <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, "32px")} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className="h-6 w-6 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={badge} style={badgeStyle}>
+                <Icon className={glyphClass} style={glyphStyle} aria-hidden />
+              </span>
+            )}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <Txt k={`items.${i}.title`} value={it.title} as="span" className="text-sm font-semibold text-foreground" placeholder="Título" />
+              {(it.text || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.text`} value={it.text} as="span" className="ml-2 text-sm text-muted-foreground" placeholder="Texto (opcional)" />}
+              {it.linkLabel && it.linkUrl ? (
+                <SmartLink href={it.linkUrl} preview={preview} className="ml-2 text-sm font-semibold text-brand-strong underline underline-offset-4">
+                  <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" /><span className="sr-only">: {it.title}</span>
+                </SmartLink>
+              ) : null}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -2651,7 +2757,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     hidden: (k) => partGone(b, k),
     idle: (k) => partIdle(b, k),
     plain: (k) => !ed && partIdle(b, k),
-  }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
+  }} blockId={b.id} deepLinks={!ed && !preview} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} partIndex={selectedTab(ed, b.id)} onIndex={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined} looks={b.partLooks} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} preview={preview || !!ed} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
@@ -3691,6 +3797,14 @@ function skinOf(app: ItemAppearance | undefined): { style?: CSSProperties; attr?
   };
 }
 
+/** Relleno propio de un elemento: gana a las «Medidas interiores» comunes del bloque (más específico). Sin él, nada. */
+function ownPad(app: ItemAppearance | undefined, key: string): { attr?: string; rule: ReactNode } {
+  const pad = app?.box?.pad;
+  if (pad === undefined) return { rule: null };
+  const sel = `[data-ia-pad="${key}"]`;
+  return { attr: key, rule: <style>{`${sel}${sel}${sel}{padding:${Number(pad)}px!important}`}</style> };
+}
+
 /** Separadores de sección (ES-014): forma predefinida en el borde superior y/o inferior, por encima del fondo y sin capturar clics. */
 function DividerShapeSvg({ d, edge }: { d: Divider; edge: "top" | "bottom" }) {
   return (
@@ -4407,6 +4521,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
         label={b.label || "Carrusel"}
         pro={pro}
         autoplay={raw.carAutoplay === "on" && !ed}
+        overflowVisible={raw.carOverflow === "visible"}
         intervalMs={(Number.isFinite(secs) && secs > 0 ? secs : 5) * 1000}
         blockId={b.id}
         editing={!!ed}

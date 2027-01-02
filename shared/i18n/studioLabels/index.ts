@@ -47,6 +47,7 @@ import { STUDIO_DE_COMPARADOR_CIERRE } from "./comparadorCierre";
 import { STUDIO_DE_AGENTES } from "./agentes";
 import { STUDIO_DE_CIERRE_039_044 } from "./cierre039044";
 import { STUDIO_DE_ENLACE_COMPONENTE } from "./enlaceComponente";
+import { STUDIO_DE_TARJETAS_ICONOS } from "./tarjetasIconos";
 import { STUDIO_DE_CONVERSION_COMPOSICION } from "./conversionComposicion";
 import { STUDIO_DE_COMPOSICION_LIENZO } from "./composicionLienzo";
 import { STUDIO_DE_ESCALADO_COMPOSICION } from "./escaladoComposicion";
@@ -58,6 +59,7 @@ import { STUDIO_DE_GEOMETRIA_INTERIOR } from "./geometriaInterior";
 import { STUDIO_DE_BORRADOR_CABECERA } from "./borradorCabecera";
 import { STUDIO_DE_CAPAS_GEOMETRIA } from "./capasGeometria";
 import { STUDIO_DE_PRECIOS_PRESENTACION } from "./preciosPresentacion";
+import { STUDIO_DE_CARRUSEL_PESTANAS } from "./carruselPestanas";
 
 export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES,
   ...STUDIO_DE_INTERACCIONES,
@@ -86,6 +88,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_AGENTES,
   ...STUDIO_DE_CIERRE_039_044,
   ...STUDIO_DE_ENLACE_COMPONENTE,
+  ...STUDIO_DE_TARJETAS_ICONOS,
   ...STUDIO_DE_CONVERSION_COMPOSICION,
   ...STUDIO_DE_COMPOSICION_LIENZO,
   ...STUDIO_DE_ESCALADO_COMPOSICION,
@@ -96,6 +99,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_GEOMETRIA_INTERIOR,
   ...STUDIO_DE_BORRADOR_CABECERA,
   ...STUDIO_DE_CAPAS_GEOMETRIA,
+  ...STUDIO_DE_CARRUSEL_PESTANAS,
 };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */
