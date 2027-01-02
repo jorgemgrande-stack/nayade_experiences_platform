@@ -581,6 +581,7 @@ const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) 
   /** ES-037: solo `true` se guarda */
   locked: (raw) => (raw === true ? true : undefined),
   unclip: (raw) => (raw === true ? true : undefined),
+  padInBox: (raw) => (raw === true ? true : undefined),
   comp: normalizeComp,
   /** ES-045: botones de precisión de todo el bloque */
   bx: normalizeButtonPrecision,

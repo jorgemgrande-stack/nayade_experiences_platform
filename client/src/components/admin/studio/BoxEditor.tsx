@@ -164,6 +164,9 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Medidas exactas para este tamaño. Predeterminado = la medida de siempre. Con «mín», «máx» o «clamp» la medida se adapta sola a la pantalla.")}</p>
       <DimInput id={`${block.id}-${device}-w`} label={tx("Anchura")} value={own.w} onChange={setDim("w")} allowAuto />
       <DimInput id={`${block.id}-${device}-h`} label={tx("Altura")} value={own.h} onChange={setDim("h")} allowAuto />
+      {(own.h || own.minH) && (
+        <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={!!own.stretch} data-box-stretch onChange={(e) => patch({ stretch: e.target.checked ? true : undefined }, "stretch")} className="accent-primary" />{tx("El fondo y el borde ocupan la altura indicada")}</label>
+      )}
       <details className="rounded-md border border-border p-2">
         <summary className="cursor-pointer text-xs font-medium">{tx("Mínimos y máximos")}</summary>
         <div className="mt-2 space-y-2">

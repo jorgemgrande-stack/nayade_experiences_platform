@@ -23,7 +23,7 @@ import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { FitFrame } from "@/components/site/FitFrame";
-import { layoutCss } from "@shared/studio/layoutCss";
+import { layoutCss, stretchesBox } from "@shared/studio/layoutCss";
 import { geoAttr, hasGeo } from "@shared/studio/innerGeometry";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
@@ -3734,7 +3734,8 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   useActiveBreakpoints();
   const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
   const insetAbove = hasAboveShadow(block.look);
-  if (!block.style && !block.layers?.length && !insetAbove) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const stretch = stretchesBox(block);
+  if (!block.style && !block.layers?.length && !insetAbove && !stretch) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
   if (isCustomized(block, "headingSize")) s.headingSize = "auto";
@@ -3787,7 +3788,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   const body = bg.layers || comp.outerStyle || (s.contentWidth !== "auto" && !ownWidth) ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
-      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} data-lay-fill={stretch ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
         {css && <style>{css}</style>}
         {body}
       </div>
@@ -3797,7 +3798,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   return (
     <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
       {css && <style>{css}</style>}
-      <div className={cn(!block.unclip && "overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
+      <div className={cn(!block.unclip && "overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle} data-lay-fill={stretch ? block.id : undefined} data-qr-inbox={block.padInBox ? "" : undefined}>
         {body}
       </div>
     </div>

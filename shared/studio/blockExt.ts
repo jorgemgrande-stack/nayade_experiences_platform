@@ -41,8 +41,10 @@ export interface BlockExt {
   fit?: BlockFit;
   /** No recortar lo que sobresale del bloque cuando lleva capas o foto de fondo (las capas se siguen recortando). Solo `true`. */
   unclip?: true;
+  /** El relleno exacto (`space`) de un bloque con borde, esquinas o sombra se aplica dentro de la caja. Solo `true`. */
+  padInBox?: true;
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx", "link", "fit", "vis", "unclip"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx", "link", "fit", "vis", "unclip", "padInBox"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

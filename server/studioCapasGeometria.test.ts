@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { gradientCss, stopColor } from "../shared/studio/layers";
 import { lookCss } from "../shared/studio/lookCss";
+import { layoutCss } from "../shared/studio/layoutCss";
+import { blockDeviceCss } from "../shared/studio/responsive";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
 const text = (extra: object = {}) => ({ id: "b1", type: "text", data: { title: "A", body: "x" }, ...extra });
@@ -44,5 +46,26 @@ describe("sombra interior sobre las capas y el fondo", () => {
   });
   it("marcada, pasa al elemento propio y no se duplica en el bloque", () => {
     expect(css({ above: true })).toBe('[data-lk="b1"]{box-shadow:none}[data-lk="b1"] [data-lk-inset="b1"]{box-shadow:inset 0px 0px 20px 0px #112233}');
+  });
+});
+
+describe("altura que estira el fondo y espacio interior dentro de la caja", () => {
+  const h = { kind: "len", len: { v: 400, u: "px" } };
+  it("sin marcar, el CSS de dimensiones no cambia", () => {
+    const css = layoutCss(normalizeBlocks([text({ box: { desktop: { h } } })])[0]);
+    expect(css).toContain("height:400px!important");
+    expect(css).not.toContain("data-lay-fill");
+  });
+  it("marcado, la altura llega a la caja visible", () => {
+    const css = layoutCss(normalizeBlocks([text({ box: { desktop: { h, stretch: true } } })])[0]);
+    expect(css).toContain('[data-lay="b1"] :has([data-lay-fill="b1"]),[data-lay="b1"] [data-lay-fill="b1"]{height:100%!important}');
+  });
+  it("el relleno exacto solo entra en la caja si se pide y hay caja", () => {
+    const space = { desktop: { mt: { v: 10, u: "px" }, pt: { v: 30, u: "px" } } };
+    const css = (extra: object) => blockDeviceCss(normalizeBlocks([text({ space, ...extra })])[0]);
+    const before = '[data-qr="b1"]{margin-top:10px!important;padding-top:30px!important}';
+    expect(css({ style: { border: "thin" } })).toContain(before);
+    expect(css({ padInBox: true })).toContain(before);
+    expect(css({ padInBox: true, style: { shadow: "m" } })).toContain('[data-qr="b1"]{margin-top:10px!important}[data-qr="b1"]>[data-qr-inbox]{padding-top:30px!important}');
   });
 });

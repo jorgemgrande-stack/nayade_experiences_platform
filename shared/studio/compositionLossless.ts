@@ -19,7 +19,7 @@ const paragraphs = (s: string): string => s.split(/\n{2,}/).map((p) => p.trim())
 const has = (s: unknown): s is string => typeof s === "string" && s.trim() !== "";
 
 /** Claves de un bloque que se trasladan tal cual a la rejilla que lo sustituye. */
-const CARRIED_KEYS = ["style", "responsive", "space", "layers", "divider", "group", "effects", "label", "interact", "typo", "look", "pos", "box", "vec", "anim", "locked", "bx", "link", "fit", "vis", "unclip"] as const;
+const CARRIED_KEYS = ["style", "responsive", "space", "layers", "divider", "group", "effects", "label", "interact", "typo", "look", "pos", "box", "vec", "anim", "locked", "bx", "link", "fit", "vis", "unclip", "padInBox"] as const;
 
 /** Copia a `to` los ajustes propios de `from` (sin su contenido ni su definición de componente). */
 export function carryBlockProps<T extends PageBlock>(from: PageBlock, to: T): T {
