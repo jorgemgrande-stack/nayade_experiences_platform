@@ -36,11 +36,14 @@ import { SocialIcon } from "@/components/site/SocialIcon";
 import { EditorialColumnsFooter } from "@/components/site/EditorialColumnsFooter";
 import { whatsappTarget } from "@shared/whatsappButton";
 import { usePublicSite } from "@/hooks/usePublicSite";
-import { PageBlocksView } from "@/components/site/PageBlocksView";
+import { preloadable } from "@/lib/preloadable";
 import { BlockStatesProvider } from "@/lib/blockStates";
 import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
 import { setConsentVersion } from "@/lib/consent";
 import { RICH_TEXT_CLASS } from "@/components/site/richText";
+
+/** Los bloques de Studio van en su trozo: el panel no los necesita para arrancar. La web lo pide al abrirse (main.tsx). */
+export const PageBlocksView = preloadable(() => import("@/components/site/PageBlocksView").then((m) => m.PageBlocksView));
 
 export function useTenantTheme() {
   const q = trpc.public.getTheme.useQuery(undefined, PUBLIC_THEME_QUERY);
@@ -568,7 +571,8 @@ export function TenantPage({ slug, locale }: { slug: string; locale?: string }) 
   useMetaDescription(data?.metaDescription);
   // Idioma real del contenido mostrado (en el respaldo es el principal, no el de la URL); el de la URL lo fija SiteDocumentLang
   useContentDocumentLang(i18n?.htmlLang);
-  if (q.isLoading) {
+  const blocksReady = PageBlocksView.useReady(!!data?.blocks);
+  if (q.isLoading || !blocksReady) {
     return (
       <PublicLayout loading>
         <Spinner />
@@ -675,7 +679,8 @@ export function CollectionEntryGate({ prefix, slug }: { prefix: string; slug: st
   const data = q.data ?? null;
   usePageTitle(data?.seo.title ?? null);
   useMetaDescription(data?.seo.description);
-  if (isLoading || (valid && theme?.neutralSite && q.isLoading)) return <Spinner />;
+  const blocksReady = PageBlocksView.useReady(!!data);
+  if (isLoading || (valid && theme?.neutralSite && q.isLoading) || !blocksReady) return <Spinner />;
   if (!data) return <LocaleSlugGate locale={prefix} slug={slug} />;
   return (
     <PublicLayout>

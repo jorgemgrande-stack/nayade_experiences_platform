@@ -50,6 +50,32 @@ describe("ficheros compilados: comprimidos y con caché larga", () => {
     }
   });
 
+  it("al arrancar prepara los compilados, y sin carpeta no falla", async () => {
+    const handler = compressedAssets(dist);
+    await handler.warmed;
+    // Ya preparado: se sirve aunque el fichero desaparezca del disco
+    const file = path.join(dist, "assets", "warm-Zz12Zz34.js");
+    fs.writeFileSync(file, source);
+    const warmed = compressedAssets(dist);
+    await warmed.warmed;
+    fs.rmSync(file);
+    const app = express();
+    app.use(warmed);
+    const s = app.listen(0);
+    try {
+      const status = await new Promise<number>((resolve, reject) => {
+        http.get({ port: (s.address() as { port: number }).port, path: "/assets/warm-Zz12Zz34.js", headers: { "accept-encoding": "br" } }, (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode!));
+        }).on("error", reject);
+      });
+      expect(status).toBe(200);
+    } finally {
+      s.close();
+    }
+    await expect(compressedAssets(path.join(dist, "no-existe")).warmed).resolves.toBeUndefined();
+  });
+
   it("sin compresión, sin huella, inexistente o fuera de la carpeta: el camino de siempre", async () => {
     const plain = await get("/assets/index-Ab12Cd34.js");
     expect(plain.headers["content-encoding"]).toBeUndefined();

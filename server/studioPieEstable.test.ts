@@ -12,7 +12,7 @@ describe("Pie estable mientras carga la página dinámica (ST-11)", () => {
     expect(layout).toContain("loading = false");
   });
   it("solo el estado de carga de la página de empresa lo activa", () => {
-    expect(page).toMatch(/if \(q\.isLoading\) \{\s+return \(\s+<PublicLayout loading>\s+<Spinner \/>/);
+    expect(page).toMatch(/if \(q\.isLoading \|\| !blocksReady\) \{\s+return \(\s+<PublicLayout loading>\s+<Spinner \/>/);
     expect((page.match(/<PublicLayout loading>/g) ?? []).length).toBe(1);
   });
   it("el pie solo se oculta (visibility), no se quita ni se reserva hueco", () => {

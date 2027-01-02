@@ -8,6 +8,9 @@ import { notifyIfReadOnlyBlocked } from "@/lib/readOnlyBlock";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
+import { PageBlocksView } from "./components/TenantTheme";
+import { preloadStoredLocale } from "./i18n/catalog";
+import { isPanelPath } from "@shared/siteAppearance";
 import { CartProvider } from "./contexts/CartContext";
 import { getLoginUrl } from "./const";
 import "./index.css";
@@ -106,6 +109,11 @@ const trpcClient = trpc.createClient({
         splitLink({ condition: () => unbatchedTrpcPath(window.location.pathname), true: httpLink(linkOptions), false: httpBatchLink(linkOptions) }),
       ],
 });
+
+// En paralelo con las primeras consultas, sin retrasar el primer pintado: en la web, los bloques de sus páginas; en el
+// panel, el diccionario del idioma elegido en este navegador (si no es el español, que va en la entrada)
+if (isPanelPath(window.location.pathname)) preloadStoredLocale();
+else void PageBlocksView.preload();
 
 createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>

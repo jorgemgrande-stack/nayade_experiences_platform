@@ -16,7 +16,8 @@ import { Router } from "wouter";
 const m = vi.hoisted(() => ({ locale: "es" as "es" | "de" }));
 vi.mock("@/i18n/I18nProvider", async () => {
   const { createTranslator, createFormatters } = await import("../shared/i18n/core");
-  const { FLAT } = await import("../client/src/i18n/catalog");
+  const { FLAT, loadLocale } = await import("../client/src/i18n/catalog");
+  await loadLocale("de");
   return {
     useI18n: () => {
       const tr = createTranslator(m.locale, FLAT);
