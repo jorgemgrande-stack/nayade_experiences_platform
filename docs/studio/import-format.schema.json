@@ -172,7 +172,8 @@
                     "configurator",
                     "filter_list",
                     "collection_list",
-                    "global_ref"
+                    "global_ref",
+                    "breadcrumbs"
                   ]
                 },
                 "data": {
