@@ -4673,6 +4673,7 @@ function BlockList({ blocks, parent, col, preview, pageTitle, firstTitled }: { b
                       </LinkFrame>,
                     )
                   )
+                )
                 );
               }}
             </IxBlock>
