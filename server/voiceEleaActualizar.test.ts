@@ -160,12 +160,21 @@ describe("turnos para quien dicta", () => {
     "¿Cuál es la dirección de correo electrónico?", "¿Puedes repetírmelo?", "¿Me lo puedes deletrear?", "¿Me dices las últimas cifras?",
     "¿Qué viene después de la arroba?", "¿Cuál es tu correo?", "¿Me das tu nombre y tu teléfono?", "Dime un teléfono de contacto.",
     "Deletréamelo, por favor.", "¿Me lo repites?", "¿Cómo te llamas?", "Perdona, dímelo otra vez.",
+    "¿Me das el correo?", "¿Me puedes dar el teléfono?", "¿Me facilitas el correo?", "¿Me confirmas el teléfono?", "¿Me das el número, por favor?",
+    "¿Y el correo?", "¿Tienes email?", "¿Me pasas tu mail?", "¿Y tu apellido?", "¿A qué teléfono te llamamos?",
+    "¿Cuál es el mejor número para localizarte?", "¿Podrías repetir el número?", "¿Cómo se escribe?", "¿Con quién hablo?",
+    "¿Cómo se llama tu empresa?", "¿Me das tus datos de contacto?", "¿Me dejas algún teléfono o correo?",
+    "Necesito tu correo para anotarlo.", "Déjame un teléfono y te llamamos.", "¿A dónde quieres que te lo mandemos?",
   ])("al pedir un dato espera: %s", (t) => expect(question.test(t)).toBe(true));
 
   it.each([
     "El plan Essential cuesta 29 euros al mes. ¿Te cuadra?", "¿Cuántos profesores tenéis?", "¿Qué fecha te viene bien para la demostración?",
     "¿Te interesa que atendamos por teléfono o por WhatsApp?", "¿Quieres saber el número de sedes que incluye?", "Te llamamos por teléfono. ¿Algo más?",
     "¿Buscas gestionar citas o vender por internet?", "¿Es correcto?",
+    "¿Quieres mantener su número de teléfono actual?", "¿Necesitas un número de teléfono nuevo?", "El asistente atiende tu teléfono las veinticuatro horas, ¿te cuadra?",
+    "¿Te gustaría un correo profesional con tu nombre?", "¿Buscas un nombre de dominio?", "¿Quieres que te llamemos o prefieres un correo?",
+    "¿Os llegan muchas consultas por correo electrónico?", "¿Manejáis muchas cifras o informes?", "¿A qué número de alumnos llegáis?",
+    "¿En qué dirección quieres llevar el negocio?", "Dime, ¿qué te interesa del correo?",
   ])("en la conversación comercial no: %s", (t) => expect(question.test(t)).toBe(false));
 
   it("también si el cliente dicta sin que se lo pidan", () => {

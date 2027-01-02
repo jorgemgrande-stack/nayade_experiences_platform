@@ -26,13 +26,13 @@ const isManaged = (t: any, sendsTransfer: boolean): boolean => OWN_TOOLS.has(t?.
 /** Idioma de dos letras; "" si no lo es (p. ej. «multi»), que no cuenta como cambio de idioma. */
 const lang = (v: unknown): string => /^([a-z]{2})(-|$)/.exec(String(v ?? ""))?.[1] ?? "";
 
+/** Texto comparable de un objeto, sin depender del orden de sus claves. */
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (obj(x) ? Object.fromEntries(Object.entries(x as Obj).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
 /**
  * Deja anotado en el propio asistente qué saludo y despedida escribió la plataforma: así, al actualizar, se distingue un
  * texto ajustado en Vapi (se conserva) de uno nuestro que ha cambiado en el panel (se sustituye).
  */
-/** Texto comparable de un objeto, sin depender del orden de sus claves. */
-const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (obj(x) ? Object.fromEntries(Object.entries(x as Obj).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-
 export function markSent(body: Record<string, unknown>, sent: Obj = { firstMessage: body.firstMessage, endCallMessage: body.endCallMessage }): Record<string, unknown> {
   return { ...body, metadata: { ...(obj(body.metadata) ?? {}), elephantSent: sent } };
 }

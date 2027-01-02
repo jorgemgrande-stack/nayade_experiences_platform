@@ -204,23 +204,23 @@ export const ELEA_RESULT_SCHEMA = {
   },
 } as const;
 
-/**
- * Cómo pide la asistente un dato que hay que dictar. Sin «por teléfono» ni «número de profesores»: hablando de precios,
- * fechas o productos no se añade espera.
- */
-const DATA_WORD = "(tel[eé]fono|m[oó]vil|n[uú]mero|correo|e-?mail|nombre)";
+// «número de alumnos» o «de sedes» no es un dato que se dicte
+const DATA_WORD = "(tel[eé]fono|m[oó]vil|n[uú]mero(?! de (?!tel|contacto|m[oó]vil|whats))|correo|e-?mail|\\bmail\\b|nombre|apellido|datos de contacto)";
+/** Formas de pedir: sin una de ellas, nombrar un teléfono o un correo al hablar del producto no añade espera. */
+const ASK = "(me (das|dejas|facilitas|confirmas|pasas|dices)|me (puedes|podr[ií]as) (dar|dejar|decir|facilitar|confirmar|pasar)|dime|dame|d[eé]jame|facil[ií]tame|ind[ií]came|necesito|cu[aá]l es|a qu[eé])";
 export const DICTATION_QUESTION = [
-  // «¿Me facilitas un teléfono de contacto?», «¿Cuál es la dirección de correo electrónico?»
-  "((tu|su|un) " + DATA_WORD + "|(a|en) qu[eé] (n[uú]mero|correo|direcci[oó]n)|cu[aá]l es (el|la) (tel[eé]fono|n[uú]mero|correo|direcci[oó]n de correo)|correo electr[oó]nico|n[uú]mero de (tel[eé]fono|contacto|m[oó]vil)|d[oó]nde te .{0,12}(env[ií]|mand)|c[oó]mo te llamas)[^.!?]*\\?",
-  // «¿Me lo puedes deletrear?», «¿Puedes repetírmelo?», «¿Me dices las últimas cifras?», «¿Qué viene después de la arroba?»
-  "(deletr|rep(et|it|ít)[a-záéíóú]*(me|lo)\\b|(me|lo) (lo )?repites|cifras|d[ií]gitos|arroba|resto del (n[uú]mero|correo)|qu[eé] falta)[^.!?]*\\?",
-  // Sin pregunta: «Dime tu correo», «Deletréamelo», «Dímelo otra vez»
-  "(dime|dame|facil[ií]tame|ind[ií]came)[^.!?]{0,40}" + DATA_WORD,
-  "deletr[eé]a|d[ií]melo (otra vez|de nuevo)",
+  // \b no sirve tras una vocal acentuada («a qué»): los límites se dicen a mano
+  "(?<![a-záéíóúñ])" + ASK + "(?![a-záéíóúñ])[^.!?,]{0,30}?" + DATA_WORD,
+  "\\by (el|tu) " + DATA_WORD + "[^.!?]{0,20}\\?",
+  "tienes (un |alg[uú]n )?(tel[eé]fono|correo|e-?mail|mail)\\?",
+  "d[oó]nde[^.!?]{0,25}(env[ií]|mand)[^.!?]*\\?",
+  "deletr|c[oó]mo (se escribe|te llamas|se llama)|con qui[eé]n hablo",
+  "rep(et|it|ít)[a-záéíóú]*(me|lo)\\b|(me|lo) (lo )?repites|(puedes|podr[ií]as) repetir",
+  "(las|tus) ([a-záéíóú]+ )?cifras|cifras que faltan|d[ií]gitos|arroba|resto del (n[uú]mero|correo)|d[ií]melo (otra vez|de nuevo)",
 ].join("|");
 
 /** Quien dicta sin que se lo hayan pedido: «mi correo es…», «… arroba…» o letras sueltas seguidas. */
-export const DICTATION_ANSWER = "arroba|guion bajo|\\bmi (tel[eé]fono|m[oó]vil|n[uú]mero|correo)( electr[oó]nico)?( es\\b|,|:|$)|\\b[a-zñ] [a-zñ] [a-zñ]\\b";
+export const DICTATION_ANSWER = "arroba|guion bajo|\\b(mi|el) (tel[eé]fono|m[oó]vil|n[uú]mero|correo|e-?mail|mail|nombre)( electr[oó]nico)?( es\\b|,|:|$)|\\b[a-zñ] [a-zñ] [a-zñ]\\b";
 
 /**
  * Turnos para quien dicta (aprobado por Dirección): tras un número, 1,5 s (de serie, 0,5 s); al dar un teléfono, un correo o
