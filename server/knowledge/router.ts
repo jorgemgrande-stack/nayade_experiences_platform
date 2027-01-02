@@ -17,6 +17,7 @@ import { improvementsRouter } from "./improvementsRouter";
 import { KNOWLEDGE_CONSUMERS, knowledgeFlags, type KnowledgeFlags } from "./flags";
 import { getTenantIdOrDefault } from "../_core/tenant";
 import { knowledgeService } from "./runtime";
+import { dbUsageStore, monthlyCap } from "./semantic/meter";
 import { semanticAvailable } from "./semantic/runtime";
 import { readSemanticAudit, readSemanticSetting, writeSemanticSetting } from "./semantic/setting";
 import { KnowledgeError } from "./service";
@@ -101,7 +102,11 @@ export const knowledgeRouter = router({
   }),
   improvements: improvementsRouter,
   /** Búsqueda por significado: apagada hasta que haya proveedor aprobado; cada empresa la activa aparte (cambios auditados). */
-  semantic: adminProcedure.query(() => handle(async () => ({ available: semanticAvailable(), enabled: await readSemanticSetting(), audit: await readSemanticAudit() }))),
+  semantic: adminProcedure.query(() => handle(async () => {
+    const [enabled, audit, used] = await Promise.all([readSemanticSetting(), readSemanticAudit(), dbUsageStore.read().catch(() => null)]);
+    const month = new Date().toISOString().slice(0, 7);
+    return { available: semanticAvailable(), enabled, audit, usage: { tokens: used?.month === month ? used.tokens : 0, cap: monthlyCap() } };
+  })),
   setSemantic: adminProcedure.input(z.object({ enabled: z.boolean() })).mutation(({ ctx, input }) => {
     if (input.enabled && !semanticAvailable()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La búsqueda por significado todavía no está disponible." });
     return handle(() => writeSemanticSetting(input.enabled, ctx.user.id));

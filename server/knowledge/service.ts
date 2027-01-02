@@ -141,7 +141,7 @@ export class KnowledgeService {
     const semantic = pending ? await pending : null;
     const r = retrieveKnowledge(entries, query, consumer, { now: this.now(), ...opts, ...(semantic ? { semantic } : {}) });
     const live = opts.live === false ? null : await (early ?? this.liveHit(query, opts.maxChars ?? 3000));
-    return live ? { ...r, hits: [live, ...r.hits].slice(0, Math.max(1, opts.limit ?? 6)), insufficient: false } : r;
+    return live ? { ...r, hits: [live, ...r.hits].slice(0, Math.max(1, opts.limit ?? 6)), insufficient: false, needsDetail: false } : r;
   }
 
   /** Todo lo conocido de la empresa: entradas nuevas más el conocimiento histórico de Reception (solo lectura). */

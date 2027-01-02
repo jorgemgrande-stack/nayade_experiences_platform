@@ -45,8 +45,11 @@ export const SEMANTIC_LIMITS = {
   maxVectorsPerTenant: 5000,
   /** Suma de todas las empresas en el proceso: con 1536 dimensiones, unos 120 MB. */
   maxVectorsTotal: 20_000,
-  /** Tiempo seguido de preparación de textos antes de ceder el hilo. */
+  /** Tiempo seguido de cálculo (textos o parecidos) antes de ceder el hilo. */
   sliceMs: 10,
+  /** Fallos seguidos de consulta que abren el corte, y lo que dura: mientras tanto no se llama ni se espera. */
+  breakerFailures: 3,
+  breakerMs: 60_000,
 } as const;
 
 export interface SemanticDeps {
@@ -74,6 +77,23 @@ export function embeddable(e: KnowledgeEntry, c: KnowledgeConsumer, now: number)
 /** Lo que se envía al proveedor (con datos personales redactados; lo que se entrega al asistente no cambia). */
 export function semanticText(e: KnowledgeEntry, max: number = SEMANTIC_LIMITS.textMax): string {
   return redactPersonalData([entryText(e), e.tags.join(" ")].filter(Boolean).join("\n")).slice(0, max);
+}
+
+/** Vector de longitud 1: el parecido queda en un producto, sin raíces en cada consulta. */
+function unit(v: ArrayLike<number>): Float32Array {
+  let n = 0;
+  for (let i = 0; i < v.length; i++) n += v[i] * v[i];
+  const out = Float32Array.from(v);
+  const d = Math.sqrt(n);
+  if (d > 0 && Number.isFinite(d)) for (let i = 0; i < out.length; i++) out[i] /= d;
+  return out;
+}
+
+function dot(a: Float32Array, b: Float32Array): number {
+  if (a.length !== b.length || a.length === 0) return 0;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) n += a[i] * b[i];
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
@@ -104,6 +124,8 @@ export class SemanticEngine implements SemanticSearch {
   private size = 0;
   private readonly indexing = new Map<string, Promise<void>>();
   private readonly failedAt = new Map<string, number>();
+  /** Fallos seguidos de consulta por empresa y modelo. */
+  private readonly breaker = new Map<string, { failures: number; at: number }>();
 
   constructor(private readonly deps: SemanticDeps) {
     this.limits = { ...SEMANTIC_LIMITS, ...deps.limits };
@@ -120,7 +142,14 @@ export class SemanticEngine implements SemanticSearch {
       return null;
     }
     if (!wired || !tenant || !query.trim()) return null;
-    return this.bounded(this.limits.queryTimeoutMs, (signal) => this.run(wired!, tenant!, entries, query, consumer, now, signal)).catch(() => null);
+    const space = `${tenant}\u0000${wired.provider.model}`;
+    const clock = this.deps.now ?? Date.now;
+    const open = this.breaker.get(space);
+    if (open && open.failures >= this.limits.breakerFailures && clock() - open.at < this.limits.breakerMs) return null;
+    return this.bounded(this.limits.queryTimeoutMs, (signal) => this.run(wired!, tenant!, entries, query, consumer, now, signal)).catch(() => {
+      this.breaker.set(space, { failures: (this.breaker.get(space)?.failures ?? 0) + 1, at: clock() });
+      return null;
+    });
   }
 
   /** Espera a las indexaciones en curso (pruebas y apagado ordenado). */
@@ -157,11 +186,20 @@ export class SemanticEngine implements SemanticSearch {
     if (pending.length && room > 0) this.index(wired, tenant, space, pending.slice(0, room));
     if (known.length === 0) return null;
     const [q] = await this.call(wired, tenant, [redactPersonalData(query).slice(0, this.limits.queryMax)], signal);
-    const scored = known
-      .map((k) => ({ id: k.id, sim: cosine(q, k.vector) }))
-      .filter((k) => k.sim >= this.limits.minSimilarity)
-      .sort((a, b) => b.sim - a.sim)
-      .slice(0, this.limits.topK);
+    this.breaker.delete(space);
+    const probe = unit(q);
+    const scored: Array<{ id: string; sim: number }> = [];
+    let since = performance.now();
+    for (const k of known) {
+      if (performance.now() - since >= this.limits.sliceMs) {
+        await yieldThread();
+        if (signal.aborted) return null;
+        since = performance.now();
+      }
+      const sim = dot(probe, k.vector);
+      if (sim >= this.limits.minSimilarity) scored.push({ id: k.id, sim });
+    }
+    scored.sort((a, b) => b.sim - a.sim).splice(this.limits.topK);
     return new Map(scored.map((k) => [k.id, k.sim] as const));
   }
 
@@ -217,7 +255,7 @@ export class SemanticEngine implements SemanticSearch {
         }
         if (part.length === 0) continue;
         const out = await this.bounded(this.limits.indexTimeoutMs, (signal) => this.call(wired, tenant, part.map((p) => p.text), signal));
-        part.forEach((p, j) => this.store(space, p.id, { signature: p.signature, textKey: p.textKey, vector: Float32Array.from(out[j]) }));
+        part.forEach((p, j) => this.store(space, p.id, { signature: p.signature, textKey: p.textKey, vector: unit(out[j]) }));
         since = performance.now();
       }
       this.failedAt.delete(space);

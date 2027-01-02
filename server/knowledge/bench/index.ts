@@ -8,7 +8,7 @@
  * No se implementan embeddings ni se llama a ningún servicio.
  */
 import {
-  retrieveKnowledge, stem, tokenize, type KnowledgeConsumer, type KnowledgeEntry, type RetrieveOptions, type RetrieveResult,
+  accessDecision, analyzeQuery, buildCorpus, retrieveKnowledge, stem, synonymsOf, tokenize, type Corpus, type KnowledgeConsumer, type KnowledgeEntry, type RetrieveOptions, type RetrieveResult,
 } from "../../../shared/knowledge";
 
 /** Contrato de un recuperador. Un ranker híbrido futuro (léxico + semántico) implementaría esta misma interfaz (puede ser asíncrono). */
@@ -52,15 +52,22 @@ export class InvertedIndexRanker implements Ranker {
     this.buildMs = performance.now() - t0;
   }
 
-  candidates(query: string): KnowledgeEntry[] {
+  private corpus(consumer: KnowledgeConsumer, now: number): Corpus {
+    return buildCorpus(this.entries.filter((e) => accessDecision(e, consumer, now).allowed));
+  }
+
+  candidates(query: string, corpus: Corpus): KnowledgeEntry[] {
     const seen = new Set<number>();
-    tokenize(query).map(stem).forEach((s) => (this.postings.get(s) ?? []).forEach((i) => seen.add(i)));
+    const q = analyzeQuery(query, corpus);
+    Array.from(q.all).concat(q.core.flatMap(synonymsOf)).forEach((s) => (this.postings.get(s) ?? []).forEach((i) => seen.add(i)));
     // Orden original de la base: el desempate final de la recuperación no depende del orden, pero así el resultado es idéntico.
     return Array.from(seen).sort((a, b) => a - b).map((i) => this.entries[i]);
   }
 
   retrieve(query: string, consumer: KnowledgeConsumer, opts: RetrieveOptions = {}): RetrieveResult {
-    const r = retrieveKnowledge(this.candidates(query), query, consumer, opts);
+    const now = opts.now ?? Date.now();
+    const corpus = this.corpus(consumer, now);
+    const r = retrieveKnowledge(this.candidates(query, corpus), query, consumer, { ...opts, now, corpus });
     return { ...r, considered: this.entries.length };
   }
 }
