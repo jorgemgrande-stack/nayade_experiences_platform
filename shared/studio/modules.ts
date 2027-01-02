@@ -176,6 +176,21 @@ const INHERIT = { value: "inherit", label: "Como en la pantalla mayor" };
 const ARROW_POS_DEVICE = [INHERIT, { value: "inside", label: "Sobre las diapositivas" }, { value: "outside", label: "A los lados, fuera" }, { value: "below", label: "Debajo, junto a los puntos" }];
 const CONTROLS_ALIGN_DEVICE = [INHERIT, { value: "center", label: "Centrado" }, { value: "start", label: "Al principio" }, { value: "end", label: "Al final" }];
 const CONTROLS_PLACE_DEVICE = [INHERIT, { value: "below", label: "Debajo" }, { value: "above", label: "Encima" }];
+const STACK = [{ value: "normal", label: "Como está" }, { value: "reverse", label: "Invertido (lo último, arriba)" }];
+const STACK_DEVICE = [INHERIT, ...STACK];
+/** 034: cortes propios del carrusel y orden dentro de la diapositiva (solo donde la diapositiva tiene varias piezas). */
+function carouselOwnLayoutFields(p: string, when: { key: string; value: string }): FieldDef[] {
+  const k = (n: string) => carKey(p, n);
+  const o = { optional: true as const, onlyWhen: when };
+  return [
+    { key: k("bpTablet"), label: "Este carrusel usa tableta desde (px)", kind: "text", ...o, max: 4, placeholder: "768", hint: "De 200 a 4000. Vacío = el corte del sitio. El lienzo enseña el tamaño que estás diseñando; el corte propio se comprueba en la vista previa." },
+    { key: k("bpDesktop"), label: "Este carrusel usa ordenador desde (px)", kind: "text", ...o, max: 4, placeholder: "1024", hint: "De 200 a 4000. Vacío = el corte del sitio." },
+    { key: k("stack"), label: "Orden dentro de la diapositiva en ordenador", kind: "select", ...o, options: STACK, hint: "Cambia lo que se ve, no el orden de lectura con teclado o lector de pantalla." },
+    { key: k("stackTablet"), label: "Orden dentro de la diapositiva en tableta", kind: "select", ...o, options: STACK_DEVICE },
+    { key: k("stackMobile"), label: "Orden dentro de la diapositiva en móvil", kind: "select", ...o, options: STACK_DEVICE },
+  ];
+}
+
 function carouselExtraFields(p: string, when: { key: string; value: string }, full: boolean): FieldDef[] {
   const k = (n: string) => carKey(p, n);
   const o = { optional: true as const, onlyWhen: when };
@@ -375,6 +390,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "carInterval", label: "Segundos por diapositiva", kind: "text", optional: true, max: 3, placeholder: "5", onlyWhen: { key: "composition", value: "carousel" } },
     { key: "carOverflow", label: "Recorte de la diapositiva", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "clip", label: "Recortar lo que sobresale" }, { value: "visible", label: "Dejar sobresalir (giro, placa, sombra, pie flotante)" }] },
     ...carouselExtraFields("car", { key: "composition", value: "carousel" }, true),
+    ...carouselOwnLayoutFields("car", { key: "composition", value: "carousel" }),
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [
     { key: "title", label: "Título de la ventana", kind: "text", max: 200, inline: true },
@@ -976,6 +992,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "progress", label: "Indicador de progreso", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (barra bajo el carrusel)" }] },
     { key: "thumbs", label: "Miniaturas", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (fila de miniaturas)" }] },
     ...carouselExtraFields("", { key: "pro", value: "on" }, false),
+    ...carouselOwnLayoutFields("", { key: "pro", value: "on" }),
     { key: "fit", label: "Proporción de las imágenes", kind: "select", optional: true, options: [{ value: "crop", label: "Recortar a 4:3" }, { value: "natural", label: "Cada imagen con su proporción (sin recortar)" }] },
   ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
   mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [

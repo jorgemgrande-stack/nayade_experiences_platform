@@ -378,6 +378,18 @@ export function ixChoice(rules: readonly IxRule[] | undefined): { key: string; v
   return null;
 }
 
+/**
+ * 045: qué grupos de nodos se anuncian como lista de pestañas: los que eligen pestaña de un mismo destino, están a la vista,
+ * son al menos dos y cada uno elige una distinta (dos botones «Ver precios» no son una lista de pestañas).
+ * `members` en el orden del documento.
+ */
+export function tabListGroups(members: ReadonlyArray<{ id: string; key: string; value: string; visible: boolean }>): Array<{ key: string; ids: string[]; values: string[] }> {
+  const by = new Map<string, Array<{ id: string; value: string }>>();
+  for (const m of members) if (m.visible && m.key.startsWith("tab:")) by.set(m.key, [...(by.get(m.key) ?? []), m]);
+  return Array.from(by, ([key, list]) => ({ key, ids: list.map((m) => m.id), values: list.map((m) => m.value) }))
+    .filter((g) => g.ids.length > 1 && new Set(g.values).size === g.values.length);
+}
+
 /** Flechas, Inicio y Fin dentro de un grupo de `n` elementos (da la vuelta); `null` = la tecla no es del grupo. */
 export function groupStep(key: string, i: number, n: number): number | null {
   if (n < 2 || i < 0) return null;

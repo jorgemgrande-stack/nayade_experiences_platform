@@ -25,6 +25,12 @@ export const STUDIO_DE_CAPAS_GEOMETRIA: Record<string, string> = {
   "Número de columnas según la anchura exacta de la pantalla; manda sobre el reparto de cada tamaño. «Hasta» vacío = sin límite. Si dos intervalos se pisan, gana el último.": "Anzahl der Spalten je nach genauer Bildschirmbreite; hat Vorrang vor der Aufteilung je Größe. „Bis“ leer = ohne Grenze. Bei Überschneidung gilt der letzte Bereich.",
   "Quitar intervalo": "Bereich entfernen",
   "Añadir un intervalo": "Bereich hinzufügen",
+  "Doceavos por columna": "Zwölftel pro Spalte",
+  "Indica las columnas, los doceavos o el orden de este intervalo.": "Gib für diesen Bereich Spalten, Zwölftel oder Reihenfolge an.",
+  "Orden de las columnas": "Reihenfolge der Spalten",
+  "«Doceavos por columna» reparte una rejilla de 12 (un número por columna, separados por guiones) y sustituye al número de columnas. «Orden de las columnas» dice cuál se ve en cada puesto; la lectura con teclado y lector de pantalla sigue el orden del documento.":
+    "„Zwölftel pro Spalte“ verteilt ein 12er-Raster (eine Zahl pro Spalte, durch Bindestriche getrennt) und ersetzt die Spaltenzahl. „Reihenfolge der Spalten“ legt fest, welche an welcher Stelle erscheint; Tastatur und Screenreader folgen weiter der Reihenfolge im Dokument.",
+  "Escribe {n} números separados por guiones, uno por columna.": "Gib {n} durch Bindestriche getrennte Zahlen ein, eine pro Spalte.",
   "Tamaño propio y anclaje (no se deforma)": "Eigene Größe und Verankerung (ohne Verzerrung)",
   "Usar las medidas del ordenador": "Maße des Computers verwenden",
   "Ocultar esta forma en": "Diese Form ausblenden auf",

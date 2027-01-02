@@ -27,17 +27,52 @@ export const ALIGNS = ["start", "center", "end", "stretch", "baseline"] as const
 export const JUSTIFIES = ["start", "center", "end", "space-between", "space-around", "space-evenly", "stretch"] as const;
 export const DISPLAYS = ["block", "flex", "grid"] as const;
 
-/** Columnas de una sección en un intervalo de anchura de pantalla (px, ambos incluidos; sin `to`, sin límite). */
-export interface ColumnRange { from: number; to?: number; columns: number }
+/**
+ * Reparto de una sección en un intervalo de anchura de pantalla (px, ambos incluidos; sin `to`, sin límite):
+ * número de columnas, o rejilla de 12 con lo que ocupa cada una (`spans`, «8-4»), y en qué puesto se ve cada una (`order`, «2-1»).
+ */
+export interface ColumnRange { from: number; to?: number; columns?: number; spans?: string; order?: string }
+
+/** Lista «8-4-12» de enteros de 1 a 12 (hasta 12); cualquier otra cosa = `undefined`. */
+export function twelfthList(raw: unknown): number[] | undefined {
+  if (typeof raw !== "string" || !/^\d{1,2}(-\d{1,2}){0,11}$/.test(raw.trim())) return undefined;
+  const out = raw.trim().split("-").map(Number);
+  return out.every((n) => n >= 1 && n <= 12) ? out : undefined;
+}
 
 export function normalizeColumnRange(raw: unknown): ColumnRange | undefined {
   if (!isObj(raw)) return undefined;
   const from = widthPx(raw.from);
-  const columns = num(raw.columns, 1, 12, 0);
-  if (from === undefined || columns === undefined) return undefined;
-  if (raw.to === undefined || raw.to === "") return { from, columns };
-  const to = widthPx(raw.to);
-  return to === undefined || to < from ? undefined : { from, to, columns };
+  const spans = twelfthList(raw.spans);
+  const order = twelfthList(raw.order);
+  const validOrder = order && new Set(order).size === order.length ? order : undefined;
+  // Con rejilla de 12 propia, el número de columnas no se usa
+  const columns = spans ? undefined : num(raw.columns, 1, 12, 0);
+  if (from === undefined || (columns === undefined && !spans && !validOrder)) return undefined;
+  const to = raw.to === undefined || raw.to === "" ? undefined : widthPx(raw.to);
+  if (raw.to !== undefined && raw.to !== "" && (to === undefined || to < from)) return undefined;
+  return { from, ...(to !== undefined ? { to } : {}), ...(columns !== undefined ? { columns } : {}), ...(spans ? { spans: spans.join("-") } : {}), ...(validOrder ? { order: validOrder.join("-") } : {}) };
+}
+
+/** ¿Algún intervalo coloca columnas concretas? Solo entonces las columnas publicadas llevan su número (`data-col-i`). */
+export const rangesPlaceColumns = (box: BlockBoxModel | undefined): boolean => !!box?.desktop?.ranges?.some((r) => r.spans || r.order);
+
+function rangeCss(r: ColumnRange, cols: string): string {
+  const one = (i: number) => `${cols}>:where([data-col-i="${i}"])`;
+  let css = "";
+  const spans = twelfthList(r.spans);
+  if (spans) {
+    css += `${cols}{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important}${cols}>*{grid-column:span 12!important}`;
+    css += spans.map((n, i) => `${one(i)}{grid-column:span ${n}!important}`).join("");
+    // Once huecos grandes desbordarían una pantalla estrecha; `:where` deja que mande la separación puesta por la persona
+    if (r.from < 1024) css += `:where(${cols}){column-gap:${r.from < 768 ? "0.25rem" : "0.5rem"}!important}`;
+  } else if (r.columns) {
+    css += `${cols}{display:grid!important;grid-template-columns:repeat(${r.columns},minmax(0,1fr))!important}${cols}>*{grid-column:auto!important}`;
+  }
+  const order = twelfthList(r.order);
+  // El número dice qué columna va en cada puesto («2-1»: primero la segunda); las no citadas van detrás
+  if (order) css += `${cols}>*{order:13!important}` + order.map((col, place) => `${one(col - 1)}{order:${place + 1}!important}`).join("");
+  return css;
 }
 
 export const PLACES = ["start", "center", "end"] as const;
@@ -229,7 +264,7 @@ export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols
   }).join("");
   // Los intervalos van después: mandan sobre el reparto por tamaño. Cada módulo pasa a ocupar una columna.
   const byWidth = (box.desktop?.ranges ?? [])
-    .map((r) => `@media ${rangeQuery({ min: r.from, max: r.to ?? Infinity })}{${sel.cols}{display:grid!important;grid-template-columns:repeat(${r.columns},minmax(0,1fr))!important}${sel.cols}>*{grid-column:auto!important}}`)
+    .map((r) => `@media ${rangeQuery({ min: r.from, max: r.to ?? Infinity })}{${rangeCss(r, sel.cols)}}`)
     .join("");
   return byDevice + byWidth;
 }

@@ -42,6 +42,7 @@ import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
 import { backgroundRuns, type BackgroundRun } from "@shared/studio/backgroundRuns";
+import { rangesPlaceColumns } from "@shared/studio/boxModel";
 import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
@@ -1223,7 +1224,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     const capKey = captionPartKey(d.images.indexOf(g));
     const capCls = "mt-2 text-sm text-muted-foreground";
     return g.caption ? (
-      <div key={i}>
+      <div key={i} data-pc-stack={pro.stackBy ? "" : undefined}>
         {media}
         {ed || b.parts?.[capKey] ? <Txt k={capKey} value={g.caption} as="p" className={capCls} /> : <p className={capCls}>{g.caption}</p>}
       </div>
@@ -4485,7 +4486,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
     <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
       <ProCarousel
         slides={b.data.columns.map((c, i) => (
-          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+          <div key={i} data-pc-stack={pro.stackBy ? "" : undefined} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
@@ -4558,6 +4559,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           <div
             key={i}
             data-qr-col={b.id}
+            data-col-i={rangesPlaceColumns(b.box) ? i : undefined}
             className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]", tabletCfg.spans && "md:max-lg:[grid-column:span_var(--cst)]", mobileCfg.spans && "max-md:[grid-column:span_var(--csm)]")}
             style={spans || tabletCfg.spans || mobileCfg.spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, ...(spans ? { "--cs": spans[i] } : {}), ...(tabletCfg.spans ? { "--cst": tabletCfg.spans[i] } : {}), ...(mobileCfg.spans ? { "--csm": mobileCfg.spans[i] } : {}) } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}

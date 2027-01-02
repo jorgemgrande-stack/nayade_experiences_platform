@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useIx } from "@/lib/interactions/IxRuntime";
 import { tabKey } from "@shared/studio/interactions";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
-import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, withAlpha, type CarouselPro } from "@shared/studio/carrusel";
+import { canLoop, externalIndex, slideLabel, slideStops, stepIndex, trackPosition, visibleRange, withAlpha, ownBreakpoints, type CarouselPro } from "@shared/studio/carrusel";
 import { bestTextColor } from "@shared/studio/contrast";
 import { prefersReducedMotion } from "./Carousel";
 
@@ -22,14 +22,16 @@ const TEXT = {
 const textFor = (locale: string | undefined) => (locale?.startsWith("de") ? TEXT.de : locale?.startsWith("en") ? TEXT.en : TEXT.es);
 
 type Dev = "mobile" | "tablet" | "desktop";
-const deviceNow = (): Dev => (typeof window === "undefined" ? "desktop" : deviceAtWidth(window.innerWidth, getActiveBreakpoints()));
-function useDevice(): Dev {
-  const [d, setD] = useState<Dev>(deviceNow);
+const deviceNow = (own: CarouselPro["breaks"]): Dev => (typeof window === "undefined" ? "desktop" : deviceAtWidth(window.innerWidth, ownBreakpoints(own, getActiveBreakpoints())));
+function useDevice(own: CarouselPro["breaks"]): Dev {
+  const [d, setD] = useState<Dev>(() => deviceNow(own));
+  const tablet = own?.tablet, desktop = own?.desktop;
   useEffect(() => {
-    const on = () => setD(deviceNow());
+    const on = () => setD(deviceNow({ tablet, desktop }));
+    on();
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
-  }, []);
+  }, [tablet, desktop]);
   return d;
 }
 
@@ -66,7 +68,7 @@ export interface ProCarouselProps {
 export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide, overflowVisible = false, device: forced }: ProCarouselProps) {
   const T = textFor(locale);
   const n = slides.length;
-  const detected = useDevice();
+  const detected = useDevice(pro.breaks);
   const device = forced ?? detected;
   const arrowPos = pro.arrowPosBy?.[device] ?? pro.arrowPos;
   const at = pro.arrowAt?.[device];
@@ -261,7 +263,9 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const slideH = pro.height[device];
   const slideStyle: CSSProperties | undefined = slideH ? { height: `${slideH.v}${slideH.u}` } : undefined;
   // Con proporción propia, una altura fija encaja la imagen entera en vez de recortarla
-  const slideCls = slideH ? cn("[&_img]:!aspect-auto [&_img]:!h-full [&>*]:h-full", pro.natural ? "[&_img]:object-contain" : "[&_img]:object-cover") : pro.natural ? "self-center" : "";
+  const sizeCls = slideH ? cn("[&_img]:!aspect-auto [&_img]:!h-full [&>*]:h-full", pro.natural ? "[&_img]:object-contain" : "[&_img]:object-cover") : pro.natural ? "self-center" : "";
+  // 034: dentro de la diapositiva, lo último arriba (pie sobre la foto, o los módulos de la columna al revés). Solo visual
+  const slideCls = pro.stackBy?.[device] === "reverse" ? cn(sizeCls, "[&_[data-pc-stack]]:flex [&_[data-pc-stack]]:flex-col-reverse [&_[data-pc-stack]]:justify-end [&_[data-pc-stack]>p]:mt-0 [&_[data-pc-stack]>p]:mb-2") : sizeCls;
   const visible = pro.fade ? [idx] : visibleRange(idx, n, view, center, loop);
   const arrowCls = cn(
     "z-10 flex items-center justify-center text-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40",

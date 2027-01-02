@@ -14,7 +14,7 @@ import { safeHref } from "@shared/studio/blockLink";
 import { deviceAtWidth, getActiveBreakpoints } from "@shared/studio/siteBreakpoints";
 import { openKey, selKey } from "@shared/studio/ixState";
 import {
-  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey, groupStep, ixChoice,
+  IX_LIMITS, actionSchedule, applyAction, effectiveBlock, hasInteract, hiddenByReaction, isHidden, ruleAppliesOn, stateTriggered, tabKey, groupStep, ixChoice, tabListGroups,
   type IxAction, type IxEvent, type IxRule, type IxState,
 } from "@shared/studio/interactions";
 
@@ -34,6 +34,12 @@ interface IxApi {
   follows: (blockId: string) => boolean;
   /** BE-03: dispositivos (d, t, m) en los que otra regla de la página elige las pestañas de este bloque */
   tabAltDevices: (blockId: string) => TabDevice[];
+  /** 045: un nodo pulsable que elige pestaña se apunta (devuelve cómo borrarse) */
+  joinTabList: (id: string, key: string, value: string, el: HTMLElement) => () => void;
+  /** 045: si el bloque es una pestaña de una lista, si le toca el foco por tabulador y qué bloque controla */
+  tabRole: (id: string) => { tabStop: boolean; controls: string } | undefined;
+  /** 045: ¿alguna lista de nodos controla este bloque? */
+  tabPanel: (id: string) => boolean;
 }
 
 const IxCtx = createContext<IxApi | null>(null);
@@ -195,14 +201,47 @@ export function IxProvider({ blocks, enabled, children }: { blocks: PageBlock[];
 
   useEffect(() => () => { timers.current.forEach((t) => clearTimeout(t)); timers.current.clear(); }, []);
 
+  // 045: nodos que eligen pestaña. La lista se calcula ya pintada la página: el HTML publicado no cambia
+  const nodes = useRef(new Map<string, { id: string; key: string; value: string; el: HTMLElement }>());
+  const [joined, setJoined] = useState(0);
+  const [lists, setLists] = useState<ReturnType<typeof tabListGroups>>([]);
+  const joinTabList = useCallback((id: string, key: string, value: string, el: HTMLElement) => {
+    nodes.current.set(id, { id, key, value, el });
+    setJoined((n) => n + 1);
+    return () => { nodes.current.delete(id); setJoined((n) => n + 1); };
+  }, []);
+  useEffect(() => {
+    const read = () => {
+      const members = Array.from(nodes.current.values())
+        .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+        .map((m) => ({ id: m.id, key: m.key, value: m.value, visible: m.el.getClientRects().length > 0 }));
+      const next = tabListGroups(members);
+      setLists((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    read();
+    if (!nodes.current.size) return;
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [joined, state]);
+
   // Solo para pintar: las reglas siguen trabajando con el estado real, así que nada se dispara al cargar
   const shown = useMemo<IxState>(() => (model.followed.size ? { ...Object.fromEntries(Array.from(model.followed, (id) => [tabKey(id), "0"])), ...state } : state), [model, state]);
-  const api = useMemo<IxApi>(() => ({ state: shown, follows: (id) => model.followed.has(id), active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id) }), [shown, model, fire, rulesFor, setTab, setKey]);
+  const api = useMemo<IxApi>(() => ({ state: shown, follows: (id) => model.followed.has(id), active: (id) => model.involved.has(id), chained: (id) => model.chained.has(id), fire, rulesFor, setTab, setKey, tabAltDevices: (id) => tabAltMechanismDevices(model.rules.map((r) => r.rule), id), joinTabList, tabPanel: (id) => lists.some((g) => g.key === tabKey(id)), tabRole: (id) => {
+    const g = lists.find((x) => x.ids.includes(id));
+    if (!g) return undefined;
+    // Una sola parada de tabulador por lista: la elegida o, si ninguna lo está, la primera
+    const at = g.values.indexOf(shown[g.key] ?? "0");
+    return { tabStop: g.ids[at < 0 ? 0 : at] === id, controls: g.key.slice(4) };
+  } }), [shown, model, fire, rulesFor, setTab, setKey, joinTabList, lists]);
   if (!enabled || !(model.involved.size || model.linked.size)) return <>{children}</>;
   return (
     <IxCtx.Provider value={api}>
       <style>{CSS_TRANSITIONS}</style>
       {children}
+      {/* Los nodos son bloques sueltos: la lista los reúne con `aria-owns`, sin mover nada en la página */}
+      {lists.map((g) => (
+        <div key={g.key} role="tablist" className="sr-only" aria-label={model.byId.get(g.key.slice(4))?.label || undefined} aria-owns={g.ids.map((id) => `ix-tab-${id}`).join(" ")} />
+      ))}
     </IxCtx.Provider>
   );
 }
@@ -250,16 +289,22 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
   // 045: dentro de un grupo, las flechas, Inicio y Fin mueven el foco y eligen; las variantes ocultas no cuentan
   const moveInGroup = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!choice) return;
-    const peers = Array.from(document.querySelectorAll<HTMLElement>('[data-ix-group][role="button"]')).filter((el) => el.dataset.ixGroup === choice.key && el.getClientRects().length > 0);
+    const peers = Array.from(document.querySelectorAll<HTMLElement>("[data-ix-group]")).filter((el) => el.dataset.ixGroup === choice.key && el.getClientRects().length > 0);
     const to = groupStep(e.key, peers.indexOf(e.currentTarget), peers.length);
     if (to === null) return;
     e.preventDefault();
     peers[to].focus();
     peers[to].click();
   };
+  const { joinTabList } = ix;
+  const member = click && bare && choice?.key.startsWith("tab:") ? choice : undefined;
+  const memberKey = member?.key, memberValue = member?.value;
+  useEffect(() => (memberKey !== undefined && memberValue !== undefined && ref.current ? joinTabList(block.id, memberKey, memberValue, ref.current) : undefined), [joinTabList, block.id, memberKey, memberValue]);
+  const tab = member ? ix.tabRole(block.id) : undefined;
   return (
     <div
       ref={ref}
+      id={tab ? `ix-tab-${block.id}` : ix.tabPanel(block.id) ? `ix-panel-${block.id}` : undefined}
       data-ix-block={block.id}
       data-ix-selected={selected ? "true" : undefined}
       hidden={hidden || undefined}
@@ -275,9 +320,9 @@ function IxBlockInner({ block, ix, children }: { block: PageBlock; ix: IxApi; ch
         ix.fire(block.id, "change", t.type === "checkbox" ? (t.checked ? "on" : "off") : String(t.value ?? "").slice(0, 60));
       } : undefined}
       {...(click && bare ? {
-        role: "button" as const,
-        tabIndex: 0,
-        "aria-pressed": pressed,
+        ...(tab
+          ? { role: "tab" as const, tabIndex: tab.tabStop ? 0 : -1, "aria-selected": !!pressed, "aria-controls": `ix-panel-${tab.controls}` }
+          : { role: "button" as const, tabIndex: 0, "aria-pressed": pressed }),
         "data-ix-group": choice?.key,
         className: "cursor-pointer",
         onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
