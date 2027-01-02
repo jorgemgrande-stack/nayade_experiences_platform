@@ -4,7 +4,7 @@
  * La ficha pública se diseña UNA vez en la plantilla de la colección (editor de bloques, «Enlazar con campo»).
  * Servidor: server/studioCollectionsService.ts · modelo: shared/studio/collections.ts · API: router `studioCollections`.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Download, Eye, Layers, LayoutTemplate, Pencil, Plus, Trash2, Upload } from "lucide-react";
@@ -319,6 +319,8 @@ function CsvPanel({ col }: { col: Collection }) {
 
 // ─── Fichas ───────────────────────────────────────────────────────────────────
 
+const ENTRIES_PER_PAGE = 100;
+
 function EntriesPanel({ col }: { col: Collection }) {
   const tx = useStudioText();
   const perms = useStudioPermissions();
@@ -327,6 +329,9 @@ function EntriesPanel({ col }: { col: Collection }) {
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const list = trpc.studioCollections.entries.useQuery({ collectionId: col.id, status: status === "all" ? undefined : status, q: q.trim() || undefined });
   const entries = (list.data ?? []) as Entry[];
+  // Colecciones grandes: se pintan por tandas; buscar o filtrar vuelve a la primera
+  const [shown, setShown] = useState(ENTRIES_PER_PAGE);
+  useEffect(() => setShown(ENTRIES_PER_PAGE), [status, q, col.id]);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -344,7 +349,7 @@ function EntriesPanel({ col }: { col: Collection }) {
         <PanelEmpty title={tx("No hay fichas")} description={tx("Crea la primera ficha de esta colección.")} />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
-          {entries.map((e) => (
+          {entries.slice(0, shown).map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{e.title}</p>
@@ -355,6 +360,12 @@ function EntriesPanel({ col }: { col: Collection }) {
             </li>
           ))}
         </ul>
+      )}
+      {entries.length > shown && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{tx("Se muestran {shown} de {total} fichas.", { shown, total: entries.length })}</p>
+          <Button variant="outline" size="sm" onClick={() => setShown((n) => n + ENTRIES_PER_PAGE)}>{tx("Mostrar más")}</Button>
+        </div>
       )}
       {editing !== null && <EntryEditor col={col} entryId={editing === "new" ? null : editing} onClose={() => { setEditing(null); void list.refetch(); }} />}
     </div>

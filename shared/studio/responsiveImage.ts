@@ -56,7 +56,19 @@ export const IMAGE_SIZES = {
   card: "(max-width: 768px) 100vw, 400px",
   /** Miniatura de galería */
   thumb: "(max-width: 768px) 50vw, 360px",
+  /** Fondo que rellena una caja más alta que ancha en el móvil: se recorta, así que necesita más píxeles que la pantalla */
+  cover: "(max-width: 768px) 200vw, 100vw",
+  /** Logotipos y carátulas pequeñas */
+  logo: "160px",
+  /** Fotos de persona redondas */
+  avatar: "48px",
 } as const;
+
+/** `sizes` de una tarjeta según las columnas de su rejilla: con una o dos ocupa mucho más que con tres. */
+export function cardSizes(columns: string | number | undefined): string {
+  const n = Number(columns) || 3;
+  return n <= 1 ? IMAGE_SIZES.content : n === 2 ? "(max-width: 768px) 100vw, 600px" : IMAGE_SIZES.card;
+}
 
 /** Lectura de `?w=&f=` en el servidor: solo valores de la lista; otra cosa = sin variante. */
 export function parseVariantQuery(q: { w?: unknown; f?: unknown }): { width: number; format: VariantFormat } | null {

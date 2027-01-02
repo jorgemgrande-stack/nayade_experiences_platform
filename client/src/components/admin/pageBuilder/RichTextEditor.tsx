@@ -4,7 +4,9 @@
  * sin formato). El
  * servidor sanea el resultado con su lista blanca al guardar.
  */
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { handleUndoKey } from "@/lib/studio/undoKeys";
+import { StudioUndoContext } from "@/lib/studio/undoContext";
 import { Bold, Eraser, Heading2, Italic, Link2, List, ListOrdered, Redo2, Type, Undo2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { normalizeEditorialHtml } from "@shared/studio/editorialHtml";
@@ -41,6 +43,7 @@ export const hrefOf = (url: string): string => (/^(https?:|mailto:|tel:|\/|#)/i.
 
 export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { value: string; onChange: (html: string) => void; id?: string; ariaLabel: string; /** BE-05: titular. Sin niveles, listas ni enlaces; Intro es un salto de línea y todo queda dentro de un único encabezado. */ headline?: boolean }) {
   const tx = useStudioText();
+  const globalUndo = useContext(StudioUndoContext);
   const ref = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -89,7 +92,11 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
   // Los datos de la empresa ({{telefono}}…) se ven como distintivos legibles y se guardan como marcadores.
   useEffect(() => {
     const el = ref.current;
-    if (el && badgesToTokens(el.innerHTML) !== value && document.activeElement !== el) el.innerHTML = tokensToBadges(value);
+    if (el && badgesToTokens(el.innerHTML) !== value && document.activeElement !== el) {
+      el.innerHTML = tokensToBadges(value);
+      // Lo que llega de fuera (deshacer, otro idioma) no es algo escrito aquí: al salir no se devuelve como un cambio
+      dirty.current = false;
+    }
   }, [value]);
 
   const emit = (touched = true) => {
@@ -336,7 +343,12 @@ export function RichTextEditor({ value, onChange, id, ariaLabel, headline }: { v
         contentEditable
         suppressContentEditableWarning
         onInput={() => emit()}
-        onKeyDown={headline ? (e) => { if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); emit(); } } : markPlainPaste}
+        onKeyDown={(e) => {
+          // Deshacer y rehacer: primero lo tecleado aquí y, agotado, el historial de la página (nunca una «z» escrita)
+          if (handleUndoKey(e, globalUndo)) { e.stopPropagation(); return; }
+          if (!headline) return markPlainPaste(e);
+          if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); emit(); }
+        }}
         onBlur={() => emit(false)}
         onPaste={(e) => {
           // Un titular es una sola línea: siempre texto plano

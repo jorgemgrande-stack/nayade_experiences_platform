@@ -9,6 +9,7 @@ import { ArrowRight, Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BlockDataMap } from "@shared/pageBlocks";
+import { IMAGE_SIZES, responsiveImage } from "@shared/studio/responsiveImage";
 import { remaining, zonedTime } from "@shared/studio/countdown";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
@@ -62,8 +63,8 @@ export function BeforeAfter({ d }: { d: BlockDataMap["before_after"] }) {
   return (
     <figure className="mx-auto max-w-4xl">
       <div className="relative aspect-[4/3] w-full select-none overflow-hidden rounded-2xl bg-muted sm:aspect-video">
-        <img src={d.afterImageUrl} alt={d.afterAlt || after} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
-        <img src={d.beforeImageUrl} alt={d.beforeAlt || before} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} loading="lazy" decoding="async" />
+        <img {...responsiveImage(d.afterImageUrl, IMAGE_SIZES.content)} alt={d.afterAlt || after} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
+        <img {...responsiveImage(d.beforeImageUrl, IMAGE_SIZES.content)} alt={d.beforeAlt || before} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} loading="lazy" decoding="async" />
         <span className={cn(tag, "left-3")} aria-hidden="true">{before}</span>
         <span className={cn(tag, "right-3")} aria-hidden="true">{after}</span>
         {/* El control nativo cubre la imagen: funciona con dedo, ratón y teclado (flechas, Inicio y Fin) */}
@@ -170,7 +171,7 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
   const episodes = d.episodes.filter((e) => e.audioUrl);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 rounded-2xl border border-border bg-background p-4 sm:flex-row sm:p-6">
-      {d.coverUrl && <img src={d.coverUrl} alt={d.coverAlt} className="aspect-square w-40 shrink-0 self-center rounded-xl object-cover sm:self-start" loading="lazy" decoding="async" />}
+      {d.coverUrl && <img {...responsiveImage(d.coverUrl, IMAGE_SIZES.logo)} alt={d.coverAlt} className="aspect-square w-40 shrink-0 self-center rounded-xl object-cover sm:self-start" loading="lazy" decoding="async" />}
       <ol className="min-w-0 flex-1 space-y-4">
         {episodes.map((e, i) => (
           <li key={i} className={cn(i > 0 && "border-t border-border pt-4")}>
@@ -281,7 +282,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     // Marco de ventana y margen de la imagen: con ellos, la caja que envuelve es la que se ordena (`data-part`)
     const framed = d.imageFrame === "browser";
     const inset = Math.min(80, Math.max(0, Number(d.imageInset) || 0));
-    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
+    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} {...responsiveImage(t.imageUrl, IMAGE_SIZES.content)} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
     const image = () => {
       if (!framed && !inset) return box("image", key("imageUrl"), picture(own("image", key("imageUrl")), customInner));
       const shot = picture(inner.attrs(key("imageUrl")), !framed);

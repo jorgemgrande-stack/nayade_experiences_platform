@@ -114,7 +114,7 @@ import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
 import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
-import { IMAGE_SIZES, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
+import { IMAGE_SIZES, cardSizes, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
@@ -1338,7 +1338,7 @@ function CarouselVideo({ item, playing, disabled, onPlay, onStop }: { item: Caro
         <iframe src={`${src}${src.includes("?") ? "&" : "?"}autoplay=1&rel=0`} title={title} className="absolute inset-0 h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
       ) : (
         <button type="button" onClick={disabled ? undefined : onPlay} aria-label={`${ui.playVideo}: ${title}`} className="group absolute inset-0 flex h-full w-full items-center justify-center text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary">
-          {item.url && <img src={item.url} alt={item.alt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />}
+          {item.url && <img {...responsiveImage(item.url, IMAGE_SIZES.card)} alt={item.alt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />}
           <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/70 shadow-lg transition group-hover:scale-105 motion-reduce:transition-none">
             <Play className="h-6 w-6 translate-x-0.5 fill-current" aria-hidden />
           </span>
@@ -1490,7 +1490,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
     <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
-          <img {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+          <img {...responsiveImage(c.imageUrl, cardSizes(b.data.columns))} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
@@ -1584,7 +1584,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
         {(image || (ed && !ed.readOnly && ed.selectedId === b.id)) && (
           <ImageSlot k={`items.${i}.${imageKey}`} filled={!!image}>
             {image ? (
-              <img {...responsiveImage(image, IMAGE_SIZES.card)} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+              <img {...responsiveImage(image, cardSizes(b.data.columns))} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
             ) : (
               <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60" aria-hidden>
                 <ImageIcon className="h-7 w-7" />
@@ -1669,7 +1669,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           <div className={cn("relative", horizontal && "md:w-2/5 md:shrink-0")}>
             {c.imageUrl ? (
               <img
-                {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)}
+                {...responsiveImage(c.imageUrl, cardSizes(b.data.columns))}
                 alt={c.imageAlt}
                 className={cn("w-full object-cover", ratio, horizontal && "md:h-full md:aspect-auto")}
                 style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }}
@@ -2264,7 +2264,7 @@ function LogosBlock({ b, first }: { b: BlockOf<"logos">; first: boolean }) {
         <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-6">
           {d.logos.map((g, i) => (
             <li key={i} data-fx="item">
-              <img src={g.url} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
+              <img {...responsiveImage(g.url, IMAGE_SIZES.logo)} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
             </li>
           ))}
         </ul>
@@ -2625,7 +2625,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
             <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn(rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), sk.cls)}>
               {sk.layers}
               {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
-                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, rows ? "96px" : cardSizes(d.columns))} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
@@ -2675,7 +2675,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     ) : ed ? (
       // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
       <div className="mx-auto max-w-xl space-y-3">
-        {imgs[0] && <img src={imgs[0]} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
+        {imgs[0] && <img {...responsiveImage(imgs[0], IMAGE_SIZES.card)} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
         <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
       </div>
     ) : null;
@@ -2686,7 +2686,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       <Podcast d={b.data} />
     ) : ed ? (
       <div className="mx-auto max-w-xl space-y-3 text-center">
-        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        {b.data.coverUrl && <img {...responsiveImage(b.data.coverUrl, IMAGE_SIZES.logo)} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
         <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
       </div>
     ) : null;
@@ -2825,7 +2825,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="quote-editorial mt-1 flex-1 whitespace-pre-line text-lg leading-relaxed text-foreground [font-family:'Playfair_Display',Georgia,serif] md:text-xl" placeholder="La opinión del cliente" />
           {(hasAuthor || editing) && (
             <figcaption className="mt-6 flex items-center gap-3 border-t border-primary/15 pt-4">
-              {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
+              {it.photoUrl && <img {...responsiveImage(it.photoUrl, IMAGE_SIZES.avatar)} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
               <span className="min-w-0">
                 <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
                 <Txt k={`items.${i}.role`} value={it.role} className="block text-sm text-muted-foreground" placeholder="Programa, retiro o ciudad (opcional)" />
@@ -2850,7 +2850,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="flex-1 whitespace-pre-line text-base leading-relaxed text-foreground" placeholder="La opinión del cliente" />
         {(hasAuthor || editing) && (
           <figcaption className="mt-5 flex items-center gap-3 border-t border-border pt-4 text-sm">
-            {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
+            {it.photoUrl && <img {...responsiveImage(it.photoUrl, IMAGE_SIZES.avatar)} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
             <span>
               <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
               <Txt k={`items.${i}.role`} value={it.role} className="block text-muted-foreground" placeholder="Cargo o ciudad (opcional)" />
@@ -3167,7 +3167,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
             return (
               <SmartLink key={p.id} href={site.prefix ? `/${site.prefix}${productPath(p.slug)}` : productPath(p.slug)} preview={preview} className={cn(d.layout === "carousel" ? "h-full" : grid.item, "group flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md")}>
                 <div className={cn("relative overflow-hidden bg-muted", tall ? "aspect-[16/10] md:aspect-[3/2]" : "aspect-[4/3]")}>
-                  {img ? <img src={img} alt={p.title} className={cn("h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]", soldOut && "opacity-60")} loading="lazy" /> : <div className="h-full w-full bg-muted" aria-hidden="true" />}
+                  {img ? <img {...responsiveImage(img, IMAGE_SIZES.card)} alt={p.title} className={cn("h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]", soldOut && "opacity-60")} loading="lazy" /> : <div className="h-full w-full bg-muted" aria-hidden="true" />}
                   <span className={cn("absolute left-3 top-3 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm backdrop-blur-sm", badge.cls)}>{badge.text}</span>
                 </div>
                 <div className="flex h-full flex-col p-5 md:p-6">
@@ -3247,7 +3247,7 @@ function ContributionBlock({ b, first, preview }: { b: BlockOf<"contribution">; 
         {(d.imageUrl || ed) && (
           <div className="md:sticky md:top-28" data-solid-header>
             {d.imageUrl ? (
-              <img src={d.imageUrl} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" style={{ objectPosition: `${d.focusX ?? "50"}% ${d.focusY ?? "50"}%` }} />
+              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" style={{ objectPosition: `${d.focusX ?? "50"}% ${d.focusY ?? "50"}%` }} />
             ) : (
               <div className="flex aspect-[4/5] w-full items-center justify-center rounded-[2rem] border border-dashed border-border bg-muted/40 p-6 text-center text-sm text-muted-foreground">Añade una fotografía en el panel derecho</div>
             )}
@@ -3351,7 +3351,7 @@ function BlogPostsBlock({ b, first, preview }: { b: BlockOf<"blog_posts">; first
   if (!posts.isLoading && !items.length && !ed) return null;
   const cards = items.map((p) => (
     <article key={p.slug} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
-      {p.featuredImageUrl && <img src={p.featuredImageUrl} alt={p.featuredImageAlt ?? ""} loading="lazy" className="aspect-[16/9] w-full object-cover" />}
+      {p.featuredImageUrl && <img {...responsiveImage(p.featuredImageUrl, IMAGE_SIZES.card)} alt={p.featuredImageAlt ?? ""} loading="lazy" className="aspect-[16/9] w-full object-cover" />}
       <div className="flex flex-1 flex-col p-5">
         {p.category && <p className="text-xs font-semibold uppercase tracking-wide text-primary">{p.category}</p>}
         <h3 className="mt-1 font-heading text-lg font-bold text-foreground">
@@ -3535,7 +3535,7 @@ function ImageLayers({ s }: { s: BlockStyle }) {
     "--mx": `${s.bgXM}%`, "--my": `${s.bgYM}%`, "--mz": s.bgZoomM / 100,
   } as CSSProperties;
   const img = (
-    <img data-fx="background" src={s.bgImage} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
+    <img data-fx="background" {...responsiveImage(s.bgImage, IMAGE_SIZES.cover)} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
   );
   return (
     <>
@@ -3711,7 +3711,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
           return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={bgStyle} />;
         }
         if (l.kind === "image") {
-          return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
+          return <img key={i} {...responsiveImage(l.url, IMAGE_SIZES.cover)} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
         }
         const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
@@ -4771,7 +4771,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   useApplySiteBreakpoints();
   // BE-19: la página entera se repinta al llegar los cortes del sitio. El CSS por dispositivo que se genera en `BlockList` (dimensiones y
   // posición) se quedaba con los cortes de serie, con los valores de otro tamaño, hasta el siguiente repintado (p. ej. al seleccionar)
-  useActiveBreakpoints();
+  const breakpoints = useActiveBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);
@@ -4789,6 +4789,12 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const anchors = useMemo(() => (running ? effectAnchors(blocks) : null), [blocks, running]);
   // En el lienzo no se oculta nada mientras se edita
   const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
+  // Páginas con muchos bloques: pasar el ratón por el lienzo cambia `hoverId` y no debe volver a pintar el contenido de todos.
+  // Lo que cambia por contexto (edición, idioma, efectos) sigue llegando a quien lo usa; los puntos de ruptura van como dependencia.
+  const tree = useMemo(
+    () => <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />,
+    [blocks, preview, pageTitle, firstTitled, breakpoints],
+  );
   return (
     <CrumbsOwnerCtx.Provider value={crumbsOwner}>
     <IxProvider blocks={blocks} enabled={!editing}>
@@ -4805,7 +4811,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         onMouseOver={() => hoverId && setHoverId(null)}
       >
         {!editing && hasBlockLinks && <style>{BLOCK_LINK_CSS}</style>}
-        <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
+        {tree}
       </div>
     </HoverCtx.Provider>
     </LinkedCtx.Provider>

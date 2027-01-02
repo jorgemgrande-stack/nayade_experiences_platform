@@ -77,6 +77,7 @@ import { SITE_TOKEN_LABELS } from "@shared/siteTokenLabels";
 import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
 import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
+import { StudioUndoContext } from "@/lib/studio/undoContext";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import { InteractionsEditor } from "@/components/admin/studio/InteractionsEditor";
@@ -973,6 +974,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Atajos de teclado cuando el foco está en el editor (no en un campo)
   const keyRef = useRef(onKey);
   keyRef.current = onKey;
+  // Los editores de texto del panel pasan aquí Ctrl+Z / rehacer cuando ya no les queda nada propio que deshacer
+  const panelUndo = useCallback((redo: boolean) => keyRef.current("z", true, redo), []);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -1302,6 +1305,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const ModuleIcon = selected ? moduleIcon(moduleDef(selected.type)?.icon) : null;
 
   return (
+    <StudioUndoContext.Provider value={panelUndo}>
     <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
       {/* ── Barra superior ── */}
       <header ref={headerRef} className="flex min-h-14 w-full min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
@@ -2567,5 +2571,6 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         </DialogContent>
       </Dialog>
     </div>
+    </StudioUndoContext.Provider>
   );
 }

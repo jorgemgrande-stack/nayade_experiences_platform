@@ -11,7 +11,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SlideItem } from "@shared/pageBlocks";
 import type { PartStyles } from "@shared/studio/parts";
-import { responsiveImage } from "@shared/studio/responsiveImage";
+import { IMAGE_SIZES, responsiveImage } from "@shared/studio/responsiveImage";
 import { prefersReducedMotion } from "./Carousel";
 import { MobileSource } from "./MobileSource";
 
@@ -166,7 +166,7 @@ export function Slideshow({ slides, height, transition, autoplay, intervalMs, ar
                   <img
                     data-qs-frame={i}
                     data-part={parts?.[`slides.${i}.imageUrl`] ? `slides.${i}.imageUrl` : undefined}
-                    src={s.imageUrl}
+                    {...responsiveImage(s.imageUrl, IMAGE_SIZES.cover)}
                     alt={s.imageAlt}
                     className={cn("absolute inset-0 h-full w-full object-cover", zoom && "slide-zoom", zoom && active && `slide-zoom-active slide-zoom-t${zs.tick % 2}`, zoom && !active && i === zs.prev && `slide-zoom-active slide-zoom-t${(zs.tick + 1) % 2}`)}
                     style={{

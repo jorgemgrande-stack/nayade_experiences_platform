@@ -351,6 +351,24 @@ export function setPartColor<T extends WithParts>(block: T, key: string, color: 
   return withPart(block, key, clean({ ...currentPart(block, key), color }));
 }
 
+/** Grosores que se ofrecen con un clic al editar una parte. */
+export const PART_WEIGHT_PRESETS = [300, 400, 500, 600, 650, 700, 800] as const;
+
+/** Grosor que se ve en un dispositivo: el exacto de ese tamaño, el exacto base o el predefinido antiguo. */
+export function partWeight(p: PartStyle | undefined, device: Device): number | undefined {
+  const own = device === "desktop" ? undefined : p?.[device]?.type?.fontWeight;
+  return own ?? p?.type?.fontWeight ?? (p?.weight ? WEIGHT[p.weight] : undefined);
+}
+
+/**
+ * Pone el grosor (100-900, con intermedios como 650) en el dispositivo activo. En escritorio sustituye también al
+ * predefinido antiguo (Normal, Medio, Negrita), para que quede un solo valor. `undefined` lo devuelve al heredado.
+ */
+export function setPartWeight<T extends WithParts>(block: T, key: string, device: Device, value: number | undefined): T {
+  const next = setPartType(block, key, device, "fontWeight", value);
+  return device === "desktop" && currentPart(next, key).weight ? setPartExtra(next, key, "weight", undefined) : next;
+}
+
 /** Cambia la alineación o el tamaño para un dispositivo: en escritorio es el valor base de la parte. `undefined` restablece. */
 export function setPartDevice<T extends WithParts>(block: T, key: string, device: Device, prop: "align" | "size", value: PartAlign | PartSize | undefined): T {
   const cur = currentPart(block, key);
