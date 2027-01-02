@@ -2597,7 +2597,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
               <Txt k={`items.${i}.title`} value={it.title} as="h3" className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Título" />
               <Txt k={`items.${i}.text`} value={it.text} as="p" multiline className={cn("mt-2 min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-line leading-relaxed text-muted-foreground", rows ? "text-[15px]" : "text-sm")} placeholder="Texto (opcional)" />
               {it.linkLabel && it.linkUrl ? (
-                <SmartLink href={it.linkUrl} preview={preview} className={cn("inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4", linkBottom ? "mt-auto self-start pt-3" : "mt-3")}>
+                <SmartLink href={it.linkUrl} preview={preview} className={cn(linkBottom ? "mt-auto self-start pt-3" : "mt-3", "inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-strong underline underline-offset-4")}>
                   {!ed && partIdle(b, `items.${i}.linkLabel`) ? it.linkLabel : <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" />}<span aria-hidden="true">→</span><span className="sr-only">: {it.title}</span>
                 </SmartLink>
               ) : null}
