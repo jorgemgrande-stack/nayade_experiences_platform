@@ -98,7 +98,7 @@ function ComplementCard({ card }: { card: ComplementCardData }) {
         ) : (
           <div className="space-y-2">
             <BigPrice prices={item.prices} size="md" />
-            <StateBadge state={item.state} label={item.corporateLabel} />
+            <StateBadge state={item.state} label={item.corporateLabel ?? (item.stateLabel ? px(item.stateLabel) : undefined)} />
           </div>
         )}
         {card.note && <p className="text-xs text-muted-foreground">{card.note}</p>}
