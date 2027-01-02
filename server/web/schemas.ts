@@ -426,6 +426,26 @@ export const marketplaceSlideDraft = z
   .refine((s) => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { path: ["endsAt"], message: "endsAt > startsAt" });
 export type MarketplaceSlideDraft = z.infer<typeof marketplaceSlideDraft>;
 
+/**
+ * Referencia interna de la empresa corporativa (Elephant Studio, Catálogo y comercio): solo contenido editorial. No es un
+ * producto: sin precio, licencia, estado comercial ni salida pública, y solo la ve la empresa corporativa.
+ */
+const internalReference = z
+  .object({
+    name: text(80).min(1),
+    tagline: text(200).default(""),
+    description: text(2000).default(""),
+    includes: z.array(text(160).min(1)).max(30).default([]),
+    requirements: z.array(text(200).min(1)).max(20).default([]),
+    sortOrder: z.number().int().min(0).max(100000).default(10),
+    presentation: z
+      .object({ icon: z.string().regex(/^[a-z-]{1,30}$/).default("puzzle"), forWho: optText(300), shelf: entryKey.optional() })
+      .strict()
+      .prefault({}),
+    commercial: commercialBlock.optional(),
+  })
+  .strict();
+
 /** Ajustes del marketplace (clave única `settings`): ritmo del carrusel y cabeceras de marca. */
 export const marketplaceDraft = z
   .object({
@@ -441,6 +461,8 @@ export const marketplaceDraft = z
       .max(20)
       .refine((s) => new Set(s.map((x) => x.key)).size === s.length, "familia repetida")
       .optional(),
+    /** Referencias internas editables. Opcional y SIN valor por defecto. */
+    internal: z.object({ "internal-studio": internalReference.optional(), "internal-commerce": internalReference.optional() }).strict().optional(),
   })
   .strict();
 export type MarketplaceDraft = z.infer<typeof marketplaceDraft>;

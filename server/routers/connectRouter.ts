@@ -32,7 +32,7 @@ import { corporateStateOf } from "../../shared/connectCorporate";
 import { readinessOf, serviceReady } from "../../shared/connectReadiness";
 import { integrationHealth } from "../_core/credentials/health";
 import { isInternalPilot } from "../internalTenants/pilots";
-import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceShelves, parseMarketplaceRoot } from "../connectCard";
+import { advertisesRequests, parseMarketplaceHeaders, parseMarketplaceInternal, parseMarketplaceShelves, parseMarketplaceRoot } from "../connectCard";
 import { brandHeaders, checkoutViaFor, conversionPlanFor, type ConnectBrandHeaders, type ConnectConversionView, type PurchaseBlock } from "../../shared/connectMarketplace";
 import { CONNECT_EVENT_TYPES, autoplayDelay, resolveSlides, type ActivationRetryOutcome, type ResolvedSlide } from "../../shared/connectShowcase";
 import { acceptEvents, forwardEvents, navOpenPathResolver, openPathResolver } from "../connectShowcase";
@@ -185,7 +185,7 @@ export const connectRouter = router({
       const tenantId = getTenantId();
       const [rawCatalog, grants] = await Promise.all([client.catalog(tenantId) as Promise<{ purchasesEnabled: boolean; customTerms?: boolean; authorized?: boolean; items: ChannelCatalogItem[]; marketplace?: unknown }>, access.list(tenantId)]);
       // Empresa interna: la oferta corporativa del mismo catálogo (sin planes base ni ampliaciones; con Elephant Studio)
-      const catalog = corporate ? { ...rawCatalog, items: corporateChannelItems(rawCatalog.items) } : rawCatalog;
+      const catalog = corporate ? { ...rawCatalog, items: corporateChannelItems(rawCatalog.items, parseMarketplaceInternal(rawCatalog.marketplace)) } : rawCatalog;
       const now = access.currentTime();
       const overview = buildSubscriptionOverview({ mode: "multi", enforcing: access.enforcing(), grants, now });
       const currentPlan = overview.plan?.key ?? null;

@@ -342,7 +342,9 @@ export function panelCatalog(products: QuoteCatalogProduct[], o: { version: stri
   }
   items.sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family) || a.name.localeCompare(b.name, "es"));
   attachProductTiers(items);
-  return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null }), plans: panelPlans(products, published, plan) };
+  const marketplace = panelMarketplace(o.marketplace?.doc ?? null, { visible, plan: o.marketplace?.plan ?? null });
+  const internal = marketplace.internal && Object.fromEntries(Object.entries(marketplace.internal).map(([key, r]) => [key, { name: r.name, sortOrder: r.sortOrder, card: panelCard(r.source, visible) }]));
+  return { version: o.version, purchasesEnabled: o.purchasesEnabled, customTerms: o.customTerms === true, items, marketplace: internal ? ({ ...marketplace, internal } as unknown as typeof marketplace) : marketplace, plans: panelPlans(products, published, plan) };
 }
 
 /**
@@ -413,6 +415,8 @@ export function createPanelCatalogRouter(d: { site: () => Promise<SiteDocument>;
         // Condiciones personalizadas con el pago abierto: contrata en línea cualquier módulo disponible, sin mirar su plan
         const authorized = !!mine && mine.anyPlan && !mine.closed;
         const catalog = panelCatalog(c.products, { version: c.version, purchasesEnabled: d.purchasesEnabled && !mine?.closed, customTerms: customTerms === true && !authorized, site: visible, activation: act, marketplace: { doc, plan: planKey } });
+        // Las referencias internas son de la empresa corporativa: no salen hacia ninguna otra
+        if (!d.internalTenants?.has(parsed.data)) delete catalog.marketplace.internal;
         if (mine) {
           // Compra suelta (plan concedido o condiciones personalizadas): el producto con cupo propio solo se vende por sus tramos
           for (const i of catalog.items.filter((x) => x.key === ACADEMY_PRODUCT_KEY)) {
