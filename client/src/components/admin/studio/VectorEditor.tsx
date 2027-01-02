@@ -12,10 +12,11 @@ import { blockLabel, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS } from "@shared/studio/parts";
 import { SVG_MAX_CHARS, importSvg } from "@shared/studio/svgImport";
 import { radialCopies } from "@shared/studio/vectorEdit";
-import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecEmit, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { VEC_ANCHORS, VEC_ARROWS, VEC_CURVES, VEC_CAPS, VEC_DASH, VEC_KINDS, VEC_LIMITS, normalizeVector, safePath, type BlockVector, type VecConnector, type VecEmit, type VecKind, type VecReact, type VecShape, type VecStyle } from "@shared/studio/vector";
 
 const KIND_LABEL: Record<VecKind, string> = { rect: "Rectángulo", ellipse: "Círculo o elipse", polygon: "Polígono", line: "Línea", arrow: "Flecha", path: "Trazado (curva Bézier)" };
 const DASH_LABEL: Record<string, string> = { solid: "Continua", dashed: "Discontinua", dotted: "Punteada", dashdot: "Raya y punto" };
+const CAP_LABEL: Record<string, string> = { butt: "Recto al corte", round: "Redondeado", square: "Cuadrado" };
 const CURVE_LABEL: Record<string, string> = { straight: "Recto", curve: "Curvo", elbow: "En ángulo" };
 const ARROW_LABEL: Record<string, string> = { none: "Sin flecha", end: "Flecha al final", both: "Flechas en ambos extremos" };
 const ANCHOR_LABEL: Record<string, string> = { auto: "Automático", t: "Arriba", r: "Derecha", b: "Abajo", l: "Izquierda", c: "Centro" };
@@ -51,6 +52,14 @@ function StyleFields({ id, s, onChange, fillToo }: { id: string; s: VecStyle; on
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1 text-xs text-muted-foreground">{tx("Grosor")}<input id={`${id}-w`} type="number" min={0} max={60} step="0.5" value={s.width ?? ""} placeholder="2" onChange={(e) => set({ width: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>
         <label className="space-y-1 text-xs text-muted-foreground">{tx("Estilo de línea")}<select value={s.dash ?? "solid"} onChange={(e) => set({ dash: e.target.value as VecStyle["dash"] })} className={fieldCls}>{VEC_DASH.map((d) => <option key={d} value={d}>{tx(DASH_LABEL[d])}</option>)}</select></label>
+        <label className="space-y-1 text-xs text-muted-foreground">{tx("Extremo de línea")}<select value={s.cap ?? "butt"} onChange={(e) => set({ cap: e.target.value === "butt" ? undefined : (e.target.value as VecStyle["cap"]) })} className={fieldCls}>{VEC_CAPS.map((c) => <option key={c} value={c}>{tx(CAP_LABEL[c])}</option>)}</select></label>
+        <label className="flex items-end gap-1.5 pb-1.5 text-xs text-muted-foreground"><input type="checkbox" checked={!!s.flow} onChange={(e) => set({ flow: e.target.checked ? true : undefined })} className="accent-primary" />{tx("Animar flujo")}</label>
+        {((s.dash && s.dash !== "solid") || s.flow) && (
+          <>
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Guion (px)")}<input type="number" min={0.1} max={100} step="0.5" value={s.dashLen ?? ""} onChange={(e) => set({ dashLen: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Hueco (px)")}<input type="number" min={0.1} max={100} step="0.5" value={s.gapLen ?? ""} onChange={(e) => set({ gapLen: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>
+          </>
+        )}
       </div>
       {fillToo && <ColorField label={tx("Relleno")} value={s.fill} onChange={(c) => set({ fill: c })} allowNone />}
       <label className="block space-y-1 text-xs text-muted-foreground">{tx("Opacidad (%)")}<input type="number" min={0} max={100} step="1" value={s.opacity ?? ""} placeholder="100" onChange={(e) => set({ opacity: e.target.value === "" ? undefined : Number(e.target.value) })} className={fieldCls} /></label>

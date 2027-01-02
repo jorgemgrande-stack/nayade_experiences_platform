@@ -216,6 +216,8 @@ function carouselExtraFields(p: string, when: { key: string; value: string }, fu
     { key: k("arrowImage"), label: "Imagen propia para las flechas", kind: "image", optional: true, onlyWhen: when },
     { key: k("arrowColor"), label: "Color de las flechas", kind: "color", ...o },
     { key: k("arrowBg"), label: "Fondo de las flechas", kind: "color", ...o },
+    { key: k("dotPx"), label: "Tamaño exacto del punto (px)", kind: "text", ...o, max: 4, placeholder: "11", hint: "Diámetro del punto o alto de la barra. Vacío = el de la lista." },
+    { key: k("dotActivePx"), label: "Anchura del punto activo (px)", kind: "text", ...o, max: 4, hint: "Igual que el tamaño: activo redondo. Mayor: alargado. Vacío = el de serie." },
     { key: k("dotColor"), label: "Color de los indicadores", kind: "color", ...o },
     { key: k("dotActiveColor"), label: "Color del indicador activo", kind: "color", ...o },
     { key: k("pauseColor"), label: "Color del botón de pausa", kind: "color", ...o },

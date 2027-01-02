@@ -283,6 +283,11 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const arrowsOn = pro.arrows && pro.arrowsBy[device] && many;
   const side = arrowsOn && pro.arrowPos !== "below";
   const outside = pro.arrowPos === "outside";
+  const dotBox = (on: boolean): CSSProperties | undefined => {
+    if (pro.dotsStyle === "numbers") return undefined;
+    const w = on ? pro.dotActivePx : pro.dotsStyle === "dots" ? pro.dotPx : undefined;
+    return pro.dotPx || w ? { ...(pro.dotPx ? { height: pro.dotPx } : {}), ...(w ? { width: w } : {}) } : undefined;
+  };
   const dots = pro.dots && pro.dotsBy[device] && many && (
     <div className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : pro.dotsStyle === "bars" ? "gap-2" : "gap-3", pro.dotsPos === "inside" && "absolute inset-x-0 bottom-3 z-10")} role="group" aria-label={T.pages}>
       <span className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : "gap-2", pro.dotsPos === "inside" && "rounded-full bg-background/70 px-3 py-1.5")}>
@@ -293,7 +298,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
             aria-current={i === idx ? "true" : undefined}
             aria-label={`${T.goto} ${i + 1}`}
             onClick={() => goTo(i)}
-            style={pro.dotColor || pro.dotActiveColor ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}) } : undefined}
+            style={pro.dotColor || pro.dotActiveColor || dotBox(i === idx) ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}), ...dotBox(i === idx) } : undefined}
             className={cn(
               "relative transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               pro.dotsStyle === "numbers"
