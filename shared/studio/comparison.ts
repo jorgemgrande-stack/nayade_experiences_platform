@@ -7,15 +7,18 @@
  */
 export const CMP_VALUE_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 export const CMP_MAX_COLS = CMP_VALUE_KEYS.length;
-export const CMP_MAX_ROWS = 60;
+export const CMP_MAX_ROWS = 120;
 export const CMP_MAX_KEY_DIFFS = 8;
 export type CmpValueKey = (typeof CMP_VALUE_KEYS)[number];
 
-export interface CmpCol { name: string; summary: string; highlighted: boolean; ref: Record<string, unknown> }
+/** Botón al pie de una columna: solo existe con texto y destino. */
+export interface CmpCta { label: string; url: string; style: "outline" | "primary" | "link" }
+export interface CmpCol { name: string; summary: string; highlighted: boolean; ref: Record<string, unknown>; cta: CmpCta | null }
 export type CmpRowKind = "text" | "price" | "group";
 /** `anchor`: ancla propia de la fila (ya limpia y única); vacía = la derivada del bloque y la posición (`cmpAnchor`) */
 export interface CmpRow { index: number; kind: CmpRowKind; feature: string; keyDiff: boolean; cells: string[]; anchor: string }
-export interface CmpSection { id: number; name: string | null; rows: CmpRow[] }
+/** `fold`: el grupo se puede plegar (de serie sí). `note`: texto breve junto al nombre del grupo. */
+export interface CmpSection { id: number; name: string | null; rows: CmpRow[]; fold: boolean; note: string }
 export interface CmpModel { cols: CmpCol[]; sections: CmpSection[]; keyDiffs: CmpRow[]; hasGroups: boolean; rowCount: number }
 
 import { cleanAnchor } from "./anchors";
@@ -51,10 +54,13 @@ export function comparisonModel(d: Rec): CmpModel {
   const source = Array.isArray(d.cols) ? { cols: d.cols as unknown[], rows: Array.isArray(d.rows) ? (d.rows as unknown[]) : [] } : migrateLegacyComparison(d);
   const cols: CmpCol[] = source.cols.slice(0, CMP_MAX_COLS).map((c) => {
     const o = rec(c);
-    return { name: s(o.name).trim(), summary: s(o.summary).trim(), highlighted: o.highlighted === "on", ref: o };
+    const label = s(o.ctaLabel).trim();
+    const url = s(o.ctaUrl).trim();
+    const style = o.ctaStyle === "primary" || o.ctaStyle === "link" ? o.ctaStyle : "outline";
+    return { name: s(o.name).trim(), summary: s(o.summary).trim(), highlighted: o.highlighted === "on", ref: o, cta: label && url ? { label, url, style } : null };
   });
   const sections: CmpSection[] = [];
-  let current: CmpSection = { id: 0, name: null, rows: [] };
+  let current: CmpSection = { id: 0, name: null, rows: [], fold: false, note: "" };
   const flush = () => { if (current.name !== null || current.rows.length) sections.push(current); };
   let hasGroups = false;
   source.rows.forEach((raw, index) => {
@@ -63,7 +69,7 @@ export function comparisonModel(d: Rec): CmpModel {
     if (kind === "group") {
       flush();
       hasGroups = true;
-      current = { id: sections.length + 1, name: s(r.feature).trim() || "—", rows: [] };
+      current = { id: sections.length + 1, name: s(r.feature).trim() || "—", rows: [], fold: r.fold !== "off", note: s(r.note).trim() };
       return;
     }
     current.rows.push({ index, kind, feature: s(r.feature).trim(), keyDiff: r.key === "on", cells: cols.map((_, i) => s(r[CMP_VALUE_KEYS[i]])), anchor: cleanAnchor(r.anchor) });

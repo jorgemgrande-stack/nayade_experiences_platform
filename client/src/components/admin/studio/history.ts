@@ -3,6 +3,7 @@
  * Los cambios seguidos sobre el mismo texto (escribir en el inspector) se agrupan en un solo paso.
  */
 import type { PageBlock } from "@shared/pageBlocks";
+import { sameContent } from "@shared/studio/sameContent";
 
 export const HISTORY_LIMIT = 100;
 export const COALESCE_MS = 1200;
@@ -36,6 +37,8 @@ export function docReducer(s: DocState, a: DocAction): DocState {
       return blocks === s.blocks ? s : docReducer(s, { type: "change", blocks, coalesceKey: a.coalesceKey, now: a.now });
     }
     case "change": {
+      // Un cambio que no cambia nada no es un paso de deshacer ni algo que guardar
+      if (sameContent(a.blocks, s.blocks)) return s;
       const now = a.now ?? Date.now();
       const merge = !!a.coalesceKey && a.coalesceKey === s.coalesceKey && now - s.coalesceAt < COALESCE_MS;
       return {

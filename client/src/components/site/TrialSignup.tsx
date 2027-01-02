@@ -90,6 +90,15 @@ function useTrialTransport(skip: boolean) {
   return { loading: !skip && !cfg.isFetched, failed: !skip && cfg.isError, fetched: cfg.isFetched, simulate, endpoint: simulate ? SIM_ENDPOINT : cfg.data?.endpoint ?? null, f: (sim?.fetch ?? fetch) as typeof fetch };
 }
 
+/** Vista previa (no el lienzo): dice que no se envía nada y, si el alta no está abierta para la empresa, que así se publicará. */
+function PreviewBanner({ closed }: { closed?: boolean }) {
+  return (
+    <p role="note" data-trial-preview className="mb-4 rounded-xl border border-dashed border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      {closed ? "Vista previa: así se verá publicada (alta no disponible en esta empresa)." : "Vista previa: así se verá publicada. No se envía nada ni se registra ninguna visita."}
+    </p>
+  );
+}
+
 /** Cuenta atrás en segundos hasta una marca de tiempo; 0 = libre. */
 function useCountdown(until: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -136,8 +145,10 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   const tone = TONE[data.tone] ?? TONE.soft;
   const privacyHref = useLegalHref("privacidad");
   const consented = useAnalyticsConsent();
-  const { endpoint, f, simulate, fetched, loading, failed } = useTrialTransport(!!preview || !!editing);
-  const unavailable = !preview && !editing && fetched && !failed && !endpoint;
+  // La vista previa consulta la misma configuración que la web publicada; el lienzo no, para poder editar el formulario
+  const { endpoint, f, simulate, fetched, loading, failed } = useTrialTransport(!!editing);
+  const unavailable = !editing && fetched && !failed && !endpoint;
+  const showPreview = !!preview && !editing;
   const sectors = useMemo(() => resolveSectors(data.sectors), [data.sectors]);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const wait = useCountdown(blockedUntil);
@@ -164,7 +175,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   }, [v.country]);
   // Embudo anónimo: visita a la página (una vez por montaje, sin datos personales)
   useEffect(() => {
-    if (!endpoint || counted.current.visit) return;
+    if (preview || editing || !endpoint || counted.current.visit) return;
     counted.current.visit = true;
     countFunnelStepRequest(endpoint, "visit", withOrigin(readAttribution(consented), data.originTag), f);
   }, [endpoint, consented]);
@@ -239,6 +250,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   if (failed) {
     return (
       <div role="status" className="rounded-2xl bg-background/90 px-6 py-6 text-foreground shadow-sm">
+        {showPreview && <PreviewBanner />}
         <p className="text-base">{data.networkMessage || data.errorMessage}</p>
         {data.fallbackUrl && (
           <a href={data.fallbackUrl} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">
@@ -251,6 +263,7 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   if (unavailable) {
     return (
       <div role="status" className="rounded-2xl bg-background/90 px-6 py-6 text-foreground shadow-sm">
+        {showPreview && <PreviewBanner closed />}
         <p className="text-base">{data.closedMessage}</p>
         {data.fallbackUrl && (
           <a href={data.fallbackUrl} className="mt-3 inline-block font-semibold text-primary underline underline-offset-4">
@@ -264,10 +277,11 @@ export function TrialSignupForm({ data, preview, editing }: { data: Data; previe
   const bind = (k: TrialFormField, hint?: boolean) => ({ "aria-invalid": err(k) ? true : undefined, "aria-describedby": err(k) ? `${fid(k)}-err` : hint ? `${fid(k)}-hint` : undefined });
   return (
     <form onSubmit={submit} noValidate className="w-full space-y-4 text-left" aria-label={data.buttonLabel} onFocus={() => {
-      if (!endpoint || counted.current.start) return;
+      if (preview || editing || !endpoint || counted.current.start) return;
       counted.current.start = true;
       countFunnelStepRequest(endpoint, "form_start", withOrigin(readAttribution(consented), data.originTag), f);
     }}>
+      {showPreview && <PreviewBanner />}
       {simulate && (
         <LabBanner>
           <p className="mt-1">Escenarios según el correo: <code>error@</code>, <code>limite@</code>, <code>cerrado@</code>, <code>invalido@</code>, <code>lento@</code>, <code>caido@</code>, <code>ilegible@</code>; otro correo = alta correcta.</p>
@@ -378,7 +392,7 @@ type VerifyView = "checking" | VerifyOutcome["kind"];
 export function TrialVerify({ data, preview, editing }: { data: Data; preview?: boolean; editing?: boolean }) {
   const id = useId();
   const tone = TONE[data.tone] ?? TONE.soft;
-  const { endpoint, f, simulate, fetched } = useTrialTransport(!!preview || !!editing);
+  const { endpoint, f, simulate, fetched, failed } = useTrialTransport(!!editing);
   const { locale } = useSiteLocale();
   const [params, setParams] = useState(() => (typeof window === "undefined" ? null : parseVerifyParams(window.location.search)));
   const [resendUntil, setResendUntil] = useState(0);
@@ -408,11 +422,14 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetched, endpoint]);
 
+  // Vista previa: se enseña la muestra «listo», salvo que la empresa no tenga el alta abierta (entonces, el cierre real)
+  const shownView: VerifyView = preview && !editing && fetched && !failed && !endpoint ? "closed" : view;
   const ends = out?.kind === "ready" && out.endsAt ? new Intl.DateTimeFormat(locale || "es", { day: "numeric", month: "long", year: "numeric" }).format(new Date(out.endsAt)) : "";
   const box = "rounded-2xl bg-background/90 px-6 py-6 text-foreground shadow-sm";
   const btn = cn("h-11 rounded-full px-6 text-base font-semibold shadow-sm transition disabled:opacity-60", tone.button);
   return (
     <div aria-live="polite" className="w-full text-left">
+      {preview && !editing && <PreviewBanner closed={shownView === "closed"} />}
       {simulate && (
         <LabBanner>
           <p className="mt-1">Elige el estado que quieres ver al abrir el enlace del correo:</p>
@@ -423,8 +440,8 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
           </div>
         </LabBanner>
       )}
-      {view === "checking" && <p role="status" className="text-base">{data.checkingText}</p>}
-      {view === "ready" && out?.kind === "ready" && (
+      {shownView === "checking" && <p role="status" className="text-base">{data.checkingText}</p>}
+      {shownView === "ready" && out?.kind === "ready" && (
         <section className={box} tabIndex={-1}>
           <h3 className="font-heading text-2xl font-semibold">{data.readyTitle}</h3>
           <p className="mt-2 text-base">{data.readyText}</p>
@@ -439,13 +456,13 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
           {ends && <p className="mt-2 text-sm text-muted-foreground">{data.readyEndsText.replace("{date}", ends)}</p>}
         </section>
       )}
-      {view === "pending" && (
+      {shownView === "pending" && (
         <section className={box} tabIndex={-1}>
           <h3 className="font-heading text-2xl font-semibold">{data.pendingTitle}</h3>
           <p className="mt-2 text-base">{data.pendingText}</p>
         </section>
       )}
-      {view === "invalid" && (
+      {shownView === "invalid" && (
         <section className={box} tabIndex={-1}>
           <h3 className="font-heading text-2xl font-semibold">{data.invalidLinkTitle}</h3>
           <p className="mt-2 text-base">{data.invalidLinkText}</p>
@@ -478,10 +495,10 @@ export function TrialVerify({ data, preview, editing }: { data: Data; preview?: 
           {resend === "error" && <p role="alert" className="mt-3 text-sm text-destructive">{data.errorMessage}</p>}
         </section>
       )}
-      {(view === "closed" || view === "rate_limited" || view === "error") && (
+      {(shownView === "closed" || shownView === "rate_limited" || shownView === "error") && (
         <section className={box} tabIndex={-1} role="alert">
-          <p className="text-base">{view === "closed" ? data.closedMessage : view === "rate_limited" ? data.rateLimitedMessage : (out?.kind === "error" && (out.cause === "network" || out.cause === "timeout") ? data.networkMessage || data.errorMessage : data.errorMessage)}</p>
-          {view !== "closed" && (
+          <p className="text-base">{shownView === "closed" ? data.closedMessage : shownView === "rate_limited" ? data.rateLimitedMessage : (out?.kind === "error" && (out.cause === "network" || out.cause === "timeout") ? data.networkMessage || data.errorMessage : data.errorMessage)}</p>
+          {shownView !== "closed" && (
             <button type="button" className={cn(btn, "mt-3")} onClick={() => void run()}>
               {data.buttonLabel}
             </button>

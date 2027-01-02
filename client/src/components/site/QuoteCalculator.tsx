@@ -98,6 +98,8 @@ export interface ConfiguratorMode {
 export interface QuoteCalculatorProps {
   d: BlockDataMap["quote"];
   configurator?: ConfiguratorMode;
+  /** El bloque tiene precisión de botón: «Solicitar presupuesto» en modo formulario la recibe como los enlaces. */
+  bxButtons?: boolean;
   blockId: string;
   lang?: string;
   /** Editor o vista previa: no se lee ni se escribe la dirección. */
@@ -109,7 +111,7 @@ export interface QuoteCalculatorProps {
   renderLink?: (href: string, children: ReactNode, className?: string) => ReactNode;
 }
 
-export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, heading, intro, noticeNode, renderLink, configurator }: QuoteCalculatorProps) {
+export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, heading, intro, noticeNode, renderLink, configurator, bxButtons = false }: QuoteCalculatorProps) {
   const lang = (langIn ?? (typeof document === "undefined" ? "es" : document.documentElement.lang) ?? "es").slice(0, 2).toLowerCase();
   const w: Words = WORDS[lang as keyof typeof WORDS] ?? WORDS.es;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -407,7 +409,7 @@ export function QuoteCalculator({ d, blockId, lang: langIn, editing = false, hea
           {result.contracting.links.request && opts.requestMode !== "form" && link(cfgLinks?.request ?? result.contracting.links.request, d.requestLabel || "Solicitar presupuesto", result.contracting.state === "request", "cotizador-enlace-solicitud")}
           {result.contracting.links.request && opts.requestMode === "form" && (
             <>
-              <button type="button" data-testid="cotizador-solicitud-abrir" aria-expanded={formOpen} onClick={() => setFormOpen((v) => !v)}
+              <button type="button" data-testid="cotizador-solicitud-abrir" data-bx-btn={bxButtons ? "" : undefined} aria-expanded={formOpen} onClick={() => setFormOpen((v) => !v)}
                 className={cn(buttonVariants({ variant: result.contracting.state === "request" ? "default" : "outline", size: "lg" }), "min-h-11 w-full justify-center whitespace-normal text-center", FOCUS)}>
                 {d.requestLabel || "Solicitar presupuesto"}
               </button>
