@@ -37,7 +37,9 @@ export type LookEase = (typeof LOOK_EASES)[number];
 /** Relleno propio del elemento: color liso o un degradado (lineal, radial o cónico); `alpha` 0–100 (0 = transparente). */
 export interface LookFill { kind: "solid" | GradientShape; color: string; color2?: string; angle?: number; cx?: number; cy?: number; alpha?: number }
 export interface LookEdge { w: number; style: LookBorderStyle; color: string; alpha?: number }
-export interface LookShadow { x: number; y: number; blur: number; spread: number; color: string; alpha: number; inset?: true }
+export interface LookShadow { x: number; y: number; blur: number; spread: number; color: string; alpha: number; inset?: true;
+  /** Solo interiores: se pinta sobre las capas y el fondo del bloque (y bajo el contenido). Ausente = en el borde del bloque, como siempre. */
+  above?: true }
 /** Resplandor y halo: luz alrededor del elemento (`size` en px, `alpha` 0–100). */
 export interface LookGlow { color: string; size: number; alpha: number }
 
@@ -157,6 +159,7 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
       if (!isObj(s) || !h.isColor(s.color)) continue;
       const sh: LookShadow = { x: rng(s.x, -200, 200, 1) ?? 0, y: rng(s.y, -200, 200, 1) ?? 0, blur: rng(s.blur, 0, 300, 1) ?? 0, spread: rng(s.spread, -100, 200, 1) ?? 0, color: s.color as string, alpha: rng(s.alpha, 0, 100) ?? 30 };
       if (s.inset === true) sh.inset = true;
+      if (sh.inset && s.above === true) sh.above = true;
       shadows.push(sh);
     }
     if (shadows.length) out.shadows = shadows;

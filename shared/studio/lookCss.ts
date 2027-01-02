@@ -41,8 +41,13 @@ function maskCss(kind: string, size: number): string {
   }
 }
 
+const isAbove = (s: LookShadow): boolean => !!(s.inset && s.above);
+const LOOK_ALL_STATES = ["base", "tablet", "mobile", "hover", "active", "focus", "disabled", "selected", "open", "closed"] as const;
+/** ¿Alguna sombra interior va sobre el fondo? Entonces el bloque necesita su elemento propio (`data-lk-inset`). */
+export const hasAboveShadow = (l: BlockLook | undefined): boolean => !!l && LOOK_ALL_STATES.some((k) => !!l[k]?.shadows?.some(isAbove));
+
 /** Declaraciones de un estado. `base` es el estado normal: lo compuesto (sombras, filtro, bordes) se calcula sobre base+estado. */
-export function lookDeclarations(s: LookState, base: LookState | undefined, plated = false): string[] {
+export function lookDeclarations(s: LookState, base: LookState | undefined, plated = false, split = false): string[] {
   const out: string[] = [];
   if (s.opacity !== undefined) out.push(`opacity:${n(s.opacity / 100)}`);
   if (s.fill) out.push(...fillCss(s.fill));
@@ -59,7 +64,7 @@ export function lookDeclarations(s: LookState, base: LookState | undefined, plat
   }
   if (s.shadows || s.glow || s.halo) {
     const m = { ...(base ?? {}), ...s };
-    const list = [...(m.shadows ?? []).map(shadowCss), ...(m.glow ? [glowCss(m.glow)] : []), ...(m.halo ? [haloCss(m.halo)] : [])];
+    const list = [...(m.shadows ?? []).filter((x) => !(split && isAbove(x))).map(shadowCss), ...(m.glow ? [glowCss(m.glow)] : []), ...(m.halo ? [haloCss(m.halo)] : [])];
     out.push(`box-shadow:${list.length ? list.join(", ") : "none"}`);
   }
   if (s.blur !== undefined || s.filters) {
@@ -143,13 +148,13 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   const base = look.base;
   // Con placa en cualquier tamaño o estado, el bloque no se recorta: la placa asoma por fuera
   const plated = [look.base, look.tablet, look.mobile, ...(["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const).map((k) => look[k])].some((s) => !!s?.plate);
-  const baseDecl = base ? lookDeclarations(base, base, plated) : [];
+  const baseDecl = base ? lookDeclarations(base, base, plated, true) : [];
   if (look.video) baseDecl.push("position:relative", "isolation:isolate");
   rule(sel, baseDecl);
   const decor = (selector: string, s: LookState, media?: string) => decorRules(selector, s, s === base ? undefined : base).forEach(([x, d]) => rule(x, d, media));
   if (base) decor(sel, base);
-  if (look.tablet) { rule(sel, lookDeclarations(look.tablet, base, plated), DEVICE_MEDIA.tablet); decor(sel, look.tablet, DEVICE_MEDIA.tablet); }
-  if (look.mobile) { rule(sel, lookDeclarations(look.mobile, base, plated), DEVICE_MEDIA.mobile); decor(sel, look.mobile, DEVICE_MEDIA.mobile); }
+  if (look.tablet) { rule(sel, lookDeclarations(look.tablet, base, plated, true), DEVICE_MEDIA.tablet); decor(sel, look.tablet, DEVICE_MEDIA.tablet); }
+  if (look.mobile) { rule(sel, lookDeclarations(look.mobile, base, plated, true), DEVICE_MEDIA.mobile); decor(sel, look.mobile, DEVICE_MEDIA.mobile); }
   if (hasStates || look.transition) {
     const t = look.transition ?? { ms: 200, ease: "ease" as const };
     const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
@@ -160,12 +165,31 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   for (const k of ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const) {
     const st = look[k];
     if (!st) continue;
-    const decl = lookDeclarations(st, base, plated);
+    const decl = lookDeclarations(st, base, plated, true);
     // El efecto de pasar el ratón solo en dispositivos que lo tienen (en táctil se quedaría «pegado»)
     for (const suffix of STATE_SELECTORS[k]) {
       const media = k === "hover" ? "(hover:hover)" : undefined;
       rule(`${sel}${suffix}`, decl, media);
       decor(`${sel}${suffix}`, st, media);
+    }
+  }
+  if (hasAboveShadow(look)) {
+    const child = ` [data-lk-inset="${safeId(id)}"]`;
+    const inner = (selector: string, s: LookState | undefined, media?: string) => {
+      if (!s?.shadows) return;
+      const list = s.shadows.filter(isAbove).map(shadowCss);
+      rule(`${selector}${child}`, [`box-shadow:${list.length ? list.join(", ") : "none"}`], media);
+    };
+    inner(sel, base);
+    inner(sel, look.tablet, DEVICE_MEDIA.tablet);
+    inner(sel, look.mobile, DEVICE_MEDIA.mobile);
+    for (const k of ["hover", "active", "focus", "disabled", "selected", "open", "closed"] as const) {
+      for (const suffix of STATE_SELECTORS[k]) inner(`${sel}${suffix}`, look[k], k === "hover" ? "(hover:hover)" : undefined);
+    }
+    if (hasStates || look.transition) {
+      const t = look.transition ?? { ms: 200, ease: "ease" as const };
+      rule(`${sel}${child}`, [`transition:${t.ms === 0 ? "none" : `box-shadow ${t.ms}ms ${t.ease}`}`]);
+      css.push(`@media (prefers-reduced-motion:reduce){${sel}${child}{transition:none}}`);
     }
   }
   if (plated) css.push("body{overflow-x:clip}");

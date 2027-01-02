@@ -152,6 +152,7 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
               <div className="grid grid-cols-2 gap-2">
                 <select aria-label={tx("Estilo de línea")} value={e?.style ?? "solid"} onChange={(ev) => edge(side, { style: ev.target.value as LookEdge["style"] })} className={field}>{LOOK_BORDER_STYLES.map((b) => <option key={b} value={b}>{tx(BORDER_LABEL[b])}</option>)}</select>
               </div>
+              <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} step={0.5} unit="%" onChange={(n) => edge(side, { alpha: n >= 100 ? undefined : n })} />
               <Swatches value={e?.color} label={tx("Color del borde")} onPick={(c) => edge(side, { color: c })} />
             </div>
           );
@@ -198,9 +199,12 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
           <fieldset key={i} className="space-y-1 rounded border border-border p-1.5" data-shadow={i}>
             <legend className="flex items-center gap-2 px-1 text-xs font-medium">
               <span>{tx("Sombra")} {i + 1}</span>
-              <label className="flex items-center gap-1 font-normal"><input type="checkbox" checked={!!sh.inset} onChange={(e) => setShadow(i, { inset: e.target.checked ? true : undefined })} className="accent-primary" />{tx("Interior")}</label>
+              <label className="flex items-center gap-1 font-normal"><input type="checkbox" checked={!!sh.inset} onChange={(e) => setShadow(i, e.target.checked ? { inset: true, above: true } : { inset: undefined, above: undefined })} className="accent-primary" />{tx("Interior")}</label>
               <button type="button" onClick={() => patch({ shadows: shadows.filter((_, j) => j !== i) }, `shrm${i}`)} className="text-destructive underline">{tx("Quitar")}</button>
             </legend>
+            {sh.inset && (
+              <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={!!sh.above} onChange={(e) => setShadow(i, { above: e.target.checked ? true : undefined })} className="accent-primary" data-shadow-above />{tx("Por encima de las capas y el fondo")}</label>
+            )}
             <Num label={tx("Desplazamiento horizontal")} value={sh.x} min={-200} max={200} step={0.5} unit="px" onChange={(n) => setShadow(i, { x: n })} />
             <Num label={tx("Desplazamiento vertical")} value={sh.y} min={-200} max={200} step={0.5} unit="px" onChange={(n) => setShadow(i, { y: n })} />
             <Num label={tx("Desenfoque")} value={sh.blur} min={0} max={300} step={0.5} unit="px" onChange={(n) => setShadow(i, { blur: n })} />
@@ -306,7 +310,10 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
         <span className="text-xs text-muted-foreground">{tx("Vista previa")}</span>
         <div className="rounded-md p-4" style={{ backgroundImage: "conic-gradient(#e5e7eb 25%, #fff 0 50%, #e5e7eb 0 75%, #fff 0)", backgroundSize: "16px 16px" }}>
           <style>{lookCss(previewLook, "preview")}</style>
-          <div data-lk="preview" tabIndex={0} aria-label={tx("Vista previa del aspecto")} className="flex h-24 items-center justify-center text-sm font-medium text-foreground">{tx("Texto de ejemplo")}</div>
+          <div data-lk="preview" tabIndex={0} aria-label={tx("Vista previa del aspecto")} className="relative flex h-24 items-center justify-center text-sm font-medium text-foreground">
+            <span aria-hidden data-lk-inset="preview" className="pointer-events-none absolute inset-0" style={{ borderRadius: "inherit" }} />
+            <span className="relative">{tx("Texto de ejemplo")}</span>
+          </div>
         </div>
       </div>
     </section>
