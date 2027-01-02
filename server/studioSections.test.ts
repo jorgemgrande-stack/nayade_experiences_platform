@@ -49,11 +49,13 @@ describe("árbol de la página", () => {
     expect(moveBlock(p, "a", { parent: null, col: 0, index: 1 })).toBe(p);
   });
 
-  it("no mete una sección dentro de sí misma ni más allá de un nivel, ni módulos de ancho completo en columnas", () => {
+  it("no mete una sección dentro de sí misma ni más allá de dos niveles, ni módulos de ancho completo en columnas", () => {
     const p = page();
     expect(moveBlock(p, "s", { parent: "n", col: 1, index: 0 })).toBe(p);
     expect(moveBlock(p, "s", { parent: "s", col: 0, index: 0 })).toBe(p);
-    expect(placeProblem(p, { parent: "n", col: 0, index: 0 }, [createSection()])).toMatch(/un nivel/);
+    expect(placeProblem(p, { parent: "n", col: 0, index: 0 }, [createSection()])).toBeNull();
+    const third = insertBlocks(p, { parent: "n", col: 0, index: 0 }, [{ ...createSection(), id: "n3" }]);
+    expect(placeProblem(third, { parent: "n3", col: 0, index: 0 }, [createSection()])).toMatch(/dos niveles/);
     expect(placeProblem(p, { parent: "s", col: 0, index: 0 }, [createSection()])).toBeNull();
     expect(placeProblem(p, { parent: "s", col: 0, index: 0 }, [createBlock("hero")])).toMatch(/todo el ancho/);
     expect(placeProblem(p, { parent: "s", col: 5, index: 0 }, [text("x")])).toMatch(/no existe/);
@@ -92,9 +94,9 @@ describe("validación del servidor de las secciones", () => {
     expect(normalizeBlocks(p)).toEqual(p);
   });
 
-  it("rechaza dos niveles de anidación y los módulos de ancho completo dentro de una columna", () => {
-    const deep = [section("s", [[section("n", [[section("x", [[]])], []])], []])];
-    expect(() => normalizeBlocks(deep)).toThrow(/un nivel/);
+  it("rechaza tres niveles de anidación y los módulos de ancho completo dentro de una columna", () => {
+    const deep = [section("s", [[section("n", [[section("x", [[section("y", [[]])]])], []])], []])];
+    expect(() => normalizeBlocks(deep)).toThrow(/dos niveles/);
     const hero = [section("s", [[createBlock("hero")], []])];
     expect(() => normalizeBlocks(hero)).toThrow(PageBlocksError);
   });

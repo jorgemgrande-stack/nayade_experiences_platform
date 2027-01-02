@@ -74,14 +74,10 @@ describe("variantes y avisos", () => {
     expect(sec.layers![1]).toMatchObject({ kind: "color", color: "#003366", opacity: 40 });
     expect(flatBlocks(plan.blocks).some((x) => x.type === "image" && (x.data as { url: string }).url === "/files/ico.png")).toBe(true);
   });
-  it("«anverso y reverso» no se convierte (sin pérdida parcial) y dice por qué", () => {
-    const r = losslessPlan(cards({ variant: "flip" }));
-    expect(r).toMatchObject({ reason: { code: "flip" } });
-  });
-  it("lo que no tiene destino se enumera: carrusel, horizontal, insignia de estado y partes", () => {
+  it("lo que no tiene destino se enumera: insignia de estado y partes (carrusel y horizontal ya se conservan)", () => {
     const b = { ...cards({ layout: "carousel", cardOrientation: "horizontal" }, [{ ...rich(1), badgeState: "available" } as never]), parts: { "items.0.title": { size: 20 } } } as unknown as PageBlock;
     const { losses } = losslessPlan(b) as { losses: Array<{ code: string; n?: number }> };
-    expect(losses.map((l) => l.code).sort()).toEqual(["badgeState", "carousel", "horizontal", "parts"]);
+    expect(losses.map((l) => l.code).sort()).toEqual(["badgeState", "parts"]);
     expect(losses.find((l) => l.code === "badgeState")?.n).toBe(1);
   });
   it("más tarjetas que columnas: varias filas, con los ajustes del módulo en la primera", () => {
@@ -125,9 +121,10 @@ describe("comprobación previa del límite", () => {
     expect(JSON.stringify(page)).toBe(before);
     expect(checkConversion(page, { blocks: [], losses: [], notes: [] }, cards(), 1000).ok).toBe(true);
   });
-  it("tarjetas dentro de una columna se encuentran pero se rechazan: la composición no cabría en la profundidad guardable", () => {
+  it("tarjetas con dos secciones por encima se rechazan: la composición no cabría en la profundidad guardable", () => {
     const sec = { ...(createBlock("section", { layout: "1", columns: [{ blocks: [cards()] }] }) as PageBlock), id: "s1" } as PageBlock;
-    const c = planConversion([sec], "c1");
+    const outer = { ...(createBlock("section", { layout: "1", columns: [{ blocks: [sec] }] }) as PageBlock), id: "s0" } as PageBlock;
+    const c = planConversion([outer], "c1");
     expect(c && !c.ok && c.reason.code).toBe("depth");
   });
 });
@@ -138,7 +135,10 @@ describe("Revisión: pérdidas declaradas en Ventajas e instancias", () => {
   it("variante y estilo de iconos de Ventajas se avisan como pérdida", () => {
     const p = losslessPlan(feat({ variant: "rows", iconShape: "circle", iconColor: "#ff0000" })) as { losses: { code: string; field?: string }[] };
     const fields = p.losses.filter((l) => l.code === "blockField").map((l) => l.field);
-    expect(fields).toEqual(expect.arrayContaining(["variant", "iconColor"]));
+    expect(fields).toContain("variant");
+    // el color del icono ya no se pierde: es un campo del bloque «Icono»
+    expect(fields).not.toContain("iconColor");
+    expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"iconColor\":\"#ff0000\"");
     // la forma del icono ya no se pierde: viaja como radio del bloque «Icono»
     expect(fields).not.toContain("iconShape");
     expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"radiusPx\":\"999\"");
@@ -205,24 +205,23 @@ describe("Revisión 3: profundidad guardable y estilo en filas", () => {
     expect(r).not.toBeNull();
     expect(() => normalizeBlocks(JSON.parse(JSON.stringify(r!.blocks)))).not.toThrow();
   });
-  it("dentro de una columna se rechaza (no se podría guardar)", () => {
-    const check = planConversion([wrap(cardsB(4, "2"))], "cc");
+  it("con dos secciones por encima se rechaza (no se podría guardar)", () => {
+    const check = planConversion([{ ...wrap(wrap(cardsB(4, "2"))), id: "outer2" } as PageBlock], "cc");
     expect(check && !check.ok && check.reason.code).toBe("depth");
   });
-  it("espacios laterales en cada fila; con fondo propio el tono solo en la primera y se avisa", () => {
-    const list = [cardsB(8, "4", { style: { tone: "dark", padX: "l", padTop: "l", padBottom: "s" }, layers: [{ kind: "color", color: "#112233", opacity: 100, blend: "normal" }] })];
+  it("con fondo propio y varias filas, una sección envuelve las filas y recibe fondo, espaciado y tono", () => {
+    const layers = [{ kind: "color", color: "#112233", opacity: 100, blend: "normal" }];
+    const list = [cardsB(8, "4", { style: { tone: "dark", padX: "l", padTop: "l", padBottom: "s" }, layers })];
     const check = planConversion(list, "cc");
     expect(check && check.ok).toBe(true);
     if (!check || !check.ok) return;
-    const rows = check.blocks.filter((b) => b.type === "section") as unknown as { style: Record<string, string> }[];
-    expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r.style.padX).toBe("l");
-    // Con fondo propio (capas) el tono vive solo en la fila que lo lleva
-    expect(rows[0].style.tone).toBe("dark");
-    expect(rows[1].style.tone).not.toBe("dark");
-    expect(rows[0].style.padTop).toBe("l");
-    expect(rows[1].style.padBottom).toBe("s");
-    expect(check.losses.some((l) => l.code === "rowsLook")).toBe(true);
+    expect(check.blocks).toHaveLength(1);
+    const outer = check.blocks[0] as unknown as { style: Record<string, string>; layers: unknown[]; data: { columns: { blocks: PageBlock[] }[] } };
+    expect(outer.style).toMatchObject({ tone: "dark", padX: "l", padTop: "l", padBottom: "s" });
+    expect(outer.layers).toEqual(layers);
+    expect(outer.data.columns[0].blocks.map((b) => b.type)).toEqual(["section", "section"]);
+    expect(check.losses.some((l) => l.code === "rowsLook")).toBe(false);
+    expect(() => normalizeBlocks(JSON.parse(JSON.stringify(check.blocks)))).not.toThrow();
   });
 });
 
@@ -230,18 +229,13 @@ describe("Revisión 4: fondo del estilo y tono por fila", () => {
   const cardsB = (extra: Record<string, unknown>) =>
     ({ ...(createBlock("cards", { title: "", intro: "", columns: "3", items: Array.from({ length: 6 }, (_, i) => ({ title: `C${i}`, text: "x" })) }) as PageBlock), id: "cc", ...extra }) as PageBlock;
   const rowsOf = (c: ReturnType<typeof planConversion>) => (c && c.ok ? (c.blocks.filter((b) => b.type === "section") as unknown as { style: Record<string, string> }[]) : []);
-  it("fondo de «Estilo» (color) con varias filas: avisa y el tono no va a la fila sin fondo", () => {
-    const c = planConversion([cardsB({ style: { background: "color", bgColor: "#111111", tone: "light" } })], "cc");
-    expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(true);
-    const rows = rowsOf(c);
-    expect(rows).toHaveLength(2);
-    expect(rows[0].style.tone).toBe("light");
-    expect(rows[1].style.tone).not.toBe("light");
-  });
-  it("degradado e imagen de «Estilo» también avisan", () => {
-    for (const background of ["gradient", "image"]) {
+  it("fondo de «Estilo» (color, degradado o imagen) con varias filas: se conserva entero en la sección envolvente", () => {
+    for (const background of ["color", "gradient", "image"]) {
       const c = planConversion([cardsB({ style: { background, tone: "light" } })], "cc");
-      expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(true);
+      expect(c && c.ok && c.losses.some((l) => l.code === "rowsLook")).toBe(false);
+      const out = rowsOf(c);
+      expect(out).toHaveLength(1);
+      expect(out[0].style).toMatchObject({ background, tone: "light" });
     }
   });
   it("sin fondo propio el tono se repite en todas las filas y no hay aviso", () => {
