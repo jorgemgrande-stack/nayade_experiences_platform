@@ -1066,10 +1066,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
+  // Tamaño del resumen publicado: lo mide el servidor al abrir la revisión (las traducciones no tienen ese tope)
+  const { mutate: measureSummary, reset: resetSummary, data: summarySize } = trpc.cms.pageSummarySize.useMutation();
+  useEffect(() => {
+    resetSummary();
+    if (confirmPublish && !lang) measureSummary({ blocks });
+  }, [confirmPublish, blocks, lang, measureSummary, resetSummary]);
   const publishIssues = useMemo((): PublishIssue[] => {
     if (!confirmPublish) return [];
     const compIssues: PublishIssue[] = !globals.loaded ? [] : componentIssues(blocks, (k) => { const e = globals.lookup(k); return e ? { key: e.key, name: e.name, status: e.status, published: e.published } : undefined; }).map((i) => ({ blockId: i.blockId, block: blockLabel("global_ref"), message: i.message, params: i.params, ...(i.blocking ? { blocking: true } : {}) }));
-    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined), ...compIssues];
+    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined, summarySize?.bytes), ...compIssues];
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
@@ -1083,7 +1089,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     });
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup]);
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup, summarySize]);
   // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
   const selForm = formNeeds(selected);
   const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });

@@ -6,7 +6,7 @@
 import { videoEmbedUrl } from "../videoEmbed";
 import { carouselItemEmpty, slideshowSlideEmpty } from "./emptySlide";
 import { safeMapEmbed } from "../mapEmbed";
-import { blockLabel, hiddenEverywhere, type PageBlock } from "../pageBlocks";
+import { blockLabel, hiddenEverywhere, SUMMARY_HTML_MAX_BYTES, type PageBlock } from "../pageBlocks";
 import { modalHref, pageModals } from "./modal";
 import { crumbsOwnerId } from "./crumbsBlock";
 import { BLOCK_HASH } from "./groups";
@@ -44,6 +44,8 @@ export const VAGUE_LINK = /^(aquí|click aquí|clic aquí|haz clic aquí|pulsa a
 /** ES-033: umbrales a partir de los cuales se orienta sobre el peso de la página. */
 export const HEAVY_BLOCKS = 40;
 export const HEAVY_IMAGES = 30;
+/** A partir de aquí se avisa de que la página está cerca del tope del resumen publicado. */
+export const SUMMARY_HTML_WARN_BYTES = Math.floor(SUMMARY_HTML_MAX_BYTES * 0.9);
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const AUDIO_OK = /^(https:\/\/|\/(?![/\\]))/i;
@@ -99,7 +101,7 @@ export function imagesWithoutAlt(type: string, d: Record<string, unknown>): numb
 /** Textos de enlace que no se entienden fuera de su frase (WCAG 2.4.4). */
 const GENERIC_LINK_TEXT = /^(aqu[ií]|pulsa aqu[ií]|haz clic aqu[ií]|clic aqu[ií]|click aqu[ií]|pincha aqu[ií]|click here|here|hier|hier klicken|klicke hier)[.!…]*$/i;
 
-export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean, site?: readonly SiteLinkPage[]): PublishIssue[] {
+export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captchaReady?: boolean, trialOpen?: boolean, site?: readonly SiteLinkPage[], summaryBytes?: number): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const modals = new Set(pageModals(blocks).map((m) => modalHref(m.slug)));
   // ST-20: dos bloques con la misma ancla duplican el id en la página y el enlace va al primero
@@ -267,6 +269,16 @@ export function prePublishIssues(blocks: PageBlock[], price?: PriceReview, captc
     };
     visit(d);
   });
+  // Tope del resumen publicado: la medida (`summaryBytes`) la da el servidor con el mismo código que publica; sin ella no se dice nada
+  if (summaryBytes !== undefined && summaryBytes > SUMMARY_HTML_WARN_BYTES && blocks[0]) {
+    const over = summaryBytes > SUMMARY_HTML_MAX_BYTES;
+    issues.unshift({
+      blockId: blocks[0].id, block: "Página",
+      message: over ? "Los textos y enlaces de la página ocupan {kb} KB y el máximo para publicarla es {max} KB. Divídela en dos páginas o quita contenido." : "La página está cerca del tamaño máximo para publicarse: sus textos y enlaces ocupan {kb} KB de {max} KB.",
+      params: { kb: Math.ceil(summaryBytes / 1024), max: Math.floor(SUMMARY_HTML_MAX_BYTES / 1024) },
+      ...(over ? { blocking: true } : {}),
+    });
+  }
   // ES-033: páginas pesadas (se avisa una sola vez, en el primer bloque; solo orienta)
   const total = countBlocks(blocks);
   if (total > HEAVY_BLOCKS && blocks[0]) issues.push({ blockId: blocks[0].id, block: "Página", message: "La página tiene {n} bloques: en móviles lentos puede tardar en cargar. Considera dividirla en dos páginas.", params: { n: total } });

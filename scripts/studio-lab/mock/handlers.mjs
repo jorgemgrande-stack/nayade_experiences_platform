@@ -127,6 +127,7 @@ export function crearHandlers(g) {
       return { success: true, blocks, token: token(T, p) };
     },
     "cms.discardPageDraft": (i, { T, g }) => { const p = paginaOPlantilla(T, i.slug); if (p) { p.draft = null; p.rev = (p.rev ?? 0) + 1; g.guardar(); } return { success: true }; },
+    "cms.pageSummarySize": () => ({ bytes: 0 }),
     "cms.publishPage": async (i, { T, g }) => {
       const p = paginaOPlantilla(T, i.slug); if (!p) throw new LabError("NOT_FOUND", "La página no existe.");
       if (i.baseToken && i.baseToken !== token(T, p) && !i.force) throw new LabError("CONFLICT", "Esta página ha cambiado en otra pestaña desde que la abriste.");

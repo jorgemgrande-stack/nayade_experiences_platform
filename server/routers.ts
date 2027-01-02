@@ -1779,6 +1779,14 @@ export const appRouter = router({
         return pageBuilderCall(() => recoverRestorePoint(input.slug, owner, input.id));
       }),
 
+    /** Aviso previo a publicar: bytes del resumen HTML de lo que hay en el editor (solo calcula) */
+    pageSummarySize: adminProcedure
+      .input(z.object({ blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks) }))
+      .mutation(async ({ input }) => {
+        const { pageSummaryBytes } = await import("./pageBuilderDb");
+        return pageBuilderCall(() => pageSummaryBytes(input.blocks));
+      }),
+
     publishPage: adminProcedure
       .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks).optional(), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {

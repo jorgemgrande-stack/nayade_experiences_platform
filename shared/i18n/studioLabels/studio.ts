@@ -1284,4 +1284,6 @@ export const STUDIO_DE_STUDIO: Record<string, string> = {
   "Seis iguales": "Sechs gleiche",
   "Rejilla de 12 con filas (opcional)": "12er-Raster mit Zeilen (optional)",
   "Cuántos doceavos ocupa cada columna, de 1 a 12, separados por guiones: «8-4» (dos columnas), «6-6-12» (dos arriba y una fila entera debajo). Si la suma pasa de 12, las siguientes bajan a otra fila. Vacío = el reparto de arriba. Solo escritorio.": "Wie viele Zwölftel jede Spalte belegt (1 bis 12), durch Bindestriche getrennt: „8-4“ (zwei Spalten), „6-6-12“ (zwei oben, darunter eine ganze Zeile). Übersteigt die Summe 12, rutschen die nächsten in eine neue Zeile. Leer = die obige Aufteilung. Nur Desktop.",
+  "Los textos y enlaces de la página ocupan {kb} KB y el máximo para publicarla es {max} KB. Divídela en dos páginas o quita contenido.": "Die Texte und Links der Seite belegen {kb} KB, zum Veröffentlichen sind höchstens {max} KB möglich. Teile sie in zwei Seiten oder entferne Inhalte.",
+  "La página está cerca del tamaño máximo para publicarse: sus textos y enlaces ocupan {kb} KB de {max} KB.": "Die Seite nähert sich der maximalen Größe zum Veröffentlichen: Texte und Links belegen {kb} KB von {max} KB.",
 };

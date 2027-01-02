@@ -201,12 +201,13 @@ export function TypographyEditor({ block, update }: { block: PageBlock; update: 
   const mine: TypoDeviceSet = device === "desktop" ? cur : (typo?.[target]?.[device] ?? {});
   const base = device === "desktop";
 
-  const set: Setter = (key, value) =>
+  const setAt = (t: TypoTarget, dv: typeof device, key: string, value: unknown) =>
     update((b) => {
-      const next = setTypoProp(b.typo, target, device, key, value, HELPERS);
+      const next = setTypoProp(b.typo, t, dv, key, value, HELPERS);
       const { typo: _old, ...rest } = b as PageBlock & { typo?: unknown };
       return (next ? { ...rest, typo: next } : rest) as PageBlock;
-    }, `${block.id}:typo:${target}:${device}:${key}`);
+    }, `${block.id}:typo:${t}:${dv}:${key}`);
+  const set: Setter = (key, value) => setAt(target, device, key, value);
   const reset = () => update((b) => { const { typo: _o, ...rest } = b as PageBlock & { typo?: unknown }; return rest as PageBlock; });
   const hasAny = !!typo && Object.keys(typo).length > 0;
   const inherited = new Set<string>(cur.inherit ?? []);
@@ -305,6 +306,10 @@ export function TypographyEditor({ block, update }: { block: PageBlock; update: 
         <>
           <fieldset className="space-y-1">
             <legend className="text-xs font-medium">{tx("Saltos de línea del texto (por tamaño de pantalla)")}</legend>
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <input type="checkbox" data-typo-keep-br checked={!!typo?.all?.keepBr} onChange={(e) => setAt("all", "desktop", "keepBr", e.target.checked || undefined)} />{tx("Respetar los saltos escritos en los textos de párrafo")}
+            </label>
+            <p className="text-xs text-muted-foreground">{tx("Vale para todo el bloque: subtítulos, descripciones y textos escritos sin formato. Con ello, «Ignorar en» (en «Todo el texto» o «Texto») actúa también en ellos.")}</p>
             <div className="flex flex-wrap gap-3">
               {DEVICES.map((d) => (
                 <label key={d} className="flex items-center gap-1.5 text-xs text-muted-foreground">
