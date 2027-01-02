@@ -12,6 +12,8 @@
  * El contenido de webs y documentos es dato NO confiable: aquí solo se trata como texto; jamás como instrucciones.
  */
 
+import { GENERIC_WORDS, PRICE_WORDS, SOFT_WORDS, SYNONYM_GROUPS, WORD_ENDINGS } from "./knowledgeLexicon";
+
 // ── Clasificación ─────────────────────────────────────────────────────────────
 export const KNOWLEDGE_LEVELS = ["public", "commercial", "internal", "restricted"] as const;
 export type KnowledgeLevel = (typeof KNOWLEDGE_LEVELS)[number];
@@ -186,9 +188,6 @@ const STOPWORDS = new Set([
   "the", "and", "of", "to", "is", "are", "what", "how", "do", "does", "can", "i", "a", "an", "in", "on", "for",
 ]);
 
-/** Palabras de relleno de una pregunta hablada o escrita (solo se quitan de la CONSULTA). */
-const QUERY_FILLER = new Set(["teneis", "tienen", "tienes", "tenemos", "ofreceis", "ofrecen", "quiero", "quisiera", "saber", "podeis", "puedes", "podria", "vuestros", "vuestras", "hola", "favor", "gustaria"]);
-
 /** Minúsculas, sin acentos ni signos; conserva ß→ss. */
 export function normalizeText(s: string): string {
   return s
@@ -207,49 +206,183 @@ export function tokenize(s: string): string[] {
     .filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
-/** Raíz muy ligera (plural/género) para que «mascotas» encuentre «mascota». Determinista y sin diccionarios. */
+/** Raíz muy ligera: «mascotas», «masaje»/«masajes» y «plan»/«planes» coinciden. Determinista y sin diccionarios. */
 export function stem(t: string): string {
-  if (t.length > 5 && t.endsWith("es")) return t.slice(0, -2);
-  if (t.length > 4 && t.endsWith("s")) return t.slice(0, -1);
-  return t;
+  const singular = t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t;
+  return singular.length > 4 && singular.endsWith("e") ? singular.slice(0, -1) : singular;
 }
 
 export function entryText(e: KnowledgeEntry): string {
   return [e.title, e.question, e.answer, e.content].filter(Boolean).join("\n");
 }
 
+// ── Entender la consulta ─────────────────────────────────────────────────────
+const SOFT = new Set(SOFT_WORDS.map(stem));
+const GENERIC = new Set(GENERIC_WORDS.map(stem));
+const PRICE = new Set(PRICE_WORDS.map(stem));
+const ENDINGS = new Set(WORD_ENDINGS);
+const SYNONYMS = new Map<string, string[]>();
+for (const group of SYNONYM_GROUPS) {
+  const stems = group.map(stem);
+  for (const s of stems) SYNONYMS.set(s, stems.filter((o) => o !== s));
+}
+
+/** Lo que identifica una ficha (título, pregunta y etiquetas) y su texto, ya reducido a raíces. */
+interface Indexed {
+  title: Set<string>;
+  question: Set<string>;
+  tags: string[][];
+  body: Set<string>;
+}
+const stems = (s: string) => tokenize(s).map(stem);
+function indexEntry(e: KnowledgeEntry): Indexed {
+  return {
+    title: new Set(stems(e.title)),
+    question: new Set(stems(e.question ?? "")),
+    tags: e.tags.map(stems).filter((t) => t.length > 0),
+    body: new Set(stems([e.answer, e.content].filter(Boolean).join(" "))),
+  };
+}
+const has = (x: Indexed, t: string) => x.title.has(t) || x.question.has(t) || x.body.has(t) || x.tags.some((tag) => tag.includes(t));
+
+export interface Corpus {
+  index: (e: KnowledgeEntry) => Indexed;
+  /** En cuántas fichas aparece cada raíz. */
+  df: Map<string, number>;
+  /** Raíces de título, pregunta y etiquetas: el vocabulario contra el que se corrige una palabra desconocida. */
+  vocabulary: Set<string>;
+  size: number;
+}
+
+export function buildCorpus(entries: readonly KnowledgeEntry[]): Corpus {
+  const cache = new Map<KnowledgeEntry, Indexed>();
+  const index = (e: KnowledgeEntry) => {
+    let x = cache.get(e);
+    if (!x) cache.set(e, (x = indexEntry(e)));
+    return x;
+  };
+  const df = new Map<string, number>();
+  const vocabulary = new Set<string>();
+  for (const e of entries) {
+    const x = index(e);
+    const identity = [...Array.from(x.title), ...Array.from(x.question), ...x.tags.flat()];
+    identity.forEach((t) => vocabulary.add(t));
+    new Set([...identity, ...Array.from(x.body)]).forEach((t) => df.set(t, (df.get(t) ?? 0) + 1));
+  }
+  return { index, df, vocabulary, size: entries.length };
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Palabra que ninguna ficha usa (variante o error de transcripción): la más parecida del vocabulario, o ella misma. */
+function closest(t: string, corpus: Corpus): string {
+  if (t.length < 5 || corpus.df.has(t) || /\d/.test(t)) return t;
+  let best = t;
+  let bestRank = Infinity;
+  corpus.vocabulary.forEach((v) => {
+    if (v.length < 4 || GENERIC.has(v) || SOFT.has(v)) return;
+    let prefix = 0;
+    while (prefix < t.length && t[prefix] === v[prefix]) prefix++;
+    const longer = Math.max(t.length, v.length);
+    const distance = Math.abs(t.length - v.length) > 4 ? Infinity : editDistance(t, v);
+    const typo = distance <= (t.length >= 12 ? 2 : 1);
+    // Misma familia: raíz común larga y, a cada lado, solo una terminación del idioma («interno» no es «internet»)
+    const family = prefix >= 5 && prefix >= longer * 0.55 && ENDINGS.has(t.slice(prefix)) && ENDINGS.has(v.slice(prefix));
+    if (!typo && !family) return;
+    const rank = distance * 100 - prefix;
+    // A igualdad, el orden alfabético: el resultado no depende del orden de las fichas
+    if (rank < bestRank || (rank === bestRank && v < best)) { best = v; bestRank = rank; }
+  });
+  return best;
+}
+
+export interface QueryAnalysis {
+  /** Lo que dice de qué se pregunta. */
+  core: string[];
+  /** Nombres comunes de negocio o presentes en muchas fichas: acompañan, no deciden. */
+  generic: string[];
+  /** Todas las raíces de la consulta (para reconocer expresiones completas). */
+  all: Set<string>;
+}
+
+export function analyzeQuery(query: string, corpus: Corpus): QueryAnalysis {
+  const all = Array.from(new Set(stems(query)));
+  const meaningful = all.filter((t) => !SOFT.has(t));
+  const generic = meaningful.filter((t) => GENERIC.has(t));
+  const own = meaningful.filter((t) => !GENERIC.has(t));
+  // Un número suelto («un 30 por ciento») no dice de qué se habla si hay otras palabras
+  const named = own.filter((t) => !/^\d+$/.test(t));
+  let core = (named.length ? named : own).map((t) => closest(t, corpus));
+  // Preguntar el precio sin decir de qué no señala ninguna ficha de un sector
+  if (core.every((t) => PRICE.has(t))) {
+    generic.push(...core);
+    core = [];
+  }
+  // Con un catálogo grande, lo que sale en casi todas las fichas tampoco distingue (p. ej. el nombre de la casa)
+  if (corpus.size >= 10) {
+    const rare = core.filter((t) => (corpus.df.get(t) ?? 0) <= corpus.size * 0.35);
+    if (rare.length) {
+      generic.push(...core.filter((t) => !rare.includes(t)));
+      core = rare;
+    }
+  }
+  return { core: Array.from(new Set(core)), generic, all: new Set([...all, ...core]) };
+}
+
+export const synonymsOf = (t: string): string[] => SYNONYMS.get(t) ?? [];
+const matchesTerm = (x: Indexed, t: string) => has(x, t) || synonymsOf(t).some((s) => has(x, s));
+
 /** Cobertura: parte de los términos (con raíz) de la consulta que aparecen en el texto de la entrada. */
 export function queryCoverage(e: KnowledgeEntry, qTokens: readonly string[]): number {
   if (qTokens.length === 0) return 0;
-  const have: Record<string, true> = {};
-  tokenize(`${entryText(e)} ${e.tags.join(" ")}`).forEach((t) => { have[stem(t)] = true; });
-  let n = 0;
-  qTokens.forEach((t) => { if (have[stem(t)]) n++; });
-  return n / qTokens.length;
+  const x = indexEntry(e);
+  return qTokens.filter((t) => matchesTerm(x, stem(t))).length / qTokens.length;
 }
 
 /** Nombra la entrada: todos los términos de su título están en la consulta (p. ej. «Voice» en «diferencia entre Voice y Reception AI»). */
 export function titleNamed(e: KnowledgeEntry, qTokens: readonly string[]): boolean {
   const t = tokenize(e.title);
   if (t.length === 0) return false;
-  const q: Record<string, true> = {};
-  qTokens.forEach((x) => { q[stem(x)] = true; });
-  return t.every((x) => q[stem(x)]);
+  const q = new Set(qTokens.map(stem));
+  return t.every((x) => q.has(stem(x)));
 }
 
-/** Palabras que en una pregunta redactada no dicen de qué trata (marca incluida). Solo se usan en la vía adicional. */
-const NOT_TOPIC = new Set(["big", "elephant", "gestiona", "gestionar", "plan", "planes", "incluye", "incluido", "tiene", "tienen", "ofrece", "como", "sin", "nada", "este", "esta", "nos", "lo", "le", "saber", "somos", "tengo", "soy", "necesito", "busco", "tambien", "mis", "nuestra", "nuestro", "todo", "sus"]);
+/** Etiqueta de varias palabras dicha entera: una expresión hecha («no tengo tiempo», «clínica dental»). */
+const phraseIn = (x: Indexed, q: QueryAnalysis) => x.tags.some((tag) => tag.length > 1 && tag.every((t) => q.all.has(t)));
 
 /**
- * La regla de siempre (la mitad de los términos) y, además, una vía para las preguntas largas que redacta un asistente: la mitad
- * de los términos con contenido, siempre que al menos dos estén en lo que identifica la ficha (título, pregunta o etiquetas).
- * Solo añade resultados; no quita ninguno.
+ * Sin ninguna palabra propia («un programa para mi empresa») solo vale lo que la ficha dice de sí misma en general: una etiqueta
+ * como «programa para dentistas» no cuenta si no se ha dicho «dentistas», y una sola palabra común no basta.
  */
-export function relevantEnough(e: KnowledgeEntry, qTokens: readonly string[], minCoverage: number): boolean {
-  if (qTokens.length < 2 || queryCoverage(e, qTokens) >= minCoverage || titleNamed(e, qTokens)) return true;
-  const topic = qTokens.filter((t) => !NOT_TOPIC.has(t));
-  const about = new Set(tokenize(`${e.title} ${e.question ?? ""} ${e.tags.join(" ")}`).map(stem));
-  return new Set(topic.map(stem).filter((_, i) => about.has(stem(topic[i])))).size >= 2 && queryCoverage(e, topic) >= minCoverage;
+function genericEnough(x: Indexed, q: QueryAnalysis): boolean {
+  // La pregunta de una ficha suele llevar su sector («¿cuánto cuesta … mi clínica?»): aquí no cuenta
+  const general = x.tags.filter((tag) => tag.every((t) => GENERIC.has(t) || SOFT.has(t) || q.all.has(t))).flat();
+  const identity = new Set([...Array.from(x.title), ...general]);
+  return phraseIn(x, q) || (q.generic.length > 0 && q.generic.filter((t) => identity.has(t)).length >= Math.min(2, q.generic.length));
+}
+
+/**
+ * La mitad de las palabras propias de la consulta; o el título nombrado; o una expresión hecha; o, en las preguntas largas, al
+ * menos dos en lo que identifica la ficha. Sin ninguna palabra propia en la ficha, nunca.
+ */
+export function relevantEnough(x: Indexed, e: KnowledgeEntry, q: QueryAnalysis, minCoverage: number, corpus: Corpus): boolean {
+  if (q.core.length === 0) return genericEnough(x, q);
+  const matched = q.core.filter((t) => matchesTerm(x, t));
+  if (matched.length === 0) return phraseIn(x, q);
+  if (matched.length / q.core.length >= minCoverage || titleNamed(e, Array.from(q.all)) || phraseIn(x, q)) return true;
+  const identity = matched.filter((t) => x.title.has(t) || x.question.has(t) || x.tags.some((tag) => tag.includes(t)));
+  if (identity.length >= Math.max(2, Math.ceil(q.core.length * minCoverage))) return true;
+  // Quien habla rodea lo que pide («necesito algo ya, se me acumulan las llamadas»): con una base amplia basta un tercio si la
+  // palabra que coincide identifica a pocas fichas. Con pocas fichas no hay estadística que lo justifique.
+  return corpus.size >= 10 && matched.length * 3 >= q.core.length && identity.some((t) => (corpus.df.get(t) ?? 0) <= Math.max(2, corpus.size * 0.12));
 }
 
 export interface Retrieved {
@@ -276,6 +409,8 @@ export interface RetrieveOptions {
    * basta como evidencia aunque no haya palabras comunes. Nunca salta la política de acceso. Sin él, todo es igual que antes.
    */
   semantic?: ReadonlyMap<string, number>;
+  /** Frecuencias y vocabulario ya calculados, si se puntúa solo una parte (índice). Por defecto, los de las fichas permitidas. */
+  corpus?: Corpus;
 }
 /** Peso del parecido frente a la puntuación léxica (que suele moverse entre 3 y 20). */
 export const SEMANTIC_WEIGHT = 10;
@@ -285,33 +420,45 @@ export interface RetrieveResult {
   conflicts: KnowledgeConflict[];
   /** Verdadero si no hay evidencia suficiente: el consumidor NO debe improvisar. */
   insufficient: boolean;
+  /** La consulta solo tiene palabras genéricas y no hay nada general que responder: conviene preguntar a qué se dedica. */
+  needsDetail: boolean;
   chars: number;
   considered: number;
 }
 
 const DEFAULTS = { limit: 6, maxChars: 3000, minScore: 3, minCoverage: 0.5 } as const;
 
-export function scoreEntry(e: KnowledgeEntry, qTokens: string[], qNorm: string, lang: string | null | undefined): Retrieved | null {
-  if (qTokens.length === 0) return null;
+export function scoreEntry(e: KnowledgeEntry, q: QueryAnalysis, qNorm: string, lang: string | null | undefined, corpus: Corpus): Retrieved | null {
+  const x = corpus.index(e);
   const reasons: string[] = [];
+  const fields = (t: string) => {
+    let points = 0;
+    if (x.title.has(t)) { points += 4; reasons.push(`título:${t}`); }
+    if (x.question.has(t)) { points += 4; reasons.push(`pregunta:${t}`); }
+    if (x.tags.some((tag) => tag.includes(t))) { points += 3; reasons.push(`etiqueta:${t}`); }
+    if (x.body.has(t)) { points += 1.5; reasons.push(`texto:${t}`); }
+    return points;
+  };
   let score = 0;
-  const title = new Set(tokenize(e.title).map(stem));
-  const question = new Set(tokenize(e.question ?? "").map(stem));
-  const tags = new Set(e.tags.flatMap((t) => tokenize(t)).map(stem));
-  const body = new Set(tokenize([e.answer, e.content].filter(Boolean).join(" ")).map(stem));
-  const qs = qTokens.map(stem);
   let matched = 0;
-  for (const t of qs) {
-    let hit = false;
-    if (title.has(t)) { score += 4; hit = true; reasons.push(`título:${t}`); }
-    if (question.has(t)) { score += 4; hit = true; reasons.push(`pregunta:${t}`); }
-    if (tags.has(t)) { score += 3; hit = true; reasons.push(`etiqueta:${t}`); }
-    if (body.has(t)) { score += 1.5; hit = true; reasons.push(`texto:${t}`); }
-    if (hit) matched++;
+  const rare: string[] = [];
+  for (const t of q.core) {
+    let points = fields(t);
+    // Un sinónimo vale la mitad que la palabra dicha
+    if (points === 0) points = Math.max(0, ...synonymsOf(t).map(fields)) / 2;
+    if (points === 0) continue;
+    matched++;
+    score += points;
+    if (t.length >= 4 && (corpus.df.get(t) ?? 0) <= 2) rare.push(t);
   }
-  if (matched === 0) return null;
+  // Una palabra poco común que explica toda la consulta basta aunque solo esté en el texto (p. ej. el nombre de un producto)
+  if (q.core.length && matched * 2 >= q.core.length) score += rare.length * 1.5;
+  const weight = q.core.length ? 0.25 : 1;
+  for (const t of q.generic) score += fields(t) * weight;
+  if (phraseIn(x, q)) { score += 5; reasons.push("expresión"); }
+  if (score === 0) return null;
   // Cobertura de la consulta: premia las entradas que explican la mayoría de los términos.
-  score *= 0.5 + 0.5 * (matched / qs.length);
+  if (q.core.length) score *= 0.5 + 0.5 * (matched / q.core.length);
   const nq = normalizeText(e.question ?? "");
   if (nq && (nq === qNorm || nq.includes(qNorm) || qNorm.includes(nq))) { score += 6; reasons.push("pregunta exacta"); }
   const nt = normalizeText(e.title);
@@ -343,21 +490,18 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
     else dropped.push({ id: e.id, reason: d.reason });
   }
   const qNorm = normalizeText(query);
-  // Las fórmulas de cortesía («¿qué … tenéis para …?») no cuentan para puntuar ni para la cobertura: si contaran, una entrada
-  // que responde quedaba descartada por «poco relacionada». Si la consulta es solo eso, se usa entera.
-  const all = tokenize(query);
-  const meaningful = all.filter((t) => !QUERY_FILLER.has(t));
-  const qTokens = meaningful.length ? meaningful : all;
+  const corpus = opts.corpus ?? buildCorpus(allowed);
+  const q = analyzeQuery(query, corpus);
   const scored = allowed
     .map((e) => {
-      const words = scoreEntry(e, qTokens, qNorm, opts.lang);
+      const words = q.all.size ? scoreEntry(e, q, qNorm, opts.lang, corpus) : null;
       const sim = opts.semantic?.get(e.id);
       if (sim === undefined) return words;
       return { entry: e, score: (words?.score ?? 0) + sim * SEMANTIC_WEIGHT, reasons: [...(words?.reasons ?? []), "significado"] };
     })
     .filter((r): r is Retrieved => r !== null && (r.score >= minScore || !!opts.semantic?.has(r.entry.id)))
     .filter((r) => {
-      if (opts.semantic?.has(r.entry.id) || relevantEnough(r.entry, qTokens, minCoverage)) return true;
+      if (opts.semantic?.has(r.entry.id) || relevantEnough(corpus.index(r.entry), r.entry, q, minCoverage, corpus)) return true;
       dropped.push({ id: r.entry.id, reason: "low_relevance" });
       return false;
     })
@@ -387,7 +531,8 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
     hits.push(r);
     chars += len;
   }
-  return { hits, dropped, conflicts, insufficient: hits.length === 0, chars, considered: entries.length };
+  const needsDetail = hits.length === 0 && q.core.length === 0 && q.all.size > 0;
+  return { hits, dropped, conflicts, insufficient: hits.length === 0, needsDetail, chars, considered: entries.length };
 }
 
 // ── Conflictos ────────────────────────────────────────────────────────────────
