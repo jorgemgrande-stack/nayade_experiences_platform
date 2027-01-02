@@ -11,7 +11,7 @@
  *    solicitudes por empresa (la IA del chat no tiene herramientas).
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
-import { guideBlock } from "../../shared/knowledgeGuide";
+import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -54,6 +54,7 @@ import {
 } from "../../shared/receptionAi";
 import { channelPhase, type ChannelPhase } from "../../shared/channelPhase";
 import type { Conversation, ConversationFilter, ReceptionStore, StoredMessage } from "./store";
+import { ReceptionNotInstalled } from "./store";
 
 export const VAPI_BASE_URL = "https://api.vapi.ai";
 
@@ -239,10 +240,37 @@ const INTENTS: Record<string, { label: string; callback?: boolean }> = {
 const READBACK = "Antes de registrar";
 
 /** Lo que hay que repetir al cliente antes de registrar: el teléfono cifra a cifra y el correo letra a letra. */
-const readback = (nombre: string, phone: string, email: string | null): string => {
+const spokenFields = (nombre: string, phone: string, email: string | null): Array<[string, string]> => {
   const spell = (s: string) => [...s].map((c) => ({ "@": "arroba", ".": "punto", "-": "guion", _: "guion bajo" })[c] ?? c).join(" ");
-  return `${READBACK}, repite y pide que confirme: nombre ${nombre}; teléfono ${spell(phone.replace(/^\+/, ""))}${email ? `; correo ${spell(email)}` : ""}.`;
+  // Un número español se lee como lo dicta el cliente: sin el 34, que sonaba a cifras de más, y en grupos de tres
+  const national = /^\+34\d{9}$/.test(phone) ? phone.slice(3) : null;
+  const digits = national ? national.match(/\d{3}/g)!.map(spell).join(", ") : `más ${spell(phone.replace(/^\+/, ""))}`;
+  const mail = email?.replace(/@(gmail|hotmail|outlook|yahoo|icloud)\.(com|es)$/, "");
+  const domain = email && mail !== email ? ` arroba ${email.slice(mail!.length + 1).replace(".", " punto ")}` : "";
+  return [["nombre", nombre], ["teléfono", digits], ...(mail ? [["correo", `${spell(mail)}${domain}`] as [string, string]] : [])];
 };
+
+/** Lo último que se le leyó al cliente de ese dato; null si nunca se le leyó. */
+const lastRead = (prior: string[], label: string): string | null => {
+  const re = new RegExp(`${label} (.*?)(?=; teléfono |; correo |\\. Cuando )`);
+  for (let i = prior.length - 1; i >= 0; i--) {
+    const value = prior[i].includes(`: ${READBACK}`) ? re.exec(prior[i])?.[1] : undefined;
+    if (value !== undefined) return value;
+  }
+  return null;
+};
+
+/** Con el 34 delante y sin «+» también es un número español; lo que no forme un número completo no vale. */
+const requestPhone = (raw: string | null): string | null => {
+  const s = (raw ?? "").replace(/[\s.\-()]/g, "");
+  const phone = normalizePhone(/^34[6789]\d{8}$/.test(s) ? `+${s}` : s);
+  // Un número español tiene exactamente nueve cifras: «+34» con ocho está a medias
+  return phone?.startsWith("+34") && !/^\+34[6789]\d{8}$/.test(phone) ? null : phone;
+};
+
+/** Un dato leído ya tres veces sin acuerdo no se vuelve a leer. */
+const MAX_READS = 3;
+const timesRead = (prior: string[], label: string): number => prior.filter((m) => m.includes(`: ${READBACK}`) && m.includes(`${label} `)).length;
 
 const argInt = (a: Record<string, unknown>, k: string) => {
   const n = Number(a[k]);
@@ -393,6 +421,45 @@ export class ReceptionService {
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
     }
+  }
+
+  /**
+   * Evaluación de la guía desde el panel: el prompt del canal real con la guía indicada en lugar de la encendida, y la
+   * conversación de prueba. El último turno es del cliente. Solo lectura: no guarda nada, no consume cupo y no toca Vapi.
+   * `instructions`: texto de sistema ya construido (voz del asistente conectado en «Llamadas IA»).
+   */
+  async evaluationReply(channel: ReceptionChannel, turns: ReadonlyArray<{ role: "customer" | "assistant"; text: string }>, guide: string, instructions?: string): Promise<EvaluationReply> {
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide });
+    // Los mismos recortes que el chat real: mensaje del cliente, respuestas anteriores e historial
+    const past = turns.slice(-(RECEPTION_LIMITS.chatHistoryMax + 1)).map((t) => ({
+      role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
+      content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
+    }));
+    const system = instructions ?? (channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await this.voiceInstructions(guide));
+    const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
+    return { kind: "reply", reply: reply ?? "", guideApplied: instructions === undefined || instructions.includes(guideBlock(guide)) };
+  }
+
+  /** Las instrucciones que publicaría hoy la recepcionista en su asistente de voz, con la guía indicada. Solo lectura. */
+  async voiceInstructions(guide: string): Promise<string> {
+    // Lecturas que al publicar se toleran y aquí no: una prueba con instrucciones incompletas parecería fiel
+    const settings = await this.d.store.settings();
+    const saved = this.d.profile ? await this.d.profile() : null;
+    if (settings.includeCatalog) await this.d.catalog();
+    const sandbox = new ReceptionService({ ...this.d, behaviourGuide: async () => guide, ...(saved ? { profile: async () => saved } : {}) });
+    // Mismo ensamblado que al publicar. Sin clave de verificación: del cuerpo solo sale el texto de sistema
+    const payload = await sandbox.assistantPayload(settings, "", false);
+    return (payload as unknown as { model: { messages: Array<{ content: string }> } }).model.messages[0].content;
+  }
+
+  /** De dónde sale la voz de la empresa: asistente propio de la recepcionista, el conectado en «Llamadas IA» o ninguno aún. */
+  async voiceAssistantSource(): Promise<"own" | "connected" | "none"> {
+    const own = await this.d.store.settings().then((s) => s.vapiAssistantId).catch((e) => {
+      if (e instanceof ReceptionNotInstalled) return null; // sin sus tablas no hay asistente propio
+      throw e;
+    });
+    if (own) return "own";
+    return (await this.d.connectedAssistant?.()) ? "connected" : "none";
   }
 
   // ── Voz: asistente de Vapi ─────────────────────────────────────────────────────
@@ -561,7 +628,7 @@ export class ReceptionService {
           ? "Herramienta no disponible."
           : c.name === VAPI_TOOL_NAMES.request && !conv
             ? REQUEST_FAILED
-            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers, { prior, toolCallId: c.id });
+            : await this.runTool(settings, c.name, c.args, conv, typeof call.assistantId === "string" ? call.assistantId : null, ownNumbers, { prior, toolCallId: c.id, caller });
       } catch {
         result = c.name === VAPI_TOOL_NAMES.request ? REQUEST_FAILED : "No he podido completar la consulta. Ofrece al cliente dejar una solicitud para que el equipo le conteste.";
       }
@@ -572,7 +639,7 @@ export class ReceptionService {
     return { results };
   }
 
-  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[], turn: { prior: string[]; toolCallId: string } = { prior: [], toolCallId: "" }): Promise<string> {
+  private async runTool(settings: ReceptionSettings, name: string, a: Record<string, unknown>, conv: Conversation | null, assistantId: string | null = null, ownNumbers?: string[], turn: { prior: string[]; toolCallId: string; caller?: string | null } = { prior: [], toolCallId: "" }): Promise<string> {
     if (name === VAPI_TOOL_NAMES.knowledge) {
       // Sin la bandera de la empresa o sin assistantId de la llamada: respuesta fija, nunca un dato inventado.
       const NO_DATA = "No tengo ese dato; el equipo le contactará. Ofrece dejar una solicitud.";
@@ -613,26 +680,40 @@ export class ReceptionService {
       if (isCallback ? !settings.callbackEnabled : !settings.leadEnabled) return "Ese tipo de solicitud no está disponible. Indica al cliente el horario del equipo.";
       const nombre = argStr(a, "nombre", 160);
       const phoneRaw = argStr(a, "telefono", 40);
-      const phone = customerNumber(normalizePhone(phoneRaw) ?? (phoneRaw && phoneRaw.replace(/\D/g, "").length >= 6 ? phoneRaw : null), ownNumbers);
+      // Sin teléfono en una devolución: «llámame a este mismo número», que da la red y no hay que leerlo
+      const sameNumber = isCallback && !phoneRaw ? requestPhone(turn.caller ?? null) : null;
+      const phone = customerNumber(sameNumber ?? requestPhone(phoneRaw), ownNumbers);
       if (!nombre || !phone) {
         // La oportunidad no se pierde: queda pendiente de revisión aunque falten datos o el número esté oculto
         if (conv && conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", ...(nombre ? { customerName: nombre } : {}) });
-        return "Faltan datos: necesito el nombre y un teléfono de contacto del cliente (que no sea de la propia empresa). La solicitud todavía no está registrada.";
+        return "Faltan datos: necesito el nombre y un teléfono completo de contacto (que no sea de la propia empresa; si no es español, con su prefijo). Pide solo lo que falte. La solicitud todavía no está registrada.";
       }
       const emailRaw = argStr(a, "email", 190);
       const email = emailRaw && EMAIL_RE.test(emailRaw) ? emailRaw.toLowerCase() : null;
       // Un correo mal dictado no se descarta en silencio
-      if (emailRaw && !email && a.sin_correo !== true) return "El correo no es válido: pide que lo deletree y vuelve a llamar. Si prefiere no darlo, envía sin_correo=true. Todavía no está registrada.";
+      // En una devolución el correo no hace falta: uno dudoso se deja fuera, nunca se completa
+      if (emailRaw && !email && !isCallback && a.sin_correo !== true) return "El correo no es válido: pide que lo deletree una vez, sin completarlo tú. Si no sale o prefiere no darlo, envía sin_correo=true. Todavía no está registrada.";
       if (!email && tipo === "presupuesto" && a.sin_correo !== true) return "Para el presupuesto pide el correo y que lo deletree. Si prefiere no darlo, vuelve a llamar con sin_correo=true. Todavía no está registrada.";
       // Confirmación exigida por el servidor: estos mismos datos tienen que haberse leído en un turno anterior, diga lo que
       // diga «confirmado». Quien aún tiene la herramienta antigua (sin ese campo) confirma repitiendo la petición
-      const check = readback(nombre, phone, email);
-      if (conv && !turn.prior.some((m) => m.includes(check) && !m.includes(`[${turn.toolCallId}]`))) {
-        const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}`;
+      // Solo se vuelve a leer lo que sea nuevo o haya cambiado
+      const heard = turn.prior.filter((m) => !m.includes(`[${turn.toolCallId}]`));
+      // El número de la red no se dicta ni se lee; el nombre y el correo, sí
+      const unread = spokenFields(nombre, phone, email).filter(([label, value]) => !(sameNumber && label === "teléfono") && lastRead(heard, label) !== value);
+      // Lo que pedía antes de cambiar de canal («mejor que me llamen») no se pierde
+      // Con una solicitud ya en el CRM no hay nada anterior que arrastrar
+      const asked = conv?.leadId ? null : /^(.+?) sin confirmar: ([\s\S]*)$/.exec(conv?.summary ?? "");
+      const earlier = !asked ? "" : asked[1] !== intent.label ? ` · Antes pidió ${asked[1]}: ${asked[2]}` : /( · Antes pidió [\s\S]*)$/.exec(asked[2])?.[1] ?? "";
+      const before = earlier.slice(0, 700);
+      if (conv && unread.length) {
+        const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}${before}`;
         if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
-        return `${check} Cuando confirme, vuelve a llamar con confirmado=true; si corrige algo, envía el dato corregido. La solicitud todavía no está registrada.`;
+        if (unread.some(([label]) => timesRead(heard, label) >= MAX_READS)) {
+          return `No vuelvas a leer los datos ni insistas. ${settings.callbackEnabled && turn.caller ? "Discúlpate en una frase y ofrece que le llamen al número desde el que llama: si acepta, llama a la herramienta con tipo=llamada, sin telefono y confirmado=true." : "Dile que el equipo revisará sus datos."} La solicitud todavía no está registrada.`;
+        }
+        return `${READBACK}, lee al cliente una sola vez y pide un sí: ${unread.map(([label, value]) => `${label} ${value}`).join("; ")}. Cuando confirme, vuelve a llamar con confirmado=true; si corrige algo, envía el dato corregido. La solicitud todavía no está registrada.`;
       }
-      const motivo = argStr(a, "motivo", 600) ?? "Sin detalle";
+      const motivo = `${argStr(a, "motivo", 600) ?? "Sin detalle"}${before}`;
       const fecha = argStr(a, "fecha_preferida", 20);
       const personas = argInt(a, "personas");
       const label = intent.label;
@@ -719,7 +800,9 @@ export class ReceptionService {
     const isExpected = (k: string) => (expected ? k.replace(/w/gi, "") === expected : isTransferKeys(k));
     if (keys.some((k) => !isExpected(k))) console.warn(JSON.stringify({ ctx: "ReceptionAI", event: "dtmf_unexpected", conversationId: conv.id }));
     let outcome = reportedOutcome(conv.outcome, endedReason, duration, msg.analysis?.structuredData);
-    if (outcome === "review" && keys.some(isExpected)) outcome = "derived";
+    // Marcar no confirma que contestaran: si además pidió una persona, no se da por «devolver la llamada» ni por
+    // transferida; queda por revisar. Una solicitud ya registrada o una llamada fallida no cambian
+    if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" || conv.outcome === "review" ? "review" : "derived";
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,

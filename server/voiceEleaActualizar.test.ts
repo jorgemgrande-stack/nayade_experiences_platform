@@ -74,6 +74,24 @@ describe("PHONE-04: actualizar no devuelve el asistente a los valores de serie",
     expect(live.model.messages[0].content).toContain("Elea");
   });
 
+  // La configuración viva de Elea (1/1/2027): una actualización de instrucciones no puede cambiar ni uno de estos valores
+  it("conserva el modelo elegido en Vapi con todos sus parámetros, la voz a 1,13 y la escucha", async () => {
+    const v = vapi();
+    const extras = async () => ({ settings: { ...DEFAULT_SETTINGS, enabled: true, leadEnabled: true }, knowledgeTool: true });
+    await applyAssistantForTenant(v.deps, { id: 1 }, { toolExtras: extras });
+    const first = v.assistants[0];
+    const params = { provider: "openai", model: "gpt-6.1-terra", reasoningEffort: "low", serviceTier: "fast", maxTokens: 1024, temperature: 0.4 };
+    const voice = { provider: "11labs", voiceId: "voz-sintetica", model: "eleven_flash_v2_5", language: "es", speed: 1.13, stability: 0.56, similarityBoost: 0.75, chunkPlan: { enabled: true, minCharacters: 50 } };
+    const transcriber = { provider: "deepgram", model: "nova-2", language: "es" };
+    Object.assign(first, { voice, transcriber, model: { ...first.model, ...params } });
+    await applyAssistantForTenant(v.deps, { id: 1 }, { toolExtras: extras });
+    const live = v.assistants[0];
+    const { messages: _m, tools: _t, ...sent } = live.model;
+    expect(sent).toEqual(params);
+    expect(live.voice).toEqual(voice);
+    expect(live.transcriber).toEqual(transcriber);
+  });
+
   it("guarda antes una copia sin credenciales ni destino; sin copia no actualiza", async () => {
     const v = vapi();
     const extras = async () => null;

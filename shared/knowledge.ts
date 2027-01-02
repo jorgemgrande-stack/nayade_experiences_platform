@@ -237,6 +237,21 @@ export function titleNamed(e: KnowledgeEntry, qTokens: readonly string[]): boole
   return t.every((x) => q[stem(x)]);
 }
 
+/** Palabras que en una pregunta redactada no dicen de qué trata (marca incluida). Solo se usan en la vía adicional. */
+const NOT_TOPIC = new Set(["big", "elephant", "gestiona", "gestionar", "plan", "planes", "incluye", "incluido", "tiene", "tienen", "ofrece", "como", "sin", "nada", "este", "esta", "nos", "lo", "le", "saber", "somos", "tengo", "soy", "necesito", "busco", "tambien", "mis", "nuestra", "nuestro", "todo", "sus"]);
+
+/**
+ * La regla de siempre (la mitad de los términos) y, además, una vía para las preguntas largas que redacta un asistente: la mitad
+ * de los términos con contenido, siempre que al menos dos estén en lo que identifica la ficha (título, pregunta o etiquetas).
+ * Solo añade resultados; no quita ninguno.
+ */
+export function relevantEnough(e: KnowledgeEntry, qTokens: readonly string[], minCoverage: number): boolean {
+  if (qTokens.length < 2 || queryCoverage(e, qTokens) >= minCoverage || titleNamed(e, qTokens)) return true;
+  const topic = qTokens.filter((t) => !NOT_TOPIC.has(t));
+  const about = new Set(tokenize(`${e.title} ${e.question ?? ""} ${e.tags.join(" ")}`).map(stem));
+  return new Set(topic.map(stem).filter((_, i) => about.has(stem(topic[i])))).size >= 2 && queryCoverage(e, topic) >= minCoverage;
+}
+
 export interface Retrieved {
   entry: KnowledgeEntry;
   score: number;
@@ -330,7 +345,7 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
     .map((e) => scoreEntry(e, qTokens, qNorm, opts.lang))
     .filter((r): r is Retrieved => r !== null && r.score >= minScore)
     .filter((r) => {
-      if (qTokens.length < 2 || queryCoverage(r.entry, qTokens) >= minCoverage || titleNamed(r.entry, qTokens)) return true;
+      if (relevantEnough(r.entry, qTokens, minCoverage)) return true;
       dropped.push({ id: r.entry.id, reason: "low_relevance" });
       return false;
     })
