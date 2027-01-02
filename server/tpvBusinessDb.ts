@@ -13,7 +13,7 @@ import { cashRegisters, cashSessions, tpvSales, users } from "../drizzle/schema"
 import { legacyDb } from "./_core/legacyDb";
 import { checkPermission } from "./customRolesAccess";
 import { cancelTpvSale } from "./routers/dailyControl";
-import { companySites, userMayUseSite } from "./sitesDb";
+import { companySites, siteRestrictionSql, userMayUseSite, type SiteRestriction } from "./sitesDb";
 import { siteOfStored } from "../shared/sites";
 import { addCorrection, companyCutoff, isDuplicateKeyError, postCorrectionToTreasury, registerOperationalDay, tpvFeatureEnabled } from "./tpvRulesDb";
 import { withTenantLock } from "./tpvSaleIdempotency";
@@ -129,9 +129,12 @@ export async function assertRegisterOperator(registerId: number, user: Actor): P
 }
 
 /** Quien va a recibir la caja tiene que poder operarla: si no, la entrega quedaría pendiente sin que pueda confirmarla. */
-export async function assertRegisterRecipient(registerId: number, userId: number): Promise<void> {
+export async function assertRegisterRecipient(registerId: number, userId: number, siteId: string | null): Promise<void> {
   const [u] = await db.select({ id: users.id, role: users.role, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
   if (!u) return; // la entrega ya explica que el usuario no existe
+  if (!(await userMayUseSite({ id: u.id, role: String(u.role) }, siteId))) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `${u.name ?? u.email} no trabaja en la sede de esta caja. Elige a otra persona.` });
+  }
   await assertRegisterOperator(registerId, u).catch((e) => {
     if (!(e instanceof TRPCError) || e.code !== "FORBIDDEN") throw e;
     throw new TRPCError({ code: "BAD_REQUEST", message: `${u.name ?? u.email} no está entre los operadores de esta caja. Elige a otra persona o pide a la administración que la asigne.` });
@@ -236,6 +239,7 @@ export async function requestReturn(input: { saleId: number; action: ReturnActio
   const prev = await requestByKey(input.key);
   if (prev) {
     if (prev.saleId !== input.saleId || prev.action !== input.action) throw new TRPCError({ code: "CONFLICT", message: "Esa clave ya se usó para otra solicitud" });
+    await assertReturnSessionAccess(prev.sessionId, user);
     return prev;
   }
   const [sale] = await db.select({ id: tpvSales.id, status: tpvSales.status, total: tpvSales.total, sessionId: tpvSales.sessionId }).from(tpvSales).where(eq(tpvSales.id, input.saleId));
@@ -376,17 +380,17 @@ export interface SiteOverview {
 }
 
 /** Todas las cajas de todos los establecimientos, en directo (Enterprise). */
-export async function supervisionOverview(): Promise<{ day: string; sites: SiteOverview[] }> {
+export async function supervisionOverview(own: SiteRestriction = null): Promise<{ day: string; sites: SiteOverview[] }> {
   const sites = await companySites();
   const regs = await db.select().from(cashRegisters);
-  const open = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt }).from(cashSessions).where(eq(cashSessions.status, "open"));
+  const open = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, cashierName: cashSessions.cashierName, openedAt: cashSessions.openedAt }).from(cashSessions).where(and(eq(cashSessions.status, "open"), own ? siteRestrictionSql(cashSessions.siteId, own) : undefined));
   const company = await companyCutoff();
   const day = await registerOperationalDay(Date.now(), null, company);
   const since = Date.now() - 2 * 86_400_000;
-  const recent = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, openedAt: cashSessions.openedAt }).from(cashSessions).where(gte(cashSessions.openedAt, since));
+  const recent = await db.select({ id: cashSessions.id, registerId: cashSessions.registerId, openedAt: cashSessions.openedAt }).from(cashSessions).where(and(gte(cashSessions.openedAt, since), own ? siteRestrictionSql(cashSessions.siteId, own) : undefined));
   const pending = await rows(sql`SELECT register_id, COUNT(*) AS n FROM tpv_return_requests WHERE status = 'pending' GROUP BY register_id`);
   const diffs = await rows(sql`SELECT s.registerId AS register_id, COUNT(*) AS n FROM fin_cash_closures c JOIN cash_sessions s ON s.id = c.source_entity_id
-    WHERE c.source_entity_type = 'tpv_session' AND c.status_fcc = 'difference' GROUP BY s.registerId`).catch(() => [] as Row[]);
+    WHERE c.source_entity_type = 'tpv_session' AND c.status_fcc = 'difference' ${own ? sql`AND ${siteRestrictionSql(sql`s.site_id`, own)}` : sql``} GROUP BY s.registerId`).catch(() => [] as Row[]);
   const regById = new Map(regs.map((r) => [r.id, r]));
   const todaySessions: number[] = [];
   for (const s of recent) {
@@ -411,11 +415,11 @@ export async function supervisionOverview(): Promise<{ day: string; sites: SiteO
   for (const p of pending) { const site = bySite(siteOfReg(Number(p.register_id))); if (site) site.pendingReturns += Number(p.n); }
   for (const d of diffs) { const site = bySite(siteOfReg(Number(d.register_id))); if (site) site.closuresWithDifference += Number(d.n); }
   for (const o of out) o.todaySales = Math.round(o.todaySales * 100) / 100;
-  return { day, sites: out.filter((o) => o.registers.length > 0 || o.todayTickets > 0) };
+  return { day, sites: out.filter((o) => (!own || own.siteIds.includes(o.siteId)) && (o.registers.length > 0 || o.todayTickets > 0)) };
 }
 
 /** Ventas, tickets y descuadres por establecimiento en un periodo (Enterprise). */
-export async function consolidatedReport(dateFrom: string, dateTo: string): Promise<{ dateFrom: string; dateTo: string; sites: Array<{ siteId: string; siteName: string; tickets: number; total: number; sessions: number; difference: number }>; total: number; tickets: number }> {
+export async function consolidatedReport(dateFrom: string, dateTo: string, own: SiteRestriction = null): Promise<{ dateFrom: string; dateTo: string; sites: Array<{ siteId: string; siteName: string; tickets: number; total: number; sessions: number; difference: number }>; total: number; tickets: number }> {
   const from = Date.parse(`${dateFrom}T00:00:00Z`) - 86_400_000;
   const to = Date.parse(`${dateTo}T00:00:00Z`) + 2 * 86_400_000;
   if (!Number.isFinite(from) || !Number.isFinite(to) || to - from > 400 * 86_400_000 || dateFrom > dateTo) throw new TRPCError({ code: "BAD_REQUEST", message: "Periodo no válido (como mucho un año)" });
@@ -423,7 +427,7 @@ export async function consolidatedReport(dateFrom: string, dateTo: string): Prom
   const regs = await db.select().from(cashRegisters);
   const regById = new Map(regs.map((r) => [r.id, r]));
   const company = await companyCutoff();
-  const sessions = await db.select().from(cashSessions).where(and(gte(cashSessions.openedAt, from), lte(cashSessions.openedAt, to)));
+  const sessions = await db.select().from(cashSessions).where(and(gte(cashSessions.openedAt, from), lte(cashSessions.openedAt, to), own ? siteRestrictionSql(cashSessions.siteId, own) : undefined));
   const inRange: typeof sessions = [];
   for (const s of sessions) {
     const d = await registerOperationalDay(Number(s.openedAt), regById.get(s.registerId)?.cutoffTime ?? null, company);
@@ -439,6 +443,6 @@ export async function consolidatedReport(dateFrom: string, dateTo: string): Prom
     if (s.status === "closed") row.difference += Number(s.cashDifference ?? 0);
   }
   for (const x of sales) { const row = get(siteOfSession.get(x.sessionId)!); row.tickets += 1; row.total += Number(x.total); }
-  const list = Array.from(out.values()).map((r) => ({ ...r, total: Math.round(r.total * 100) / 100, difference: Math.round(r.difference * 100) / 100 }));
+  const list = Array.from(out.values()).filter((r) => !own || own.siteIds.includes(r.siteId)).map((r) => ({ ...r, total: Math.round(r.total * 100) / 100, difference: Math.round(r.difference * 100) / 100 }));
   return { dateFrom, dateTo, sites: list, total: Math.round(list.reduce((a, r) => a + r.total, 0) * 100) / 100, tickets: list.reduce((a, r) => a + r.tickets, 0) };
 }

@@ -7,6 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { getCapabilityAccess } from "../_core/capabilities/access";
+import { assertAllSites } from "../sitesDb";
 import { ACC_CAPABILITY, ACC_MANUAL_JOURNALS, ACC_MAP_KEYS, ACC_ORIGINS, isAccCode, isAccDate } from "../../shared/accountingGeneral";
 import * as svc from "./service";
 
@@ -16,7 +17,9 @@ const period = z.object({ from: date, to: date });
 const cents = z.number().int().min(0).max(1_000_000_000_000);
 const accountMap = z.object(Object.fromEntries(ACC_MAP_KEYS.map((k) => [k, code])) as Record<(typeof ACC_MAP_KEYS)[number], typeof code>);
 
-const licensed = adminProcedure.use(async ({ type, next }) => {
+const licensed = adminProcedure.use(async ({ ctx, type, next }) => {
+  // Los libros suman toda la empresa: con varias sedes, solo quien trabaja en todas
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
   const d = await getCapabilityAccess().check(ACC_CAPABILITY, { write: type === "mutation" });
   if (!d.allowed) throw new TRPCError({ code: "FORBIDDEN", message: d.reason || "La contabilidad general no está incluida en tu plan" });
   return next();

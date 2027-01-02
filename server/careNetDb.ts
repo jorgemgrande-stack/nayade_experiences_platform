@@ -193,6 +193,8 @@ export interface Purchase extends PackScope {
   purchasedAt: number | null;
   expiresAt: number | null;
   siteId: string | null;
+  /** Comprado en una sede en la que la persona no trabaja: se ve el saldo, no los datos de la compra. */
+  otherSite?: boolean;
 }
 function toPurchase(r: any, now = Date.now()): Purchase {
   const base = {

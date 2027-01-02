@@ -6,6 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getTenantDatabase } from "../_core/dbRegistry";
+import type { SiteFilters } from "../tpvSiteAccess";
 
 type Row = Record<string, any>;
 const rowsOf = (res: unknown): Row[] => (res as [Row[]])[0] ?? [];
@@ -116,9 +117,16 @@ const ACTIVE_RESERVATION = sql`status IN ('paid', 'pending_payment') AND (status
 const RESERVATION_COLUMNS = sql`id, reservation_number, booking_date, selected_time, product_id, product_name, people, customer_name, status, status_reservation, status_payment, selected_time_slot_id`;
 
 export class TenantDbCopilotData implements CopilotData {
+  /** Con sedes asignadas, fuera lo nacido de ventas de caja de otras sedes (sin filtros, la empresa entera). */
+  constructor(private readonly own?: SiteFilters) {}
+
+  private visible(column: ReturnType<typeof sql>) {
+    return this.own?.reservation ? sql`AND ${this.own.reservation.id(column)}` : sql``;
+  }
+
   // Agregado en SQL (sin traer líneas): con cualquier volumen el total es completo
   async salesSummary(fromMs: number, toMsExclusive: number): Promise<SalesSummary> {
-    const where = paidSalesWhere(fromMs, toMsExclusive);
+    const where = sql`${paidSalesWhere(fromMs, toMsExclusive)} ${this.visible(sql`id`)}`;
     const agg = (await q(sql`SELECT COALESCE(SUM(${SALE_CENTS}), 0) AS cents, COUNT(DISTINCT ${SALE_KEY}) AS ops FROM reservations WHERE ${where}`))[0] ?? {};
     // Por hora: el día de Madrid de cada hora es exacto (su desfase es de horas enteras) y son como mucho 24 filas por día
     const byHour = await q(sql`
@@ -133,7 +141,7 @@ export class TenantDbCopilotData implements CopilotData {
     const rows = await q(sql`
       SELECT product_id, product_name, COALESCE(SUM(${SALE_CENTS}), 0) AS cents, COALESCE(SUM(people), 0) AS people, COUNT(*) AS n
         FROM reservations
-       WHERE ${paidSalesWhere(fromMs, toMsExclusive)}
+       WHERE ${paidSalesWhere(fromMs, toMsExclusive)} ${this.visible(sql`id`)}
        GROUP BY product_id, product_name`);
     return rows.map((r) => ({ productId: num(r.product_id), productName: String(r.product_name ?? ""), cents: num(r.cents), people: num(r.people), lines: num(r.n) }));
   }
@@ -143,7 +151,7 @@ export class TenantDbCopilotData implements CopilotData {
     const rows = await q(sql`
       SELECT booking_date, product_id, MIN(product_name) AS product_name, COALESCE(SUM(people), 0) AS people
         FROM reservations
-       WHERE booking_date >= ${fromDay} AND booking_date <= ${toDay} AND ${ACTIVE_RESERVATION}
+       WHERE booking_date >= ${fromDay} AND booking_date <= ${toDay} AND ${ACTIVE_RESERVATION} ${this.visible(sql`id`)}
        GROUP BY booking_date, product_id`);
     return rows.map((r) => ({ bookingDate: String(r.booking_date ?? ""), productId: num(r.product_id), productName: String(r.product_name ?? ""), people: num(r.people) }));
   }
@@ -152,7 +160,7 @@ export class TenantDbCopilotData implements CopilotData {
     const rows = await q(sql`
       SELECT ${RESERVATION_COLUMNS}
         FROM reservations
-       WHERE booking_date >= ${fromDay} AND booking_date <= ${toDay} AND ${ACTIVE_RESERVATION}
+       WHERE booking_date >= ${fromDay} AND booking_date <= ${toDay} AND ${ACTIVE_RESERVATION} ${this.visible(sql`id`)}
        ORDER BY booking_date, selected_time, id
        LIMIT ${max}`);
     return rows.map(toReservation);
@@ -182,7 +190,7 @@ export class TenantDbCopilotData implements CopilotData {
       SELECT ${RESERVATION_COLUMNS}
         FROM reservations
        WHERE (client_id = ${clientId} OR (${email} <> '' AND customer_email = ${email}))
-         AND status <> 'draft'
+         AND status <> 'draft' ${this.visible(sql`id`)}
        ORDER BY booking_date DESC, id DESC
        LIMIT ${max}`);
     return rows.map(toReservation);
@@ -225,7 +233,8 @@ export class TenantDbCopilotData implements CopilotData {
                     GROUP BY creditNoteForId) c ON c.creditNoteForId = i.id
        WHERE i.status IN ('generada', 'enviada') AND i.invoiceType = 'factura'
          AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.status = 'paid' AND (r.id = i.reservationId OR r.invoiceId = i.id))
-         AND ${pending} > 0`;
+         AND ${pending} > 0 ${this.visible(sql`i.reservationId`)}
+         ${this.own?.reservation ? sql`AND ${this.own.reservation.invoice(sql`i.id`)}` : sql``}`;
     const agg = (await q(sql`SELECT COUNT(*) AS n, COALESCE(SUM(${pending}), 0) AS cents ${from}`))[0] ?? {};
     const rows = await q(sql`SELECT i.id, i.invoiceNumber, i.clientName, i.status, i.issuedAt, ${pending} AS pending_cents ${from} ORDER BY i.issuedAt, i.id LIMIT ${max}`);
     return {

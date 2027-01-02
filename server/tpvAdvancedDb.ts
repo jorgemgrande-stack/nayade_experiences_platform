@@ -13,6 +13,7 @@
  *  - Una caja cerrada no admite turnos ni entregas nuevas (sí terminar un turno o el arqueo de cierre).
  *  - Sin DELETE: lo que se retira se marca (estado `cancelled`).
  */
+import { siteRestrictionSql, type SiteRestriction } from "./sitesDb";
 import { TRPCError } from "@trpc/server";
 import { sql, type SQL } from "drizzle-orm";
 import { legacyDb } from "./_core/legacyDb";
@@ -548,6 +549,12 @@ export async function listRecordCorrections(sessionId: number): Promise<RecordCo
 
 const TARGET_TABLE: Record<CorrectionTarget, SQL> = { count: sql.raw("tpv_adv_counts"), shift: sql.raw("tpv_adv_shifts"), handover: sql.raw("tpv_adv_handovers") };
 
+/** Sesión de caja del registro que se va a corregir (null si no existe). */
+export async function recordTargetSessionId(kind: CorrectionTarget, targetId: number): Promise<number | null> {
+  const [t] = await rowsOf(sql`SELECT session_id FROM ${TARGET_TABLE[kind]} WHERE id = ${targetId}`);
+  return t ? Number(t.session_id) : null;
+}
+
 export async function addRecordCorrection(input: { targetKind: CorrectionTarget; targetId: number; amount: number | null; reason: string; key: string }, actor: Actor): Promise<RecordCorrectionRow> {
   const [t] = await rowsOf(sql`SELECT session_id FROM ${TARGET_TABLE[input.targetKind]} WHERE id = ${input.targetId}`);
   if (!t) throw notFound(`${CORRECTION_TARGET_LABELS[input.targetKind]}: no existe`);
@@ -771,12 +778,19 @@ const eur = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2).replace("."
 
 export const AUDIT_MAX_EVENTS = 2000;
 
+/** Acota a las sesiones de unas sedes; `withoutSession` conserva lo que no pertenece a ninguna caja. */
+const ownSessions = (own: SiteRestriction | undefined, withoutSession = false) => {
+  if (!own) return sql``;
+  const inSites = sql`session_id IN (SELECT id FROM cash_sessions WHERE ${siteRestrictionSql(sql`site_id`, own)})`;
+  return withoutSession ? sql`AND (session_id IS NULL OR ${inSites})` : sql`AND ${inSites}`;
+};
+
 /**
  * Registro cronológico unificado del periodo: lee las tablas del TPV (aperturas, cierres, ventas, anulaciones,
  * movimientos, correcciones de cierre) y las de TPV Advanced. No escribe nada. Las anulaciones y devoluciones constan
  * con la fecha de la venta (el TPV no guarda la hora de la anulación).
  */
-export async function buildAudit(f: { from: string; to: string; registerId?: number | null; types?: AuditType[]; actor?: string | null }): Promise<{ events: AuditEvent[]; truncated: boolean }> {
+export async function buildAudit(f: { from: string; to: string; registerId?: number | null; types?: AuditType[]; actor?: string | null; ownSites?: SiteRestriction }): Promise<{ events: AuditEvent[]; truncated: boolean }> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
   const regs = new Map((await rowsOf(sql`SELECT id, name FROM cash_registers`)).map((r) => [Number(r.id), String(r.name)]));
   const sessionReg = new Map<number, number>();
@@ -855,7 +869,12 @@ export async function buildAudit(f: { from: string; to: string; registerId?: num
   for (const c of recCorr) {
     push({ at: c.createdAt, type: "record_correction", sessionId: c.sessionId, registerId: regFor(c.sessionId), actor: c.createdByName, amount: c.amount, detail: `${CORRECTION_TARGET_LABELS[c.targetKind]} n.º ${c.targetId}: ${c.reason}`, ref: `rc-${c.id}` });
   }
-  const list = sortAudit(filterAudit(ev, { types: f.types, registerId: f.registerId, actor: f.actor }));
+  let visible = ev;
+  if (f.ownSites) {
+    const own = new Set((await rowsOf(sql`SELECT id FROM cash_sessions WHERE ${siteRestrictionSql(sql`site_id`, f.ownSites)}`)).map((r) => Number(r.id)));
+    visible = ev.filter((e) => !e.sessionId || own.has(e.sessionId));
+  }
+  const list = sortAudit(filterAudit(visible, { types: f.types, registerId: f.registerId, actor: f.actor }));
   return { events: list.slice(0, AUDIT_MAX_EVENTS), truncated: list.length > AUDIT_MAX_EVENTS };
 }
 
@@ -889,10 +908,10 @@ export interface ShiftReportRow {
  * Por turno: lo cobrado y los movimientos del intervalo del turno dentro de su sesión, el efectivo esperado al acabar
  * (al empezar + efectivo cobrado + entradas − salidas) y la diferencia con lo declarado.
  */
-export async function shiftsReport(f: { from: string; to: string; registerId?: number | null }): Promise<ShiftReportRow[]> {
+export async function shiftsReport(f: { from: string; to: string; registerId?: number | null; ownSites?: SiteRestriction }): Promise<ShiftReportRow[]> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
   const regs = new Map((await rowsOf(sql`SELECT id, name FROM cash_registers`)).map((r) => [Number(r.id), String(r.name)]));
-  const shifts = (await rowsOf(sql`SELECT * FROM tpv_adv_shifts WHERE started_at >= ${fromMs} AND started_at < ${toMs} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY started_at LIMIT 5000`)).map(toShift);
+  const shifts = (await rowsOf(sql`SELECT * FROM tpv_adv_shifts WHERE started_at >= ${fromMs} AND started_at < ${toMs} ${ownSessions(f.ownSites)} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY started_at LIMIT 5000`)).map(toShift);
   if (!shifts.length) return [];
   const sessionIds = Array.from(new Set(shifts.map((s) => s.sessionId)));
   const inList = sql.join(sessionIds.map((i) => sql`${i}`), sql`, `);
@@ -964,7 +983,7 @@ export interface OperatorReportRow {
 }
 
 /** Por operador: sus turnos, ventas, diferencias de turno, entregas (dadas y recibidas) y arqueos del periodo. */
-export async function operatorsReport(f: { from: string; to: string; registerId?: number | null }): Promise<OperatorReportRow[]> {
+export async function operatorsReport(f: { from: string; to: string; registerId?: number | null; ownSites?: SiteRestriction }): Promise<OperatorReportRow[]> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
   const reg = f.registerId ? sql`AND register_id = ${f.registerId}` : sql``;
   const out = new Map<number, OperatorReportRow>();
@@ -981,7 +1000,7 @@ export async function operatorsReport(f: { from: string; to: string; registerId?
     r.salesTotal += s.salesTotal;
     r.shiftDifference += s.difference ?? 0;
   }
-  for (const h of (await rowsOf(sql`SELECT * FROM tpv_adv_handovers WHERE declared_at >= ${fromMs} AND declared_at < ${toMs} AND status <> 'cancelled' ${reg}`)).map(toHandover)) {
+  for (const h of (await rowsOf(sql`SELECT * FROM tpv_adv_handovers WHERE declared_at >= ${fromMs} AND declared_at < ${toMs} AND status <> 'cancelled' ${reg} ${ownSessions(f.ownSites)}`)).map(toHandover)) {
     get(h.fromUserId, h.fromName).handoversGiven += 1;
     if (h.toUserId !== null && h.receivedAt !== null) {
       const r = get(h.toUserId, h.toName ?? `Usuario ${h.toUserId}`);
@@ -989,7 +1008,7 @@ export async function operatorsReport(f: { from: string; to: string; registerId?
       r.handoverDifference += h.difference ?? 0;
     }
   }
-  for (const c of (await rowsOf(sql`SELECT * FROM tpv_adv_counts WHERE created_at >= ${fromMs} AND created_at < ${toMs} ${reg}`)).map(toCount)) {
+  for (const c of (await rowsOf(sql`SELECT * FROM tpv_adv_counts WHERE created_at >= ${fromMs} AND created_at < ${toMs} ${reg} ${ownSessions(f.ownSites)}`)).map(toCount)) {
     if (c.createdBy === null) continue;
     const r = get(c.createdBy, c.createdByName ?? `Usuario ${c.createdBy}`);
     r.counts += 1;
@@ -1005,23 +1024,23 @@ export interface CountReportRow extends CountRow {
   register: string;
 }
 
-export async function countsReport(f: { from: string; to: string; registerId?: number | null }): Promise<CountReportRow[]> {
+export async function countsReport(f: { from: string; to: string; registerId?: number | null; ownSites?: SiteRestriction }): Promise<CountReportRow[]> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
   const regs = new Map((await rowsOf(sql`SELECT id, name FROM cash_registers`)).map((r) => [Number(r.id), String(r.name)]));
-  return (await rowsOf(sql`SELECT * FROM tpv_adv_counts WHERE created_at >= ${fromMs} AND created_at < ${toMs} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY created_at LIMIT 5000`))
+  return (await rowsOf(sql`SELECT * FROM tpv_adv_counts WHERE created_at >= ${fromMs} AND created_at < ${toMs} ${ownSessions(f.ownSites)} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY created_at LIMIT 5000`))
     .map(toCount)
     .map((c) => ({ ...c, register: regs.get(c.registerId) ?? `Caja ${c.registerId}` }));
 }
 
-export async function handoversReport(f: { from: string; to: string; registerId?: number | null }): Promise<(HandoverRow & { register: string })[]> {
+export async function handoversReport(f: { from: string; to: string; registerId?: number | null; ownSites?: SiteRestriction }): Promise<(HandoverRow & { register: string })[]> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
   const regs = new Map((await rowsOf(sql`SELECT id, name FROM cash_registers`)).map((r) => [Number(r.id), String(r.name)]));
-  return (await rowsOf(sql`SELECT * FROM tpv_adv_handovers WHERE declared_at >= ${fromMs} AND declared_at < ${toMs} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY declared_at LIMIT 5000`))
+  return (await rowsOf(sql`SELECT * FROM tpv_adv_handovers WHERE declared_at >= ${fromMs} AND declared_at < ${toMs} ${ownSessions(f.ownSites)} ${f.registerId ? sql`AND register_id = ${f.registerId}` : sql``} ORDER BY declared_at LIMIT 5000`))
     .map(toHandover)
     .map((h) => ({ ...h, register: regs.get(h.registerId) ?? `Caja ${h.registerId}` }));
 }
 
-export async function authorizationsReport(f: { from: string; to: string }): Promise<AuthorizationRow[]> {
+export async function authorizationsReport(f: { from: string; to: string; ownSites?: SiteRestriction }): Promise<AuthorizationRow[]> {
   const { fromMs, toMs } = rangeOf(f.from, f.to);
-  return (await rowsOf(sql`SELECT * FROM tpv_adv_authorizations WHERE requested_at >= ${fromMs} AND requested_at < ${toMs} ORDER BY requested_at LIMIT 5000`)).map(toAuth);
+  return (await rowsOf(sql`SELECT * FROM tpv_adv_authorizations WHERE requested_at >= ${fromMs} AND requested_at < ${toMs} ${ownSessions(f.ownSites, true)} ORDER BY requested_at LIMIT 5000`)).map(toAuth);
 }

@@ -50,6 +50,9 @@ import {
 } from "../../drizzle/schema";
 import { recordDiscountUse } from "./discounts";
 import { getDefaultCashAccountId, createCashMovementIfNotExists } from "./cashRegisterHelper";
+import { assertSalesSiteInput } from "../salesSiteGuard";
+import { tpvSiteFilters } from "../tpvSiteAccess";
+import { assertAllSites } from "../sitesDb";
 import { eq, desc, and, gte, lte, like, or, sql, count, sum, isNull, max, ne, notInArray, inArray, isNotNull, getTableColumns } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { sendEmail as sharedSendEmail } from "../mailer";
@@ -462,7 +465,11 @@ async function issueCreditNote(input:{ invoiceId: number; reason: string; partia
 
 // --- CRM ROUTER --------------------------------------------------------------
 
-const staff = staffProcedure;
+/** Varias sedes: lo nacido de una venta de caja de otra sede no se consulta ni se toca. */
+const staff = staffProcedure.use(async ({ ctx, path, getRawInput, next }) => {
+  await assertSalesSiteInput(ctx.user, path, await getRawInput());
+  return next();
+});
 const admin = adminProcedure;
 
 // Importar clientes desde CSV: el fichero llega como texto (límite de tamaño) y se planifica sin escribir nada
@@ -4923,8 +4930,10 @@ export const crmRouter = router({
           offset: z.number().default(0),
         })
       )
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
         const conditions = [];
+        if (own.reservation) conditions.push(own.reservation.id(reservations.id));
 
         if (input.homeQueue) {
           conditions.push(inArray(reservations.id, await homeQueueFilterIds(input.homeQueue)));
@@ -5027,7 +5036,9 @@ export const crmRouter = router({
         return { rows, total };
       }),
 
-    counters: staff.query(async () => {
+    counters: staff.query(async ({ ctx }) => {
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
+      const mine = own.reservation?.id(reservations.id);
       const now = new Date();
       const todayStr = now.toISOString().split("T")[0];
       const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -5045,16 +5056,16 @@ export const crmRouter = router({
         ingresos, facturas,
       ] = await Promise.all([
         // Confirmadas (paid)
-        db.select({ cnt: count() }).from(reservations).where(eq(reservations.status, "paid")),
-        db.select({ total: sum(reservations.amountTotal) }).from(reservations).where(eq(reservations.status, "paid")),
+        db.select({ cnt: count() }).from(reservations).where(and(eq(reservations.status, "paid"), mine)),
+        db.select({ total: sum(reservations.amountTotal) }).from(reservations).where(and(eq(reservations.status, "paid"), mine)),
         // Pendiente de pago
-        db.select({ cnt: count() }).from(reservations).where(eq(reservations.status, "pending_payment")),
-        db.select({ total: sum(reservations.amountTotal) }).from(reservations).where(eq(reservations.status, "pending_payment")),
+        db.select({ cnt: count() }).from(reservations).where(and(eq(reservations.status, "pending_payment"), mine)),
+        db.select({ total: sum(reservations.amountTotal) }).from(reservations).where(and(eq(reservations.status, "pending_payment"), mine)),
         // Canceladas
-        db.select({ cnt: count() }).from(reservations).where(eq(reservations.status, "cancelled")),
+        db.select({ cnt: count() }).from(reservations).where(and(eq(reservations.status, "cancelled"), mine)),
         // Servicio hoy (bookingDate = hoy, cualquier estado activo)
         db.select({ cnt: count() }).from(reservations)
-          .where(and(eq(reservations.bookingDate, todayStr), sql`${reservations.status} != 'cancelled'`)),
+          .where(and(eq(reservations.bookingDate, todayStr), sql`${reservations.status} != 'cancelled'`, mine)),
         // Importe servicio hoy: usa amountTotal cuando está disponible, si no cae a pendingPayments.amountCents
         // (las reservas placeholder del flujo pendingPayments tienen amountTotal=0)
         db.select({
@@ -5068,20 +5079,20 @@ export const crmRouter = router({
         })
         .from(sql`reservations r`)
         .leftJoin(sql`pending_payments pp`, sql`pp.reservation_id = r.id AND pp.pp_status = 'paid'`)
-        .where(sql`r.booking_date = ${todayStr} AND r.status != 'cancelled'`),
+        .where(and(sql`r.booking_date = ${todayStr} AND r.status != 'cancelled'`, own.reservation?.id(sql`r.id`))),
         // Próximas 7 días (servicio confirmado)
         db.select({ cnt: count() }).from(reservations)
-          .where(and(eq(reservations.status, "paid"), sql`${reservations.bookingDate} > ${todayStr}`, sql`${reservations.bookingDate} <= ${endOfWeekStr}`)),
+          .where(and(eq(reservations.status, "paid"), sql`${reservations.bookingDate} > ${todayStr}`, sql`${reservations.bookingDate} <= ${endOfWeekStr}`, mine)),
         db.select({ total: sum(reservations.amountTotal) }).from(reservations)
-          .where(and(eq(reservations.status, "paid"), sql`${reservations.bookingDate} > ${todayStr}`, sql`${reservations.bookingDate} <= ${endOfWeekStr}`)),
+          .where(and(eq(reservations.status, "paid"), sql`${reservations.bookingDate} > ${todayStr}`, sql`${reservations.bookingDate} <= ${endOfWeekStr}`, mine)),
         // Este mes (creadas este mes, pagadas)
         db.select({ cnt: count() }).from(reservations)
-          .where(and(eq(reservations.status, "paid"), gte(reservations.createdAt, startOfMonth))),
+          .where(and(eq(reservations.status, "paid"), gte(reservations.createdAt, startOfMonth), mine)),
         db.select({ total: sum(reservations.amountTotal) }).from(reservations)
-          .where(and(eq(reservations.status, "paid"), gte(reservations.createdAt, startOfMonth))),
+          .where(and(eq(reservations.status, "paid"), gte(reservations.createdAt, startOfMonth), mine)),
         // Legacy: ingresos totales (amountPaid) y facturas
-        db.select({ total: sum(reservations.amountPaid) }).from(reservations).where(eq(reservations.status, "paid")),
-        db.select({ cnt: count() }).from(invoices).where(eq(invoices.status, "generada")),
+        db.select({ total: sum(reservations.amountPaid) }).from(reservations).where(and(eq(reservations.status, "paid"), mine)),
+        db.select({ cnt: count() }).from(invoices).where(and(eq(invoices.status, "generada"), own.reservation?.id(invoices.reservationId), own.reservation?.invoice(invoices.id))),
       ]);
 
       return {
@@ -5105,7 +5116,8 @@ export const crmRouter = router({
     }),
 
     // --- Auditoría: reservas pagadas sin factura o sin expediente REAV ------
-    auditOrphans: staff.query(async () => {
+    auditOrphans: staff.query(async ({ ctx }) => {
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       // 1. Reservas pagadas sin factura asociada
       // Excluir canal PARTNER: se facturan mediante liquidaciones agrupadas, nunca tienen factura individual
       // Intentamos filtrar las exentas (columna invoice_exempt, añadida por migración 0091).
@@ -5126,7 +5138,7 @@ export const crmRouter = router({
         })
         .from(reservations);
 
-      const baseWhere = and(eq(reservations.status, "paid"), ne(reservations.channel, "PARTNER"));
+      const baseWhere = and(eq(reservations.status, "paid"), ne(reservations.channel, "PARTNER"), own.reservation?.id(reservations.id));
 
       let paidRes: Awaited<typeof baseSelect>;
       try {
@@ -6266,8 +6278,9 @@ export const crmRouter = router({
   invoices: router({
     list: staff
       .input(z.object({ quoteId: z.number().optional(), limit: z.number().default(50), offset: z.number().default(0) }))
-      .query(async ({ input }) => {
-        const conditions = input.quoteId ? [eq(invoices.quoteId, input.quoteId)] : [];
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
+        const conditions = [input.quoteId ? eq(invoices.quoteId, input.quoteId) : undefined, own.reservation?.id(invoices.reservationId), own.reservation?.invoice(invoices.id)].filter((x) => x !== undefined);
         return db
           .select()
           .from(invoices)
@@ -6294,7 +6307,9 @@ export const crmRouter = router({
         z.object({ kind: z.literal("quarter"), year: z.number().int(), quarter: z.number().int() }),
         z.object({ kind: z.literal("range"), from: z.string().max(10), to: z.string().max(10) }),
       ]))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        // El libro para la gestoría es de toda la empresa: nunca una parte
+        await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
         let period;
         try {
           period = resolveExportPeriod(input);
@@ -6404,8 +6419,10 @@ export const crmRouter = router({
         limit: z.number().default(50),
         offset: z.number().default(0),
       }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
         const conditions: SQL[] = [];
+        if (own.reservation) conditions.push(own.reservation.id(invoices.reservationId), own.reservation.invoice(invoices.id));
         if (input.homeQueue) conditions.push(inArray(invoices.id, await homeQueueFilterIds(input.homeQueue)));
         if (input.status) conditions.push(eq(invoices.status, input.status));
         if (input.invoiceType) conditions.push(eq(invoices.invoiceType, input.invoiceType));
@@ -7212,7 +7229,8 @@ export const crmRouter = router({
       return clientMailDelivery(client.email);
     }),
 
-    getHistory: staff.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    getHistory: staff.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       const [client] = await db.select().from(clients).where(eq(clients.id, input.id));
       if (!client) throw new TRPCError({ code: "NOT_FOUND" });
 
@@ -7249,7 +7267,7 @@ export const crmRouter = router({
       );
 
       // Reservas primero — necesitamos sus IDs para ampliar la búsqueda de facturas
-      const clientReservations = await db.select().from(reservations).where(reservationCondition).orderBy(desc(reservations.createdAt));
+      const clientReservations = await db.select().from(reservations).where(and(reservationCondition, own.reservation?.id(reservations.id))).orderBy(desc(reservations.createdAt));
 
       const reservationIds = clientReservations.map((r) => r.id);
 
@@ -7270,12 +7288,12 @@ export const crmRouter = router({
       const [clientInvoices, clientCancellations] = await Promise.all([
         invoiceConditions.length
           ? db.select().from(invoices)
-              .where(invoiceConditions.length === 1 ? invoiceConditions[0] : or(...invoiceConditions))
+              .where(and(or(...invoiceConditions), own.reservation?.id(invoices.reservationId), own.reservation?.invoice(invoices.id)))
               .orderBy(desc(invoices.createdAt))
           : Promise.resolve([]),
         cancellationConditions.length
           ? db.select().from(cancellationRequests)
-              .where(cancellationConditions.length === 1 ? cancellationConditions[0] : or(...cancellationConditions))
+              .where(and(or(...cancellationConditions), own.requests))
               .orderBy(desc(cancellationRequests.createdAt))
           : Promise.resolve([]),
       ]);
@@ -7477,11 +7495,12 @@ export const crmRouter = router({
 
   // --- PIPELINE (embudo comercial) ---
   pipeline: router({
-    summary: staff.query(async () => {
+    summary: staff.query(async ({ ctx }) => {
+      const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
       const [leadsData, quotesData, reservationsData] = await Promise.all([
         db.select({ cnt: count(), status: leads.opportunityStatus }).from(leads).groupBy(leads.opportunityStatus),
         db.select({ cnt: count(), status: quotes.status, total: sum(quotes.total) }).from(quotes).groupBy(quotes.status),
-        db.select({ cnt: count(), total: sum(reservations.amountPaid) }).from(reservations).where(eq(reservations.status, "paid")),
+        db.select({ cnt: count(), total: sum(reservations.amountPaid) }).from(reservations).where(and(eq(reservations.status, "paid"), own.reservation?.id(reservations.id))),
       ]);
 
       return { leads: leadsData, quotes: quotesData, reservations: reservationsData };
@@ -7733,8 +7752,11 @@ export const crmRouter = router({
         limit: z.number().default(50),
         offset: z.number().default(0),
       }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
+        const mine = own.reservation?.id(pendingPayments.reservationId);
         const conditions = [];
+        if (mine) conditions.push(mine);
         if (input.status) conditions.push(eq(pendingPayments.status, input.status));
         if (input.search) {
           conditions.push(or(
@@ -7748,7 +7770,7 @@ export const crmRouter = router({
           db.select().from(pendingPayments).where(whereClause).orderBy(desc(pendingPayments.createdAt)).limit(input.limit).offset(input.offset),
           db.select({ total: count() }).from(pendingPayments).where(whereClause),
         ]);
-        const [kpis] = await db.select({ totalPending: count(), totalAmountCents: sum(pendingPayments.amountCents) }).from(pendingPayments).where(eq(pendingPayments.status, "pending"));
+        const [kpis] = await db.select({ totalPending: count(), totalAmountCents: sum(pendingPayments.amountCents) }).from(pendingPayments).where(and(eq(pendingPayments.status, "pending"), mine));
         return { items, total, kpis };
       }),
 

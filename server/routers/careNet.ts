@@ -8,6 +8,10 @@
  * Recordatorios de cita: ajustes de administración (settings.manage); estado y «Enviar recordatorio ahora» desde el
  * mostrador (tpv.sell). Lógica en server/careNetReminders.ts y server/careNetRemindersDb.ts (migración 0051).
  */
+import { assertConsumptionSite, assertOwnReservation, assertPurchaseSite } from "../salesSiteGuard";
+import { foreignReservationIds } from "../tpvSiteAccess";
+import { companySites, userSiteScope } from "../sitesDb";
+import { siteOfStored, userWorksAtSite } from "../../shared/sites";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, permissionProcedure } from "../_core/trpc";
@@ -22,6 +26,16 @@ import { REMINDER_EXTRA_TEXT_MAX, REMINDER_LEAD_OPTIONS, reminderSummary, settin
 
 const manageProc = permissionProcedure("settings.manage", ["admin"]);
 const deskProc = permissionProcedure("tpv.sell", ["admin", "agente"]);
+
+/** El saldo de un bono es de la empresa; el importe y la venta, solo de quien trabaja en la sede que lo vendió. */
+async function purchaseView(user: { id: number; role: unknown }) {
+  const scope = await userSiteScope({ id: user.id, role: String(user.role) });
+  const primary = scope ? (await companySites()).primarySiteId : "";
+  return (p: care.Purchase): care.Purchase =>
+    !scope || (p.siteId == null && p.tpvSaleId == null) || userWorksAtSite(scope, siteOfStored(p.siteId, primary))
+      ? p
+      : { ...p, price: 0, tpvSaleId: null, siteId: null, otherSite: true };
+}
 
 const id = z.number().int().positive();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -57,18 +71,40 @@ export const careNetRouter = router({
   /** Vuelve a intentar el cobro de un bono que quedó pendiente. */
   payPurchase: deskProc
     .input(z.object({ purchaseId: id, sessionId: id, payments: z.array(payment).min(1).max(10) }))
-    .mutation(async ({ ctx, input }) => care.payPurchase(input.purchaseId, input.sessionId, input.payments, await packSaleOf(ctx))),
+    .mutation(async ({ ctx, input }) => {
+      await assertPurchaseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.purchaseId);
+      return care.payPurchase(input.purchaseId, input.sessionId, input.payments, await packSaleOf(ctx));
+    }),
 
-  cancelPendingPurchase: deskProc.input(z.object({ purchaseId: id })).mutation(({ input }) => care.cancelPendingPurchase(input.purchaseId)),
+  cancelPendingPurchase: deskProc.input(z.object({ purchaseId: id })).mutation(async ({ ctx, input }) => {
+    await assertPurchaseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.purchaseId);
+    return care.cancelPendingPurchase(input.purchaseId);
+  }),
 
   clientsWithPacks: deskProc
     .input(z.object({ filter: z.enum(["active", "expired", "all"]).default("active"), search: z.string().max(100).optional() }))
-    .query(({ input }) => care.clientsWithPacks(input.filter, input.search)),
+    .query(async ({ ctx, input }) => {
+      const view = await purchaseView(ctx.user);
+      return (await care.clientsWithPacks(input.filter, input.search)).map((c) => ({ ...c, purchases: c.purchases.map(view) }));
+    }),
 
-  clientPacks: deskProc.input(z.object({ clientId: id })).query(({ input }) => care.clientPacks(input.clientId)),
+  clientPacks: deskProc.input(z.object({ clientId: id })).query(async ({ ctx, input }) => {
+    const view = await purchaseView(ctx.user);
+    const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+    const d = await care.clientPacks(input.clientId);
+    return {
+      ...d,
+      purchases: d.purchases.map(view),
+      consumptions: d.consumptions.map((k) =>
+        k.reservationId != null && hidden.has(k.reservationId) ? { ...k, reservationId: null, treatmentName: null, date: null, time: null, revertReason: null } : k),
+    };
+  }),
 
   // ── Reservas de SPA y consumo ───────────────────────────────────────────
-  spaReservations: deskProc.input(z.object({ from: day, to: day })).query(({ input }) => care.spaReservations(input.from, input.to)),
+  spaReservations: deskProc.input(z.object({ from: day, to: day })).query(async ({ ctx, input }) => {
+    const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+    return (await care.spaReservations(input.from, input.to)).filter((r) => !hidden.has(r.id));
+  }),
 
   spaCatalog: deskProc.query(() => care.spaCatalog()),
 
@@ -77,7 +113,10 @@ export const careNetRouter = router({
   /** Paga una reserva de SPA con una sesión de bono (el indicado o el que caduca antes). */
   consumeForReservation: deskProc
     .input(z.object({ reservationId: id, purchaseId: id.nullish(), clientId: id.nullish() }))
-    .mutation(({ ctx, input }) => care.consumeForReservation(input, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
+      return care.consumeForReservation(input, ctx.user.id);
+    }),
 
   /** Cita en mostrador con bono: plaza retenida, reserva del cliente y sesión consumida. */
   counterAppointment: deskProc
@@ -94,7 +133,10 @@ export const careNetRouter = router({
   /** Carga una reserva de SPA pendiente al folio del huésped (sin venta del TPV). */
   chargeReservationToRoom: deskProc
     .input(z.object({ reservationId: id, hotelReservationId: id }))
-    .mutation(({ ctx, input }) => care.chargeSpaReservationToRoom(input.reservationId, input.hotelReservationId, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
+      return care.chargeSpaReservationToRoom(input.reservationId, input.hotelReservationId, ctx.user.id);
+    }),
 
   /** Vende un bono y lo carga al folio del huésped en lugar de cobrarlo en el TPV. */
   sellPackToRoom: deskProc
@@ -103,7 +145,10 @@ export const careNetRouter = router({
 
   revertConsumption: deskProc
     .input(z.object({ consumptionId: id, reason: z.string().trim().min(3, "Indica el motivo").max(255), cancelReservation: z.boolean().default(false) }))
-    .mutation(({ ctx, input }) => care.revertConsumption(input.consumptionId, input.reason, input.cancelReservation, ctx.user.id)),
+    .mutation(async ({ ctx, input }) => {
+      await assertConsumptionSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.consumptionId);
+      return care.revertConsumption(input.consumptionId, input.reason, input.cancelReservation, ctx.user.id);
+    }),
 
   // ── Recordatorios de cita ───────────────────────────────────────────────
   /** Ajustes de la empresa y si su correo está listo. Sin la migración 0051: `installed: false`. */
@@ -134,9 +179,10 @@ export const careNetRouter = router({
     }),
 
   /** Estado del recordatorio de cada cita de SPA de esas fechas (sin la migración, ninguno). */
-  reminderStatus: deskProc.input(z.object({ from: day, to: day })).query(async ({ input }) => {
+  reminderStatus: deskProc.input(z.object({ from: day, to: day })).query(async ({ ctx, input }) => {
     try {
-      const all = await reminders.sendsBetween(input.from, input.to);
+      const hidden = new Set(await foreignReservationIds({ id: ctx.user.id, role: String(ctx.user.role) }));
+      const all = (await reminders.sendsBetween(input.from, input.to)).filter((r) => !hidden.has(r.reservationId));
       const by = new Map<number, typeof all>();
       for (const r of all) by.set(r.reservationId, [...(by.get(r.reservationId) ?? []), r]);
       return Array.from(by, ([reservationId, list]) => ({ reservationId, summary: reminderSummary(list) }));
@@ -148,6 +194,7 @@ export const careNetRouter = router({
 
   /** «Enviar recordatorio ahora» de una cita confirmada y futura con correo. */
   sendReminderNow: deskProc.input(z.object({ reservationId: id })).mutation(async ({ ctx, input }) => {
+    await assertOwnReservation({ id: ctx.user.id, role: String(ctx.user.role) }, input.reservationId);
     let r: Awaited<ReturnType<typeof sendReminderNow>>;
     try {
       r = await sendReminderNow(input.reservationId, ctx.user.id);

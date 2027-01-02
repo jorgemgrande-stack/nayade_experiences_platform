@@ -14,6 +14,8 @@
  * La empresa es la del host (resolución del registro): los metadatos se buscan en SU base de datos, así
  * que un id de otra empresa simplemente no existe aquí.
  */
+import { TRPCError } from "@trpc/server";
+import { assertFileSite } from "./salesSiteGuard";
 import { Router, type Request, type Response } from "express";
 import { resolveSessionUser } from "./_core/expressAuth";
 import { checkPermission } from "./customRolesAccess";
@@ -145,7 +147,20 @@ const deny = (res: Response, status: number, error: string) => {
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof resolveSessionUser>>>;
 
+/** Además del permiso, los documentos de una venta de caja de otra sede no se entregan ni se borran. */
 async function authorize(user: SessionUser | null, row: StoredObjectRow, write: boolean): Promise<200 | 401 | 403> {
+  const allowed = await authorizeByCategory(user, row, write);
+  if (allowed !== 200 || !user) return allowed;
+  try {
+    await assertFileSite(user, row.ownerType, row.ownerId);
+  } catch (e) {
+    if (e instanceof TRPCError && e.code === "FORBIDDEN") return 403;
+    throw e;
+  }
+  return 200;
+}
+
+async function authorizeByCategory(user: SessionUser | null, row: StoredObjectRow, write: boolean): Promise<200 | 401 | 403> {
   if (!user || user.isActive === false) return 401;
   if (write && String(user.role) === "readonly") return 403;
   const policy = policyOf(row.category);

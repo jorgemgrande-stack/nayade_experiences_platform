@@ -3,6 +3,19 @@ import { cancelEntry, CANCEL_BY_PERSON } from "../paymentRevival";
 import { router, protectedProcedure, adminProcedure, permissionProcedure } from "../_core/trpc";
 
 const operationsViewProc = permissionProcedure("operations.view", ["admin", "agente", "monitor"]);
+import { foreignReservationIds } from "../tpvSiteAccess";
+import { assertSalesSiteInput } from "../salesSiteGuard";
+
+/** Varias sedes: fuera lo nacido de una venta de caja de otra sede (ids numéricos propios, sin entrada del usuario). */
+async function withoutForeign(user: { id: number; role: unknown }): Promise<string> {
+  const ids = await foreignReservationIds({ id: user.id, role: String(user.role) });
+  return ids.length ? ` AND r.id NOT IN (${ids.map(Number).join(",")})` : "";
+}
+
+/** Escrituras sobre una reserva (los demás tipos viven en otras tablas). */
+async function assertOwnReservation(user: { id: number; role: unknown }, reservationId: number): Promise<void> {
+  await assertSalesSiteInput(user, "cancellations.cancelReservationDirect", { reservationId });
+}
 import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import {
   monitors,
@@ -169,6 +182,7 @@ const calendarRouter = router({
       // local timezone. DATE_FORMAT forces a string like "2026-03-31" that is timezone-safe.
       const fromDate = input.from.slice(0, 10);
       const toDate = input.to.slice(0, 10);
+      const own = await withoutForeign(ctx.user);
 
       // Query reservations (activities/packs) from the main reservations table
       // CRITICAL: booking_date is stored as UTC timestamp (e.g. 2026-03-31T04:00:00Z for Spain UTC+2).
@@ -203,7 +217,7 @@ const calendarRouter = router({
         LEFT JOIN reservation_operational ro ON ro.reservation_id = r.id AND ro.reservation_type = 'activity'
         LEFT JOIN monitors m ON m.id = ro.monitor_id
         WHERE r.status IN ('paid', 'pending_payment')
-          AND r.status_reservation NOT IN ('ANULADA')
+          AND r.status_reservation NOT IN ('ANULADA')${own}
           AND (
             -- 1) la reserva madre cae en el rango
             (r.booking_date >= ? AND r.booking_date < DATE_ADD(?, INTERVAL 1 DAY))
@@ -295,7 +309,8 @@ const calendarRouter = router({
 const dailyOrdersRouter = router({
   getForDate: operationsViewProc
     .input(z.object({ date: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const own = await withoutForeign(ctx.user);
       // booking_date is a DATE column — use input string directly (no Date conversion)
       // NEVER use new Date().toISOString(): the server runs in UTC-4 which shifts dates
       const dateStr = input.date.slice(0, 10);
@@ -331,7 +346,7 @@ const dailyOrdersRouter = router({
         LEFT JOIN monitors m ON m.id = ro.monitor_id
         WHERE r.booking_date = ?
           AND r.status IN ('paid', 'pending_payment')
-          AND r.status_reservation NOT IN ('ANULADA')
+          AND r.status_reservation NOT IN ('ANULADA')${own}
         ORDER BY r.booking_date ASC
       `, [dateStr]);
 
@@ -381,6 +396,7 @@ const dailyOrdersRouter = router({
       opStatus: z.enum(["pendiente","confirmado","incidencia","completado"]).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
+      if (input.reservationType === "activity" || input.reservationType === "pack") await assertOwnReservation(ctx.user, input.reservationId);
       const existing = await db.select().from(reservationOperational)
         .where(and(
           eq(reservationOperational.reservationId, input.reservationId),
@@ -428,7 +444,8 @@ const dailyOrdersRouter = router({
 
   getDashboardStats: operationsViewProc
     .input(z.object({ date: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const own = await withoutForeign(ctx.user);
       // Use input string directly to avoid UTC offset issues
       const dateStr2 = input.date.slice(0, 10);
 
@@ -442,7 +459,7 @@ const dailyOrdersRouter = router({
         LEFT JOIN reservation_operational ro ON ro.reservation_id = r.id AND ro.reservation_type = 'activity'
         WHERE r.booking_date = ?
           AND r.status IN ('paid', 'pending_payment')
-          AND r.status_reservation NOT IN ('ANULADA')
+          AND r.status_reservation NOT IN ('ANULADA')${own}
       `, [dateStr2]);
 
       const [[restStats]] = await pool.execute<any[]>(`
@@ -466,7 +483,8 @@ const dailyOrdersRouter = router({
 const activitiesRouter = router({
   getForDate: operationsViewProc
     .input(z.object({ date: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      const own = await withoutForeign(ctx.user);
       // booking_date is a DATE column — use input string directly (no Date conversion)
       // Use DATE_FORMAT to return as plain string to avoid timezone offset issues
       const actDateStr = input.date.slice(0, 10);
@@ -503,7 +521,7 @@ const activitiesRouter = router({
         LEFT JOIN reservation_operational ro ON ro.reservation_id = r.id AND ro.reservation_type = 'activity'
         LEFT JOIN monitors m ON m.id = ro.monitor_id
         WHERE r.status IN ('paid', 'pending_payment')
-          AND r.status_reservation NOT IN ('ANULADA')
+          AND r.status_reservation NOT IN ('ANULADA')${own}
           AND (
             -- 1) la reserva madre es de este día
             r.booking_date = ?
@@ -550,6 +568,7 @@ const activitiesRouter = router({
       monitorId: z.number().nullable(),
     }))
     .mutation(async ({ input, ctx }) => {
+      await assertOwnReservation(ctx.user, input.reservationId);
       const existing = await db.select().from(reservationOperational)
         .where(and(
           eq(reservationOperational.reservationId, input.reservationId),
@@ -575,6 +594,7 @@ const activitiesRouter = router({
   confirmArrival: adminProcedure
     .input(z.object({ reservationId: z.number(), arrivalTime: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
+      await assertOwnReservation(ctx.user, input.reservationId);
       const existing = await db.select().from(reservationOperational)
         .where(and(
           eq(reservationOperational.reservationId, input.reservationId),
@@ -606,6 +626,7 @@ const activitiesRouter = router({
   cancelActivity: adminProcedure
     .input(z.object({ reservationId: z.number() }))
     .mutation(async ({ input, ctx }) => {
+      await assertOwnReservation(ctx.user, input.reservationId);
       // El origen queda anotado: un aviso bancario nunca reactiva lo que anula una persona
       await pool.execute(
         `UPDATE reservations SET status = 'cancelled', changes_log = JSON_ARRAY_APPEND(COALESCE(changes_log, JSON_ARRAY()), '$', CAST(? AS JSON)) WHERE id = ?`,
@@ -623,6 +644,7 @@ const activitiesRouter = router({
       monitorId: z.number().nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
+      await assertOwnReservation(ctx.user, input.reservationId);
       const existing = await db.select().from(reservationOperational)
         .where(and(
           eq(reservationOperational.reservationId, input.reservationId),
@@ -664,6 +686,7 @@ const activitiesRouter = router({
       serviceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
+      await assertOwnReservation(ctx.user, input.reservationId);
       const existing = await db.select().from(reservationOperational)
         .where(and(
           eq(reservationOperational.reservationId, input.reservationId),
