@@ -183,7 +183,7 @@ const STOPWORDS = new Set([
   // es
   "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "al", "y", "o", "u", "en", "con", "por", "para", "que", "qué", "es", "son", "se", "su", "sus", "mi", "me", "te", "lo", "como", "cómo", "cual", "cuál", "cuanto", "cuánto", "hay", "tiene", "puedo", "pueden", "a", "si", "no", "mas", "más",
   // de
-  "fur", "der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "von", "zu", "ist", "sind", "wie", "was", "ich", "für", "auf", "im", "in", "kann", "gibt", "es",
+  "der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "von", "zu", "ist", "sind", "wie", "was", "ich", "für", "auf", "im", "in", "kann", "gibt", "es",
   // en
   "the", "and", "of", "to", "is", "are", "what", "how", "do", "does", "can", "i", "a", "an", "in", "on", "for",
 ]);
@@ -306,23 +306,38 @@ function soundsLike(t: string): string {
     .replace(/z/g, "s").replace(/v/g, "b").replace(/ll/g, "y").replace(/h/g, "").replace(/n(?=[pb])/g, "m").replace(/([a-qs-z])\1/g, "$1");
 }
 
+/** El vocabulario apenas cambia entre consultas: su sonido se calcula una vez. */
+const SOUNDS = new Map<string, string>();
+function soundOf(t: string): string {
+  let x = SOUNDS.get(t);
+  if (x === undefined) {
+    if (SOUNDS.size >= 20000) SOUNDS.clear();
+    SOUNDS.set(t, (x = soundsLike(t)));
+  }
+  return x;
+}
+
 /** Palabra que ninguna ficha usa (variante o error de transcripción): la más parecida del vocabulario, o ella misma. */
 function closest(t: string, corpus: Corpus): string {
   if (t.length < 5 || corpus.df.has(t) || /\d/.test(t)) return t;
   let best = t;
   let bestRank = Infinity;
+  const sound = soundsLike(t);
   corpus.vocabulary.forEach((v) => {
     if (v.length < 4 || GENERIC.has(v) || SOFT.has(v)) return;
     let prefix = 0;
     while (prefix < t.length && t[prefix] === v[prefix]) prefix++;
     const longer = Math.max(t.length, v.length);
-    const distance = Math.abs(t.length - v.length) > 4 ? Infinity : editDistance(t, v);
+    // La distancia es lo caro: solo se calcula cuando puede decidir o para ordenar candidatas
+    const gap = Math.abs(t.length - v.length);
+    let distance: number | undefined;
+    const dist = () => (distance ??= gap > 4 ? Infinity : editDistance(t, v));
     // Una letra de diferencia solo cuenta en palabras largas: en las cortas suele ser otra palabra («comprar», «gastos»)
-    const typo = soundsLike(t) === soundsLike(v) || (t.length >= 9 && distance <= 1);
+    const typo = sound === soundOf(v) || (t.length >= 9 && gap <= 1 && dist() <= 1);
     // Misma familia: raíz común larga y, a cada lado, solo una terminación del idioma («interno» no es «internet»)
     const family = prefix >= 5 && (prefix >= 6 || prefix === v.length) && prefix >= longer * 0.55 && ENDINGS.has(t.slice(prefix)) && ENDINGS.has(v.slice(prefix));
     if (!typo && !family) return;
-    const rank = distance * 100 - prefix;
+    const rank = dist() * 100 - prefix;
     // A igualdad, el orden alfabético: el resultado no depende del orden de las fichas
     if (rank < bestRank || (rank === bestRank && v < best)) { best = v; bestRank = rank; }
   });

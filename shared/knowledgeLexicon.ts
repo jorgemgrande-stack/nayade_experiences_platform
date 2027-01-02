@@ -15,7 +15,7 @@ export const SOFT_WORDS = words(`
   saber yo mismo misma sale salir incluye incluido ofreceis ofrecen ofrece vuestro vuestra vuestros vuestras hola favor mira vale bueno pues oye buenas buenos dias tardes
   gracias algo alguna algun vosotros ustedes usted parece bastante muy este esta esto ese esa
   mi mis nuestro nuestra nos me le os tambien ademas sobre cuentame explicame decirme digame informacion info todo todos sus
-  como donde cuando cuanto cual quien porque para pero sin nada tipo cosa tema relacionado
+  como donde cuando cuanto cual quien porque para pero sin nada tipo cosa tema relacionado fur
   ya ahora luego entonces desde hasta darme darnos dar vais van voy va vendeis traeis dame dime llamo forma manera otra otro echeis echar mano anadir si
   perdona perdon he equivocado equivoco queria decir dice dijo dariais mejor rectifico corrijo ciento porciento porque
   ich habe haben suche brauche moechte mochte gibt konnt konnen mein meine unser unsere hallo bitte
