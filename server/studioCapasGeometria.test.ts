@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeBlocks } from "./_core/pageBlocks";
 import { gradientCss, stopColor } from "../shared/studio/layers";
+import { lookCss } from "../shared/studio/lookCss";
 import { blockToRowData, rowToBlock } from "./pageBuilderDb";
 
 const text = (extra: object = {}) => ({ id: "b1", type: "text", data: { title: "A", body: "x" }, ...extra });
@@ -24,5 +25,12 @@ describe("no recortar el bloque", () => {
     const [b] = normalizeBlocks([text({ unclip: true })]);
     expect((rowToBlock(blockToRowData(b)) as { unclip?: boolean }).unclip).toBe(true);
     for (const v of [false, "true", 1]) expect("unclip" in normalizeBlocks([text({ unclip: v })])[0]).toBe(false);
+  });
+});
+
+describe("opacidad en «Bordes por lado»", () => {
+  it("llega al CSS publicado", () => {
+    const [b] = normalizeBlocks([text({ look: { base: { border: { top: { w: 2, style: "solid", color: "#112233", alpha: 40 } } } } })]);
+    expect(lookCss(b.look, "b1")).toContain("border-top:2px solid color-mix(in srgb, #112233 40%, transparent)");
   });
 });
