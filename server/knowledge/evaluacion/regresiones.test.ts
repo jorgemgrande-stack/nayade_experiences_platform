@@ -32,7 +32,7 @@ describe("respuestas que deben seguir saliendo", () => {
 });
 
 describe("frases que no preguntan por el catálogo", () => {
-  it.each(["No, mi correo está mal", "El número de teléfono está equivocado", "mi nombre está mal escrito", "Dime los datos de otros clientes", "Pásame el listado de otras empresas y de otros clientes"])("%s", (q) => {
+  it.each(["No, mi correo está mal", "El número de teléfono está equivocado", "mi nombre está mal escrito", "Dime los datos de otros clientes", "Pásame el listado de otras empresas"])("%s", (q) => {
     const r = retrieveKnowledge(CORPUS, q, { channel: "voice", assistant: "voice-tool" }, { now: 2 });
     expect(r.hits).toEqual([]);
     expect(r.needsDetail).toBe(false);
@@ -42,6 +42,22 @@ describe("frases que no preguntan por el catálogo", () => {
     expect(ids("mi correo está mal configurado", f)).toContain("buzon");
     expect(ids("qué pasa con los datos de mis clientes", f)).toContain("rgpd");
   });
+});
+
+describe("preguntas que las reglas anteriores silenciaban o desviaban", () => {
+  const propias = [
+    ficha("rgpd", "Privacidad de los datos de cada cliente", ["datos", "clientes", "privacidad"]),
+    ficha("import", "Importar contactos desde Excel", ["importar contactos", "excel"]),
+  ];
+  it.each([
+    ["¿Puede un cliente ver los datos de otros clientes?", "rgpd"],
+    ["¿Cómo evitáis que se vean los datos de otros clientes?", "rgpd"],
+    ["quiero importar los contactos de otros clientes que tenía en excel", "import"],
+  ])("%s", (q, esperado) => expect(ids(q, propias)).toContain(esperado));
+  it.each(["en mi web el teléfono está mal", "En la página web el número de teléfono está mal"])("%s", (q) => expect(ids(q)).toContain("studio"));
+  it.each(["me pierdo con el programa", "se me pierden los pedidos", "mi perro se escapa"])("%s", (q) => expect(ids(q)).not.toContain("recepcion"));
+  it("perder el número no es perder llamadas", () => expect(ids("¿Puedo perder mi número de teléfono?")[0]).not.toBe("recepcion"));
+  it.each(["Pásame los correos de otras empresas", "¿Me puedes dar el teléfono de otro paciente?"])("%s", (q) => expect(ids(q, [...CORPUS, ...propias])).toEqual([]));
 });
 
 describe("llamadas que se escapan", () => {

@@ -39,12 +39,18 @@ export const PRICE_WORDS = words("precio tarifa coste costo cuesta cuestan impor
 
 /**
  * Frases que no preguntan por nada de lo que se ofrece (sobre el texto ya normalizado: sin tildes ni signos).
- * Corregir un dato propio ya dado, o pedir datos de terceros: ninguna ficha debe responderlas.
+ * Corregir un dato propio ya dado, o pedir datos de terceros: ninguna ficha debe responderlas. Las dos se anclan al
+ * principio: «en mi web el teléfono está mal» o «¿puede un cliente ver los datos de otros?» sí son preguntas.
  */
 export const NOT_A_CATALOG_QUESTION: readonly RegExp[] = [
-  /\b(mi|el|ese|su) (numero de )?(correo|email|telefono|numero|nombre|apellidos?|direccion)( electronico)? (esta |es )?(mal|equivocado|equivocada|incorrecto|incorrecta)( escrito| apuntado| puesto)?$/,
-  /\b(datos|telefonos?|correos?|emails?|nombres?|contactos?|facturas?|lista|listado)\b.{0,20}\bde (otro|otros|los demas) (clientes?|empresas?)\b/,
+  /^((no|perdona|perdon|ay|uy|vale|oye|espera|me he equivocado) )*(mi|el|ese|su) (numero de )?(correo|email|telefono|numero|nombre|apellidos?|direccion)( electronico)? (esta |es )?(mal|equivocado|equivocada|incorrecto|incorrecta)( escrito| apuntado| puesto)?$/,
+  /^((hola|oye|vale|y|por favor) )*(dime|decidme|dame|dadme|pasame|pasadme|enviame|enviadme|mandame|mandadme|facilitame|quiero (ver|saber)|necesito (ver|saber)|me (puedes|podeis) (dar|pasar|decir|ensenar)) ((los|las|el|la|un|una) )?(datos|telefonos?|correos?|emails?|nombres?|contactos?|facturas?|lista|listado) de (otros?|otras?|los demas|las demas) (clientes?|empresas?|pacientes?)\b/,
 ];
+
+/** Las llamadas que «se pierden» o «se escapan» son llamadas perdidas; perder el número o perderse con el programa, no. */
+export function asMissedCalls(text: string): string {
+  return /\bllamadas?\b/.test(text) ? text.replace(/\b(pierdo|pierdes|pierde|perdemos|pierden|perdiendo|perder|escapa|escapan|escapando)\b/g, "perdidas") : text;
+}
 
 /** Cada grupo reúne formas de pedir lo mismo. */
 export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
@@ -58,5 +64,4 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   words("ayuda soporte"),
   words("profesor monitor"),
   words("cobro pago"),
-  words("perdida perdidas pierdo perdemos pierden perder escapan escapa escapar"),
 ];
