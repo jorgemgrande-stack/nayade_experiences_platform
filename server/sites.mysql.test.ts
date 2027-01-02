@@ -468,6 +468,7 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
       }
       expect((await ess.sql("a", "SELECT COUNT(*) AS n FROM reav_expedients WHERE id = ?", [file.id]))[0].n).toBe(1);
       // Con permiso de Personal tampoco suma gastos de toda la empresa; administración sí
+      await ess.setCapability("a", "people-hr", "active");
       expect(errCode(await ess.q("a", "hr.fiscal.laborExpensesSummary", undefined, agA))).toBe("FORBIDDEN");
       expect((await ess.q("a", "hr.fiscal.laborExpensesSummary", undefined, adA)).status).toBe(200);
       // Con permiso de administración sigue entrando en lo de su sede
