@@ -317,8 +317,8 @@ describe("validaciones comerciales", () => {
     expect(biz.blocking.join(" ")).toMatch(/connect-automations/);
     expect(biz.pending.filter((t) => /connect-people|People/.test(t))).toEqual([]);
     expect(biz.warnings.some((w) => /sin efecto todavía/.test(w))).toBe(true);
-    // Solo los dos planes con inclusiones y Copilot (límite de IA sin decidir) quedan bloqueados
-    expect(r.products.filter((p) => p.blocking.length).map((p) => p.key).sort()).toEqual(["business", "connect-copilot", "enterprise"]);
+    // Business (nombra inclusiones) y Copilot (límite de IA sin decidir) quedan bloqueados; Enterprise ya no nombra ninguna
+    expect(r.products.filter((p) => p.blocking.length).map((p) => p.key).sort()).toEqual(["business", "connect-copilot"]);
   });
 });
 

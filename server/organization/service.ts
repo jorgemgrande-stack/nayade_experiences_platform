@@ -340,7 +340,7 @@ export class OrganizationService {
     if (!/^[A-Z0-9]{5,20}$/.test(taxId)) throw new OrganizationError("invalid_input", "Identificador fiscal no válido");
     const { fiscal_entities: max } = await this.limits(tenantId);
     const current = (await this.d.store.fiscalEntities(tenantId)).filter((f) => f.status === "active");
-    if (max !== null && current.length >= max) throw new OrganizationError("limit", `El límite vigente es de ${max} entidad(es) fiscal(es) y ya hay ${current.length} activa(s). Para dar de alta otra hace falta Enterprise o una excepción de cuota`);
+    if (max !== null && current.length >= max) throw new OrganizationError("limit", `El límite vigente es de ${max} entidad(es) fiscal(es) y ya hay ${current.length} activa(s). Varias entidades fiscales todavía no están disponibles`);
     const now = this.now();
     await this.d.store.insertFiscalEntity({ tenantId, entityId: input.entityId, legalName, taxId, country: (input.country ?? "ES").toUpperCase(), address: input.address?.trim() || null, isDefault: current.length === 0, status: "active", createdAt: now, createdBy: actor.slice(0, 100), updatedAt: now });
     return this.overview(tenantId);

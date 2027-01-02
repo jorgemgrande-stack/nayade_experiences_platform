@@ -88,6 +88,7 @@ export const CONNECT_CATALOG_DE: Record<string, string> = {
   "Tax, Finance Sync y Partners.": "Tax, Finance Sync und Partners.",
   "Todo lo necesario para vender, cobrar y facturar desde el primer día.": "Alles, was du brauchst, um vom ersten Tag an zu verkaufen, zu kassieren und Rechnungen zu stellen.",
   "Tratamientos, bonos y sesiones.": "Behandlungen, Gutscheine und Sitzungen.",
+  "Todo Business, con cajas sin límite comercial fijo y supervisión de varios establecimientos.": "Alles aus Business, mit Kassen ohne feste kommerzielle Obergrenze und zentraler Aufsicht über mehrere Standorte.",
   "Varias entidades fiscales, API e integraciones a medida y trazabilidad avanzada.": "Mehrere Steuereinheiten, API und individuelle Integrationen sowie erweiterte Nachverfolgbarkeit.",
   "Vende en marketplaces y otros canales.": "Verkaufe auf Marktplätzen und anderen Kanälen.",
   "Visibilidad en motores de IA generativa (GEO).": "Sichtbarkeit in generativen KI-Suchmaschinen (GEO).",

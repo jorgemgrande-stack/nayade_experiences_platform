@@ -42,7 +42,7 @@ export interface ListingChange {
   /** Campos de la ficha: valor publicado de partida y valor nuevo. */
   fields: Partial<Record<Field, { from: unknown; to: unknown; /** Otros valores de partida admitidos (p. ej. el de antes de una revisión anterior que quizá no llegó a aplicarse). */ alsoFrom?: unknown[] }>>;
   /** Textos del producto fuera de la ficha (nombre, frase corta y descripción): de partida y nuevo. */
-  product?: Partial<Record<ProductText, { from: string; to: string }>>;
+  product?: Partial<Record<ProductText, { from: string; to: string; /** Textos de una revisión posterior: el cambio ya está hecho y se conservan. */ laterTo?: readonly string[] }>>;
   /**
    * Solo textos de un producto que ya está en venta directa (un plan): la revisión también le aplica. Sin esta marca,
    * un producto en venta directa se da por hecho y no se toca (review20261108connect.ts ya hizo su parte).
@@ -242,7 +242,7 @@ function same(a: unknown, b: unknown): boolean {
 function target(d: ProductDraft, c: ListingChange): ProductDraft {
   const m: Commercial = { ...(d.commercial as Commercial) };
   for (const [f, v] of Object.entries(c.fields) as Array<[Field, { to: unknown }]>) (m as Record<string, unknown>)[f] = v.to;
-  const texts = Object.fromEntries((Object.entries(c.product ?? {}) as Array<[ProductText, { to: string }]>).map(([f, v]) => [f, v.to]));
+  const texts = Object.fromEntries((Object.entries(c.product ?? {}) as Array<[ProductText, { to: string; laterTo?: readonly string[] }]>).map(([f, v]) => [f, v.laterTo?.includes(d[f]) ? d[f] : v.to]));
   return {
     ...d,
     ...texts,
@@ -299,7 +299,7 @@ function startProblems(d: ProductDraft, c: ListingChange): string[] {
     const now = (d.commercial as Record<string, unknown>)[f];
     if (!same(now, v.from) && !same(now, v.to) && !v.alsoFrom?.some((x) => same(now, x))) problems.push(`el campo «${f}» de la ficha ya no es el de partida`);
   }
-  for (const [f, v] of Object.entries(c.product ?? {}) as Array<[ProductText, { from: string; to: string }]>) if (d[f] !== v.from && d[f] !== v.to) problems.push(`el texto «${f}» del producto ya no es el de partida`);
+  for (const [f, v] of Object.entries(c.product ?? {}) as Array<[ProductText, { from: string; to: string; laterTo?: readonly string[] }]>) if (d[f] !== v.from && d[f] !== v.to && !v.laterTo?.includes(d[f])) problems.push(`el texto «${f}» del producto ya no es el de partida`);
   return problems;
 }
 

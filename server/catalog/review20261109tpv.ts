@@ -42,6 +42,7 @@
  * https://admin.bigelephant.es/cp/v1/public/site); los cambios de un borrador ajeno nunca se publican; idempotente;
  * simulación por defecto; sin precios, estados, cupos ni capacidades. Los planes conservan su evidencia (solo cambian textos).
  */
+import { ENTERPRISE_DESCRIPTION } from "./review20270101enterprise";
 import { ASSISTED_FAQ, type ListingChange } from "./review20261108fichas";
 import { REQUEST_STEP } from "./review20261108connect";
 
@@ -119,6 +120,8 @@ export const TPV_LISTINGS_2026_11_09: readonly ListingChange[] = [
       description: {
         from: "Todo Business, más varias entidades jurídicas o fiscales, API e integraciones personalizadas y auditoría de actividad avanzada. Precio de entrada para la modalidad SaaS compartida; los entornos dedicados se presupuestan aparte.",
         to: "Todo Business, más varias entidades jurídicas o fiscales, API e integraciones personalizadas y auditoría de actividad avanzada. En la caja: cajas sin límite comercial fijo (con control de recursos y uso razonable), varios establecimientos con supervisión centralizada, informes consolidados y gestión avanzada de permisos. Precio de entrada para la modalidad SaaS compartida; los entornos dedicados se presupuestan aparte.",
+        // Revisión del 01/01/2027 (solo lo disponible): no es un conflicto
+        laterTo: [ENTERPRISE_DESCRIPTION],
       },
     },
   },
