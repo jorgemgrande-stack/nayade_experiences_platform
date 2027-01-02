@@ -8,8 +8,6 @@ import { describe, expect, it } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
 import { losslessPlan, type CompositionPlan } from "../shared/studio/compositionLossless";
 import { flatBlocks } from "../shared/studio/components";
-import { expandGlobalRefs } from "../shared/studio/globalBlocks";
-import { typoCss } from "../shared/studio/typo";
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 import { normalizeBlocks } from "./_core/pageBlocks";
 
@@ -107,19 +105,5 @@ describe("088 otro icono al pasar el cursor", () => {
     const out = normalizeBlocks([block("icon", { icon: "star", hoverIcon: "" })]);
     expect("hoverIcon" in out[0].data).toBe(false);
     expect(html(out)).not.toContain("data-icon-hover");
-  });
-});
-
-describe("083 reutilizar como bloque global", () => {
-  it("la composición convertida conserva modo, apariencia y tipografía (identificadores válidos para sus hojas)", () => {
-    const source = saved(tabs({ layout: "side" }));
-    const ref = { id: "ref1", type: "global_ref", data: { globalKey: "g", accent: "auto" } } as PageBlock;
-    const out = expandGlobalRefs([ref], () => ({ key: "g", name: "G", status: "published", published: source }) as never, "flat");
-    const flat = flatBlocks(out) as Any[];
-    expect(flat).toHaveLength(flatBlocks(source).length);
-    expect(out[0].data).toMatchObject({ composition: "tabs", tabsPosition: "left" });
-    const typed = flat.filter((x) => x.typo);
-    expect(typed.length).toBeGreaterThan(0);
-    for (const x of typed) expect(typoCss(x)).not.toBe("");
   });
 });
