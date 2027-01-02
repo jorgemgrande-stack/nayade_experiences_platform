@@ -67,6 +67,8 @@ export const BLOCK_TYPES = [
   "collection_list",
   // Bloque global vinculado (CAP-20): referencia a un bloque definido una vez (shared/studio/globalBlocks.ts); el servidor y el lienzo lo expanden
   "global_ref",
+  // Migas de pan automáticas (shared/studio/crumbsBlock.ts): dónde está la página dentro del sitio
+  "breadcrumbs",
 ] as const;
 export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string }
 export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
@@ -134,6 +136,8 @@ export interface BlockDataMap {
     links?: HeroLink[];
     /** «split»: la imagen va enmarcada a un lado y el fondo es el del bloque (Diseño › Fondo) */
     layout?: "background" | "split";
+    /** Migas de pan automáticas antes del antetítulo (ausente = no) */
+    crumbs?: "off" | "on"; crumbsSeparator?: "chevron" | "slash";
   };
   /** Título y texto con formato */
   text: { title: string; html: string; align: "left" | "center" };
@@ -195,6 +199,8 @@ export interface BlockDataMap {
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
+  /** Migas de pan: sin texto propio, salen de los ajustes de la página */
+  breadcrumbs: { separator: "chevron" | "slash" };
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
@@ -880,6 +886,7 @@ export const BLOCK_CATALOG: ReadonlyArray<{ type: BlockType; label: string; desc
   { type: "features", label: "Ventajas o servicios", description: "Rejilla de puntos fuertes, cada uno con su icono" },
   { type: "testimonials", label: "Opiniones", description: "Lo que dicen tus clientes" },
   { type: "faq", label: "Preguntas frecuentes", description: "Preguntas que se despliegan al pulsarlas" },
+  { type: "breadcrumbs", label: "Migas de pan", description: "La ruta automática hasta esta página (Inicio, página superior y actual)" },
   { type: "cta", label: "Llamada a la acción", description: "Un mensaje destacado con uno o dos botones" },
   { type: "video", label: "Vídeo", description: "Un vídeo de YouTube o Vimeo" },
   { type: "html", label: "Código HTML", description: "Pega un fragmento HTML estático: títulos, tablas, listas, enlaces e imágenes" },
@@ -984,6 +991,7 @@ export function defaultBlockData<K extends BlockType>(type: K): BlockDataMap[K] 
     configurator: { title: "Configura tu Elephant", intro: "", defaultPlan: "essential", visibleKeys: "", notice: "Nada se contrata automáticamente: el equipo revisa tu configuración y te confirma por escrito precio y condiciones", requestLabel: "Solicitar presupuesto", contractLabel: "Contratar", trialLabel: "Probar gratis 15 días", contractPath: "/contratacion", requestPath: "/contratacion", trialPath: "/prueba-gratuita" },
     icon: { icon: "star", label: "", alt: "", linkUrl: "", size: "m", align: "center", shape: "circle", color: "brand" },
     spacer: { size: "m", mobileSize: "same" },
+    breadcrumbs: { separator: "chevron" },
     button_group: { align: "center", items: [{ label: "Contacta con nosotros", url: "/contacto", variant: "primary" }, { label: "Saber más", url: "/contacto", variant: "outline" }] },
     accordion: { title: "", items: [{ title: "Primer apartado", text: "Escribe aquí su contenido." }, { title: "Segundo apartado", text: "Y aquí el del segundo." }], firstOpen: "on", exclusive: "off" },
     products: { title: "Nuestros productos", intro: "", categorySlug: "", limit: "4", buttonLabel: "Ver toda la tienda", layout: "grid", cardLabel: "", requestLabel: "", firstSlugs: "", emptyText: "" },

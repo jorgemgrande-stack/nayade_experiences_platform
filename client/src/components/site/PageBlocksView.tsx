@@ -30,6 +30,9 @@ import { AnimFrame } from "@/lib/anim/AnimFrame";
 import { IxBlock, IxProvider, useIx, useIxOpen } from "@/lib/interactions/IxRuntime";
 import { useEffectsRuntime, type FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { HeroVideo } from "@/components/site/HeroVideo";
+import { CrumbsTrail } from "@/components/site/CrumbsTrail";
+import { usePageCrumbs } from "@/lib/pageCrumbs";
+import { crumbsOwnerId } from "@shared/studio/crumbsBlock";
 import { buttonPrecisionCss, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { walk } from "@shared/studio/tree";
 import { carouselItemEmpty, publishedSlides } from "@shared/studio/emptySlide";
@@ -764,6 +767,34 @@ function heroButtonClass(style: string | undefined, media: boolean, split: boole
   return media ? undefined : "bg-white text-primary hover:bg-white/90";
 }
 
+/** Bloque dueño de las migas de la página: si hay varios que las piden, solo pinta el primero. */
+const CrumbsOwnerCtx = createContext<string | null>(null);
+
+function PageCrumbsSlot({ blockId, separator, align, preview, attrs }: { blockId: string; separator?: "chevron" | "slash"; align?: string; preview?: boolean; attrs?: Record<string, unknown> }) {
+  const ed = useContext(StudioEditContext);
+  const owner = useContext(CrumbsOwnerCtx);
+  const page = usePageCrumbs();
+  const note = (text: string) => (ed ? <p {...attrs} className="rounded-md border border-dashed border-current px-3 py-2 text-sm opacity-70">{text}</p> : null);
+  if (owner !== null && owner !== blockId) return note("Las migas ya salen más arriba en esta página: solo se pintan una vez.");
+  // En las miniaturas de la biblioteca no hay página: un ejemplo
+  const data = page ?? (preview ? { crumbs: [{ name: "Inicio", path: "/" }, { name: "Esta página", path: "/" }], ariaLabel: "Migas de pan", home: false } : null);
+  if (!data?.crumbs || data.crumbs.length < 2) return note(data?.home ? "La portada no lleva migas." : "Las migas están apagadas en Ajustes de la página.");
+  return <CrumbsTrail crumbs={data.crumbs} ariaLabel={data.ariaLabel} separator={separator} align={align} preview={preview || !!ed} attrs={attrs} />;
+}
+
+function BreadcrumbsBlock({ b, preview }: { b: BlockOf<"breadcrumbs">; preview?: boolean }) {
+  const ed = useContext(StudioEditContext);
+  const owner = useContext(CrumbsOwnerCtx);
+  const page = usePageCrumbs();
+  // Sin migas que pintar, en la web no queda ni el contenedor
+  if (!ed && !preview && (!page?.crumbs || page.crumbs.length < 2 || (owner !== null && owner !== b.id))) return null;
+  return (
+    <div className="container py-2">
+      <PageCrumbsSlot blockId={b.id} separator={b.data.separator} align={b.style?.align} preview={preview} />
+    </div>
+  );
+}
+
 function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; preview?: boolean }) {
   // Con la imagen de fondo quitada desde el inspector se pinta la portada sin ella (la foto se conserva)
   const d = b.parts?.imageUrl?.hidden ? { ...b.data, imageUrl: "" } : b.data;
@@ -786,6 +817,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const links = (d.links ?? []).filter((l) => l.label && (l.url || ed));
   const content = (
     <>
+      {d.crumbs === "on" && !partGone(b, "crumbs") && <PageCrumbsSlot blockId={b.id} separator={d.crumbsSeparator} align={align} preview={preview} attrs={partAttrs(ed, b, "crumbs")} />}
       {(d.eyebrow || (ed && ed.selectedId === b.id)) && (
         <Txt k="eyebrow" value={d.eyebrow ?? ""} as="p" className="text-xs font-semibold uppercase tracking-[0.2em] opacity-90 md:text-sm" placeholder="Antetítulo (opcional)" />
       )}
@@ -4227,6 +4259,8 @@ function renderBlock(b: PageBlock, first: boolean, preview?: boolean, pageTitle?
       return <CollectionListBlock b={b} first={first} preview={preview} />;
     case "icon":
       return <IconBlock b={b} preview={preview} />;
+    case "breadcrumbs":
+      return <BreadcrumbsBlock b={b} preview={preview} />;
     case "spacer":
       return <SpacerBlock b={b} />;
     case "page_accent":
@@ -4680,6 +4714,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);
   const firstTitled = ownH1 ? -1 : blocks.findIndex(hasTitle);
+  const crumbsOwner = useMemo(() => crumbsOwnerId(blocks), [blocks]);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const hover = useMemo(() => ({ id: hoverId, set: setHoverId }), [hoverId]);
   const linked = useMemo(() => linkedBlockIds(blocks), [blocks]);
@@ -4693,6 +4728,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   // En el lienzo no se oculta nada mientras se edita
   const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
   return (
+    <CrumbsOwnerCtx.Provider value={crumbsOwner}>
     <IxProvider blocks={blocks} enabled={!editing}>
     <FxCtx.Provider value={fx}>
     <LinkedCtx.Provider value={linked}>
@@ -4713,5 +4749,6 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
     </LinkedCtx.Provider>
     </FxCtx.Provider>
     </IxProvider>
+    </CrumbsOwnerCtx.Provider>
   );
 }

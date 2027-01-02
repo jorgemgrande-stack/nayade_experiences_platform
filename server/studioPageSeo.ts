@@ -226,3 +226,42 @@ export async function crumbsForPublicPage(input: { slug: string; locale?: string
     return none;
   }
 }
+
+/** Migas que viajan con la propia página pública (`getTenantPage`). Apagadas o ante cualquier fallo: nada. */
+export async function crumbsForServedPage(input: { slug: string; locale?: string | null }, principalSlug: string): Promise<{ pageCrumbs?: { crumbs: Crumb[]; ariaLabel: string } }> {
+  try {
+    const [map, site] = await Promise.all([readPageSeoMap(), readSiteSeo()]);
+    if (!breadcrumbsOn(map[principalSlug], site)) return {};
+    const r = await crumbsForPublicPage(input);
+    return r.crumbs ? { pageCrumbs: { crumbs: r.crumbs, ariaLabel: r.ariaLabel } } : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Migas para el lienzo y la vista previa: la página actual puede estar sin publicar y lleva su título de ahora. */
+export async function crumbsForDraftPage(input: { slug: string; title: string; locale?: string | null }): Promise<{ crumbs: Crumb[] | null; ariaLabel: string; home?: boolean }> {
+  const { breadcrumbAriaLabel } = await import("../shared/studio/pageSeo");
+  const locale = (input.locale ?? "").trim().toLowerCase();
+  const none = { crumbs: null, ariaLabel: breadcrumbAriaLabel(locale) };
+  try {
+    const { getHomeSlug } = await import("./pageBuilderDb");
+    const { HOME_SLUG } = await import("../shared/pageBlocks");
+    if (input.slug === HOME_SLUG || input.slug === (await getHomeSlug())) return { ...none, home: true };
+    const [map, site] = await Promise.all([readPageSeoMap(), readSiteSeo()]);
+    if (!breadcrumbsOn(map[input.slug], site)) return none;
+    let defaultLocale = "";
+    try {
+      const [{ getI18nConfig }, { sqlI18nRepo }] = await Promise.all([import("./i18nService"), import("./i18nSqlRepo")]);
+      defaultLocale = (await getI18nConfig(sqlI18nRepo())).defaultLocale;
+    } catch {
+      /* web en un solo idioma */
+    }
+    const pages = await publishedPageIndex(locale || null, defaultLocale || null);
+    pages.set(input.slug, { title: input.title, urlSlug: pages.get(input.slug)?.urlSlug ?? input.slug });
+    const crumbs = buildCrumbs({ slug: input.slug, isHome: false, locale: locale || defaultLocale || "es", prefix: locale ? `/${locale}` : "", page: (s) => pages.get(s) ?? null, map, site });
+    return { crumbs, ariaLabel: breadcrumbAriaLabel(locale || defaultLocale || "es") };
+  } catch {
+    return none;
+  }
+}

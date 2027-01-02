@@ -301,6 +301,7 @@ const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => 
   return [...all.filter((o) => o.value === first), ...all.filter((o) => o.value !== first)];
 };
 const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
+const CRUMB_SEPARATORS = [{ value: "chevron", label: "Flecha" }, { value: "slash", label: "Barra" }];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
 export const MODULES: readonly ModuleDef[] = [
@@ -407,6 +408,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
   ]),
+  mod("breadcrumbs", "basicos", "breadcrumbs", "migas de pan breadcrumbs ruta navegacion donde estoy cabecera", [
+    { key: "separator", label: "Separador de las migas", kind: "select", options: CRUMB_SEPARATORS },
+  ], { note: "Son automáticas: se activan y se nombran en Ajustes de la página. La portada no lleva migas. Con este bloque no se pinta además la franja superior." }),
   mod("spacer", "basicos", "spacer", "espaciador espacio hueco separacion margen aire altura", [
     { key: "size", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
     { key: "mobileSize", label: "En el móvil", kind: "select", options: [{ value: "same", label: "Igual" }, { value: "half", label: "La mitad" }] },
@@ -489,6 +493,8 @@ export const MODULES: readonly ModuleDef[] = [
     ...carouselExtraFields("car", { key: "carPro", value: "on" }, true),
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
   mod("hero", "secciones", "hero", "cabecera portada banner imagen grande antetitulo boton secundario enlaces", [
+    { key: "crumbs", label: "Migas de pan", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Automáticas" }], hint: "Salen encima del antetítulo. Se activan y se nombran en Ajustes de la página." },
+    { key: "crumbsSeparator", label: "Separador de las migas", kind: "select", optional: true, options: CRUMB_SEPARATORS, onlyWhen: { key: "crumbs", value: "on" } },
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión»." },
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
     { key: "titleHighlight", label: "Segunda parte del titular (otro color)", kind: "text", optional: true, max: 200, inline: true },
@@ -1404,7 +1410,7 @@ export interface LibraryElementGroup {
  * en una y solo una.
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
-  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html", "page_accent"] },
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "breadcrumbs", "html", "page_accent"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal", "floating"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },
