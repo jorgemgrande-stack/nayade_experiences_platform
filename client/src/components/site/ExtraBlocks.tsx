@@ -391,6 +391,14 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       {items.map((t, i) => <option key={i} value={i}>{t.label || `${words().tab} ${i + 1}`}</option>)}
     </select>
   ) : null;
+  // Estilo del selector (solo en horizontal): «píldoras» y «segmentado» sustituyen al subrayado
+  const chip = !side && (d.selectorStyle === "pills" || d.selectorStyle === "segmented") ? d.selectorStyle : null;
+  const barColor = !side && d.selectorBarColor ? d.selectorBarColor : undefined;
+  const align = d.selectorAlign === "center" ? "mx-auto justify-center" : d.selectorAlign === "end" ? "ml-auto justify-end" : "";
+  const chipList = chip === "pills" ? cn("flex w-fit max-w-full flex-wrap gap-2", barColor && "rounded-full p-1.5", align) : cn("flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1", !barColor && "bg-muted", align);
+  const chipTab = (on: boolean) => chip === "pills"
+    ? cn("min-h-11 rounded-full border px-4 py-2 text-sm font-semibold transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")
+    : cn("min-h-11 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground");
   const tablist = hideSelector ? null : (
     <div
       ref={list}
@@ -399,7 +407,8 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       role="tablist"
       {...geo("actions")}
       aria-orientation={side ? "vertical" : "horizontal"}
-      className={cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
+      className={chip ? chipList : cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
+      {...(barColor ? { style: { backgroundColor: barColor }, "data-tabs-bar": "" } : {})}
       onKeyDown={onKey}
     >
       {items.map((t, i) => {
@@ -418,7 +427,9 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
             onClick={() => choose(i)}
             className={cn(
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              side
+              chip
+                ? cn(chipTab(on), d.activeMark === "arrow" && "inline-flex items-center gap-2")
+                : side
                 ? cn("flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left font-heading text-base font-semibold transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
                 : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.activeMark === "arrow" && "inline-flex items-center gap-2", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
             )}
