@@ -784,7 +784,7 @@ export function blocksToHtml(blocks: PageBlock[]): string {
         parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<p>${esc(b.data.notice)}</p>`);
         break;
       case "comparison":
-        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`);
+        parts.push(h(2, b.data.title), b.data.intro ? `<p>${esc(b.data.intro)}</p>` : "", `<ul>${b.data.rows.map((r) => `<li>${esc(r.feature)}</li>`).join("")}</ul>`, ...(b.data.cols ?? []).map((c) => link(c.ctaUrl ?? "", c.ctaLabel ?? "")));
         break;
       case "icon":
         parts.push(b.data.linkUrl ? link(b.data.linkUrl, b.data.label || b.data.alt) : b.data.label ? `<p>${esc(b.data.label)}</p>` : "");

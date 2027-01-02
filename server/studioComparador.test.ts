@@ -21,15 +21,15 @@ describe("comparador avanzado (CAP-05)", () => {
     expect([out.rows[0].a, out.rows[0].b]).toEqual(["1", "3"]);
   });
 
-  it("admite 8 columnas, 60 filas, grupos y diferencias clave; rechaza lo que pasa de ahí", () => {
+  it("admite 8 columnas, 120 filas, grupos y diferencias clave; rechaza lo que pasa de ahí", () => {
     const cols = Array.from({ length: 8 }, (_, i) => ({ name: `Plan ${i + 1}`, highlighted: i === 1 ? "on" : "off" }));
     const rows = [
       { kind: "group", feature: "Uso" },
-      ...Array.from({ length: 59 }, (_, i) => ({ kind: "text", feature: `Fila ${i}`, a: "sí", b: "no", h: "8", key: i < 10 ? "on" : "off" })),
+      ...Array.from({ length: 119 }, (_, i) => ({ kind: "text", feature: `Fila ${i}`, a: "sí", b: "no", h: "8", key: i < 10 ? "on" : "off" })),
     ];
     const out = norm({ title: "", intro: "", cols, rows, startOpen: "closed" });
     expect(out.cols).toHaveLength(8);
-    expect(out.rows).toHaveLength(60);
+    expect(out.rows).toHaveLength(120);
     expect(out.rows[1].h).toBe("8");
     expect(out.cols[1].highlighted).toBe("on");
     expect(out.startOpen).toBe("closed");
@@ -71,5 +71,30 @@ describe("comparador avanzado (CAP-05)", () => {
     // Referencia rota: sigue enlazada e indisponible
     const broken = norm({ cols: [{ name: "X", priceRefPlan: "NO VALE!" }], rows: [] });
     expect(readPriceRef(comparisonModel(broken).cols[0].ref).kind).toBe("broken");
+  });
+});
+
+describe("comparador en una sola tabla: grupo fijo, nota, botones al pie y celdas largas", () => {
+  const cols = [{ name: "A", ctaLabel: "Elegir A", ctaUrl: "/contratar", ctaStyle: "primary" }, { name: "B", ctaLabel: "Sin destino", ctaUrl: "javascript:alert(1)" }];
+  const rows = [
+    { kind: "group", feature: "Fijo", fold: "off", note: "8 capacidades" },
+    { feature: "x", a: "y".repeat(150), b: "z".repeat(260) },
+    { kind: "group", feature: "Plegable" },
+    { feature: "w", a: "sí", b: "no" },
+  ];
+
+  it("se guardan solo si se usan; un enlace inseguro se descarta", () => {
+    const out = norm({ title: "", intro: "", cols, rows, headerStyle: "accent", groupStyle: "soft" });
+    expect(out.rows[0]).toMatchObject({ fold: "off", note: "8 capacidades" });
+    expect(out.rows[2].fold).toBeUndefined();
+    expect(out.rows[2].note).toBeUndefined();
+    expect([out.rows[1].a.length, out.rows[1].b.length]).toEqual([150, 200]);
+    expect(out.cols[0]).toMatchObject({ ctaLabel: "Elegir A", ctaUrl: "/contratar", ctaStyle: "primary" });
+    expect(out.cols[1].ctaUrl).toBeUndefined();
+    expect(out.headerStyle).toBe("accent");
+    expect(out.groupStyle).toBeUndefined();
+    const m = comparisonModel(out);
+    expect(m.sections.map((s) => [s.name, s.fold, s.note])).toEqual([["Fijo", false, "8 capacidades"], ["Plegable", true, ""]]);
+    expect(m.cols.map((c) => c.cta)).toEqual([{ label: "Elegir A", url: "/contratar", style: "primary" }, null]);
   });
 });

@@ -14,4 +14,9 @@ export const STUDIO_DE_GEOMETRIA_INTERIOR: Record<string, string> = {
   "Relleno abajo": "Innenabstand unten",
   "Relleno izquierda": "Innenabstand links",
   "La anchura máxima incluye el relleno. Para que el contenido sea más ancho que el marco, amplía primero el marco.": "Die Maximalbreite schließt den Innenabstand ein. Soll der Inhalt breiter als der Rahmen sein, zuerst den Rahmen vergrößern.",
+  "Lado": "Seite",
+  "Campos y desplegables del formulario": "Felder und Auswahllisten des Formulars",
+  "Área de texto del formulario": "Textbereich des Formulars",
+  "Etiquetas del formulario": "Beschriftungen des Formulars",
+  "Casillas y opciones del formulario": "Kontrollkästchen und Optionen des Formulars",
 };
