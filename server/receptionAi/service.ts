@@ -12,6 +12,7 @@
  *  - Registro de conversaciones (llamadas y chats) con su resultado; el equipo puede corregirlo.
  */
 import { guideBlock, type EvaluationReply } from "../../shared/knowledgeGuide";
+import { discountFallback, unbackedOffer } from "../../shared/discountGuard";
 import { dtmfKeysSent, hasMaskedValue, isTransferKeys } from "../voiceDtmfTransfer";
 import crypto from "node:crypto";
 import { effectiveVoice, type ReceptionProfile } from "../../shared/receptionProfile";
@@ -272,6 +273,13 @@ const requestPhone = (raw: string | null): string | null => {
 const MAX_READS = 3;
 const timesRead = (prior: string[], label: string): number => prior.filter((m) => m.includes(`: ${READBACK}`) && m.includes(`${label} `)).length;
 
+/** Marca de una ficha cuyos datos se leyeron al cliente y no llegó a confirmar: nada de ello está registrado. */
+const UNCONFIRMED = "DATOS SIN CONFIRMAR, solicitud no registrada.";
+
+/** Los datos de contacto que dio el cliente, en el texto de la solicitud: si el CRM ya tiene ese lead, su ficha no cambia. */
+const contactData = (name: string, phone: string | null, email: string | null): string =>
+  ` · Datos de contacto: ${[name, phone, email].filter(Boolean).join(", ")}`;
+
 const argInt = (a: Record<string, unknown>, k: string) => {
   const n = Number(a[k]);
   return Number.isInteger(n) && n > 0 && n < 10_000 ? n : null;
@@ -378,14 +386,19 @@ export class ReceptionService {
   }
 
   /** Prompt del chat: el de siempre más las tarifas que pida la pregunta, si la empresa comparte su catálogo. */
-  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<string> {
+  private async chatPrompt(question: string, settings?: ReceptionSettings): Promise<{ prompt: string; published: string; held: string }> {
     const s = settings ?? (await this.d.store.settings());
-    const prompt = await this.promptFor("chat", s);
+    const out = { published: "" };
+    const prompt = await this.promptFor("chat", s, false, out);
     const live = s.includeCatalog && this.d.tariffs ? await this.d.tariffs(question).catch(() => "") : "";
-    return live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt;
+    return {
+      prompt: live ? `${prompt}\n\n# Tarifas (parte del Conocimiento: dato en vivo que manda sobre cualquier importe anterior)\n${live}` : prompt,
+      published: `${out.published}\n${live}`,
+      held: discountFallback(s.language, s.leadEnabled || s.callbackEnabled),
+    };
   }
 
-  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings, writing = false): Promise<string> {
+  private async promptFor(channel: ReceptionChannel, settings?: ReceptionSettings, writing = false, out?: { published: string }): Promise<string> {
     const s = settings ?? (await this.d.store.settings());
     const [items, catalog] = await Promise.all([this.d.store.knowledge(false), s.includeCatalog ? this.safeCatalog() : Promise.resolve([])]);
     const companyName = this.d.companyName();
@@ -398,6 +411,8 @@ export class ReceptionService {
       }
     }
     const prompt = buildSystemPrompt({ channel, companyName, settings: s, items, catalog, humansNow: isHumanHoursNow(s.humanHours, this.now(), s.timezone), ...(knowledgeBlock !== undefined ? { knowledgeBlock } : {}) });
+    // Solo la sección «Conocimiento»: ni las reglas, ni las indicaciones del negocio, ni la guía respaldan una oferta
+    if (out) out.published = prompt.slice(prompt.indexOf("\n\n# Conocimiento\n"));
     // Al escribir en Vapi un fallo de lectura sube: publicar sin la guía la retiraría diciendo éxito. Al consultar, no rompe la pantalla
     const read = this.d.behaviourGuide?.(channel === "voice" ? "voice" : "web_chat", writing);
     const guide = (await read?.catch(() => {
@@ -416,7 +431,10 @@ export class ReceptionService {
     const q = cleanText(question, RECEPTION_LIMITS.chatMessageMax, true);
     if (!q) throw invalid("Escribe una pregunta.");
     try {
-      const reply = cleanText(await this.d.llm([{ role: "system", content: await this.chatPrompt(q) }, { role: "user", content: q }]), 2000);
+      const p = await this.chatPrompt(q);
+      const reply = cleanText(await this.d.llm([{ role: "system", content: p.prompt }, { role: "user", content: q }]), 2000);
+      // La prueba enseña lo mismo que vería el cliente
+      if (reply && unbackedOffer(reply, p.published)) return { reply: p.held, ai: false };
       return reply ? { reply, ai: true } : { reply: FALLBACK_REPLY, ai: false };
     } catch (e) {
       throw new ReceptionError("unavailable", e instanceof Error && e.name === "AiUnavailableError" ? e.message : "La IA no ha podido responder ahora mismo. Inténtalo de nuevo en unos minutos.");
@@ -435,7 +453,8 @@ export class ReceptionService {
       role: t.role === "customer" ? ("user" as const) : ("assistant" as const),
       content: cleanText(t.text, t.role === "customer" ? RECEPTION_LIMITS.chatMessageMax : 2000) ?? "",
     }));
-    const system = instructions ?? (channel === "chat" ? await sandbox.chatPrompt(past[past.length - 1].content) : await this.voiceInstructions(guide));
+    // La evaluación enseña lo que dice el modelo (para verlo y corregir la guía); la barrera de descuentos actúa en el canal real
+    const system = instructions ?? (channel === "chat" ? (await sandbox.chatPrompt(past[past.length - 1].content)).prompt : await this.voiceInstructions(guide));
     const reply = cleanText(await this.d.llm([{ role: "system", content: system }, ...past]), 2000);
     return { kind: "reply", reply: reply ?? "", guideApplied: instructions === undefined || instructions.includes(guideBlock(guide)) };
   }
@@ -707,7 +726,7 @@ export class ReceptionService {
       const before = earlier.slice(0, 700);
       if (conv && unread.length) {
         const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}${before}`;
-        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
+        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email || !conv.leadId ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
         if (unread.some(([label]) => timesRead(heard, label) >= MAX_READS)) {
           return `No vuelvas a leer los datos ni insistas. ${settings.callbackEnabled && turn.caller ? "Discúlpate en una frase y ofrece que le llamen al número desde el que llama: si acepta, llama a la herramienta con tipo=llamada, sin telefono y confirmado=true." : "Dile que el equipo revisará sus datos."} La solicitud todavía no está registrada.`;
         }
@@ -743,7 +762,7 @@ export class ReceptionService {
           name: nombre,
           email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
           phone,
-          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
+          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}${contactData(nombre, phone, email)}`,
           source: "recepcion_ia_voz",
           preferredDate: fecha && isDay(fecha) ? fecha : undefined,
           numberOfPersons: personas ?? undefined,
@@ -803,10 +822,11 @@ export class ReceptionService {
     // Marcar no confirma que contestaran: si además pidió una persona, no se da por «devolver la llamada» ni por
     // transferida; queda por revisar. Una solicitud ya registrada o una llamada fallida no cambian
     if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" || conv.outcome === "review" ? "review" : "derived";
+    const unconfirmed = !conv.leadId && /^(DATOS SIN CONFIRMAR|.+? sin confirmar:)/.test(conv.summary ?? "");
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
-      ...(summary ? { summary } : {}),
+      ...(summary ? { summary: unconfirmed ? `${UNCONFIRMED} ${summary}` : summary } : {}),
       ...(!conv.customerPhone && phone ? { customerPhone: phone } : {}),
       ...(conv.outcomeSource === "manual" ? {} : { outcome }),
     });
@@ -873,22 +893,30 @@ export class ReceptionService {
 
     let reply: string | null = null;
     let origin: "ai" | "fallback" = "fallback";
+    let held = false;
     // Reserva atómica del turno en el cupo diario ANTES de llamar a la IA: dos mensajes a la vez nunca superan el máximo.
     // Si la IA no llega a responder, el turno se devuelve al cupo (como antes, solo cuentan las respuestas de la IA)
     const day = this.today(settings);
     if (await this.d.store.reserveDaily("chat_reply", day, settings.chatDailyLimit)) {
       try {
         const past = history.filter((m): m is StoredMessage & { role: "user" | "assistant" } => m.role !== "tool").slice(-RECEPTION_LIMITS.chatHistoryMax);
-        const messages: LlmMessage[] = [{ role: "system", content: await this.chatPrompt(content, settings) }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
+        const p = await this.chatPrompt(content, settings);
+        const messages: LlmMessage[] = [{ role: "system", content: p.prompt }, ...past.map((m) => ({ role: m.role, content: m.content })), { role: "user", content }];
         reply = cleanText(await this.d.llm(messages), 2000);
         if (reply) origin = "ai";
+        // Oferta sin respaldo: no se enseña. El turno sí cuenta (la IA se ha usado: si no, se podría insistir sin límite)
+        if (reply && unbackedOffer(reply, p.published)) {
+          reply = p.held;
+          origin = "fallback";
+          held = true;
+        }
       } catch {
         reply = null;
       }
-      if (origin !== "ai") await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
+      if (origin !== "ai" && !held) await this.d.store.releaseDaily("chat_reply", day).catch(() => undefined);
     }
     await this.d.store.addMessage(conv.id, "assistant", origin, reply ?? FALLBACK_REPLY);
-    if (origin === "ai" && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
+    if ((origin === "ai" || held) && conv.outcome === "open" && conv.outcomeSource === "auto") await this.d.store.updateConversation(conv.id, { outcome: "review" });
     return { origin };
   }
 
@@ -912,7 +940,7 @@ export class ReceptionService {
     const note = cleanText(f.note, RECEPTION_LIMITS.noteMax);
     const msgs = (await this.d.store.messages(conv.id, 10)).filter((m) => m.role !== "tool");
     const transcript = msgs.map((m) => `${m.role === "user" ? "Cliente" : "IA"}: ${oneLine(m.content).slice(0, 200)}`).join(" | ");
-    const message = `[Recepcionista IA · chat web] ${isCallback ? "Pide que le llamen" : "Solicitud de información"}${note ? `: ${note}` : ""}${transcript ? `\nConversación: ${transcript}` : ""}`.slice(0, 2500);
+    const message = `[Recepcionista IA · chat web] ${isCallback ? "Pide que le llamen" : "Solicitud de información"}${contactData(name, phone, email)}${note ? `: ${note}` : ""}${transcript ? `\nConversación: ${transcript}` : ""}`.slice(0, 2500);
     // Tope diario de solicitudes desde el chat por empresa (reserva atómica justo antes de crearla): al superarlo no se
     // crea nada en el CRM; si la creación falla, la plaza vuelve al cupo
     const day = this.today(settings);

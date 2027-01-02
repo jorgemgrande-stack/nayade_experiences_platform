@@ -91,6 +91,7 @@ describe("lógica pura de la recepcionista", () => {
     expect(voice).toContain(VAPI_TOOL_NAMES.availability);
     expect(voice).toContain(VAPI_TOOL_NAMES.humans);
     expect(voice).toMatch(/nunca inventes precios/);
+    expect(voice).toContain("Nunca ofrezcas, prometas, inventes ni confirmes un descuento o una condición especial");
     const chat = buildSystemPrompt({ channel: "chat", companyName: "Buceo QA", settings: { ...s, includeCatalog: false }, items, catalog: CATALOG, humansNow: true });
     expect(chat).not.toContain("Bautismo");
     expect(chat).toContain("Déjanos tus datos");
@@ -518,6 +519,29 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(w2.leads.map((l) => l.message.split(": ")[0])).toEqual(["[Recepcionista IA · llamada] Información", "[Recepcionista IA · llamada] Devolver la llamada", "[Recepcionista IA · llamada] Presupuesto"]);
     });
 
+    it("sin confirmar: la ficha lo dice tras el informe final y no guarda el correo de un intento anterior", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const base = { nombre: "Ana Prueba", motivo: "Precio" };
+      await turn(w2.svc, { ...base, tipo: "presupuesto", telefono: "611000000", email: "mal@ejemplo.es" });
+      await turn(w2.svc, { ...base, tipo: "llamada", telefono: "611000001" });
+      expect(w2.store.convs[0].customerEmail).toBeNull();
+      const end = { message: { type: "end-of-call-report", call: { id: w2.store.convs[0].externalRef, assistantId: "asst_voz_1" }, endedReason: "customer-ended-call", durationSeconds: 60, summary: "Quería precios." } };
+      await w2.svc.recordCallReport(end);
+      await w2.svc.recordCallReport(end);
+      expect(w2.store.convs[0].summary).toBe("DATOS SIN CONFIRMAR, solicitud no registrada. Quería precios.");
+      expect(w2.leads).toHaveLength(0);
+    });
+
+    it("la solicitud lleva los datos de contacto dados, y registrada no queda marcada", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      await ask(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", telefono: "611000000", email: "ana@ejemplo.es", motivo: "Precio", confirmado: true });
+      expect(w2.leads[0].message).toContain("Datos de contacto: Ana Prueba, +34611000000, ana@ejemplo.es");
+      await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: w2.store.convs[0].externalRef, assistantId: "asst_voz_1" }, endedReason: "customer-ended-call", durationSeconds: 60, summary: "Quería precios." } });
+      expect(w2.store.convs[0].summary).toBe("Quería precios.");
+    });
+
     it("respeta las opciones de la empresa y la recepcionista apagada", async () => {
       const w2 = world(undefined, connected);
       await w2.svc.saveSettings(input({ leadEnabled: false, callbackEnabled: false }), 1);
@@ -665,6 +689,31 @@ describe("servicio: chat de la web", () => {
     await expect(w.svc.chatSend(s, T, "   ")).rejects.toMatchObject({ code: "invalid_input" });
   });
 
+  it("un descuento que no consta no se enseña: respuesta segura, el turno cuenta y queda por revisar", async () => {
+    const s = await w.store.settings();
+    w.llm.reply = "Claro, te hago un 15 % de descuento.";
+    expect(await w.svc.chatSend(s, T, "¿Me haces precio?")).toEqual({ origin: "fallback" });
+    const view = await w.svc.chatView(s, T);
+    expect(view.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(JSON.stringify(view.messages)).not.toContain("15 %");
+    expect(w.store.convs[0].outcome).toBe("review");
+    expect(await w.svc.tryChat("¿Me haces precio?")).toMatchObject({ ai: false });
+    // Sin solicitudes ni llamadas activadas no hay formulario que mencionar
+    await w.svc.chatSend({ ...s, leadEnabled: false, callbackEnabled: false }, "d".repeat(32), "¿Me haces precio?");
+    const other = await w.svc.chatView(s, "d".repeat(32));
+    expect(other.messages.at(-1)!.content).toContain("lo decide una persona del equipo");
+    expect(other.messages.at(-1)!.content).not.toContain("formulario");
+  });
+
+  it("una oferta que figura en el conocimiento sí se responde; las indicaciones del negocio no la respaldan", async () => {
+    await w.svc.addKnowledge({ kind: "faq", question: "¿Descuentos para grupos?", answer: "10 % de descuento para grupos." }, 1);
+    const s = await w.store.settings();
+    w.llm.reply = "Hacemos un 10 % de descuento para grupos.";
+    expect(await w.svc.chatSend(s, T, "¿Grupos?")).toEqual({ origin: "ai" });
+    w.llm.reply = "Hay un 30 % de descuento para estudiantes.";
+    expect(await w.svc.chatSend({ ...s, extraRules: "30 % de descuento para estudiantes." }, T, "¿Estudiantes?")).toEqual({ origin: "fallback" });
+  });
+
   it("sin IA o al llegar al máximo diario, respuesta fija sin llamar a la IA", async () => {
     const s = await w.store.settings();
     w.llm.fail = true;
@@ -765,6 +814,7 @@ describe("servicio: chat de la web", () => {
     expect(await w.svc.chatLead(s, T, base)).toEqual({ leadId: 101, already: false });
     expect(w.leads[0]).toMatchObject({ name: "Luis Prueba", email: "luis@cliente.example", source: "recepcion_ia_chat" });
     expect(w.leads[0].message).toContain("Cliente: Quiero reservar buceo para 4");
+    expect(w.leads[0].message).toContain("Datos de contacto: Luis Prueba, luis@cliente.example");
     expect(await w.svc.chatLead(s, T, base)).toEqual({ leadId: 101, already: true });
     expect(w.leads).toHaveLength(1);
     expect(w.store.convs[0]).toMatchObject({ outcome: "lead_created", leadId: 101 });

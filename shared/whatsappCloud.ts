@@ -88,7 +88,7 @@ export const AI_LOG_OUTCOME_LABELS: Record<AiLogOutcome, string> = {
   handoff_asked: "Pasada a una persona: el cliente lo ha pedido",
   handoff_ai: "Pasada a una persona: la IA no sabe responder a la consulta",
   handoff_limit: "Pasada a una persona: máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»)",
-  discarded: "Borrador descartado: la tomó una persona",
+  discarded: "Borrador no enviado: lo atiende una persona",
   skipped_hours: "Fuera del horario de la IA: no respondió; atiende una persona (el horario se ajusta en «Modo de la IA»)",
   skipped_quota: "Tope diario de respuestas alcanzado: sube el máximo diario en «Modo de la IA»",
   skipped_credits: "Sin créditos de IA este mes: amplía la bolsa o espera a que se renueve; la conversación no se pausa",
@@ -298,6 +298,7 @@ export function parseHandoffEmails(input: string | readonly string[] | null | un
 export const HANDOFF_REASON_LABELS = {
   requested: "El cliente ha pedido hablar con una persona.",
   ai: "La IA no sabe responder a la consulta del cliente.",
+  offer: "La respuesta de la IA ofrecía un descuento o algo gratis que no consta en el conocimiento: no se ha enviado (está en el registro de la IA).",
   limit: "La conversación ha llegado al máximo de respuestas por conversación (se ajusta en «Avisos y límite por conversación»).",
   quota: "Se ha alcanzado el tope diario de respuestas automáticas (se ajusta en «Modo de la IA»).",
   error: "Fallo del servicio de IA: no ha podido responder (revisa el registro de la IA).",
@@ -305,7 +306,7 @@ export const HANDOFF_REASON_LABELS = {
 export type HandoffReason = keyof typeof HANDOFF_REASON_LABELS;
 
 /** Resultado que se anota en el registro de la IA cuando la conversación pasa a una persona, según el motivo. */
-export const HANDOFF_OUTCOME_BY_REASON = { requested: "handoff_asked", ai: "handoff_ai", limit: "handoff_limit" } as const satisfies Partial<Record<HandoffReason, AiLogOutcome>>;
+export const HANDOFF_OUTCOME_BY_REASON = { requested: "handoff_asked", ai: "handoff_ai", offer: "handoff_ai", limit: "handoff_limit" } as const satisfies Partial<Record<HandoffReason, AiLogOutcome>>;
 
 /** Motivo vigente del traspaso a partir del registro de la IA de la conversación (el más reciente primero); null si no consta (p. ej. lo pasó una persona a mano). */
 export function pendingHandoffReason(log: ReadonlyArray<{ outcome: string; createdAt?: string; reason?: string | null }>, sinceIso?: string | null): HandoffReason | null {

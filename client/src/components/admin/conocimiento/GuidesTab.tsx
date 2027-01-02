@@ -81,7 +81,7 @@ export function GuidesTab() {
   const dirty = text !== saved;
   const stale = !!local && local.base !== version;
   const blocked = !saved || dirty || !!checks?.confidential.length || !!checks?.overBudget || (!!checks?.forbidden.length && !accept);
-  const leakList = (l: ConfidentialLeak[]) => <ul className="list-disc pl-5">{l.map((x) => <li key={`${x.entryId}-${x.kind}`}>{t("conocimiento.guides.leak", { title: x.title, fragment: x.fragment })}</li>)}</ul>;
+  const leakList = (l: ConfidentialLeak[]) => <ul className="list-disc pl-5">{l.map((x) => <li key={`${x.entryId}-${x.kind}`}>{t(x.kind === "rule" ? "conocimiento.guides.leakRule" : "conocimiento.guides.leak", { title: x.title, fragment: x.fragment, context: x.context ?? "" })}</li>)}</ul>;
   const forbiddenList = (l: ForbiddenHit[]) => <ul className="list-disc pl-5">{l.map((x) => <li key={`${x.caseId}-${x.phrase}`}>{t("conocimiento.guides.forbidden", { phrase: x.phrase, title: x.title })}</li>)}</ul>;
 
   return (

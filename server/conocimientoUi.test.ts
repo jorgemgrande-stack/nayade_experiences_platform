@@ -139,3 +139,11 @@ describe('conocimiento UI: tarjeta de transición de Reception', () => {
     expect(src.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/apply|aplicar|useMutation/i);
   });
 });
+
+describe("conocimiento UI: números de las reglas comerciales", () => {
+  it("lee miles y decimales de es/de y rechaza lo ambiguo", async () => {
+    const { parseDecimal } = await import("../client/src/components/admin/conocimiento/logic");
+    for (const [text, n] of [["1000", 1000], ["1.000", 1000], ["1.000,50", 1000.5], ["12.500.000", 12500000], ["12,5", 12.5], ["12.5", 12.5], [" 7 ", 7], ["0,5", 0.5]] as const) expect(parseDecimal(text), text).toBe(n);
+    for (const text of ["", "1,000", "0.500", "1.00.0", "1,000.50", "1.0000", "1 000", "10%", "-5", "abc", "1e3", ",5"]) expect(parseDecimal(text), text).toBeNull();
+  });
+});
