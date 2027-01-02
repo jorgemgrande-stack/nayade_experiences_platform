@@ -9,10 +9,10 @@
 import { and, desc, eq, inArray, notLike } from "drizzle-orm";
 import { pageBlocks } from "../drizzle/schema";
 import { getDb } from "./db";
-import { getPageEditor, getPublishedBlocks, listPageVersions as listPrincipalVersions, listSitePages, rowToBlock, MAX_VERSIONS } from "./pageBuilderDb";
+import { getPageEditor, getPublishedBlocks, listPageVersions as listPrincipalVersions, listSitePages, rowToBlock, withPageLock, MAX_VERSIONS } from "./pageBuilderDb";
 import { normalizeBlocks, readStoredBlocks, renderBlockTokens } from "./_core/pageBlocks";
 import {
-  I18nError, discardTranslationDraft, getI18nConfig, saveTranslationBlocks, validatePageTranslation, type I18nRepo, type PageTranslationRow,
+  I18nError, discardTranslationDraft, getI18nConfig, saveTranslationBlocks, translationToken, validatePageTranslation, type I18nRepo, type PageTranslationRow, type TranslationGuard,
 } from "./i18nService";
 import { sqlI18nRepo } from "./i18nSqlRepo";
 import { contentHash, localizedPath, normalizeLocale, publicLocales, type I18nConfig } from "../shared/i18n";
@@ -149,6 +149,7 @@ export async function translationStudio(slug: string, rawLocale: string) {
           metaDescription: row.metaDescription,
           ogImageUrl: row.ogImageUrl,
           blocks: row.draftBlocks ?? row.publishedBlocks ?? [],
+          token: translationToken(row),
           state: translationState(row),
           hasPublished: !!row.publishedBlocks,
           review: needsReview(row, contentHash(principal)),
@@ -210,10 +211,22 @@ export async function translationVersionPreview(slug: string, locale: string, id
   return { blocks: renderBlockTokens((await historyBlocks(slug, locale, id)).blocks, tokens) };
 }
 
+/**
+ * Autoguardado de una versión de idioma: comprueba la versión y escribe bajo el mismo cerrojo que la principal, así que
+ * dos sesiones no pueden pisarse en silencio.
+ */
+export async function saveTranslationDraft(slug: string, locale: string, blocks: unknown, guard?: TranslationGuard) {
+  return withPageLock(slug, async () => {
+    const repo = sqlI18nRepo();
+    const { page } = await pageAndRow(repo, slug, locale);
+    return saveTranslationBlocks(repo, page.id, locale, blocks, guard);
+  });
+}
+
 /** Recupera una publicación anterior de ese idioma como borrador: la web no cambia hasta publicar. */
-export async function restoreTranslationVersion(slug: string, locale: string, id: number) {
+export async function restoreTranslationVersion(slug: string, locale: string, id: number, guard?: TranslationGuard) {
   const v = await historyBlocks(slug, locale, id);
-  return saveTranslationBlocks(sqlI18nRepo(), v.pageId, v.locale, v.blocks);
+  return saveTranslationDraft(slug, v.locale, v.blocks, guard);
 }
 
 // ─── Publicación ──────────────────────────────────────────────────────────────
@@ -222,26 +235,32 @@ export async function restoreTranslationVersion(slug: string, locale: string, id
  * Publica la versión de UN idioma (la principal y los demás idiomas no se tocan). Si su dirección pública cambia, la
  * anterior redirige a la nueva con el sistema de redirecciones de siempre. `blocks`: lo que hay en el editor.
  */
-export async function publishTranslation(slug: string, rawLocale: string, actor: { id?: number | null; name?: string | null }, blocks?: unknown) {
+export async function publishTranslation(slug: string, rawLocale: string, actor: { id?: number | null; name?: string | null }, blocks?: unknown, guard?: TranslationGuard) {
   const repo = sqlI18nRepo();
-  const { page, locale, row } = await pageAndRow(repo, slug, rawLocale);
-  if (blocks !== undefined) await saveTranslationBlocks(repo, page.id, locale, normalizeBlocks(blocks));
-  const before: PageTranslationRow | null = row;
-  await validatePageTranslation(repo, page.id, locale, actor.name ?? null);
-  const after = await repo.pageTranslation(page.id, locale);
+  const { page, locale, before, after } = await withPageLock(slug, async () => {
+    const { page, locale, row } = await pageAndRow(repo, slug, rawLocale);
+    if (blocks !== undefined) await saveTranslationBlocks(repo, page.id, locale, normalizeBlocks(blocks), guard);
+    const before: PageTranslationRow | null = row;
+    await validatePageTranslation(repo, page.id, locale, actor.name ?? null);
+    const after = await repo.pageTranslation(page.id, locale);
+    if (after?.publishedBlocks) await addHistory(page.id, locale, after.publishedBlocks, actor.name ?? null, "Publicada");
+    return { page, locale, before, after };
+  });
   if (!after?.publishedBlocks) return { success: true };
+  const token = translationToken(after);
   const cfg = await getI18nConfig(repo);
   const home = await repo.principalHomeSlug();
   if (page.slug !== home && before?.publishedSlug && before.publishedSlug !== after.publishedSlug && publicLocales(cfg).includes(locale) && page.isPublished) {
     const { redirectOnRename } = await import("./redirectsDb");
     await redirectOnRename(publicPath(cfg, locale, before.publishedSlug, false), publicPath(cfg, locale, after.publishedSlug!, false), actor, { published: true });
   }
-  await addHistory(page.id, locale, after.publishedBlocks, actor.name ?? null, "Publicada");
-  return { success: true };
+  return { success: true, token };
 }
 
 export async function discardTranslation(slug: string, rawLocale: string) {
-  const repo = sqlI18nRepo();
-  const { page, locale } = await pageAndRow(repo, slug, rawLocale);
-  return discardTranslationDraft(repo, page.id, locale);
+  return withPageLock(slug, async () => {
+    const repo = sqlI18nRepo();
+    const { page, locale } = await pageAndRow(repo, slug, rawLocale);
+    return discardTranslationDraft(repo, page.id, locale);
+  });
 }

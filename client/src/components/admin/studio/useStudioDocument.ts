@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
 import { createSerialQueue } from "@shared/studio/serialQueue";
+import { sameContent } from "@shared/studio/sameContent";
 import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
 
@@ -23,7 +24,8 @@ export const limitRequest = <R,>(p: Promise<R>): Promise<R> => withTimeout(p, RE
 
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
-const backupKey = (slug: string) => `studio-copia-local:${slug}`;
+// La copia local de un idioma va aparte: recuperarla nunca puede volcar sus textos en la principal
+const backupKey = (slug: string, locale: string | null) => `studio-copia-local:${slug}${locale ? `@${locale}` : ""}`;
 /** ¿El error del servidor es «otra sesión ha guardado antes»? */
 export const isConflict = (e: unknown) => (e as { data?: { code?: string } } | null)?.data?.code === "CONFLICT";
 
@@ -40,7 +42,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!translation.data) return undefined;
     if (!version) return null;
     const source: "draft" | "published" = version.state === "published" ? "published" : "draft";
-    return { blocks: version.blocks, source: source as "draft" | "published" | "converted" | "empty", draftSavedAt: version.savedAt, hasDraft: version.state === "changes" || (version.state === "draft") };
+    return { blocks: version.blocks, source: source as "draft" | "published" | "converted" | "empty", draftSavedAt: version.savedAt, hasDraft: version.state === "changes" || (version.state === "draft"), token: version.token };
   }, [translation.data, version]);
   const editor = locale
     ? { data: translationData, isFetching: translation.isFetching, error: translation.error, refetch: translation.refetch }
@@ -68,6 +70,9 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   conflictRef.current = conflict;
   const [backup, setBackup] = useState<PageBlock[] | null>(null);
   const savedRevision = useRef(0);
+  // Última foto guardada en el servidor y guardado en vuelo: deshacer hasta ella no deja nada «sin guardar»
+  const savedBlocks = useRef<PageBlock[] | null>(null);
+  const inFlight = useRef(false);
   const loadedFor = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -79,10 +84,11 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!slug || !editor.data || loadedFor.current === slug || editor.isFetching) return;
     loadedFor.current = slug;
     savedRevision.current = 0;
+    savedBlocks.current = editor.data.blocks as PageBlock[];
     tokenRef.current = (editor.data as { token?: string }).token ?? null;
     setConflict(false);
     try {
-      const raw = typeof window !== "undefined" ? window.localStorage.getItem(backupKey(slug)) : null;
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem(backupKey(slug, locale)) : null;
       setBackup(raw ? (JSON.parse(raw) as PageBlock[]) : null);
     } catch {
       setBackup(null);
@@ -94,22 +100,24 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     setSavedAt(editor.data.draftSavedAt ? new Date(editor.data.draftSavedAt) : null);
   }, [slug, editor.data, editor.isFetching]);
 
-  const dirty = state.revision !== savedRevision.current;
+  const pendingChanges = (s: { revision: number; blocks: PageBlock[] }) =>
+    s.revision !== savedRevision.current && (inFlight.current || !savedBlocks.current || !sameContent(s.blocks, savedBlocks.current));
+  const dirty = pendingChanges(state);
 
   // La función de guardar es estable: el autoguardado solo se programa al cambiar el documento (si un guardado falla,
   // no se reintenta en bucle; se reintenta con el siguiente cambio o con «Guardar»)
   const mutateRef = useRef<(v: { slug: string; blocks: PageBlock[]; baseToken?: string | null; force?: boolean }) => Promise<{ token?: string } | unknown>>(saveDraft.mutateAsync);
-  mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ slug: v.slug, blocks: v.blocks, locale }) : saveDraft.mutateAsync;
+  mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ ...v, locale }) : saveDraft.mutateAsync;
 
   /** Guarda una copia del trabajo local fuera del servidor: nunca se pierde por resolver un conflicto. */
   const keepLocalCopy = useCallback((blocks: PageBlock[]) => {
     const target = slugRef.current;
     if (!target) return;
     try {
-      window.localStorage.setItem(backupKey(target), JSON.stringify(blocks));
+      window.localStorage.setItem(backupKey(target, locale), JSON.stringify(blocks));
     } catch { /* sin espacio: el trabajo sigue en pantalla */ }
     setBackup(blocks);
-  }, []);
+  }, [locale]);
 
   const raiseConflict = useCallback(() => {
     keepLocalCopy(stateRef.current.blocks);
@@ -124,15 +132,24 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!target || loadedFor.current !== target) return false;
     if (conflictRef.current && !force) return false;
     if (s.revision === savedRevision.current) return true;
+    // Deshecho hasta lo último guardado: no hay nada que enviar
+    if (!force && savedBlocks.current && sameContent(s.blocks, savedBlocks.current)) {
+      savedRevision.current = s.revision;
+      setError(null);
+      setStatus("saved");
+      return true;
+    }
     setStatus("saving");
+    inFlight.current = true;
     try {
-      const r = (await withTimeout(mutateRef.current({ slug: target, blocks: s.blocks, ...(locale ? {} : { baseToken: tokenRef.current, force }) }), SAVE_TIMEOUT_MS, "El servidor no responde: no se ha podido guardar el borrador")) as { token?: string } | undefined;
+      const r = (await withTimeout(mutateRef.current({ slug: target, blocks: s.blocks, baseToken: tokenRef.current, force }), SAVE_TIMEOUT_MS, "El servidor no responde: no se ha podido guardar el borrador")) as { token?: string; hasDraft?: boolean } | undefined;
       // La respuesta de un guardado de otra página (o de una carga anterior) no toca el estado de la página actual
       if (loadedFor.current !== target) return false;
       if (r?.token) tokenRef.current = r.token;
       if (force) setConflict(false);
       savedRevision.current = s.revision;
-      setHasDraft(true);
+      savedBlocks.current = s.blocks;
+      setHasDraft(r?.hasDraft ?? true);
       setSavedAt(new Date());
       setError(null);
       setStatus(stateRef.current.revision === s.revision ? "saved" : "pending");
@@ -146,7 +163,11 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       }
       setStatus("error");
       setError((e as Error).message || "No se ha podido guardar el borrador");
+      // No se sabe qué llegó al servidor: la próxima vez se envía aunque coincida con la foto anterior
+      savedBlocks.current = null;
       return false;
+    } finally {
+      inFlight.current = false;
     }
   }, [utils, locale, raiseConflict]);
 
@@ -162,7 +183,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   const exclusive = useCallback(<R,>(task: () => Promise<R>): Promise<R> => saveQueue.current(task) as Promise<R>, []);
   // Cuántas veces se ha adoptado aquí la versión de otra sesión: publicar no debe enviar algo que la persona no ha visto
   const adopted = useRef(0);
-  const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: locale ? null : tokenRef.current, adopted: adopted.current }), [locale]);
+  const snapshot = useCallback(() => ({ blocks: stateRef.current.blocks, revision: stateRef.current.revision, token: tokenRef.current, adopted: adopted.current }), []);
 
   // Se pierde y se recupera la conexión: se avisa y, al volver, se guarda lo pendiente sin que la persona tenga que hacer nada
   const saveAgain = useRef(save);
@@ -183,7 +204,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
 
   // Al volver a la pestaña: si otra sesión ha cambiado la página, se detecta ya (sin esperar a guardar)
   useEffect(() => {
-    if (locale || !slug) return;
+    if (!slug) return;
     const check = async () => {
       if (document.visibilityState !== "visible" || loadedFor.current !== slug || conflictRef.current || tokenRef.current == null) return;
       if (navigator.onLine === false) return;
@@ -191,14 +212,16 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       await exclusive(async () => {
       if (loadedFor.current !== slug || conflictRef.current) return;
       try {
-        const fresh = await limitRequest(utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 }));
-        const token = (fresh as { token?: string } | null)?.token;
+        const token = locale
+          ? (await limitRequest(utils.cms.translationStudio.fetch({ slug, locale }, { staleTime: 0 }))).version?.token
+          : ((await limitRequest(utils.cms.pageEditor.fetch({ slug }, { staleTime: 0 }))) as { token?: string } | null)?.token;
         if (!token || token === tokenRef.current || loadedFor.current !== slug) return;
         if (stateRef.current.revision === savedRevision.current) {
           // Sin cambios locales pendientes: se adopta lo que hay en el servidor
           loadedFor.current = null;
           adopted.current++;
-          await utils.cms.pageEditor.invalidate({ slug });
+          if (locale) await utils.cms.translationStudio.invalidate({ slug, locale });
+          else await utils.cms.pageEditor.invalidate({ slug });
         } else raiseConflict();
       } catch { /* sin red: se comprobará al guardar */ }
       });
@@ -224,6 +247,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   const abandon = useCallback(() => {
     loadedFor.current = null;
     savedRevision.current = stateRef.current.revision;
+    savedBlocks.current = stateRef.current.blocks;
   }, []);
 
   // El documento vigente se actualiza al instante (no al siguiente renderizado): un guardado que llega justo después de un
@@ -248,6 +272,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (token) tokenRef.current = token;
     // `revision`: la que se envió. Lo escrito mientras tanto sigue pendiente y lo recoge el autoguardado.
     savedRevision.current = revision;
+    // Con cambios escritos mientras tanto no se sabe cuál era la foto enviada: manda el número de cambios
+    savedBlocks.current = stateRef.current.revision === revision ? stateRef.current.blocks : null;
     setHasDraft(draftRemains);
     setStatus(stateRef.current.revision === revision ? "idle" : "pending");
     setSavedAt(new Date());
@@ -283,7 +309,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     error,
     save: saveNow,
     /** Versión del servidor sobre la que se edita (para publicar o recuperar sin pisar otros cambios). */
-    token: locale ? null : tokenRef.current,
+    token: tokenRef.current,
     conflict,
     /** El servidor ha rechazado una operación porque la página cambió: se conserva el trabajo y se pregunta. */
     reportConflict: raiseConflict,
@@ -300,12 +326,12 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       if (!backup) return;
       dispatch({ type: "change", blocks: backup });
       const target = slugRef.current;
-      if (target) try { window.localStorage.removeItem(backupKey(target)); } catch { /* nada */ }
+      if (target) try { window.localStorage.removeItem(backupKey(target, locale)); } catch { /* nada */ }
       setBackup(null);
     },
     discardBackup: () => {
       const target = slugRef.current;
-      if (target) try { window.localStorage.removeItem(backupKey(target)); } catch { /* nada */ }
+      if (target) try { window.localStorage.removeItem(backupKey(target, locale)); } catch { /* nada */ }
       setBackup(null);
     },
     markSaved,

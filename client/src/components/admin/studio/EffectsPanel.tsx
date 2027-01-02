@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Play, Plus, SkipForward, Trash2, Trian
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useFollowedDevice } from "@/components/admin/studio/DeviceDesign";
 import type { FxPlay } from "@/lib/effects/useEffectsRuntime";
 import { blockLabel, type Device, type PageBlock } from "@shared/pageBlocks";
 import { walk } from "@shared/studio/tree";
@@ -174,7 +175,7 @@ function EffectFields({ effect: e, first, blockId, others, groups, onPatch }: {
   onPatch: (fn: (e: BlockEffect) => BlockEffect) => void;
 }) {
   const tx = useStudioText();
-  const [device, setDevice] = useState<Device>("desktop");
+  const [device, setDevice] = useFollowedDevice();
   const def = FX_PRESET_DEFS[e.preset];
   const own: FxDeviceOverride = device === "desktop" ? {} : e.devices?.[device] ?? {};
   // Lo que valdría en ese dispositivo aunque esté apagado, para enseñar sus valores

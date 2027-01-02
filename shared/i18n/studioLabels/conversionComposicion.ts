@@ -23,4 +23,11 @@ export const STUDIO_DE_CONVERSION_COMPOSICION: Record<string, string> = {
   "El título y la introducción pasan a un titular propio encima.": "Titel und Einleitung wandern in eine eigene Überschrift darüber.",
   "Los elementos ocupan varias secciones: los ajustes del módulo (fondo, espacios, animación…) van en la primera.": "Die Elemente belegen mehrere Abschnitte: Die Moduleinstellungen (Hintergrund, Abstände, Animation …) liegen im ersten.",
   "Deshacer": "Rückgängig",
+  "Las partes que has quitado no se vuelven a publicar: su texto guardado no pasa a la composición.": "Entfernte Teile werden nicht erneut veröffentlicht: Ihr gespeicherter Text geht nicht in die Komposition über.",
+  "Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Texto sobre la foto» y no se incluyen.": "Karte {n}: Etikett, Eckdaten und Preis sind bei «Text auf dem Foto» nicht sichtbar und werden nicht übernommen.",
+  "El título y la introducción quedan fuera del fondo y la caja del módulo.": "Titel und Einleitung liegen außerhalb des Hintergrunds und Rahmens des Moduls.",
+  "La medida interior «{field}» del módulo no se conserva.": "Das Innenmaß «{field}» des Moduls bleibt nicht erhalten.",
+  "Las columnas en tableta o móvil se aplican fila a fila: pueden quedar huecos.": "Die Spalten auf Tablet oder Smartphone gelten je Zeile: Es können Lücken entstehen.",
+  "Las pestañas convertidas son botones sueltos: sin flechas del teclado ni anuncio de pestaña para lectores de pantalla.": "Umgewandelte Tabs sind einzelne Schaltflächen: ohne Pfeiltasten und ohne Tab-Ansage für Screenreader.",
+  "Los apartados convertidos no anuncian si están abiertos o cerrados y pierden el indicador.": "Umgewandelte Abschnitte melden nicht, ob sie offen oder geschlossen sind, und verlieren den Indikator.",
 };
