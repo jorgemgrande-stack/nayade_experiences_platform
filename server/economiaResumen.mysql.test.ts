@@ -20,6 +20,7 @@ import { transactions } from "../drizzle/schema";
 
 const URL_ = process.env.REGISTRY_TEST_DATABASE_URL;
 const baseline = fs.readFileSync(path.resolve(__dirname, "../db/baseline/0000_baseline.sql"), "utf8");
+const siteColumn = fs.readFileSync(path.resolve(__dirname, "../db/migrations/0122_expenses_site.sql"), "utf8").split(/\r?\n/).filter((l) => l.startsWith("ALTER TABLE"));
 const ddl = (table: string) => {
   const m = new RegExp("CREATE TABLE IF NOT EXISTS `" + table + "` \\([\\s\\S]*?\\n\\) ENGINE[^;]*;").exec(baseline);
   if (!m) throw new Error(`tabla ${table} no encontrada en el esquema base`);
@@ -120,6 +121,8 @@ describe.skipIf(!URL_)("Resúmenes del filtro completo (Transacciones y Gastos) 
       u.pathname = `/${names[k]}`;
       pools[k] = mysql.createPool({ uri: u.toString(), connectionLimit: 4 });
       for (const t of ["transactions", "expenses", "expense_files"]) await pools[k].query(ddl(t));
+      // Columnas añadidas a Gastos después del esquema base
+      for (const q of siteColumn) await pools[k].query(q);
       dbs[k] = drizzle(pools[k]);
     }
     const put = async (k: "a" | "b", tx: Tx[], ex: Ex[]) => {

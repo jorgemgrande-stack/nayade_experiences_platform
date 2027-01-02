@@ -9,6 +9,7 @@ import { assertModuleEnabled } from "../_core/flagGuard";
 import { legacyDb, legacyPool } from "../_core/legacyDb";
 import { listBankMovements, summarizeBankMovements } from "../bankQuery";
 import { BankStatementError, parseBankStatement, type ParsedBankRow } from "../bankStatementImport";
+import { resolveExpenseSite } from "../tpvSiteAccess";
 
 const _pool = legacyPool();
 const db = legacyDb();
@@ -418,10 +419,12 @@ export const bankMovementsRouter = router({
       supplierId: z.number().nullable().optional(),
       paymentMethod: z.enum(["cash", "card", "transfer", "direct_debit", "tpv_cash"]).default("transfer"),
       notes: z.string().optional(),
+      siteId: z.string().max(63).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const [movement] = await db.select().from(bankMovements).where(eq(bankMovements.id, input.bankMovementId));
       if (!movement) throw new TRPCError({ code: "NOT_FOUND", message: "Movimiento no encontrado" });
+      const siteId = await resolveExpenseSite({ id: ctx.user.id, role: String(ctx.user.role) }, input.siteId);
       const movAmt = parseFloat(movement.importe);
       if (movAmt >= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Solo movimientos negativos se pueden vincular a gastos" });
 
@@ -450,6 +453,7 @@ export const bankMovementsRouter = router({
         status: "conciliado",
         notes: input.notes ?? null,
         createdBy: ctx.user.id,
+        siteId,
       });
       const expenseId = (expRes as { insertId: number }).insertId;
 

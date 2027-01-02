@@ -57,6 +57,7 @@ type ExpenseForm = {
   // ── Tratamiento operativo ──
   // true: computa en P&L/EBITDA/KPIs. false: "solo fiscal" (no afecta KPIs).
   isOperational: boolean;
+  siteId: string;
 };
 
 const emptyForm: ExpenseForm = {
@@ -76,6 +77,7 @@ const emptyForm: ExpenseForm = {
   retentionPercent: "",
   accrualDate: "",
   isOperational: true,
+  siteId: "",
 };
 
 /** Nombre comparable (sin mayúsculas, acentos ni espacios repetidos): avisa de duplicados en las altas rápidas. */
@@ -131,11 +133,12 @@ export default function ExpensesManager() {
   const [filterTreatment, setFilterTreatment] = useState<"all" | "operational" | "tax_only">("all");
   const [filterSource, setFilterSource] = useState<"all" | "email">("all");
   const [filterMissing, setFilterMissing] = useState(false);
+  const [filterSite, setFilterSite] = useState<string>("all");
   const [moreIndicators, setMoreIndicators] = useState(false);
 
   const [pageSize, setPageSize] = useState(PAGE_DEFAULT);
   const [page, setPage] = useState(0);
-  useEffect(() => { setPage(0); }, [debouncedSearch, filterDateFrom, filterDateTo, filterCategory, filterCostCenter, filterStatus, filterTreatment, filterSource, filterMissing, pageSize]);
+  useEffect(() => { setPage(0); }, [debouncedSearch, filterDateFrom, filterDateTo, filterCategory, filterCostCenter, filterStatus, filterTreatment, filterSource, filterMissing, filterSite, pageSize]);
   const handleSearch = (v: string) => {
     setSearch(v);
     clearTimeout(searchTimeout.id);
@@ -171,7 +174,14 @@ export default function ExpensesManager() {
   // Detectados por banco
   const [bankOpen, setBankOpen] = useState(false);
   const [createFromMovId, setCreateFromMovId] = useState<number | null>(null);
-  const [movForm, setMovForm] = useState({ concept: "", categoryId: "", costCenterId: "", supplierId: "", paymentMethod: "transfer", notes: "" });
+  const [movForm, setMovForm] = useState({ concept: "", categoryId: "", costCenterId: "", supplierId: "", paymentMethod: "transfer", notes: "", siteId: "" });
+
+  // Sedes (solo con varias): las que la persona puede poner a un gasto
+  const siteQ = trpc.financial.expenses.siteOptions.useQuery(undefined, { staleTime: 60_000 });
+  const multiSite = !!siteQ.data?.multiSite;
+  const sites = siteQ.data?.sites ?? [];
+  const onlySite = sites.length === 1 ? sites[0].siteId : "";
+  const siteName = (id: string | null) => (id ? sites.find((x) => x.siteId === id)?.name ?? id : t("economyExp.site.none"));
 
   const filterInput = {
     dateFrom: filterDateFrom || undefined,
@@ -183,6 +193,7 @@ export default function ExpensesManager() {
     search: debouncedSearch || undefined,
     source: filterSource === "email" ? "email" : undefined,
     attachment: filterMissing ? ("missing" as const) : undefined,
+    siteId: filterSite !== "all" ? filterSite : undefined,
   };
 
   // Consultas
@@ -216,6 +227,7 @@ export default function ExpensesManager() {
   const deleteMut = trpc.financial.expenses.delete.useMutation({ onSuccess: refreshExpenses });
   const uploadFileMut = trpc.financial.expenses.uploadFile.useMutation();
   const deleteFileMut = trpc.financial.expenses.deleteFile.useMutation({ onSuccess: refreshExpenses });
+  const assignSiteMut = trpc.financial.expenses.assignSite.useMutation({ onSuccess: refreshExpenses });
 
   async function handleDeleteFile(fileId: number) {
     await deleteFileMut.mutateAsync({ fileId });
@@ -325,6 +337,7 @@ export default function ExpensesManager() {
       retentionPercent: e.retentionPercent != null ? String(e.retentionPercent) : "",
       accrualDate: e.accrualDate ?? "",
       isOperational: (e as any).isOperational ?? true,
+      siteId: e.siteId ?? "",
     });
     setPendingFiles([]);
     setExistingFiles((e.files ?? []) as ExistingFile[]);
@@ -337,6 +350,12 @@ export default function ExpensesManager() {
     if (!form.concept || !form.amount || !form.categoryId || !form.costCenterId || !form.date) {
       setOpenData(true); setOpenClass(true);
       toast.error(t("economyExp.toast.required"));
+      return;
+    }
+    const siteId = form.siteId || (editingId ? "" : onlySite);
+    if (multiSite && !editingId && !siteId) {
+      setOpenClass(true);
+      toast.error(t("economyExp.site.required"));
       return;
     }
     const payload = {
@@ -357,6 +376,7 @@ export default function ExpensesManager() {
       retentionPercent: form.retentionPercent || undefined,
       accrualDate: form.accrualDate || undefined,
       isOperational: form.isOperational,
+      siteId: siteId || undefined,
     };
 
     let expenseId: number;
@@ -467,12 +487,16 @@ export default function ExpensesManager() {
     const suggestedCat = m.suggestedCategoryName
       ? categories.find((c) => c.name.toLowerCase().includes(m.suggestedCategoryName!.toLowerCase()))
       : undefined;
-    setMovForm({ concept: desc, categoryId: suggestedCat ? String(suggestedCat.id) : "", costCenterId: "", supplierId: "", paymentMethod: "transfer", notes: "" });
+    setMovForm({ concept: desc, categoryId: suggestedCat ? String(suggestedCat.id) : "", costCenterId: "", supplierId: "", paymentMethod: "transfer", notes: "", siteId: "" });
   }
 
   async function handleCreateFromMovement() {
     if (!createFromMovId || !movForm.concept || !movForm.categoryId || !movForm.costCenterId) {
       toast.error(t("economyExp.toast.linkedRequired"));
+      return;
+    }
+    if (multiSite && !movForm.siteId && !onlySite) {
+      toast.error(t("economyExp.site.required"));
       return;
     }
     await createFromMovMut.mutateAsync({
@@ -483,15 +507,25 @@ export default function ExpensesManager() {
       supplierId: movForm.supplierId ? Number(movForm.supplierId) : null,
       paymentMethod: movForm.paymentMethod as (typeof PAYMENT_METHODS)[number],
       notes: movForm.notes || undefined,
+      siteId: movForm.siteId || onlySite || undefined,
     });
+  }
+
+  /** Clasifica de una vez los gastos sin sede que se están viendo. */
+  async function assignShown(siteId: string) {
+    const ids = expenses.map((e: { id: number }) => e.id);
+    if (!(await confirmAction({ description: t("economyExp.site.confirmAssign", { count: ids.length, site: siteName(siteId) }) }))) return;
+    await assignSiteMut.mutateAsync({ ids, siteId });
+    toast.success(t("economyExp.site.assigned"));
   }
 
   type ExpenseRow = (typeof expenses)[number];
   const clearFilters = () => {
     setSearch(""); setDebouncedSearch(""); setFilterCategory("all"); setFilterCostCenter("all"); setFilterStatus("all");
-    setFilterDateFrom(""); setFilterDateTo(""); setFilterTreatment("all"); setFilterSource("all"); setFilterMissing(false);
+    setFilterDateFrom(""); setFilterDateTo(""); setFilterTreatment("all"); setFilterSource("all"); setFilterMissing(false); setFilterSite("all");
   };
   const chips = [
+    ...(filterSite !== "all" ? [{ id: "site", label: filterSite === "none" ? t("economyExp.site.none") : siteName(filterSite), onRemove: () => setFilterSite("all") }] : []),
     ...(debouncedSearch ? [{ id: "q", label: t("economyExp.chip.search", { value: debouncedSearch }), onRemove: () => { setSearch(""); setDebouncedSearch(""); } }] : []),
     ...(filterStatus !== "all" ? [{ id: "status", label: t("economyExp.chip.status", { value: statusLabel(filterStatus) }), onRemove: () => setFilterStatus("all") }] : []),
     ...(filterCategory !== "all" ? [{ id: "cat", label: t("economyExp.chip.category", { value: getCategoryName(Number(filterCategory)) }), onRemove: () => setFilterCategory("all") }] : []),
@@ -605,6 +639,7 @@ export default function ExpensesManager() {
   /** Etiquetas de una fila (email, solo fiscal, sin adjunto), pequeñas y en una línea que envuelve. */
   function ExpenseBadges({ e }: { e: any }) {
     const items: React.ReactNode[] = [];
+    if (multiSite) items.push(<StatusBadge key="site" tone={e.siteId ? "info" : "warning"}>{siteName(e.siteId)}</StatusBadge>);
     if (e.source === "email") items.push(<StatusBadge key="mail" tone="info" icon={<Mail />}>{t("economyExp.badge.email")}</StatusBadge>);
     if (e.isOperational === false) items.push(<span key="fiscal" title={t("economyExp.pending.taxOnlyHint")}><StatusBadge tone="warning" icon={<Scale />}>{t("economyExp.badge.taxOnly")}</StatusBadge></span>);
     if (e.missingAttachment) items.push(<StatusBadge key="att" tone="warning" icon={<AlertTriangle />}>{t("economyExp.badge.missing")}</StatusBadge>);
@@ -722,6 +757,18 @@ export default function ExpensesManager() {
                       </SelectContent>
                     </Select>
                   </FilterField>
+                  {multiSite && (
+                    <FilterField label={t("economyExp.site.label")}>
+                      <Select value={filterSite} onValueChange={setFilterSite}>
+                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">{t("economyExp.site.all")}</SelectItem>
+                          {siteQ.data?.canClassify && <SelectItem value="none">{t("economyExp.site.none")}</SelectItem>}
+                          {sites.map((x) => <SelectItem key={x.siteId} value={x.siteId}>{x.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </FilterField>
+                  )}
                   <FilterField label={t("economyExp.toolbar.source")}>
                     <Select value={filterSource} onValueChange={(v) => setFilterSource(v as "all" | "email")}>
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -748,6 +795,16 @@ export default function ExpensesManager() {
             onClear={clearFilters}
             summary={t("economyExp.toolbar.resultCount", { count: total })}
           />
+
+          {filterSite === "none" && siteQ.data?.canClassify && expenses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">{t("economyExp.site.assignShown", { count: expenses.length })}</span>
+              <Select value="" onValueChange={(v) => void assignShown(v)}>
+                <SelectTrigger aria-label={t("economyExp.site.label")} className="h-9 w-56 max-sm:h-10"><SelectValue placeholder={t("economyExp.site.select")} /></SelectTrigger>
+                <SelectContent>{sites.map((x) => <SelectItem key={x.siteId} value={x.siteId}>{x.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
 
           {!expensesQ.isLoading && !expensesQ.error && expenses.length === 0 ? (
             <CompactEmpty
@@ -917,6 +974,14 @@ export default function ExpensesManager() {
                       </SelectContent>
                     </Select>
                   </div>
+                  {multiSite && (
+                    <FormField label={t("economyExp.site.label")} required={!editingId}>
+                      <Select value={form.siteId || (editingId ? "" : onlySite)} onValueChange={(v) => setForm({ ...form, siteId: v })}>
+                        <SelectTrigger className="w-full"><SelectValue placeholder={t("economyExp.site.select")} /></SelectTrigger>
+                        <SelectContent>{sites.map((x) => <SelectItem key={x.siteId} value={x.siteId}>{x.name}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </FormField>
+                  )}
                   <FormField label={t("economyExp.form.method")}>
                     <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })}>
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -1092,6 +1157,14 @@ export default function ExpensesManager() {
                         </SelectContent>
                       </Select>
                     </FormField>
+                    {multiSite && (
+                      <FormField label={t("economyExp.site.label")} required>
+                        <Select value={movForm.siteId || onlySite} onValueChange={(v) => setMovForm({ ...movForm, siteId: v })}>
+                          <SelectTrigger className="w-full"><SelectValue placeholder={t("economyExp.site.select")} /></SelectTrigger>
+                          <SelectContent>{sites.map((x) => <SelectItem key={x.siteId} value={x.siteId}>{x.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </FormField>
+                    )}
                     <FormField label={t("economyExp.form.method")}>
                       <Select value={movForm.paymentMethod} onValueChange={(v) => setMovForm({ ...movForm, paymentMethod: v })}>
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>

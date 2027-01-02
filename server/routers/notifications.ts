@@ -24,7 +24,7 @@
 
 import { z } from "zod";
 import { adminProcedure, router, staffProcedure } from "../_core/trpc";
-import { tpvSiteFilters } from "../tpvSiteAccess";
+import { expenseSites, tpvSiteFilters } from "../tpvSiteAccess";
 import { listLedgerIncidents, listPaymentIncidents } from "../paymentRecovery/incidents";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, isNull, lte, or, sql, inArray, not, lt } from "drizzle-orm";
@@ -589,6 +589,7 @@ export const notificationsRouter = router({
   feed: staffProcedure.query(async ({ ctx }) => {
     const userId = ctx.user.id;
     const own = await tpvSiteFilters({ id: ctx.user.id, role: String(ctx.user.role) });
+    const allSites = !own.sale || (await expenseSites({ id: ctx.user.id, role: String(ctx.user.role) })).global;
     const [
       sLeads, sQuotes, sCancellations, sPending, sTpv, sUpcoming, sTasks, sCommunities, sAutomations, sIncidents,
     ] = await Promise.all([
@@ -596,8 +597,8 @@ export const notificationsRouter = router({
       sourceQuotes(userId),
       sourceCancellations(userId, own),
       sourcePendingPayments(userId, own),
-      // Datáfonos y banco son de toda la empresa: sin avisos para quien está acotado a sus sedes
-      own.sale ? sourceTpvAlerts(userId).then((s): FeedSection => ({ ...s, severity: "info", total: 0, items: [] })) : sourceTpvAlerts(userId),
+      // Datáfonos y banco son de toda la empresa: avisos solo para quien trabaja en todas sus sedes
+      allSites ? sourceTpvAlerts(userId) : sourceTpvAlerts(userId).then((s): FeedSection => ({ ...s, severity: "info", total: 0, items: [] })),
       sourceUpcomingReservations(userId, own),
       sourceTasks(userId),
       sourceCommunities(userId, String(ctx.user.role)),

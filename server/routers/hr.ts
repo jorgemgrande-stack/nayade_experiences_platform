@@ -15,6 +15,7 @@ import { companyName } from "../tenantBrand";
 import { publicBaseUrl } from "../_core/productIdentity";
 import { router, permissionProcedure, publicProcedure, employeeProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
+import { assertAllSites } from "../sitesDb";
 import { eq, desc, asc, and, gte, lte, isNull, ne, sql, inArray, like } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import {
@@ -51,6 +52,11 @@ const PANEL_ROLES = new Set(["admin", "agente", "adminrest", "controler", "partn
 
 // Permisos: lecturas RRHH accesibles para admin (con fallback a rol legacy).
 const hrViewProc = permissionProcedure("hr.view", ["admin"]);
+// Lo que crea, borra o suma gastos de la empresa exige trabajar en todas sus sedes
+const hrExpensesProc = hrViewProc.use(async ({ ctx, next }) => {
+  await assertAllSites({ id: ctx.user.id, role: String(ctx.user.role) });
+  return next();
+});
 
 const pool = legacyPool();
 const db = legacyDb();
@@ -1365,7 +1371,7 @@ const batchesRouter = router({
    *
    * Idempotencia: si el batch ya está closed/exported, error explícito.
    */
-  closeMonth: hrViewProc
+  closeMonth: hrExpensesProc
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const [batch] = await db.select().from(hrPayrollBatches).where(eq(hrPayrollBatches.id, input.id));
@@ -1466,7 +1472,7 @@ const batchesRouter = router({
    * Cuando llega el cargo real de la TGSS: ajusta hr_ss_ledger y registra
    * un expense de ajuste si hay diferencia positiva.
    */
-  adjustSsReal: hrViewProc
+  adjustSsReal: hrExpensesProc
     .input(z.object({
       batchId: z.number(),
       realAmount: z.number().min(0),
@@ -1544,7 +1550,7 @@ const batchesRouter = router({
    * borra: siguen disponibles en la sección Nóminas). No se permite borrar
    * una remesa ya exportada a la gestoría.
    */
-  deleteBatch: hrViewProc
+  deleteBatch: hrExpensesProc
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       const [batch] = await db.select().from(hrPayrollBatches).where(eq(hrPayrollBatches.id, input.id));
@@ -1714,7 +1720,7 @@ const fiscalRouter = router({
    * Filtra expenses con source en hr_payroll_batch / hr_bonus / hr_ss_adjustment.
    * Alimenta los KPIs de la sección Alertas del dashboard.
    */
-  laborExpensesSummary: hrViewProc.query(async () => {
+  laborExpensesSummary: hrExpensesProc.query(async () => {
     const rows = await db.select({
       id: expenses.id,
       amount: expenses.amount,
@@ -2004,7 +2010,7 @@ const bonusRouter = router({
    *
    * Idempotente: si ya está pagado, error explícito. Re-llamar no duplica.
    */
-  markPaid: hrViewProc
+  markPaid: hrExpensesProc
     .input(z.object({
       id: z.number(),
       paymentMethod: z.enum(["cash", "transfer", "payroll"]),

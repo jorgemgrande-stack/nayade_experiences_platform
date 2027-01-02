@@ -23,7 +23,8 @@ export default function HRDashboard() {
   const { data: fiscalSummary } = trpc.hr.fiscal.summary.useQuery();
   const { data: bonusSummary } = trpc.hr.bonus.summary.useQuery();
   const { data: quarterSummary } = trpc.hr.fiscal.quarterSummary.useQuery({ year: new Date().getFullYear() });
-  const { data: laborExpenses } = trpc.hr.fiscal.laborExpensesSummary.useQuery();
+  // Quien no trabaja en todas las sedes no recibe estas cifras: las tarjetas se ocultan en vez de mostrar ceros
+  const { data: laborExpenses, isError: laborHidden } = trpc.hr.fiscal.laborExpensesSummary.useQuery(undefined, { retry: false });
   const { data: leavesSummary } = trpc.hr.leaves.summary.useQuery();
 
   const total = counters?.total ?? 0;
@@ -285,6 +286,8 @@ export default function HRDashboard() {
               subLabel={t("hr.ssYearSub")}
               href="/admin/personal/fiscal"
             />
+            {!laborHidden && (
+              <>
             <KpiCard
               label={t("hr.laborPending")}
               value={laborExpenses?.pendingCount ?? 0}
@@ -308,6 +311,8 @@ export default function HRDashboard() {
                   : "—"
               }
             />
+              </>
+            )}
           </div>
         </div>
 
