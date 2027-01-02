@@ -95,6 +95,9 @@ const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content
 const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
 
 const GEO_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, string>>>> = { tabs: { content: "Conjunto de pestañas", items: "Panel de contenido", rows: "Cada botón del selector", actions: "Selector de pestañas" } };
+/** Nombres propios de las separaciones: [horizontal, vertical] */
+const GEO_GAP_LABEL: [string, string] = ["Separación horizontal", "Separación vertical"];
+const GEO_GAP_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, [string, string]>>>> = { tabs: { content: ["Hueco entre selector y panel (al lado)", "Hueco entre selector y panel (uno encima de otro)"], items: ["Hueco entre imagen y texto (al lado)", "Hueco entre las partes del panel"] } };
 /** Medidas de las partes de dentro del bloque (BE-24, BE-28, BE-34): solo las que tiene ese tipo de bloque. */
 function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: PageBlock["type"]; geo: BoxSpec["geo"]; onChange: (region: GeoRegion, p: Partial<GeoSpec>, key: string) => void }) {
   const tx = useStudioText();
@@ -136,8 +139,8 @@ function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: Pa
               ))}
               {fields.includes("gap") && (
                 <>
-                  <LenInput id={`${rid}-gx`} label={tx("Separación horizontal")} value={g.gapX} onChange={(l) => onChange(r, { gapX: l }, "gapX")} />
-                  <LenInput id={`${rid}-gy`} label={tx("Separación vertical")} value={g.gapY} onChange={(l) => onChange(r, { gapY: l }, "gapY")} />
+                  <LenInput id={`${rid}-gx`} label={tx((GEO_GAP_LABEL_BY_TYPE[type]?.[r] ?? GEO_GAP_LABEL)[0])} value={g.gapX} onChange={(l) => onChange(r, { gapX: l }, "gapX")} />
+                  <LenInput id={`${rid}-gy`} label={tx((GEO_GAP_LABEL_BY_TYPE[type]?.[r] ?? GEO_GAP_LABEL)[1])} value={g.gapY} onChange={(l) => onChange(r, { gapY: l }, "gapY")} />
                 </>
               )}
             </fieldset>

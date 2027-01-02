@@ -172,6 +172,10 @@ const ALT = "Descripción de la imagen";
 const carKey = (p: string, name: string): string => (p ? p + name[0].toUpperCase() + name.slice(1) : name);
 const VIEW_OPTS = [{ value: "auto", label: "Automático" }, ...["1", "1.25", "1.5", "2", "2.5", "3", "3.5", "4", "5", "6"].map((v) => ({ value: v, label: v }))];
 const INHERIT_ON_OFF = [{ value: "inherit", label: "Como en ordenador" }, { value: "on", label: "Mostrar" }, { value: "off", label: "Ocultar" }];
+const INHERIT = { value: "inherit", label: "Como en la pantalla mayor" };
+const ARROW_POS_DEVICE = [INHERIT, { value: "inside", label: "Sobre las diapositivas" }, { value: "outside", label: "A los lados, fuera" }, { value: "below", label: "Debajo, junto a los puntos" }];
+const CONTROLS_ALIGN_DEVICE = [INHERIT, { value: "center", label: "Centrado" }, { value: "start", label: "Al principio" }, { value: "end", label: "Al final" }];
+const CONTROLS_PLACE_DEVICE = [INHERIT, { value: "below", label: "Debajo" }, { value: "above", label: "Encima" }];
 function carouselExtraFields(p: string, when: { key: string; value: string }, full: boolean): FieldDef[] {
   const k = (n: string) => carKey(p, n);
   const o = { optional: true as const, onlyWhen: when };
@@ -227,6 +231,37 @@ function carouselExtraFields(p: string, when: { key: string; value: string }, fu
     { key: k("arrowsMobile"), label: "Flechas en móvil", kind: "select", ...o, options: INHERIT_ON_OFF },
     { key: k("dotsTablet"), label: "Indicadores en tableta", kind: "select", ...o, options: INHERIT_ON_OFF },
     { key: k("dotsMobile"), label: "Indicadores en móvil", kind: "select", ...o, options: INHERIT_ON_OFF },
+    // 032-034: posición y acabado de flechas, puntos, pausa y fila de controles
+    { key: k("arrowTop"), label: "Altura de las flechas en ordenador (% desde arriba)", kind: "text", ...o, max: 5, placeholder: "50", hint: "Solo con las flechas sobre las diapositivas o a los lados. Vacío = centradas." },
+    { key: k("arrowPrevX"), label: "Flecha anterior en ordenador: distancia al borde (px)", kind: "text", ...o, max: 5, hint: "De -200 a 600. Negativo = sobresale. Vacío = la de siempre." },
+    { key: k("arrowNextX"), label: "Flecha siguiente en ordenador: distancia al borde (px)", kind: "text", ...o, max: 5 },
+    { key: k("arrowPosTablet"), label: "Posición de las flechas en tableta", kind: "select", ...o, options: ARROW_POS_DEVICE },
+    { key: k("arrowTopTablet"), label: "Altura de las flechas en tableta (% desde arriba)", kind: "text", ...o, max: 5 },
+    { key: k("arrowPrevXTablet"), label: "Flecha anterior en tableta: distancia al borde (px)", kind: "text", ...o, max: 5 },
+    { key: k("arrowNextXTablet"), label: "Flecha siguiente en tableta: distancia al borde (px)", kind: "text", ...o, max: 5 },
+    { key: k("arrowPosMobile"), label: "Posición de las flechas en móvil", kind: "select", ...o, options: ARROW_POS_DEVICE },
+    { key: k("arrowTopMobile"), label: "Altura de las flechas en móvil (% desde arriba)", kind: "text", ...o, max: 5 },
+    { key: k("arrowPrevXMobile"), label: "Flecha anterior en móvil: distancia al borde (px)", kind: "text", ...o, max: 5 },
+    { key: k("arrowNextXMobile"), label: "Flecha siguiente en móvil: distancia al borde (px)", kind: "text", ...o, max: 5 },
+    { key: k("arrowBgAlpha"), label: "Opacidad del fondo de las flechas (%)", kind: "text", ...o, max: 3, placeholder: "100" },
+    { key: k("arrowBorderColor"), label: "Color del borde de las flechas", kind: "color", ...o },
+    { key: k("arrowBorderAlpha"), label: "Opacidad del borde de las flechas (%)", kind: "text", ...o, max: 3, placeholder: "100" },
+    { key: k("arrowBlur"), label: "Desenfoque detrás de las flechas (px)", kind: "text", ...o, max: 3 },
+    { key: k("arrowHoverColor"), label: "Color de las flechas al pasar el ratón", kind: "color", ...o },
+    { key: k("arrowHoverBg"), label: "Fondo de las flechas al pasar el ratón", kind: "color", ...o },
+    { key: k("dotGapPx"), label: "Separación entre puntos (px)", kind: "text", ...o, max: 3 },
+    { key: k("dotActiveColor2"), label: "Segundo color del indicador activo (degradado)", kind: "color", ...o },
+    { key: k("dotHalo"), label: "Halo del indicador activo (px)", kind: "text", ...o, max: 3, hint: "De 0 a 24. Toma el color del indicador activo." },
+    { key: k("pausePx"), label: "Tamaño del botón de pausa (px)", kind: "text", ...o, max: 3, placeholder: "32", hint: "De 24 a 72." },
+    { key: k("controlsAlign"), label: "Alineación de los controles en ordenador", kind: "select", ...o, options: [{ value: "center", label: "Centrado" }, { value: "start", label: "Al principio" }, { value: "end", label: "Al final" }] },
+    { key: k("controlsAlignTablet"), label: "Alineación de los controles en tableta", kind: "select", ...o, options: CONTROLS_ALIGN_DEVICE },
+    { key: k("controlsAlignMobile"), label: "Alineación de los controles en móvil", kind: "select", ...o, options: CONTROLS_ALIGN_DEVICE },
+    { key: k("controlsInset"), label: "Sangría de los controles en ordenador (%)", kind: "text", ...o, max: 4, hint: "Deja ese espacio en el lado hacia el que se alinean. De 0 a 60." },
+    { key: k("controlsInsetTablet"), label: "Sangría de los controles en tableta (%)", kind: "text", ...o, max: 4 },
+    { key: k("controlsInsetMobile"), label: "Sangría de los controles en móvil (%)", kind: "text", ...o, max: 4 },
+    { key: k("controlsPlace"), label: "Sitio de los controles en ordenador", kind: "select", ...o, options: [{ value: "below", label: "Debajo" }, { value: "above", label: "Encima" }] },
+    { key: k("controlsPlaceTablet"), label: "Sitio de los controles en tableta", kind: "select", ...o, options: CONTROLS_PLACE_DEVICE },
+    { key: k("controlsPlaceMobile"), label: "Sitio de los controles en móvil", kind: "select", ...o, options: CONTROLS_PLACE_DEVICE },
   );
   return f;
 }
