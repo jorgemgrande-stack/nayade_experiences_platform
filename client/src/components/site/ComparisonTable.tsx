@@ -3,7 +3,7 @@
  * Resúmenes de columna, diferencias clave con ancla, grupos plegables, «solo diferencias» con contador accesible y tabla con
  * desplazamiento horizontal enfocable. El precio de una columna enlazada sale SIEMPRE del catálogo (regla de oro de priceRef).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, CircleDot, Link2, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SmartLink } from "@/components/site/SmartLink";
@@ -34,6 +34,21 @@ const GROUP = {
   accent: { row: "border-t border-border bg-primary/10", name: "" },
   line: { row: "border-t-2 border-primary", name: "" },
   caps: { row: "border-t border-border bg-muted/60", name: "text-xs uppercase tracking-wide" },
+} as const;
+
+/**
+ * «En pantallas estrechas» (por debajo de 900 px): el nombre de la fila encima y los valores en una rejilla de tantas
+ * columnas como opciones. Las clases van aquí para que Tailwind las vea; sin la opción no se añade ninguna.
+ */
+const STACK = {
+  table: "max-[900px]:block min-[900px]:[min-width:var(--cmp-min)]",
+  group: "max-[900px]:block",
+  row: "max-[900px]:grid max-[900px]:[grid-template-columns:repeat(var(--cmp-n),minmax(0,1fr))]",
+  head: "max-[900px]:static max-[900px]:col-span-full max-[900px]:w-full max-[900px]:bg-muted/40 max-[900px]:py-2",
+  cell: "max-[900px]:min-w-0 max-[900px]:px-1.5 max-[900px]:text-xs",
+  corner: "max-[900px]:sr-only",
+  empty: "max-[900px]:hidden",
+  sticky: "max-[900px]:sticky max-[900px]:top-0 max-[900px]:z-20 max-[900px]:bg-background",
 } as const;
 
 /** Precio de una columna enlazada: nunca el texto manual; sin fuente conectada, «No disponible». */
@@ -87,7 +102,12 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
   const hasFooter = cols.some((c) => c.cta);
 
   const visible = (r: CmpRow) => !onlyDiffs || rowDiffers(r);
-  const shown = sections.reduce((n, s) => n + (s.name !== null && closed.has(s.id) ? 0 : s.rows.filter(visible).length), 0);
+  const shown = sections.reduce((n, s) => n + s.rows.filter((r) => visible(r) && (r.pin || s.name === null || !closed.has(s.id))).length, 0);
+  // Apilado en pantallas estrechas: al cambiar el `display` de la tabla se declaran sus papeles para los lectores de pantalla
+  const stack = d.narrow === "stack" || d.narrow === "stackHeader";
+  const stickyHead = d.narrow === "stackHeader";
+  const st = (cls: string) => (stack ? cls : undefined);
+  const role = (name: "table" | "rowgroup" | "row" | "columnheader" | "rowheader" | "cell") => (stack ? name : undefined);
   const differing = sections.reduce((n, s) => n + s.rows.filter(rowDiffers).length, 0);
   const status = onlyDiffs ? fill(w.diffsOnly, { n: differing }) : fill(w.showing, { n: shown, total: model.rowCount });
 
@@ -175,13 +195,13 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
       </div>
 
       {/* Desplazamiento horizontal dentro de su caja (nunca de la página); enfocable para usarlo con teclado */}
-      <div className="max-w-full overflow-x-auto rounded-xl border border-border" tabIndex={0} role="region" aria-label={d.title ? `${w.region}: ${d.title}` : w.region} data-testid="comparador-tabla">
-        <table className="w-full border-collapse text-sm" style={{ minWidth }}>
-          <thead>
-            <tr className={header.row}>
-              <th scope="col" className={cn("sticky left-0 z-10 w-48 p-3 text-left", header.corner)}><span className="sr-only">{w.feature}</span></th>
+      <div className={cn("max-w-full overflow-x-auto rounded-xl border border-border", stickyHead && "max-[900px]:overflow-visible")} tabIndex={0} role="region" aria-label={d.title ? `${w.region}: ${d.title}` : w.region} data-testid="comparador-tabla">
+        <table role={role("table")} className={cn("w-full border-collapse text-sm", st(STACK.table))} style={(stack ? { "--cmp-min": minWidth, "--cmp-n": cols.length } : { minWidth }) as CSSProperties}>
+          <thead role={role("rowgroup")} className={cn(st(STACK.group), stickyHead && STACK.sticky) || undefined}>
+            <tr role={role("row")} className={cn(header.row, st(STACK.row))}>
+              <th role={role("columnheader")} scope="col" className={cn("sticky left-0 z-10 w-48 p-3 text-left", header.corner, st(STACK.corner))}><span className="sr-only">{w.feature}</span></th>
               {cols.map((c, i) => (
-                <th key={i} scope="col" className={cn("p-3 text-center font-semibold [overflow-wrap:anywhere]", c.highlighted && header.hl)}>{c.name}</th>
+                <th key={i} role={role("columnheader")} scope="col" className={cn("p-3 text-center font-semibold [overflow-wrap:anywhere]", c.highlighted && header.hl, st(STACK.cell))}>{c.name}</th>
               ))}
             </tr>
           </thead>
@@ -190,10 +210,10 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
             const isClosed = s.name !== null && closed.has(s.id);
             if (s.name !== null && onlyDiffs && !rows.length) return null;
             return (
-              <tbody key={s.id}>
+              <tbody key={s.id} role={role("rowgroup")} className={st(STACK.group)}>
                 {s.name !== null && (
-                  <tr className={groupLook.row}>
-                    <th scope="rowgroup" colSpan={cols.length + 1} className="p-0 text-left">
+                  <tr role={role("row")} className={cn(groupLook.row, st(STACK.group))}>
+                    <th role={role("rowheader")} scope="rowgroup" colSpan={cols.length + 1} className={cn("p-0 text-left", st(STACK.group))}>
                       {s.fold ? (
                         <button type="button" aria-expanded={!isClosed} aria-label={s.note ? `${fill(w.group, { name: s.name })}. ${s.note}` : fill(w.group, { name: s.name })} onClick={() => toggle(s.id)} data-testid="comparador-grupo" className="flex w-full items-center gap-2 p-3 text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                           <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", isClosed && "-rotate-90")} aria-hidden="true" />
@@ -211,9 +231,10 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
                 )}
                 {rows.map((r) => {
                   const anchor = rowAnchor(blockId || uid, r);
+                  const hidden = isClosed && !r.pin;
                   return (
-                    <tr key={r.index} id={anchor} hidden={isClosed} className="border-t border-border" data-testid="comparador-fila">
-                      <th scope="row" tabIndex={-1} data-row-head className="sticky left-0 z-10 bg-background p-3 text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <tr key={r.index} role={role("row")} id={anchor} hidden={hidden} className={cn("border-t border-border", !hidden && st(STACK.row))} data-testid="comparador-fila">
+                      <th role={role("rowheader")} scope="row" tabIndex={-1} data-row-head className={cn("sticky left-0 z-10 bg-background p-3 text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", st(STACK.head))}>
                         <span className="flex items-start gap-1.5">
                           <span className="min-w-0 [overflow-wrap:anywhere]">{r.kind === "price" ? (r.feature || w.price) : r.feature}</span>
                           <a href={`#${anchor}`} aria-label={fill(w.link, { name: r.feature || w.price })} className="shrink-0 rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.preventDefault(); window.history.replaceState(null, "", `#${anchor}`); }}>
@@ -222,7 +243,7 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
                         </span>
                       </th>
                       {cols.map((c, i) => (
-                        <td key={i} className={colCell(c)}>
+                        <td key={i} role={role("cell")} className={cn(colCell(c), st(STACK.cell))}>
                           {r.kind === "price" ? <ColPrice col={c} lang={lang} compact follow={follow} /> : <CellValue value={r.cells[i] ?? ""} w={w} />}
                         </td>
                       ))}
@@ -233,11 +254,11 @@ export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: B
             );
           })}
           {hasFooter && (
-            <tfoot>
-              <tr className="border-t-2 border-border" data-testid="comparador-pie">
-                <td className="sticky left-0 z-10 bg-background p-3" />
+            <tfoot role={role("rowgroup")} className={st(STACK.group)}>
+              <tr role={role("row")} className={cn("border-t-2 border-border", st(STACK.row))} data-testid="comparador-pie">
+                <td role={role("cell")} className={cn("sticky left-0 z-10 bg-background p-3", st(STACK.empty))} />
                 {cols.map((c, i) => (
-                  <td key={i} className={colCell(c)}>
+                  <td key={i} role={role("cell")} className={cn(colCell(c), st(STACK.cell))}>
                     {c.cta && (
                       <SmartLink href={c.cta.url} preview={preview} className={cn(buttonVariants({ variant: c.cta.style === "primary" ? "default" : c.cta.style }), "h-auto min-h-11 w-full whitespace-normal text-center")}>
                         {c.cta.label}

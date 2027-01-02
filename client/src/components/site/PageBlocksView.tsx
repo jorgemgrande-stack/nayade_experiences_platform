@@ -2078,6 +2078,23 @@ function PriceBoxBlock({ b, first, preview }: { b: BlockOf<"pricebox">; first: b
   );
 }
 
+/** Tarjeta destacada: desplazamiento (solo desde 768 px), borde y sitio del distintivo. Lo de serie es el aspecto de siempre. */
+const FEATURED_LIFT = { sm: "md:-translate-y-2", none: "", md: "md:-translate-y-4", lg: "md:-translate-y-6" } as const;
+const FEATURED_BORDER = {
+  accent: "border-primary shadow-lg ring-1 ring-primary",
+  thick: "border-2 border-primary shadow-lg ring-2 ring-primary",
+  thin: "border-primary shadow-lg",
+  none: "border-border shadow-lg",
+} as const;
+const BADGE_POSITION = {
+  top: "absolute -top-3 left-1/2 -translate-x-1/2",
+  left: "absolute -top-3 left-6",
+  right: "absolute -top-3 right-6",
+  inside: "mb-3 self-start",
+} as const;
+/** Sitio del selector mensual/anual; «header» lo pone a la derecha del título (en móvil, debajo). */
+const BILLING_POSITION = { center: "mx-auto mb-8", left: "mr-auto mb-8", right: "ml-auto mb-8", header: "mx-auto md:mx-0 md:shrink-0" } as const;
+
 const PRICE_COLS: Record<number, string> = { 1: "max-w-md mx-auto", 2: "md:grid-cols-2 max-w-4xl mx-auto", 3: "md:grid-cols-3", 4: "md:grid-cols-2 lg:grid-cols-4", 5: "md:grid-cols-3", 6: "md:grid-cols-3" };
 
 /** Tabla de precios: los importes son textos de la empresa (no se cobra desde aquí). */
@@ -2112,16 +2129,17 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
     applyPeriodFromUrl(cfg);
     return registerPeriodControl();
   }, [toggle, cfg]);
-  return (
-    <section className="container py-10 md:py-14">
-      {(d.title || d.intro || ed) && (
-        <div className="mx-auto mb-8 max-w-2xl text-center md:mb-10">
-          <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
-          <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
-        </div>
-      )}
-      {toggle && (
-        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className="mx-auto mb-8 flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold">
+  const position = d.billingPosition ?? "center";
+  const inHeader = toggle && position === "header";
+  const hasHeading = !!(d.title || d.intro || ed);
+  const heading = hasHeading && (
+    <div className={inHeader ? "max-w-2xl text-center md:text-left" : "mx-auto mb-8 max-w-2xl text-center md:mb-10"}>
+      <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={headingClass(first)} placeholder="Título" />
+      <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
+    </div>
+  );
+  const selector = toggle && (
+        <div role="radiogroup" aria-label={bw.monthly + " / " + bw.annual} onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); const next = e.key === "ArrowLeft" || e.key === "ArrowUp" ? "monthly" : "yearly"; setPeriod(next); const radios = e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]"); radios[next === "yearly" ? 1 : 0]?.focus(); } }} className={cn(BILLING_POSITION[position] ?? BILLING_POSITION.center, "flex w-fit items-center gap-1 rounded-full border border-border bg-card p-1 text-sm font-semibold")}>
           {([false, true] as const).map((isAnnual) => (
             <button
               key={String(isAnnual)}
@@ -2139,6 +2157,19 @@ function PricingBlock({ b, first, preview }: { b: BlockOf<"pricing">; first: boo
           ))}
           <span className="sr-only" role="status" aria-live="polite">{annual ? d.annualLabel || bw.annual : d.monthlyLabel || bw.monthly}</span>
         </div>
+  );
+  return (
+    <section className="container py-10 md:py-14">
+      {inHeader ? (
+        <div className={cn("mb-8 flex flex-col items-center gap-4 md:mb-10 md:flex-row md:items-end", hasHeading ? "md:justify-between" : "md:justify-end")}>
+          {heading}
+          {selector}
+        </div>
+      ) : (
+        <>
+          {heading}
+          {selector}
+        </>
       )}
       <div {...geoAttr(b, "content")} className={cn("grid items-stretch gap-6", PRICE_COLS[d.plans.length] ?? PRICE_COLS[3])}>
         {d.plans.map((p, i) => (
@@ -2158,6 +2189,7 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   const status = usePriceProjection(effRead, lang);
   const view = linked ? linkedPriceView(effRead, status, lang) : null;
         const hl = p.highlighted === "on";
+        const badgeAt = d.badgePosition ?? "top";
         // Un plan enlazado nunca usa los precios manuales (tampoco los anuales): su tarifa la gobierna el selector vía `effRead`
         const useAnnual = !linked && toggle && annual && !!p.priceAnnual;
         const price = useAnnual ? p.priceAnnual! : p.price;
@@ -2171,9 +2203,9 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
   // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
   const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
   return (
-          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? "border-primary shadow-lg ring-1 ring-primary md:-translate-y-2" : "border-border", sk.cls)}>
+          <article key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("relative flex flex-col rounded-2xl border bg-card p-6 text-card-foreground shadow-sm", hl ? cn(FEATURED_BORDER[d.featuredBorder ?? "accent"], FEATURED_LIFT[d.featuredLift ?? "sm"]) : "border-border", sk.cls)}>
             {sk.layers}
-            {hl && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{recommended}</span>}
+            {hl && badgeAt !== "none" && <span className={cn(BADGE_POSITION[badgeAt], "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground", p.badge && "w-max max-w-[calc(100%-3rem)] text-center [overflow-wrap:anywhere]")}>{p.badge || recommended}</span>}
             <Txt k={`plans.${i}.name`} value={p.name} as={d.title && !first ? "h3" : "h2"} className="min-w-0 max-w-full [overflow-wrap:anywhere] font-heading text-lg font-semibold text-foreground" placeholder="Nombre del plan" />
             <Txt k={`plans.${i}.description`} value={p.description} as="p" className="mt-1 [overflow-wrap:anywhere] text-sm text-muted-foreground" placeholder="Descripción (opcional)" />
             {view ? (
@@ -2884,7 +2916,10 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const siteLocale = useSiteLocale().locale;
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
-  const renderLink = (href: string, children: ReactNode, className?: string) => (
+  // Un enlace con apariencia de texto no recibe la precisión de los botones del bloque
+  const renderLink = (href: string, children: ReactNode, className?: string, plain?: boolean) => plain ? (
+    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+  ) : (
     <SmartLink href={href} preview={preview} data-bx-btn={b.bx ? "" : undefined} className={className}>{children}</SmartLink>
   );
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
