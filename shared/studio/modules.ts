@@ -312,6 +312,8 @@ const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => 
   return [...all.filter((o) => o.value === first), ...all.filter((o) => o.value !== first)];
 };
 const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
+const CRUMB_SEPARATORS = [{ value: "chevron", label: "Flecha" }, { value: "slash", label: "Barra" }];
+const COLUMNS_RATIOS = [{ value: "4-3", label: "4:3 (de serie)" }, { value: "16-10", label: "16:10" }, { value: "16-9", label: "16:9" }, { value: "3-2", label: "3:2" }, { value: "1-1", label: "Cuadrada" }, { value: "4-5", label: "Vertical 4:5" }, { value: "natural", label: "La de la imagen" }];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
 export const MODULES: readonly ModuleDef[] = [
@@ -375,6 +377,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
   ]),
   mod("text", "basicos", "text", "texto enriquecido titulo y texto parrafo contenido negrita cursiva lista enlace editor", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título de la sección (opcional)", kind: "text", max: 200, inline: true },
     { key: "html", label: "Texto", kind: "rich", inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
@@ -425,6 +428,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
   ]),
+  mod("breadcrumbs", "basicos", "breadcrumbs", "migas de pan breadcrumbs ruta navegacion donde estoy cabecera", [
+    { key: "separator", label: "Separador de las migas", kind: "select", options: CRUMB_SEPARATORS },
+  ], { note: "Son automáticas: se activan y se nombran en Ajustes de la página. La portada no lleva migas. Con este bloque no se pinta además la franja superior." }),
   mod("spacer", "basicos", "spacer", "espaciador espacio hueco separacion margen aire altura", [
     { key: "size", label: "Altura", kind: "select", options: [{ value: "s", label: "Pequeña" }, { value: "m", label: "Media" }, { value: "l", label: "Grande" }, { value: "xl", label: "Muy grande" }] },
     { key: "mobileSize", label: "En el móvil", kind: "select", options: [{ value: "same", label: "Igual" }, { value: "half", label: "La mitad" }] },
@@ -441,6 +447,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
   ]),
   mod("accordion", "estructura", "accordion", "acordeon desplegable plegable apartados secciones contenido ocultar mostrar", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "deepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, options: [{ value: "off", label: "Solo los que tengan ancla propia" }, { value: "on", label: "Todos (ancla derivada del nombre)" }], hint: "Abre el apartado al entrar con #ancla y actualiza la dirección al abrirlo." },
     { key: "toggleAll", label: "Botones «Abrir todo» y «Cerrar todo»", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
@@ -448,6 +455,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "marker", label: "Indicador de cada apartado", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por apartado" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
@@ -507,6 +517,8 @@ export const MODULES: readonly ModuleDef[] = [
     ...carouselExtraFields("car", { key: "carPro", value: "on" }, true),
   ], { note: "Se pasa de diapositiva con las flechas, los indicadores, el dedo o el teclado. El avance automático se detiene al pasar el ratón o al tocar, y no se activa si la persona prefiere menos movimiento. Mientras editas, la presentación no avanza sola." }),
   mod("hero", "secciones", "hero", "cabecera portada banner imagen grande antetitulo boton secundario enlaces", [
+    { key: "crumbs", label: "Migas de pan", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Automáticas" }], hint: "Salen encima del antetítulo. Se activan y se nombran en Ajustes de la página." },
+    { key: "crumbsSeparator", label: "Separador de las migas", kind: "select", optional: true, options: CRUMB_SEPARATORS, onlyWhen: { key: "crumbs", value: "on" } },
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, por ejemplo «Plataforma de gestión»." },
     { key: "title", label: "Titular", kind: "text", max: 200, inline: true },
     { key: "titleHighlight", label: "Segunda parte del titular (otro color)", kind: "text", optional: true, max: 200, inline: true },
@@ -541,7 +553,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "icon", label: "Icono", kind: "select", options: HERO_LINK_ICONS },
       ],
     },
-    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }], advanced: true },
+    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }, { value: "fade", label: "Foto lateral fundida con el fondo" }], advanced: true },
   ]),
   mod("columns", "secciones", "columns", "columnas texto imagen dos", [
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, independiente de él." },
@@ -550,10 +562,13 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
     { key: "imageAlt", label: ALT, kind: "text", max: 300 },
     { key: "imagePosition", label: "Imagen a la", kind: "select", options: [{ value: "left", label: "Izquierda" }, { value: "right", label: "Derecha" }] },
+    { key: "ratio", label: "Proporción de la foto en ordenador", kind: "select", optional: true, options: COLUMNS_RATIOS },
+    { key: "ratioMobile", label: "Proporción de la foto en móvil", kind: "select", optional: true, options: [{ value: "same", label: "Igual que en ordenador" }, { value: "4-3", label: "4:3" }, ...COLUMNS_RATIOS.slice(1)] },
     { key: "buttonLabel", label: "Texto del botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
   ]),
   mod("cta", "marketing", "cta", "llamada accion cta contacto destacado", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "text", label: "Texto", kind: "text", max: 500, multiline: true, inline: true },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, inline: true },
@@ -697,6 +712,7 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
     { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
@@ -1102,10 +1118,14 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("faq", "contenido", "faq", "preguntas frecuentes faq acordeon dudas", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "marker", label: "Indicador de cada pregunta", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por pregunta" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Preguntas", kind: "list", max: 30, itemLabel: "Pregunta", newItem: { question: "Nueva pregunta", answer: "Su respuesta." },
@@ -1444,7 +1464,7 @@ export interface LibraryElementGroup {
  * en una y solo una.
  */
 export const LIBRARY_ELEMENTS: readonly LibraryElementGroup[] = [
-  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "html", "page_accent"] },
+  { key: "basicos", label: "Básicos", types: ["heading", "text", "image", "button", "button_group", "icon", "separator", "spacer", "breadcrumbs", "html", "page_accent"] },
   { key: "estructura", label: "Estructura", types: ["section", "columns", "accordion", "tabs", "modal", "floating"] },
   { key: "medios", label: "Medios", types: ["video", "gallery", "carousel", "before_after", "podcast", "map"] },
   { key: "portadas", label: "Portadas", types: ["hero", "slideshow"] },

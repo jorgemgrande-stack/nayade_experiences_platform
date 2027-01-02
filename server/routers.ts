@@ -693,6 +693,7 @@ export const appRouter = router({
           const { filterScheduledBlocks } = await import("../shared/pageBlocks");
           const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
           return await attachPageBlockStates({
+            ...(await (await import("./studioPageSeo")).crumbsForServedPage(input, row.slug)),
             slug: row.slug,
             title: renderSiteTokens(i18n.page.title, tokens),
             html: "",
@@ -705,6 +706,7 @@ export const appRouter = router({
         const { attachPageBlockStates } = await import("./dataSources/attachPageBlockStates");
         return await attachPageBlockStates({
           ...(i18n?.kind === "fallback" ? { i18n: { locale: i18n.locale, htmlLang: i18n.htmlLang, fallback: true } } : {}),
+          ...(await (await import("./studioPageSeo")).crumbsForServedPage(input, row.slug)),
           slug: row.slug,
           title: renderSiteTokens(row.title, tokens),
           html: renderSiteTokens(sanitizeRichHtml(plainTextToHtml(row.content ?? "")), tokens),
@@ -1639,10 +1641,15 @@ export const appRouter = router({
             const page = await repo.principalPageBySlug(input.slug);
             const row = page ? await repo.pageTranslation(page.id, input.locale!.trim().toLowerCase()) : null;
             const blocks = row?.draftBlocks ?? row?.publishedBlocks ?? null;
-            return row && blocks ? { slug: input.slug, title: row.title, blocks: renderBlockTokens(blocks, tokens) } : null;
+            if (!row || !blocks) return null;
+            const { crumbsForDraftPage } = await import("./studioPageSeo");
+            return { slug: input.slug, title: row.title, blocks: renderBlockTokens(blocks, tokens), pageCrumbs: await crumbsForDraftPage({ slug: input.slug, title: row.title, locale: input.locale }) };
           });
         }
-        return getPagePreview(input.slug, tokens);
+        const preview = await getPagePreview(input.slug, tokens);
+        if (!preview) return preview;
+        const { crumbsForDraftPage } = await import("./studioPageSeo");
+        return { ...preview, pageCrumbs: await crumbsForDraftPage({ slug: preview.slug, title: preview.title }) };
       }),
 
     /** Solo el título y la descripción para buscadores de una página (no toca contenido, bloques ni publicación). */

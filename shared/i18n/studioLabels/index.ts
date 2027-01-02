@@ -57,6 +57,7 @@ import { STUDIO_DE_TARJETAS_APARIENCIA } from "./tarjetasApariencia";
 import { STUDIO_DE_VISIBILIDAD_ANCHURA } from "./visibilidadAnchura";
 import { STUDIO_DE_GEOMETRIA_INTERIOR } from "./geometriaInterior";
 import { STUDIO_DE_BORRADOR_CABECERA } from "./borradorCabecera";
+import { STUDIO_DE_MIGAS_CABECERA } from "./migasCabecera";
 import { STUDIO_DE_CAPAS_GEOMETRIA } from "./capasGeometria";
 import { STUDIO_DE_CARRUSEL_PESTANAS } from "./carruselPestanas";
 
@@ -73,6 +74,7 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_CABECERAS,
   ...STUDIO_DE_PARTES_INTERIORES,
   ...STUDIO_DE_ANTETITULO_TEXTO_IMAGEN,
+  ...STUDIO_DE_MIGAS_CABECERA,
   ...STUDIO_DE_CAPAS_DEGRADADO,
   ...STUDIO_DE_REJILLAS_DISPOSITIVO,
   ...STUDIO_DE_DESBORDE_EDITOR,
