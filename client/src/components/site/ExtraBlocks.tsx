@@ -192,13 +192,19 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
 const TAB_IMAGE_RATIOS: Record<string, [number, number]> = { "16-10": [1600, 1000], "16-9": [1600, 900], "3-2": [1500, 1000], "4-3": [1600, 1200], "1-1": [1200, 1200] };
 
 /** Número con color propio: suave en reposo y macizo en la pestaña activa, con el texto que más contraste tenga. */
-export function numberStyle(color: string | undefined, active: boolean): { color: string; backgroundColor: string } | undefined {
+export function numberStyle(color: string | undefined, active: boolean, color2?: string): { color: string; backgroundColor: string; backgroundImage?: string } | undefined {
   const m = /^#([0-9a-f]{6})$/i.exec(color ?? "");
+  const m2 = /^#([0-9a-f]{6})$/i.exec(color2 ?? "");
   if (!m) return undefined;
   // En reposo el número va sobre un fondo suave: se mezcla con el color del texto del tema para que se lea en claro y en oscuro
   if (!active) return { color: `color-mix(in srgb, #${m[1]} 40%, var(--foreground))`, backgroundColor: `#${m[1]}2e` };
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return { color: 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}` };
+  const lum = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // Con degradado, el texto se elige sobre la media de los dos colores
+  const l = m2 ? (lum(m[1]) + lum(m2[1])) / 2 : lum(m[1]);
+  return { color: l > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}`, ...(m2 ? { backgroundImage: `linear-gradient(135deg,#${m[1]},#${m2[1]})` } : {}) };
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
@@ -255,6 +261,13 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const num = (i: number) => String(i + 1).padStart(2, "0");
+  // 050: tamaño y radio propios del número (px); sin ellos, los de siempre
+  const px = (v: string | undefined, min: number, max: number) => {
+    const n = v?.trim() ? Number(v.replace(",", ".")) : NaN;
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : undefined;
+  };
+  const numSize = px(d.numberSize, 20, 96), numRadius = px(d.numberRadius, 0, 48);
+  const numberBox = numSize !== undefined || numRadius !== undefined ? { ...(numSize !== undefined ? { width: numSize, height: numSize } : {}), ...(numRadius !== undefined ? { borderRadius: numRadius } : {}) } : undefined;
   const anim = d.transition && d.transition !== "none" ? d.transition : null;
   const animMs = Number(d.transitionMs ?? "300") || 300;
   const hideSelector = d.selector === "hide";
@@ -408,7 +421,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
                 : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.activeMark === "arrow" && "inline-flex items-center gap-2", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
             )}
           >
-            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberStyle(t.numberColor, on)}>{num(i)}</span>}
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberBox ? { ...numberBox, ...numberStyle(t.numberColor, on, t.numberColor2) } : numberStyle(t.numberColor, on, t.numberColor2)}>{num(i)}</span>}
             <span {...inner.attrs(`items.${i}.label`)} className={cn("min-w-0 flex-1", inner.hidden(`items.${i}.label`) && "sr-only")}>{t.label || `${words().tab} ${i + 1}`}</span>
             {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
             {d.activeMark === "arrow" && <ArrowRight className={cn("h-4 w-4 shrink-0", !on && "invisible")} aria-hidden="true" />}

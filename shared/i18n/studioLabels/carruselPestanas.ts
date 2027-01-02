@@ -10,4 +10,9 @@ export const STUDIO_DE_CARRUSEL_PESTANAS: Record<string, string> = {
   "4:3": "4:3",
   "Cuadrada": "Quadratisch",
   "Con una proporción, el hueco se reserva antes de cargar y el panel no salta al cambiar de pestaña.": "Mit einem Seitenverhältnis wird der Platz vor dem Laden reserviert und das Panel springt beim Reiterwechsel nicht.",
+  "Tamaño del número (px)": "Größe der Nummer (px)",
+  "De 20 a 96. Vacío: 36.": "Von 20 bis 96. Leer: 36.",
+  "Radio del número (px)": "Eckenradius der Nummer (px)",
+  "De 0 a 48.": "Von 0 bis 48.",
+  "Segundo color del número (degradado en la activa)": "Zweite Farbe der Nummer (Verlauf beim aktiven Reiter)",
 };
