@@ -2621,7 +2621,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     plain: (k) => !ed && partIdle(b, k),
   }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
-  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} preview={preview || !!ed} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
