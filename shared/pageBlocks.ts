@@ -894,6 +894,9 @@ export type PageBlock = { [K in BlockType]: { id: string; type: K; data: BlockDa
 export type BlockOf<K extends BlockType> = Extract<PageBlock, { type: K }>;
 
 /** Límites del contenido de una página. */
+/** `static_pages.content` es TEXT (64 KB): tope en bytes del HTML resumido que se guarda al publicar. */
+export const SUMMARY_HTML_MAX_BYTES = 65000;
+
 export const PAGE_LIMITS = { blocks: 300, galleryImages: 24, html: 50_000, title: 200, short: 300, url: 1000, listItems: 30, long: 2000 } as const;
 
 /** Nombre y descripción de cada bloque en el editor (sin términos técnicos). */

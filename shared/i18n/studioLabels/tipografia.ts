@@ -110,4 +110,6 @@ export const STUDIO_DE_TIPOGRAFIA: Record<string, string> = {
   "Aplicar a la selección": "Auf Markierung anwenden",
   "Quitar marcas": "Markierungen entfernen",
   "Cancelar": "Abbrechen",
+  "Respetar los saltos escritos en los textos de párrafo": "Eingegebene Umbrüche in Absatztexten beibehalten",
+  "Vale para todo el bloque: subtítulos, descripciones y textos escritos sin formato. Con ello, «Ignorar en» (en «Todo el texto» o «Texto») actúa también en ellos.": "Gilt für den ganzen Block: Untertitel, Beschreibungen und unformatierte Texte. Damit wirkt „Ignorieren in“ (unter „Gesamter Text“ oder „Text“) auch bei ihnen.",
 };
