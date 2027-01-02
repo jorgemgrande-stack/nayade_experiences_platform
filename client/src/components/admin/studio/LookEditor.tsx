@@ -154,6 +154,7 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
               </div>
               <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} step={0.5} unit="%" onChange={(n) => edge(side, { alpha: n >= 100 ? undefined : n })} />
               <Swatches value={e?.color} label={tx("Color del borde")} onPick={(c) => edge(side, { color: c })} />
+              <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => edge(side, { alpha: n })} />
             </div>
           );
         })}

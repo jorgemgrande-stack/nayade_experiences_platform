@@ -118,6 +118,16 @@ describe("Alta en el CRM central", () => {
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
 
+  it("los datos dados llegan en el texto de la solicitud aunque el lead ya exista, sin cambiar su ficha", async () => {
+    const { store, crm, service } = setup();
+    await crm.createLead({ name: "Nombre del equipo", email: "equipo@cliente.example", phone: "600 000 001" }, "ana");
+    const message = "[Recepcionista IA · llamada] Presupuesto: Precio · Datos de contacto: Ana Prueba, +34600000001, ana@ejemplo.es";
+    await service.receive(toCapturedLead("big-elephant", row({ message, phone: "+34600000001", email: "ana@ejemplo.es", name: "Ana Prueba" })));
+    const leads = await store.list("leads");
+    expect(leads.map((l) => [l.name, l.email])).toEqual([["Nombre del equipo", "equipo@cliente.example"]]);
+    expect((await store.list("leadRequests"))[0].message).toContain("Ana Prueba, +34600000001, ana@ejemplo.es");
+  });
+
   it("dos envíos simultáneos de la misma captura no duplican", async () => {
     const { store, service } = setup();
     await Promise.all([service.receive(captured()), service.receive(captured())]);
