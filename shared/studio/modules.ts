@@ -216,6 +216,8 @@ function carouselExtraFields(p: string, when: { key: string; value: string }, fu
     { key: k("arrowImage"), label: "Imagen propia para las flechas", kind: "image", optional: true, onlyWhen: when },
     { key: k("arrowColor"), label: "Color de las flechas", kind: "color", ...o },
     { key: k("arrowBg"), label: "Fondo de las flechas", kind: "color", ...o },
+    { key: k("dotPx"), label: "Tamaño exacto del punto (px)", kind: "text", ...o, max: 4, placeholder: "11", hint: "Diámetro del punto o alto de la barra. Vacío = el de la lista." },
+    { key: k("dotActivePx"), label: "Anchura del punto activo (px)", kind: "text", ...o, max: 4, hint: "Igual que el tamaño: activo redondo. Mayor: alargado. Vacío = el de serie." },
     { key: k("dotColor"), label: "Color de los indicadores", kind: "color", ...o },
     { key: k("dotActiveColor"), label: "Color del indicador activo", kind: "color", ...o },
     { key: k("pauseColor"), label: "Color del botón de pausa", kind: "color", ...o },
@@ -247,6 +249,7 @@ const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
 const SVG_LABEL = "Icono propio (código SVG)";
 const SVG_HINT = "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.";
 
+const ICON_LAYOUT_DEVICE = [{ value: "auto", label: "Como en la pantalla mayor" }, { value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }];
 const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: string, fields: FieldDef[], extra: { capability?: string; note?: string } = {}): ModuleDef => ({
   type, label: info(type).label, description: info(type).description, family, icon, keywords, fields, ...extra,
 });
@@ -327,6 +330,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }] },
     { key: "carAutoplay", label: "Avance automático del carrusel", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "carInterval", label: "Segundos por diapositiva", kind: "text", optional: true, max: 3, placeholder: "5", onlyWhen: { key: "composition", value: "carousel" } },
+    { key: "carOverflow", label: "Recorte de la diapositiva", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "clip", label: "Recortar lo que sobresale" }, { value: "visible", label: "Dejar sobresalir (giro, placa, sombra, pie flotante)" }] },
     ...carouselExtraFields("car", { key: "composition", value: "carousel" }, true),
   ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [
@@ -403,6 +407,12 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
     { key: "shape", label: "Fondo del icono", kind: "select", options: [{ value: "none", label: "Sin fondo" }, { value: "circle", label: "Círculo" }] },
     { key: "color", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "text", label: "Texto" }] },
+    { key: "layout", label: "Disposición del texto", kind: "select", optional: true, options: [{ value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }] },
+    { key: "layoutTablet", label: "Disposición en tableta", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
+    { key: "layoutMobile", label: "Disposición en móvil", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
+    { key: "glyphColor", label: "Color propio del dibujo", kind: "color", optional: true },
+    { key: "boxColor", label: "Color propio del recuadro", kind: "color", optional: true },
+    { key: "boxColor2", label: "Segundo color del recuadro (degradado)", kind: "color", optional: true },
     { key: "boxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
@@ -694,8 +704,11 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "imageFrame", label: "Marco de las imágenes", kind: "select", optional: true, options: [{ value: "none", label: "Sin marco" }, { value: "browser", label: "Ventana de navegador" }] },
     { key: "frameDots", label: "Puntos de la ventana", kind: "select", optional: true, options: [{ value: "color", label: "De colores" }, { value: "first", label: "Solo el primero en color" }, { value: "muted", label: "Grises" }, { value: "none", label: "Sin puntos" }], onlyWhen: { key: "imageFrame", value: "browser" } },
     { key: "frameBarColor", label: "Color de la barra de la ventana", kind: "color", optional: true, onlyWhen: { key: "imageFrame", value: "browser" } },
+    { key: "imageRatio", label: "Proporción de las imágenes", kind: "select", optional: true, options: [{ value: "auto", label: "La de cada imagen" }, { value: "16-10", label: "16:10" }, { value: "16-9", label: "16:9" }, { value: "3-2", label: "3:2" }, { value: "4-3", label: "4:3" }, { value: "1-1", label: "Cuadrada" }], hint: "Con una proporción, el hueco se reserva antes de cargar y el panel no salta al cambiar de pestaña." },
     { key: "imageInset", label: "Margen alrededor de la imagen (px)", kind: "text", optional: true, sparse: true, max: 3, hint: "Separa la imagen del borde del panel sin mover el texto. De 0 a 80." },
     { key: "numbered", label: "Numerar las pestañas", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (01, 02…)" }] },
+    { key: "numberSize", label: "Tamaño del número (px)", kind: "text", optional: true, sparse: true, max: 3, hint: "De 20 a 96. Vacío: 36.", onlyWhen: { key: "numbered", value: "on" } },
+    { key: "numberRadius", label: "Radio del número (px)", kind: "text", optional: true, sparse: true, max: 3, hint: "De 0 a 48.", onlyWhen: { key: "numbered", value: "on" } },
     { key: "activeMark", label: "Señal en la pestaña activa", kind: "select", optional: true, options: [{ value: "none", label: "Ninguna" }, { value: "arrow", label: "Flecha al final" }] },
     { key: "stateColors", label: "Colores por estado (todas las pestañas)", kind: "stateColors", optional: true, hint: "Fondo, texto y borde de la pestaña y del panel en cada estado, por dispositivo. Vacío: los colores del tema." },
     { key: "deepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, options: [{ value: "off", label: "Solo las que tengan ancla propia" }, { value: "on", label: "Todas (ancla derivada del nombre)" }], hint: "Abre la pestaña al entrar con #ancla y actualiza la dirección al elegirla, para compartirla." },
@@ -717,6 +730,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "frameTitle", label: "Título en la barra de la ventana", kind: "text", sparse: true, max: 80 },
         { key: "numberColor", label: "Color del número de esta pestaña", kind: "color", sparse: true },
+        { key: "numberColor2", label: "Segundo color del número (degradado en la activa)", kind: "color", sparse: true },
         { key: "badge", label: "Etiqueta (opcional)", kind: "text", sparse: true, max: 40 },
         { key: "badgeState", label: "Insignia de estado (opcional)", kind: "select", sparse: true, options: [{ value: "none", label: "Sin estado" }, { value: "available", label: "Disponible" }, { value: "on_request", label: "Bajo solicitud" }, { value: "coming_soon", label: "Próximamente" }, { value: "in_preparation", label: "En preparación" }, { value: "limited", label: "Plazas limitadas" }, { value: "new", label: "Novedad" }, { value: "popular", label: "Más elegido" }, { value: "retired", label: "No disponible" }] },
         { key: "linkLabel", label: "Texto del enlace (opcional)", kind: "text", sparse: true, max: 60 },

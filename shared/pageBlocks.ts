@@ -187,14 +187,14 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+  tabs: { title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; imageRatio?: "auto" | "16-10" | "16-9" | "3-2" | "4-3" | "1-1"; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff; numberSize?: string; numberRadius?: string;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
   /** Hueco vertical con altura a elegir */
   spacer: { size: "s" | "m" | "l" | "xl"; mobileSize: "same" | "half" };
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
@@ -465,7 +465,7 @@ export interface TabItem {
   /** Título de la ventana que enmarca la imagen de esta pestaña */
   frameTitle?: string;
   /** Color del número de la pestaña (con «Numerar las pestañas»); vacío = los del tema */
-  numberColor?: string;
+  numberColor?: string; numberColor2?: string;
   /** ES-039: orden propio del interior de esta pestaña (lista de partes separada por comas; vacío = el de toda la pestañas) */
   order?: string;
   /** BE-03: orden propio de esta pestaña en tableta y móvil (herencia: móvil → tableta → escritorio) */
