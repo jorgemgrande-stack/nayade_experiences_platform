@@ -172,6 +172,11 @@ export interface StudioEdit {
 
 export const StudioEditContext = createContext<StudioEdit | null>(null);
 const BlockCtx = createContext<PageBlock | null>(null);
+/** 053: pestaña de la parte seleccionada en el editor (`items.N.campo`), para enseñarla en el lienzo. */
+const selectedTab = (ed: StudioEdit | null, blockId: string): number | undefined => {
+  const m = ed?.selectedPart?.blockId === blockId ? /^items\.(\d+)\./.exec(ed.selectedPart.key) : null;
+  return m ? Number(m[1]) : undefined;
+};
 /** Bloque bajo el puntero en el lienzo: solo se resalta el más interior (no la sección que lo contiene) */
 const HoverCtx = createContext<{ id: string | null; set: (id: string | null) => void } | null>(null);
 
@@ -2619,7 +2624,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     hidden: (k) => partGone(b, k),
     idle: (k) => partIdle(b, k),
     plain: (k) => !ed && partIdle(b, k),
-  }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
+  }} blockId={b.id} deepLinks={!ed && !preview} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} partIndex={selectedTab(ed, b.id)} onIndex={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título

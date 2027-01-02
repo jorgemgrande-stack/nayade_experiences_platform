@@ -199,11 +199,14 @@ export function numberStyle(color: string | undefined, active: boolean): { color
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 const NO_GEO = () => ({});
-export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
+export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO, activeIndex, partIndex, onIndex }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean; /** Editor (053): pestaña en la que se trabaja en el inspector, la de la parte seleccionada y aviso al elegir otra en el lienzo. En la web no se pasan */ activeIndex?: number; partIndex?: number; onIndex?: (index: number) => void }) {
   const items = d.items;
   const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => partIndex ?? activeIndex ?? 0);
+  // 053: el lienzo enseña la pestaña que se edita, también con el selector oculto
+  useEffect(() => { if (activeIndex !== undefined) setActive(activeIndex); }, [activeIndex]);
+  useEffect(() => { if (partIndex !== undefined) setActive(partIndex); }, [partIndex]);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const current = Math.min(active, items.length - 1);
@@ -230,6 +233,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
   const choose = (i: number) => {
     setActive(i);
     ixTab.announce(i);
+    onIndex?.(i);
     const a = anchors[i];
     if (!deepLinks || !a) return;
     try { window.history.replaceState(null, "", `#${a}`); } catch { /* sin historial */ }
