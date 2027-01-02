@@ -605,6 +605,9 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
   const returnApproved = sql`EXISTS (SELECT 1 FROM tpv_return_requests q WHERE q.sale_id = ${tpvSales.id} AND q.status = 'approved')`;
   const saleRefundTx = sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions.type} = 'reembolso' AND (${transactions.tpvSaleId} = ${tpvSales.id} OR ${transactions.reservationId} = ${tpvSales.reservationId}))`;
   const saleCollected = sql`(${tpvSales.status} = 'paid' OR (${tpvSales.status} IN ('cancelled', 'refunded') AND (${returnApproved} OR ${saleRefundTx})))`;
+  // Una devolución de caja se registra el día en que se autoriza. Un reembolso anotado después sobre la misma venta es ese
+  // mismo dinero; uno anterior (una línea anulada) es otro y cuenta aparte.
+  const refundOfReturnedSale = sql`EXISTS (SELECT 1 FROM tpv_sales s JOIN tpv_return_requests q ON q.sale_id = s.id AND q.status = 'approved' WHERE (s.id = ${transactions.tpvSaleId} OR s.reservationId = ${transactions.reservationId}) AND q.decided_at <= UNIX_TIMESTAMP(${transactions.processedAt}) * 1000)`;
   const reservationRefunded = sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions.type} = 'reembolso' AND ${transactions.reservationId} = ${reservations.id})`;
 
   // bigint timestamps (paidAt, createdAt) — comparamos en ms
@@ -617,7 +620,7 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
     anulaciones,          // 3  reservations updated hoy con status=cancelled
     facturasEmitidas,     // 4  invoices issuedAt = hoy
     movimientosCaja,      // 5  cashMovements createdAt = hoy
-    devolucionesCaja,     // 6  devoluciones de caja autorizadas hoy (sin transacción de reembolso propia)
+    devolucionesCaja,     // 6  devoluciones de caja autorizadas hoy
   ] = await Promise.all([
     // 0 — Cobros reservas
     db.select({
@@ -668,6 +671,7 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
         eq(transactions.type, "reembolso"),
         gte(transactions.processedAt, start),
         lt(transactions.processedAt, end),
+        sql`NOT ${refundOfReturnedSale}`,
         own.reservation?.id(transactions.reservationId),
         own.reservation?.sale(transactions.tpvSaleId),
       )
@@ -723,7 +727,7 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
       )
     ),
 
-    // 6 — Devoluciones de caja autorizadas: el dinero se devuelve sin crear una transacción de reembolso
+    // 6 — Devoluciones de caja autorizadas: el efectivo sale de caja sin crear una transacción de reembolso
     db.select({
       id: tpvSales.id,
       ticketNumber: tpvSales.ticketNumber,
@@ -734,7 +738,6 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
       and(
         sql`EXISTS (SELECT 1 FROM tpv_return_requests q WHERE q.sale_id = ${tpvSales.id} AND q.status = 'approved' AND q.decided_at >= ${startMs} AND q.decided_at < ${endMs})`,
         sql`${tpvSales.status} IN ('cancelled', 'refunded')`,
-        sql`NOT ${saleRefundTx}`,
         own.sale,
       )
     ),

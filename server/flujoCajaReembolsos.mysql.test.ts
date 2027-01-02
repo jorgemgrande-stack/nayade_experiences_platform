@@ -129,6 +129,28 @@ describe.skipIf(!URL_)("Control diario: flujo de caja con devoluciones", () => {
     expect(await totals("b", adB, yesterday)).toEqual([20, 0, 20]);
   });
 
+  /** Reembolso contable sobre la reserva de una venta de caja, con su fecha. */
+  const refundTx = async (saleId: number, amount: number, at: number) => {
+    const number = `DEV-FC-${++seq}`;
+    const [s] = await ess.sql("b", "SELECT reservationId AS r FROM tpv_sales WHERE id = ?", [saleId]);
+    await ess.sql("b", "INSERT INTO transactions (transactionNumber, type, amount, currency, status, paymentMethod, reservationId_tx, processedAt) VALUES (?, 'reembolso', ?, 'EUR', 'completado', 'transferencia', ?, ?)", [number, -amount, s.r, new Date(at)]);
+    return number;
+  };
+
+  it("caja: una línea reembolsada antes no oculta la devolución posterior del ticket", async () => {
+    const s = await sell();
+    const partial = await refundTx(s.id, 5, Date.now() - 60_000);
+    await giveBack(s.id, "refund");
+    expect(await flow("b", adB, today, [s.ticket, partial])).toEqual([["cobro_tpv", 20], ["devolucion", -20], ["devolucion", -5]]);
+  });
+
+  it("caja: el reembolso anotado después de devolver en caja es el mismo dinero y no se resta dos veces", async () => {
+    const s = await sell();
+    await giveBack(s.id, "refund");
+    const later = await refundTx(s.id, 20, Date.now() + 60_000);
+    expect(await flow("b", adB, today, [s.ticket, later])).toEqual([["cobro_tpv", 20], ["devolucion", -20]]);
+  });
+
   it("anulación sin devolución (venta registrada por error): sigue sin contar", async () => {
     const before = await totals("b", adB, today);
     const s = await sell();
