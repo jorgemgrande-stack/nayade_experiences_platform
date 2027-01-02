@@ -625,6 +625,8 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
         gte(reservations.paidAt, startMs),
         lt(reservations.paidAt, endMs),
         sql`${reservations.status} = 'paid'`,
+        // La venta de caja ya sale como «cobro_tpv»: su reserva automática no es un segundo cobro
+        sql`${reservations.id} NOT IN (SELECT ${tpvSales.reservationId} FROM ${tpvSales} WHERE ${tpvSales.reservationId} IS NOT NULL AND ${tpvSales.status} = 'paid')`,
         own.reservation?.id(reservations.id),
       )
     ),
