@@ -235,7 +235,18 @@ interface Indexed {
   body: Set<string>;
 }
 const stems = (s: string) => tokenize(s).map(stem);
+/** Índices ya calculados, por CONTENIDO (no por id): el mismo texto da el mismo índice sea de quien sea, y una edición cambia la clave. */
+const INDEX_CACHE = new Map<string, Indexed>();
+const INDEX_CACHE_MAX = 10_000;
 function indexEntry(e: KnowledgeEntry): Indexed {
+  const key = JSON.stringify([e.title, e.question, e.answer, e.content, e.tags]);
+  let x = INDEX_CACHE.get(key);
+  if (x) return x;
+  if (INDEX_CACHE.size >= INDEX_CACHE_MAX) INDEX_CACHE.delete(INDEX_CACHE.keys().next().value!);
+  INDEX_CACHE.set(key, (x = readEntry(e)));
+  return x;
+}
+function readEntry(e: KnowledgeEntry): Indexed {
   return {
     title: new Set(stems(e.title)),
     question: new Set(stems(e.question ?? "")),
@@ -492,16 +503,18 @@ export function retrieveKnowledge(entries: readonly KnowledgeEntry[], query: str
   const qNorm = normalizeText(query);
   const corpus = opts.corpus ?? buildCorpus(allowed);
   const q = analyzeQuery(query, corpus);
+  // Sin ninguna palabra propia no hay significado que buscar: el parecido traería un sector cualquiera
+  const similarity = (id: string) => (q.core.length ? opts.semantic?.get(id) : undefined);
   const scored = allowed
     .map((e) => {
       const words = q.all.size ? scoreEntry(e, q, qNorm, opts.lang, corpus) : null;
-      const sim = opts.semantic?.get(e.id);
+      const sim = similarity(e.id);
       if (sim === undefined) return words;
       return { entry: e, score: (words?.score ?? 0) + sim * SEMANTIC_WEIGHT, reasons: [...(words?.reasons ?? []), "significado"] };
     })
-    .filter((r): r is Retrieved => r !== null && (r.score >= minScore || !!opts.semantic?.has(r.entry.id)))
+    .filter((r): r is Retrieved => r !== null && (r.score >= minScore || similarity(r.entry.id) !== undefined))
     .filter((r) => {
-      if (opts.semantic?.has(r.entry.id) || relevantEnough(corpus.index(r.entry), r.entry, q, minCoverage, corpus)) return true;
+      if (similarity(r.entry.id) !== undefined || relevantEnough(corpus.index(r.entry), r.entry, q, minCoverage, corpus)) return true;
       dropped.push({ id: r.entry.id, reason: "low_relevance" });
       return false;
     })
