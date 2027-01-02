@@ -192,6 +192,9 @@ function rules(prop: DeviceProp, value: string, device: Device, sel: string): st
 
 const SAFE_ID = /^[a-z0-9-]{1,40}$/i;
 
+/** ¿El bloque se pinta como caja (borde, esquinas o sombra)? */
+const hasBox = (s: PageBlock["style"]): boolean => !!s && ((s.border ?? "none") !== "none" || (s.radius ?? "0") !== "0" || (s.shadow ?? "none") !== "none");
+
 /** Hoja de estilos de un bloque: solo lo que tiene ajustes. `""` si no hay ninguno. */
 export function blockDeviceCss(block: AnyBlock): string {
   if (!SAFE_ID.test(block.id)) return "";
@@ -208,7 +211,7 @@ export function blockDeviceCss(block: AnyBlock): string {
       byDevice[d] += `${sel} [data-qs-frame="${key}"]{object-position:${p.x}% ${p.y}%!important;transform-origin:${p.x}% ${p.y}%!important}`;
     }
   }
-  return DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("") + spaceCss((block as { space?: BlockSpace }).space, sel);
+  return DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("") + spaceCss((block as { space?: BlockSpace }).space, sel, block.padInBox && hasBox(block.style) ? `${sel}>[data-qr-inbox]` : sel);
 }
 
 /** Fotos con encuadre de un bloque: clave en la página, encuadre por dispositivo y el que tenían. */
