@@ -600,6 +600,13 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
   const endMs = end.getTime();
   const own = await tpvSiteFilters(user);
 
+  // Dinero devuelto: el cobro sigue contando el día en que entró y la devolución, el día en que salió. Una anulación sin
+  // devolución registrada (venta o reserva dada de alta por error) sigue sin contar.
+  const returnApproved = sql`EXISTS (SELECT 1 FROM tpv_return_requests q WHERE q.sale_id = ${tpvSales.id} AND q.status = 'approved')`;
+  const saleRefundTx = sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions.type} = 'reembolso' AND (${transactions.tpvSaleId} = ${tpvSales.id} OR ${transactions.reservationId} = ${tpvSales.reservationId}))`;
+  const saleCollected = sql`(${tpvSales.status} = 'paid' OR (${tpvSales.status} IN ('cancelled', 'refunded') AND (${returnApproved} OR ${saleRefundTx})))`;
+  const reservationRefunded = sql`EXISTS (SELECT 1 FROM ${transactions} WHERE ${transactions.type} = 'reembolso' AND ${transactions.reservationId} = ${reservations.id})`;
+
   // bigint timestamps (paidAt, createdAt) — comparamos en ms
   // Date timestamps (processedAt, issuedAt) — comparamos con Date objects
 
@@ -610,6 +617,7 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
     anulaciones,          // 3  reservations updated hoy con status=cancelled
     facturasEmitidas,     // 4  invoices issuedAt = hoy
     movimientosCaja,      // 5  cashMovements createdAt = hoy
+    devolucionesCaja,     // 6  devoluciones de caja autorizadas hoy (sin transacción de reembolso propia)
   ] = await Promise.all([
     // 0 — Cobros reservas
     db.select({
@@ -624,9 +632,9 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
       and(
         gte(reservations.paidAt, startMs),
         lt(reservations.paidAt, endMs),
-        sql`${reservations.status} = 'paid'`,
+        sql`(${reservations.status} = 'paid' OR (${reservations.status} = 'cancelled' AND ${reservationRefunded}))`,
         // La venta de caja ya sale como «cobro_tpv»: su reserva automática no es un segundo cobro
-        sql`${reservations.id} NOT IN (SELECT ${tpvSales.reservationId} FROM ${tpvSales} WHERE ${tpvSales.reservationId} IS NOT NULL AND ${tpvSales.status} = 'paid')`,
+        sql`${reservations.id} NOT IN (SELECT ${tpvSales.reservationId} FROM ${tpvSales} WHERE ${tpvSales.reservationId} IS NOT NULL AND ${saleCollected})`,
         own.reservation?.id(reservations.id),
       )
     ),
@@ -642,7 +650,7 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
       and(
         gte(tpvSales.paidAt, startMs),
         lt(tpvSales.paidAt, endMs),
-        sql`${tpvSales.status} = 'paid'`,
+        saleCollected,
         own.sale,
       )
     ),
@@ -714,6 +722,22 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
         own.session?.(cashMovements.sessionId),
       )
     ),
+
+    // 6 — Devoluciones de caja autorizadas: el dinero se devuelve sin crear una transacción de reembolso
+    db.select({
+      id: tpvSales.id,
+      ticketNumber: tpvSales.ticketNumber,
+      customerName: tpvSales.customerName,
+      total: tpvSales.total,
+      decidedAt: sql<number>`(SELECT MAX(q.decided_at) FROM tpv_return_requests q WHERE q.sale_id = tpv_sales.id AND q.status = 'approved')`,
+    }).from(tpvSales).where(
+      and(
+        sql`EXISTS (SELECT 1 FROM tpv_return_requests q WHERE q.sale_id = ${tpvSales.id} AND q.status = 'approved' AND q.decided_at >= ${startMs} AND q.decided_at < ${endMs})`,
+        sql`${tpvSales.status} IN ('cancelled', 'refunded')`,
+        sql`NOT ${saleRefundTx}`,
+        own.sale,
+      )
+    ),
   ]);
 
   // Unificar todos los eventos en un solo array ordenado por hora desc
@@ -753,6 +777,18 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
       productName: d.productName,
       amountEur: amt < 0 ? amt : -Math.abs(amt),  // forzar negativo
       channel: null,
+      status: "reembolsado",
+    });
+  }
+  for (const t of devolucionesCaja) {
+    events.push({
+      ts: Number(t.decidedAt ?? 0),
+      kind: "devolucion",
+      reference: t.ticketNumber,
+      customerName: t.customerName ?? null,
+      productName: null,
+      amountEur: -Math.abs(parseFloat(String(t.total ?? 0))),
+      channel: "TPV",
       status: "reembolsado",
     });
   }
@@ -801,9 +837,9 @@ export async function getCashFlowDay(date: string, user: { id: number; role: str
     cobrosReservas.reduce((s, r) => s + (r.amountPaid ?? 0) / 100, 0) +
     cobrosTpv.reduce((s, t) => s + parseFloat(String(t.total ?? 0)), 0);
 
-  const devolucionesTotal = devoluciones.reduce(
-    (s, d) => s + Math.abs(parseFloat(String(d.amount ?? 0))), 0
-  );
+  const devolucionesTotal =
+    devoluciones.reduce((s, d) => s + Math.abs(parseFloat(String(d.amount ?? 0))), 0) +
+    devolucionesCaja.reduce((s, t) => s + Math.abs(parseFloat(String(t.total ?? 0))), 0);
 
   const facturadoTotal = facturasEmitidas.reduce(
     (s, inv) => s + parseFloat(String(inv.total ?? 0)), 0
