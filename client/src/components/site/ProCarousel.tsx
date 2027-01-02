@@ -57,9 +57,11 @@ export interface ProCarouselProps {
   renderSlide?: (index: number, active: boolean) => ReactNode;
   /** Sin esquinas redondeadas (diapositivas a todo el ancho, como la portada) */
   flat?: boolean;
+  /** 030: no recortar lo que sobresale (giro, placa, sombra, pie flotante); las diapositivas fuera de la vista se ocultan con `visibility` */
+  overflowVisible?: boolean;
 }
 
-export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide }: ProCarouselProps) {
+export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, itemSeconds, blockId, editing = false, activeIndex, locale, className, flat = false, renderSlide, overflowVisible = false }: ProCarouselProps) {
   const T = textFor(locale);
   const n = slides.length;
   const device = useDevice();
@@ -281,6 +283,11 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const arrowsOn = pro.arrows && pro.arrowsBy[device] && many;
   const side = arrowsOn && pro.arrowPos !== "below";
   const outside = pro.arrowPos === "outside";
+  const dotBox = (on: boolean): CSSProperties | undefined => {
+    if (pro.dotsStyle === "numbers") return undefined;
+    const w = on ? pro.dotActivePx : pro.dotsStyle === "dots" ? pro.dotPx : undefined;
+    return pro.dotPx || w ? { ...(pro.dotPx ? { height: pro.dotPx } : {}), ...(w ? { width: w } : {}) } : undefined;
+  };
   const dots = pro.dots && pro.dotsBy[device] && many && (
     <div className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : pro.dotsStyle === "bars" ? "gap-2" : "gap-3", pro.dotsPos === "inside" && "absolute inset-x-0 bottom-3 z-10")} role="group" aria-label={T.pages}>
       <span className={cn("flex flex-wrap items-center justify-center", pro.dotsStyle === "numbers" ? "gap-1" : "gap-2", pro.dotsPos === "inside" && "rounded-full bg-background/70 px-3 py-1.5")}>
@@ -291,7 +298,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
             aria-current={i === idx ? "true" : undefined}
             aria-label={`${T.goto} ${i + 1}`}
             onClick={() => goTo(i)}
-            style={pro.dotColor || pro.dotActiveColor ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}) } : undefined}
+            style={pro.dotColor || pro.dotActiveColor || dotBox(i === idx) ? { backgroundColor: i === idx ? pro.dotActiveColor || undefined : pro.dotColor || undefined, ...(pro.dotsStyle === "numbers" && pro.dotActiveColor && i === idx ? { color: bestTextColor(pro.dotActiveColor) } : {}), ...dotBox(i === idx) } : undefined}
             className={cn(
               "relative transition-all before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               pro.dotsStyle === "numbers"
@@ -320,6 +327,8 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
       onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false); }}
     >
       <style>{"@keyframes pc-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}"}</style>
+      {/* Lo que sobresale se ve, pero no crea desplazamiento horizontal en la página */}
+      {overflowVisible && <style>{"body{overflow-x:clip}"}</style>}
       <div className={cn("relative", side && outside && "md:px-12")}>
         <div
           ref={port}
@@ -331,7 +340,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
           onPointerCancel={(e) => endDrag(e, true)}
           onDragStart={(e) => e.preventDefault()}
           onClickCapture={(e) => { if (suppress.current) { e.preventDefault(); e.stopPropagation(); suppress.current = false; } }}
-          className={cn(cn("overflow-hidden outline-none", !flat && "rounded-xl"), "focus-visible:ring-2 focus-visible:ring-primary/50 select-none", many && !editing && "cursor-grab active:cursor-grabbing")}
+          className={cn(cn(overflowVisible ? "outline-none" : "overflow-hidden outline-none", !flat && "rounded-xl"), "focus-visible:ring-2 focus-visible:ring-primary/50 select-none", many && !editing && "cursor-grab active:cursor-grabbing")}
           style={{ touchAction: "pan-y" }}
         >
           {pro.fade ? (
@@ -356,6 +365,9 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
               {copies.flatMap((c) =>
                 slides.map((s, i) => {
                   const real = copies.length === 1 || c === 1;
+                  // Sin recorte: se oculta lo que queda fuera de la ventana; la que sale se oculta al acabar la transición
+                  const k = (copies.length === 3 ? c * n : 0) + i;
+                  const away = overflowVisible && (varW ? !real || !visible.includes(i) : k + 1 <= shown + 0.001 || k >= shown + view - 0.001);
                   return (
                     <div
                       key={`${c}-${i}`}
@@ -365,7 +377,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
                       aria-hidden={!real || !visible.includes(i) || undefined}
                       inert={!real || !visible.includes(i)}
                       className={cn("min-w-0 shrink-0 grow-0", slideCls)}
-                      style={{ ...slideStyle, flexBasis: varW && pro.widths[i] ? `${pro.widths[i]}px` : itemW, ...(varW && pro.widths[i] ? { maxWidth: "100%" } : {}) }}
+                      style={{ ...slideStyle, flexBasis: varW && pro.widths[i] ? `${pro.widths[i]}px` : itemW, ...(varW && pro.widths[i] ? { maxWidth: "100%" } : {}), ...(away ? { visibility: "hidden" as const, transition: speed ? `visibility 0s linear ${speed}ms` : "none" } : {}) }}
                     >
                       {renderSlide ? renderSlide(i, real && i === idx) : s}
                     </div>

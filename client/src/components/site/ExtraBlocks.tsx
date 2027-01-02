@@ -3,6 +3,8 @@
  * pestañas, línea temporal y comparativa. Solo presentan datos: los títulos editables los pinta PageBlocksView y los
  * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
  */
+import { responsiveImage } from "@shared/studio/responsiveImage";
+import { partLookCss, tabsPartSelectors, type PartLooks } from "@shared/studio/partLooks";
 import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, Minus, X } from "lucide-react";
@@ -187,23 +189,35 @@ export function Podcast({ d }: { d: BlockDataMap["podcast"] }) {
   );
 }
 
+/** Proporciones de las capturas de Pestañas → ancho y alto que se declaran. */
+const TAB_IMAGE_RATIOS: Record<string, [number, number]> = { "16-10": [1600, 1000], "16-9": [1600, 900], "3-2": [1500, 1000], "4-3": [1600, 1200], "1-1": [1200, 1200] };
+
 /** Número con color propio: suave en reposo y macizo en la pestaña activa, con el texto que más contraste tenga. */
-export function numberStyle(color: string | undefined, active: boolean): { color: string; backgroundColor: string } | undefined {
+export function numberStyle(color: string | undefined, active: boolean, color2?: string): { color: string; backgroundColor: string; backgroundImage?: string } | undefined {
   const m = /^#([0-9a-f]{6})$/i.exec(color ?? "");
+  const m2 = /^#([0-9a-f]{6})$/i.exec(color2 ?? "");
   if (!m) return undefined;
   // En reposo el número va sobre un fondo suave: se mezcla con el color del texto del tema para que se lea en claro y en oscuro
   if (!active) return { color: `color-mix(in srgb, #${m[1]} 40%, var(--foreground))`, backgroundColor: `#${m[1]}2e` };
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return { color: 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}` };
+  const lum = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // Con degradado, el texto se elige sobre la media de los dos colores
+  const l = m2 ? (lum(m[1]) + lum(m2[1])) / 2 : lum(m[1]);
+  return { color: l > 0.179 ? "#000000" : "#ffffff", backgroundColor: `#${m[1]}`, ...(m2 ? { backgroundImage: `linear-gradient(135deg,#${m[1]},#${m2[1]})` } : {}) };
 }
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 const NO_GEO = () => ({});
-export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean }) {
+export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO, activeIndex, partIndex, onIndex, looks }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean; /** Editor (053): pestaña en la que se trabaja en el inspector, la de la parte seleccionada y aviso al elegir otra en el lienzo. En la web no se pasan */ activeIndex?: number; partIndex?: number; onIndex?: (index: number) => void; /** Estilos y efectos de partes (`block.partLooks`) */ looks?: PartLooks }) {
   const items = d.items;
   const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => partIndex ?? activeIndex ?? 0);
+  // 053: el lienzo enseña la pestaña que se edita, también con el selector oculto
+  useEffect(() => { if (activeIndex !== undefined) setActive(activeIndex); }, [activeIndex]);
+  useEffect(() => { if (partIndex !== undefined) setActive(partIndex); }, [partIndex]);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const current = Math.min(active, items.length - 1);
@@ -230,6 +244,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
   const choose = (i: number) => {
     setActive(i);
     ixTab.announce(i);
+    onIndex?.(i);
     const a = anchors[i];
     if (!deepLinks || !a) return;
     try { window.history.replaceState(null, "", `#${a}`); } catch { /* sin historial */ }
@@ -247,11 +262,19 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const num = (i: number) => String(i + 1).padStart(2, "0");
+  // 050: tamaño y radio propios del número (px); sin ellos, los de siempre
+  const px = (v: string | undefined, min: number, max: number) => {
+    const n = v?.trim() ? Number(v.replace(",", ".")) : NaN;
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : undefined;
+  };
+  const numSize = px(d.numberSize, 20, 96), numRadius = px(d.numberRadius, 0, 48);
+  const numberBox = numSize !== undefined || numRadius !== undefined ? { ...(numSize !== undefined ? { width: numSize, height: numSize } : {}), ...(numRadius !== undefined ? { borderRadius: numRadius } : {}) } : undefined;
   const anim = d.transition && d.transition !== "none" ? d.transition : null;
   const animMs = Number(d.transitionMs ?? "300") || 300;
   const hideSelector = d.selector === "hide";
   // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
   const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
+  const partCssText = partLookCss(looks, tabsPartSelectors(id, numbered));
   // BE-03: selector oculto por dispositivo y orden por dispositivo: solo CSS (el mismo componente, la pestaña elegida no se reinicia al cambiar de tamaño)
   const devOrder = hasDeviceOrder(d, items);
   const covered = ixTab.altDevices;
@@ -281,7 +304,9 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     // Marco de ventana y margen de la imagen: con ellos, la caja que envuelve es la que se ordena (`data-part`)
     const framed = d.imageFrame === "browser";
     const inset = Math.min(80, Math.max(0, Number(d.imageInset) || 0));
-    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} src={t.imageUrl} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
+    // 037/038: variantes por densidad en las fotos propias y, con proporción elegida, hueco reservado antes de cargar
+    const ratio = TAB_IMAGE_RATIOS[d.imageRatio ?? ""];
+    const picture = (attrs: Record<string, unknown>, rounded: boolean) => <img {...attrs} {...responsiveImage(t.imageUrl ?? "", side ? "(max-width: 767px) 100vw, 900px" : "(max-width: 767px) 100vw, 768px")} alt={t.imageAlt ?? ""} {...(t.imageAlt ? {} : { "aria-hidden": true })} {...(ratio ? { width: ratio[0], height: ratio[1], style: { aspectRatio: `${ratio[0]} / ${ratio[1]}` } } : {})} loading="lazy" decoding="async" className={cn("block h-auto w-full bg-muted object-cover", rounded && "rounded-xl")} />;
     const image = () => {
       if (!framed && !inset) return box("image", key("imageUrl"), picture(own("image", key("imageUrl")), customInner));
       const shot = picture(inner.attrs(key("imageUrl")), !framed);
@@ -409,7 +434,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
                 : cn("min-h-11 border-b-2 px-4 py-2 text-sm font-semibold focus-visible:ring-inset", d.activeMark === "arrow" && "inline-flex items-center gap-2", d.layout === "bottom" && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
             )}
           >
-            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberStyle(t.numberColor, on)}>{num(i)}</span>}
+            {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberBox ? { ...numberBox, ...numberStyle(t.numberColor, on, t.numberColor2) } : numberStyle(t.numberColor, on, t.numberColor2)}>{num(i)}</span>}
             <span {...inner.attrs(`items.${i}.label`)} className={cn("min-w-0 flex-1", inner.hidden(`items.${i}.label`) && "sr-only")}>{t.label || `${words().tab} ${i + 1}`}</span>
             {parseState(t.badgeState) && <StatusBadge state={parseState(t.badgeState)!} locale={pageLang()} compact />}
             {d.activeMark === "arrow" && <ArrowRight className={cn("h-4 w-4 shrink-0", !on && "invisible")} aria-hidden="true" />}
@@ -422,6 +447,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     <div data-tabs={id} {...geo("content")} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
       {anim && <style>{TAB_ANIM_CSS}</style>}
       {stateCss && <style>{stateCss}</style>}
+      {partCssText && <style>{partCssText}</style>}
       {respCss && <style>{respCss}</style>}
       {fallback}
       <div {...(partial ? { "data-tabs-wrap": "" } : {})} {...(side && !hideSelector && geo("content")["data-geo"] ? { "data-geo-side": d.layout === "right" ? "right" : "left" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>

@@ -85,7 +85,7 @@ describe("005 y 089 iconos", () => {
     const b = block("features", { title: "", intro: "", columns: "2", iconColor: "#ff0000", iconBg: "#00ff00", iconPos: "tl", items: [{ icon: "star", title: "A", text: "t" }] });
     expect(plan(b).losses).toEqual([]);
     const icon = all(b).find((x) => x.type === "icon")!;
-    expect(icon.data).toMatchObject({ iconColor: "#ff0000", iconBg: "#00ff00" });
+    expect(icon.data).toMatchObject({ glyphColor: "#ff0000", boxColor: "#00ff00" });
     expect(icon.pos.desktop).toMatchObject({ mode: "absolute", anchor: "tl" });
     const out = html(saved(b));
     expect(out).toContain("#ff0000");

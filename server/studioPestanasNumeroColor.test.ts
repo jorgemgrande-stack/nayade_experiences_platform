@@ -29,6 +29,19 @@ describe("número con color propio y señal de pestaña activa", () => {
     expect(numberStyle(undefined, false)).toBeUndefined();
   });
 
+  it("050: degradado en la activa y medidas propias del número", () => {
+    expect(numberStyle("#facc15", true, "#1d4ed8")?.backgroundImage).toBe("linear-gradient(135deg,#facc15,#1d4ed8)");
+    expect(numberStyle("#facc15", false, "#1d4ed8")?.backgroundImage).toBeUndefined();
+    expect(numberStyle("#facc15", true, "url(x)")?.backgroundImage).toBeUndefined();
+    const out = html({ numberSize: "38", numberRadius: "12" });
+    expect(out).toContain("width:38px;height:38px;border-radius:12px");
+    const block = createBlock("tabs");
+    const data = { ...block.data, numbered: "on", numberSize: "38", items: block.data.items.map((t) => ({ ...t, numberColor2: "#1d4ed8" })) };
+    const [saved] = normalizeBlocks([{ ...block, data }]) as unknown as Array<{ data: { numberSize?: string; items: Array<{ numberColor2?: string }> } }>;
+    expect(saved.data.numberSize).toBe("38");
+    expect(saved.data.items[0].numberColor2).toBe("#1d4ed8");
+  });
+
   it("el servidor conserva las dos opciones al guardar", () => {
     const block = createBlock("tabs");
     const data = { ...block.data, activeMark: "arrow", items: block.data.items.map((t) => ({ ...t, numberColor: "#facc15" })) };

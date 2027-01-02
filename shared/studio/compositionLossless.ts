@@ -668,7 +668,9 @@ function headerBlocks(title: string, intro: string): PageBlock[] {
 
 function nonDefaultParts(b: PageBlock, losses: ConversionNote[]): void {
   const parts = (b as unknown as { parts?: Record<string, unknown> }).parts;
-  if (parts && Object.keys(parts).length) losses.push({ code: "parts" });
+  const partLooks = (b as unknown as { partLooks?: Record<string, unknown> }).partLooks;
+  // Ni los ajustes ni los estilos por parte tienen destino en los bloques libres
+  if ((parts && Object.keys(parts).length) || (partLooks && Object.keys(partLooks).length)) losses.push({ code: "parts" });
   const comp = (b as unknown as { comp?: { def?: unknown; inst?: unknown } }).comp;
   if (comp?.def) losses.push({ code: "componentDef" });
   // Valores, filas y variante de una instancia de componente: no existen en los bloques libres
@@ -720,7 +722,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   const iconData = {
     icon: f.icon || "star", ...(f.svg ? { svg: f.svg } : {}), label: "", alt: "", size: "m", align: "left", shape: shape === "none" ? "none" : "circle", color: "brand",
     boxPx: b.data.iconBoxPx || String(preset[0]), glyphPx: b.data.iconGlyphPx || String(preset[1]), radiusPx: b.data.iconRadiusPx || (shape === "circle" ? "999" : shape === "none" ? "0" : "12"),
-    ...(b.data.iconColor ? { iconColor: b.data.iconColor } : {}), ...(b.data.iconBg ? { iconBg: b.data.iconBg } : {}),
+    ...(b.data.iconColor ? { glyphColor: b.data.iconColor } : {}), ...(b.data.iconBg && shape !== "none" ? { boxColor: b.data.iconBg } : {}),
   };
   // Foto o icono quitados: el módulo no pinta ninguno de los dos
   const noMedia = gone.has(`items.${i}.icon`) && !has(f.imageUrl) || gone.has(`items.${i}.imageUrl`);

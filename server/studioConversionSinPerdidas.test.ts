@@ -138,7 +138,7 @@ describe("Revisión: pérdidas declaradas en Ventajas e instancias", () => {
     expect(fields).toContain("variant");
     // el color del icono ya no se pierde: es un campo del bloque «Icono»
     expect(fields).not.toContain("iconColor");
-    expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"iconColor\":\"#ff0000\"");
+    expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"glyphColor\":\"#ff0000\"");
     // la forma del icono ya no se pierde: viaja como radio del bloque «Icono»
     expect(fields).not.toContain("iconShape");
     expect(JSON.stringify((p as unknown as { blocks: unknown }).blocks)).toContain("\"radiusPx\":\"999\"");
