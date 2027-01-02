@@ -10,7 +10,7 @@ import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { cn } from "@/lib/utils";
 import type { PageBlock } from "@shared/pageBlocks";
 import {
-  FILTER_RANGE, LOOK_BLENDS, LOOK_BORDER_STYLES, LOOK_CORNERS, LOOK_DURATIONS, LOOK_EASES, LOOK_FILTERS, LOOK_MASKS, LOOK_SHADOWS_MAX, LOOK_SIDES, LOOK_STATES, isLookVideoUrl,
+  FILTER_RANGE, LOOK_BLENDS, LOOK_BLUR_MAX, LOOK_BORDER_STYLES, LOOK_CORNERS, LOOK_DURATIONS, LOOK_EASES, LOOK_FILTERS, LOOK_MASKS, LOOK_SHADOWS_MAX, LOOK_SIDES, LOOK_STATES, isLookVideoUrl,
   type BlockLook, type LookEdge, type LookFill, type LookShadow, type LookState,
 } from "@shared/studio/look";
 import { lookCss } from "@shared/studio/lookCss";
@@ -130,6 +130,18 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
             </select>
             <Swatches value={fill.color} label={tx("Color")} onPick={(c) => setFill({ color: c })} />
             {fill.kind !== "solid" && <Swatches value={fill.color2} label={tx("Segundo color")} onPick={(c) => setFill({ color2: c })} />}
+            {fill.kind === "conic" && (
+              <>
+                <Swatches value={fill.color3} label={tx("Tercer color")} onPick={(c) => setFill({ color3: c })} />
+                {fill.color3 && (
+                  <>
+                    <button type="button" onClick={() => setFill({ color3: undefined, color4: undefined })} className="text-xs text-destructive underline">{tx("Quitar el tercer color")}</button>
+                    <Swatches value={fill.color4} label={tx("Cuarto color")} onPick={(c) => setFill({ color4: c })} />
+                    {fill.color4 && <button type="button" onClick={() => setFill({ color4: undefined })} className="text-xs text-destructive underline">{tx("Quitar el cuarto color")}</button>}
+                  </>
+                )}
+              </>
+            )}
             {(fill.kind === "linear" || fill.kind === "conic") && <Num label={tx("Ángulo")} value={fill.angle ?? 0} min={0} max={360} unit="°" onChange={(n) => setFill({ angle: n })} />}
             {(fill.kind === "radial" || fill.kind === "conic") && (
               <>
@@ -259,7 +271,7 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
       </Group>
 
       <Group title={tx("Desenfoques")} on={s.blur !== undefined || s.backdrop !== undefined} onToggle={(v) => patch({ blur: v ? 0 : undefined, backdrop: v ? 0 : undefined }, "blur")}>
-        <Num label={tx("Desenfocar el elemento")} value={s.blur ?? 0} min={0} max={40} step={0.5} unit="px" onChange={(n) => patch({ blur: n }, "blur")} />
+        <Num label={tx("Desenfocar el elemento")} value={s.blur ?? 0} min={0} max={LOOK_BLUR_MAX} step={0.5} unit="px" onChange={(n) => patch({ blur: n }, "blur")} />
         <Num label={tx("Desenfocar lo que hay detrás (cristal)")} value={s.backdrop ?? 0} min={0} max={60} step={0.5} unit="px" onChange={(n) => patch({ backdrop: n }, "bdrop")} />
         <p className="text-xs text-muted-foreground">{tx("El cristal se nota cuando el relleno del elemento es algo transparente.")}</p>
       </Group>

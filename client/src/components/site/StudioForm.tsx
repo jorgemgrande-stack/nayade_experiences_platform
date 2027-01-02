@@ -415,7 +415,7 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
               <div key={i} className={cn("col-span-2", cond && "rounded-md border border-dashed border-border p-2")}>
                 {cond}
                 <div className="flex items-start gap-2">
-                  <Checkbox id={fid} checked={values[k] === true} onCheckedChange={(v) => set(k, v === true)} aria-invalid={!!err || undefined} className="mt-0.5" />
+                  <Checkbox id={fid} checked={values[k] === true} onCheckedChange={(v) => set(k, v === true)} aria-invalid={!!err || undefined} aria-describedby={common["aria-describedby"]} className="mt-0.5" />
                   <Label htmlFor={fid} className="block text-sm font-normal leading-snug">
                     {label}
                   </Label>

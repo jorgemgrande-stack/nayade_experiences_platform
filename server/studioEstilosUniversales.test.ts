@@ -58,7 +58,7 @@ describe("ES-041 look: saneado", () => {
     const l = norm({ base: { shadows: Array.from({ length: 9 }, () => ({ color: "primary", x: 9999, blur: -5, alpha: 500 })), blur: 999, backdrop: 999, border: { top: { w: 999, color: "primary" } }, radius: { tl: 99999 }, filters: { brightness: 9999 } } }) as { base: { shadows: { x: number; blur: number; alpha: number }[]; blur: number; backdrop: number; border: { top: { w: number } }; radius: { tl: number }; filters: { brightness: number } } };
     expect(l.base.shadows).toHaveLength(4);
     expect(l.base.shadows[0]).toMatchObject({ x: 200, blur: 0, alpha: 100 });
-    expect([l.base.blur, l.base.backdrop, l.base.border.top.w, l.base.radius.tl, l.base.filters.brightness]).toEqual([40, 60, 32, 240, 300]);
+    expect([l.base.blur, l.base.backdrop, l.base.border.top.w, l.base.radius.tl, l.base.filters.brightness]).toEqual([120, 60, 32, 240, 300]);
   });
   it("sin look las páginas no cambian", () => {
     expect("look" in normalizeBlocks([text()])[0]).toBe(false);

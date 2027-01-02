@@ -26,7 +26,7 @@ const SIDES: ReadonlyArray<[BxSide, string]> = [["t", "Arriba"], ["r", "Derecha"
 const CORNERS = [["tl", "Arriba izquierda"], ["tr", "Arriba derecha"], ["br", "Abajo derecha"], ["bl", "Abajo izquierda"]] as const;
 
 /** Código SVG propio: se guarda al salir del campo y solo si pasa el mismo saneador que el resto de iconos. */
-function OwnSvgField({ id, value, onSave }: { id: string; value: string; onSave: (svg: string | undefined) => void }) {
+export function OwnSvgField({ id, value, onSave }: { id: string; value: string; onSave: (svg: string | undefined) => void }) {
   const tx = useStudioText();
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState("");

@@ -15,6 +15,8 @@ import { remaining, zonedTime } from "@shared/studio/countdown";
 import { effectiveAnchors, indexForHash } from "@shared/studio/anchors";
 import { parseState } from "@shared/studio/status";
 import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
+import { tabStripCss } from "@shared/studio/tabStrip";
+import { partColorCss } from "@shared/studio/parts";
 import { tabStatesCss } from "@shared/studio/tabStates";
 import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
@@ -251,10 +253,23 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     // Para sincronizar elementos decorativos de la página (maqueta móvil, imagen…): `studio:tab` con la pestaña activa
     window.dispatchEvent(new CustomEvent("studio:tab", { detail: { block: blockId ?? "", anchor: a, index: i } }));
   };
+  // 048: tira deslizable en móvil (solo CSS, `tabStripCss`). La lista lateral pasa allí a horizontal, así que con la tira valen los dos ejes de flechas
+  const strip = d.mobileSelector === "scroll" && d.selector !== "hide";
+  // La pestaña elegida queda a la vista dentro de la tira, sin desplazar la página. Si la lista no desborda, no hace nada
+  useEffect(() => {
+    const el = list.current;
+    if (!strip || !el || el.scrollWidth <= el.clientWidth) return;
+    const tab = el.querySelectorAll<HTMLElement>('[role="tab"]')[current];
+    if (!tab) return;
+    const a = tab.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (a.left < b.left) el.scrollLeft -= b.left - a.left;
+    else if (a.right > b.right) el.scrollLeft += a.right - b.right;
+  }, [strip, current]);
   const onKey = (e: KeyboardEvent) => {
     const next_ = side ? "ArrowDown" : "ArrowRight";
     const prev_ = side ? "ArrowUp" : "ArrowLeft";
-    const to = e.key === next_ ? current + 1 : e.key === prev_ ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    const also = strip && side;
+    const to = e.key === next_ || (also && e.key === "ArrowRight") ? current + 1 : e.key === prev_ || (also && e.key === "ArrowLeft") ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
     const next = (to + items.length) % items.length;
@@ -323,7 +338,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       bullets: bullets.length > 0 ? box("bullets", key("bullets"), (
         <ul {...own("bullets", key("bullets"))} className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", !inv && "text-foreground")}>
           {bullets.map((x, j) => (
-            <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{x}</li>
+            <li key={j} className="flex items-center gap-1.5"><Check className="h-4 w-4 shrink-0 text-primary" style={d.bulletColor ? { color: partColorCss(d.bulletColor) } : undefined} aria-hidden="true" />{x}</li>
           ))}
         </ul>
       )) : null,
@@ -449,6 +464,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       {stateCss && <style>{stateCss}</style>}
       {partCssText && <style>{partCssText}</style>}
       {respCss && <style>{respCss}</style>}
+      {strip && <style>{tabStripCss(id)}</style>}
       {fallback}
       <div {...(partial ? { "data-tabs-wrap": "" } : {})} {...(side && !hideSelector && geo("content")["data-geo"] ? { "data-geo-side": d.layout === "right" ? "right" : "left" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
         {d.layout === "bottom" ? <div className="min-w-0">{items.map(panel)}</div> : tablist}

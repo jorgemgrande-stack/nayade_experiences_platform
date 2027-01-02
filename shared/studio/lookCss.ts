@@ -21,10 +21,15 @@ function shadowCss(s: LookShadow): string {
 /** Resplandor: luz ceñida al borde. Halo: luz amplia y difusa que se aleja del elemento. */
 const glowCss = (g: LookGlow): string => `0 0 ${n(g.size)}px ${n(g.size * 0.1)}px ${color(g.color, g.alpha)}`;
 const haloCss = (g: LookGlow): string => `0 0 ${n(g.size * 1.5)}px ${n(g.size * 0.5)}px ${color(g.color, g.alpha)}`;
+/** Cónico de 3 o 4 paradas repartidas por igual, cerrando en el primer color. */
+function conicStops(f: LookFill): string {
+  const stops = [f.color, f.color2 ?? "background", f.color3, f.color4].filter((c): c is string => !!c).map((c) => color(c, f.alpha));
+  return `conic-gradient(from ${n(f.angle ?? 0)}deg at ${n(f.cx ?? 50)}% ${n(f.cy ?? 50)}%, ${[...stops, stops[0]].join(", ")})`;
+}
 const fillCss = (f: LookFill): string[] =>
   f.kind === "solid"
     ? [`background-color:${color(f.color, f.alpha)}`, "background-image:none"]
-    : [`background-image:${gradientCss(f.kind, color(f.color, f.alpha), color(f.color2 ?? "background", f.alpha), f.angle, f.cx, f.cy)}`, "background-color:transparent"];
+    : [`background-image:${f.kind === "conic" && f.color3 ? conicStops(f) : gradientCss(f.kind, color(f.color, f.alpha), color(f.color2 ?? "background", f.alpha), f.angle, f.cx, f.cy)}`, "background-color:transparent"];
 const edgeCss = (side: string, e: LookEdge): string => (e.w === 0 ? `border-${side}:0 none` : `border-${side}:${n(e.w)}px ${e.style} ${color(e.color, e.alpha)}`);
 
 function maskCss(kind: string, size: number): string {

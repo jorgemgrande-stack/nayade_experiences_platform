@@ -32,6 +32,9 @@ export interface PosSpec {
   perspective?: number;
   /** Punto fijo de la rotación y la escala */
   origin?: PosAnchor;
+  /** Origen exacto en % del propio elemento (0–100); cada eje sustituye al del punto elegido */
+  originX?: number;
+  originY?: number;
   overflow?: PosOverflow;
 }
 export type BlockPosition = Partial<Record<Device, PosSpec>>;
@@ -63,6 +66,10 @@ export function normalizePosSpec(raw: unknown): PosSpec | undefined {
   if (perspective !== undefined && perspective !== PERSPECTIVE_DEFAULT) s.perspective = perspective;
   const origin = oneOf(POS_ANCHORS, raw.origin);
   if (origin && origin !== "c") s.origin = origin;
+  const originX = num(raw.originX, 0, 100, 2);
+  if (originX !== undefined) s.originX = originX;
+  const originY = num(raw.originY, 0, 100, 2);
+  if (originY !== undefined) s.originY = originY;
   const overflow = oneOf(POS_OVERFLOW, raw.overflow);
   if (overflow && overflow !== "visible") s.overflow = overflow;
   return Object.keys(s).length ? s : undefined;
@@ -109,7 +116,10 @@ export function posDeclarations(p: PosSpec): string {
   const tilt = p.tiltX || p.tiltY ? `perspective(${p.perspective ?? PERSPECTIVE_DEFAULT}px) ${p.tiltY ? `rotateY(${p.tiltY}deg) ` : ""}${p.tiltX ? `rotateX(${p.tiltX}deg) ` : ""}` : "";
   const tf = `${translate}${tilt}${p.rotate ? `rotate(${p.rotate}deg) ` : ""}${p.scale ? `scale(${p.scale})` : ""}`.trim();
   if (tf) d.push(`transform:${tf}`);
-  if (tf && p.origin) d.push(`transform-origin:${ORIGIN_CSS[p.origin]}`);
+  if (tf && (p.originX !== undefined || p.originY !== undefined)) {
+    const [ox, oy] = ORIGIN_CSS[p.origin ?? "c"].split(" ");
+    d.push(`transform-origin:${p.originX !== undefined ? `${p.originX}%` : ox} ${p.originY !== undefined ? `${p.originY}%` : oy}`);
+  } else if (tf && p.origin) d.push(`transform-origin:${ORIGIN_CSS[p.origin]}`);
   if (p.overflow) d.push(`overflow:${p.overflow}`);
   return d.map((x2) => `${x2}!important`).join(";");
 }

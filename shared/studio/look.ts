@@ -20,6 +20,8 @@ export const LOOK_FILTERS = ["brightness", "contrast", "saturate", "grayscale", 
 export const LOOK_EASES = ["ease", "linear", "ease-in", "ease-out", "ease-in-out"] as const;
 export const LOOK_DURATIONS = [0, 100, 150, 200, 300, 500, 800] as const;
 export const LOOK_SHADOWS_MAX = 4;
+/** Desenfoque máximo del propio elemento, en px */
+export const LOOK_BLUR_MAX = 120;
 
 /** Rango (mínimo, máximo) y valor neutro de cada filtro de imagen, en % (el tono, en grados). */
 export const FILTER_RANGE: Record<(typeof LOOK_FILTERS)[number], [number, number, number]> = {
@@ -35,7 +37,7 @@ export type LookFilterKey = (typeof LOOK_FILTERS)[number];
 export type LookEase = (typeof LOOK_EASES)[number];
 
 /** Relleno propio del elemento: color liso o un degradado (lineal, radial o cónico); `alpha` 0–100 (0 = transparente). */
-export interface LookFill { kind: "solid" | GradientShape; color: string; color2?: string; angle?: number; cx?: number; cy?: number; alpha?: number }
+export interface LookFill { kind: "solid" | GradientShape; color: string; color2?: string; /** Solo cónico: tercera y cuarta parada */ color3?: string; color4?: string; angle?: number; cx?: number; cy?: number; alpha?: number }
 export interface LookEdge { w: number; style: LookBorderStyle; color: string; alpha?: number }
 export interface LookShadow { x: number; y: number; blur: number; spread: number; color: string; alpha: number; inset?: true;
   /** Solo interiores: se pinta sobre las capas y el fondo del bloque (y bajo el contenido). Ausente = en el borde del bloque, como siempre. */
@@ -124,6 +126,10 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
     const fill: LookFill = { kind, color: f.color as string };
     if (kind !== "solid") {
       fill.color2 = h.isColor(f.color2) ? (f.color2 as string) : "background";
+      if (kind === "conic" && h.isColor(f.color3)) {
+        fill.color3 = f.color3 as string;
+        if (h.isColor(f.color4)) fill.color4 = f.color4 as string;
+      }
       if (kind !== "radial") fill.angle = rng(f.angle, 0, 360, 0) ?? (kind === "linear" ? 180 : 0);
       if (kind !== "linear") { fill.cx = rng(f.cx, 0, 100, 0) ?? 50; fill.cy = rng(f.cy, 0, 100, 0) ?? 50; }
     }
@@ -192,7 +198,7 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
     if (inset) plate.inset = inset;
     out.plate = plate;
   }
-  const blur = rng(raw.blur, 0, 40, 1);
+  const blur = rng(raw.blur, 0, LOOK_BLUR_MAX, 1);
   if (blur !== undefined) out.blur = blur;
   const backdrop = rng(raw.backdrop, 0, 60, 1);
   if (backdrop !== undefined) out.backdrop = backdrop;
