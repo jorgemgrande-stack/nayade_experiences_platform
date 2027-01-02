@@ -21,4 +21,11 @@ export const STUDIO_DE_TARJETAS_ICONOS: Record<string, string> = {
   "En el centro": "In der Mitte",
   "En medio a la derecha": "Mitte rechts",
   "Abajo en el centro": "Unten Mitte",
+  "Estilo del selector": "Stil der Auswahl",
+  "Píldoras": "Kapseln",
+  "Segmentado": "Segmentiert",
+  "Solo con las pestañas arriba o debajo del contenido.": "Nur mit Reitern über oder unter dem Inhalt.",
+  "Fondo de la barra del selector": "Hintergrund der Auswahlleiste",
+  "Píldoras (icono y texto)": "Kapseln (Symbol und Text)",
+  "Alineación de las píldoras": "Ausrichtung der Kapseln",
 };

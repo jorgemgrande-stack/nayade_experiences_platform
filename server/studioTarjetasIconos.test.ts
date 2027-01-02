@@ -30,3 +30,20 @@ describe("057/058: etiqueta, insignia e icono superpuestos", () => {
     expect(d).toMatchObject({ iconPos: "bc", iconY: "40", badgePos: "br", statePos: "bl" });
   });
 });
+
+describe("071/070: selector de pestañas y píldoras", () => {
+  const norm = (type: string, data: object) => (normalizeBlocks([{ id: "x1", type, data }]) as B[])[0].data;
+
+  it("el estilo del selector solo se guarda si cambia el de siempre", () => {
+    const items = [{ label: "A", text: "a" }];
+    const old = norm("tabs", { title: "", items });
+    expect("selectorStyle" in old || "selectorBarColor" in old).toBe(false);
+    expect("selectorStyle" in norm("tabs", { title: "", items, selectorStyle: "underline" })).toBe(false);
+    expect(norm("tabs", { title: "", items, selectorStyle: "segmented", selectorBarColor: "#AABBCC" })).toMatchObject({ selectorStyle: "segmented", selectorBarColor: "#aabbcc" });
+  });
+
+  it("Ventajas admite el diseño en píldoras", () => {
+    const d = norm("features", { title: "", intro: "", columns: "3", variant: "pills", pillAlign: "center", items: [{ icon: "check", title: "Uno", text: "" }] });
+    expect(d).toMatchObject({ variant: "pills", pillAlign: "center" });
+  });
+});

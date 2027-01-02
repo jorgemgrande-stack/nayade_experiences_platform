@@ -2540,7 +2540,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const rows = d.variant === "rows";
-  const shape = d.iconShape ?? (rows ? "circle" : "auto");
+  const pills = d.variant === "pills";
+  const shape = d.iconShape ?? (rows ? "circle" : pills ? "none" : "auto");
   const size = FEATURE_ICON_BOX[d.iconSize ?? (rows ? "m" : "")];
   const badge = cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-11 w-11", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-xl", shape !== "none" && "bg-primary/10");
   const own = iconMeasures(d.iconBoxPx, d.iconGlyphPx, d.iconRadiusPx);
@@ -2554,6 +2555,7 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           <Txt k="intro" value={d.intro} as="p" multiline className="mt-3 text-muted-foreground" placeholder="Introducción (opcional)" />
         </div>
       )}
+      {pills ? <FeaturePills b={b} preview={preview} badge={cn("inline-flex shrink-0 items-center justify-center text-primary", size?.box ?? "h-6 w-6", shape === "circle" ? "rounded-full" : shape === "none" ? "" : "rounded-lg", shape !== "none" && "bg-primary/10")} badgeStyle={badgeStyle} glyphClass={size?.icon ?? "h-5 w-5"} glyphStyle={own.glyph} /> : (
       <div {...geoAttr(b, "content")} className={rows ? "flex flex-col gap-7 md:gap-10" : cn("grid gap-5 md:gap-6", FEATURE_COLS[d.columns] ?? FEATURE_COLS["3"], deviceCols(d.columnsTablet, d.columnsMobile).className)} style={rows ? undefined : deviceCols(d.columnsTablet, d.columnsMobile).style}>
         {d.items.map((it, i) => {
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
@@ -2587,7 +2589,43 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           );
         })}
       </div>
+      )}
     </section>
+  );
+}
+
+/** Ventajas en «Píldoras»: icono y texto en una cápsula ajustada a su contenido, varias por fila. */
+function FeaturePills({ b, preview, badge, badgeStyle, glyphClass, glyphStyle }: { b: BlockOf<"features">; preview?: boolean; badge: string; badgeStyle: CSSProperties; glyphClass: string; glyphStyle: CSSProperties }) {
+  const d = b.data;
+  const ed = useContext(StudioEditContext);
+  return (
+    <div {...geoAttr(b, "content")} data-pills="" className={cn("flex flex-wrap items-center gap-3", d.pillAlign === "center" && "justify-center", d.pillAlign === "end" && "justify-end")}>
+      {d.items.map((it, i) => {
+        const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
+        const sk = skinOf(it.app);
+        return (
+          <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-card px-4 py-2 text-card-foreground shadow-sm", d.iconGap === "s" ? "gap-1" : d.iconGap === "l" ? "gap-4" : "gap-2", sk.cls)}>
+            {sk.layers}
+            {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) ? null : it.imageUrl ? (
+              <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, "32px")} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className="h-6 w-6 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={badge} style={badgeStyle}>
+                <Icon className={glyphClass} style={glyphStyle} aria-hidden />
+              </span>
+            )}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <Txt k={`items.${i}.title`} value={it.title} as="span" className="text-sm font-semibold text-foreground" placeholder="Título" />
+              {(it.text || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.text`} value={it.text} as="span" className="ml-2 text-sm text-muted-foreground" placeholder="Texto (opcional)" />}
+              {it.linkLabel && it.linkUrl ? (
+                <SmartLink href={it.linkUrl} preview={preview} className="ml-2 text-sm font-semibold text-brand-strong underline underline-offset-4">
+                  <Txt k={`items.${i}.linkLabel`} value={it.linkLabel} placeholder="Texto del enlace" /><span className="sr-only">: {it.title}</span>
+                </SmartLink>
+              ) : null}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
