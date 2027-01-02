@@ -10,6 +10,7 @@
 import type { BlockInteract } from "./interactions";
 import type { BlockTypo } from "./typo";
 import type { BlockLook } from "./look";
+import type { PartLooks } from "./partLooks";
 import type { BlockPosition } from "./position";
 import type { BlockBoxModel } from "./boxModel";
 import type { BlockVector } from "./vector";
@@ -24,6 +25,8 @@ export interface BlockExt {
   interact?: BlockInteract;
   typo?: BlockTypo;
   look?: BlockLook;
+  /** Estilos y efectos de partes (imagen, marco, panel, pestaña, icono). Ausente = sin cambios. */
+  partLooks?: PartLooks;
   pos?: BlockPosition;
   box?: BlockBoxModel;
   vec?: BlockVector;
@@ -46,5 +49,5 @@ export interface BlockExt {
 }
 
 /** Claves de `BlockExt` (la fila publicada las guarda como `_clave`). */
-export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "pos", "box", "vec", "anim", "comp", "locked", "bx", "link", "fit", "vis", "unclip", "padInBox"] as const satisfies ReadonlyArray<keyof BlockExt>;
+export const BLOCK_EXT_KEYS = ["interact", "typo", "look", "partLooks", "pos", "box", "vec", "anim", "comp", "locked", "bx", "link", "fit", "vis", "unclip", "padInBox"] as const satisfies ReadonlyArray<keyof BlockExt>;
 export type BlockExtKey = (typeof BLOCK_EXT_KEYS)[number];

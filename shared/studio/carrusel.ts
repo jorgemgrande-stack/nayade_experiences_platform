@@ -58,6 +58,9 @@ export interface CarouselPro {
   dotsPos: "below" | "inside";
   dotsStyle: "dots" | "bars" | "numbers";
   dotsSize: "s" | "m" | "l";
+  /** 033: diámetro del punto (o alto de la barra) y anchura del activo, en px; sin ellos, los de serie */
+  dotPx?: number;
+  dotActivePx?: number;
   progress: boolean;
   thumbs: boolean;
 }
@@ -147,6 +150,8 @@ export function carouselPro(d: Record<string, unknown>, prefix = ""): CarouselPr
     dotsPos: pick(g("dotsPos"), ["below", "inside"] as const, "below"),
     dotsStyle: pick(g("dotsStyle"), ["dots", "bars", "numbers"] as const, "dots"),
     dotsSize: pick(g("dotsSize"), ["s", "m", "l"] as const, "m"),
+    ...(freeNumber(g("dotPx"), 2, 48) !== undefined ? { dotPx: freeNumber(g("dotPx"), 2, 48) } : {}),
+    ...(freeNumber(g("dotActivePx"), 2, 96) !== undefined ? { dotActivePx: freeNumber(g("dotActivePx"), 2, 96) } : {}),
     progress: g("progress") === "on",
     thumbs: g("thumbs") === "on",
   };
