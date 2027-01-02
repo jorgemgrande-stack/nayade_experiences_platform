@@ -30,6 +30,9 @@ const lang = (v: unknown): string => /^([a-z]{2})(-|$)/.exec(String(v ?? ""))?.[
  * Deja anotado en el propio asistente qué saludo y despedida escribió la plataforma: así, al actualizar, se distingue un
  * texto ajustado en Vapi (se conserva) de uno nuestro que ha cambiado en el panel (se sustituye).
  */
+/** Texto comparable de un objeto, sin depender del orden de sus claves. */
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (obj(x) ? Object.fromEntries(Object.entries(x as Obj).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
 export function markSent(body: Record<string, unknown>, sent: Obj = { firstMessage: body.firstMessage, endCallMessage: body.endCallMessage }): Record<string, unknown> {
   return { ...body, metadata: { ...(obj(body.metadata) ?? {}), elephantSent: sent } };
 }
@@ -51,8 +54,9 @@ export function preserveLiveAssistant(body: Record<string, unknown>, live: unkno
     else if (voice.provider === next.voice.provider) out.voice = { ...voice, ...next.voice };
   }
   if (obj(cur.transcriber) && !relocated) out.transcriber = cur.transcriber;
-  // Turnos ajustados en Vapi: mandan sobre los de la plataforma
-  if (obj(cur.startSpeakingPlan)) out.startSpeakingPlan = cur.startSpeakingPlan;
+  // Turnos ajustados en Vapi mandan; si son los que enviamos nosotros, se sustituyen por los nuevos
+  if (obj(cur.startSpeakingPlan) && stable(cur.startSpeakingPlan) !== obj(cur.metadata)?.elephantPlan) out.startSpeakingPlan = cur.startSpeakingPlan;
+  else if (next.startSpeakingPlan) out.metadata = { ...(obj(out.metadata) ?? {}), elephantPlan: stable(next.startSpeakingPlan) };
 
   const model = obj(cur.model);
   if (model && next.model) {

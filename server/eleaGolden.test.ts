@@ -21,7 +21,7 @@ describe("Elea histórica: hashes fijados", () => {
     expect(sha(ELEA_KNOWLEDGE)).toBe("889e60919038716eac34fb128be656e9e4b0592e0396a59c8ac02909fc7a45ad");
   });
   it("cuerpo del asistente (sin webhook ni secreto)", () => {
-    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("2f0f5f8150f531de0770c0f5ce0261b53c898c01b83f55cdc076454f815d1d8e");
+    expect(sha(JSON.stringify(buildEleaAssistant(ELEA_PROFILE)))).toBe("c47068e84e81553d39c6c66373c02c79e048e6a3d88867328a7e65325b92cdc3");
   });
   it("big-elephant resuelve exactamente el perfil histórico; la vista previa coincide byte a byte", async () => {
     const d = { tenantId: () => "big-elephant" };

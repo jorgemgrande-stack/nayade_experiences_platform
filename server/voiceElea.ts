@@ -205,16 +205,36 @@ export const ELEA_RESULT_SCHEMA = {
 } as const;
 
 /**
- * Turnos para quien dicta: tras un número se espera más antes de contestar (de serie, 0,5 s) y, si la asistente acaba de
- * preguntar por teléfono o correo, hasta 3 s. El resto, como de serie.
+ * Cómo pide la asistente un dato que hay que dictar. Sin «por teléfono» ni «número de profesores»: hablando de precios,
+ * fechas o productos no se añade espera.
+ */
+const DATA_WORD = "(tel[eé]fono|m[oó]vil|n[uú]mero|correo|e-?mail|nombre)";
+export const DICTATION_QUESTION = [
+  // «¿Me facilitas un teléfono de contacto?», «¿Cuál es la dirección de correo electrónico?»
+  "((tu|su|un) " + DATA_WORD + "|(a|en) qu[eé] (n[uú]mero|correo|direcci[oó]n)|cu[aá]l es (el|la) (tel[eé]fono|n[uú]mero|correo|direcci[oó]n de correo)|correo electr[oó]nico|n[uú]mero de (tel[eé]fono|contacto|m[oó]vil)|d[oó]nde te .{0,12}(env[ií]|mand)|c[oó]mo te llamas)[^.!?]*\\?",
+  // «¿Me lo puedes deletrear?», «¿Puedes repetírmelo?», «¿Me dices las últimas cifras?», «¿Qué viene después de la arroba?»
+  "(deletr|rep(et|it|ít)[a-záéíóú]*(me|lo)\\b|(me|lo) (lo )?repites|cifras|d[ií]gitos|arroba|resto del (n[uú]mero|correo)|qu[eé] falta)[^.!?]*\\?",
+  // Sin pregunta: «Dime tu correo», «Deletréamelo», «Dímelo otra vez»
+  "(dime|dame|facil[ií]tame|ind[ií]came)[^.!?]{0,40}" + DATA_WORD,
+  "deletr[eé]a|d[ií]melo (otra vez|de nuevo)",
+].join("|");
+
+/** Quien dicta sin que se lo hayan pedido: «mi correo es…», «… arroba…» o letras sueltas seguidas. */
+export const DICTATION_ANSWER = "arroba|guion bajo|\\bmi (tel[eé]fono|m[oó]vil|n[uú]mero|correo)( electr[oó]nico)?( es\\b|,|:|$)|\\b[a-zñ] [a-zñ] [a-zñ]\\b";
+
+/**
+ * Turnos para quien dicta (aprobado por Dirección): tras un número, 1,5 s (de serie, 0,5 s); al dar un teléfono, un correo o
+ * deletrear, hasta 3 s. Lo demás, como de serie: la conversación comercial sigue igual de ágil.
  */
 export const DICTATION_SPEAKING_PLAN = {
   waitSeconds: 0.4,
   transcriptionEndpointingPlan: { onPunctuationSeconds: 0.1, onNoPunctuationSeconds: 1.5, onNumberSeconds: 1.5 },
+  // Manda la primera regla que coincida. Valen mientras dura el turno del cliente: bloques, pausas y rectificaciones
   customEndpointingRules: [
-    { type: "assistant", regex: "((tu|su|un) (tel[eé]fono|n[uú]mero|correo|e-?mail)|deletr)[^.?!]*\\?", regexOptions: [{ type: "ignore-case", enabled: true }], timeoutSeconds: 3 },
+    { type: "assistant", regex: DICTATION_QUESTION, regexOptions: [{ type: "ignore-case", enabled: true }], timeoutSeconds: 3 },
+    { type: "customer", regex: DICTATION_ANSWER, regexOptions: [{ type: "ignore-case", enabled: true }], timeoutSeconds: 3 },
   ],
-} as const;
+};
 
 /** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
 export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
@@ -225,7 +245,7 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     firstMessageMode: "assistant-speaks-first",
     endCallMessage: p.endCallMessage,
     maxDurationSeconds: 600,
-    startSpeakingPlan: DICTATION_SPEAKING_PLAN,
+    ...(isEleaOwnProfile(p) ? { startSpeakingPlan: DICTATION_SPEAKING_PLAN } : {}),
     transcriber: { provider: "deepgram", model: "nova-2", language: p.language.slice(0, 2).toLowerCase() },
     model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }], ...(tools.length ? { tools } : {}) },
     voice: { provider: "azure", voiceId: p.voiceId },
