@@ -25,6 +25,11 @@ export interface VecStyle {
   width?: number;
   dash?: (typeof VEC_DASH)[number];
   cap?: (typeof VEC_CAPS)[number];
+  /** Guion y hueco exactos (px) de una línea no continua; sin ellos, proporcionales al grosor */
+  dashLen?: number;
+  gapLen?: number;
+  /** Los guiones avanzan (se detiene con «reducir movimiento») */
+  flow?: true;
   fill?: string;
   /** 0-100 */
   fillOpacity?: number;
@@ -93,6 +98,11 @@ function style(raw: unknown, isColor: (v: unknown) => boolean): VecStyle | undef
   if (dash && dash !== "solid") s.dash = dash;
   const cap = oneOf(VEC_CAPS, raw.cap);
   if (cap && cap !== "butt") s.cap = cap;
+  const dl = num(raw.dashLen, 0.1, 100);
+  if (dl !== undefined) s.dashLen = dl;
+  const gl = num(raw.gapLen, 0.1, 100);
+  if (gl !== undefined) s.gapLen = gl;
+  if (raw.flow === true) s.flow = true;
   const fo = num(raw.fillOpacity, 0, 100);
   if (fo !== undefined && fo !== 100) s.fillOpacity = fo;
   const op = num(raw.opacity, 0, 100);
@@ -210,6 +220,14 @@ export const DASH_ARRAY: Record<(typeof VEC_DASH)[number], (w: number) => string
   dotted: (w) => `${Math.max(1, w * 0.1)} ${Math.max(4, w * 2.2)}`,
   dashdot: (w) => `${Math.max(6, w * 4)} ${Math.max(3, w * 2)} ${Math.max(1, w * 0.1)} ${Math.max(3, w * 2)}`,
 };
+
+/** Patrón de guiones efectivo: el propio si lo hay; con «animar flujo» en una línea continua, uno de serie. */
+export function dashPattern(s: VecStyle): string | undefined {
+  const dash = s.dash ?? "solid";
+  if (s.dashLen !== undefined && (dash !== "solid" || s.flow)) return `${s.dashLen} ${s.gapLen ?? s.dashLen}`;
+  const own = DASH_ARRAY[dash](s.width ?? 2);
+  return own ?? (s.flow ? "8 6" : undefined);
+}
 
 // ─── Conectores: geometría pura ────────────────────────────────────
 

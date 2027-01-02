@@ -1,7 +1,7 @@
 // COM-11: actualizar las instrucciones tras activar la recepcionista: mismo asistente, herramientas presentes y ninguna llamada.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/receptionAi";
-import { applyAssistantForTenant, ELEA_PROFILE } from "./voiceElea";
+import { applyAssistantForTenant, buildEleaAssistant, DICTATION_ANSWER, DICTATION_QUESTION, DICTATION_SPEAKING_PLAN, ELEA_PROFILE } from "./voiceElea";
 import { markSent, packBackup, preserveLiveAssistant, redactAssistant } from "./voicePreserve";
 
 const WEBHOOK = "https://qa.example/api/vapi/webhook";
@@ -148,5 +148,47 @@ describe("PHONE-04: casos de la revisión", () => {
     expect(packed.length).toBeLessThan(60_000);
     const { gunzipSync } = await import("node:zlib");
     expect(JSON.parse(gunzipSync(Buffer.from(packed.slice(5), "base64")).toString()).assistant.voice.speed).toBe(1.21);
+  });
+});
+
+describe("turnos para quien dicta", () => {
+  const question = new RegExp(DICTATION_QUESTION, "i");
+  const answer = new RegExp(DICTATION_ANSWER, "i");
+
+  it.each([
+    "¿Me facilitas un teléfono de contacto?", "¿A qué número podemos llamarte?", "¿Dónde te enviamos la propuesta?",
+    "¿Cuál es la dirección de correo electrónico?", "¿Puedes repetírmelo?", "¿Me lo puedes deletrear?", "¿Me dices las últimas cifras?",
+    "¿Qué viene después de la arroba?", "¿Cuál es tu correo?", "¿Me das tu nombre y tu teléfono?", "Dime un teléfono de contacto.",
+    "Deletréamelo, por favor.", "¿Me lo repites?", "¿Cómo te llamas?", "Perdona, dímelo otra vez.",
+    "¿Me das el correo?", "¿Me puedes dar el teléfono?", "¿Me facilitas el correo?", "¿Me confirmas el teléfono?", "¿Me das el número, por favor?",
+    "¿Y el correo?", "¿Tienes email?", "¿Me pasas tu mail?", "¿Y tu apellido?", "¿A qué teléfono te llamamos?",
+    "¿Cuál es el mejor número para localizarte?", "¿Podrías repetir el número?", "¿Cómo se escribe?", "¿Con quién hablo?",
+    "¿Cómo se llama tu empresa?", "¿Me das tus datos de contacto?", "¿Me dejas algún teléfono o correo?",
+    "Necesito tu correo para anotarlo.", "Déjame un teléfono y te llamamos.", "¿A dónde quieres que te lo mandemos?",
+  ])("al pedir un dato espera: %s", (t) => expect(question.test(t)).toBe(true));
+
+  it.each([
+    "El plan Essential cuesta 29 euros al mes. ¿Te cuadra?", "¿Cuántos profesores tenéis?", "¿Qué fecha te viene bien para la demostración?",
+    "¿Te interesa que atendamos por teléfono o por WhatsApp?", "¿Quieres saber el número de sedes que incluye?", "Te llamamos por teléfono. ¿Algo más?",
+    "¿Buscas gestionar citas o vender por internet?", "¿Es correcto?",
+    "¿Quieres mantener su número de teléfono actual?", "¿Necesitas un número de teléfono nuevo?", "El asistente atiende tu teléfono las veinticuatro horas, ¿te cuadra?",
+    "¿Te gustaría un correo profesional con tu nombre?", "¿Buscas un nombre de dominio?", "¿Quieres que te llamemos o prefieres un correo?",
+    "¿Os llegan muchas consultas por correo electrónico?", "¿Manejáis muchas cifras o informes?", "¿A qué número de alumnos llegáis?",
+    "¿En qué dirección quieres llevar el negocio?", "Dime, ¿qué te interesa del correo?",
+  ])("en la conversación comercial no: %s", (t) => expect(question.test(t)).toBe(false));
+
+  it("también si el cliente dicta sin que se lo pidan", () => {
+    for (const t of ["mi teléfono es 611", "ana arroba ejemplo", "a n a", "mi correo, ana"]) expect(answer.test(t)).toBe(true);
+    for (const t of ["tengo 45 profesores", "cuesta 29 euros", "quiero una web y WhatsApp"]) expect(answer.test(t)).toBe(false);
+  });
+
+  it("Elea lleva el plan; uno ajustado en Vapi no se pisa y el nuestro anterior sí se renueva", () => {
+    expect((buildEleaAssistant() as any).startSpeakingPlan).toEqual(DICTATION_SPEAKING_PLAN);
+    const first = preserveLiveAssistant({ startSpeakingPlan: { waitSeconds: 0.4 } }, {}) as any;
+    expect(first.startSpeakingPlan).toEqual({ waitSeconds: 0.4 });
+    const renewed = preserveLiveAssistant({ startSpeakingPlan: { waitSeconds: 0.5 } }, first) as any;
+    expect(renewed.startSpeakingPlan).toEqual({ waitSeconds: 0.5 });
+    const manual = preserveLiveAssistant({ startSpeakingPlan: { waitSeconds: 0.5 } }, { ...first, startSpeakingPlan: { waitSeconds: 0.9 } }) as any;
+    expect(manual.startSpeakingPlan).toEqual({ waitSeconds: 0.9 });
   });
 });

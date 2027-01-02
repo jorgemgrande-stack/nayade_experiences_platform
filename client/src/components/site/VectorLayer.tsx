@@ -5,10 +5,12 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { partColorCss } from "@shared/studio/parts";
-import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, vectorEmits, type BlockVector, type Rect, type VecConnector, type VecEmit, type VecShape, type VecStyle } from "@shared/studio/vector";
+import { connectorGeometry, dashPattern, effectiveVecStyle, vectorEmits, type BlockVector, type Rect, type VecConnector, type VecEmit, type VecShape, type VecStyle } from "@shared/studio/vector";
 import { maskClipPath } from "@shared/studio/vectorEdit";
 import { VectorCanvasOverlay } from "@/components/admin/studio/VectorCanvasOverlay";
 import { useIx } from "@/lib/interactions/IxRuntime";
+
+const FLOW_CSS = "@media (prefers-reduced-motion:no-preference){@keyframes studio-vec-flow{to{stroke-dashoffset:var(--vec-flow)}}.studio-vec-flow{animation:studio-vec-flow 1s linear infinite}}";
 
 const col = (c: string | undefined, fallback: string): string => (!c ? fallback : c === "none" ? "none" : partColorCss(c));
 
@@ -17,12 +19,14 @@ function svgStyleProps(s: VecStyle, gradientId?: string) {
   return {
     stroke: col(s.stroke, "currentColor"),
     strokeWidth: width,
-    strokeDasharray: DASH_ARRAY[s.dash ?? "solid"](width),
+    strokeDasharray: dashPattern(s),
     strokeLinecap: s.cap ?? "butt",
     fill: gradientId ? `url(#${gradientId})` : col(s.fill, "none"),
     fillOpacity: s.fillOpacity === undefined ? undefined : s.fillOpacity / 100,
     opacity: s.opacity === undefined ? undefined : s.opacity / 100,
     vectorEffect: "non-scaling-stroke" as const,
+    // El desfase recorre un patrón completo por vuelta, así el bucle no salta
+    ...(s.flow ? { className: "studio-vec-flow", style: { "--vec-flow": String(-(dashPattern(s) ?? "").split(" ").reduce((a, x) => a + Number(x), 0)) } as React.CSSProperties } : {}),
   };
 }
 
@@ -66,6 +70,7 @@ function ShapeEl({ shape, uid }: { shape: VecShape; uid: string }) {
   return (
     <>
       <defs>
+        {s.flow && <style>{FLOW_CSS}</style>}
         {g}
         {shape.kind === "arrow" && <marker id={`${uid}-m-${shape.id}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={col(s.stroke, "currentColor")} /></marker>}
       </defs>
@@ -87,6 +92,7 @@ function Connector({ c, rects, uid }: { c: VecConnector; rects: Record<string, R
   return (
     <g data-vec-connector={c.id} {...emitProps(c.emit, ix)}>
       <defs>
+        {s.flow && <style>{FLOW_CSS}</style>}
         <marker id={`${mid}-e`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
         <marker id={`${mid}-s`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={color} /></marker>
       </defs>
