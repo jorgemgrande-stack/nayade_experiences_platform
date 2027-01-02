@@ -537,13 +537,13 @@ export function ProductCard({
                 {item.name}
               </Link>
             </H>
-            {item.sheet.offer && item.sheet.offer !== CONNECT_STATE_SHORT[item.state] && <p className="mt-0.5 line-clamp-2 break-words text-xs font-medium text-white/85">{item.sheet.offer}</p>}
+            {item.sheet.offer && item.sheet.offer !== CONNECT_STATE_SHORT[item.state] && <p className="mt-0.5 break-words text-xs font-medium text-white/85">{item.sheet.offer}</p>}
           </div>
         </div>
         {item.sheet.media.card?.kind === "illustration" && <ImageKindNote kind="illustration" className="absolute right-3 top-11" />}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
-        {lead && <p className="line-clamp-4 break-words text-sm text-muted-foreground">{lead}</p>}
+        {lead && <p className="break-words text-sm text-muted-foreground">{lead}</p>}
         <RequestStateNote request={item.request} />
         <ActivationLine activation={plainActive(activation) ? { ...activation, state: "none" } : activation} />
         {/* Contrato con condiciones personalizadas: no se ofrece una compra que el sistema rechazaría; se dice qué hacer */}
