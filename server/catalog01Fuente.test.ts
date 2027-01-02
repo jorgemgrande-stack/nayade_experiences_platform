@@ -12,6 +12,7 @@ import { WebAdminService } from "./web/service";
 import { MemoryWebStore } from "./web/store";
 import { BUILTIN_MODULES } from "./_core/modules/builtin";
 import { panelCatalog } from "./commerce/panelCatalog";
+import { receivePanelRequest } from "./commerce/panelRequests";
 import { buildConnectCatalog } from "./connectMarketplace";
 import { corporateStateOf } from "../shared/connectCorporate";
 import { COMMS_CONTENT, VOICE_KEY } from "../shared/connectComms";
@@ -105,5 +106,27 @@ describe("CATALOG-01 · lo que está en preparación no se ofrece", () => {
     expect(corporateStateOf({ ...pack, key: "extra-accounting", state: "available", commercialStatus: "coming_soon" }, true, () => true)).toMatchObject({ label: "Piloto interno", kind: "pilot" });
     // Lo ya concedido sigue activo
     expect(corporateStateOf({ ...pack, state: "active" }, false, () => true).label).toBe("Activo");
+  });
+});
+
+describe("CATALOG-01 · ningún producto en preparación inicia contratación, cobro ni licencia", () => {
+  it("todo el catálogo publicado: sin contratación asistida, sin compra en línea y rechazado por el servidor", async () => {
+    const site = await web.site("published");
+    const catalog = quoteCatalogFromSite(site);
+    const items = panelCatalog(catalog.products, { version: "v", purchasesEnabled: true, site }).items;
+    const upcoming = items.filter((i) => i.commercialStatus === "coming_soon" || i.commercialStatus === "in_preparation");
+    const keys = upcoming.map((i) => i.key);
+    expect(keys).toEqual(expect.arrayContaining(["connect-pack-ai", "addon-site-business"]));
+
+    for (const plan of ["essential", "business", "enterprise"]) {
+      for (const card of buildConnectCatalog({ items }, [], NOW, plan).filter((i) => keys.includes(i.key))) {
+        expect({ key: card.key, assisted: card.assisted, purchasable: card.purchasable }).toEqual({ key: card.key, assisted: null, purchasable: false });
+      }
+    }
+    const d = { site, internal: false, requests: {} as never, crm: {} as never };
+    for (const interest of keys) {
+      const body = { type: "implementation" as const, interest, requester: { name: "Ana", email: "ana@tienda.example" }, idempotencyKey: `clave-${interest}` };
+      await expect(receivePanelRequest(d, "t-demo", body), interest).rejects.toMatchObject({ status: 409 });
+    }
   });
 });
