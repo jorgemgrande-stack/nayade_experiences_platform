@@ -37,6 +37,7 @@ describe("correo dictado", () => {
 
   it("un signo final no se queda en la dirección", () => {
     expect(spokenEmail("ana arroba ejemplo punto com.")).toBe("ana@ejemplo.com");
+    expect(spokenEmail("Ana@Ejemplo.es!")).toBe("ana@ejemplo.es");
     expect(spokenEmail("ana arroba ejemplo punto es punto")).toBe("ana@ejemplo.es");
   });
 });

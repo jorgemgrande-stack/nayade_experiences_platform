@@ -83,9 +83,9 @@ function joinGroup(tokens: string[]): string {
 
 /** Un correo dictado, escrito. No añade terminaciones ni dominios: si falta algo, sigue faltando. */
 export function spokenEmail(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/[.!?\s]+$/, "");
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return trimmed.toLowerCase();
-  let s = ` ${plain(trimmed).replace(/[.!?\s]+$/, "").replace(/[,;:]/g, " ")} `
+  let s = ` ${plain(trimmed).replace(/[,;:]/g, " ")} `
     .replace(/^ (?:(?:mi|el) )?(?:correo|email|e-mail)(?: electronico)? es /, " ")
     .replace(/ (?:guion bajo|barra baja|subrayado) /g, " _ ")
     .replace(/ (?:guion medio|guion) /g, " - ")
