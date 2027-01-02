@@ -125,9 +125,10 @@ describe("el lienzo solo repinta lo que cambia", () => {
     flushSync = dom.flushSync;
     root = client.createRoot(container as unknown as Element) as unknown as typeof root;
   });
-  afterAll(() => {
+  // El DOM mínimo no se retira: React aún tiene tareas pendientes que leen `window`, y el fichero corre aislado
+  afterAll(async () => {
     flushSync(() => root.unmount());
-    vi.unstubAllGlobals();
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
   beforeEach(() => {
     scene = first();
