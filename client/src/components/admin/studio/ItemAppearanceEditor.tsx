@@ -7,7 +7,7 @@ import { useId } from "react";
 import { LayerListEditor, Swatches } from "@/components/admin/studio/LayersEditor";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { LAYERS_MAX, type BgLayer } from "@shared/studio/layers";
-import { ITEM_TEXT_TONES, itemTextAdvice, type ItemAppearance, type ItemLook, type ItemTextTone } from "@shared/studio/itemAppearance";
+import { ITEM_MEASURE_RANGES, ITEM_TEXT_TONES, itemTextAdvice, type ItemAppearance, type ItemLook, type ItemMeasures, type ItemTextTone } from "@shared/studio/itemAppearance";
 
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
 const OVERLAY: BgLayer = { kind: "color", color: "#000000", opacity: 45, blend: "normal" };
@@ -22,6 +22,8 @@ const SHADOW_LABEL: Record<ShadowKey, string> = { none: "De serie", s: "Suave", 
 const TONE_LABEL: Record<ItemTextTone | "auto", string> = { auto: "Del tema", light: "Claro (para fondos oscuros)", dark: "Oscuro (para fondos claros)" };
 const SIDES = ["top", "right", "bottom", "left"] as const;
 const CORNERS = ["tl", "tr", "br", "bl"] as const;
+const SIDE_NAME: Record<(typeof SIDES)[number], string> = { top: "Arriba", right: "Derecha", bottom: "Abajo", left: "Izquierda" };
+const MEASURE_LABEL: Record<keyof ItemMeasures, string> = { pad: "Relleno (px)", minH: "Alto mín. (px)", maxW: "Ancho máx. (px)" };
 
 const shadowKeyOf = (look: ItemLook | undefined): ShadowKey => {
   const s = look?.shadows?.[0];
@@ -29,7 +31,9 @@ const shadowKeyOf = (look: ItemLook | undefined): ShadowKey => {
   return s.y >= 16 ? "l" : s.y >= 6 ? "m" : "s";
 };
 
-export function ItemAppearanceEditor({ app, onChange, onApplyAll, canApplyAll }: {
+export function ItemAppearanceEditor({ app, onChange, onApplyAll, canApplyAll, measures }: {
+  /** Ofrece relleno, alto mínimo y ancho propios */
+  measures?: boolean;
   app: ItemAppearance | undefined;
   onChange: (next: ItemAppearance | undefined, coalesceKey: string) => void;
   onApplyAll: (app: ItemAppearance | undefined) => void;
@@ -59,6 +63,18 @@ export function ItemAppearanceEditor({ app, onChange, onApplyAll, canApplyAll }:
   };
   const setBorder = (w: number, color: string) =>
     setLook({ border: w > 0 ? Object.fromEntries(SIDES.map((s) => [s, { w, style: "solid", color }])) as ItemLook["border"] : undefined }, "border");
+  const setSide = (side: (typeof SIDES)[number], patch: { w?: number; color?: string; alpha?: number }) => {
+    const edge = { w: 0, style: "solid" as const, color: borderColor, ...(look?.border?.[side] ?? {}), ...patch };
+    const next = { ...(look?.border ?? {}), [side]: edge };
+    if (!(edge.w > 0)) delete next[side];
+    setLook({ border: Object.keys(next).length ? next : undefined }, `border-${side}`);
+  };
+  const setMeasure = (k: keyof ItemMeasures, raw: string) => {
+    const box: ItemMeasures = { ...(app?.box ?? {}) };
+    if (raw === "") delete box[k];
+    else box[k] = Math.max(0, Number(raw));
+    commit({ box: Object.keys(box).length ? box : undefined }, `box-${k}`);
+  };
   const setRadius = (r: number | undefined) =>
     setLook({ radius: r === undefined ? undefined : Object.fromEntries(CORNERS.map((c) => [c, r])) as ItemLook["radius"] }, "radius");
   return (
@@ -84,6 +100,30 @@ export function ItemAppearanceEditor({ app, onChange, onApplyAll, canApplyAll }:
             <input id={`${uid}-bw`} type="number" min={0} max={32} step="1" value={borderW} onChange={(e) => e.target.value !== "" && setBorder(Math.min(32, Math.max(0, Number(e.target.value))), borderColor)} className={field} />
           </div>
           {borderW > 0 && <Swatches value={borderColor} label={tx("Color del borde")} onPick={(c) => setBorder(borderW, c)} />}
+          <details className="rounded border border-border">
+            <summary className="cursor-pointer select-none px-2 py-1 text-xs">{tx("Borde por lado")}</summary>
+            <div className="space-y-2 border-t border-border p-2">
+              {SIDES.map((side) => {
+                const edge = look?.border?.[side];
+                return (
+                  <div key={side} className="space-y-1" data-item-border={side}>
+                    <span className="text-xs font-medium">{tx(SIDE_NAME[side])}</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input type="number" min={0} max={32} step="1" aria-label={`${tx(SIDE_NAME[side])}: ${tx("Borde (px)")}`} placeholder={tx("Borde (px)")} value={edge?.w ?? ""} onChange={(e) => setSide(side, { w: Math.min(32, Math.max(0, Number(e.target.value))) })} className={field} />
+                      <input type="number" min={0} max={100} step="1" aria-label={`${tx(SIDE_NAME[side])}: ${tx("Opacidad (%)")}`} placeholder={tx("Opacidad (%)")} disabled={!edge} value={edge ? edge.alpha ?? 100 : ""} onChange={(e) => e.target.value !== "" && setSide(side, { alpha: Math.min(100, Math.max(0, Number(e.target.value))) })} className={field} />
+                    </div>
+                    {edge && <Swatches value={edge.color} label={tx("Color del borde")} onPick={(c) => setSide(side, { color: c })} />}
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+          {measures && (Object.keys(ITEM_MEASURE_RANGES) as Array<keyof ItemMeasures>).map((k) => (
+            <div key={k} className="flex items-center gap-2">
+              <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${uid}-${k}`}>{tx(MEASURE_LABEL[k])}</label>
+              <input id={`${uid}-${k}`} type="number" min={ITEM_MEASURE_RANGES[k][0]} max={ITEM_MEASURE_RANGES[k][1]} step="1" value={app?.box?.[k] ?? ""} placeholder={tx("De serie")} onChange={(e) => setMeasure(k, e.target.value)} className={field} />
+            </div>
+          ))}
           <div className="flex items-center gap-2">
             <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${uid}-rd`}>{tx("Radio (px)")}</label>
             <input id={`${uid}-rd`} type="number" min={0} max={240} step="1" value={radius} placeholder={tx("De serie")} onChange={(e) => setRadius(e.target.value === "" ? undefined : Math.min(240, Math.max(0, Number(e.target.value))))} className={field} />
