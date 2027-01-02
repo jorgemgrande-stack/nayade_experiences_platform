@@ -1093,8 +1093,8 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           const sent = doc.snapshot();
           if (sent.adopted !== seen) throw new Error(tx("La página se ha actualizado desde otra sesión: revísala y vuelve a publicar."));
           if (lang) {
-            await limitRequest(publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks }));
-            doc.markSaved(false, undefined, sent.revision);
+            const r = await limitRequest(publishTr.mutateAsync({ slug, locale: lang, blocks: sent.blocks, baseToken: sent.token }));
+            doc.markSaved(false, (r as { token?: string }).token, sent.revision);
           } else doc.markSaved(false, (await limitRequest(publish.mutateAsync({ slug, blocks: sent.blocks, baseToken: sent.token }))).token, sent.revision);
         });
       }
@@ -1126,7 +1126,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     setQueued("restore");
     try {
       await doc.exclusive(async () => {
-        const r = await limitRequest(restore.mutateAsync({ slug, id, ...localeInput, ...(lang ? {} : { baseToken: doc.snapshot().token }) }));
+        const r = await limitRequest(restore.mutateAsync({ slug, id, ...localeInput, baseToken: doc.snapshot().token }));
         doc.change(r.blocks as PageBlock[]);
         doc.markSaved(true, (r as { token?: string }).token);
       });
@@ -1968,7 +1968,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                         };
                         if (!check.losses.length) return apply();
                         const lines = check.losses.map((l) =>
-                          l.code === "carousel" ? tx("Las tarjetas están en un carrusel: la composición las coloca en una rejilla.")
+                          l.code === "hiddenParts" ? tx("Las partes que has quitado no se vuelven a publicar: su texto guardado no pasa a la composición.")
+                          : l.code === "overlayUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Texto sobre la foto» y no se incluyen.", { n: l.n ?? 0 })
+                          : l.code === "headerLook" ? tx("El título y la introducción quedan fuera del fondo y la caja del módulo.")
+                          : l.code === "innerMeasure" ? tx("La medida interior «{field}» del módulo no se conserva.", { field: l.field ?? "" })
+                          : l.code === "deviceCols" ? tx("Las columnas en tableta o móvil se aplican fila a fila: pueden quedar huecos.")
+                          : l.code === "tabsSemantics" ? tx("Las pestañas convertidas son botones sueltos: sin flechas del teclado ni anuncio de pestaña para lectores de pantalla.")
+                          : l.code === "accordionSemantics" ? tx("Los apartados convertidos no anuncian si están abiertos o cerrados y pierden el indicador.")
+                          : l.code === "carousel" ? tx("Las tarjetas están en un carrusel: la composición las coloca en una rejilla.")
                           : l.code === "horizontal" ? tx("Las tarjetas son horizontales (foto a un lado): la composición las apila (foto arriba).")
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: l.field ?? "" })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: l.field ?? "" })

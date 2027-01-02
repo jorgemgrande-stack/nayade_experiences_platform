@@ -70,8 +70,8 @@ export const BLOCK_TYPES = [
   // Migas de pan automáticas (shared/studio/crumbsBlock.ts): dónde está la página dentro del sitio
   "breadcrumbs",
 ] as const;
-export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string }
-export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string }
+export interface ComparisonColData { name: string; summary?: string; highlighted?: "on" | "off"; priceRefPlan?: string; priceRefTariff?: string; priceRefV?: string; priceRefSource?: string; ctaLabel?: string; ctaUrl?: string; ctaStyle?: "outline" | "primary" | "link" }
+export interface ComparisonRowData { /** CAP-05: ancla propia de la fila */ anchor?: string; feature: string; a: string; b: string; c: string; kind?: "text" | "price" | "group"; key?: "on" | "off"; d?: string; e?: string; f?: string; g?: string; h?: string; /** Solo filas de grupo */ fold?: "on" | "off"; note?: string }
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Elemento de una lista filtrable: texto libre que escribe o importa quien edita; los filtros se deducen de estos valores */
 export interface FilterListItem { group: string; title: string; text: string; linkUrl: string; linkLabel: string; type: string; mode: string; tags: string }
@@ -197,7 +197,7 @@ export interface BlockDataMap {
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
-  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
+  comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off" };
   /** Icono suelto, con texto y enlace opcionales */
   icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
   /** Migas de pan: sin texto propio, salen de los ajustes de la página */

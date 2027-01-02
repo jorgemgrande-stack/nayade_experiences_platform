@@ -6,6 +6,11 @@
  *  - items:   cada tarjeta o apartado (ancho máximo, altura mínima y relleno);
  *  - rows:    la fila visible de un acordeón o de unas preguntas (altura mínima y relleno);
  *  - actions: la fila de botones (colocación y separaciones).
+ * Y los CAMPOS de los formularios (a medida y comerciales), señalados por su elemento, sin marcas en el HTML:
+ *  - fields:  campos de una línea y desplegables (alto, letra, radio y borde; letra, radio y borde valen también para el texto largo);
+ *  - areas:   texto largo (alto);
+ *  - labels:  etiquetas y textos de casillas (letra);
+ *  - checks:  casillas y botones de opción (tamaño).
  *
  * Propiedad OPCIONAL `geo` de cada dispositivo de `block.box`: viaja con ella al guardar, publicar, copiar y restablecer. Solo números
  * acotados y listas cerradas. Las alturas son MÍNIMAS a propósito: el texto nunca se corta ni se sale de su caja.
@@ -16,7 +21,9 @@ import { DEVICE_MEDIA } from "./responsive";
 import { dimCss, normalizeDim, type BlockBoxModel, type Dim } from "./boxModel";
 import { isObj, lenCss, num, oneOf, normalizeLen, type Len } from "./lengths";
 
-export const GEO_REGIONS = ["page", "content", "items", "rows", "answers", "actions"] as const;
+export const GEO_FORM_REGIONS = ["fields", "areas", "labels", "checks"] as const;
+type FormRegion = (typeof GEO_FORM_REGIONS)[number];
+export const GEO_REGIONS = ["page", "content", "items", "rows", "answers", "actions", ...GEO_FORM_REGIONS] as const;
 export type GeoRegion = (typeof GEO_REGIONS)[number];
 export const GEO_ALIGNS = ["start", "center", "end"] as const;
 export type GeoAlign = (typeof GEO_ALIGNS)[number];
@@ -34,15 +41,44 @@ export interface GeoSpec {
   align?: GeoAlign;
   gapX?: Len;
   gapY?: Len;
+  /** Campos de formulario: alto, tamaño de letra, tamaño de la casilla, radio de las esquinas y grosor del borde */
+  h?: Len;
+  font?: Len;
+  size?: Len;
+  radius?: Len;
+  border?: Len;
 }
 export type InnerGeometry = Partial<Record<GeoRegion, GeoSpec>>;
-export type GeoField = "maxW" | "minH" | "pad" | "align" | "gap";
+export type GeoField = "maxW" | "minH" | "pad" | "align" | "gap" | "h" | "font" | "size" | "edge";
+
+export const GEO_FORM_UNITS = ["px", "rem"] as const;
+type FormUnit = (typeof GEO_FORM_UNITS)[number];
+const FORM_KEYS = ["h", "font", "size", "radius", "border"] as const;
+type FormKey = (typeof FORM_KEYS)[number];
+type Bounds = Record<FormUnit, readonly [number, number]>;
+/**
+ * [suelo, tope] por unidad. Al guardar solo se aplica el tope: el suelo se aplica al pintar, para que escribir «48» no salte
+ * al suelo al teclear el «4».
+ */
+const FORM_BOUNDS: Record<Exclude<FormKey, "h">, Bounds> = {
+  font: { px: [10, 32], rem: [0.625, 2] },
+  size: { px: [12, 48], rem: [0.75, 3] },
+  radius: { px: [0, 40], rem: [0, 2.5] },
+  border: { px: [0, 6], rem: [0, 0.4] },
+};
+const HEIGHT_BOUNDS: Partial<Record<FormRegion, Bounds>> = { fields: { px: [24, 96], rem: [1.5, 6] }, areas: { px: [48, 600], rem: [3, 37.5] } };
+/** Qué medidas de formulario guarda cada parte */
+const REGION_KEYS: Record<FormRegion, readonly FormKey[]> = { fields: ["h", "font", "radius", "border"], areas: ["h"], labels: ["font"], checks: ["size"] };
+const boundsOf = (region: string, k: FormKey): Bounds | undefined => (!REGION_KEYS[region as FormRegion]?.includes(k) ? undefined : k === "h" ? HEIGHT_BOUNDS[region as FormRegion] : FORM_BOUNDS[k]);
 
 const PAGE: GeoField[] = ["maxW", "pad", "align"];
 const BOX: GeoField[] = ["maxW", "align"];
 const GRID: GeoField[] = ["maxW", "align", "gap"];
 const ITEMS: GeoField[] = ["maxW", "minH", "pad"];
 const ACTIONS: GeoField[] = ["align", "gap"];
+const FIELDS: GeoField[] = ["h", "font", "edge"];
+const form = { fields: FIELDS, areas: ["h"] as GeoField[], labels: ["font"] as GeoField[], checks: ["size"] as GeoField[] };
+const oneLine = { fields: FIELDS, labels: form.labels, checks: form.checks };
 const page = { page: PAGE };
 const list = { page: PAGE, content: BOX, items: ["pad"] as GeoField[], rows: ["minH", "pad"] as GeoField[], answers: ["pad"] as GeoField[] };
 const cards = { page: PAGE, content: GRID, items: ITEMS };
@@ -56,8 +92,11 @@ export const GEO_BY_TYPE: Partial<Record<BlockType, Partial<Record<GeoRegion, Ge
   image: { page: PAGE, content: BOX },
   columns: { page: PAGE, content: GRID },
   cta: { page: PAGE, content: BOX, actions: ACTIONS },
-  newsletter: { page: PAGE, content: BOX },
-  trial_signup: { page: PAGE, content: BOX },
+  newsletter: { page: PAGE, content: BOX, ...oneLine },
+  trial_signup: { page: PAGE, content: BOX, ...oneLine },
+  // El cotizador y el configurador no tienen marco medible: solo los campos (los suyos y los de la solicitud de presupuesto)
+  quote: form,
+  configurator: form,
   button: { page: PAGE, actions: ["align"] },
   accordion: list,
   faq: list,
@@ -67,7 +106,8 @@ export const GEO_BY_TYPE: Partial<Record<BlockType, Partial<Record<GeoRegion, Ge
   pricing: cards,
   testimonials: cards,
   // Con marco propio y contenido a todo su ancho
-  gallery: page, carousel: page, map: page, contact_form: page, form: page, pricebox: page, logos: page, icon: page, button_group: page,
+  contact_form: { page: PAGE, ...form }, form: { page: PAGE, ...form },
+  gallery: page, carousel: page, map: page, pricebox: page, logos: page, icon: page, button_group: page,
   // Pestañas: el conjunto, la tira o lista del selector (su anchura es la de la columna cuando va al lado), cada botón y el panel
   tabs: { page: PAGE, content: BOX, items: ["minH", "pad"], rows: ["minH", "pad"], actions: ["maxW", "align", "gap"] },
   timeline: page, comparison: page, countdown: page, podcast: page, before_after: page,
@@ -85,6 +125,12 @@ function normalizePad(raw: unknown): GeoSpec["pad"] {
     if (u && v !== undefined) pad[s] = { v, u };
   }
   return Object.keys(pad).length ? pad : undefined;
+}
+
+function normalizeFormLen(raw: unknown, bounds: Bounds | undefined): Len | undefined {
+  const u = isObj(raw) ? oneOf(GEO_FORM_UNITS, raw.u) : undefined;
+  const v = bounds && u && isObj(raw) ? num(raw.v, 0, bounds[u][1]) : undefined;
+  return u && v !== undefined ? { v, u } : undefined;
 }
 
 export function normalizeInnerGeometry(raw: unknown): InnerGeometry | undefined {
@@ -106,6 +152,10 @@ export function normalizeInnerGeometry(raw: unknown): InnerGeometry | undefined 
       const l = normalizeLen(v[k], "size");
       if (l) g[k] = l;
     }
+    for (const k of FORM_KEYS) {
+      const l = normalizeFormLen(v[k], boundsOf(r, k));
+      if (l) g[k] = l;
+    }
     if (Object.keys(g).length) out[r] = g;
   }
   return Object.keys(out).length ? out : undefined;
@@ -114,7 +164,7 @@ export function normalizeInnerGeometry(raw: unknown): InnerGeometry | undefined 
 const SIDE_CSS: Record<GeoSide, string> = { t: "padding-top", r: "padding-right", b: "padding-bottom", l: "padding-left" };
 const rule = (sel: string, d: string[]): string => (d.length ? `${sel}{${d.map((x) => `${x}!important`).join(";")}}` : "");
 
-function selectors(type: BlockType, id: string, lay: string): Record<GeoRegion, string> {
+function selectors(type: BlockType, id: string, lay: string): Record<Exclude<GeoRegion, FormRegion>, string> {
   return {
     // La sección lleva dentro otros bloques: su marco se señala con su identificador. En los demás, el marco es su único `section`
     // de primer nivel (un `section` escrito dentro de un bloque HTML no cuenta)
@@ -125,6 +175,39 @@ function selectors(type: BlockType, id: string, lay: string): Record<GeoRegion, 
     answers: `${lay} [data-geo="answer"]`,
     actions: `${lay} [data-geo="actions"]`,
   };
+}
+
+/** Reglas de los campos de un formulario. Los selectores van al elemento real: valen para el formulario a medida y los comerciales. */
+function formCss(region: FormRegion, fields: GeoField[], g: GeoSpec, lay: string): string {
+  const px = (k: FormKey): string | undefined => {
+    const l = g[k];
+    const b = boundsOf(region, k);
+    return l && b ? lenCss({ v: Math.max(l.v, b[l.u as FormUnit][0]), u: l.u }) : undefined;
+  };
+  const list = (...s: string[]) => s.map((x) => `${lay} ${x}`).join(",");
+  const line = 'input:not([type="checkbox"],[type="radio"],[type="file"],[type="hidden"],[type="range"],[type="color"],[tabindex="-1"])';
+  let css = "";
+  if (region === "fields") {
+    const h = fields.includes("h") ? px("h") : undefined;
+    if (h) css += rule(list(line, "select"), [`height:${h}`, `min-height:${h}`]);
+    const d: string[] = [];
+    if (fields.includes("font") && g.font) d.push(`font-size:${px("font")}`);
+    if (fields.includes("edge") && g.radius) d.push(`border-radius:${px("radius")}`);
+    if (fields.includes("edge") && g.border) d.push(`border-width:${px("border")}`);
+    css += rule(list(line, "select", "textarea"), d);
+  } else if (region === "areas") {
+    const h = fields.includes("h") ? px("h") : undefined;
+    if (h) css += rule(list("textarea"), [`height:${h}`, `min-height:${h}`]);
+  } else if (region === "labels") {
+    if (fields.includes("font") && g.font) css += rule(list("label"), [`font-size:${px("font")}`]);
+  } else {
+    const s = fields.includes("size") ? px("size") : undefined;
+    if (s) {
+      css += rule(list('input[type="checkbox"]:not([aria-hidden])', 'input[type="radio"]', '[data-slot="checkbox"]'), [`width:${s}`, `height:${s}`, `min-width:${s}`]);
+      css += rule(list('[data-slot="checkbox-indicator"] svg'), ["width:85%", "height:85%"]);
+    }
+  }
+  return css;
 }
 
 /** ¿Tiene el bloque alguna medida interior propia? Sin ellas su HTML es exactamente el de siempre, sin marcas. */
@@ -145,6 +228,10 @@ export function innerGeometryCss(type: BlockType, id: string, box: BlockBoxModel
       const g = geo[r];
       const fields = allowed[r];
       if (!g || !fields) continue;
+      if (r === "fields" || r === "areas" || r === "labels" || r === "checks") {
+        css += formCss(r, fields, g, `[data-lay="${id}"]`);
+        continue;
+      }
       const d: string[] = [];
       const pads: string[] = [];
       if (g.maxW && fields.includes("maxW")) d.push(`max-width:${dimCss(g.maxW)}`);
