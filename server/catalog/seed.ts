@@ -20,7 +20,7 @@
  */
 import { CAPABILITIES } from "./capabilities";
 import { CATALOG_VERSION, PRODUCTS, TAX_RATE_BP, type SeedProduct } from "./elephantSourceV1";
-import { DRAFT_SCHEMAS, productDraft, type EntryKind } from "../web/schemas";
+import { DRAFT_SCHEMAS, productDraft, publishedContent, type EntryKind } from "../web/schemas";
 import type { WebAdminService } from "../web/service";
 import type { WebEntry, WebPrice, WebStore } from "../web/store";
 
@@ -118,7 +118,7 @@ export async function seedElephantSource(svc: WebAdminService, store: WebStore, 
       // De otro autor (el CRM o una revisión): se respeta. Solo se informa de en qué difiere de la semilla
       const upToDate = cur.publication === "published" && cur.publishedVersion === cur.draftVersion;
       if (cur.publication === "published" && !upToDate) r.pending.push(id);
-      const reference = cur.publication === "published" && cur.published ? cur.published : cur.draft;
+      const reference = cur.publication === "published" && cur.published ? publishedContent(cur.published) : cur.draft;
       // La información interna (notas, evidencia) no se publica ni viaja en lo publicado: no cuenta como diferencia
       const diff = differingFields(normal(kind, reference), normal(kind, draftFor(reference))).filter((x) => x !== "internal" && !x.startsWith("internal."));
       if (cur.sortOrder !== sortOrder) diff.push("orden");
