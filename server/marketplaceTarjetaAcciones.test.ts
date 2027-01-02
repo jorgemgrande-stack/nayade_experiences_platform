@@ -33,7 +33,9 @@ describe("marketplace: acciones de la tarjeta", () => {
   });
 
   it("la descripción admite más líneas y las acciones quedan abajo", () => {
-    expect(card).toMatch(/\{lead && <p className="[^"]*line-clamp-4/);
+    // CATALOG-01 (02/01/2027): el texto se muestra completo, sin recortes
+    expect(card).toMatch(/\{lead && <p className="[^"]*text-sm/);
+    expect(card).not.toContain("line-clamp-");
     expect(card).toMatch(/className="mt-auto /);
     expect(card).toMatch(/cx-card [^"]*\bflex h-full flex-col\b/);
   });
