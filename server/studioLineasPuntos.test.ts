@@ -6,7 +6,7 @@ import { carouselPro } from "../shared/studio/carrusel";
 import { dashPattern, normalizeVector } from "../shared/studio/vector";
 
 describe("033: medidas exactas de los puntos", () => {
-  const html = (data: Record<string, unknown>) => renderToStaticMarkup(createElement(ProCarousel, { slides: ["a", "b"], label: "x", pro: { ...carouselPro(data), on: true }, autoplay: false, intervalMs: 5000 }));
+  const html = (data: Record<string, unknown>) => renderToStaticMarkup(createElement(ProCarousel, { slides: ["a", "b"], label: "x", pro: { ...carouselPro({ perView: "1", ...data }), on: true }, autoplay: false, intervalMs: 5000 }));
   it("sin ellas no hay estilo propio; con ellas, medidas en px", () => {
     expect(html({})).not.toContain("width:11px");
     const out = html({ dotPx: "11", dotActivePx: "11" });
