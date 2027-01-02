@@ -26,8 +26,12 @@ describe("conversión de Ventajas y Tarjetas con medidas exactas (H75-02)", () =
   it("Tarjetas: relleno 20 px", () => {
     const b = withId(createBlock("cards", { title: "", intro: "", columns: "3", items: [{ title: "A", text: "a" }] } as never) as PageBlock, "c1");
     const out = normalizeBlocks(toComposition(b)!) as unknown as Array<{ type: string; data: any }>;
-    const card = out.find((x) => x.type === "section")!.data.columns[0].blocks[0] as { box?: Record<string, any> };
-    expect(card.box?.desktop?.geo?.page?.pad?.t).toEqual({ v: 20, u: "px" });
+    const card = out.find((x) => x.type === "section")!.data.columns[0].blocks[0] as { box?: Record<string, any>; data: any };
+    // Sin foto, el módulo pinta un recuadro a sangre: se conserva y el relleno de 20 px queda en el contenido
+    const [slot, first] = card.data.columns[0].blocks as Array<{ type: string; box?: Record<string, any> }>;
+    expect(slot.type).toBe("image");
+    expect(card.box?.desktop?.geo?.page?.pad?.t).toEqual({ v: 0, u: "px" });
+    for (const side of ["t", "l", "r"]) expect(first.box?.desktop?.geo?.page?.pad?.[side]).toEqual({ v: 20, u: "px" });
   });
 });
 

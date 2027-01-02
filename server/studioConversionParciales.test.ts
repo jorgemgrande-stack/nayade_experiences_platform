@@ -4,12 +4,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
 import { losslessPlan, type CompositionPlan } from "../shared/studio/compositionLossless";
 import { flatBlocks } from "../shared/studio/components";
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 import { normalizeBlocks } from "./_core/pageBlocks";
+
+// El renderizador pide los cortes del sitio por tRPC; aquí no hay servidor (mismo sustituto que en el resto de pruebas de pintado)
+vi.mock("@/lib/trpc", () => ({ trpc: new Proxy({}, { get: () => new Proxy({}, { get: () => ({ useQuery: () => ({ data: undefined, isLoading: true }), useMutation: () => ({ mutate: () => {}, isPending: false }) }) }) }) }));
 
 const block = (type: Parameters<typeof createBlock>[0], data: Record<string, unknown>, extra: Record<string, unknown> = {}): PageBlock =>
   ({ ...(createBlock(type, data as never) as PageBlock), id: "m1", ...extra }) as PageBlock;

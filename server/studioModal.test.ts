@@ -141,13 +141,14 @@ describe("módulo modal: contenido anidado y recursión", () => {
     expect(NOT_NESTABLE).toContain("modal");
   });
 
-  it("dentro de una ventana cabe una sección con columnas, pero no una sección dentro de ella", () => {
+  it("dentro de una ventana cabe una sección y otra dentro de ella, pero no un tercer nivel", () => {
     const sec = (children: PageBlock[]): PageBlock => {
       const s = createBlock("section");
       return { ...s, data: { ...s.data, columns: [{ blocks: children }, { blocks: [] }] } } as PageBlock;
     };
     expect(() => normalizeBlocks([modal("m1", "uno", [sec([text("t")])])])).not.toThrow();
-    expect(() => normalizeBlocks([modal("m1", "uno", [sec([sec([])])])])).toThrow(/un nivel/);
+    expect(() => normalizeBlocks([modal("m1", "uno", [sec([sec([text("u")])])])])).not.toThrow();
+    expect(() => normalizeBlocks([modal("m1", "uno", [sec([sec([sec([])])])])])).toThrow(/dos niveles/);
   });
 
   it("los módulos de dentro cuentan para el límite de bloques de la página y sus identificadores son únicos", () => {
