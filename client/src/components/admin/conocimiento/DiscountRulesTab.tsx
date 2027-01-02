@@ -6,10 +6,11 @@ import { trpc } from "@/lib/trpc";
 import { useI18n } from "@/i18n/I18nProvider";
 import { parseDecimal } from "./logic";
 import { toastError } from "@/lib/errorMessage";
+import { confirmAction } from "@/components/admin/ConfirmHost";
 import { RULE_LIMITS, RULE_SCOPES, type DiscountMode, type DiscountRule, type RuleScope } from "../../../../../shared/commercialRules";
 import {
   Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Label, Notice, PanelError, PanelLoading,
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, confirmAction,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "./ui";
 
 interface RuleForm {
