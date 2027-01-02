@@ -6,7 +6,8 @@
  * - Propiedades (`CanvasItemProps`): el bloque y lo que lleva dentro, posición, columna, vista previa, título de la página,
  *   titular principal, conjunto y puntos de ruptura. Se comparan todas por identidad; `shareStructure` conserva la de lo que
  *   llega igual en cada mensaje del editor.
- * - Edición (`StudioEdit`): ver `sameEditForBlock`. Un campo que no conozca se compara por identidad (repinta).
+ * - Edición (`StudioEdit`): ver `sameEditForBlock`. Un campo que no conozca se compara por identidad (repinta). El bloque
+ *   seleccionado sigue la misma regla: se repinta cuando cambia algo suyo, no con cada mensaje.
  * - Contextos (idioma, datos de la página, efectos, colecciones, enlaces internos…), consultas y estado propio: React los
  *   hace llegar aunque el bloque esté memorizado.
  */
@@ -69,20 +70,17 @@ export function subtreeIds(block: PageBlock): Set<string> {
 
 const sameValue = (a: unknown, b: unknown) => shareStructure(a, b) === a;
 
-/**
- * ¿Pinta este bloque lo mismo con `next` que con `prev`?
- * El bloque seleccionado (y los que lo contienen) nunca se da por igual: se repinta con cada mensaje del editor.
- */
+/** ¿Pinta este bloque lo mismo con `next` que con `prev`? */
 export function sameEditForBlock(prev: StudioEdit, next: StudioEdit, block: PageBlock, parent: string | null): boolean {
   if (prev === next) return true;
   const ids = subtreeIds(block);
   const mine = (id: string | null | undefined) => !!id && ids.has(id);
-  if (mine(prev.selectedId) || mine(next.selectedId)) return false;
   const keys = Array.from(new Set([...Object.keys(prev), ...Object.keys(next)])) as (keyof StudioEdit)[];
   return keys.every((key) => {
     switch (key) {
       case "selectedId":
-        return true;
+        // Solo importa si la selección está dentro de este bloque y en cuál
+        return (mine(prev.selectedId) ? prev.selectedId : null) === (mine(next.selectedId) ? next.selectedId : null);
       case "selectedPart":
       case "itemFocus": {
         const own = (v: StudioEdit) => (mine(v[key]?.blockId) ? v[key] : null);

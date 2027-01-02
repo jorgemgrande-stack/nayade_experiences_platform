@@ -390,6 +390,15 @@ export function tabListGroups(members: ReadonlyArray<{ id: string; key: string; 
     .filter((g) => g.ids.length > 1 && new Set(g.values).size === g.values.length);
 }
 
+/** 045: la pestaña elegida de una lista o, si ninguna lo está, la primera (la única parada de tabulador y la que da nombre al panel). */
+export const tabListCurrent = (g: { ids: readonly string[]; values: readonly string[] }, value: string | undefined): string => g.ids[Math.max(0, g.values.indexOf(value ?? "0"))];
+
+/** 045/048: ¿la lista está en vertical? Lo está si los centros de sus nodos se separan más en alto que en ancho. */
+export function tabListVertical(centers: ReadonlyArray<{ x: number; y: number }>): boolean {
+  const spread = (v: number[]) => (v.length ? Math.max(...v) - Math.min(...v) : 0);
+  return spread(centers.map((c) => c.y)) > spread(centers.map((c) => c.x));
+}
+
 /** Flechas, Inicio y Fin dentro de un grupo de `n` elementos (da la vuelta); `null` = la tecla no es del grupo. */
 export function groupStep(key: string, i: number, n: number): number | null {
   if (n < 2 || i < 0) return null;

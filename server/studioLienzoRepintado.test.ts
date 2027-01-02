@@ -149,8 +149,17 @@ describe("el lienzo solo repinta lo que cambia", () => {
   it("seleccionar repinta el que deja de estarlo y el que pasa a estarlo", () => {
     expect(message((s) => (s.ed = { ...s.ed, selectedId: "a" }))).toEqual(["a"]);
     expect(message((s) => (s.ed = { ...s.ed, selectedId: "h" }))).toEqual(["a", "s"]);
-    // El seleccionado no se memoriza: se repinta con cada mensaje, como antes
-    expect(message()).toEqual(["s"]);
+    // El seleccionado también va memorizado: sin cambios suyos no se repinta
+    expect(message()).toEqual([]);
+  });
+  it("el bloque seleccionado se repinta con lo suyo, no al escribir en otro", () => {
+    message((s) => (s.ed = { ...s.ed, selectedId: "a" }));
+    expect(message((s) => ((s.blocks[1] as any).data.title = "otro bloque"))).toEqual(["b"]);
+    expect(message((s) => ((s.blocks[0] as any).data.title = "el seleccionado"))).toEqual(["a"]);
+    expect(message((s) => (s.ed = { ...s.ed, selectedPart: { blockId: "a", key: "title" } }))).toEqual(["a"]);
+    // Cambiar de selección entre una sección y su contenido repinta la sección
+    message((s) => (s.ed = { ...s.ed, selectedId: "s", selectedPart: null }));
+    expect(message((s) => (s.ed = { ...s.ed, selectedId: "h" }))).toEqual(["s"]);
   });
   it("parte, elemento de trabajo y punto de tabulación repintan solo a los afectados", () => {
     expect(message((s) => (s.ed = { ...s.ed, selectedPart: { blockId: "b", key: "title" } }))).toEqual(["b"]);

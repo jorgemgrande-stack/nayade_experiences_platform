@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
 import { losslessPlan, type CompositionPlan } from "../shared/studio/compositionLossless";
 import { planConversion } from "../shared/studio/componentComposition";
@@ -16,6 +16,9 @@ import { buttonPrecisionCss, effectiveIconPlace, normalizeButtonPrecision } from
 import { bxIconCss } from "../client/src/components/site/bxIconCss";
 import { PageBlocksView } from "../client/src/components/site/PageBlocksView";
 import { normalizeBlocks } from "./_core/pageBlocks";
+
+// El renderizador pide los cortes del sitio por tRPC; aquí no hay servidor (mismo sustituto que en el resto de pruebas de pintado)
+vi.mock("@/lib/trpc", () => ({ trpc: new Proxy({}, { get: () => new Proxy({}, { get: () => ({ useQuery: () => ({ data: undefined, isLoading: true }), useMutation: () => ({ mutate: () => {}, isPending: false }) }) }) }) }));
 
 const block = (type: Parameters<typeof createBlock>[0], data: Record<string, unknown>, extra: Record<string, unknown> = {}): PageBlock =>
   ({ ...(createBlock(type, data as never) as PageBlock), id: "m1", ...extra }) as PageBlock;
@@ -75,7 +78,8 @@ describe("005 y 089 iconos", () => {
   const svg = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>';
   it("el icono superpuesto sobre la foto conserva su posición", () => {
     const b = cards({ variant: "overlay", iconPos: "tr", iconX: "-4" }, [{ ...item, iconSvg: svg }]);
-    expect(plan(b).losses).toEqual([]);
+    // El icono no pierde nada; lo único que se avisa es el texto alternativo de la foto, que pasa a ser fondo
+    expect(plan(b).losses).toEqual([{ code: "itemField", n: 1, field: "imageAlt" }]);
     const icon = all(b).find((x) => x.type === "icon")!;
     // 12 px del borde de la tarjeta menos sus 20 px de relleno, y 4 px más hacia dentro por el desplazamiento
     expect(icon.pos.desktop).toMatchObject({ mode: "absolute", anchor: "tr", x: { v: -4, u: "px" }, y: { v: -8, u: "px" } });

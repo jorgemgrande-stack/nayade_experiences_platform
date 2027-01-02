@@ -1,7 +1,7 @@
 /**
- * Deshacer / rehacer en los campos de una línea del inspector de Elephant Studio (punto 149). Mientras queda algo tecleado en
- * ese campo desde que se entró en él, manda el historial del navegador; agotado, el de la página. La tecla se cancela SIEMPRE:
- * con la pila nativa vacía Chrome escribiría una «z».
+ * Deshacer / rehacer en los campos de texto del panel de Elephant Studio, de una o varias líneas (punto 149). Mientras queda
+ * algo tecleado en ese campo desde que se entró en él, manda el historial del navegador; agotado, el de la página. La tecla se
+ * cancela SIEMPRE: con la pila nativa vacía Chrome escribiría una «z». Los diálogos y ventanas flotantes conservan el suyo.
  *
  * No se usa `queryCommandEnabled`: la pila del navegador es del documento entero y desharía lo escrito en otro campo. Se lleva
  * la cuenta por campo: si se ha tecleado desde que se entró y si el valor sigue siendo distinto del de entonces.
@@ -33,8 +33,10 @@ export interface FieldKeyEvent extends UndoKeyEvent {
 
 function asField(target: unknown): UndoField | null {
   const el = target as UndoField | null;
-  if (!el || el.tagName !== "INPUT" || !TEXT_TYPES.has(el.type) || el.readOnly || el.disabled) return null;
-  return el.closest("[data-studio-inspector]") ? el : null;
+  if (!el || !(el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && TEXT_TYPES.has(el.type))) || el.readOnly || el.disabled) return null;
+  // Manda el antepasado más cercano: un diálogo dentro del editor no pasa al historial de la página
+  const zone = el.closest("[data-studio-inspector],[data-studio-fields],[role=dialog],[role=alertdialog]") as { getAttribute?: (name: string) => string | null } | null;
+  return zone && !zone.getAttribute?.("role")?.endsWith("dialog") ? el : null;
 }
 
 interface Typed {
@@ -66,7 +68,7 @@ export function createFieldUndo(onPage: (redo: boolean) => void) {
       if (!el || inputType?.startsWith("history")) return;
       fields.set(el, { base: fields.get(el)?.base, typed: true, undone: false });
     },
-    /** true si la tecla era de deshacer o rehacer en un campo del inspector (ya atendida). */
+    /** true si la tecla era de deshacer o rehacer en un campo del panel (ya atendida). */
     keydown(e: FieldKeyEvent): boolean {
       const el = asField(e.target);
       if (!el || e.defaultPrevented) return false;
