@@ -277,7 +277,7 @@ describe("catálogo de Connect con el catálogo oficial", () => {
       NOW,
       "essential",
     );
-    const [pack, addon] = out;
+    const [pack, addon] = ["connect-pack-finance", "addon-user-business"].map((k) => out.find((i) => i.key === k)!);
     expect(pack.capabilities.sort()).toEqual(["bank-import-pos", "bank-reconciliation", "supplier-settlements", "tax-filings"]);
     expect(pack.state).toBe("active");
     expect([addon.state, addon.purchasable, addon.category]).toEqual(["not_eligible", false, "capacity"]);

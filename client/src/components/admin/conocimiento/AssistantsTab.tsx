@@ -23,6 +23,41 @@ const META: Record<Consumer, { label: string; icon: ReactNode }> = {
   voice_tool: { label: "conocimiento.assistants.voiceTool", icon: <Wrench /> },
 };
 
+/** Búsqueda por significado de ESTA empresa: estado, activación (solo si la plataforma tiene proveedor), consumo y registro de cambios. */
+function SemanticCard() {
+  const { t } = useI18n();
+  const { dateTime } = useFormat();
+  const utils = trpc.useUtils();
+  const q = trpc.knowledge.semantic.useQuery();
+  const m = trpc.knowledge.setSemantic.useMutation({
+    onSuccess: () => { void utils.knowledge.semantic.invalidate(); toast.success(t("conocimiento.assistants.saved")); },
+    onError: (e) => toastError(e),
+  });
+  const title = t("conocimiento.assistants.semantic.title");
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 text-sm text-foreground">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">{title}</h3>
+        {q.data && <StatusBadge tone={q.data.available ? "success" : "neutral"}>{t(q.data.available ? "conocimiento.assistants.semantic.available" : "conocimiento.assistants.semantic.unavailable")}</StatusBadge>}
+        {q.data && <span className="ml-auto"><Switch checked={q.data.enabled} disabled={m.isPending || (!q.data.available && !q.data.enabled)} aria-label={title} onCheckedChange={(on) => m.mutate({ enabled: on })} /></span>}
+      </div>
+      <p className="mt-1 text-muted-foreground">{t("conocimiento.assistants.semantic.intro")}</p>
+      {q.isLoading ? <PanelLoading /> : q.isError ? <PanelError title={t("conocimiento.loadError")} error={q.error} onRetry={() => q.refetch()} /> : q.data && (
+        <>
+          <p className="mt-2 text-xs text-muted-foreground">{t("conocimiento.assistants.semantic.usage", { used: q.data.usage.tokens, cap: q.data.usage.cap })}</p>
+          {q.data.audit.length === 0 ? <p className="text-xs text-muted-foreground">{t("conocimiento.assistants.neverChanged")}</p> : (
+            <ul className="mt-1 text-xs text-muted-foreground">
+              {[...q.data.audit].reverse().slice(0, 5).map((a) => (
+                <li key={a.at}>{t(a.to ? "conocimiento.assistants.semantic.turnedOn" : "conocimiento.assistants.semantic.turnedOff", { date: dateTime(a.at) })}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function AssistantsTab() {
   const { t } = useI18n();
   const { dateTime } = useFormat();
@@ -65,6 +100,7 @@ export function AssistantsTab() {
           </ul>
         )}
       </div>
+      <SemanticCard />
       <Notice tone="neutral">{t("conocimiento.assistants.note")}</Notice>
       <p className="text-xs text-muted-foreground">{t("conocimiento.assistants.reachHint")}</p>
     </div>

@@ -24,8 +24,8 @@ const FRAME_H = 640;
 const AVAILABLE = 1000;
 
 /** Varios lienzos de solo lectura a la vez. Cada uno recibe el mismo documento y se desplaza en sincronía con los demás. */
-function MultiDeviceView({ widths, canvasBlocks, tokens, pageTitle, pagePath, lang, sync }: {
-  widths: number[]; canvasBlocks: PageBlock[]; tokens: ToCanvas["tokens"]; pageTitle: string; pagePath: string; lang?: string; sync: boolean;
+function MultiDeviceView({ widths, canvasBlocks, tokens, pageTitle, pagePath, pageCrumbs, lang, sync }: {
+  widths: number[]; canvasBlocks: PageBlock[]; tokens: ToCanvas["tokens"]; pageTitle: string; pagePath: string; pageCrumbs?: ToCanvas["pageCrumbs"]; lang?: string; sync: boolean;
 }) {
   const tx = useStudioText();
   const frames = useRef<Array<HTMLIFrameElement | null>>([]);
@@ -37,10 +37,10 @@ function MultiDeviceView({ widths, canvasBlocks, tokens, pageTitle, pagePath, la
     if (!win || !ready.current[i]) return;
     const msg: ToCanvas & { studio: 1 } = {
       studio: 1, kind: "state", blocks: canvasBlocks, selectedId: null, device: deviceAtWidth(widths[i]), tokens, pageTitle,
-      readOnly: true, productionView: true, itemFocus: null, selectedPart: null, chromeParts: null, chromeSelected: null, pagePath, whatsapp: null,
+      readOnly: true, productionView: true, itemFocus: null, selectedPart: null, chromeParts: null, chromeSelected: null, pagePath, pageCrumbs, whatsapp: null,
     };
     win.postMessage(msg, window.location.origin);
-  }, [canvasBlocks, tokens, pageTitle, pagePath, widths]);
+  }, [canvasBlocks, tokens, pageTitle, pagePath, pageCrumbs, widths]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -97,12 +97,13 @@ function MultiDeviceView({ widths, canvasBlocks, tokens, pageTitle, pagePath, la
   );
 }
 
-export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pagePath, lang, device, customWidths, onBlocks, onBreakpointsSaved, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
+export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pagePath, pageCrumbs, lang, device, customWidths, onBlocks, onBreakpointsSaved, showLabel = false, hideTrigger = false, externalOpen, onExternalOpen }: {
   blocks: PageBlock[];
   canvasBlocks: PageBlock[];
   tokens: ToCanvas["tokens"];
   pageTitle: string;
   pagePath: string;
+  pageCrumbs?: ToCanvas["pageCrumbs"];
   lang?: string;
   device: Device;
   customWidths: number[];
@@ -214,7 +215,7 @@ export function ResponsiveTools({ blocks, canvasBlocks, tokens, pageTitle, pageP
               <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} /> {tx("Desplazamiento sincronizado")}</label>
               <Button type="button" size="sm" variant="outline" disabled={picked.length === 0} onClick={() => setShowMulti((s) => !s)}>{showMulti ? tx("Ocultar vista") : tx("Mostrar vista")}</Button>
             </div>
-            {showMulti && picked.length > 0 && <MultiDeviceView widths={picked} canvasBlocks={canvasBlocks} tokens={tokens} pageTitle={pageTitle} pagePath={pagePath} lang={lang} sync={sync} />}
+            {showMulti && picked.length > 0 && <MultiDeviceView widths={picked} canvasBlocks={canvasBlocks} tokens={tokens} pageTitle={pageTitle} pagePath={pagePath} pageCrumbs={pageCrumbs} lang={lang} sync={sync} />}
             {showMulti && <p className="text-xs text-muted-foreground">{tx("Son vistas de solo lectura del documento actual, con las mismas reglas del lienzo. Se editan en el lienzo principal.")}</p>}
           </section>
 

@@ -144,6 +144,6 @@ describe("canal hacia el Core", () => {
 
   it("el catálogo lleva el bloque del marketplace (carrusel vacío hasta que haya campañas publicadas)", () => {
     const cat = panelCatalog(quoteCatalogFromSite(site).products, { version: "v", purchasesEnabled: false, site });
-    expect(cat.marketplace).toEqual({ slides: [], settings: { autoplayMs: DEFAULT_AUTOPLAY_MS }, brands: [] });
+    expect(cat.marketplace).toEqual({ slides: [], shelves: [], settings: { autoplayMs: DEFAULT_AUTOPLAY_MS }, brands: [] });
   });
 });

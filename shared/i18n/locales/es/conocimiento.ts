@@ -535,6 +535,15 @@ export default {
   },
   channelSummary: { toggle: "Qué puede recibir hoy", available: "Entradas disponibles para este asistente: {n}", none: "Ahora mismo no hay ninguna entrada que este asistente pueda usar.", documents: "Documentos de origen: {n}", sources: "Fuentes: {list}", updated: "Contenido actualizado por última vez: {date}", external: "Restricciones: solo información pública y la comercial que autorices para este canal; nunca la interna ni la restringida.", internal: "Restricciones: información pública, comercial e interna; nunca la restringida.", blocked: "Lo que no le llega", unclassified: "Sin clasificar: {n}", channel: "No autorizadas para este canal: {n}", pending: "Sin publicar o pendientes de revisión: {n}", level: "Reservadas por su nivel: {n}", validity: "Fuera de vigencia: {n}", withheld: "Contenido anterior de Reception AI, que no se comparte con asistentes nuevos: {n}", excluded: "Contenido anterior de Reception AI que has excluido: {n}", incidents: "Incidencias", enabledEmpty: "El ajuste está activado, pero no hay contenido que pueda usar.", enabledUnwired: "El ajuste está activado, pero el asistente aún no está conectado.", conflicts: "Información contradictoria sin resolver: {n}", noIncidents: "Sin incidencias detectadas en el conocimiento.", legacyOff: "Con el ajuste desactivado sigue respondiendo con el contenido anterior de Reception AI.", off: "Con el ajuste desactivado no usa el conocimiento común.", failed: "No se ha podido calcular el resumen de este canal." },
   assistants: {
+    semantic: {
+      title: "Búsqueda por significado",
+      intro: "Encuentra la ficha aunque el cliente use otras palabras. Complementa a la búsqueda por palabras y solo envía información publicada, nunca entrenamiento ni datos confidenciales.",
+      available: "Disponible",
+      unavailable: "No disponible todavía en la plataforma",
+      usage: "Consumo de este mes: {used} de {cap} tokens.",
+      turnedOn: "Activada el {date}",
+      turnedOff: "Desactivada el {date}",
+    },
     contracted: "Contratado",
     notContracted: "No contratado",
     notAvailable: "Todavía no está disponible: no se puede activar.",

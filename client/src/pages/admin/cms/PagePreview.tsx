@@ -7,6 +7,9 @@ import PublicLayout from "@/components/PublicLayout";
 import { ChromeDraftPreviewProvider } from "@/components/admin/studio/ChromeDraftPreviewProvider";
 import { WhatsappPreviewContext } from "@/components/WhatsAppFloatingButton";
 import { PageBlocksView } from "@/components/site/PageBlocksView";
+import PageBreadcrumbs from "@/components/site/PageBreadcrumbs";
+import { PageCrumbsProvider } from "@/lib/pageCrumbs";
+import { hasOwnCrumbs } from "@shared/studio/crumbsBlock";
 import { trpc } from "@/lib/trpc";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { localeAutonym } from "@/hooks/useSiteLocale";
@@ -41,7 +44,10 @@ export default function PagePreview({ slug }: { slug: string }) {
       ) : q.data.blocks.length === 0 ? (
         <p className="container py-16 text-center text-muted-foreground">{tx("La página está vacía. Añade algún bloque para verla aquí.")}</p>
       ) : (
-        <PageBlocksView blocks={q.data.blocks} preview pageTitle={q.data.title} />
+        <PageCrumbsProvider value={q.data.pageCrumbs ?? { crumbs: null, ariaLabel: "" }}>
+          {!hasOwnCrumbs(q.data.blocks) && <div onClickCapture={(e) => e.preventDefault()}><PageBreadcrumbs data={q.data.pageCrumbs} /></div>}
+          <PageBlocksView blocks={q.data.blocks} preview pageTitle={q.data.title} />
+        </PageCrumbsProvider>
       )}
       {/* Abajo y flotante: no empuja la página, así la cabecera sobre la portada se ve como en la web publicada */}
       <div role="note" className="fixed inset-x-0 bottom-0 z-40 px-4 py-2 text-center text-sm font-medium shadow-sm" style={{ background: "#fef3c7", color: "#78350f" }}>{tx("Puedes probar los enlaces a secciones de esta página. Los enlaces a otras páginas y el envío de formularios están desactivados en la vista previa.")}{locale ? ` · ${localeAutonym(locale)}` : ""}</div>

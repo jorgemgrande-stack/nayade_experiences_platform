@@ -36,7 +36,7 @@ export function VectorCanvasOverlay({ vec, rects, size, k = { x: 1, y: 1 }, owne
   const latest = useRef<BlockVector>(vec);
   const active = useRef<Handle | null>(null);
   const [ghost, setGhost] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-  const shapes = (vec.shapes ?? []).map((s, i) => [s, i] as const).filter(([s]) => !s.maskOf);
+  const shapes = (vec.shapes ?? []).map((s, i) => [s, i] as const).filter(([s]) => !s.maskOf && !s.frames);
 
   const pct = (e: { clientX: number; clientY: number }): Pt => {
     const r = root.current!.getBoundingClientRect();

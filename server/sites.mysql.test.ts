@@ -98,6 +98,11 @@ describe.skipIf(!URL_)("Varias sedes (aplicación real, dos empresas nuevas)", (
     const { sessionId, sale } = await openAndSell("b", adB, reg.id);
     expect(sale.status).toBe(200);
     expect((await ess.sql("b", "SELECT site_id FROM tpv_sales WHERE sessionId = ?", [sessionId]))[0].site_id).toBeNull();
+    // Flujo de caja del día: la venta cuenta una sola vez, no como cobro de caja y otra vez como cobro de su reserva
+    const madridToday = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+    const flow = data(await ess.q("b", "dailyControl.getCashFlow", { date: madridToday }, adB));
+    expect(flow.events.filter((e: any) => e.kind.startsWith("cobro_")).map((e: any) => e.kind)).toEqual(["cobro_tpv"]);
+    expect(flow.kpis.cobrosEur).toBe(10);
     expect(errCode(await ess.q("b", "tpv.getBackoffice", { page: 1, limit: 20, siteId: "principal" }, adB))).toBe("FORBIDDEN");
     expect(errCode(await ess.q("b", "tpv.reports.summary", { dateFrom: "2026-01-01", dateTo: "2026-12-31", siteId: "principal" }, adB))).toBe("FORBIDDEN");
     // Sin filtro, todo como siempre

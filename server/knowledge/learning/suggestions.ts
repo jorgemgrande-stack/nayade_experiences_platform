@@ -4,7 +4,7 @@
  * variedad de interlocutores, elimina datos personales y devuelve propuestas `ai_proposed` / `pending_review` SIN respuesta.
  * Nada de esto entra en el conocimiento oficial sin una acción humana (ver service.ts).
  */
-import { contentHash, normalizeText, stem, tokenize } from "../../../shared/knowledge";
+import { contentHash, fingerprintStem, normalizeText, tokenize } from "../../../shared/knowledge";
 import { placeholderCount, redactPersonalData } from "./redactor";
 import { isGapSignal, type QuestionSignal } from "./signals";
 
@@ -45,7 +45,7 @@ const DEFAULTS = { minOccurrences: 3, minActors: 3, similarity: 0.6, maxQuestion
 /** Conjunto de raíces de la pregunta, sin marcadores de redacción. */
 export function questionTokens(redacted: string): string[] {
   const withoutMarks = redacted.replace(/\[[a-z]+\]/g, " ");
-  return Array.from(new Set(tokenize(withoutMarks).map(stem))).sort();
+  return Array.from(new Set(tokenize(withoutMarks).map(fingerprintStem))).sort();
 }
 
 export function fingerprintOf(tokens: readonly string[]): string {

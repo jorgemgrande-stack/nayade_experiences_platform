@@ -39,6 +39,8 @@ export type ToCanvas = {
   chromeSelected?: string | null;
   /** Ruta pública de la página (alcance del botón de WhatsApp) y su configuración aún sin guardar, si se edita */
   pagePath: string;
+  /** Migas de la página (para el bloque «Migas de pan», la cabecera y la franja superior) */
+  pageCrumbs?: import("@/lib/pageCrumbs").PageCrumbs | null;
   whatsapp: { config: WhatsappButtonConfig; whatsapp: string } | null;
   /** Prueba de efectos: en marcha como en la web, o una orden de reproducir */
   fx?: { live: boolean; play: { nonce: number; blockId: string; step?: number; effectId?: string } | null };

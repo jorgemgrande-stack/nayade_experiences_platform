@@ -17,6 +17,7 @@ import { PanelEmpty, PanelError, PanelLoading } from "@/components/admin/PanelSt
 import { CORPORATE_FILTERS, filterByCorporateKind, type CorporateFilter } from "@shared/connectCorporate";
 import { CONNECT_BRANDS, CONNECT_CATEGORIES, PURCHASE_BLOCK_TEXT, TRIAL_CONVERSION_TEXT, brandHeaders, brandOf, categoryOf, filterConnectItems, type ConnectCategoryId, type ConnectStateFilter } from "@shared/connectMarketplace";
 import type { SlideNav } from "@shared/connectShowcase";
+import type { ConnectShelf } from "@shared/connectShelves";
 import type { PurchaseAttempt } from "@shared/connectPurchase";
 import { cn } from "@/lib/utils";
 import { CorporateConnectContext, ProductCard, RequestDialog, type ConnectView, type RequestKind } from "@/components/connect/ConnectParts";
@@ -328,7 +329,7 @@ function ConnectPageCommercial() {
                   const Icon = b.id === "net" ? Layers : Plug;
                   // Con búsqueda o filtros, o con «Ver todo», cuadrícula; si no, carriles por segmento para explorar
                   const asGrid = filtering || expanded.has(b.id);
-                  const segments = b.id === "net" ? netSegments(group, t) : connectSegments(group, t);
+                  const segments = b.id === "net" ? netSegments(group, t) : connectSegments(group, data.shelves, t);
                   return (
                     <section key={b.id} id={`cx-brand-${b.id}`} className="scroll-mt-4 space-y-5" aria-labelledby={`cx-brand-${b.id}-t`}>
                       <SectionHeader
@@ -393,20 +394,11 @@ function netSegments(items: ConnectCatalogItem[], t: (k: string) => string): Arr
   ].filter((s) => s.items.length > 0);
 }
 
-/** Elephant Connect en carriles por categoría, con WhatsApp AI al frente del carril de herramientas. */
-function connectSegments(items: ConnectCatalogItem[], t: (k: string) => string): Array<{ id: string; title: string | null; items: ConnectCatalogItem[] }> {
-  const known = CONNECT_CATEGORIES.map((c) => {
-    const cards = items.filter((item) => categoryOf(item) === c.id);
-    if (c.id === "tools") {
-      const whatsappIndex = cards.findIndex((item) => item.key === "connect-whatsapp-ai");
-      if (whatsappIndex > 0) {
-        const [whatsapp] = cards.splice(whatsappIndex, 1);
-        cards.unshift(whatsapp);
-      }
-    }
-    return { id: c.id as string, title: px(c.label as string), items: cards };
-  });
-  const other = { id: "other", title: t("connect.page.other"), items: items.filter((i) => categoryOf(i) === "other") };
+/** Elephant Connect en carriles por familia comercial, en el orden publicado (las tarjetas ya llegan ordenadas). */
+function connectSegments(items: ConnectCatalogItem[], shelves: readonly ConnectShelf[], t: (k: string) => string): Array<{ id: string; title: string | null; items: ConnectCatalogItem[] }> {
+  const known = shelves.map((s) => ({ id: s.key, title: px(s.title), items: items.filter((i) => i.shelf === s.key) }));
+  const named = new Set(shelves.map((s) => s.key));
+  const other = { id: "other", title: t("connect.page.other"), items: items.filter((i) => !named.has(i.shelf)) };
   const segs = [...known, other].filter((s) => s.items.length > 0);
   // Con un solo segmento sobra el subtítulo
   return segs.length === 1 ? [{ ...segs[0], title: null }] : segs;

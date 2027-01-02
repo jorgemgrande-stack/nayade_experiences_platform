@@ -49,6 +49,10 @@ export const CONNECT_STATE_LABELS: Record<ConnectState, string> = {
 
 export type CommercialStatus = "coming_soon" | "in_preparation" | "on_request" | "available";
 
+/** Estado comercial que todavía no admite contratación por ninguna vía (ni en línea ni asistida). */
+export const isNotYetSellable = (status: unknown): boolean => status === "coming_soon" || status === "in_preparation";
+export const IN_PREPARATION_LABEL = "En preparación";
+
 export interface ConnectStateInput {
   kind: "module" | "quantity";
   commercialStatus: CommercialStatus;
