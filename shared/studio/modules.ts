@@ -365,6 +365,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "level", label: "Importancia para buscadores", kind: "select", options: [{ value: "h1", label: "Principal (H1)" }, { value: "h2", label: "Sección (H2)" }, { value: "h3", label: "Apartado (H3)" }], advanced: true },
   ]),
   mod("text", "basicos", "text", "texto enriquecido titulo y texto parrafo contenido negrita cursiva lista enlace editor", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título de la sección (opcional)", kind: "text", max: 200, inline: true },
     { key: "html", label: "Texto", kind: "rich", inline: true },
     { key: "align", label: "Alineación", kind: "select", options: ALIGN },
@@ -428,6 +429,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
   ]),
   mod("accordion", "estructura", "accordion", "acordeon desplegable plegable apartados secciones contenido ocultar mostrar", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "deepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, options: [{ value: "off", label: "Solo los que tengan ancla propia" }, { value: "on", label: "Todos (ancla derivada del nombre)" }], hint: "Abre el apartado al entrar con #ancla y actualiza la dirección al abrirlo." },
     { key: "toggleAll", label: "Botones «Abrir todo» y «Cerrar todo»", kind: "select", optional: true, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
@@ -435,6 +437,9 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "marker", label: "Indicador de cada apartado", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por apartado" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Apartados", kind: "list", max: 30, itemLabel: "Apartado", newItem: { title: "Nuevo apartado", text: "" },
@@ -545,6 +550,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
   ]),
   mod("cta", "marketing", "cta", "llamada accion cta contacto destacado", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "text", label: "Texto", kind: "text", max: 500, multiline: true, inline: true },
     { key: "buttonLabel", label: "Texto del botón", kind: "text", max: 80, inline: true },
@@ -688,6 +694,7 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("tabs", "contenido", "tabs", "pestanas tabs apartados secciones plegar contenido imagen paso como funciona", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título (opcional)", kind: "text", max: 200, inline: true },
     { key: "intro", label: "Introducción (opcional)", kind: "text", optional: true, max: 500, multiline: true, inline: true },
     { key: "layout", label: "Posición del selector", kind: "select", optional: true, options: [{ value: "top", label: "Pestañas arriba" }, { value: "side", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }] },
@@ -1071,10 +1078,14 @@ export const MODULES: readonly ModuleDef[] = [
     },
   ]),
   mod("faq", "contenido", "faq", "preguntas frecuentes faq acordeon dudas", [
+    { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el título." },
     { key: "title", label: "Título", kind: "text", max: 200, inline: true },
     { key: "marker", label: "Indicador de cada pregunta", kind: "select", optional: true, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
     { key: "markerColor", label: "Color del indicador", kind: "color", optional: true },
     { key: "frame", label: "Marco de la lista", kind: "select", optional: true, options: [{ value: "card", label: "Una tarjeta con separadores" }, { value: "lines", label: "Solo separadores" }, { value: "boxes", label: "Una caja por pregunta" }] },
+    { key: "openBg", label: "Apartado abierto: color de fondo", kind: "color", optional: true },
+    { key: "openBorder", label: "Apartado abierto: color del borde", kind: "color", optional: true },
+    { key: "openTitleColor", label: "Apartado abierto: color del título", kind: "color", optional: true },
     { key: "lineColor", label: "Color de separadores y bordes", kind: "color", optional: true },
     {
       key: "items", label: "Preguntas", kind: "list", max: 30, itemLabel: "Pregunta", newItem: { question: "Nueva pregunta", answer: "Su respuesta." },

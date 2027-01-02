@@ -141,7 +141,7 @@ export interface BlockDataMap {
     crumbs?: "off" | "on"; crumbsSeparator?: "chevron" | "slash";
   };
   /** Título y texto con formato */
-  text: { title: string; html: string; align: "left" | "center" };
+  text: { /** Antetítulo sobre el título (opcional) */ eyebrow?: string; title: string; html: string; align: "left" | "center" };
   image: {
     url: string; alt: string; caption: string; size: "medium" | "wide";
     /** Proporción de la foto en ordenador y en móvil («auto»: la de la imagen) y punto que se mantiene visible al recortar */
@@ -177,9 +177,9 @@ export interface BlockDataMap {
   features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows"; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
-  faq: { title: string; items: FaqItem[]; /** H75-06: indicador y marco propios, como en el acordeón */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
+  faq: { eyebrow?: string; /** Aspecto propio de la pregunta abierta */ openBg?: string; openBorder?: string; openTitleColor?: string; title: string; items: FaqItem[]; /** H75-06: indicador y marco propios, como en el acordeón */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
   /** Llamada a la acción: título, texto y uno o dos botones */
-  cta: { title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
+  cta: { eyebrow?: string; title: string; text: string; buttonLabel: string; buttonUrl: string; secondaryLabel: string; secondaryUrl: string };
   /** Vídeo de YouTube o Vimeo */
   video: { title: string; url: string; caption: string };
   /** Código HTML estático (saneado en servidor): `removed` recoge lo que se retiró al pegarlo */
@@ -192,7 +192,7 @@ export interface BlockDataMap {
   configurator: { title: string; intro: string; defaultPlan: string; visibleKeys: string; notice: string; requestLabel: string; contractLabel: string; trialLabel: string; contractPath: string; requestPath: string; trialPath: string } & QuoteBlockExtra;
   countdown: { title: string; endsAt: string; timeZone: string; afterEnd: "message" | "hide"; endMessage: string; buttonLabel: string; buttonUrl: string };
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
-  tabs: { title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
+  tabs: { eyebrow?: string; title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
     selector?: "show" | "hide"; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
@@ -207,7 +207,7 @@ export interface BlockDataMap {
   /** Varios botones en la misma fila (en el móvil, uno debajo de otro) */
   button_group: { align: "left" | "center"; items: Array<{ label: string; url: string; variant: "primary" | "outline" | "link"; /** ES-045: precisión propia de este botón */ bx?: import("./studio/buttonPrecision").ButtonPrecision }>; /** ES-045 */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Apartados que se despliegan, para cualquier contenido (las preguntas frecuentes tienen el suyo) */
-  accordion: { title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff; /** H75-06: indicador y marco propios (todo opcional) */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
+  accordion: { eyebrow?: string; /** Aspecto propio del apartado abierto */ openBg?: string; openBorder?: string; openTitleColor?: string; title: string; items: Array<{ title: string; text: string; /** CAP-21: ancla propia del apartado */ anchor?: string }>; firstOpen: OnOff; exclusive: OnOff; deepLink?: OnOff; toggleAll?: OnOff; showCount?: OnOff; /** H75-06: indicador y marco propios (todo opcional) */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
   /** Productos de la tienda de la empresa (datos reales del catálogo: no se copian en la página) */
   products: {
     title: string; intro: string; categorySlug: string; limit: "4" | "8" | "12" | "all"; buttonLabel: string;

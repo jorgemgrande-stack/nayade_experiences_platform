@@ -18,4 +18,8 @@ export const STUDIO_DE_MIGAS_CABECERA: Record<string, string> = {
   "La de la imagen": "Wie das Bild",
   "Igual que en ordenador": "Wie am Computer",
   "Foto lateral fundida con el fondo": "Seitliches Foto, in den Hintergrund übergehend",
+  "Una línea corta sobre el título.": "Eine kurze Zeile über dem Titel.",
+  "Apartado abierto: color de fondo": "Geöffneter Abschnitt: Hintergrundfarbe",
+  "Apartado abierto: color del borde": "Geöffneter Abschnitt: Rahmenfarbe",
+  "Apartado abierto: color del título": "Geöffneter Abschnitt: Titelfarbe",
 };

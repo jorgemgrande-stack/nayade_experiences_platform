@@ -1038,11 +1038,30 @@ function BackgroundImageButton({ blockId, k }: { blockId: string; k: string }) {
   );
 }
 
+/** Antetítulo opcional sobre el título de un bloque. Sin texto no ocupa nada en la web; en el lienzo, con el bloque seleccionado, se escribe ahí. */
+function BlockEyebrow({ blockId, value, className }: { blockId: string; value?: string; className?: string }) {
+  const ed = useContext(StudioEditContext);
+  if (!value && !(ed && !ed.readOnly && ed.selectedId === blockId)) return null;
+  return <Txt k="eyebrow" value={value ?? ""} as="p" className={cn("mb-3 [overflow-wrap:anywhere] text-sm font-semibold uppercase tracking-[0.14em] text-primary", className)} placeholder="Antetítulo (opcional)" />;
+}
+
+/** Aspecto propio del apartado abierto (acordeón y preguntas); solo colores #rrggbb. */
+type OpenLook = { openBg?: string; openBorder?: string; openTitleColor?: string };
+function OpenItemCss({ id, d }: { id: string; d: OpenLook }) {
+  const safe = (c?: string) => (c && BLOCK_COLOR_RE.test(c) ? c : "");
+  const sel = `[data-acc-open="${id.replace(/[^a-z0-9_-]/gi, "")}"]>details[open]`;
+  const box = [safe(d.openBg) && `background-color:${d.openBg}`, safe(d.openBorder) && `box-shadow:inset 0 0 0 2px ${d.openBorder}`].filter(Boolean).join(";");
+  const css = [box && `${sel}{${box}}`, safe(d.openTitleColor) && `${sel}>summary{color:${d.openTitleColor}}`].filter(Boolean).join("");
+  return css ? <style>{css}</style> : null;
+}
+const openAttr = (id: string, d: OpenLook) => (d.openBg || d.openBorder || d.openTitleColor ? { "data-acc-open": id.replace(/[^a-z0-9_-]/gi, "") } : {});
+
 function TextBlock({ b, first }: { b: BlockOf<"text">; first: boolean }) {
   const center = b.data.align === "center";
   return (
     <section className="container py-8 md:py-10">
       <div {...geoAttr(b, "content")} className={cn("max-w-3xl", center && "mx-auto text-center")}>
+        <BlockEyebrow blockId={b.id} value={b.data.eyebrow} />
         <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4")} placeholder="Título de la sección (opcional)" />
         <Rich html={b.data.html} className={center ? "[&_ul]:inline-block [&_ul]:text-left [&_ol]:inline-block [&_ol]:text-left" : undefined} />
       </div>
@@ -2407,6 +2426,7 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
   return (
     <section className="container py-8 md:py-10">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título (opcional)" />
         {(d.toggleAll === "on" || d.showCount === "on") && (
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -2419,8 +2439,9 @@ function AccordionBlock({ b, first, preview }: { b: BlockOf<"accordion">; first:
             {d.showCount === "on" && <span role="status" aria-live="polite" data-testid="acordeon-contador" className="text-muted-foreground">{openSet.size} {aw.of} {d.items.length} {aw.open}</span>}
           </div>
         )}
-        <div {...listFrame(b.id, d)}>
+        <div {...listFrame(b.id, d)} {...openAttr(b.id, d)}>
           <ListFrameCss id={b.id} color={d.lineColor} />
+          <OpenItemCss id={b.id} d={d} />
           {d.items.map((it, i) => (
             // «name» compartido: el navegador deja abierto solo uno. Con el bloque seleccionado quedan todos abiertos para editarlos
             <details key={`${i}-${d.firstOpen}`} {...geoAttr(b, "item")} id={anchors[i] || undefined} name={d.exclusive === "on" && !ed ? `acordeon-${b.id}` : undefined} className={cn("group scroll-mt-24 px-5 [&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={selected || openSet.has(i)} onToggle={(e) => { const isOpen = e.currentTarget.open; setOpenSet((cur) => (cur.has(i) === isOpen ? cur : (() => { const n = new Set(cur); if (isOpen) n.add(i); else n.delete(i); return n; })())); if (live && isOpen && anchors[i]) { try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ } } }}>
@@ -2685,6 +2706,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
   return (
     <section className="container py-8 text-center md:py-10">
+      {b.type === "tabs" && <BlockEyebrow blockId={b.id} value={b.data.eyebrow} />}
       {title}
       {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
       <div className="text-left">{body}</div>
@@ -2894,9 +2916,11 @@ function FaqBlock({ b, first }: { b: BlockOf<"faq">; first: boolean }) {
   return (
     <section className="container py-10 md:py-14">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-6 block")} placeholder="Título" />
-        <div {...listFrame(b.id, d)}>
+        <div {...listFrame(b.id, d)} {...openAttr(b.id, d)}>
           <ListFrameCss id={b.id} color={d.lineColor} />
+          <OpenItemCss id={b.id} d={d} />
           {d.items.map((it, i) => (
             <details key={i} {...geoAttr(b, "item")} className={cn("group px-5", !geo && "py-4", "[&_summary::-webkit-details-marker]:hidden", d.frame === "boxes" && BOXED_ITEM)} open={!!ed && (i === 0 || ed.selectedId === b.id)}>
               {/* Con el bloque seleccionado las respuestas quedan abiertas y la pregunta se edita sin plegarlas */}
@@ -2924,6 +2948,7 @@ function CtaBlock({ b, first, preview }: { b: BlockOf<"cta">; first: boolean; pr
   return (
     <section className="container py-12 md:py-16">
       <div {...geoAttr(b, "content")} className="mx-auto max-w-3xl text-center">
+        <BlockEyebrow blockId={b.id} value={d.eyebrow} />
         <Txt k="title" value={d.title} as={first ? "h1" : "h2"} className="[overflow-wrap:anywhere] font-heading text-3xl font-bold leading-tight text-foreground md:text-4xl" placeholder="Título" />
         <Txt k="text" value={d.text} as="p" multiline className="mt-4 [overflow-wrap:anywhere] text-lg text-muted-foreground" placeholder="Texto" />
         {(showMain || showSecondary) && (
