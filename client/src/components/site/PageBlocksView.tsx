@@ -2641,7 +2641,7 @@ function QuoteBlock({ b, first, preview }: { b: BlockOf<"quote">; first: boolean
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
   const renderLink = (href: string, children: ReactNode, className?: string) => (
-    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+    <SmartLink href={href} preview={preview} data-bx-btn={b.bx ? "" : undefined} className={className}>{children}</SmartLink>
   );
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
@@ -2700,7 +2700,7 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const previewLocale = typeof window !== "undefined" && window.location.pathname.startsWith("/admin/cms/paginas/vista-previa/") ? new URLSearchParams(window.location.search).get("locale") : null;
   const lang = (previewLocale ?? siteLocale).slice(0, 2).toLowerCase();
   const renderLink = (href: string, children: ReactNode, className?: string) => (
-    <SmartLink href={href} preview={preview} className={className}>{children}</SmartLink>
+    <SmartLink href={href} preview={preview} data-bx-btn={b.bx ? "" : undefined} className={className}>{children}</SmartLink>
   );
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
