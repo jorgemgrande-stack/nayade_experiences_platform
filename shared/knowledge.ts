@@ -183,7 +183,7 @@ const STOPWORDS = new Set([
   // es
   "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "al", "y", "o", "u", "en", "con", "por", "para", "que", "qué", "es", "son", "se", "su", "sus", "mi", "me", "te", "lo", "como", "cómo", "cual", "cuál", "cuanto", "cuánto", "hay", "tiene", "puedo", "pueden", "a", "si", "no", "mas", "más",
   // de
-  "der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "von", "zu", "ist", "sind", "wie", "was", "ich", "für", "auf", "im", "in", "kann", "gibt", "es",
+  "fur", "der", "die", "das", "den", "dem", "ein", "eine", "und", "oder", "mit", "von", "zu", "ist", "sind", "wie", "was", "ich", "für", "auf", "im", "in", "kann", "gibt", "es",
   // en
   "the", "and", "of", "to", "is", "are", "what", "how", "do", "does", "can", "i", "a", "an", "in", "on", "for",
 ]);
@@ -204,6 +204,13 @@ export function tokenize(s: string): string[] {
   return normalizeText(s)
     .split(" ")
     .filter((t) => t.length > 1 && !STOPWORDS.has(t));
+}
+
+/** Raíz con la que se calcularon las huellas ya guardadas de las sugerencias: no se cambia. */
+export function fingerprintStem(t: string): string {
+  if (t.length > 5 && t.endsWith("es")) return t.slice(0, -2);
+  if (t.length > 4 && t.endsWith("s")) return t.slice(0, -1);
+  return t;
 }
 
 /** Raíz muy ligera: «mascotas», «masaje»/«masajes» y «plan»/«planes» coinciden. Determinista y sin diccionarios. */
@@ -237,7 +244,7 @@ interface Indexed {
 const stems = (s: string) => tokenize(s).map(stem);
 /** Índices ya calculados, por CONTENIDO (no por id): el mismo texto da el mismo índice sea de quien sea, y una edición cambia la clave. */
 const INDEX_CACHE = new Map<string, Indexed>();
-const INDEX_CACHE_MAX = 10_000;
+const INDEX_CACHE_MAX = 20_000;
 function indexEntry(e: KnowledgeEntry): Indexed {
   const key = JSON.stringify([e.title, e.question, e.answer, e.content, e.tags]);
   let x = INDEX_CACHE.get(key);
@@ -293,6 +300,12 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
+/** Cómo suena: las confusiones habituales al escribir o transcribir (b/v, c/s/z/k/qu, h muda, letras dobles). «rr» se respeta. */
+function soundsLike(t: string): string {
+  return t.replace(/ph/g, "f").replace(/qu(?=[ei])/g, "k").replace(/c(?=[ei])/g, "s").replace(/ch/g, "X").replace(/[cq]/g, "k")
+    .replace(/z/g, "s").replace(/v/g, "b").replace(/ll/g, "y").replace(/h/g, "").replace(/n(?=[pb])/g, "m").replace(/([a-qs-z])\1/g, "$1");
+}
+
 /** Palabra que ninguna ficha usa (variante o error de transcripción): la más parecida del vocabulario, o ella misma. */
 function closest(t: string, corpus: Corpus): string {
   if (t.length < 5 || corpus.df.has(t) || /\d/.test(t)) return t;
@@ -304,9 +317,10 @@ function closest(t: string, corpus: Corpus): string {
     while (prefix < t.length && t[prefix] === v[prefix]) prefix++;
     const longer = Math.max(t.length, v.length);
     const distance = Math.abs(t.length - v.length) > 4 ? Infinity : editDistance(t, v);
-    const typo = distance <= (t.length >= 12 ? 2 : 1);
+    // Una letra de diferencia solo cuenta en palabras largas: en las cortas suele ser otra palabra («comprar», «gastos»)
+    const typo = soundsLike(t) === soundsLike(v) || (t.length >= 9 && distance <= 1);
     // Misma familia: raíz común larga y, a cada lado, solo una terminación del idioma («interno» no es «internet»)
-    const family = prefix >= 5 && prefix >= longer * 0.55 && ENDINGS.has(t.slice(prefix)) && ENDINGS.has(v.slice(prefix));
+    const family = prefix >= 5 && (prefix >= 6 || prefix === v.length) && prefix >= longer * 0.55 && ENDINGS.has(t.slice(prefix)) && ENDINGS.has(v.slice(prefix));
     if (!typo && !family) return;
     const rank = distance * 100 - prefix;
     // A igualdad, el orden alfabético: el resultado no depende del orden de las fichas
@@ -393,7 +407,9 @@ export function relevantEnough(x: Indexed, e: KnowledgeEntry, q: QueryAnalysis, 
   if (identity.length >= Math.max(2, Math.ceil(q.core.length * minCoverage))) return true;
   // Quien habla rodea lo que pide («necesito algo ya, se me acumulan las llamadas»): con una base amplia basta un tercio si la
   // palabra que coincide identifica a pocas fichas. Con pocas fichas no hay estadística que lo justifique.
-  return corpus.size >= 10 && matched.length * 3 >= q.core.length && identity.some((t) => (corpus.df.get(t) ?? 0) <= Math.max(2, corpus.size * 0.12));
+  // Con dos palabras que ninguna ficha usa («pista de pádel») se pregunta por otra cosa; un sinónimo no basta para esta vía.
+  return corpus.size >= 10 && q.core.filter((t) => !corpus.df.has(t)).length <= 1 && matched.length * 3 >= q.core.length &&
+    identity.some((t) => (corpus.df.get(t) ?? 0) <= Math.max(2, corpus.size * 0.12));
 }
 
 export interface Retrieved {
@@ -460,7 +476,7 @@ export function scoreEntry(e: KnowledgeEntry, q: QueryAnalysis, qNorm: string, l
     if (points === 0) continue;
     matched++;
     score += points;
-    if (t.length >= 4 && (corpus.df.get(t) ?? 0) <= 2) rare.push(t);
+    if (t.length >= 3 && (corpus.df.get(t) ?? 0) <= 2) rare.push(t);
   }
   // Una palabra poco común que explica toda la consulta basta aunque solo esté en el texto (p. ej. el nombre de un producto)
   if (q.core.length && matched * 2 >= q.core.length) score += rare.length * 1.5;
