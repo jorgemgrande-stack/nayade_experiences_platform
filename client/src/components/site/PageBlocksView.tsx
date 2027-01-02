@@ -889,7 +889,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       <section className="relative overflow-hidden">
         <div data-qr-height className={cn("relative container grid items-center gap-8 py-14 text-foreground md:grid-cols-2 md:gap-12 md:py-20", d.textY === "top" ? "md:items-start" : d.textY === "bottom" ? "md:items-end" : "")}>
           <div data-qr-box className="flex min-w-0 flex-col gap-4">{content}</div>
-          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className={cn("h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl", IMG_RESERVE)} fetchPriority={first ? "high" : undefined} />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
         </div>
       </section>
     );
@@ -2847,8 +2847,8 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
   return (
     <section className="container py-8 text-center md:py-10">
-      {b.type === "tabs" && <BlockEyebrow blockId={b.id} value={b.data.eyebrow} />}
-      {title}
+      {/* Un solo hueco: un hijo más cambiaría los identificadores generados de las páginas ya guardadas */}
+      {b.type === "tabs" ? <><BlockEyebrow blockId={b.id} value={b.data.eyebrow} />{title}</> : title}
       {intro !== null && <Txt k="intro" value={intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />}
       <div className="text-left">{body}</div>
     </section>
