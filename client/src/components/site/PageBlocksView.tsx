@@ -1242,6 +1242,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
           editing={!!ed}
           activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
           locale={locale}
+          device={ed?.device}
         />
       ) : items.length ? (
         <Carousel perView={{ mobile: 1, tablet: Math.min(2, per), desktop: per }} label={d.title || "Carrusel de imágenes"} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} autoplay={d.autoplay === "on" && !ed && playing === null} intervalMs={(Number(d.interval) || 5) * 1000} itemSeconds={items.map((g) => g.seconds)}>
@@ -1379,6 +1380,7 @@ function SlideshowPro({ b, pro, renderContent }: { b: BlockOf<"slideshow">; pro:
         editing={!!ed}
         activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
         locale={locale}
+        device={ed?.device}
         flat
       />
     </section>
@@ -4409,6 +4411,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
         editing={!!ed}
         activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined}
         locale={locale}
+        device={ed?.device}
       />
     </section>
   );

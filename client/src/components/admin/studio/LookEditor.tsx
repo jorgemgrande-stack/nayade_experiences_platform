@@ -180,11 +180,20 @@ export function LookEditor({ block, update, only, part }: { block: PageBlock; up
             <Swatches value={s.plate.color} label={tx("Color")} onPick={(c) => patch({ plate: { ...s.plate!, color: c } }, "plc")} />
             <Swatches value={s.plate.color2} label={tx("Segundo color")} onPick={(c) => patch({ plate: { ...s.plate!, color2: c } }, "plc2")} />
             {s.plate.color2 && <button type="button" onClick={() => patch({ plate: { ...s.plate!, color2: undefined } }, "plc2rm")} className="text-xs text-destructive underline">{tx("Quitar el segundo color")}</button>}
+            {s.plate.color2 && (
+              <>
+                <Swatches value={s.plate.color3} label={tx("Tercer color")} onPick={(c) => patch({ plate: { ...s.plate!, color3: c } }, "plc3")} />
+                {s.plate.color3 && <button type="button" onClick={() => patch({ plate: { ...s.plate!, color3: undefined } }, "plc3rm")} className="text-xs text-destructive underline">{tx("Quitar el tercer color")}</button>}
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><input type="checkbox" checked={s.plate.shape === "conic"} onChange={(e) => patch({ plate: { ...s.plate!, shape: e.target.checked ? "conic" : undefined } }, "plshape")} className="accent-primary" />{tx("Degradado alrededor del centro (cónico)")}</label>
+                <Num label={tx("Ángulo del degradado")} value={s.plate.angle ?? 135} min={0} max={360} unit="°" onChange={(n) => patch({ plate: { ...s.plate!, angle: n } }, "plg")} />
+              </>
+            )}
+            <Num label={tx("Desenfoque de la placa")} value={s.plate.blur ?? 0} min={0} max={120} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, blur: n || undefined } }, "plb")} />
             <p className="text-xs text-muted-foreground">{tx("Queda detrás del contenido. Si el bloque tiene «Relleno propio», se ve sobre él.")}</p>
             <Num label={tx("Desplazamiento horizontal")} value={s.plate.x} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, x: n } }, "plx")} />
             <Num label={tx("Desplazamiento vertical")} value={s.plate.y} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, y: n } }, "ply")} />
             <Num label={tx("Giro")} value={s.plate.rotate ?? 0} min={-45} max={45} step={0.5} unit="°" onChange={(n) => patch({ plate: { ...s.plate!, rotate: n } }, "plr")} />
-            <Num label={tx("Margen hacia dentro")} value={s.plate.inset ?? 0} min={0} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, inset: n } }, "pli")} />
+            <Num label={tx("Margen hacia dentro")} value={s.plate.inset ?? 0} min={-200} max={200} unit="px" onChange={(n) => patch({ plate: { ...s.plate!, inset: n } }, "pli")} />
             <Num label={tx("Opacidad")} value={s.plate.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => patch({ plate: { ...s.plate!, alpha: n } }, "pla")} />
           </>
         )}
