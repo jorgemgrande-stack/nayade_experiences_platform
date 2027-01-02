@@ -1621,6 +1621,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           </div>
         </ImageSlot>
         <div data-fx="layer" {...geoAttr(b, "pad")} className={cn("flex flex-1 flex-col gap-2 p-5", centered && "items-center text-center")}>
+          {d.standardIcon === "on" && (c.iconUrl || c.iconSvg) && <IconPart k={`items.${i}.iconUrl`} src={c.iconUrl ?? ""} svg={c.iconSvg} />}
           {(c.eyebrow || (ed && ed.selectedId === b.id)) && <Txt k={`items.${i}.eyebrow`} value={c.eyebrow ?? ""} as="p" className={CARD_EYEBROW} placeholder="Antetítulo" />}
           <Txt k={`items.${i}.title`} value={c.title} as="h3" className="font-heading text-lg font-semibold text-foreground" placeholder="Título de la tarjeta" />
           <Txt k={`items.${i}.meta`} value={c.meta ?? ""} as="p" multiline className="whitespace-pre-line text-sm font-medium text-foreground/80" placeholder="Datos clave (opcional)" />
