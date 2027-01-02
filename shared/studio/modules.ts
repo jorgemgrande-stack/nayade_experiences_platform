@@ -311,6 +311,8 @@ const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => 
   const all = [{ value: "primary", label: "Principal (color de la marca)" }, { value: "outline", label: "Con borde" }, { value: "light", label: "Claro (sobre fondos oscuros)" }, { value: "link", label: "Solo texto" }];
   return [...all.filter((o) => o.value === first), ...all.filter((o) => o.value !== first)];
 };
+/** Icono alternativo de un módulo al pasar el cursor; «same» = no cambia (no se guarda) */
+const HOVER_ICONS = [{ value: "same", label: "El mismo" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
 const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
@@ -335,7 +337,13 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "overlap", label: "Montar sobre el bloque anterior", kind: "select", optional: true, options: [{ value: "none", label: "No" }, { value: "s", label: "Poco" }, { value: "m", label: "Medio" }, { value: "l", label: "Bastante" }, { value: "xl", label: "Mucho" }] },
     { key: "overlapMobile", label: "Solape en el móvil", kind: "select", optional: true, options: [{ value: "same", label: "Como en ordenador" }, { value: "off", label: "Sin solape" }, { value: "s", label: "Poco" }] },
     { key: "vspace", label: "Espacio vertical de la sección", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "compact", label: "Reducido" }, { value: "none", label: "Sin espacio" }] },
-    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }, { value: "flip", label: "Anverso y reverso (dos columnas: la primera es el anverso)" }, { value: "disclosure", label: "Desplegables (cada contenedor de la columna es un apartado)" }] },
+    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }, { value: "flip", label: "Anverso y reverso (dos columnas: la primera es el anverso)" }, { value: "disclosure", label: "Desplegables (cada contenedor de la columna es un apartado)" }, { value: "tabs", label: "Pestañas (cada contenedor de la columna es una pestaña)" }] },
+    { key: "tabsPosition", label: "Posición del selector", kind: "select", optional: true, onlyWhen: { key: "composition", value: "tabs" }, options: [{ value: "top", label: "Pestañas arriba" }, { value: "left", label: "Lista a la izquierda y panel a la derecha" }, { value: "bottom", label: "Pestañas debajo del contenido" }, { value: "right", label: "Lista a la derecha y panel a la izquierda" }], hint: "Cada contenedor de la columna es una pestaña: su primer bloque es lo que se pulsa y el resto, su panel. En el lienzo se ven todas." },
+    { key: "tabsAlign", label: "Alineación del selector", kind: "select", optional: true, onlyWhen: { key: "composition", value: "tabs" }, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
+    { key: "tabsStyle", label: "Estilo del selector", kind: "select", optional: true, onlyWhen: { key: "composition", value: "tabs" }, options: [{ value: "underline", label: "Subrayado" }, { value: "pills", label: "Píldoras" }, { value: "segmented", label: "Segmentado" }], hint: "Solo con las pestañas arriba o debajo del contenido." },
+    { key: "tabsBarColor", label: "Fondo de la barra del selector", kind: "color", optional: true, onlyWhen: { key: "composition", value: "tabs" } },
+    { key: "tabsDeepLink", label: "Enlace directo a cada pestaña", kind: "select", optional: true, onlyWhen: { key: "composition", value: "tabs" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "carSlides", label: "Diapositivas", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "columns", label: "Cada columna" }, { value: "blocks", label: "Cada módulo de las columnas" }], hint: "Con «Cada módulo», el carrusel no tiene el límite de ocho columnas; en el lienzo los módulos se ven apilados." },
     { key: "discFirstOpen", label: "Primer apartado abierto", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }], hint: "Cada contenedor de la columna es un apartado: su primer bloque es el título que se pulsa y el resto, el contenido. En el lienzo se ven todos abiertos." },
     { key: "discExclusive", label: "Solo uno abierto a la vez", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "discToggleAll", label: "Botones Abrir todo y Cerrar todo", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
@@ -426,6 +434,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "layout", label: "Disposición del texto", kind: "select", optional: true, options: [{ value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }] },
     { key: "layoutTablet", label: "Disposición en tableta", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
     { key: "layoutMobile", label: "Disposición en móvil", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
+    { key: "hoverIcon", label: "Otro icono al pasar el cursor", kind: "select", optional: true, options: HOVER_ICONS, hint: "Se ve al pasar el cursor o al enfocar con el teclado. No se aplica con un dibujo propio." },
     { key: "glyphColor", label: "Color propio del dibujo", kind: "color", optional: true },
     { key: "boxColor", label: "Color propio del recuadro", kind: "color", optional: true },
     { key: "boxColor2", label: "Segundo color del recuadro (degradado)", kind: "color", optional: true },
@@ -1080,6 +1089,7 @@ export const MODULES: readonly ModuleDef[] = [
       fields: [
         { key: "icon", label: "Icono", kind: "icon" },
         { key: "svg", label: SVG_LABEL, kind: "text", max: 20000, multiline: true, optional: true, sparse: true, svg: true, advanced: true, hint: SVG_HINT },
+        { key: "hoverIcon", label: "Otro icono al pasar el cursor", kind: "select", sparse: true, options: HOVER_ICONS, hint: "Se ve al pasar el cursor o al enfocar dentro del elemento. No se aplica en el diseño «Píldoras»." },
         { key: "imageUrl", label: "Foto (opcional; sustituye al icono)", kind: "image", sparse: true, altKey: "imageAlt" },
         { key: "imageAlt", label: ALT, kind: "text", sparse: true, max: 300 },
         { key: "eyebrow", label: "Antetítulo de la tarjeta (opcional)", kind: "text", sparse: true, max: 80 },

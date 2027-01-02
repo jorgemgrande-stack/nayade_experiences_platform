@@ -102,7 +102,8 @@ export function applyAccent(blocks: readonly PageBlock[], accent: GlobalAccent):
 
 /** Prefijo de los identificadores expandidos: nunca chocan con los de la página ni entre dos usos del mismo global. */
 function prefixed(blocks: readonly PageBlock[], prefix: string): PageBlock[] {
-  const re = (id: string) => `${prefix}.${id}`;
+  // Guion y no punto: las hojas propias de cada bloque (tipografía, partes, dispositivos, anchura) y las claves de estado solo admiten letras, números y guiones
+  const re = (id: string) => `${prefix}-${id}`;
   // Las interacciones internas (ES-038: destinos y claves vis:/tab:) siguen apuntando a los bloques de ESTE uso
   const inner = new Set<string>();
   const collectIds = (l: readonly PageBlock[]) => l.forEach((b) => { inner.add(b.id); if (b.type === "section" || b.type === "modal") b.data.columns.forEach((c) => collectIds(c.blocks)); });

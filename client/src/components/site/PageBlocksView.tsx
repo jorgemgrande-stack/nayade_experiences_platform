@@ -52,7 +52,7 @@ import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liv
 import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
 import { primaryOf } from "@/lib/colorProbe";
 import { createPortal } from "react-dom";
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
@@ -2299,6 +2299,10 @@ function iconFlow(desktop?: string, tablet?: string, mobile?: string): string {
   );
 }
 
+/** Icono alternativo de un módulo: el de reposo se cambia por este al pasar el cursor o enfocar dentro del elemento. */
+const ICON_REST = "group-hover/ic:hidden group-focus-within/ic:hidden";
+const ICON_HOVER = "hidden group-hover/ic:block group-focus-within/ic:block";
+
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
@@ -2307,15 +2311,17 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
   const colors = iconColors(d);
   const flow = iconFlow(d.layout, d.layoutTablet, d.layoutMobile);
+  const Hover = !d.svg && d.hoverIcon ? FEATURE_ICON_COMPONENTS[d.hoverIcon] : undefined;
   const body = (
     <>
       <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn(flow.includes("flex-row") && "shrink-0", "flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"), colors.className)} style={{ ...own.box, ...colors.vars }}>
-        <Icon className={size.icon} style={own.glyph} aria-hidden />
+        <Icon className={cn(size.icon, Hover && ICON_REST)} style={own.glyph} aria-hidden />
+        {Hover && <Hover data-icon-hover className={cn(size.icon, ICON_HOVER)} style={own.glyph} aria-hidden />}
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
   );
-  const box = cn("inline-flex items-center", flow, d.linkUrl && "min-h-11 min-w-11");
+  const box = cn("inline-flex items-center", flow, d.linkUrl && "min-h-11 min-w-11", Hover && "group/ic");
   return (
     <section {...(b.partLooks ? { "data-icon-look": b.id } : {})} className={cn("container py-4", d.align === "center" && "text-center")}>
       {b.partLooks && <style>{partLookCss(b.partLooks, iconPartSelectors(b.id))}</style>}
@@ -2623,6 +2629,13 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
           const pad = ownPad(it.app, `${b.id}-${i}`);
+          const Hover = !it.svg && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
+          const glyph = (
+            <>
+              <Icon className={cn(size?.icon ?? "h-5 w-5", Hover && ICON_REST)} style={own.glyph} aria-hidden />
+              {Hover && <Hover data-icon-hover className={cn(size?.icon ?? "h-5 w-5", ICON_HOVER)} style={own.glyph} aria-hidden />}
+            </>
+          );
           const bleed = !rows && it.app?.box?.pad !== undefined ? it.app.box.pad : undefined;
           // Lado del icono respecto al texto (sin elegirlo, el del diseño); con foto o icono superpuesto no se aplica
           const place = !it.imageUrl && !iconSpot && d.iconPlace && d.iconPlace !== "auto" ? d.iconPlace : undefined;
@@ -2631,19 +2644,19 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const vGap = d.iconGap === "s" ? 2 : d.iconGap === "l" ? 6 : 4;
           const iconSpace = place === "top" ? (rows ? cn(vGap === 2 ? "mb-2" : vGap === 6 ? "mb-6" : "mb-4") : undefined) : place === "bottom" ? cn("!mb-0", vGap === 2 ? "mt-2" : vGap === 6 ? "mt-6" : "mt-4") : place ? "!mb-0" : undefined;
           return (
-            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} data-icon-place={place} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", gapCls) : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), placeCls, iconSpot && "relative", sk.cls)}>
+            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} data-icon-place={place} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", gapCls) : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), placeCls, iconSpot && "relative", Hover && "group/ic", sk.cls)}>
               {sk.layers}
               {pad.rule}
               {iconSpot && !partGone(b, `items.${i}.icon`) && (
                 <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, "z-10")} style={{ ...badgeStyle, ...iconSpot }}>
-                  <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
+                  {glyph}
                 </span>
               )}
               {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) || (iconSpot && !it.imageUrl) ? null : it.imageUrl ? (
                 <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} style={bleed === undefined ? undefined : { marginInline: -bleed, marginTop: -bleed, width: `calc(100% + ${bleed * 2}px)` }} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"), iconSpace)} style={badgeStyle}>
-                <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
+                {glyph}
               </span>
               )}
               <div className={cn("min-w-0", linkBottom && "flex flex-1 flex-col")}>
@@ -4498,12 +4511,14 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
   const raw = b.data as unknown as Record<string, unknown>;
   const pro = { ...carouselPro(raw, "car"), on: true };
   const secs = Number(String(raw.carInterval ?? "").replace(",", "."));
+  // «Cada módulo»: una diapositiva por módulo, con la columna de donde viene (en el lienzo no se usa: allí se ven como columnas)
+  const columns = b.data.carSlides === "blocks" ? b.data.columns.flatMap((c, col) => c.blocks.map((x) => ({ blocks: [x], col }))) : b.data.columns.map((c, col) => ({ blocks: c.blocks, col }));
   return (
     <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
       <ProCarousel
-        slides={b.data.columns.map((c, i) => (
-          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
-            <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+        slides={columns.map((c, i) => (
+          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[c.col]).className)} style={columnLook(b.data.columnStyles?.[c.col]).style}>
+            <BlockList blocks={c.blocks} parent={b.id} col={c.col} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
         label={b.label || "Carrusel"}
@@ -4668,9 +4683,134 @@ function DisclosureSection({ b, preview, pageTitle }: { b: BlockOf<"section">; p
   );
 }
 
+/** Dentro de una sección «Pestañas», el contenedor de una pestaña pinta solo su panel: su primer bloque ya es la pestaña. */
+const TabPanelCtx = createContext<string | null>(null);
+
+function withoutTabHead(b: BlockOf<"section">): BlockOf<"section"> {
+  const first = b.data.columns.findIndex((c) => c.blocks.length > 0);
+  return { ...b, data: { ...b.data, columns: b.data.columns.map((c, i) => (i === first ? { blocks: c.blocks.slice(1) } : c)) } };
+}
+
+const TABS_ALIGN: Record<string, string> = { start: "", center: "justify-center", end: "justify-end" };
+
+/**
+ * Contenedor de pestañas: cada contenedor de dentro es una pestaña (lo demás, un título p. ej., se pinta tal cual). Lista de
+ * pestañas y paneles con sus relaciones; flechas, Inicio y Fin en el selector, como en el módulo «Pestañas».
+ */
+function TabsSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const d = b.data;
+  const uid = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const blocks = d.columns.flatMap((c) => c.blocks);
+  const items = blocks.filter((x): x is BlockOf<"section"> => x.type === "section" && x.data.columns.some((c) => c.blocks.length > 0));
+  const own = items.map((x) => x.style?.anchor ?? "");
+  const anchors = effectiveAnchors(items.map((x, i) => ({ anchor: own[i], name: disclosureTitle(x) })), d.tabsDeepLink === "on");
+  const anchorsKey = anchors.join("|");
+  const [active, setActive] = useState(0);
+  const current = Math.max(0, Math.min(active, items.length - 1));
+  useEffect(() => {
+    if (preview) return;
+    const fromHash = () => {
+      const i = indexForHash(anchors, window.location.hash);
+      if (i < 0) return;
+      setActive(i);
+      requestAnimationFrame(() => list.current?.scrollIntoView({ block: "start", behavior: "auto" }));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, anchorsKey]);
+  const choose = (i: number) => {
+    setActive(i);
+    if (!preview && anchors[i]) {
+      try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ }
+    }
+  };
+  const side = d.tabsPosition === "left" || d.tabsPosition === "right";
+  const bottom = d.tabsPosition === "bottom";
+  const right = d.tabsPosition === "right";
+  const chip = !side && (d.tabsStyle === "pills" || d.tabsStyle === "segmented") ? d.tabsStyle : null;
+  const bar = !side && d.tabsBarColor ? d.tabsBarColor : undefined;
+  const align = side ? "" : TABS_ALIGN[d.tabsAlign ?? "start"] ?? "";
+  const onKey = (e: React.KeyboardEvent) => {
+    const next = side ? "ArrowDown" : "ArrowRight";
+    const prev = side ? "ArrowUp" : "ArrowLeft";
+    const to = e.key === next ? current + 1 : e.key === prev ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : e.key === "Enter" || e.key === " " ? current : null;
+    if (to === null) return;
+    e.preventDefault();
+    const i = (to + items.length) % items.length;
+    choose(i);
+    list.current?.querySelectorAll<HTMLElement>(':scope > [role="tab"]')[i]?.focus();
+  };
+  const tabClass = (on: boolean) => cn(
+    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_p]:m-0 [&_section]:!m-0 [&_section]:!p-0 [&_section_div]:text-inherit",
+    chip === "pills"
+      ? cn("min-h-11 rounded-full border px-4 py-2 transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")
+      : chip === "segmented"
+      ? cn("min-h-11 rounded-lg px-4 py-2 transition-colors", on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")
+      : side
+      ? cn("flex min-h-14 w-full items-center rounded-2xl border px-4 py-3 text-left transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
+      : cn("min-h-11 border-b-2 px-4 py-2 focus-visible:ring-inset", bottom && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+  );
+  const one = (x: PageBlock) => <BlockList blocks={[x]} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />;
+  const tablist = (
+    <div
+      ref={list}
+      role="tablist"
+      aria-orientation={side ? "vertical" : "horizontal"}
+      onKeyDown={onKey}
+      className={cn(
+        chip === "pills" ? "flex flex-wrap gap-2" : chip === "segmented" ? cn("flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1", !bar && "bg-muted", d.tabsAlign === "center" && "mx-auto", d.tabsAlign === "end" && "ml-auto") : side ? "flex flex-col gap-3" : cn("flex flex-wrap gap-1 border-b border-border", bottom && "border-b-0 border-t"),
+        align,
+        right && "md:order-2",
+      )}
+      style={bar ? { backgroundColor: bar } : undefined}
+    >
+      {items.map((x, i) => {
+        const head = x.data.columns.flatMap((c) => c.blocks)[0];
+        return (
+          <div key={x.id} role="tab" id={`${uid}-t${i}`} aria-controls={`${uid}-p${i}`} aria-selected={i === current} tabIndex={i === current ? 0 : -1} onClick={() => choose(i)} className={tabClass(i === current)}>
+            {one(head)}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const panels = (
+    <div className={cn("min-w-0", right && "md:order-1")}>
+      {items.map((x, i) => (
+        <div key={x.id} role="tabpanel" id={`${uid}-p${i}`} aria-labelledby={`${uid}-t${i}`} hidden={i !== current} tabIndex={0} className={side ? undefined : bottom ? "pb-5" : "pt-5"}>
+          <TabPanelCtx.Provider value={x.id}>{one(x)}</TabPanelCtx.Provider>
+        </div>
+      ))}
+    </div>
+  );
+  const firstItem = blocks.findIndex((x) => items.includes(x as BlockOf<"section">));
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[d.width] ?? "container", SECTION_VSPACE[d.vspace] ?? SECTION_VSPACE.normal)} data-composition="tabs">
+      <div data-qr-cols={b.id} className="grid grid-cols-1">
+        <div data-qr-col={b.id} className={cn(COLUMN_CLASS, "relative", columnLook(d.columnStyles?.[0]).className)} style={columnLook(d.columnStyles?.[0]).style}>
+          {blocks.map((x, k) => (
+            <Fragment key={x.id}>
+              {k === firstItem && (
+                <div className={cn(side && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", right && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+                  {bottom ? <>{panels}{tablist}</> : <>{tablist}{panels}</>}
+                </div>
+              )}
+              {!items.includes(x as BlockOf<"section">) && one(x)}
+            </Fragment>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
   const disclosure = useContext(DisclosureCtx);
+  const tabPanel = useContext(TabPanelCtx);
   // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
   // «En el móvil») salvo que tengan el suyo propio (shared/studio/sectionDevices.ts)
   const tabletCfg = resolveSectionDevice(b.data, "tablet");
@@ -4681,6 +4821,8 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
   if (!ed && disclosure && disclosure.id === b.id) return <DisclosureItem b={b} item={disclosure} preview={preview} pageTitle={pageTitle} />;
   if (!ed && b.data.composition === "flip" && b.data.columns.length === 2) return <FlipSection b={b} preview={preview} pageTitle={pageTitle} />;
   if (!ed && b.data.composition === "disclosure") return <DisclosureSection b={b} preview={preview} pageTitle={pageTitle} />;
+  if (!ed && tabPanel === b.id) return <TabPanelCtx.Provider value={null}><SectionBlock b={withoutTabHead(b)} preview={preview} pageTitle={pageTitle} /></TabPanelCtx.Provider>;
+  if (!ed && b.data.composition === "tabs") return <TabsSection b={b} preview={preview} pageTitle={pageTitle} />;
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
       <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
@@ -4700,7 +4842,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
       </section>
     );
   }
-  if (b.data.composition === "carousel") return <SectionCarousel b={b} preview={preview} pageTitle={pageTitle} />;
+  if (b.data.composition === "carousel" && !(ed && b.data.carSlides === "blocks")) return <SectionCarousel b={b} preview={preview} pageTitle={pageTitle} />;
   const overlap = overlapOf(b.data);
   // ES-004: rejilla de 12 con ocupación por columna (solo escritorio; tableta y móvil siguen su reparto)
   const spans = effectiveSpans(b.data.layout, b.data.spans);

@@ -1,4 +1,3 @@
-import { effectiveBlock } from "../shared/studio/interactions";
 import { describe, expect, it } from "vitest";
 import { createBlock, type PageBlock } from "../shared/pageBlocks";
 import { normalizeBlocks } from "./_core/pageBlocks";
@@ -13,36 +12,32 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     { label: "Dos", title: "Dos", text: "Texto dos", bullets: "" },
   ] } as never) as PageBlock, "t1");
 
-  it("pestañas: titular centrado, selector a la izquierda y paneles con aspecto de tarjeta", () => {
+  it("pestañas: una sección «Pestañas» con un contenedor por pestaña, titular centrado y paneles con aspecto de tarjeta", () => {
     const comp = toComposition(tabs)!;
-    const head = comp[0] as PageBlock & { data: { align: string; title: string } };
+    expect(comp).toHaveLength(1);
+    const outer = comp[0] as unknown as { data: { composition: string; tabsPosition: string; columns: Array<{ blocks: Array<PageBlock & { style: Record<string, string>; data: { columns: Array<{ blocks: PageBlock[] }> } }> }> } };
+    expect(outer.data).toMatchObject({ composition: "tabs", tabsPosition: "top" });
+    const [head, ...panels] = outer.data.columns[0].blocks;
     expect(head.type).toBe("heading");
-    expect(head.data.align).toBe("center");
-    const sections = comp.filter((b) => b.type === "section");
-    // selector: texto pulsable por pestaña, con la línea de la seleccionada editable en «Apariencia»
-    const selectors = flat(sections.slice(0, 1)).filter((b) => b.type === "text") as unknown as Array<{ look: any; interact: any; typo: any }>;
-    expect(selectors).toHaveLength(2);
-    expect(selectors[0].look.base.border.bottom).toMatchObject({ w: 2, alpha: 0 });
-    expect(selectors[1].interact.react).toEqual([{ key: expect.any(String), is: "1", typo: { body: { color: "foreground" } }, look: { base: { border: { bottom: { w: 2, style: "solid", color: "primary", alpha: 99 } } } } }]);
-    const panel = sections[1] as unknown as { interact: { react: unknown[] }; data: any };
-    expect(panel.data.columns[0].blocks[0].style).toMatchObject({ border: "thin", radius: "m", shadow: "s" });
-    expect(panel.interact.react.length).toBeGreaterThan(0);
+    expect((head.data as unknown as { align: string }).align).toBe("center");
+    expect(panels).toHaveLength(2);
+    expect(panels[0].style).toMatchObject({ border: "thin", radius: "m", shadow: "s" });
+    // el primer bloque de cada contenedor es la pestaña
+    expect(panels.map((p) => (p.data.columns[0].blocks[0].data as { html: string }).html)).toEqual(["<p>Uno</p>", "<p>Dos</p>"]);
     const saved = normalizeBlocks(JSON.parse(JSON.stringify(comp)));
-    expect(saved.length).toBe(comp.length);
-    // lo que hace funcionar las pestañas sobrevive al guardado
-    const kept = flat(saved).filter((b) => b.type === "text" && (b as { interact?: { on?: unknown[] } }).interact?.on?.length) as unknown as Array<{ look: any; interact: any }>;
-    expect(kept).toHaveLength(2);
-    expect(kept[0].interact.react[0].typo.body.color).toBe("foreground");
-    expect(kept[0].interact.react[0].look.base.border.bottom.color).toBe("primary");
-    // tras guardar, la pestaña activa sigue teniendo opacidad propia (si no, hereda la 0 de la base y no se ve)
-    expect(effectiveBlock(kept[0] as never, {}).look).toMatchObject({ base: { border: { bottom: { color: "primary", alpha: 99 } } } });
+    expect(saved[0].data).toMatchObject({ composition: "tabs" });
+    expect(flat(saved).length).toBe(flat(comp).length);
   });
 
   it("pestañas: avisa de lo que no tiene equivalente en vez de perderlo en silencio", () => {
     const t = withId(createBlock("tabs", { items: [{ label: "A", title: "A", text: "x" }], layout: "side", numbered: "on", transition: "fade" } as never) as PageBlock, "t2");
     const r = planConversion([t], "t2");
     expect(r && r.ok).toBe(true);
-    if (r && r.ok) expect(r.losses.map((l) => l.field)).toEqual(expect.arrayContaining(["layout", "numbered", "transition"]));
+    if (r && r.ok) {
+      expect(r.losses.map((l) => l.field)).toEqual(expect.arrayContaining(["numbered", "transition"]));
+      // la posición lateral ya tiene equivalente
+      expect(r.blocks[0].data).toMatchObject({ tabsPosition: "left" });
+    }
   });
 
   it("apartados: una sección de desplegables con un contenedor por apartado y el primero abierto", () => {
@@ -54,7 +49,8 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     const [head, ...rows] = outer.data.columns[0].blocks;
     expect(head.type).toBe("heading");
     expect(rows).toHaveLength(2);
-    expect(rows[0].style.border).toBe("thin");
+    // «Marco de la lista» de serie (una tarjeta con separadores), en «Apariencia» de cada apartado
+    expect((rows[0] as unknown as { look: { base: { border: Record<string, unknown> } } }).look.base.border).toHaveProperty("top");
     for (const row of rows) {
       expect(row.data.columns[0].blocks.map((b) => b.type)).toEqual(["heading", "text"]);
       expect(row.data.columns[0].blocks[0]).toMatchObject({
