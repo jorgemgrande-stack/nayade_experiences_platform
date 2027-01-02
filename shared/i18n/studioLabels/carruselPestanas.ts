@@ -29,4 +29,13 @@ export const STUDIO_DE_CARRUSEL_PESTANAS: Record<string, string> = {
   "Color del contorno": "Farbe des Umrisses",
   "Desplazar y escalar": "Verschieben und skalieren",
   "Escala": "Skalierung",
+  "Disposición del texto": "Anordnung des Textes",
+  "Icono arriba": "Symbol oben",
+  "Icono al lado": "Symbol daneben",
+  "Disposición en tableta": "Anordnung auf dem Tablet",
+  "Disposición en móvil": "Anordnung auf dem Smartphone",
+  "Como en la pantalla mayor": "Wie auf dem größeren Bildschirm",
+  "Color propio del dibujo": "Eigene Farbe der Zeichnung",
+  "Color propio del recuadro": "Eigene Farbe des Feldes",
+  "Segundo color del recuadro (degradado)": "Zweite Farbe des Feldes (Verlauf)",
 };

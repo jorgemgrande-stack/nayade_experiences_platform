@@ -247,6 +247,7 @@ const info = (type: BlockType) => BLOCK_CATALOG.find((b) => b.type === type)!;
 const SVG_LABEL = "Icono propio (código SVG)";
 const SVG_HINT = "Pega el código <svg …>…</svg> de tu icono (viewBox obligatorio). Se limpia al guardar: sin scripts, estilos, imágenes ni enlaces. Con «currentColor» toma el color del tema.";
 
+const ICON_LAYOUT_DEVICE = [{ value: "auto", label: "Como en la pantalla mayor" }, { value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }];
 const mod = (type: BlockType, family: ModuleFamily, icon: string, keywords: string, fields: FieldDef[], extra: { capability?: string; note?: string } = {}): ModuleDef => ({
   type, label: info(type).label, description: info(type).description, family, icon, keywords, fields, ...extra,
 });
@@ -404,6 +405,12 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "align", label: "Posición", kind: "select", options: ALIGN },
     { key: "shape", label: "Fondo del icono", kind: "select", options: [{ value: "none", label: "Sin fondo" }, { value: "circle", label: "Círculo" }] },
     { key: "color", label: "Color", kind: "select", options: [{ value: "brand", label: "Marca" }, { value: "text", label: "Texto" }] },
+    { key: "layout", label: "Disposición del texto", kind: "select", optional: true, options: [{ value: "stack", label: "Icono arriba" }, { value: "row", label: "Icono al lado" }] },
+    { key: "layoutTablet", label: "Disposición en tableta", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
+    { key: "layoutMobile", label: "Disposición en móvil", kind: "select", optional: true, options: ICON_LAYOUT_DEVICE },
+    { key: "glyphColor", label: "Color propio del dibujo", kind: "color", optional: true },
+    { key: "boxColor", label: "Color propio del recuadro", kind: "color", optional: true },
+    { key: "boxColor2", label: "Segundo color del recuadro (degradado)", kind: "color", optional: true },
     { key: "boxPx", label: "Tamaño del recuadro (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "glyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "radiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },

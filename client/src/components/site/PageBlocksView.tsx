@@ -2237,21 +2237,44 @@ function SeparatorBlock({ b }: { b: BlockOf<"separator"> }) {
 
 const ICON_SIZE: Record<string, { box: string; icon: string }> = { s: { box: "h-12 w-12", icon: "h-6 w-6" }, m: { box: "h-16 w-16", icon: "h-9 w-9" }, l: { box: "h-24 w-24", icon: "h-14 w-14" } };
 
+/** 039: colores propios del icono. Van como variables y clases para que «Estilo de una parte» (estados) pueda sustituirlos. */
+function iconColors(d: BlockOf<"icon">["data"]): { vars: CSSProperties; className: string } {
+  const vars: Record<string, string> = {};
+  const cls: string[] = [];
+  if (d.glyphColor) { vars["--icon-fg"] = d.glyphColor; cls.push("text-[color:var(--icon-fg)]"); }
+  if (d.boxColor) { vars["--icon-bg"] = d.boxColor; cls.push("bg-[color:var(--icon-bg)]"); }
+  if (d.boxColor && d.boxColor2) { vars["--icon-img"] = `linear-gradient(135deg,${d.boxColor},${d.boxColor2})`; cls.push("bg-[image:var(--icon-img)]"); }
+  return { vars: vars as CSSProperties, className: cls.join(" ") };
+}
+/** 046: icono arriba o al lado, por dispositivo (tableta hereda de ordenador y móvil de tableta). */
+function iconFlow(desktop?: string, tablet?: string, mobile?: string): string {
+  const base = desktop === "row" ? "row" : "stack";
+  const t = tablet === "row" || tablet === "stack" ? tablet : base;
+  const m = mobile === "row" || mobile === "stack" ? mobile : t;
+  return cn(
+    base === "row" ? "flex-row gap-3 text-left" : "flex-col gap-2",
+    t !== base && (t === "row" ? "md:max-lg:flex-row md:max-lg:gap-3 md:max-lg:text-left" : "md:max-lg:flex-col md:max-lg:gap-2 md:max-lg:text-center"),
+    m !== base && (m === "row" ? "max-md:flex-row max-md:gap-3 max-md:text-left" : "max-md:flex-col max-md:gap-2 max-md:text-center"),
+  );
+}
+
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
   const Icon = d.svg ? svgIconComponent(d.svg) : (FEATURE_ICON_COMPONENTS[d.icon] ?? FEATURE_ICON_COMPONENTS.check);
   const size = ICON_SIZE[d.size] ?? ICON_SIZE.m;
   const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
+  const colors = iconColors(d);
+  const flow = iconFlow(d.layout, d.layoutTablet, d.layoutMobile);
   const body = (
     <>
-      <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
+      <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn(flow.includes("flex-row") && "shrink-0", "flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"), colors.className)} style={{ ...own.box, ...colors.vars }}>
         <Icon className={size.icon} style={own.glyph} aria-hidden />
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
   );
-  const box = cn("inline-flex flex-col items-center gap-2", d.linkUrl && "min-h-11 min-w-11");
+  const box = cn("inline-flex items-center", flow, d.linkUrl && "min-h-11 min-w-11");
   return (
     <section {...(b.partLooks ? { "data-icon-look": b.id } : {})} className={cn("container py-4", d.align === "center" && "text-center")}>
       {b.partLooks && <style>{partLookCss(b.partLooks, iconPartSelectors(b.id))}</style>}
