@@ -432,6 +432,67 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(w2.leads).toHaveLength(0);
       expect(await say({ ...base, tipo: "presupuesto", email: "anna@ejemplo.es" })).toMatch(/^Solicitud registrada/);
       expect(w2.leads.map((l) => l.email)).toEqual(["anna@ejemplo.es"]);
+      // Solo se lee lo cambiado: el español sin el 34 y en grupos, y un dominio corriente entero; el extranjero con «más»
+      expect(await say({ ...base, telefono: "+34 600 111 222", tipo: "demo", email: "ana@gmail.com" })).toContain("teléfono 6 0 0, 1 1 1, 2 2 2; correo a n a arroba gmail punto com.");
+      expect(await say({ ...base, telefono: "+44 7700 900123", tipo: "demo", email: "ana@gmail.com" })).toContain("pide un sí: teléfono más 4 4 7 7 0 0 9 0 0 1 2 3.");
+    });
+
+    it("una corrección vuelve a leer solo el dato corregido, y tras tres lecturas sin acuerdo no insiste", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const say = async (args: Record<string, unknown>) => (await turn(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", motivo: "Web y citas", sin_correo: true, ...args })).results[0].result;
+      expect(await say({ telefono: "34611000000" })).toMatch(/nombre Ana Prueba; teléfono 6 1 1, 0 0 0, 0 0 0\./);
+      const second = await say({ telefono: "611000001", confirmado: true });
+      expect(second).toMatch(/pide un sí: teléfono 6 1 1, 0 0 0, 0 0 1\./);
+      expect(second).not.toContain("nombre Ana");
+      expect(await say({ telefono: "611000002", confirmado: true })).toMatch(/^Antes de registrar/);
+      expect(await say({ telefono: "611000003", confirmado: true })).toMatch(/^No vuelvas a leer/);
+      expect(w2.leads).toHaveLength(0);
+      // El último leído, confirmado, se registra aunque el tope ya se hubiera alcanzado
+      expect(await say({ telefono: "611000002", confirmado: true })).toMatch(/^Solicitud registrada/);
+    });
+
+    it("no registra un teléfono incompleto", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      for (const telefono of ["61100000", "34 611 00", "123456789"]) {
+        expect((await turn(w2.svc, { tipo: "llamada", nombre: "Ana Prueba", telefono, motivo: "x", confirmado: true })).results[0].result).toMatch(/teléfono completo/);
+      }
+      expect(w2.leads).toHaveLength(0);
+    });
+
+    it("el motivo inicial sigue tras cambiar de canal y repetir la confirmación", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      await turn(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", telefono: "611000000", motivo: "Web y citas", sin_correo: true });
+      const call = { tipo: "llamada", nombre: "Ana Prueba", telefono: "611000001", motivo: "Que le llamen" };
+      await turn(w2.svc, call);
+      await turn(w2.svc, { ...call, confirmado: true });
+      expect(w2.leads[0].message).toContain("Antes pidió Presupuesto: Web y citas");
+    });
+
+    it("no registra un +34 a medias, y el número de la red no evita leer nombre y correo", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const ask1 = { tipo: "llamada", nombre: "Ana Prueba", motivo: "x", confirmado: true };
+      expect((await turn(w2.svc, { ...ask1, telefono: "+34 61100000" })).results[0].result).toMatch(/teléfono completo/);
+      const read = (await turn(w2.svc, { ...ask1, email: "ana@gmail.com" }, { customer: { number: "+34611000111" } })).results[0].result;
+      expect(read).toContain("pide un sí: nombre Ana Prueba; correo a n a arroba gmail punto com.");
+      expect(w2.leads).toHaveLength(0);
+    });
+
+    it("«llámame a este número» solo confirma el nombre, sin correo dudoso y con lo que pedía antes", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const from = { customer: { number: "+34611000111" } };
+      await turn(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", telefono: "611000000", motivo: "Web y citas para su centro", sin_correo: true }, from);
+      const done = await turn(w2.svc, { tipo: "llamada", nombre: "Ana Prueba", motivo: "Que le llamen", email: "ana arroba", confirmado: true }, from);
+      // El nombre ya se leyó en esta llamada: no se vuelve a pedir
+      expect(done.results[0].result).toMatch(/^Solicitud registrada/);
+      expect(w2.leads).toHaveLength(1);
+      expect(w2.leads[0].phone).toBe("+34611000111");
+      expect(w2.leads[0].message).toContain("Antes pidió Presupuesto: Web y citas para su centro");
+      expect(w2.leads[0].email).not.toContain("arroba");
     });
 
     it("varias intenciones en una llamada: una solicitud por cada una, sin duplicar", async () => {
