@@ -38,7 +38,7 @@ export function bxIconCss(b: { id: string; type: string; bx?: ButtonPrecision })
   let css = flex + rule("before", 16, 8);
   for (const d of DEVICES) {
     const i = bx.devices?.[d]?.icon;
-    if (i) css += `@media ${DEVICE_MEDIA[d]}{${rule(i.side === "after" ? "after" : "before", i.size ?? 16, i.gap ?? 8)}}`;
+    if (i) css += `@media ${DEVICE_MEDIA[d]}{${rule(i.place ?? (i.side === "after" ? "after" : "before"), i.size ?? 16, i.gap ?? 8)}}`;
   }
   return css;
 }

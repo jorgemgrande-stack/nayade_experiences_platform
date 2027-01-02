@@ -16,6 +16,7 @@ import {
   BX_BORDER_STYLES, BX_CONTENT_ALIGN, BX_CROSS, BX_DECORATIONS, BX_DIRS, BX_DISTRIBUTE, BX_SHADOWS, BX_STATES, BX_TRANSFORMS, BX_WEIGHTS, BX_MIN_TOUCH,
   copyBxToAll, normalizeButtonPrecision, setBxSpec, setBxState, touchTargetWarnings,
   type BxFill, type BxGradient, type BxShadow, type BxSide, type BxSpec, type BxState, type BxState_, type ButtonPrecision,
+  effectiveIconPlace,
 } from "@shared/studio/buttonPrecision";
 
 type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
@@ -206,8 +207,8 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
           <>
             <div className="flex items-center gap-1">
               <label htmlFor={`${id}-iside`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Posición")}</label>
-              <select id={`${id}-iside`} value={own.icon?.side ?? ""} className={fieldCls} onChange={(e) => nested("icon", { side: (e.target.value || undefined) as "before" }, "iside")}>
-                <option value="">{tx("Antes del texto")}</option>
+              <select id={`${id}-iside`} value={effectiveIconPlace(own.icon, item === undefined && !ownsData)} className={fieldCls} onChange={(e) => nested("icon", { place: e.target.value as "before", side: undefined }, "iside")}>
+                <option value="before">{tx("Antes del texto")}</option>
                 <option value="after">{tx("Después del texto")}</option>
               </select>
             </div>
