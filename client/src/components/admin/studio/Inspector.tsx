@@ -1192,6 +1192,7 @@ function ListEditor({ field, value, set, targets, blockId, pro }: { field: Extra
                 ))}
                 {field.appearance && (
                   <ItemAppearanceEditor
+                    measures={field.measures}
                     app={(item as unknown as { app?: ItemAppearance }).app}
                     canApplyAll={value.length > 1}
                     onChange={(next, k) => write((cur) => patchByKey(cur, key, () => ({ app: next } as unknown as Partial<Record<string, string>>)), !/^(reset|add)/.test(k))}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeBlocks } from "./_core/pageBlocks";
+import { gridColumnSteps, lastRowCss } from "../shared/studio/lastRow";
 import { overlaySpotStyle } from "../shared/studio/overlaySpot";
 
 type B = { type: string; data: Record<string, unknown> };
@@ -45,5 +46,34 @@ describe("071/070: selector de pestañas y píldoras", () => {
   it("Ventajas admite el diseño en píldoras", () => {
     const d = norm("features", { title: "", intro: "", columns: "3", variant: "pills", pillAlign: "center", items: [{ icon: "check", title: "Uno", text: "" }] });
     expect(d).toMatchObject({ variant: "pills", pillAlign: "center" });
+  });
+});
+
+describe("060/061: medidas y borde por tarjeta", () => {
+  it("se guardan acotadas y solo si dicen algo", () => {
+    const one = (app: object) => (cards({ items: [{ ...card, app }] }).items as Array<{ app?: unknown }>)[0].app;
+    expect(one({ box: {} })).toBeUndefined();
+    expect(one({ box: { pad: 999, minH: 10, maxW: 300.4, x: 1 } })).toEqual({ box: { pad: 96, minH: 40, maxW: 300 } });
+    expect(one({ look: { border: { top: { w: 2, style: "solid", color: "#000000", alpha: 40 } } } })).toEqual({ look: { border: { top: { w: 2, style: "solid", color: "#000000", alpha: 40 } } } });
+  });
+});
+
+describe("063/064: enlace abajo y última fila", () => {
+  it("sin elegirlo no hay CSS", () => {
+    const steps = gridColumnSteps("3");
+    expect(steps).toEqual([1, 2, 2, 3]);
+    expect(lastRowCss("a", 5, steps, undefined)).toBe("");
+    expect(lastRowCss("a", 5, steps, "start")).toBe("");
+    expect("lastRow" in cards({ lastRow: "start" })).toBe(false);
+  });
+
+  it("centra o estira solo los tramos con fila incompleta", () => {
+    const center = lastRowCss("a", 5, [1, 2, 2, 3], "center");
+    expect(center).not.toContain("max-width:639px");
+    expect(center).toContain("repeat(6,minmax(0,1fr))!important");
+    expect(center).toContain(":nth-child(4){grid-column:2/span 2}");
+    const stretch = lastRowCss("a", 5, [1, 2, 2, 3], "stretch");
+    expect(stretch).toContain(":nth-child(n+4){grid-column:span 3}");
+    expect(lastRowCss("a", 6, [1, 2, 2, 3], "center")).toBe("");
   });
 });

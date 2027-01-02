@@ -153,6 +153,7 @@ export function LookEditor({ block, update }: { block: PageBlock; update: (fn: (
                 <select aria-label={tx("Estilo de línea")} value={e?.style ?? "solid"} onChange={(ev) => edge(side, { style: ev.target.value as LookEdge["style"] })} className={field}>{LOOK_BORDER_STYLES.map((b) => <option key={b} value={b}>{tx(BORDER_LABEL[b])}</option>)}</select>
               </div>
               <Swatches value={e?.color} label={tx("Color del borde")} onPick={(c) => edge(side, { color: c })} />
+              <Num label={tx("Opacidad del borde")} value={e?.alpha ?? 100} min={0} max={100} unit="%" onChange={(n) => edge(side, { alpha: n })} />
             </div>
           );
         })}
