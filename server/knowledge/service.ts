@@ -9,6 +9,7 @@ import {
   type KnowledgeStatus, type RetrieveResult, type Retrieved,
 } from "../../shared/knowledge";
 import { isGuideArtifact } from "../../shared/knowledgeGuide";
+import { isRuleArtifact } from "../../shared/commercialRules";
 import { tariffAnswer, tariffEntry, type Tariff } from "./commercial";
 import { KnowledgeNotInstalled, type EntryInput, type KnowledgeStore } from "./store";
 import { KNOWN_LEGACY_TERMS } from "./pilot/pilot";
@@ -23,6 +24,8 @@ export class KnowledgeError extends Error {
   }
 }
 const invalid = (m: string) => new KnowledgeError("invalid_input", m);
+/** Guías, casos y reglas comerciales: tienen su propia pantalla y ninguna operación genérica los ve. */
+const isHiddenArtifact = (e: { source: string }) => isGuideArtifact(e) || isRuleArtifact(e);
 
 export interface DraftInput {
   usage?: KnowledgeUse;
@@ -146,8 +149,8 @@ export class KnowledgeService {
     let entries: KnowledgeEntry[] = [];
     let installed = true;
     try { entries = await this.store.list(); } catch (e) { if (e instanceof KnowledgeNotInstalled) installed = false; else throw e; }
-    // La guía de comportamiento y los casos no son conocimiento: ni listas, ni cifras, ni fuentes, ni consumidores.
-    return { entries: [...entries.filter((e) => !isGuideArtifact(e)), ...(await this.store.legacy())], installed };
+    // La guía, los casos y las reglas comerciales no son conocimiento: ni listas, ni cifras, ni fuentes, ni consumidores.
+    return { entries: [...entries.filter((e) => !isHiddenArtifact(e)), ...(await this.store.legacy())], installed };
   }
 
   /** Lo que un canal puede llegar a ver: WhatsApp no recibe lo heredado que la empresa excluyó. */
@@ -229,8 +232,8 @@ export class KnowledgeService {
 
   private async mustGet(id: number) {
     const e = await this.store.get(id);
-    // Sus identificadores tampoco sirven en las acciones genéricas: se gestionan solo en «Guías y casos».
-    if (!e || isGuideArtifact(e)) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
+    // Sus identificadores tampoco sirven en las acciones genéricas: se gestionan solo en su pantalla.
+    if (!e || isHiddenArtifact(e)) throw new KnowledgeError("not_found", "No existe esa entrada de conocimiento.");
     return e;
   }
 
@@ -264,7 +267,7 @@ export class KnowledgeService {
 
   async versions(id: number) {
     const e = await this.store.get(id);
-    return e && isGuideArtifact(e) ? [] : this.store.versions(id);
+    return e && isHiddenArtifact(e) ? [] : this.store.versions(id);
   }
   /** Fuentes conocidas siempre visibles (desactivadas si aún no hay fila): así se pueden activar sin tocar la base de datos. */
   async sources() {

@@ -18,6 +18,7 @@ import type { SimChannelId } from "@/components/admin/conocimiento/logic";
 import { ImprovementsTab } from "@/components/admin/conocimiento/ImprovementsTab";
 import { AssistantsTab } from "@/components/admin/conocimiento/AssistantsTab";
 import { GuidesTab } from "@/components/admin/conocimiento/GuidesTab";
+import { DiscountRulesTab } from "@/components/admin/conocimiento/DiscountRulesTab";
 import type { KnowledgeKind } from "../../../../../shared/knowledge";
 
 const CANAL: Readonly<Record<string, SimChannelId>> = { whatsapp: "whatsapp_ai", voice: "reception_ai", web_chat: "web_chat", copilot: "copilot" };
@@ -41,6 +42,7 @@ export default function Conocimiento() {
             <TabsTrigger value="documents">{t("conocimiento.tab.documents")}</TabsTrigger>
             <TabsTrigger value="improvements">{t("conocimiento.tab.improvements")}</TabsTrigger>
             <TabsTrigger value="guides">{t("conocimiento.tab.guides")}</TabsTrigger>
+            <TabsTrigger value="discounts">{t("conocimiento.tab.discounts")}</TabsTrigger>
             <TabsTrigger value="test">{t("conocimiento.tab.test")}</TabsTrigger>
             <TabsTrigger value="assistants">{t("conocimiento.tab.assistants")}</TabsTrigger>
           </TabsList>
@@ -52,6 +54,7 @@ export default function Conocimiento() {
           <TabsContent value="documents" className="pt-4"><DocumentsTab /></TabsContent>
           <TabsContent value="improvements" className="pt-4"><ImprovementsTab /></TabsContent>
           <TabsContent value="guides" className="pt-4"><GuidesTab /></TabsContent>
+          <TabsContent value="discounts" className="pt-4"><DiscountRulesTab /></TabsContent>
           <TabsContent value="test" className="pt-4"><SimulatorTab key={canal ?? "general"} initialChannel={canal} /></TabsContent>
           <TabsContent value="assistants" className="pt-4"><AssistantsTab /></TabsContent>
         </Tabs>

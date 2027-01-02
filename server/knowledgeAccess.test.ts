@@ -72,6 +72,7 @@ describe("con inteligencia artificial", () => {
     expect(await d("knowledge.setConsumer", "mutation")).toBe(false);
     expect(await d("knowledge.setSemantic", "mutation")).toBe(false);
     expect(await d("knowledge.semantic", "query")).toBe(true);
+    expect(await d("knowledge.discounts.setMode", "mutation")).toBe(false);
     expect(knowledgeHrefs(panel({ "whatsapp-ai": "pending_setup" }))).toContain(URL);
   });
 });
