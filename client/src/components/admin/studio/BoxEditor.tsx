@@ -7,6 +7,7 @@ import { useContext } from "react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/DeviceDesign";
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
+import { ColumnRangesEditor } from "@/components/admin/studio/ColumnRangesEditor";
 import type { PageBlock } from "@shared/pageBlocks";
 import type { Len } from "@shared/studio/lengths";
 import { GEO_ALIGNS, GEO_BY_TYPE, GEO_FORM_UNITS, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
@@ -218,6 +219,9 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
             <ContainerFields id={`${block.id}-${device}-inner`} c={own.inner ?? {}} onChange={(c) => patch({ inner: normalizeBoxModel({ [device]: { inner: c } })?.[device]?.inner }, "inner")} />
           </fieldset>
         </>
+      )}
+      {isSection && !block.data.composition && (
+        <ColumnRangesEditor key={block.id} value={block.box?.desktop?.ranges} onChange={(ranges) => write((box) => setBoxSpec(box, "desktop", { ...(box?.desktop ?? {}), ranges }), "ranges")} />
       )}
       <div className="flex flex-wrap gap-3">
         <button type="button" className={linkClass} disabled={!block.box?.[device]} onClick={() => write((box) => setBoxSpec(box, device, undefined), "reset")}>{tx("Restablecer este tamaño")}</button>

@@ -8,6 +8,8 @@
 import type { PageBlock } from "../pageBlocks";
 import { isObj, num, oneOf } from "./lengths";
 import { STATE_KEY_RE, stateIs } from "./ixState";
+import type { Device } from "../pageBlocks";
+import { normalizeVecFrames, normalizeVecHide, type VecFrames } from "./vectorFrame";
 
 export const VEC_KINDS = ["rect", "ellipse", "polygon", "line", "arrow", "path"] as const;
 export type VecKind = (typeof VEC_KINDS)[number];
@@ -48,6 +50,9 @@ export interface VecShape {
   /** Trazado en unidades de una caja de 100×100 (curvas Bézier y trazados propios) */
   d?: string;
   rotate?: number;
+  /** Tamaño propio y anclaje por dispositivo (no se deforma) y tamaños de pantalla en los que no se pinta */
+  frames?: VecFrames;
+  hideOn?: Device[];
   /**
    * Máscara: id de un módulo de la sección que se recorta con esta forma (rectángulo, elipse o polígono). Sus medidas pasan a ser % del
    * propio módulo y la forma no se dibuja: solo recorta.
@@ -162,6 +167,10 @@ export function normalizeVector(raw: unknown, h: { isColor: (v: unknown) => bool
     if ((kind === "rect" || kind === "ellipse" || kind === "polygon") && typeof r.maskOf === "string" && ID_RE.test(r.maskOf)) s.maskOf = r.maskOf;
     const rot = num(r.rotate, -360, 360);
     if (rot) s.rotate = rot;
+    const frames = s.maskOf ? undefined : normalizeVecFrames(r.frames);
+    if (frames) s.frames = frames;
+    const hide = normalizeVecHide(r.hideOn);
+    if (hide) s.hideOn = hide;
     const st = style(r.style, h.isColor);
     if (st) s.style = st;
     const rc = reacts(r.react, h.isColor);

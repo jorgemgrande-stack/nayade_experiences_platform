@@ -7,6 +7,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { partColorCss } from "@shared/studio/parts";
 import { DASH_ARRAY, connectorGeometry, effectiveVecStyle, vectorEmits, type BlockVector, type Rect, type VecConnector, type VecEmit, type VecShape, type VecStyle } from "@shared/studio/vector";
 import { maskClipPath } from "@shared/studio/vectorEdit";
+import { vecFrameCss } from "@shared/studio/vectorFrame";
+import { hideCss } from "@shared/studio/siteBreakpoints";
 import { VectorCanvasOverlay } from "@/components/admin/studio/VectorCanvasOverlay";
 import { useIx } from "@/lib/interactions/IxRuntime";
 
@@ -96,6 +98,26 @@ function Connector({ c, rects, uid }: { c: VecConnector; rects: Record<string, R
   );
 }
 
+/** Marca y regla de las formas ocultas en algún tamaño de pantalla. */
+function Hideable({ hideOn, children }: { hideOn: VecShape["hideOn"]; children: React.ReactNode }) {
+  if (!hideOn?.length) return <>{children}</>;
+  const mark = hideOn.join("-");
+  return <g data-vec-hide={mark}><style>{hideCss(hideOn, [`[data-vec-hide="${mark}"]`])}</style>{children}</g>;
+}
+
+/** Forma con tamaño propio: su propio lienzo anclado a la sección. Rectángulos y elipses lo llenan entero. */
+function FramedShape({ shape, uid, blockId }: { shape: VecShape; uid: string; blockId: string }) {
+  const full = shape.kind === "rect" || shape.kind === "ellipse" ? { ...shape, x: 0, y: 0, w: 100, h: 100 } : shape;
+  return (
+    <>
+      <style>{vecFrameCss(shape.frames!, `[data-vec-layer="${blockId}"] [data-vec-frame="${shape.id}"]`)}</style>
+      <svg data-vec-frame={shape.id} className="overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+        <Hideable hideOn={shape.hideOn}><ShapeEl shape={full} uid={uid} /></Hideable>
+      </svg>
+    </>
+  );
+}
+
 /** `edit`: solo en el lienzo de Elephant Studio con la sección seleccionada; permite arrastrar puntos, manejadores y extremos de conectores. */
 export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; blockId: string; edit?: { onChange: (v: BlockVector) => void } }) {
   const [draft, setDraft] = useState<BlockVector | null>(null);
@@ -173,9 +195,10 @@ export function VectorLayer({ vec: saved, blockId, edit }: { vec: BlockVector; b
   return (
     <>
     <div ref={box} aria-hidden={vectorEmits(vec) && ix ? undefined : true} data-vec-layer={blockId} className="pointer-events-none absolute inset-0 text-foreground" style={{ zIndex: vec.layer === "front" ? 5 : -1 }}>
-      {drawn.length > 0 && (
+      {drawn.filter((s) => s.frames).map((s) => <FramedShape key={s.id} shape={s} uid={uid} blockId={blockId} />)}
+      {drawn.some((s) => !s.frames) && (
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
-          {drawn.map((s) => <ShapeEl key={s.id} shape={s} uid={uid} />)}
+          {drawn.filter((s) => !s.frames).map((s) => <Hideable key={s.id} hideOn={s.hideOn}><ShapeEl shape={s} uid={uid} /></Hideable>)}
         </svg>
       )}
       {conns.length > 0 && size.w > 0 && (
