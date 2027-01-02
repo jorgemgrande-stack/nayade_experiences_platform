@@ -54,8 +54,13 @@ describe("003 y 004 carrusel y tarjetas horizontales", () => {
     expect(car.data.columns).toHaveLength(4);
     expect(car.data).toMatchObject({ carViewDesktop: "3", carViewMobile: "1" });
   });
-  it("con más de ocho tarjetas se avisa y quedan en rejilla", () => {
-    expect(plan(cards({ layout: "carousel" }, Array.from({ length: 9 }, () => item))).losses.map((l) => l.code)).toContain("carousel");
+  it("con más de ocho tarjetas sigue siendo un carrusel: cada módulo de la columna es una diapositiva", () => {
+    const b = cards({ layout: "carousel" }, Array.from({ length: 9 }, () => item));
+    expect(plan(b).losses).toEqual([]);
+    const [car] = sectionsWith(b, "carousel");
+    expect(car.data).toMatchObject({ layout: "1", carSlides: "blocks" });
+    expect(car.data.columns[0].blocks).toHaveLength(9);
+    expect(html(saved(b))).toContain('data-composition="carousel"');
   });
   it("horizontal: foto en una columna y el resto en la otra", () => {
     const b = cards({ cardOrientation: "horizontal" });

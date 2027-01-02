@@ -169,6 +169,8 @@ const LEADING = { tight: 1.1, normal: 1.5, loose: 1.8 } as const;
 const RADIUS = { none: "0", s: "0.375rem", m: "0.75rem", l: "1.5rem", full: "9999px" } as const;
 const PAD = { s: "0.375rem 0.875rem", m: "0.625rem 1.25rem", l: "0.875rem 1.75rem" } as const;
 const VEIL = { none: "transparent", soft: "rgb(0 0 0 / .2)", medium: "rgb(0 0 0 / .45)", strong: "rgb(0 0 0 / .65)" } as const;
+/** Tamaños de texto de una parte (rem), para quien los traslade a la tipografía de un bloque */
+export const PART_SIZE_REM = SIZE;
 const LOGO_SIZE: Record<PartSize, number> = { s: 2.25, m: 3, l: 4, xl: 6 };
 const ICON_SIZE: Record<PartSize, number> = { s: 2, m: 3.5, l: 5, xl: 7 };
 

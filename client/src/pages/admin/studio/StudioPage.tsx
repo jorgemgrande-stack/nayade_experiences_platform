@@ -78,6 +78,7 @@ import type { LinkTarget } from "@/components/admin/pageBuilder/BlockEditors";
 import { BlockInspector, type InspectorTab } from "@/components/admin/studio/Inspector";
 import { CollectionFieldsProvider } from "@/components/admin/studio/FieldLink";
 import { StudioUndoContext } from "@/lib/studio/undoContext";
+import { createFieldUndo } from "@/lib/studio/fieldUndo";
 import { HiddenParts, PartInspector, PartSelectionContext, SelectionPath } from "@/components/admin/studio/PartInspector";
 import { EffectsPanel } from "@/components/admin/studio/EffectsPanel";
 import { InteractionsEditor } from "@/components/admin/studio/InteractionsEditor";
@@ -977,6 +978,10 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Los editores de texto del panel pasan aquí Ctrl+Z / rehacer cuando ya no les queda nada propio que deshacer
   const panelUndo = useCallback((redo: boolean) => keyRef.current("z", true, redo), []);
   useEffect(() => {
+    // Campos de una línea del inspector: primero lo tecleado; agotado, el historial de la página (lib/studio/fieldUndo.ts)
+    const fieldUndo = createFieldUndo(panelUndo);
+    const onFocusIn = (e: FocusEvent) => fieldUndo.focus(e.target);
+    const onInput = (e: Event) => fieldUndo.input(e.target, (e as InputEvent).inputType);
     const onKeyDown = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Ctrl+S guarda también mientras se escribe en un campo (si no, el navegador abre «Guardar página como»)
@@ -985,6 +990,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
         keyRef.current("s", true, e.shiftKey);
         return;
       }
+      if (fieldUndo.keydown(e)) return;
       if (t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "") || t?.closest("[role=dialog]")) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
@@ -994,8 +1000,14 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    window.addEventListener("focusin", onFocusIn);
+    window.addEventListener("input", onInput, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("focusin", onFocusIn);
+      window.removeEventListener("input", onInput, true);
+    };
+  }, [panelUndo]);
 
   // El documento al lienzo
   const shownBlocks = viewing ? ((versionPreview.data?.blocks ?? []) as PageBlock[]) : blocks;
@@ -1862,7 +1874,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
           </aside>
         )}
         {rightOpen && !waOpen && (
-          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")}>
+          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(92vw,340px)] shrink-0 flex-col border-l border-border bg-background shadow-md duration-200 animate-in fade-in slide-in-from-right-3 motion-reduce:animate-none lg:static lg:w-[272px] lg:shadow-none xl:w-[296px] 2xl:w-[320px]" aria-label={tx("Inspector")} data-studio-inspector={selected ? "" : undefined}>
             <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
               {selected && ModuleIcon ? (
                 <>
@@ -1979,9 +1991,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "headerLook" ? tx("El título y la introducción quedan fuera del fondo y la caja del módulo.")
                           : l.code === "innerMeasure" ? tx("La medida interior «{field}» del módulo no se conserva.", { field: l.field ?? "" })
                           : l.code === "deviceCols" ? tx("Las columnas en tableta o móvil se aplican fila a fila: pueden quedar huecos.")
-                          : l.code === "tabsSemantics" ? tx("Las pestañas convertidas son botones sueltos: sin flechas del teclado ni anuncio de pestaña para lectores de pantalla.")
                           : l.code === "flipUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Anverso y reverso» y no se incluyen.", { n: l.n ?? 0 })
-                          : l.code === "carousel" ? tx("El carrusel tiene más de ocho tarjetas: la composición las coloca en una rejilla.")
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: fieldName(l.field ?? "") })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: fieldName(l.field ?? "") })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
