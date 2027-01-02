@@ -2000,6 +2000,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "flipUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Anverso y reverso» y no se incluyen.", { n: l.n ?? 0 })
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: fieldName(l.field ?? "") })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: fieldName(l.field ?? "") })
+                          : l.code === "tabBadge" ? tx("Pestaña {n}: la etiqueta pasa como texto destacado, sin su recuadro redondeado.", { n: l.n ?? 0 })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
                           : l.code === "rowsLook" ? tx("El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el espaciado lateral y el ancho.")
                           : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono pasa a la columna de la tarjeta, sin su posición sobre la foto; si es un archivo de imagen, revisa su tamaño.", { n: l.n ?? 0 })

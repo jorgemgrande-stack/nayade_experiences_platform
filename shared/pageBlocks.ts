@@ -137,6 +137,8 @@ export interface BlockDataMap {
     links?: HeroLink[];
     /** «split»: la imagen va enmarcada a un lado y el fondo es el del bloque (Diseño › Fondo). «fade»: foto al 60 % a la derecha fundida con ese fondo; en pantallas estrechas, tarjeta 16:10 bajo el texto */
     layout?: "background" | "split" | "fade";
+    /** Foto lateral («split»/«fade»): «high» pide descargarla antes */
+    imagePriority?: "auto" | "high";
     /** Migas de pan automáticas antes del antetítulo (ausente = no) */
     crumbs?: "off" | "on"; crumbsSeparator?: "chevron" | "slash";
   };
@@ -201,7 +203,7 @@ export interface BlockDataMap {
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off"; /** Por debajo de 900 px: desplazar (de serie) o apilar, con o sin cabecera fija */ narrow?: "scroll" | "stack" | "stackHeader" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string; /** Otro icono al pasar el cursor o enfocar; ausente = el mismo */ hoverIcon?: string };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string; /** Otro icono al pasar el cursor o enfocar; ausente = el mismo */ hoverIcon?: string; /** Dibujo propio (SVG saneado) para ese estado; manda sobre `hoverIcon` */ hoverSvg?: string };
   /** Migas de pan: sin texto propio, salen de los ajustes de la página */
   breadcrumbs: { separator: "chevron" | "slash" };
   /** Hueco vertical con altura a elegir */
@@ -260,6 +262,8 @@ export interface BlockDataMap {
     /** E-7: verificación Turnstile de la empresa (apagada por defecto; exige configurarla en Integraciones) */
     captcha: OnOff;
     /** CAP-07 (todo opcional, ver shared/studio/formResult.ts): pantalla de resultado, mensajes por tipo de fallo, enlaces posteriores y antirrobots */
+    /** Textos de error de los campos; vacío = el de serie */
+    requiredError?: string; checkboxError?: string; emailError?: string; phoneError?: string; consentError?: string; fileRequiredError?: string; fileTypeError?: string; fileSizeError?: string;
     resultTitle?: string; showReference?: OnOff; duplicateMessage?: string; rateLimitMessage?: string; unavailableMessage?: string;
     afterLinks?: Array<{ label: string; url: string }>; captchaTheme?: "auto" | "light" | "dark"; captchaErrorMessage?: string; sourceLabel?: string };
   /**
@@ -374,6 +378,8 @@ export interface BlockDataMap {
     composition: "default" | "split" | "carousel" | "flip" | "disclosure" | "tabs";
     /** Solo con «tabs»: posición, alineación, estilo y fondo del selector, y enlace directo a cada pestaña */
     tabsPosition?: "top" | "left" | "bottom" | "right"; tabsAlign?: "start" | "center" | "end"; tabsStyle?: "underline" | "pills" | "segmented"; tabsBarColor?: string; tabsDeepLink?: OnOff;
+    /** Solo con «tabs»: numeración (tamaño y radio propios en px) y señal en la pestaña activa */
+    tabsNumbered?: OnOff; tabsNumberSize?: string; tabsNumberRadius?: string; tabsMark?: "none" | "arrow";
     /** Solo con «carousel»: «blocks» = cada módulo de las columnas es una diapositiva (sin ello, cada columna) */
     carSlides?: "columns" | "blocks";
     /** Solo con «disclosure»: comportamiento de los desplegables */
@@ -657,6 +663,8 @@ export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
 export interface FeatureItem {
   /** Otro icono al pasar el cursor o enfocar el elemento; ausente = el mismo */
   hoverIcon?: string;
+  /** Dibujo propio (SVG saneado) al pasar el cursor o enfocar; manda sobre `hoverIcon` */
+  hoverSvg?: string;
   /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
   app?: import("./studio/itemAppearance").ItemAppearance;
   /** Enlace opcional de la tarjeta (se pinta solo si hay texto y dirección) */

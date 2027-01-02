@@ -6,6 +6,7 @@
 import { IMAGE_SIZES, responsiveImage } from "@shared/studio/responsiveImage";
 import { partLookCss, tabsPartSelectors, type PartLooks } from "@shared/studio/partLooks";
 import { useIxTab } from "@/lib/interactions/IxRuntime";
+import { useStripRow } from "@/hooks/useStripRow";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, Minus, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -255,6 +256,8 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
   };
   // 048: tira deslizable en móvil (solo CSS, `tabStripCss`). La lista lateral pasa allí a horizontal, así que con la tira valen los dos ejes de flechas
   const strip = d.mobileSelector === "scroll" && d.selector !== "hide";
+  // En esa tira la lista lateral se ve en fila: así se anuncia (en servidor y fuera del móvil, vertical como siempre)
+  const stripRow = useStripRow(strip && side);
   // La pestaña elegida queda a la vista dentro de la tira, sin desplazar la página. Si la lista no desborda, no hace nada
   useEffect(() => {
     const el = list.current;
@@ -421,7 +424,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       data-anchors={anchors.filter(Boolean).join(" ") || undefined}
       role="tablist"
       {...geo("actions")}
-      aria-orientation={side ? "vertical" : "horizontal"}
+      aria-orientation={side && !stripRow ? "vertical" : "horizontal"}
       className={chip ? chipList : cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
       {...(barColor ? { style: { backgroundColor: barColor }, "data-tabs-bar": "" } : {})}
       onKeyDown={onKey}

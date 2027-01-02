@@ -1,0 +1,21 @@
+/** Elephant Studio: restos finales (pestañas convertidas, dibujo al pasar el cursor, foto lateral y errores de formulario; español → alemán). */
+export const STUDIO_DE_RESTOS_FINALES: Record<string, string> = {
+  "Dibujo propio al pasar el cursor (código SVG)": "Eigene Zeichnung beim Überfahren (SVG-Code)",
+  "Sustituye al icono al pasar el cursor o al enfocar, también si el de reposo es un dibujo propio. Vacío: sin cambio de dibujo.": "Ersetzt das Symbol beim Überfahren oder bei Fokus, auch wenn das Ruhesymbol eine eigene Zeichnung ist. Leer: kein Zeichnungswechsel.",
+  "Sustituye al icono al pasar el cursor o al enfocar, también si el de reposo es un dibujo propio. No se aplica con foto.": "Ersetzt das Symbol beim Überfahren oder bei Fokus, auch wenn das Ruhesymbol eine eigene Zeichnung ist. Gilt nicht mit Foto.",
+  "Prioridad de carga de la foto lateral": "Ladepriorität des seitlichen Fotos",
+  "Alta (se descarga antes)": "Hoch (wird früher geladen)",
+  "Solo con la imagen a un lado o fundida. Actívala si la cabecera es lo primero que se ve en la página.": "Nur mit seitlichem oder überblendetem Bild. Aktivieren, wenn der Kopfbereich als Erstes auf der Seite zu sehen ist.",
+  "Error: falta un dato obligatorio (opcional)": "Fehler: Pflichtangabe fehlt (optional)",
+  "Los textos de error vacíos usan los de serie, en el idioma de la página.": "Leere Fehlertexte verwenden die Standardtexte in der Sprache der Seite.",
+  "Error: casilla obligatoria sin marcar (opcional)": "Fehler: Pflichtkästchen nicht angekreuzt (optional)",
+  "Error: correo no válido (opcional)": "Fehler: ungültige E-Mail-Adresse (optional)",
+  "Error: teléfono no válido (opcional)": "Fehler: ungültige Telefonnummer (optional)",
+  "Error: privacidad sin aceptar (opcional)": "Fehler: Datenschutz nicht akzeptiert (optional)",
+  "Error: falta el archivo obligatorio (opcional)": "Fehler: Pflichtdatei fehlt (optional)",
+  "Error: formato de archivo no admitido (opcional)": "Fehler: Dateiformat nicht zulässig (optional)",
+  "Puedes incluir {formats}: los formatos admitidos.": "Du kannst {formats} einfügen: die zulässigen Formate.",
+  "Error: archivo demasiado grande (opcional)": "Fehler: Datei zu groß (optional)",
+  "Puedes incluir {mb}: el máximo en MB.": "Du kannst {mb} einfügen: das Maximum in MB.",
+  "Pestaña {n}: la etiqueta pasa como texto destacado, sin su recuadro redondeado.": "Tab {n}: Das Etikett wird als hervorgehobener Text übernommen, ohne seinen abgerundeten Rahmen.",
+};

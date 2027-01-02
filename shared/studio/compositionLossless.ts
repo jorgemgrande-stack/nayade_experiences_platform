@@ -178,7 +178,7 @@ function moduleFrame(from: PageBlock, header: PageBlock[], rows: PageBlock[], fi
 }
 
 /** Lo que no tiene destino exacto (o un cambio de forma), con código para que el panel lo diga en el idioma de la persona. */
-export interface ConversionNote { code: "hiddenParts" | "overlayUnseen" | "flipUnseen" | "headerLook" | "innerMeasure" | "deviceCols" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "rowsLook" | "header" | "rows"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
+export interface ConversionNote { code: "hiddenParts" | "overlayUnseen" | "flipUnseen" | "headerLook" | "innerMeasure" | "deviceCols" | "blockField" | "itemField" | "badgeState" | "parts" | "componentDef" | "componentInst" | "overlayIcon" | "rowsLook" | "header" | "rows" | "tabBadge"; /** Tarjeta o ventaja (desde 1) */ n?: number; /** Nombre del campo */ field?: string }
 
 /** Motivo por el que no se convierte. */
 export type ConversionReason = { code: "empty" | "type" | "limit" | "depth"; /** Bloques que ocuparía la composición, los que tiene la página, el total resultante y el límite */ after?: number; current?: number; total?: number; limit?: number };
@@ -859,6 +859,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
     boxPx: b.data.iconBoxPx || String(preset[0]), glyphPx: b.data.iconGlyphPx || String(preset[1]), radiusPx: b.data.iconRadiusPx || (shape === "circle" ? "999" : shape === "none" ? "0" : "12"),
     ...(b.data.iconColor ? { glyphColor: b.data.iconColor } : {}), ...(b.data.iconBg && shape !== "none" ? { boxColor: b.data.iconBg } : {}),
     ...(f.hoverIcon ? { hoverIcon: f.hoverIcon } : {}),
+    ...(f.hoverSvg ? { hoverSvg: f.hoverSvg } : {}),
   };
   const ownIcon = () => iconPartData(mv, `items.${i}.icon`);
   // Foto o icono quitados: el módulo no pinta ninguno de los dos
@@ -887,7 +888,7 @@ function featureSection(b: BlockOf<"features">, f: FeatureItem, i: number, losse
   const iconGap = b.data.iconGap === "s" ? 8 : b.data.iconGap === "l" ? 24 : 16;
   const pieces = kids.map((block, k) => ({ block, gap: k === 0 ? 0 : k === 1 && !noMedia && !beside ? (image ? 20 : iconGap) : block.type === "button" ? 12 : 8, text: block.type === "text" }));
   for (const [k, v] of Object.entries(f)) {
-    if (["app", "icon", "svg", "title", "text", "linkLabel", "linkUrl", "imageUrl", "imageAlt", "eyebrow", "hoverIcon"].includes(k)) continue;
+    if (["app", "icon", "svg", "title", "text", "linkLabel", "linkUrl", "imageUrl", "imageAlt", "eyebrow", "hoverIcon", "hoverSvg"].includes(k)) continue;
     if (v !== undefined && v !== "" && v !== null) losses.push({ code: "itemField", n: i + 1, field: k });
   }
   const sec = section("1", [kids.length ? kids : [textBlock("<p></p>")]], { gap: "s", valign: "top" }) as unknown as Record<string, unknown>;
@@ -974,8 +975,8 @@ function unmappedFields(d: object, mapped: Set<string>, defaults: Record<string,
   }
 }
 
-const TAB_KEYS_MAPPED = new Set(["title", "intro", "items", "layout", "selector", "selectorAlign", "selectorStyle", "selectorBarColor", "deepLink", "panelOrder"]);
-const TAB_ITEM_MAPPED = new Set(["label", "title", "text", "bullets", "imageUrl", "imageAlt", "linkLabel", "linkUrl", "anchor", "order", "panelLayout"]);
+const TAB_KEYS_MAPPED = new Set(["title", "intro", "items", "layout", "selector", "selectorAlign", "selectorStyle", "selectorBarColor", "deepLink", "panelOrder", "numbered", "numberSize", "numberRadius", "activeMark"]);
+const TAB_ITEM_MAPPED = new Set(["label", "title", "text", "bullets", "imageUrl", "imageAlt", "linkLabel", "linkUrl", "anchor", "order", "panelLayout", "badge"]);
 const TAB_POSITION: Record<string, "top" | "left" | "bottom" | "right"> = { top: "top", side: "left", bottom: "bottom", right: "right" };
 
 /** Orden pedido del interior de una pestaña (las partes que falten, al final), como en el módulo. */
@@ -1023,6 +1024,8 @@ function tabsPlan(original: BlockOf<"tabs">, first: boolean): CompositionPlan | 
     if (has(t.text)) { const x = textBlock(paragraphs(t.text)); typography(x, "body", { size: 16, line: 24, color: "muted-foreground" }); part(x, "text"); byKey.text = { block: x, text: true }; }
     const bullets = (t.bullets ?? "").split(/\n/).map((x) => x.trim()).filter(Boolean);
     if (bullets.length) { const x = textBlock(`<ul>${bullets.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>`); typography(x, "body", { size: 14, line: 20 }); part(x, "bullets"); byKey.bullets = { block: x, text: true }; }
+    // La etiqueta pasa como texto destacado; el recuadro redondeado del módulo no se reproduce (se avisa)
+    if (has(t.badge)) { const x = textBlock(paragraphs(t.badge ?? "")); typography(x, "body", { size: 12, line: 16, weight: 600, color: "primary" }); part(x, "badge"); byKey.badge = { block: x, text: true }; losses.push({ code: "tabBadge", n: i + 1 }); }
     if (has(t.linkLabel) && has(t.linkUrl)) {
       const link = buttonBlock(t.linkLabel, t.linkUrl, "outline", "left") as unknown as { data: Record<string, unknown> };
       link.data.variant = "link";
@@ -1071,7 +1074,8 @@ function tabsPlan(original: BlockOf<"tabs">, first: boolean): CompositionPlan | 
   }
   partsLoss(mv, losses);
   if (has(d.title) || has(d.intro)) notes.push({ code: "header" });
-  const opt = { tabsAlign: d.selectorAlign, tabsStyle: d.selectorStyle, tabsBarColor: d.selectorBarColor, tabsDeepLink: d.deepLink === "on" ? "on" : undefined };
+  const opt = { tabsAlign: d.selectorAlign, tabsStyle: d.selectorStyle, tabsBarColor: d.selectorBarColor, tabsDeepLink: d.deepLink === "on" ? "on" : undefined,
+    ...(d.numbered === "on" ? { tabsNumbered: "on", tabsNumberSize: d.numberSize, tabsNumberRadius: d.numberRadius } : {}), tabsMark: d.activeMark === "arrow" ? "arrow" : undefined };
   const settings = Object.fromEntries(Object.entries(opt).filter(([, v]) => v !== undefined && v !== ""));
   const wrap = wrapAll(b, [...header, ...items], { gap: "none", vspace: "none", composition: "tabs", tabsPosition: position, ...settings });
   padOf(wrap, (dev) => ({ ...(!header.length && unset(st.padTop) ? { t: px(edge(dev)) } : {}), ...(unset(st.padBottom) ? { b: px(edge(dev)) } : {}) }));
