@@ -19,7 +19,6 @@ import type { ConnectActivation } from "../shared/connectShowcase";
 import { isNetLegacyExtension, netProductOf, netProductOfLegacy, type NetArea, type NetSegment } from "../shared/netProducts";
 import { netAvailabilitySplit, offerSaleKind } from "../shared/netOffer";
 import { addonAssistedOf, assistedRegistryOf } from "../shared/addonAssisted";
-import { connectAssistedOf } from "../shared/connectAssisted";
 import { parseConnectRequestState, type ConnectRequestState } from "../shared/connectRequestState";
 
 
@@ -240,8 +239,9 @@ export function buildConnectCatalog(
     // Connect de contratación asistida (12/11/2026): se contrata aunque el catálogo diga «próximamente» o «en
     // preparación» (lo pendiente va como «en implantación»). Disponible, retirado o sin publicar: regla de siempre.
     // Las ampliaciones de capacidad del Core, igual (13/11/2026, shared/addonAssisted.ts)
-    // CATALOG-01 (02/01/2027): un Connect publicado «En preparación» o «Próximamente» no se contrata por ninguna vía
-    const notYet = isNotYetSellable(item.commercialStatus) && !!connectAssistedOf(item.key);
+    // CATALOG-01 (02/01/2027): lo publicado «En preparación» o «Próximamente» no se contrata por ninguna vía (ni un
+    // Connect asistido ni una ampliación de capacidad)
+    const notYet = isNotYetSellable(item.commercialStatus);
     const registry = item.commercialStatus === "available" || ["unpublished", "retired"].includes(String(item.commercialStatus)) ? null : assistedRegistryOf(item.key);
     const assistedConnect = notYet ? null : registry;
     const legacyDecl = isLegacy(item) ? (legacyOf(item.legacy) ?? (netProductOfLegacy(item.key) ? { replacedBy: netProductOfLegacy(item.key)!.key } : null)) : null;

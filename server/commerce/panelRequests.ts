@@ -160,9 +160,8 @@ export async function receivePanelRequest(
   const visible = d.internal ? d.site : withoutInternal(d.site);
   const item = panelCatalog(quoteCatalogFromSite(visible).products, { version: "", purchasesEnabled: false }).items.find((i) => i.key === b.interest);
   if (!item) throw new PanelRequestError(404, "not_found", "Ese producto no está en tu catálogo");
-  // Una ampliación del Core (13/11/2026) «próximamente» o «en preparación» se contrata igual (shared/netOffer.ts →
-  // offerSaleKind); todo lo demás en ese estado, incluido un Connect asistido (CATALOG-01), solo admite «Me interesa»
-  const upcoming = (item.commercialStatus === "coming_soon" || item.commercialStatus === "in_preparation") && !addonAssistedOf(item.key);
+  // CATALOG-01: «próximamente» o «en preparación» solo admite «Me interesa», también un Connect asistido o una ampliación
+  const upcoming = item.commercialStatus === "coming_soon" || item.commercialStatus === "in_preparation";
   if (b.type === "waitlist" && !upcoming) throw new PanelRequestError(409, "invalid_state", "Ese producto ya se puede solicitar: pide información");
   if (b.type === "info" && upcoming) throw new PanelRequestError(409, "invalid_state", "Ese producto todavía no está disponible: usa «Me interesa»");
   // «Contratar e iniciar implantación» (clase B): solo un producto Net de empresa bajo solicitud, operativo y con precio
