@@ -22,6 +22,13 @@ import {
 
 /** La vista activa del lienzo: a ella se aplican los ajustes. */
 export const StudioDeviceContext = createContext<Device>("desktop");
+/** Dispositivo de un panel: arranca en el elegido arriba y lo sigue cuando cambia; se puede mirar otro sin tocar el lienzo. */
+export function useFollowedDevice(): [Device, (d: Device) => void] {
+  const studio = useContext(StudioDeviceContext);
+  const [own, setOwn] = useState<{ studio: Device; device: Device }>({ studio, device: studio });
+  if (own.studio !== studio) setOwn({ studio, device: studio });
+  return [own.studio !== studio ? studio : own.device, (device: Device) => setOwn({ studio, device })];
+}
 
 const SCOPE: Record<Device, string> = { desktop: "Solo escritorio", tablet: "Solo tableta", mobile: "Solo móvil" };
 const ICON = { desktop: Monitor, tablet: Tablet, mobile: Smartphone };

@@ -30,6 +30,9 @@ export interface BgLayer {
   ry?: number;
   stop1?: number;
   stop2?: number;
+  /** Opacidad de cada color del degradado, 0–99 (ausente = opaco, como siempre) */
+  a1?: number;
+  a2?: number;
   /** Imagen ya validada por el servidor */
   url?: string;
   alt?: never;
@@ -52,6 +55,9 @@ const int = (v: unknown, min: number, max: number): number | undefined => {
   const n = num(v);
   return n === undefined ? undefined : Math.round(Math.min(max, Math.max(min, n)));
 };
+
+/** Color ya resuelto con la opacidad de su parada. Sin opacidad propia (o al 100 %) sale el mismo texto. */
+export const stopColor = (css: string, alpha: number | undefined): string => (alpha === undefined || alpha >= 100 ? css : `color-mix(in srgb, ${css} ${alpha}%, transparent)`);
 
 /** CSS de un degradado a partir de colores ya resueltos (nunca texto libre): lineal, radial o cónico. */
 export interface GradientExtras { rx?: number; ry?: number; stop1?: number; stop2?: number }
@@ -106,6 +112,9 @@ export function normalizeLayers(raw: unknown, isColor: (v: unknown) => v is stri
         }
         const s1 = int(r.stop1, 0, 100), s2 = int(r.stop2, 0, 100);
         if (s1 !== undefined && s2 !== undefined && s1 <= s2 && (s1 !== 0 || s2 !== 100)) { layer.stop1 = s1; layer.stop2 = s2; }
+        const a1 = int(r.a1, 0, 100), a2 = int(r.a2, 0, 100);
+        if (a1 !== undefined && a1 < 100) layer.a1 = a1;
+        if (a2 !== undefined && a2 < 100) layer.a2 = a2;
       }
     }
     out.push(layer);

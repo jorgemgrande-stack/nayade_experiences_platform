@@ -26,7 +26,10 @@ export const ALIGNS = ["start", "center", "end", "stretch", "baseline"] as const
 export const JUSTIFIES = ["start", "center", "end", "space-between", "space-around", "space-evenly", "stretch"] as const;
 export const DISPLAYS = ["block", "flex", "grid"] as const;
 
+export const PLACES = ["start", "center", "end"] as const;
 export interface BoxSpec {
+  /** Colocación del bloque en su contenedor: sigue valiendo cuando cambia la anchura del padre (a diferencia de un desplazamiento en px) */
+  place?: (typeof PLACES)[number];
   w?: Dim; h?: Dim; minW?: Dim; maxW?: Dim; minH?: Dim; maxH?: Dim;
   /** Relación de aspecto (anchura:altura) */
   aspect?: { w: number; h: number };
@@ -36,6 +39,8 @@ export interface BoxSpec {
   /** Como contenedor: se aplica a las columnas de una sección (`cols`) y a los módulos dentro de cada columna (`inner`) */
   cols?: ContainerSpec;
   inner?: ContainerSpec;
+  /** El fondo y el borde del bloque ocupan la altura (o altura mínima) indicada. Solo `true`; ausente = como siempre. */
+  stretch?: true;
   /** Ancho máximo del contenido de una sección, independiente de su fondo */
   contentMax?: Dim;
   /** Medidas de las partes de dentro del bloque (marco, contenido, tarjetas, filas y botones): `innerGeometry.ts` */
@@ -134,6 +139,9 @@ export function normalizeBoxSpec(raw: unknown): BoxSpec | undefined {
     const n = num(raw[k], 1, 13, 0);
     if (n) b[k] = n;
   }
+  if (raw.stretch === true) b.stretch = true;
+  const place = oneOf(PLACES, raw.place);
+  if (place) b.place = place;
   const order = num(raw.order, -50, 50, 0);
   if (order) b.order = order;
   const cols = normalizeContainer(raw.cols);
@@ -175,7 +183,7 @@ function containerDecl(c: ContainerSpec): string {
 }
 
 /** CSS de un bloque. `item` = el bloque; `cols` = la rejilla de columnas de una sección; `col` = cada columna (contenedor de sus módulos). */
-export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols: string; col: string }): string {
+export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols: string; col: string; fill?: string }): string {
   if (!box) return "";
   return DEVICES.map((dv) => {
     const b = box[dv];
@@ -187,8 +195,13 @@ export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols
     if (b.colSpan || b.colStart) item.push(`grid-column:${b.colStart ?? "auto"}${b.colSpan ? ` / span ${b.colSpan}` : ""}`);
     if (b.rowSpan || b.rowStart) item.push(`grid-row:${b.rowStart ?? "auto"}${b.rowSpan ? ` / span ${b.rowSpan}` : ""}`);
     if (b.order !== undefined) item.push(`order:${b.order}`);
+    if (b.place) item.push(`margin-left:${b.place === "start" ? "0" : "auto"}`, `margin-right:${b.place === "end" ? "0" : "auto"}`, `align-self:${ALIGN_CSS[b.place]}`);
     let css = "";
     if (item.length) css += `${sel.item}{${imp(item)}}`;
+    // Toda la cadena de envoltorios entre el marco y la caja visible (marcada con `data-lay-fill`) hereda la altura
+    if (b.stretch && sel.fill && (b.h || b.minH)) {
+      css += `${sel.item} :has(${sel.fill}),${sel.item} ${sel.fill}{${imp([...(b.h ? ["height:100%"] : []), ...(b.minH ? ["min-height:inherit"] : [])])}}`;
+    }
     if (b.cols) css += `${sel.cols}{${containerDecl(b.cols)}}`;
     if (b.inner) css += `${sel.col}{${containerDecl(b.inner)}}`;
     if (b.contentMax) css += `${sel.cols}{${imp([`max-width:${dimCss(b.contentMax)}`, "margin-left:auto", "margin-right:auto"])}}`;

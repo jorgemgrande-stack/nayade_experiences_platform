@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, CircleDot, Link2, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SmartLink } from "@/components/site/SmartLink";
+import { buttonVariants } from "@/components/ui/button";
 import { linkedPriceView, readPriceRef } from "@shared/priceRef";
 import { cellKind, comparisonModel, rowAnchor, rowDiffers, type CmpCol, type CmpRow } from "@shared/studio/comparison";
 import { readWithPeriod } from "@shared/priceRef";
@@ -20,6 +22,19 @@ const WORDS = {
 } as const;
 type Words = (typeof WORDS)[keyof typeof WORDS];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
+
+/** Estilos de la cabecera y de las filas de grupo; `soft` es el aspecto de siempre. Los literales van aquí para que Tailwind los vea. */
+const HEADER = {
+  soft: { row: "bg-muted", corner: "bg-muted", hl: "border-t-4 border-primary bg-primary/10" },
+  accent: { row: "bg-primary text-primary-foreground", corner: "bg-primary", hl: "border-t-4 border-primary-foreground" },
+  plain: { row: "border-b-2 border-border", corner: "bg-background", hl: "border-t-4 border-primary bg-primary/10" },
+} as const;
+const GROUP = {
+  soft: { row: "border-t border-border bg-muted/60", name: "" },
+  accent: { row: "border-t border-border bg-primary/10", name: "" },
+  line: { row: "border-t-2 border-primary", name: "" },
+  caps: { row: "border-t border-border bg-muted/60", name: "text-xs uppercase tracking-wide" },
+} as const;
 
 /** Precio de una columna enlazada: nunca el texto manual; sin fuente conectada, «No disponible». */
 function ColPrice({ col, lang, compact, follow }: { col: CmpCol; lang: string; compact?: boolean; follow?: boolean }) {
@@ -55,18 +70,21 @@ function CellValue({ value, w }: { value: string; w: Words }) {
   }
 }
 
-export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataMap["comparison"]; blockId: string; lang?: string }) {
+export function AdvancedComparison({ d, blockId, lang: langIn, preview }: { d: BlockDataMap["comparison"]; blockId: string; lang?: string; /** Lienzo y vista previa: los botones del pie no navegan */ preview?: boolean }) {
   const lang = (langIn ?? (typeof document === "undefined" ? "es" : document.documentElement.lang) ?? "es").slice(0, 2).toLowerCase();
   const w: Words = WORDS[lang as keyof typeof WORDS] ?? WORDS.es;
   const model = useMemo(() => comparisonModel(d as unknown as Record<string, unknown>), [d]);
   const { cols, sections } = model;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const [closed, setClosed] = useState<Set<number>>(() => new Set(d.startOpen === "closed" ? sections.filter((s) => s.name !== null).map((s) => s.id) : []));
+  const [closed, setClosed] = useState<Set<number>>(() => new Set(d.startOpen === "closed" ? sections.filter((s) => s.fold).map((s) => s.id) : []));
   const [onlyDiffs, setOnlyDiffs] = useState(false);
   const pending = useRef<string | null>(null);
   const [tick, setTick] = useState(0);
-  const grouped = sections.filter((s) => s.name !== null);
-  const hasGroups = model.hasGroups;
+  // Solo los grupos plegables se abren y cierran; sin ninguno no se ofrece «Abrir todo» / «Cerrar todo»
+  const foldable = sections.filter((s) => s.fold);
+  const header = HEADER[d.headerStyle ?? "soft"] ?? HEADER.soft;
+  const groupLook = GROUP[d.groupStyle ?? "soft"] ?? GROUP.soft;
+  const hasFooter = cols.some((c) => c.cta);
 
   const visible = (r: CmpRow) => !onlyDiffs || rowDiffers(r);
   const shown = sections.reduce((n, s) => n + (s.name !== null && closed.has(s.id) ? 0 : s.rows.filter(visible).length), 0);
@@ -143,10 +161,10 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" role="group" aria-label={w.region}>
-        {hasGroups && (
+        {foldable.length > 0 && (
           <>
             <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setClosed(new Set())} data-testid="comparador-abrir">{w.openAll}</button>
-            <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setClosed(new Set(grouped.map((s) => s.id)))} data-testid="comparador-cerrar">{w.closeAll}</button>
+            <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setClosed(new Set(foldable.map((s) => s.id)))} data-testid="comparador-cerrar">{w.closeAll}</button>
           </>
         )}
         <label className="inline-flex cursor-pointer items-center gap-2">
@@ -160,10 +178,10 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
       <div className="max-w-full overflow-x-auto rounded-xl border border-border" tabIndex={0} role="region" aria-label={d.title ? `${w.region}: ${d.title}` : w.region} data-testid="comparador-tabla">
         <table className="w-full border-collapse text-sm" style={{ minWidth }}>
           <thead>
-            <tr className="bg-muted">
-              <th scope="col" className="sticky left-0 z-10 w-48 bg-muted p-3 text-left"><span className="sr-only">{w.feature}</span></th>
+            <tr className={header.row}>
+              <th scope="col" className={cn("sticky left-0 z-10 w-48 p-3 text-left", header.corner)}><span className="sr-only">{w.feature}</span></th>
               {cols.map((c, i) => (
-                <th key={i} scope="col" className={cn("p-3 text-center font-semibold [overflow-wrap:anywhere]", c.highlighted && "border-t-4 border-primary bg-primary/10")}>{c.name}</th>
+                <th key={i} scope="col" className={cn("p-3 text-center font-semibold [overflow-wrap:anywhere]", c.highlighted && header.hl)}>{c.name}</th>
               ))}
             </tr>
           </thead>
@@ -174,12 +192,20 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
             return (
               <tbody key={s.id}>
                 {s.name !== null && (
-                  <tr className="border-t border-border bg-muted/60">
+                  <tr className={groupLook.row}>
                     <th scope="rowgroup" colSpan={cols.length + 1} className="p-0 text-left">
-                      <button type="button" aria-expanded={!isClosed} aria-label={fill(w.group, { name: s.name })} onClick={() => toggle(s.id)} data-testid="comparador-grupo" className="flex w-full items-center gap-2 p-3 text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                        <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", isClosed && "-rotate-90")} aria-hidden="true" />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
-                      </button>
+                      {s.fold ? (
+                        <button type="button" aria-expanded={!isClosed} aria-label={s.note ? `${fill(w.group, { name: s.name })}. ${s.note}` : fill(w.group, { name: s.name })} onClick={() => toggle(s.id)} data-testid="comparador-grupo" className="flex w-full items-center gap-2 p-3 text-left font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                          <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", isClosed && "-rotate-90")} aria-hidden="true" />
+                          <span className={cn("min-w-0 [overflow-wrap:anywhere]", groupLook.name)}>{s.name}</span>
+                          {s.note && <span className="min-w-0 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{s.note}</span>}
+                        </button>
+                      ) : (
+                        <div data-testid="comparador-grupo-fijo" className="flex w-full items-center gap-2 p-3 font-semibold">
+                          <span className={cn("min-w-0 [overflow-wrap:anywhere]", groupLook.name)}>{s.name}</span>
+                          {s.note && <span className="min-w-0 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{s.note}</span>}
+                        </div>
+                      )}
                     </th>
                   </tr>
                 )}
@@ -206,6 +232,22 @@ export function AdvancedComparison({ d, blockId, lang: langIn }: { d: BlockDataM
               </tbody>
             );
           })}
+          {hasFooter && (
+            <tfoot>
+              <tr className="border-t-2 border-border" data-testid="comparador-pie">
+                <td className="sticky left-0 z-10 bg-background p-3" />
+                {cols.map((c, i) => (
+                  <td key={i} className={colCell(c)}>
+                    {c.cta && (
+                      <SmartLink href={c.cta.url} preview={preview} className={cn(buttonVariants({ variant: c.cta.style === "primary" ? "default" : c.cta.style }), "h-auto min-h-11 w-full whitespace-normal text-center")}>
+                        {c.cta.label}
+                      </SmartLink>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {onlyDiffs && differing === 0 && <p className="text-center text-sm text-muted-foreground">{w.noRows}</p>}

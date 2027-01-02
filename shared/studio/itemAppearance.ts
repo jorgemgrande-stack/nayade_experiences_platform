@@ -109,7 +109,7 @@ export function itemTextAdvice(app: ItemAppearance | undefined): TextAdvice {
   if (!app?.text || !app.layers?.length) return { status: "unknown" };
   const text = app.text === "light" ? "#ffffff" : "#111827";
   const layers = app.layers;
-  if (layers.some((l) => l.kind === "image" || l.blend !== "normal")) return { status: "unknown" };
+  if (layers.some((l) => l.kind === "image" || l.blend !== "normal" || l.a1 !== undefined || l.a2 !== undefined)) return { status: "unknown" };
   if (layers[0].opacity < 100) return { status: "unknown" };
   // Se miden los dos extremos de cada degradado y se toma el peor caso
   const stops = (l: BgLayer): string[] | null => {

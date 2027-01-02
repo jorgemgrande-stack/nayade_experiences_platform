@@ -58,13 +58,16 @@ export function normalizeSpace(raw: unknown): BlockSpace | undefined {
 }
 
 /** CSS (por dispositivo) de los valores propios del bloque. `""` si no hay ninguno. `sel` ya viene acotado por el llamador. */
-export function spaceCss(space: BlockSpace | undefined, sel: string): string {
+export function spaceCss(space: BlockSpace | undefined, sel: string, padSel: string = sel): string {
   if (!space) return "";
   return DEVICES.map((d) => {
     const sides = space[d];
     if (!sides) return "";
-    const decl = SPACE_SIDES.filter((s) => sides[s]).map((s) => `${SIDE_CSS[s]}:${sides[s]!.v}${sides[s]!.u}!important`).join(";");
-    return decl ? `@media ${DEVICE_MEDIA[d]}{${sel}{${decl}}}` : "";
+    const decl = (keep: (s: SpaceSide) => boolean) => SPACE_SIDES.filter((s) => sides[s] && keep(s)).map((s) => `${SIDE_CSS[s]}:${sides[s]!.v}${sides[s]!.u}!important`).join(";");
+    const rule = (selector: string, body: string) => (body ? `${selector}{${body}}` : "");
+    // Con caja, los márgenes van al marco y los rellenos a la caja; sin ella, todo junto como siempre
+    const css = padSel === sel ? rule(sel, decl(() => true)) : rule(sel, decl(isMargin)) + rule(padSel, decl((s) => !isMargin(s)));
+    return css ? `@media ${DEVICE_MEDIA[d]}{${css}}` : "";
   }).join("");
 }
 

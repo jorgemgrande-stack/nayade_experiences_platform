@@ -9,8 +9,8 @@ import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/Devic
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
 import type { PageBlock } from "@shared/pageBlocks";
 import type { Len } from "@shared/studio/lengths";
-import { GEO_ALIGNS, GEO_BY_TYPE, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
-import { ALIGNS, DISPLAYS, FLEX_DIRS, JUSTIFIES, TRACK_UNITS, copyBoxToAll, normalizeBoxModel, setBoxSpec, type BoxSpec, type ContainerSpec, type Dim, type Track } from "@shared/studio/boxModel";
+import { GEO_ALIGNS, GEO_BY_TYPE, GEO_FORM_UNITS, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
+import { ALIGNS, DISPLAYS, FLEX_DIRS, JUSTIFIES, PLACES, TRACK_UNITS, copyBoxToAll, normalizeBoxModel, setBoxSpec, type BoxSpec, type ContainerSpec, type Dim, type Track } from "@shared/studio/boxModel";
 
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
 const KIND_LABEL: Record<string, string> = { none: "Predeterminado", len: "Valor exacto", "fit-content": "Ajustar al contenido", "min-content": "Mínimo del contenido", "max-content": "Máximo del contenido", auto: "Automático", min: "El menor de dos (mín)", max: "El mayor de dos (máx)", clamp: "Entre un mínimo y un máximo (clamp)" };
@@ -90,7 +90,7 @@ function ContainerFields({ id, c, onChange }: { id: string; c: ContainerSpec; on
   );
 }
 
-const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", answers: "Respuesta de cada apartado", actions: "Fila de botones" };
+const GEO_LABEL: Record<GeoRegion, string> = { page: "Marco del bloque", content: "Caja del contenido", items: "Cada tarjeta o apartado", rows: "Fila visible de cada apartado", answers: "Respuesta de cada apartado", actions: "Fila de botones", fields: "Campos y desplegables del formulario", areas: "Área de texto del formulario", labels: "Etiquetas del formulario", checks: "Casillas y opciones del formulario" };
 const GEO_SIDE_LABEL: Record<GeoSide, string> = { t: "Relleno arriba", r: "Relleno derecha", b: "Relleno abajo", l: "Relleno izquierda" };
 
 const GEO_LABEL_BY_TYPE: Partial<Record<PageBlock["type"], Partial<Record<GeoRegion, string>>>> = { tabs: { content: "Conjunto de pestañas", items: "Panel de contenido", rows: "Cada botón del selector", actions: "Selector de pestañas" } };
@@ -112,6 +112,15 @@ function InnerGeometryFields({ id, type, geo, onChange }: { id: string; type: Pa
           return (
             <fieldset key={r} className="space-y-2 rounded-md border border-border p-2" data-geo-region={r}>
               <legend className="px-1 text-xs font-medium">{tx(GEO_LABEL_BY_TYPE[type]?.[r] ?? GEO_LABEL[r])}</legend>
+              {fields.includes("h") && <LenInput id={`${rid}-h`} label={tx("Alto")} units={GEO_FORM_UNITS} value={g.h} onChange={(l) => onChange(r, { h: l }, "h")} />}
+              {fields.includes("font") && <LenInput id={`${rid}-font`} label={tx("Letra")} units={GEO_FORM_UNITS} value={g.font} onChange={(l) => onChange(r, { font: l }, "font")} />}
+              {fields.includes("size") && <LenInput id={`${rid}-size`} label={tx("Lado")} units={GEO_FORM_UNITS} value={g.size} onChange={(l) => onChange(r, { size: l }, "size")} />}
+              {fields.includes("edge") && (
+                <>
+                  <LenInput id={`${rid}-radius`} label={tx("Radio")} units={GEO_FORM_UNITS} value={g.radius} onChange={(l) => onChange(r, { radius: l }, "radius")} />
+                  <LenInput id={`${rid}-border`} label={tx("Borde")} units={GEO_FORM_UNITS} value={g.border} onChange={(l) => onChange(r, { border: l }, "border")} />
+                </>
+              )}
               {fields.includes("maxW") && <DimInput id={`${rid}-maxw`} label={tx("Anchura máx.")} value={g.maxW} onChange={(d) => onChange(r, { maxW: d }, "maxW")} />}
               {fields.includes("minH") && <DimInput id={`${rid}-minh`} label={tx("Altura mín.")} value={g.minH} onChange={(d) => onChange(r, { minH: d }, "minH")} />}
               {fields.includes("align") && (
@@ -164,6 +173,15 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Medidas exactas para este tamaño. Predeterminado = la medida de siempre. Con «mín», «máx» o «clamp» la medida se adapta sola a la pantalla.")}</p>
       <DimInput id={`${block.id}-${device}-w`} label={tx("Anchura")} value={own.w} onChange={setDim("w")} allowAuto />
       <DimInput id={`${block.id}-${device}-h`} label={tx("Altura")} value={own.h} onChange={setDim("h")} allowAuto />
+      <label className="block space-y-1 text-xs text-muted-foreground">{tx("Colocación en su contenedor")}
+        <select value={own.place ?? ""} onChange={(e) => patch({ place: (e.target.value || undefined) as BoxSpec["place"] }, "place")} className={fieldCls} data-box-place>
+          <option value="">{tx("Predeterminado")}</option>
+          {PLACES.map((p) => <option key={p} value={p}>{tx({ start: "Inicio", center: "Centro", end: "Final" }[p])}</option>)}
+        </select>
+        <span className="block">{tx("Se mantiene al cambiar la anchura del contenedor. Se nota cuando el bloque tiene una anchura propia.")}</span></label>
+      {(own.h || own.minH) && (
+        <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={!!own.stretch} data-box-stretch onChange={(e) => patch({ stretch: e.target.checked ? true : undefined }, "stretch")} className="accent-primary" />{tx("El fondo y el borde ocupan la altura indicada")}</label>
+      )}
       <details className="rounded-md border border-border p-2">
         <summary className="cursor-pointer text-xs font-medium">{tx("Mínimos y máximos")}</summary>
         <div className="mt-2 space-y-2">

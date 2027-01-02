@@ -25,7 +25,7 @@ import type { SlideItem } from "@shared/pageBlocks";
 import { ProCarousel } from "./ProCarousel";
 import { VectorLayer } from "@/components/site/VectorLayer";
 import { FitFrame } from "@/components/site/FitFrame";
-import { layoutCss } from "@shared/studio/layoutCss";
+import { layoutCss, stretchesBox } from "@shared/studio/layoutCss";
 import { geoAttr, hasGeo } from "@shared/studio/innerGeometry";
 import { hasAnim } from "@shared/studio/anim";
 import { AnimFrame } from "@/lib/anim/AnimFrame";
@@ -40,8 +40,8 @@ import { blockDeviceCss, isCustomized } from "@shared/studio/responsive";
 import { partColorCss, partCss, partIdle, partKind } from "@shared/studio/parts";
 import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
-import { gradientCss, type BgLayer } from "@shared/studio/layers";
-import { lookCss } from "@shared/studio/lookCss";
+import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
+import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
 import { DIVIDER_PATHS, type Divider } from "@shared/studio/divider";
@@ -2696,7 +2696,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     plain: (k) => !ed && partIdle(b, k),
   }} blockId={b.id} deepLinks={!ed && !preview} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
-  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
+  if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} preview={preview || !!ed} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título
   if (!body) return null;
   const intro = b.type === "podcast" || b.type === "timeline" || b.type === "comparison" ? b.data.intro : b.type === "tabs" ? (b.data.intro ?? "") : null;
@@ -2721,7 +2721,7 @@ function QuoteBlock({ b, first, preview }: { b: BlockOf<"quote">; first: boolean
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
   const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
-  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} />;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} bxButtons={!!b.bx} />;
 }
 
 function FilterListBlock({ b, first, preview }: { b: BlockOf<"filter_list">; first: boolean; preview?: boolean }) {
@@ -2780,7 +2780,7 @@ function ConfiguratorBlock({ b, first, preview }: { b: BlockOf<"configurator">; 
   const heading = <Txt k="title" value={b.data.title} as={first ? "h1" : "h2"} className={cn(headingClass(first), "mb-4 block")} placeholder="Título (opcional)" />;
   const intro = <Txt k="intro" value={b.data.intro} as="p" multiline className="mx-auto mb-6 max-w-2xl whitespace-pre-line text-muted-foreground" placeholder="Introducción (opcional)" />;
   const noticeNode = ed ? <Txt k="notice" value={b.data.notice} as="p" multiline className="text-sm text-muted-foreground" placeholder="Mensaje bajo el resultado" /> : undefined;
-  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} configurator={{ trialLabel: b.data.trialLabel, paths: { contract: b.data.contractPath, request: b.data.requestPath, trial: b.data.trialPath } }} />;
+  return <QuoteCalculator d={b.data} blockId={b.id} lang={lang} editing={!!ed || !!preview} heading={heading} intro={intro} noticeNode={noticeNode} renderLink={renderLink} configurator={{ trialLabel: b.data.trialLabel, paths: { contract: b.data.contractPath, request: b.data.requestPath, trial: b.data.trialPath } }} bxButtons={!!b.bx} />;
 }
 
 function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: boolean }) {
@@ -3706,7 +3706,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
         if (l.kind === "image") {
           return <img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />;
         }
-        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, partColorCss(l.color ?? "background"), partColorCss(l.color2 ?? "background"), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
+        const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return <div key={i} aria-hidden data-bg-layer className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />;
       })}
     </>
@@ -3816,7 +3816,9 @@ function StyleFrame({ block, edit, children }: { block: PageBlock; edit: boolean
 function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: boolean; children: ReactNode }) {
   useActiveBreakpoints();
   const css = blockDeviceCss(block) + partCss(block) + typoCss(block) + buttonPrecisionCss(block) + bxIconCss(block) + visibilityCss(block, edit);
-  if (!block.style && !block.layers?.length) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
+  const insetAbove = hasAboveShadow(block.look);
+  const stretch = stretchesBox(block);
+  if (!block.style && !block.layers?.length && !insetAbove && !stretch) return <DeviceCss block={block} css={css}>{children}</DeviceCss>;
   const s = { ...DEFAULT_BLOCK_STYLE, ...block.style };
   // Lo que tiene ajustes por dispositivo lo pinta la hoja del bloque, no las clases comunes
   if (isCustomized(block, "headingSize")) s.headingSize = "auto";
@@ -3828,6 +3830,16 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   if (block.layers?.length) {
     bg.cls = cn(bg.cls, "relative isolate overflow-hidden");
     bg.layers = <>{bg.layers}<ExtraLayers layers={block.layers} /></>;
+  }
+  // «No recortar el bloque»: el recorte pasa del bloque a una caja que solo contiene las capas y la foto
+  if (block.unclip && bg.layers) {
+    bg.cls = cn(bg.cls, "overflow-visible");
+    bg.layers = <div aria-hidden data-layers-clip className="pointer-events-none absolute inset-0 overflow-hidden" style={{ borderRadius: "inherit" }}>{bg.layers}</div>;
+  }
+  // Sombra interior «por encima del fondo»: elemento propio sobre las capas y bajo el contenido
+  if (insetAbove) {
+    bg.cls = cn(bg.cls, "relative isolate");
+    bg.layers = <>{bg.layers}<span aria-hidden data-lk-inset={block.id} className="pointer-events-none absolute inset-0" style={{ borderRadius: "inherit" }} /></>;
   }
   // Tono y colores propios del contenido (se aplican sobre los del fondo elegido)
   if (s.tone !== "auto" || s.textColor || s.accentColor) {
@@ -3859,7 +3871,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   const body = bg.layers || comp.outerStyle || (s.contentWidth !== "auto" && !ownWidth) ? <>{bg.layers}<div className={comp.wrapCls}>{content}</div></> : content;
   if (!boxed) {
     return (
-      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
+      <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} data-lay-fill={stretch ? block.id : undefined} className={cn(outerCls, boxCls)} style={boxStyle}>
         {css && <style>{css}</style>}
         {body}
       </div>
@@ -3869,7 +3881,7 @@ function StyleFrameInner({ block, edit, children }: { block: PageBlock; edit: bo
   return (
     <div id={s.anchor || undefined} data-qr={css ? block.id : undefined} className={cn(outerCls, "container")}>
       {css && <style>{css}</style>}
-      <div className={cn("overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle}>
+      <div className={cn(!block.unclip && "overflow-hidden", BORDER[s.border], RADIUS[s.radius], SHADOW[s.shadow], boxCls)} style={boxStyle} data-lay-fill={stretch ? block.id : undefined} data-qr-inbox={block.padInBox ? "" : undefined}>
         {body}
       </div>
     </div>
