@@ -46,7 +46,7 @@ const STATUS_TEXT: Record<TariffStatus, string> = {
   paused: "no disponible por ahora",
 };
 
-const PROPOSAL_TEXT = "mediante propuesta personalizada e implantación asistida; la disponibilidad está pendiente de confirmar";
+const PROPOSAL_TEXT = "mediante propuesta personalizada e implantación asistida; la disponibilidad está sujeta a confirmación";
 /** Lo que todavía no se vende: no se enumera si no preguntan por ello. */
 const unsold = (t: Tariff) => t.status === "coming_soon" || t.status === "waitlist" || t.status === "paused";
 

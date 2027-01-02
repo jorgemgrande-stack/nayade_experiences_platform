@@ -53,10 +53,11 @@ describe("publicación por lotes de las fichas", () => {
     expect(sim.dryRun).toBe(true);
     expect(sim.published).toEqual([]);
     expect((await svc.publicSite("published")).version).toBe(before.version);
-    // Los planes con inclusiones no activas y Copilot (límite de IA sin decidir) quedan en borrador con su causa
+    // Business (inclusiones no activas) y Copilot (límite de IA sin decidir) quedan en borrador con su causa; la ficha de
+    // Enterprise ya no nombra extensiones incluidas y no se bloquea
     const blocked = Object.fromEntries(sim.blocked.map((b) => [b.key, b.reasons.join(" | ")]));
     expect(blocked.business).toMatch(/connect-automations/);
-    expect(blocked.enterprise).toMatch(/connect-copilot|extra-accounting|connect-pack-finance/);
+    expect(blocked.enterprise).toBeUndefined();
     expect(blocked["connect-copilot"]).toMatch(/IA/);
     expect(sim.publish.length + sim.blocked.length + sim.already.length).toBe(sim.reviewed);
     expect(sim.publish.length).toBeGreaterThan(40);

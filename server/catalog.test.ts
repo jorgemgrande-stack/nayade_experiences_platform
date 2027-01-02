@@ -226,7 +226,7 @@ describe("cotizador", () => {
     expect(q({ plan: "business", sites: 7 }).lines.find((l) => l.key === "addon-site-business")).toMatchObject({ quantity: 2, amountCents: eur(24) });
     expect(q({ storageGb: 26 }).lines.find((l) => l.key === "addon-storage-10gb")).toMatchObject({ quantity: 3, amountCents: eur(15) });
     expect(q({ plan: "enterprise", users: 500 }).warnings.join()).toMatch(/por contrato/);
-    expect(q({ plan: "business", fiscalEntities: 2 }).errors.join()).toMatch(/Enterprise/);
+    expect(q({ plan: "business", fiscalEntities: 2 }).errors.join()).toMatch(/todavía no están disponibles/);
   });
   it("activación por sede y precio por unidad", () => {
     expect(q({ plan: "business", sites: 3, items: [{ key: "hotel-net-complete", quantity: 3 }] }).lines.find((l) => l.key === "hotel-net-complete")!.amountCents).toBe(eur(357));
