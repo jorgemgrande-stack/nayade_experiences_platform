@@ -1,5 +1,5 @@
 /**
- * Elephant Studio (punto 149): Ctrl+Z y rehacer en los campos de una línea del inspector pasan al historial de la página
+ * Elephant Studio (punto 149): Ctrl+Z y rehacer en los campos de texto del panel pasan al historial de la página
  * cuando se agota lo tecleado, sin escribir una «z». Con un campo y un historial simulados; datos sintéticos.
  */
 import { readFileSync } from "node:fs";
@@ -90,15 +90,37 @@ describe("campos de una línea del inspector", () => {
     expect(f.page).toHaveBeenCalledWith(false);
   });
   it("no toca otros campos ni otras teclas", () => {
-    for (const over of [{ inside: false }, { tagName: "TEXTAREA" }, { type: "checkbox" }, { type: "range" }, { type: "search" }]) {
+    for (const over of [{ inside: false }, { tagName: "SELECT" }, { type: "checkbox" }, { type: "range" }, { type: "search" }]) {
       expect(setup(over).press("z")).toEqual({ handled: false, cancelled: false });
     }
     expect(setup().press("a")).toEqual({ handled: false, cancelled: false });
+  });
+  it("las áreas de varias líneas siguen la misma regla: lo tecleado y, agotado, la página", () => {
+    const f = setup({ tagName: "TEXTAREA", type: "textarea" });
+    f.undo.focus(f.el);
+    f.type("uno\ndos");
+    expect(f.press("z")).toEqual({ handled: true, cancelled: true });
+    expect(f.el.value).toBe("uno");
+    expect(f.page).not.toHaveBeenCalled();
+    expect(f.press("z")).toEqual({ handled: true, cancelled: true });
+    expect(f.page).toHaveBeenCalledWith(false);
+  });
+  it("manda el antepasado más cercano: en un diálogo no se toca; en el resto del editor sí", () => {
+    const within = (role: string | null) => {
+      const f = setup();
+      f.el.closest = () => ({ getAttribute: () => role });
+      return f.press("z").handled;
+    };
+    expect(within("dialog")).toBe(false);
+    expect(within("alertdialog")).toBe(false);
+    expect(within(null)).toBe(true);
   });
   it("el editor lo conecta y marca el panel del inspector", () => {
     const page = readFileSync(new URL("../client/src/pages/admin/studio/StudioPage.tsx", import.meta.url), "utf8");
     expect(page).toContain("if (fieldUndo.keydown(e)) return;");
     expect(page).toContain('data-studio-inspector={selected ? "" : undefined}');
+    // Los campos sin bloque seleccionado (ajustes de página y de web, barra superior) cuelgan de la raíz del editor
+    expect(page).toContain('text-foreground" data-studio-fields="">');
   });
 });
 

@@ -978,7 +978,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   // Los editores de texto del panel pasan aquí Ctrl+Z / rehacer cuando ya no les queda nada propio que deshacer
   const panelUndo = useCallback((redo: boolean) => keyRef.current("z", true, redo), []);
   useEffect(() => {
-    // Campos de una línea del inspector: primero lo tecleado; agotado, el historial de la página (lib/studio/fieldUndo.ts)
+    // Campos de texto del panel: primero lo tecleado; agotado, el historial de la página (lib/studio/fieldUndo.ts)
     const fieldUndo = createFieldUndo(panelUndo);
     const onFocusIn = (e: FocusEvent) => fieldUndo.focus(e.target);
     const onInput = (e: Event) => fieldUndo.input(e.target, (e as InputEvent).inputType);
@@ -1318,7 +1318,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
 
   return (
     <StudioUndoContext.Provider value={panelUndo}>
-    <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
+    <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground" data-studio-fields="">
       {/* ── Barra superior ── */}
       <header ref={headerRef} className="flex min-h-14 w-full min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-border bg-background px-2 py-1 sm:gap-x-2 md:px-3 lg:h-14 lg:flex-nowrap lg:py-0">
         {/* El editor no tiene título visible propio (el nombre de la página va en el selector): un único h1 solo para lectores de pantalla */}
