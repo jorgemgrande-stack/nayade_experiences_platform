@@ -103,6 +103,7 @@ export type ButtonStyle = (typeof BUTTON_STYLES)[number];
 /** Enlace complementario de la cabecera (junto al botón o bajo él), con icono opcional */
 export interface HeroLink { label: string; url: string; icon?: string }
 
+export type ColumnsRatio = "4-3" | "16-10" | "16-9" | "3-2" | "1-1" | "4-5" | "natural";
 export const IMAGE_RATIOS = ["auto", "1-1", "5-4", "4-3", "3-2", "2-1"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 /** CAP-12: marco de captura, sombra e inclinación (la primera opción de cada lista es «sin valor») */
@@ -134,8 +135,8 @@ export interface BlockDataMap {
     eyebrow?: string; buttonStyle?: ButtonStyle;
     secondaryLabel?: string; secondaryUrl?: string; secondaryStyle?: ButtonStyle;
     links?: HeroLink[];
-    /** «split»: la imagen va enmarcada a un lado y el fondo es el del bloque (Diseño › Fondo) */
-    layout?: "background" | "split";
+    /** «split»: la imagen va enmarcada a un lado y el fondo es el del bloque (Diseño › Fondo). «fade»: foto al 60 % a la derecha fundida con ese fondo; en pantallas estrechas, tarjeta 16:10 bajo el texto */
+    layout?: "background" | "split" | "fade";
     /** Migas de pan automáticas antes del antetítulo (ausente = no) */
     crumbs?: "off" | "on"; crumbsSeparator?: "chevron" | "slash";
   };
@@ -158,7 +159,7 @@ export interface BlockDataMap {
   gallery: { title: string; images: GalleryImage[]; layout: "grid" | "masonry" | "carousel"; lightbox: OnOff };
   button: { label: string; url: string; variant: "primary" | "outline" | "link"; align: "left" | "center"; /** Parámetros dinámicos del enlace, una línea `clave=valor` (shared/studio/linkParams.ts) */ params?: string; /** ES-045: botón de precisión */ bx?: import("./studio/buttonPrecision").ButtonPrecision };
   /** Sección a dos columnas: texto (con botón opcional) e imagen */
-  columns: { /** Antetítulo independiente sobre el titular (opcional) */ eyebrow?: string; title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string };
+  columns: { /** Antetítulo independiente sobre el titular (opcional) */ eyebrow?: string; title: string; html: string; imageUrl: string; imageAlt: string; imagePosition: "left" | "right"; buttonLabel: string; buttonUrl: string; /** Proporción de la foto (ausente = 4:3) y la propia del móvil (ausente = la de ordenador) */ ratio?: ColumnsRatio; ratioMobile?: ColumnsRatio | "same" };
   /** Formulario de contacto: cada envío entra en el CRM como oportunidad y cliente */
   contact_form: { title: string; intro: string; buttonLabel: string };
   separator: { kind: "line" | "space" };

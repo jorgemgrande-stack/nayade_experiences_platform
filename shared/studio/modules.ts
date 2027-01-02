@@ -302,6 +302,7 @@ const BTN = (first: string): ReadonlyArray<{ value: string; label: string }> => 
 };
 const HERO_LINK_ICONS = [{ value: "none", label: "Sin icono" }, ...FEATURE_ICONS.map((i) => ({ value: i.value, label: i.label }))];
 const CRUMB_SEPARATORS = [{ value: "chevron", label: "Flecha" }, { value: "slash", label: "Barra" }];
+const COLUMNS_RATIOS = [{ value: "4-3", label: "4:3 (de serie)" }, { value: "16-10", label: "16:10" }, { value: "16-9", label: "16:9" }, { value: "3-2", label: "3:2" }, { value: "1-1", label: "Cuadrada" }, { value: "4-5", label: "Vertical 4:5" }, { value: "natural", label: "La de la imagen" }];
 const gap = (key: string, label: string): FieldDef => ({ key, label, kind: "select", optional: true, options: GAPS });
 
 export const MODULES: readonly ModuleDef[] = [
@@ -529,7 +530,7 @@ export const MODULES: readonly ModuleDef[] = [
         { key: "icon", label: "Icono", kind: "select", options: HERO_LINK_ICONS },
       ],
     },
-    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }], advanced: true },
+    { key: "layout", label: "Disposición de la imagen", kind: "select", optional: true, options: [{ value: "background", label: "Imagen de fondo" }, { value: "split", label: "Imagen enmarcada a un lado (el fondo es el del bloque)" }, { value: "fade", label: "Foto lateral fundida con el fondo" }], advanced: true },
   ]),
   mod("columns", "secciones", "columns", "columnas texto imagen dos", [
     { key: "eyebrow", label: "Antetítulo (opcional)", kind: "text", optional: true, max: 80, inline: true, hint: "Una línea corta sobre el titular, independiente de él." },
@@ -538,6 +539,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "imageUrl", label: "Imagen", kind: "image", altKey: "imageAlt" },
     { key: "imageAlt", label: ALT, kind: "text", max: 300 },
     { key: "imagePosition", label: "Imagen a la", kind: "select", options: [{ value: "left", label: "Izquierda" }, { value: "right", label: "Derecha" }] },
+    { key: "ratio", label: "Proporción de la foto en ordenador", kind: "select", optional: true, options: COLUMNS_RATIOS },
+    { key: "ratioMobile", label: "Proporción de la foto en móvil", kind: "select", optional: true, options: [{ value: "same", label: "Igual que en ordenador" }, { value: "4-3", label: "4:3" }, ...COLUMNS_RATIOS.slice(1)] },
     { key: "buttonLabel", label: "Texto del botón (opcional)", kind: "text", max: 80, inline: true },
     { key: "buttonUrl", label: "A dónde lleva el botón", kind: "link" },
   ]),

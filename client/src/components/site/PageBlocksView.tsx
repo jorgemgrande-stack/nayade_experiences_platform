@@ -802,7 +802,9 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
   const ui = siteUiText(useSiteLocale().locale);
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
   const showSecondary = useShowButton(d.secondaryLabel ?? "", d.secondaryUrl ?? "", b.id);
-  const split = d.layout === "split" && !!d.imageUrl;
+  // «fade» es la variante a sangre de la foto lateral: mismos colores (los del bloque), otra composición
+  const fade = d.layout === "fade" && !!d.imageUrl;
+  const split = (d.layout === "split" && !!d.imageUrl) || fade;
   const media = !split && !!(d.imageUrl || d.videoUrl);
   // El ancho del contenido estrecha el texto, nunca la foto
   const inherited = media && b.style?.contentWidth && b.style.contentWidth !== "auto" ? b.style.contentWidth : undefined;
@@ -858,6 +860,21 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       )}
     </>
   );
+  if (fade) {
+    return (
+      <section className="relative overflow-hidden" data-composition="fade">
+        <div data-qr-height className={cn("relative z-10 container flex flex-col py-14 text-foreground md:min-h-[460px] md:py-20", d.textY === "top" ? "md:justify-start" : d.textY === "bottom" ? "md:justify-end" : "md:justify-center")}>
+          <div data-qr-box className="flex min-w-0 flex-col gap-4 md:w-1/2">{content}</div>
+        </div>
+        <div className="container pb-10 md:contents">
+          <picture className="contents">
+            {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
+            <img {...responsiveImage(d.imageUrl, "(max-width: 768px) 100vw, 60vw")} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="aspect-[16/10] w-full rounded-2xl object-cover md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:h-full md:w-3/5 md:rounded-none md:[mask-image:linear-gradient(to_right,transparent,#000_45%)]" fetchPriority={first ? "high" : undefined} />
+          </picture>
+        </div>
+      </section>
+    );
+  }
   if (split) {
     return (
       <section className="relative overflow-hidden">
@@ -1794,6 +1811,15 @@ function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }
   );
 }
 
+const COLUMNS_ASPECT: Record<string, string> = { "4-3": "aspect-[4/3]", "16-10": "aspect-[16/10]", "16-9": "aspect-video", "3-2": "aspect-[3/2]", "1-1": "aspect-square", "4-5": "aspect-[4/5]", natural: "[aspect-ratio:auto_4/3]" };
+const COLUMNS_ASPECT_MD: Record<string, string> = { "4-3": "md:aspect-[4/3]", "16-10": "md:aspect-[16/10]", "16-9": "md:aspect-video", "3-2": "md:aspect-[3/2]", "1-1": "md:aspect-square", "4-5": "md:aspect-[4/5]", natural: "md:[aspect-ratio:auto_4/3]" };
+/** Proporción de la foto de «Texto e imagen»; sin elegir, las clases de siempre (4:3). */
+function columnsAspect(ratio?: string, mobile?: string): string {
+  const desktop = ratio ?? "4-3";
+  const small = mobile && mobile !== "same" ? mobile : desktop;
+  return small === desktop ? COLUMNS_ASPECT[desktop] : `${COLUMNS_ASPECT[small]} ${COLUMNS_ASPECT_MD[desktop]}`;
+}
+
 function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boolean; preview?: boolean }) {
   const d = b.data;
   const showButton = useShowButton(d.buttonLabel, d.buttonUrl, b.id);
@@ -1816,7 +1842,7 @@ function ColumnsBlock({ b, first, preview }: { b: BlockOf<"columns">; first: boo
         {d.imageUrl && (
           <div className={cn(d.imagePosition === "left" ? "md:order-first" : "md:order-last")}>
             <ImageSlot k="imageUrl" filled>
-              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} className="aspect-[4/3] w-full rounded-2xl object-cover" loading="lazy" />
+              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} className={cn(columnsAspect(d.ratio, d.ratioMobile), "w-full rounded-2xl object-cover")} loading="lazy" />
             </ImageSlot>
           </div>
         )}

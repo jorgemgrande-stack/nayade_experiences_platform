@@ -170,12 +170,15 @@ function normalizeData(type: BlockType, d: Record<string, unknown>): PageBlock["
     }
     case "button":
       return { label: str(d.label, 80), url: safeLink(d.url), variant: oneOf(d.variant, ["primary", "outline", "link"] as const, "primary"), align: oneOf(d.align, ["left", "center"] as const, "center"), ...optionalFields("button", d), ...bxField(d) };
-    case "columns":
+    case "columns": {
+      const { ratio, ratioMobile } = optionalFields("columns", d);
       return {
         ...(str(d.eyebrow, 80) ? { eyebrow: str(d.eyebrow, 80) } : {}),
         title: str(d.title, PAGE_LIMITS.title), html: richHtml(d.html), imageUrl: safeImage(d.imageUrl), imageAlt: str(d.imageAlt),
         imagePosition: oneOf(d.imagePosition, ["left", "right"] as const, "right"), buttonLabel: str(d.buttonLabel, 80), buttonUrl: safeLink(d.buttonUrl),
-      };
+        ...(ratio ? { ratio } : {}), ...(ratioMobile ? { ratioMobile } : {}),
+      } as PageBlock["data"];
+    }
     case "contact_form":
       return { title: str(d.title, PAGE_LIMITS.title), intro: str(d.intro, 500), buttonLabel: str(d.buttonLabel, 60) || "Enviar mensaje" };
     case "separator":
