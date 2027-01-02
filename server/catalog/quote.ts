@@ -305,7 +305,7 @@ export function quote(catalog: QuoteCatalog, req: QuoteRequest): QuoteResult {
   addon("storage_gb", req.storageGb, "Almacenamiento");
   if (req.fiscalEntities !== undefined) {
     const inc = quota("fiscal_entities");
-    if (inc !== null && inc !== undefined && req.fiscalEntities > inc) errors.push(`Entidades fiscales: ${plan.name} incluye ${inc}; varias entidades fiscales requieren Enterprise`);
+    if (inc !== null && inc !== undefined && req.fiscalEntities > inc) errors.push(`Entidades fiscales: ${plan.name} incluye ${inc}; varias entidades fiscales todavía no están disponibles`);
   }
   void sitesIncluded;
 
