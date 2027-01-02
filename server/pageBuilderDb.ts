@@ -281,7 +281,7 @@ export class PageConflictError extends Error {
   }
 }
 
-export type WriteGuard = { baseToken?: string | null; force?: boolean; /** Quién guarda (id de usuario): dueño de sus puntos de restauración */ owner?: string | null };
+export type WriteGuard = { baseToken?: string | null; force?: boolean; /** Quién guarda (id de usuario): dueño de sus puntos de restauración */ owner?: string | null; /** Editor: si lo guardado es lo publicado, no queda borrador (quien guarda para publicar después no lo pide) */ dropUnchanged?: boolean };
 
 // ─── Puntos de restauración (ST-03): propios de cada persona y de cada página ────────────────────────────────────
 export const MAX_POINTS = 50;
@@ -391,7 +391,7 @@ export async function savePageDraft(slug: string, raw: unknown, guard?: WriteGua
     // Lo que se va a sustituir queda recuperable: «conservar la mía» sobre lo de otra sesión, siempre; si no, cada 5 min
     if (prev) await addRestorePoint(slug, guard?.owner, prev.blocks, forced ? "conflicto" : "auto");
     // Deshecho todo: lo guardado es lo que ya se ve en la web, así que no queda un borrador «sin publicar»
-    const published = page.isPublished ? await getPublishedBlocks(slug) : null;
+    const published = guard?.dropUnchanged && page.isPublished ? await getPublishedBlocks(slug) : null;
     const same = !!published && sameContent(blocks, published);
     if (same) await discardPageDraft(slug);
     else await writeDraft(slug, blocks);

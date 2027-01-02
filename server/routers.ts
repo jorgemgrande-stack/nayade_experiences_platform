@@ -1743,7 +1743,7 @@ export const appRouter = router({
       .input(z.object({ slug: z.string().regex(PAGE_INPUT_RE), blocks: z.array(z.unknown()).max(PAGE_LIMITS.blocks), baseToken: z.string().max(64).nullish(), force: z.boolean().optional() }))
       .mutation(async ({ input, ctx }) => {
         const { savePageDraft } = await import("./pageBuilderDb");
-        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user) }));
+        return pageBuilderCall(() => savePageDraft(input.slug, input.blocks, { baseToken: input.baseToken, force: input.force, owner: ownerOf(ctx.user), dropUnchanged: true }));
       }),
 
     // ── Puntos de restauración: propios de cada persona y de cada página (ST-03)
