@@ -46,6 +46,7 @@ import { typoCss } from "@shared/studio/typo";
 import { hiddenQuery, visCss } from "@shared/studio/widthVisibility";
 import { gradientCss, stopColor, type BgLayer } from "@shared/studio/layers";
 import { backgroundRuns, type BackgroundRun } from "@shared/studio/backgroundRuns";
+import { rangesPlaceColumns } from "@shared/studio/boxModel";
 import { hasAboveShadow, lookCss } from "@shared/studio/lookCss";
 import { hasItemLayers, itemAppearanceStyle, type ItemAppearance } from "@shared/studio/itemAppearance";
 import { LookVideoBg } from "@/components/site/LookVideoBg";
@@ -63,7 +64,7 @@ import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Bold, Subscript, Superscript, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { contractHref, hasLinkedPlan, linkedPriceView, manualPeriodHref, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
+import { contractHref, hasLinkedPlan, leadsToContract, linkedPriceView, manualPeriodHref, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
 import { applyPeriodFromUrl, registerPeriodControl, useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
 import { StatusBadge } from "@/components/site/StatusBadge";
 import { parseState, periodicityText, stateAllowsAction, stateFromPrice, type SemanticState } from "@shared/studio/status";
@@ -117,7 +118,7 @@ import { useCatalogEmptyHint } from "@/lib/useCatalogEmptyHint";
 import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
-import { IMAGE_SIZES, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
+import { IMAGE_SIZES, cardSizes, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
 import { iconPartSelectors, imagePartSelectors, partLookCss } from "@shared/studio/partLooks";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
@@ -1182,7 +1183,15 @@ function CaptureFrame({ d, children }: { d: BlockOf<"image">["data"]; children: 
 function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const ed = useContext(StudioEditContext);
   const [broken, setBroken] = useState<string | null>(null);
-  if (!b.data.url && !ed) return null;
+  if (!b.data.url && !ed) {
+    if (b.data.emptySlot !== "on") return null;
+    // Hueco reservado: el mismo recuadro que pinta una tarjeta sin foto
+    return (
+      <section className="container py-6">
+        <div aria-hidden data-image-slot="" className={cn("mx-auto w-full max-w-3xl rounded-md bg-gradient-to-br from-primary/15 to-primary/5", cropped(b.data) ? cn(RATIO_MOBILE[b.data.ratioMobile ?? "auto"], RATIO_DESKTOP[b.data.ratio ?? "auto"]) : "aspect-[4/3]")} />
+      </section>
+    );
+  }
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
@@ -1290,7 +1299,7 @@ function CarouselBlock({ b, first }: { b: BlockOf<"carousel">; first: boolean })
     const capKey = captionPartKey(d.images.indexOf(g));
     const capCls = "mt-2 text-sm text-muted-foreground";
     return g.caption ? (
-      <div key={i}>
+      <div key={i} data-pc-stack={pro.stackBy ? "" : undefined}>
         {media}
         {ed || b.parts?.[capKey] ? <Txt k={capKey} value={g.caption} as="p" className={capCls} /> : <p className={capCls}>{g.caption}</p>}
       </div>
@@ -1349,7 +1358,7 @@ function CarouselVideo({ item, playing, disabled, onPlay, onStop }: { item: Caro
         <iframe src={`${src}${src.includes("?") ? "&" : "?"}autoplay=1&rel=0`} title={title} className="absolute inset-0 h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
       ) : (
         <button type="button" onClick={disabled ? undefined : onPlay} aria-label={`${ui.playVideo}: ${title}`} className="group absolute inset-0 flex h-full w-full items-center justify-center text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary">
-          {item.url && <img src={item.url} alt={item.alt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />}
+          {item.url && <img {...responsiveImage(item.url, IMAGE_SIZES.card)} alt={item.alt} className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />}
           <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/70 shadow-lg transition group-hover:scale-105 motion-reduce:transition-none">
             <Play className="h-6 w-6 translate-x-0.5 fill-current" aria-hidden />
           </span>
@@ -1504,7 +1513,7 @@ function OverlayCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i
     <article className="relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden rounded-2xl bg-neutral-800 text-white shadow-sm md:min-h-[22rem]" data-card="overlay" data-fx="item" data-ia={sk.attr} data-blk-link={!ed && itemLinkOf(c) ? "" : undefined} style={sk.style}>
       <ImageSlot k={`items.${i}.imageUrl`} filled={!!c.imageUrl} className="absolute inset-0 -z-20">
         {c.imageUrl ? (
-          <img {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+          <img {...responsiveImage(c.imageUrl, cardSizes(b.data.columns))} alt={c.imageAlt} className="absolute inset-0 -z-20 h-full w-full object-cover" style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
         ) : null}
       </ImageSlot>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundColor: color, opacity }} />
@@ -1600,7 +1609,7 @@ function FlipCard({ b, c, i, preview }: { b: BlockOf<"cards">; c: CardItem; i: n
         {(image || (ed && !ed.readOnly && ed.selectedId === b.id)) && (
           <ImageSlot k={`items.${i}.${imageKey}`} filled={!!image}>
             {image ? (
-              <img {...responsiveImage(image, IMAGE_SIZES.card)} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
+              <img {...responsiveImage(image, cardSizes(b.data.columns))} alt={(isBack ? c.backImageAlt : c.imageAlt) ?? ""} className="aspect-[4/3] w-full object-cover" style={isBack ? undefined : { objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }} loading="lazy" decoding="async" />
             ) : (
               <div className="flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br from-primary/15 to-primary/5 text-primary/60" aria-hidden>
                 <ImageIcon className="h-7 w-7" />
@@ -1689,7 +1698,7 @@ function CardsBlock({ b, first, preview }: { b: BlockOf<"cards">; first: boolean
           <div className={cn("relative", horizontal && "md:w-2/5 md:shrink-0")}>
             {c.imageUrl ? (
               <img
-                {...responsiveImage(c.imageUrl, IMAGE_SIZES.card)}
+                {...responsiveImage(c.imageUrl, cardSizes(b.data.columns))}
                 alt={c.imageAlt}
                 className={cn("w-full object-cover", ratio, horizontal && "md:h-full md:aspect-auto")}
                 style={{ objectPosition: `50% ${CARD_FOCUS_Y[c.imageFocus ?? "center"] ?? "50%"}` }}
@@ -1826,10 +1835,19 @@ function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: 
   if (!bx) return {};
   return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
+function BxGlyph({ icon, svg, swap }: { icon?: string; svg?: string; /** Estado en el que se ve (dibujo alternativo) */ swap?: "hover" | "active" }) {
+  if (svg) return <span data-bx-icon="" data-bx-swap={swap} aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={svg} className="block h-full w-full object-contain" /></span>;
+  const Icon = icon ? FEATURE_ICON_COMPONENTS[icon] : undefined;
+  return Icon ? <Icon data-bx-icon="" data-bx-swap={swap} className="h-4 w-4 shrink-0" aria-hidden /> : null;
+}
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
-  if (bx?.svg) return <span data-bx-icon="" aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={bx.svg} className="block h-full w-full object-contain" /></span>;
-  const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
-  return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
+  return (
+    <>
+      <BxGlyph icon={bx?.icon} svg={bx?.svg} />
+      {(bx?.states?.hover?.icon || bx?.states?.hover?.svg) && <BxGlyph icon={bx.states.hover.icon} svg={bx.states.hover.svg} swap="hover" />}
+      {(bx?.states?.active?.icon || bx?.states?.active?.svg) && <BxGlyph icon={bx.states.active.icon} svg={bx.states.active.svg} swap="active" />}
+    </>
+  );
 }
 
 function ButtonBlock({ b, preview }: { b: BlockOf<"button">; preview?: boolean }) {
@@ -2202,6 +2220,8 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
         const b2 = PLAN_BUTTON[p.button2Style ?? "outline"];
         const feats = p.features.split(/\n/).map((x) => x.trim()).filter(Boolean);
   const contract = !view || view.canContract;
+  // 092: sin contratación posible, el segundo botón se conserva si solo informa («Ver en detalle»)
+  const detail = contract || !leadsToContract(p.button2Url ?? "", cfg);
   const sk = skinOf(p.app);
   // Destino de los botones del plan: con precio del catálogo, plan y periodo de su referencia; a mano, el periodo del selector si el plan tiene precio anual
   const planHref = (url: string) => (view ? contractHref(url, effRead, cfg) : toggle && p.priceAnnual ? manualPeriodHref(url, billing, cfg) : url);
@@ -2251,8 +2271,8 @@ function PricingPlanCard({ p, i, b, d, ed, annual, billing, toggle, preview, rec
                 </SmartLink>
               </Button>
             )}
-            {contract && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
-              <Button asChild className={cn(BW.md, "mt-3 w-full", b2.className)} variant={b2.variant}>
+            {detail && itemButton(ed, b.id, p.button2Label ?? "", p.button2Url ?? "") && (!!p.button2Label || (ed && ed.selectedId === b.id)) && (
+              <Button asChild className={cn(BW.md, contract ? "mt-3" : "mt-6", "w-full", b2.className)} variant={b2.variant}>
                 <SmartLink href={planHref(p.button2Url || "#")} preview={preview}>
                   <Txt k={`plans.${i}.button2Label`} value={p.button2Label ?? ""} placeholder="Segundo botón (opcional)" />
                 </SmartLink>
@@ -2330,7 +2350,7 @@ function LogosBlock({ b, first }: { b: BlockOf<"logos">; first: boolean }) {
         <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-6">
           {d.logos.map((g, i) => (
             <li key={i} data-fx="item">
-              <img src={g.url} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
+              <img {...responsiveImage(g.url, IMAGE_SIZES.logo)} alt={g.alt} className={cn("h-10 w-auto max-w-[160px] object-contain md:h-12", d.grayscale === "on" && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0")} loading="lazy" decoding="async" />
             </li>
           ))}
         </ul>
@@ -2452,7 +2472,7 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
           const link = (
             <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={it.bx?.icon || it.bx?.svg ? it.bx : d.bx} />
+              <BxIcon bx={it.bx?.icon || it.bx?.svg || it.bx?.states?.hover?.icon || it.bx?.states?.hover?.svg || it.bx?.states?.active?.icon || it.bx?.states?.active?.svg ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
@@ -2720,8 +2740,14 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const sk = skinOf(it.app);
           const pad = ownPad(it.app, `${b.id}-${i}`);
           const bleed = !rows && it.app?.box?.pad !== undefined ? it.app.box.pad : undefined;
+          // Lado del icono respecto al texto (sin elegirlo, el del diseño); con foto o icono superpuesto no se aplica
+          const place = !it.imageUrl && !iconSpot && d.iconPlace && d.iconPlace !== "auto" ? d.iconPlace : undefined;
+          const gapCls = d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5";
+          const placeCls = place === "top" ? "flex flex-col items-start" : place === "bottom" ? "flex flex-col-reverse items-start justify-end" : place === "left" ? cn("flex flex-row items-start text-left", gapCls) : place === "right" ? cn("flex flex-row-reverse items-start justify-end text-left", gapCls) : "";
+          const vGap = d.iconGap === "s" ? 2 : d.iconGap === "l" ? 6 : 4;
+          const iconSpace = place === "top" ? (rows ? cn(vGap === 2 ? "mb-2" : vGap === 6 ? "mb-6" : "mb-4") : undefined) : place === "bottom" ? cn("!mb-0", vGap === 2 ? "mt-2" : vGap === 6 ? "mt-6" : "mt-4") : place ? "!mb-0" : undefined;
           return (
-            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", d.iconGap === "s" ? "gap-3" : d.iconGap === "l" ? "gap-8" : "gap-5") : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), iconSpot && "relative", sk.cls)}>
+            <div key={i} data-fx="item" data-ia={sk.attr} data-ia-pad={pad.attr} data-icon-place={place} style={sk.style} className={cn(linkBottom && "flex flex-col", rows ? cn("flex items-start text-left", gapCls) : cn("rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm", it.imageUrl && "overflow-hidden"), placeCls, iconSpot && "relative", sk.cls)}>
               {sk.layers}
               {pad.rule}
               {iconSpot && !partGone(b, `items.${i}.icon`) && (
@@ -2730,9 +2756,9 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
                 </span>
               )}
               {partGone(b, `items.${i}.${it.imageUrl ? "imageUrl" : "icon"}`) || (iconSpot && !it.imageUrl) ? null : it.imageUrl ? (
-                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} style={bleed === undefined ? undefined : { marginInline: -bleed, marginTop: -bleed, width: `calc(100% + ${bleed * 2}px)` }} {...responsiveImage(it.imageUrl, rows ? "96px" : IMAGE_SIZES.card)} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
+                <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} style={bleed === undefined ? undefined : { marginInline: -bleed, marginTop: -bleed, width: `calc(100% + ${bleed * 2}px)` }} {...responsiveImage(it.imageUrl, rows ? "96px" : cardSizes(d.columns))} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className={rows ? "h-24 w-24 shrink-0 rounded-xl object-cover" : "-mx-6 -mt-6 mb-5 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"} />
               ) : (
-              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"))} style={badgeStyle}>
+              <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={cn(badge, !rows && (d.iconGap === "s" ? "mb-2" : d.iconGap === "l" ? "mb-6" : "mb-4"), iconSpace)} style={badgeStyle}>
                 <Icon className={size?.icon ?? "h-5 w-5"} style={own.glyph} aria-hidden />
               </span>
               )}
@@ -2816,7 +2842,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     ) : ed ? (
       // En el editor, la que ya está elegida se ve al momento; en la web no se publica a medias
       <div className="mx-auto max-w-xl space-y-3">
-        {imgs[0] && <img src={imgs[0]} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
+        {imgs[0] && <img {...responsiveImage(imgs[0], IMAGE_SIZES.card)} alt="" aria-hidden="true" className="aspect-video w-full rounded-2xl object-cover" />}
         <EmptyMedia>{imgs.length ? "Falta la otra imagen: elígela en el panel de la derecha" : "Elige la imagen de antes y la de después en el panel de la derecha"}</EmptyMedia>
       </div>
     ) : null;
@@ -2827,7 +2853,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
       <Podcast d={b.data} />
     ) : ed ? (
       <div className="mx-auto max-w-xl space-y-3 text-center">
-        {b.data.coverUrl && <img src={b.data.coverUrl} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
+        {b.data.coverUrl && <img {...responsiveImage(b.data.coverUrl, IMAGE_SIZES.logo)} alt="" aria-hidden="true" className="mx-auto aspect-square w-40 rounded-xl object-cover" />}
         <EmptyMedia>Añade la dirección del audio de al menos un episodio (https://…/episodio.mp3). Sin audio, este módulo no se verá en la web.</EmptyMedia>
       </div>
     ) : null;
@@ -2969,7 +2995,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
           <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="quote-editorial mt-1 flex-1 whitespace-pre-line text-lg leading-relaxed text-foreground [font-family:'Playfair_Display',Georgia,serif] md:text-xl" placeholder="La opinión del cliente" />
           {(hasAuthor || editing) && (
             <figcaption className="mt-6 flex items-center gap-3 border-t border-primary/15 pt-4">
-              {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
+              {it.photoUrl && <img {...responsiveImage(it.photoUrl, IMAGE_SIZES.avatar)} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-primary/20" loading="lazy" />}
               <span className="min-w-0">
                 <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
                 <Txt k={`items.${i}.role`} value={it.role} className="block text-sm text-muted-foreground" placeholder="Programa, retiro o ciudad (opcional)" />
@@ -2994,7 +3020,7 @@ function TestimonialsBlock({ b, first }: { b: BlockOf<"testimonials">; first: bo
         <Txt k={`items.${i}.quote`} value={it.quote} as="blockquote" multiline className="flex-1 whitespace-pre-line text-base leading-relaxed text-foreground" placeholder="La opinión del cliente" />
         {(hasAuthor || editing) && (
           <figcaption className="mt-5 flex items-center gap-3 border-t border-border pt-4 text-sm">
-            {it.photoUrl && <img src={it.photoUrl} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
+            {it.photoUrl && <img {...responsiveImage(it.photoUrl, IMAGE_SIZES.avatar)} alt="" aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />}
             <span>
               <Txt k={`items.${i}.author`} value={it.author} className="block font-semibold text-foreground" placeholder="Nombre" />
               <Txt k={`items.${i}.role`} value={it.role} className="block text-muted-foreground" placeholder="Cargo o ciudad (opcional)" />
@@ -3311,7 +3337,7 @@ function ProductsBlock({ b, first, preview }: { b: BlockOf<"products">; first: b
             return (
               <SmartLink key={p.id} href={site.prefix ? `/${site.prefix}${productPath(p.slug)}` : productPath(p.slug)} preview={preview} className={cn(d.layout === "carousel" ? "h-full" : grid.item, "group flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md")}>
                 <div className={cn("relative overflow-hidden bg-muted", tall ? "aspect-[16/10] md:aspect-[3/2]" : "aspect-[4/3]")}>
-                  {img ? <img src={img} alt={p.title} className={cn("h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]", soldOut && "opacity-60")} loading="lazy" /> : <div className="h-full w-full bg-muted" aria-hidden="true" />}
+                  {img ? <img {...responsiveImage(img, IMAGE_SIZES.card)} alt={p.title} className={cn("h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]", soldOut && "opacity-60")} loading="lazy" /> : <div className="h-full w-full bg-muted" aria-hidden="true" />}
                   <span className={cn("absolute left-3 top-3 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm backdrop-blur-sm", badge.cls)}>{badge.text}</span>
                 </div>
                 <div className="flex h-full flex-col p-5 md:p-6">
@@ -3391,7 +3417,7 @@ function ContributionBlock({ b, first, preview }: { b: BlockOf<"contribution">; 
         {(d.imageUrl || ed) && (
           <div className="md:sticky md:top-28" data-solid-header>
             {d.imageUrl ? (
-              <img src={d.imageUrl} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" style={{ objectPosition: `${d.focusX ?? "50"}% ${d.focusY ?? "50"}%` }} />
+              <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt || ""} width={800} height={1000} loading={first ? "eager" : "lazy"} decoding="async" className="aspect-[4/5] w-full rounded-[2rem] object-cover shadow-sm" style={{ objectPosition: `${d.focusX ?? "50"}% ${d.focusY ?? "50"}%` }} />
             ) : (
               <div className="flex aspect-[4/5] w-full items-center justify-center rounded-[2rem] border border-dashed border-border bg-muted/40 p-6 text-center text-sm text-muted-foreground">Añade una fotografía en el panel derecho</div>
             )}
@@ -3495,7 +3521,7 @@ function BlogPostsBlock({ b, first, preview }: { b: BlockOf<"blog_posts">; first
   if (!posts.isLoading && !items.length && !ed) return null;
   const cards = items.map((p) => (
     <article key={p.slug} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
-      {p.featuredImageUrl && <img src={p.featuredImageUrl} alt={p.featuredImageAlt ?? ""} loading="lazy" className="aspect-[16/9] w-full object-cover" />}
+      {p.featuredImageUrl && <img {...responsiveImage(p.featuredImageUrl, IMAGE_SIZES.card)} alt={p.featuredImageAlt ?? ""} loading="lazy" className="aspect-[16/9] w-full object-cover" />}
       <div className="flex flex-1 flex-col p-5">
         {p.category && <p className="text-xs font-semibold uppercase tracking-wide text-primary">{p.category}</p>}
         <h3 className="mt-1 font-heading text-lg font-bold text-foreground">
@@ -3679,7 +3705,7 @@ function ImageLayers({ s }: { s: BlockStyle }) {
     "--mx": `${s.bgXM}%`, "--my": `${s.bgYM}%`, "--mz": s.bgZoomM / 100,
   } as CSSProperties;
   const img = (
-    <img data-fx="background" src={s.bgImage} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
+    <img data-fx="background" {...responsiveImage(s.bgImage, IMAGE_SIZES.cover)} alt="" loading="lazy" decoding="async" aria-hidden className={cn("qs-focus pointer-events-none absolute inset-0 h-full w-full object-cover", s.bgMobile === "own" && "qs-focus-own", s.bgMobile === "own" && s.bgFitM === "width" && "qs-fitw")} style={focus} />
   );
   return (
     <>
@@ -3858,7 +3884,7 @@ function ExtraLayers({ layers }: { layers: BgLayer[] }) {
           return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={bgStyle} />);
         }
         if (l.kind === "image") {
-          return node(<img key={i} src={l.url} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer data-bg-hide={hide} className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />);
+          return node(<img key={i} {...responsiveImage(l.url, IMAGE_SIZES.cover)} alt="" aria-hidden loading="lazy" decoding="async" data-bg-layer data-bg-hide={hide} className={cn("pointer-events-none absolute inset-0 h-full w-full", l.fit === "contain" ? "object-contain" : "object-cover")} style={{ ...common, objectPosition: l.posX !== undefined ? `${l.posX}% ${l.posY}%` : l.position === "center" ? undefined : l.position }} />);
         }
         const bg = l.kind === "gradient" ? { backgroundImage: gradientCss(l.shape, stopColor(partColorCss(l.color ?? "background"), l.a1), stopColor(partColorCss(l.color2 ?? "background"), l.a2), l.angle, l.cx, l.cy, { rx: l.rx, ry: l.ry, stop1: l.stop1, stop2: l.stop2 }) } : { backgroundColor: partColorCss(l.color ?? "background") };
         return node(<div key={i} aria-hidden data-bg-layer data-bg-hide={hide} className="pointer-events-none absolute inset-0" style={{ ...common, ...bg }} />);
@@ -4604,7 +4630,7 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
     <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="carousel">
       <ProCarousel
         slides={b.data.columns.map((c, i) => (
-          <div key={i} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+          <div key={i} data-pc-stack={pro.stackBy ? "" : undefined} data-fx="column" data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined} className={cn(COLUMN_CLASS, "relative", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
@@ -4623,14 +4649,167 @@ function SectionCarousel({ b, preview, pageTitle }: { b: BlockOf<"section">; pre
   );
 }
 
+// ─── Sección «Anverso y reverso» y «Desplegables» ─────────────────────────────
+
+/** Anverso (columna 1) y reverso (columna 2) en la misma celda; se giran con el botón. La cara oculta no se puede leer ni enfocar. */
+function FlipSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const ui = siteUiText(useSiteLocale().locale);
+  const [flipped, setFlipped] = useState(false);
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)} data-composition="flip">
+      <div className="grid [perspective:1200px]">
+        <div data-flipped={flipped} className={cn("grid min-w-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
+          {b.data.columns.map((c, i) => {
+            const hidden = flipped !== (i === 1);
+            return (
+              <div key={i} data-face={i === 1 ? "back" : "front"} inert={hidden} aria-hidden={hidden} className={cn(COLUMN_CLASS, "relative [-webkit-backface-visibility:hidden] [backface-visibility:hidden] [grid-area:1/1]", i === 1 && "[transform:rotateY(180deg)]", columnLook(b.data.columnStyles?.[i]).className)} style={columnLook(b.data.columnStyles?.[i]).style}>
+                <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setFlipped((f) => !f)}
+        aria-pressed={flipped}
+        className="relative z-10 flex min-h-11 w-full items-center justify-center gap-2 border-t border-border px-4 text-sm font-semibold text-accent-text transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      >
+        <RotateCw className="h-4 w-4" aria-hidden />
+        {flipped ? ui.cardShowFront : ui.cardShowBack}
+      </button>
+    </section>
+  );
+}
+
+interface DisclosureItemState {
+  id: string;
+  /** Ancla derivada del título (la propia del bloque ya la pone su marco) */
+  anchor: string;
+  name?: string;
+  open: boolean;
+  toggle: (open: boolean) => void;
+  marker?: "chevron" | "plus" | "none";
+  markerColor?: string;
+}
+const DisclosureCtx = createContext<DisclosureItemState | null>(null);
+
+/** Texto del título de un apartado (su primer bloque), para derivar el ancla del enlace directo. */
+function disclosureTitle(item: PageBlock): string {
+  if (item.type !== "section") return "";
+  const head = item.data.columns.flatMap((c) => c.blocks)[0] as unknown as { label?: string; data?: { title?: string; html?: string } } | undefined;
+  return (head?.data?.title || head?.data?.html?.replace(/<[^>]*>/g, " ") || head?.label || "").trim();
+}
+
+/** Un apartado: el primer bloque del contenedor es lo que se pulsa y el resto, lo que se despliega. */
+function DisclosureItem({ b, item, preview, pageTitle }: { b: BlockOf<"section">; item: DisclosureItemState; preview?: boolean; pageTitle?: string }) {
+  const [head, ...body] = b.data.columns.flatMap((c) => c.blocks);
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[b.data.width] ?? "container", SECTION_VSPACE[b.data.vspace] ?? SECTION_VSPACE.normal)}>
+      <DisclosureCtx.Provider value={null}>
+        <details id={item.anchor || undefined} name={item.name} open={item.open} onToggle={(e) => item.toggle(e.currentTarget.open)} className="group scroll-mt-24 [&_summary::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className={cn(COLUMN_CLASS, "flex-1 [&_section]:!py-1")}>
+              <BlockList blocks={head ? [head] : []} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+            </div>
+            <ItemMarker marker={item.marker} color={item.markerColor} />
+          </summary>
+          <div className={COLUMN_CLASS}>
+            <BlockList blocks={body} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
+          </div>
+        </details>
+      </DisclosureCtx.Provider>
+    </section>
+  );
+}
+
+/** Contenedor de apartados desplegables: cada contenedor de dentro es un apartado; lo demás (un título, p. ej.) se pinta tal cual. */
+function DisclosureSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
+  const d = b.data;
+  const locale = useSiteLocale().locale.slice(0, 2).toLowerCase();
+  const aw = ACCORDION_WORDS[locale] ?? ACCORDION_WORDS.es;
+  const blocks = d.columns.flatMap((c) => c.blocks);
+  const items = blocks.filter((x): x is BlockOf<"section"> => x.type === "section" && x.data.columns.some((c) => c.blocks.length > 0));
+  const own = items.map((x) => x.style?.anchor ?? "");
+  const anchors = effectiveAnchors(items.map((x, i) => ({ anchor: own[i], name: disclosureTitle(x) })), d.discDeepLink === "on");
+  const anchorsKey = anchors.join("|");
+  const exclusive = d.discExclusive === "on";
+  const [openSet, setOpenSet] = useState<Set<number>>(() => new Set(d.discFirstOpen === "on" ? [0] : []));
+  useEffect(() => {
+    if (preview) return;
+    const fromHash = () => {
+      const i = indexForHash(anchors, window.location.hash);
+      if (i < 0) return;
+      setOpenSet((cur) => (exclusive ? new Set([i]) : new Set(cur).add(i)));
+      requestAnimationFrame(() => document.getElementById(anchors[i])?.scrollIntoView({ block: "start", behavior: "auto" }));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, anchorsKey, exclusive]);
+  const toggle = (i: number, open: boolean) => {
+    setOpenSet((cur) => {
+      if (cur.has(i) === open) return cur;
+      const next = new Set(cur);
+      if (open) next.add(i);
+      else next.delete(i);
+      return next;
+    });
+    if (!preview && open && anchors[i]) {
+      try { window.history.replaceState(null, "", `#${anchors[i]}`); } catch { /* sin historial */ }
+    }
+  };
+  const button = "rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const bar = (d.discToggleAll === "on" && !exclusive) || d.discCount === "on";
+  const list = (inner: PageBlock[]) => <BlockList blocks={inner} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />;
+  const firstItem = blocks.findIndex((x) => items.includes(x as BlockOf<"section">));
+  return (
+    <section data-geo-page={hasGeo(b) ? b.id : undefined} className={cn(SECTION_WIDTH[d.width] ?? "container", SECTION_VSPACE[d.vspace] ?? SECTION_VSPACE.normal)} data-composition="disclosure">
+      <div data-qr-cols={b.id} className={cn("grid grid-cols-1", SECTION_GAP[d.gap] ?? SECTION_GAP.m)}>
+        <div data-qr-col={b.id} className={cn(COLUMN_CLASS, "relative", columnLook(d.columnStyles?.[0]).className)} style={columnLook(d.columnStyles?.[0]).style}>
+          {blocks.map((x, k) => {
+            const i = items.indexOf(x as BlockOf<"section">);
+            return (
+              <Fragment key={x.id}>
+                {bar && k === firstItem && (
+                  <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    {d.discToggleAll === "on" && !exclusive && (
+                      <>
+                        <button type="button" className={button} onClick={() => setOpenSet(new Set(items.map((_, n) => n)))}>{aw.openAll}</button>
+                        <button type="button" className={button} onClick={() => setOpenSet(new Set())}>{aw.closeAll}</button>
+                      </>
+                    )}
+                    {d.discCount === "on" && <span role="status" aria-live="polite" className="text-muted-foreground">{openSet.size} {aw.of} {items.length} {aw.open}</span>}
+                  </div>
+                )}
+                {i < 0 ? list([x]) : (
+                  <DisclosureCtx.Provider value={{ id: x.id, anchor: own[i] ? "" : anchors[i], name: exclusive ? `apartados-${b.id}` : undefined, open: openSet.has(i), toggle: (open) => toggle(i, open), marker: d.discMarker, markerColor: d.discMarkerColor }}>
+                    {list([x])}
+                  </DisclosureCtx.Provider>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; preview?: boolean; pageTitle?: string }) {
   const ed = useContext(StudioEditContext);
+  const disclosure = useContext(DisclosureCtx);
   // Reparto por dispositivo: el de escritorio es el de siempre; tableta y móvil heredan lo que ya hacían («En la tableta»,
   // «En el móvil») salvo que tengan el suyo propio (shared/studio/sectionDevices.ts)
   const tabletCfg = resolveSectionDevice(b.data, "tablet");
   const mobileCfg = resolveSectionDevice(b.data, "mobile");
   const device = useDeviceKind();
   const order = resolveSectionDevice(b.data, device).order;
+  // En el lienzo las dos caras y todos los apartados se ven a la vez, como columnas normales, para poder editarlos
+  if (!ed && disclosure && disclosure.id === b.id) return <DisclosureItem b={b} item={disclosure} preview={preview} pageTitle={pageTitle} />;
+  if (!ed && b.data.composition === "flip" && b.data.columns.length === 2) return <FlipSection b={b} preview={preview} pageTitle={pageTitle} />;
+  if (!ed && b.data.composition === "disclosure") return <DisclosureSection b={b} preview={preview} pageTitle={pageTitle} />;
   if (b.data.composition === "split" && b.data.columns.length === 2) {
     const column = (i: number, className: string, children: ReactNode) => (
       <div key={i} data-fx="column" className={className} data-studio-column={ed ? i : undefined} role={ed?.a11y ? "group" : undefined} aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}>
@@ -4677,6 +4856,7 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
           <div
             key={i}
             data-qr-col={b.id}
+            data-col-i={rangesPlaceColumns(b.box) ? i : undefined}
             className={cn(COLUMN_CLASS, "relative", b.data.valign === "stretch" && COLUMN_STRETCH, columnLook(b.data.columnStyles?.[i]).className, spans && "lg:[grid-column:span_var(--cs)]", tabletCfg.spans && "md:max-lg:[grid-column:span_var(--cst)]", mobileCfg.spans && "max-md:[grid-column:span_var(--csm)]")}
             style={spans || tabletCfg.spans || mobileCfg.spans ? ({ ...columnLook(b.data.columnStyles?.[i]).style, ...(spans ? { "--cs": spans[i] } : {}), ...(tabletCfg.spans ? { "--cst": tabletCfg.spans[i] } : {}), ...(mobileCfg.spans ? { "--csm": mobileCfg.spans[i] } : {}) } as CSSProperties) : columnLook(b.data.columnStyles?.[i]).style}
             data-studio-column={ed ? i : undefined}
@@ -4684,6 +4864,9 @@ function SectionBlock({ b, preview, pageTitle }: { b: BlockOf<"section">; previe
             role={ed?.a11y ? "group" : undefined}
             aria-label={ed?.a11y ? ed.a11y.columnLabel(i + 1) : undefined}
           >
+            {ed && b.data.composition === "flip" && b.data.columns.length === 2 && (
+              <span aria-hidden className="pointer-events-none absolute right-1 top-1 z-20 rounded px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white" style={{ background: STUDIO_ACCENT }}>{i === 0 ? "Anverso" : "Reverso"}</span>
+            )}
             <BlockList blocks={c.blocks} parent={b.id} col={i} preview={preview} pageTitle={pageTitle} firstTitled={-1} />
           </div>
         ))}
@@ -4955,7 +5138,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   useApplySiteBreakpoints();
   // BE-19: la página entera se repinta al llegar los cortes del sitio. El CSS por dispositivo que se genera en `BlockList` (dimensiones y
   // posición) se quedaba con los cortes de serie, con los valores de otro tamaño, hasta el siguiente repintado (p. ej. al seleccionar)
-  useActiveBreakpoints();
+  const breakpoints = useActiveBreakpoints();
   const blocks = useMemo(() => (preview || editing ? allBlocks : filterScheduledBlocks(allBlocks, Date.now())), [allBlocks, preview, editing]);
   // La página ya tiene su titular principal si un módulo «Título» lo declara como H1 (también dentro de una sección)
   const ownH1 = hasOwnH1(blocks);
@@ -4973,6 +5156,12 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
   const anchors = useMemo(() => (running ? effectAnchors(blocks) : null), [blocks, running]);
   // En el lienzo no se oculta nada mientras se edita
   const fx = useMemo(() => (anchors && editing ? { marked: anchors.marked, waiting: new Set<string>() } : anchors), [anchors, !!editing]);
+  // Páginas con muchos bloques: pasar el ratón por el lienzo cambia `hoverId` y no debe volver a pintar el contenido de todos.
+  // Lo que cambia por contexto (edición, idioma, efectos) sigue llegando a quien lo usa; los puntos de ruptura van como dependencia.
+  const tree = useMemo(
+    () => <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />,
+    [blocks, preview, pageTitle, firstTitled, breakpoints],
+  );
   return (
     <CrumbsOwnerCtx.Provider value={crumbsOwner}>
     <IxProvider blocks={blocks} enabled={!editing}>
@@ -4989,7 +5178,7 @@ export function PageBlocksView({ blocks: allBlocks, preview, pageTitle }: { bloc
         onMouseOver={() => hoverId && setHoverId(null)}
       >
         {!editing && hasBlockLinks && <style>{BLOCK_LINK_CSS}</style>}
-        <BlockList blocks={blocks} parent={null} col={0} preview={preview} pageTitle={pageTitle} firstTitled={firstTitled} />
+        {tree}
       </div>
     </HoverCtx.Provider>
     </LinkedCtx.Provider>

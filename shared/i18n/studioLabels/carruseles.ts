@@ -1,6 +1,16 @@
 /** Elephant Studio ES-035..049: textos de interfaz (español → alemán) de esta función. */
 export const STUDIO_DE_CARRUSELES: Record<string, string> = {
   "Texto bajo la diapositiva {v}": "Text unter Folie {v}",
+  "Como está": "Wie angelegt",
+  "Invertido (lo último, arriba)": "Umgekehrt (das Letzte oben)",
+  "Este carrusel usa tableta desde (px)": "Dieses Karussell nutzt Tablet ab (px)",
+  "De 200 a 4000. Vacío = el corte del sitio. El lienzo enseña el tamaño que estás diseñando; el corte propio se comprueba en la vista previa.": "Von 200 bis 4000. Leer = Umbruch der Website. Die Arbeitsfläche zeigt die Größe, die du gestaltest; den eigenen Umbruch prüfst du in der Vorschau.",
+  "Este carrusel usa ordenador desde (px)": "Dieses Karussell nutzt Desktop ab (px)",
+  "De 200 a 4000. Vacío = el corte del sitio.": "Von 200 bis 4000. Leer = Umbruch der Website.",
+  "Orden dentro de la diapositiva en ordenador": "Reihenfolge in der Folie am Desktop",
+  "Cambia lo que se ve, no el orden de lectura con teclado o lector de pantalla.": "Ändert nur die Darstellung, nicht die Reihenfolge für Tastatur und Screenreader.",
+  "Orden dentro de la diapositiva en tableta": "Reihenfolge in der Folie am Tablet",
+  "Orden dentro de la diapositiva en móvil": "Reihenfolge in der Folie am Smartphone",
   "Texto bajo la diapositiva (opcional)": "Text unter der Folie (optional)",
   "Pestañas o carrusel": "Reiter oder Karussell",
   "Qué elegir": "Was auswählen",

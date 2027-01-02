@@ -68,6 +68,8 @@ export interface CollectionStore {
   replaceFields(id: number, fields: FieldDef[], now: number): Promise<void>;
   deleteCollection(id: number): Promise<void>;
   listEntries(collectionId: number, f?: { status?: EntryStatus; category?: string; q?: string }): Promise<EntryRow[]>;
+  /** Cuántas fichas hay y cuántas publicadas, sin traer su contenido. */
+  countEntries(collectionId: number): Promise<{ entries: number; published: number }>;
   /** Huella de las fichas publicadas: cambia al publicar, retirar, editar o eliminar cualquiera de ellas. */
   publishedStamp(collectionId: number): Promise<string>;
   listPublishedKeys(collectionId: number, dateKey: string | undefined): Promise<PublishedKey[]>;
@@ -146,10 +148,7 @@ export class CollectionsService {
 
   async list(): Promise<Array<CollectionRow & { entries: number; published: number }>> {
     const cols = await this.store.listCollections();
-    return Promise.all(cols.map(async (c) => {
-      const es = await this.store.listEntries(c.id);
-      return { ...c, entries: es.length, published: es.filter((e) => e.status === "published").length };
-    }));
+    return Promise.all(cols.map(async (c) => ({ ...c, ...(await this.store.countEntries(c.id)) })));
   }
 
   async get(id: number): Promise<CollectionRow> {

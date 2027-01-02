@@ -49,7 +49,9 @@ export async function makeVariant(input: { sha256: string; contentType: string; 
     if (!data || data.length > VARIANT_MAX_SOURCE_BYTES) return null;
     const { default: sharp } = await import("sharp");
     const base = sharp(data, { failOn: "error" }).rotate().resize({ width, withoutEnlargement: true });
-    const out = format === "avif" ? await base.avif({ quality: 55 }).toBuffer() : await base.webp({ quality: 80 }).toBuffer();
+    // Un PNG suele ser una captura, un logotipo o un dibujo: con la compresión de una foto, las letras y los bordes se emborronan
+    const png = input.contentType === "image/png";
+    const out = format === "avif" ? await base.avif({ quality: png ? 70 : 55 }).toBuffer() : await base.webp({ quality: png ? 92 : 80, alphaQuality: 100 }).toBuffer();
     const v: Variant = { data: out, contentType: format === "avif" ? "image/avif" : "image/webp" };
     remember(key, v);
     return v;

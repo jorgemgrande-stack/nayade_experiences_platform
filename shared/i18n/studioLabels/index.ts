@@ -59,8 +59,11 @@ import { STUDIO_DE_GEOMETRIA_INTERIOR } from "./geometriaInterior";
 import { STUDIO_DE_BORRADOR_CABECERA } from "./borradorCabecera";
 import { STUDIO_DE_MIGAS_CABECERA } from "./migasCabecera";
 import { STUDIO_DE_CAPAS_GEOMETRIA } from "./capasGeometria";
+import { STUDIO_DE_ESTABILIDAD_TIPOGRAFIA } from "./estabilidadTipografia";
+import { STUDIO_DE_CONVERSION_MODULOS } from "./conversionModulos";
 import { STUDIO_DE_PRECIOS_PRESENTACION } from "./preciosPresentacion";
 import { STUDIO_DE_CARRUSEL_PESTANAS } from "./carruselPestanas";
+import { STUDIO_DE_HUECOS_INVENTARIO } from "./huecosInventario";
 
 export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUDIO_DE_SEO, ...STUDIO_DE_CONVERSION, ...STUDIO_DE_COLECCIONES, ...STUDIO_DE_CATALOG, ...STUDIO_DE_STUDIO, ...STUDIO_DE_CMS, ...STUDIO_DE_ESTADOS, ...STUDIO_DE_IMPORTAR, ...STUDIO_DE_PARIDAD, ...STUDIO_DE_COMPARADOR, ...STUDIO_DE_LISTA_FILTRABLE, ...STUDIO_DE_COTIZADOR, ...STUDIO_DE_CATALOGO_PROPIO, ...STUDIO_DE_CONFIGURADOR_PROPIO, ...STUDIO_DE_GLOBALES,
   ...STUDIO_DE_INTERACCIONES,
@@ -101,7 +104,10 @@ export const STUDIO_DE: Record<string, string> = { ...STUDIO_DE_LEGALES, ...STUD
   ...STUDIO_DE_GEOMETRIA_INTERIOR,
   ...STUDIO_DE_BORRADOR_CABECERA,
   ...STUDIO_DE_CAPAS_GEOMETRIA,
+  ...STUDIO_DE_ESTABILIDAD_TIPOGRAFIA,
+  ...STUDIO_DE_CONVERSION_MODULOS,
   ...STUDIO_DE_CARRUSEL_PESTANAS,
+  ...STUDIO_DE_HUECOS_INVENTARIO,
 };
 
 /** Texto de interfaz en el idioma pedido; si no hay traducción, el español. */

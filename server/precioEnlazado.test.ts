@@ -73,13 +73,14 @@ describe("priceRef: bloque, inspector y fuente", () => {
     expect(plans.fields.find((f) => f.key === "priceRefPlan")?.kind).toBe("priceRef");
     expect(plans.fields.some((f) => f.key === "price")).toBe(true);
   });
-  it("el bloque no pinta el precio manual de un plan enlazado ni ningún botón sin estado «available»", () => {
+  it("el bloque no pinta el precio manual de un plan enlazado ni ningún botón de contratación sin estado «available»", () => {
     const v = readFileSync("client/src/components/site/PageBlocksView.tsx", "utf8");
     const card = v.slice(v.indexOf("function PricingPlanCard"), v.indexOf("function CountUp"));
     expect(card).toContain("const view = linked ? linkedPriceView(effRead, status, lang) : null;");
     expect(card).toContain("{view ? (");
     expect(card).toContain("{contract && itemButton(ed, b.id, p.buttonLabel, p.buttonUrl) && (");
-    expect(card).toContain("{contract && itemButton(ed, b.id, p.button2Label");
+    expect(card).toContain("{detail && itemButton(ed, b.id, p.button2Label");
+    expect(card).toContain('const detail = contract || !leadsToContract(p.button2Url ?? "", cfg);');
     expect(card).toContain("const contract = !view || view.canContract;");
     expect(card).toContain("const useAnnual = !linked && toggle");
   });

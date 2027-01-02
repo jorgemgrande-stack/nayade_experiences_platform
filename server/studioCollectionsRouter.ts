@@ -88,7 +88,11 @@ export const studioCollectionsRouter = router({
   })),
 
   // ── Fichas
-  entries: adminProcedure.input(z.object({ collectionId: id, status: z.enum(["draft", "published", "unpublished"]).optional(), category: z.string().max(80).optional(), q: z.string().max(100).optional() })).query(({ input }) => handle(() => svc().entries(input.collectionId, { status: input.status, category: input.category, q: input.q }))),
+  entries: adminProcedure.input(z.object({ collectionId: id, status: z.enum(["draft", "published", "unpublished"]).optional(), category: z.string().max(80).optional(), q: z.string().max(100).optional() })).query(({ input }) => handle(async () => {
+    // La lista solo necesita saber qué ficha es cada una: su contenido se pide al abrirla (con miles, serían megas)
+    const all = await svc().entries(input.collectionId, { status: input.status, category: input.category, q: input.q });
+    return all.map((e) => ({ id: e.id, slug: e.slug, title: e.title, category: e.category, status: e.status, sortOrder: e.sortOrder, version: e.version, updatedAt: e.updatedAt }));
+  })),
   entry: adminProcedure.input(z.object({ id })).query(({ input }) => handle(() => svc().entry(input.id))),
   saveEntry: adminProcedure
     .input(entryInput.extend({ collectionId: id, id: id.optional(), slug: z.string().max(80).optional(), expectedVersion: z.number().int().positive().optional() }))

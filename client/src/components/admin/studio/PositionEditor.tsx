@@ -108,7 +108,13 @@ export function PositionEditor({ block, update }: { block: PageBlock; update: (f
       {(own.rotate || own.scale || own.tiltX || own.tiltY) && (
         <div className="flex items-center gap-3">
           <div className="space-y-1"><span className="text-xs text-muted-foreground">{tx("Origen de la transformación")}</span>
-            <AnchorGrid value={own.origin ?? "c"} onPick={(a) => patch({ origin: a }, "origin")} label={tx("Origen de la transformación")} /></div>
+            <AnchorGrid value={own.origin ?? "c"} onPick={(a) => patch({ origin: a, originX: undefined, originY: undefined }, "origin")} label={tx("Origen de la transformación")} /></div>
+          <div className="grid flex-1 grid-cols-2 gap-2">
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Origen X (%)")}
+              <NumInput step="any" min={0} max={100} value={own.originX ?? ""} placeholder="—" onCommit={(e) => (e.target.value === "" ? clear("originX") : patch({ originX: Number(e.target.value) }, "originX"))} className={fieldCls} /></label>
+            <label className="space-y-1 text-xs text-muted-foreground">{tx("Origen Y (%)")}
+              <NumInput step="any" min={0} max={100} value={own.originY ?? ""} placeholder="—" onCommit={(e) => (e.target.value === "" ? clear("originY") : patch({ originY: Number(e.target.value) }, "originY"))} className={fieldCls} /></label>
+          </div>
         </div>
       )}
       <label className="block space-y-1 text-sm">

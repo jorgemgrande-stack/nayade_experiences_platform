@@ -48,9 +48,9 @@ export function handleUndoKey(e: React.KeyboardEvent<HTMLElement>, onGlobal?: (r
   e.preventDefault();
   if (action === "native-undo") doc.execCommand("undo");
   else if (action === "native-redo") doc.execCommand("redo");
-  else {
+  else if (onGlobal) {
     el.blur();
-    onGlobal?.(action === "global-redo");
+    onGlobal(action === "global-redo");
   }
   return true;
 }

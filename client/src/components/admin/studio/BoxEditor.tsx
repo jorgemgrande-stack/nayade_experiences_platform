@@ -224,7 +224,7 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
         </>
       )}
       {isSection && !block.data.composition && (
-        <ColumnRangesEditor key={block.id} value={block.box?.desktop?.ranges} onChange={(ranges) => write((box) => setBoxSpec(box, "desktop", { ...(box?.desktop ?? {}), ranges }), "ranges")} />
+        <ColumnRangesEditor key={block.id} count={(block.data.columns as unknown[]).length} value={block.box?.desktop?.ranges} onChange={(ranges) => write((box) => setBoxSpec(box, "desktop", { ...(box?.desktop ?? {}), ranges }), "ranges")} />
       )}
       <div className="flex flex-wrap gap-3">
         <button type="button" className={linkClass} disabled={!block.box?.[device]} onClick={() => write((box) => setBoxSpec(box, device, undefined), "reset")}>{tx("Restablecer este tamaño")}</button>

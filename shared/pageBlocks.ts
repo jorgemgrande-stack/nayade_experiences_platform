@@ -148,6 +148,8 @@ export interface BlockDataMap {
     ratio: ImageRatio; ratioMobile: ImageRatio; focusX: ImageFocus; focusY: ImageFocus;
     mobileImageUrl?: string; framing?: Framing;
     shape?: "default" | "circle";
+    /** «on»: sin archivo, la web pinta un recuadro con la proporción elegida */
+    emptySlot?: OnOff;
     /** CAP-12: marco de captura (navegador, móvil o tableta), con dirección ficticia editable, sombra e inclinación; sin valor = sin marco */
     frame?: ImageFrame; frameUrl?: string; frameShadow?: ImageShadow; frameTilt?: ImageTilt;
     /** Barra de la ventana de navegador: título, puntos y color propios */
@@ -174,7 +176,7 @@ export interface BlockDataMap {
   /** ES-019: botón o etiqueta fija en una esquina; no ocupa sitio en la página */
   floating: { label: string; url: string; icon: string; side: "right" | "left"; offset: "low" | "high"; showAfter: "0" | "300" | "800"; hideOnMobile: "no" | "yes"; shape: "circle" | "pill"; color?: string; dismissible: "off" | "on" };
   /** Ventajas o servicios en rejilla, cada uno con su icono */
-  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows" | "pills"; pillAlign?: "start" | "center" | "end"; lastRow?: "start" | "center" | "stretch"; linkBottom?: OnOff; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string; /** Icono superpuesto sobre el elemento (shared/studio/overlaySpot.ts) */ iconPos?: string; iconX?: string; iconY?: string; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string };
+  features: { title: string; intro: string; columns: "1" | "2" | "3" | "4" | "5" | "6"; items: FeatureItem[]; variant?: "cards" | "rows" | "pills"; pillAlign?: "start" | "center" | "end"; lastRow?: "start" | "center" | "stretch"; linkBottom?: OnOff; iconShape?: "auto" | "circle" | "square" | "none"; iconSize?: "auto" | "s" | "m" | "l"; iconColor?: string; iconBg?: string; iconGap?: "auto" | "s" | "l"; /** H75-05: medidas exactas del icono en px (recuadro, dibujo, esquinas); vacío = las de serie */ iconBoxPx?: string; iconGlyphPx?: string; iconRadiusPx?: string; /** Icono superpuesto sobre el elemento (shared/studio/overlaySpot.ts) */ iconPos?: string; iconX?: string; iconY?: string; /** Lado del icono respecto al texto; sin valor, el del diseño elegido */ iconPlace?: "auto" | "top" | "bottom" | "left" | "right"; /** H75-05: columnas propias en tableta y móvil; «auto» = las de serie */ columnsTablet?: string; columnsMobile?: string };
   /** Opiniones: rejilla o carrusel de siempre, o «editorial» (fondo cálido, comillas grandes, autoría discreta); antetítulo y subtítulo opcionales */
   testimonials: { eyebrow: string; title: string; subtitle: string; layout: "grid" | "carousel" | "editorial"; highlight: OnOff; items: TestimonialItem[] };
   faq: { eyebrow?: string; /** Aspecto propio de la pregunta abierta */ openBg?: string; openBorder?: string; openTitleColor?: string; title: string; items: FaqItem[]; /** H75-06: indicador y marco propios, como en el acordeón */ marker?: "chevron" | "plus" | "none"; markerColor?: string; frame?: "card" | "lines" | "boxes"; lineColor?: string };
@@ -194,7 +196,7 @@ export interface BlockDataMap {
   podcast: { title: string; intro: string; coverUrl: string; coverAlt: string; episodes: Array<{ title: string; text: string; audioUrl: string }> };
   tabs: { eyebrow?: string; title: string; items: TabItem[]; /** «arrow»: flecha al final de la pestaña activa */ activeMark?: "none" | "arrow"; imageFrame?: "none" | "browser"; frameDots?: FrameDots; frameBarColor?: string; imageInset?: string; imageRatio?: "auto" | "16-10" | "16-9" | "3-2" | "4-3" | "1-1"; intro?: string; layout?: "top" | "side" | "bottom" | "right"; numbered?: OnOff; numberSize?: string; numberRadius?: string;
     /** ES-039: «hide» oculta el selector propio (otro elemento de la página elige la pestaña); alineación del selector; orden del interior; transición entre contenidos */
-    selector?: "show" | "hide"; selectorStyle?: "underline" | "pills" | "segmented"; selectorBarColor?: string; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
+    selector?: "show" | "hide"; selectorStyle?: "underline" | "pills" | "segmented"; selectorBarColor?: string; /** 048: en móvil, selector en varias líneas (de serie) o en tira deslizable */ mobileSelector?: "wrap" | "scroll"; /** 052: color de la marca de los puntos */ bulletColor?: string; selectorAlign?: "start" | "center" | "end"; panelOrder?: string; /** BE-03: selector oculto por dispositivo (d, t, m), selector de respaldo y orden propio de tableta y móvil (shared/studio/tabResponsive.ts) */ selectorHidden?: string; selectorFallback?: "auto" | "always" | "never"; panelOrderTablet?: string; panelOrderMobile?: string; transition?: "none" | "fade" | "slide" | "zoom"; transitionMs?: "300" | "150" | "600" | "900"; /** ES-039: colores por estado (shared/studio/tabStates.ts) */ stateColors?: string; /** CAP-11: ancla derivada del nombre para todas las pestañas */ deepLink?: OnOff };
   timeline: { title: string; intro: string; items: Array<{ date: string; title: string; text: string }> };
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off"; /** Por debajo de 900 px: desplazar (de serie) o apilar, con o sin cabecera fija */ narrow?: "scroll" | "stack" | "stackHeader" };
@@ -363,8 +365,14 @@ export interface BlockDataMap {
     width: "normal" | "wide" | "full" | "bleed";
     /** Espacio vertical propio de la sección (arriba y abajo): normal (como siempre), reducido o sin espacio */
     vspace: "normal" | "compact" | "none";
-    /** «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero */
-    composition: "default" | "split" | "carousel";
+    /**
+     * «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero.
+     * «carousel»: cada columna es una diapositiva. «flip»: dos columnas, anverso y reverso, que se giran con un botón.
+     * «disclosure»: cada contenedor de la columna es un apartado desplegable (su primer bloque es el título).
+     */
+    composition: "default" | "split" | "carousel" | "flip" | "disclosure";
+    /** Solo con «disclosure»: comportamiento de los desplegables */
+    discFirstOpen?: OnOff; discExclusive?: OnOff; discToggleAll?: OnOff; discCount?: OnOff; discDeepLink?: OnOff; discMarker?: "chevron" | "plus" | "none"; discMarkerColor?: string;
     /**
      * Reparto y orden propios de tableta y móvil. Sin valor propio se hereda lo de siempre (`layout`, `tablet`, `mobile`),
      * así que las secciones guardadas antes de existir este ajuste se ven igual (shared/studio/sectionDevices.ts).
@@ -445,8 +453,8 @@ export type HeroGap = "auto" | "0" | "s" | "m" | "l" | "xl";
 export interface SectionColumn {
   blocks: PageBlock[];
 }
-/** Una sección puede llevar otra dentro (un nivel): más profundidad no se admite. */
-export const SECTION_MAX_DEPTH = 2;
+/** Una sección puede llevar otras dentro hasta dos niveles (p. ej. rejilla → tarjeta dentro de una columna): más profundidad no se admite. */
+export const SECTION_MAX_DEPTH = 3;
 /** Módulos que no caben dentro de una columna (ocupan todo el ancho de la página). */
 export const NOT_NESTABLE: readonly BlockType[] = ["hero", "slideshow", "modal"];
 

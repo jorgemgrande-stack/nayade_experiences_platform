@@ -11,12 +11,12 @@ import { cn } from "@/lib/utils";
 import { DEVICES, type Device, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS, isPartColor } from "@shared/studio/parts";
 import {
-  BOX_ALIGNS, DECO_LINES, DECO_STYLES, HYPHENS, INHERIT_KEYS, LINE_UNITS, SIZE_UNITS, SPACING_UNITS, TRANSFORMS, TYPO_LIMITS, TYPO_TARGETS, WIDTH_UNITS, WRAPS,
+  BOX_ALIGNS, DECO_LINES, DECO_STYLES, HYPHENS, INHERIT_KEYS, LINE_UNITS, SIZE_UNITS, SPACED_TARGETS, SPACING_UNITS, TRANSFORMS, TYPO_LIMITS, TYPO_TARGETS, WIDTH_UNITS, WRAPS,
   describeSize, resolveTypo, setTypoProp, type BlockTypo, type TypoDecoration, type TypoDeviceSet, type TypoShadow, type TypoTarget,
 } from "@shared/studio/typo";
 
 const HELPERS = { isColor: isPartColor, safeUrl: (v: unknown) => (typeof v === "string" ? v : "") };
-const TARGET_LABEL: Record<TypoTarget, string> = { all: "Todo el texto", title: "Títulos", body: "Texto", link: "Enlaces", trigger: "Preguntas y pestañas" };
+const TARGET_LABEL: Record<TypoTarget, string> = { all: "Todo el texto", title: "Títulos", body: "Texto", link: "Enlaces", trigger: "Preguntas y pestañas", list: "Listas", eyebrow: "Antetítulo" };
 const DEVICE_LABEL: Record<Device, string> = { desktop: "Escritorio (base)", tablet: "Tableta", mobile: "Móvil" };
 const WRAP_LABEL: Record<string, string> = { balance: "Equilibrar líneas (titulares)", pretty: "Evitar palabra suelta al final", nowrap: "No saltar de línea", wrap: "Salto normal" };
 const HYPHEN_LABEL: Record<string, string> = { auto: "Automáticas", manual: "Solo las escritas", none: "Nunca" };
@@ -30,6 +30,8 @@ const INHERIT_LABEL: Record<string, string> = {
 };
 const WEIGHT_PRESETS = [300, 400, 450, 500, 550, 600, 650, 700, 800];
 const input = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
+/** Los márgenes se piensan en píxeles: es la primera unidad que se ofrece. */
+const SPACING_UNITS_PX = ["px", "em"] as const;
 
 type Setter = (key: string, value: unknown) => void;
 
@@ -140,6 +142,8 @@ const CANVAS_SEL: Record<TypoTarget, string> = {
   title: "h1,h2,h3,h4,h5,h6",
   body: "p,li,blockquote,dt,dd,figcaption",
   link: "p a,li a,blockquote a,h1 a,h2 a,h3 a,h4 a,h5 a,h6 a",
+  list: "ul,ol,li",
+  eyebrow: "[data-part=\"eyebrow\"],[data-part$=\".eyebrow\"]",
 };
 interface Computed { fontSize: string; fontWeight: string; lineHeight: string; letterSpacing: string; wordSpacing: string; color: string; textTransform: string; textDecorationLine: string; maxWidth: string; width: number }
 
@@ -278,6 +282,17 @@ export function TypographyEditor({ block, update }: { block: PageBlock; update: 
         {target === "body" && <NumUnit id={id("pg")} label={tx("Separación entre párrafos")} value={mine.paragraphGap} units={SPACING_UNITS} limits={TYPO_LIMITS.paragraphGap} step="0.1" onChange={(v) => set("paragraphGap", v)} />}
         {target === "body" && <p className="self-end text-xs text-muted-foreground">{tx("La separación actúa entre párrafos del texto enriquecido, no entre saltos de línea de un texto simple.")}</p>}
       </div>
+      {SPACED_TARGETS.has(target) && (
+        <fieldset className="space-y-1" data-typo-space>
+          <legend className="text-xs font-medium">{tx("Márgenes")}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <NumUnit id={id("sb")} label={tx("Espacio encima")} value={mine.spaceBefore} units={SPACING_UNITS_PX} limits={TYPO_LIMITS.space} step="1" onChange={(v) => set("spaceBefore", v)} />
+            <NumUnit id={id("sa")} label={tx("Espacio debajo")} value={mine.spaceAfter} units={SPACING_UNITS_PX} limits={TYPO_LIMITS.space} step="1" onChange={(v) => set("spaceAfter", v)} />
+            {target === "list" && <NumUnit id={id("ig")} label={tx("Separación entre elementos")} value={mine.itemGap} units={SPACING_UNITS_PX} limits={TYPO_LIMITS.space} step="1" onChange={(v) => set("itemGap", v)} />}
+          </div>
+          <p className="text-xs text-muted-foreground">{tx("Vacío = el margen de serie. Si el bloque ya separa sus piezas con un hueco, este margen se suma.")}</p>
+        </fieldset>
+      )}
       {mine.maxWidth && <Pick label={tx("Colocar la caja de texto")} value={mine.boxAlign} options={BOX_ALIGNS} labels={ALIGN_LABEL} empty={tx("Sin cambiar")} onChange={(v) => set("boxAlign", v)} />}
       <p className="text-xs text-muted-foreground">{tx("Interlineado: «×» es relativo a la letra; px y rem son exactos. El ancho en «ch» equivale a caracteres por línea.")}</p>
 

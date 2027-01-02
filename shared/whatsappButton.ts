@@ -8,6 +8,9 @@
  *  - Sin tema (cargando o error): sin botón, para no mostrar un número que quizá no sea el suyo.
  */
 
+import { sanitizeSvg, SVG_LIMITS } from "./studio/svgSafe";
+
+export const WHATSAPP_ICON_SVG_MAX = SVG_LIMITS.chars;
 export const LEGACY_WHATSAPP_PHONE = "34639576627";
 export const LEGACY_WHATSAPP_URL =
   "https://wa.me/34639576627?text=Hola%20Nayade%20Experiences%2C%20me%20gustar%C3%ADa%20recibir%20informaci%C3%B3n";
@@ -69,6 +72,8 @@ export interface WhatsappButtonConfig {
   corners: (typeof WHATSAPP_CORNERS)[number];
   /** Color del botón (#rrggbb) o "" para el verde de WhatsApp. */
   color: string;
+  /** Icono propio (SVG saneado por lista blanca); ausente = el de WhatsApp. */
+  iconSvg?: string;
   /** Texto visible de la píldora y saludo del globo, por idioma. */
   labels: Record<string, string>;
   greetings: Record<string, string>;
@@ -176,7 +181,9 @@ export function parseWhatsappButtonConfig(raw: string | null | undefined): Whats
   const o = v as Record<string, unknown>;
   const offset = (x: unknown, dflt: number) => (typeof x === "number" && Number.isFinite(x) ? Math.round(Math.min(WHATSAPP_OFFSET_MAX, Math.max(0, x))) : dflt);
   const link = typeof o.link === "string" ? (normalizeWhatsappLink(o.link) ?? "") : "";
+  const icon = typeof o.iconSvg === "string" && o.iconSvg.trim() ? sanitizeSvg(o.iconSvg) : null;
   return {
+    ...(icon?.ok ? { iconSvg: icon.svg } : {}),
     enabled: o.enabled !== false,
     position: oneOf(WHATSAPP_POSITIONS, o.position, "right"),
     messages: localeTexts(o.messages, WHATSAPP_MESSAGE_MAX),

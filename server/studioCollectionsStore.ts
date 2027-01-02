@@ -124,6 +124,10 @@ export class TenantDbCollectionStore implements CollectionStore {
     if (f.q) conds.push(sql`(title LIKE ${`%${f.q.replace(/[%_\\]/g, "\\$&")}%`} OR slug LIKE ${`%${f.q.replace(/[%_\\]/g, "\\$&")}%`})`);
     return (await rows(sql`SELECT * FROM studio_collection_entries WHERE ${sql.join(conds, sql` AND `)} ORDER BY sort_order ASC, id ASC`)).map(toEntry);
   }
+  async countEntries(collectionId: number) {
+    const [r] = await rows(sql`SELECT COUNT(*) AS n, COALESCE(SUM(status = 'published'), 0) AS p FROM studio_collection_entries WHERE collection_id = ${collectionId}`);
+    return { entries: Number(r.n), published: Number(r.p) };
+  }
   async publishedStamp(collectionId: number) {
     const [r] = await rows(sql`SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS m, COALESCE(SUM(version), 0) AS v FROM studio_collection_entries WHERE collection_id = ${collectionId} AND status = 'published'`);
     return `${Number(r.n)}.${Number(r.m)}.${Number(r.v)}`;

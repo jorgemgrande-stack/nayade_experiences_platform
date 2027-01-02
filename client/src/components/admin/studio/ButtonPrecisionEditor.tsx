@@ -26,7 +26,7 @@ const SIDES: ReadonlyArray<[BxSide, string]> = [["t", "Arriba"], ["r", "Derecha"
 const CORNERS = [["tl", "Arriba izquierda"], ["tr", "Arriba derecha"], ["br", "Abajo derecha"], ["bl", "Abajo izquierda"]] as const;
 
 /** Código SVG propio: se guarda al salir del campo y solo si pasa el mismo saneador que el resto de iconos. */
-function OwnSvgField({ id, value, onSave }: { id: string; value: string; onSave: (svg: string | undefined) => void }) {
+export function OwnSvgField({ id, value, onSave }: { id: string; value: string; onSave: (svg: string | undefined) => void }) {
   const tx = useStudioText();
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState("");
@@ -234,6 +234,8 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
               <select id={`${id}-iside`} value={effectiveIconPlace(own.icon, item === undefined && !ownsData)} className={fieldCls} onChange={(e) => nested("icon", { place: e.target.value as "before", side: undefined }, "iside")}>
                 <option value="before">{tx("Antes del texto")}</option>
                 <option value="after">{tx("Después del texto")}</option>
+                <option value="top">{tx("Encima del texto")}</option>
+                <option value="bottom">{tx("Debajo del texto")}</option>
               </select>
             </div>
             <NumField id={`${id}-isz`} label={tx("Tamaño")} value={own.icon?.size} min={8} max={64} suffix="px" onChange={(n) => nested("icon", { size: n }, "isz")} />
@@ -433,6 +435,18 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
         </div>
         <p className="text-xs text-muted-foreground">{state === "hover" ? tx("Solo en dispositivos con ratón; en pantallas táctiles no se aplica.") : state === "focus" ? tx("Solo al navegar con teclado (:focus-visible).") : state === "disabled" ? tx("Se aplica cuando el botón está marcado como deshabilitado.") : tx("Mientras se mantiene pulsado.")}</p>
         <StateFields st={`${id}-${state}`} state={state} v={bx?.states?.[state] ?? {}} onChange={(v) => write((cur) => setBxState(cur, state, v), `st-${state}`)} />
+        {(state === "hover" || state === "active") && (
+          <div className="space-y-1.5" data-bx-state-icon={state}>
+            <div className="flex items-center gap-1">
+              <label htmlFor={`${id}-${state}-icon`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Otro icono en este estado")}</label>
+              <select id={`${id}-${state}-icon`} value={bx?.states?.[state]?.icon ?? ""} className={fieldCls} onChange={(e) => write((cur) => setBxState(cur, state, { ...(cur?.states?.[state] ?? {}), icon: e.target.value || undefined }), `st-${state}-icon`)}>
+                <option value="">{tx("El mismo")}</option>
+                {FEATURE_ICONS.map((i) => <option key={i.value} value={i.value}>{i.label}</option>)}
+              </select>
+            </div>
+            <OwnSvgField key={`${block.id}-${item ?? "all"}-${state}-${bx?.states?.[state]?.svg ?? ""}`} id={`${id}-${state}-svg`} value={bx?.states?.[state]?.svg ?? ""} onSave={(svg) => write((cur) => setBxState(cur, state, { ...(cur?.states?.[state] ?? {}), svg }), `st-${state}-svg`)} />
+          </div>
+        )}
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={!!bx?.disabled} onChange={(e) => write((cur) => normalizeButtonPrecision({ ...(cur ?? {}), disabled: e.target.checked ? true : undefined }), "disabled")} />{tx("Marcar el botón como deshabilitado (no se puede pulsar)")}
         </label>

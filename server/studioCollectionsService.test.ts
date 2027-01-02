@@ -29,6 +29,7 @@ class MemStore implements CollectionStore {
   async listEntries(cid: number, f: { status?: string; category?: string; q?: string } = {}) {
     return this.entries.filter((e) => e.collectionId === cid && (!f.status || e.status === f.status) && (!f.category || e.category === f.category) && (!f.q || e.title.toLowerCase().includes(f.q.toLowerCase()))).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id).map((e) => ({ ...e }));
   }
+  async countEntries(cid: number) { const es = await this.listEntries(cid); return { entries: es.length, published: es.filter((e) => e.status === "published").length }; }
   async publishedStamp(cid: number) { const es = await this.listEntries(cid, { status: "published" }); return `${es.length}.${Math.max(0, ...es.map((e) => e.updatedAt))}.${es.reduce((n, e) => n + e.version, 0)}`; }
   keyReads = 0;
   loaded: number[] = [];

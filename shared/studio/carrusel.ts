@@ -82,6 +82,16 @@ export interface CarouselPro {
   controlsAlign?: Partial<Record<CarDev, "start" | "center" | "end">>;
   controlsInset?: Partial<Record<CarDev, number>>;
   controlsPlace?: Partial<Record<CarDev, "below" | "above">>;
+  /** 034: anchuras propias (px) donde empiezan tableta y ordenador en este carrusel; sin ellas, las del sitio */
+  breaks?: { tablet?: number; desktop?: number };
+  /** 034: orden dentro de la diapositiva (foto y pie, o los módulos de la columna) por dispositivo */
+  stackBy?: Partial<Record<CarDev, "normal" | "reverse">>;
+}
+
+/** Cortes efectivos de un carrusel: los propios mandan sobre los del sitio; tableta nunca empieza después que ordenador. */
+export function ownBreakpoints(own: CarouselPro["breaks"], site: { tablet: number; desktop: number }): { tablet: number; desktop: number } {
+  const desktop = own?.desktop ?? Math.max(site.desktop, own?.tablet ?? 0);
+  return { tablet: Math.min(own?.tablet ?? site.tablet, desktop), desktop };
 }
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback);
@@ -152,6 +162,11 @@ function controlExtras(g: (name: string) => unknown, col: (v: unknown) => string
     controlsInset: byDevice((s) => freeNumber(g("controlsInset" + s), 0, 60)),
     controlsPlace: byDevice((s) => one("controlsPlace" + s, ["below", "above"] as const)),
   };
+  const bpTablet = freeNumber(g("bpTablet"), 200, 4000, 0);
+  const bpDesktop = freeNumber(g("bpDesktop"), 200, 4000, 0);
+  if (bpTablet !== undefined || bpDesktop !== undefined) out.breaks = { ...(bpTablet !== undefined ? { tablet: bpTablet } : {}), ...(bpDesktop !== undefined ? { desktop: bpDesktop } : {}) };
+  const stack = byDevice((s) => one("stack" + s, ["normal", "reverse"] as const));
+  if (stack && Object.values(stack).includes("reverse")) out.stackBy = stack;
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Partial<CarouselPro>;
 }
 
@@ -298,10 +313,17 @@ export interface SizesOpts {
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** Cortes de un carrusel en la forma que usan `sizes` y el reparto (`mobile` = fin del móvil, `tablet` = fin de la tableta). */
+function carBreaks(pro: CarouselPro): CarBreakpoints {
+  if (!pro.breaks) return CAROUSEL_BREAKPOINTS;
+  const b = ownBreakpoints(pro.breaks, { tablet: CAROUSEL_BREAKPOINTS.mobile, desktop: CAROUSEL_BREAKPOINTS.tablet });
+  return { mobile: b.tablet, tablet: b.desktop };
+}
+
 /** Ancho en px CSS que ocupa una diapositiva con esa anchura de pantalla. */
 export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: SizesOpts = {}): number {
   const container = opts.container !== false;
-  const dev = carDeviceAt(viewport, opts.breakpoints);
+  const dev = carDeviceAt(viewport, opts.breakpoints ?? carBreaks(pro));
   const content = container ? Math.min(viewport, PAGE_MAX_WIDTH) - 2 * containerPad(viewport) : viewport;
   const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;
   if (own) return r2(Math.min(own, content));
@@ -315,7 +337,7 @@ export function carouselSlotWidth(viewport: number, pro: CarouselPro, opts: Size
  */
 export function carouselImageSizes(pro: CarouselPro, opts: SizesOpts = {}): string {
   const container = opts.container !== false;
-  const bp = opts.breakpoints ?? CAROUSEL_BREAKPOINTS;
+  const bp = opts.breakpoints ?? carBreaks(pro);
   const slot = (viewport: number, content: string): string => {
     const dev = carDeviceAt(viewport, bp);
     const own = !pro.fade && pro.widths.some((w) => w !== undefined) ? (opts.index !== undefined ? pro.widths[opts.index] : Math.max(...pro.widths.map((w) => w ?? 0))) : undefined;

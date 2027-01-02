@@ -15,11 +15,12 @@ import { LinkPicker, type LinkTarget } from "@/components/admin/pageBuilder/Bloc
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 import { ExactLogo } from "@/components/admin/studio/ExactLogo";
 import { ExactTypography } from "@/components/admin/studio/ExactTypography";
+import { WeightField } from "@/components/admin/studio/ButtonPrecisionEditor";
 import { PartBoxFields } from "@/components/admin/studio/PartBoxFields";
 import { ScopeBadge, StudioDeviceContext } from "@/components/admin/studio/DeviceDesign";
 import { blockLabel, readBlockText, type PageBlock } from "@shared/pageBlocks";
 import {
-  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartBox, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
+  PART_ALIGN, PART_ENUMS, PART_SIZE, PART_TOKENS, blockParts, partHidden, partIdle, partKind, partLinkKey, partSvgKey, setPartExtra, type PartEnumProp, copyItemStyle, hiddenParts, pasteItemStyle, isPartColor, setPartBox, setPartButton, setPartFx, setPartLogo, setPartType, partPath, partValue, partWeight, setPartWeight, PART_WEIGHT_PRESETS, resetPartStyle, setPartColor, setPartDevice, setPartHidden,
   type PartAlign, type PartSize, type StyleClip,
 } from "@shared/studio/parts";
 
@@ -137,6 +138,30 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
           ))}
         </div>
         <p className="text-xs text-muted-foreground">{cur ? tx("Propio de esta parte") : tx("Heredado del bloque y del sitio")}</p>
+      </div>
+    );
+  };
+  // Grosor: pasos habituales (también intermedios) y valor exacto, para el tamaño de pantalla activo
+  const weightControl = () => {
+    const cur = partWeight(style, device);
+    const own = device === "desktop" ? !!(style?.weight || style?.type?.fontWeight !== undefined) : style?.[device]?.type?.fontWeight !== undefined;
+    const put = (n: number | undefined) => set((b) => setPartWeight(b, partKey, device, n), `weight:${device}`);
+    return (
+      <div className="space-y-1" data-part-prop="weight">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium">{tx("Grosor")}</span>
+          {own && <Reset label={tx("Restablecer «{p}» de «{v}»", { p: tx("Grosor"), v: where })} onClick={() => put(undefined)} />}
+        </div>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={tx("Grosor")}>
+          {PART_WEIGHT_PRESETS.map((w) => (
+            <button key={w} type="button" aria-pressed={cur === w} onClick={() => put(w)}
+              className={cn("flex-1 rounded-md border px-1.5 py-1.5 text-xs hover:bg-muted", cur === w ? "border-primary bg-primary/10 font-semibold" : "border-border")}>{w}</button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">{tx("Otro grosor (100-900)")}
+          <WeightField id={`pw-${device}`} listId={`pw-${device}-list`} value={cur} placeholder="—" onCommit={put} />
+        </label>
+        <p className="text-xs text-muted-foreground">{own ? tx("Propio de esta parte") : tx("Heredado del bloque y del sitio")}. {tx("Los valores intermedios solo se notan con tipografías variables.")}</p>
       </div>
     );
   };
@@ -262,7 +287,7 @@ export function PartInspector({ block, partKey, update, onBlock, targets }: { bl
         <details className="space-y-3 rounded-lg border border-border p-3" data-part-typography open={!!(style?.weight || style?.italic || style?.upper || style?.underline || style?.leading || style?.tracking || style?.type || style?.tablet?.type || style?.mobile?.type)}>
           <summary className="cursor-pointer text-sm font-medium">{tx("Tipografía")}</summary>
           <div className="mt-3 space-y-3">
-            {choice("weight", "Grosor", PART_ENUMS.weight)}
+            {weightControl()}
             <div className="flex gap-1" role="group" aria-label={tx("Estilo del texto")}>{flag("italic", "Cursiva")}{flag("upper", "Mayúsculas")}{flag("underline", "Subrayado")}</div>
             {choice("leading", "Interlineado", PART_ENUMS.leading)}
             {choice("tracking", "Espaciado de letras", PART_ENUMS.tracking)}

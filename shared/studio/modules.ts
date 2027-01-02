@@ -176,6 +176,21 @@ const INHERIT = { value: "inherit", label: "Como en la pantalla mayor" };
 const ARROW_POS_DEVICE = [INHERIT, { value: "inside", label: "Sobre las diapositivas" }, { value: "outside", label: "A los lados, fuera" }, { value: "below", label: "Debajo, junto a los puntos" }];
 const CONTROLS_ALIGN_DEVICE = [INHERIT, { value: "center", label: "Centrado" }, { value: "start", label: "Al principio" }, { value: "end", label: "Al final" }];
 const CONTROLS_PLACE_DEVICE = [INHERIT, { value: "below", label: "Debajo" }, { value: "above", label: "Encima" }];
+const STACK = [{ value: "normal", label: "Como está" }, { value: "reverse", label: "Invertido (lo último, arriba)" }];
+const STACK_DEVICE = [INHERIT, ...STACK];
+/** 034: cortes propios del carrusel y orden dentro de la diapositiva (solo donde la diapositiva tiene varias piezas). */
+function carouselOwnLayoutFields(p: string, when: { key: string; value: string }): FieldDef[] {
+  const k = (n: string) => carKey(p, n);
+  const o = { optional: true as const, onlyWhen: when };
+  return [
+    { key: k("bpTablet"), label: "Este carrusel usa tableta desde (px)", kind: "text", ...o, max: 4, placeholder: "768", hint: "De 200 a 4000. Vacío = el corte del sitio. El lienzo enseña el tamaño que estás diseñando; el corte propio se comprueba en la vista previa." },
+    { key: k("bpDesktop"), label: "Este carrusel usa ordenador desde (px)", kind: "text", ...o, max: 4, placeholder: "1024", hint: "De 200 a 4000. Vacío = el corte del sitio." },
+    { key: k("stack"), label: "Orden dentro de la diapositiva en ordenador", kind: "select", ...o, options: STACK, hint: "Cambia lo que se ve, no el orden de lectura con teclado o lector de pantalla." },
+    { key: k("stackTablet"), label: "Orden dentro de la diapositiva en tableta", kind: "select", ...o, options: STACK_DEVICE },
+    { key: k("stackMobile"), label: "Orden dentro de la diapositiva en móvil", kind: "select", ...o, options: STACK_DEVICE },
+  ];
+}
+
 function carouselExtraFields(p: string, when: { key: string; value: string }, full: boolean): FieldDef[] {
   const k = (n: string) => carKey(p, n);
   const o = { optional: true as const, onlyWhen: when };
@@ -373,12 +388,20 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "overlap", label: "Montar sobre el bloque anterior", kind: "select", optional: true, options: [{ value: "none", label: "No" }, { value: "s", label: "Poco" }, { value: "m", label: "Medio" }, { value: "l", label: "Bastante" }, { value: "xl", label: "Mucho" }] },
     { key: "overlapMobile", label: "Solape en el móvil", kind: "select", optional: true, options: [{ value: "same", label: "Como en ordenador" }, { value: "off", label: "Sin solape" }, { value: "s", label: "Poco" }] },
     { key: "vspace", label: "Espacio vertical de la sección", kind: "select", options: [{ value: "normal", label: "Normal" }, { value: "compact", label: "Reducido" }, { value: "none", label: "Sin espacio" }] },
-    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }] },
+    { key: "composition", label: "Composición", kind: "select", options: [{ value: "default", label: "Columnas normales" }, { value: "split", label: "Portada dividida (foto a sangre)" }, { value: "carousel", label: "Carrusel (cada columna es una diapositiva de contenido libre)" }, { value: "flip", label: "Anverso y reverso (dos columnas: la primera es el anverso)" }, { value: "disclosure", label: "Desplegables (cada contenedor de la columna es un apartado)" }] },
+    { key: "discFirstOpen", label: "Primer apartado abierto", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }], hint: "Cada contenedor de la columna es un apartado: su primer bloque es el título que se pulsa y el resto, el contenido. En el lienzo se ven todos abiertos." },
+    { key: "discExclusive", label: "Solo uno abierto a la vez", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "discToggleAll", label: "Botones Abrir todo y Cerrar todo", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "discCount", label: "Contador de apartados abiertos", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "discDeepLink", label: "Enlace directo a cada apartado", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
+    { key: "discMarker", label: "Indicador de cada apartado", kind: "select", optional: true, onlyWhen: { key: "composition", value: "disclosure" }, options: [{ value: "chevron", label: "Flecha" }, { value: "plus", label: "Signo más" }, { value: "none", label: "Sin indicador" }] },
+    { key: "discMarkerColor", label: "Color del indicador", kind: "color", optional: true, onlyWhen: { key: "composition", value: "disclosure" } },
     { key: "carAutoplay", label: "Avance automático del carrusel", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí" }] },
     { key: "carInterval", label: "Segundos por diapositiva", kind: "text", optional: true, max: 3, placeholder: "5", onlyWhen: { key: "composition", value: "carousel" } },
     { key: "carOverflow", label: "Recorte de la diapositiva", kind: "select", optional: true, onlyWhen: { key: "composition", value: "carousel" }, options: [{ value: "clip", label: "Recortar lo que sobresale" }, { value: "visible", label: "Dejar sobresalir (giro, placa, sombra, pie flotante)" }] },
     ...carouselExtraFields("car", { key: "composition", value: "carousel" }, true),
-  ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Dentro de una sección cabe otra sección (un nivel)." }),
+    ...carouselOwnLayoutFields("car", { key: "composition", value: "carousel" }),
+  ], { note: "Arrastra módulos de la biblioteca a cualquier columna, o usa «Añadir a la columna». Si quitas columnas, su contenido pasa a la última que queda. Las secciones se pueden anidar hasta dos niveles." }),
   mod("modal", "estructura", "modal", "ventana emergente modal popup pop-up dialogo aviso ficha detalle", [
     { key: "title", label: "Título de la ventana", kind: "text", max: 200, inline: true },
     { key: "imageUrl", label: "Imagen (opcional)", kind: "image", altKey: "imageAlt" },
@@ -425,6 +448,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "caption", label: "Pie de foto (opcional)", kind: "text", max: 300, inline: true },
     { key: "size", label: "Tamaño", kind: "select", options: [{ value: "medium", label: "Normal" }, { value: "wide", label: "Ancho" }] },
     { key: "shape", label: "Forma", kind: "select", optional: true, options: [{ value: "default", label: "Rectangular" }, { value: "circle", label: "Círculo" }] },
+    { key: "emptySlot", label: "Si no hay imagen", kind: "select", optional: true, options: [{ value: "off", label: "No mostrar nada" }, { value: "on", label: "Reservar el hueco" }], hint: "Con «Reservar el hueco», la web pinta un recuadro con la proporción elegida hasta que subas la imagen." },
     { key: "ratio", label: "Proporción en ordenador", kind: "select", options: RATIO_OPTIONS },
     { key: "ratioMobile", label: "Proporción en móvil", kind: "select", options: RATIO_OPTIONS },
     { key: "focusX", label: "Punto focal horizontal", kind: "select", options: FOCUS_X_OPTIONS },
@@ -763,6 +787,8 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "selectorAlign", label: "Alineación del selector", kind: "select", optional: true, options: [{ value: "start", label: "Al principio" }, { value: "center", label: "Centrado" }, { value: "end", label: "Al final" }] },
     { key: "selectorStyle", label: "Estilo del selector", kind: "select", optional: true, options: [{ value: "underline", label: "Subrayado" }, { value: "pills", label: "Píldoras" }, { value: "segmented", label: "Segmentado" }], hint: "Solo con las pestañas arriba o debajo del contenido." },
     { key: "selectorBarColor", label: "Fondo de la barra del selector", kind: "color", optional: true },
+    { key: "mobileSelector", label: "Selector en móvil", kind: "select", optional: true, options: [{ value: "wrap", label: "Varias líneas" }, { value: "scroll", label: "Tira horizontal deslizable" }], hint: "Solo en pantallas de móvil. La tira se desliza con el dedo o se recorre con las flechas del teclado." },
+    { key: "bulletColor", label: "Color de la marca de los puntos", kind: "color", optional: true },
     { key: "panelOrder", label: "Orden del interior de cada pestaña", kind: "order", optional: true, options: TAB_PARTS, hint: "Sube o baja cada parte: por ejemplo, el texto antes que la imagen. Cada pestaña puede tener su propio orden." },
     { key: "panelOrderTablet", label: "Orden del interior en tableta y móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto del general en pantallas de hasta 1023 px. No cambia las pestañas con orden propio." },
     { key: "panelOrderMobile", label: "Orden del interior en móvil", kind: "order", optional: true, options: TAB_PARTS, hint: "Solo si debe ser distinto en pantallas de hasta 767 px. Vacío: el de tableta." },
@@ -1003,6 +1029,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "progress", label: "Indicador de progreso", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (barra bajo el carrusel)" }] },
     { key: "thumbs", label: "Miniaturas", kind: "select", optional: true, onlyWhen: { key: "pro", value: "on" }, options: [{ value: "off", label: "No" }, { value: "on", label: "Sí (fila de miniaturas)" }] },
     ...carouselExtraFields("", { key: "pro", value: "on" }, false),
+    ...carouselOwnLayoutFields("", { key: "pro", value: "on" }),
     { key: "fit", label: "Proporción de las imágenes", kind: "select", optional: true, options: [{ value: "crop", label: "Recortar a 4:3" }, { value: "natural", label: "Cada imagen con su proporción (sin recortar)" }] },
   ], { note: "En móvil se ve un elemento y en tableta dos; se desplazan con el dedo, con las flechas o con el teclado. Los vídeos se reproducen al pulsarlos." }),
   mod("map", "contenido", "map", "mapa ubicacion sede oficinas donde estamos google maps openstreetmap contacto", [
@@ -1127,6 +1154,7 @@ export const MODULES: readonly ModuleDef[] = [
     { key: "iconGlyphPx", label: "Tamaño del dibujo (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     { key: "iconRadiusPx", label: "Radio de las esquinas (px)", kind: "text", optional: true, sparse: true, max: 4, advanced: true },
     ...spotFields("icon", "Posición del icono", "En el texto", "Superpone el icono sobre su elemento. Con foto, se ven las dos cosas.", { advanced: true }),
+    { key: "iconPlace", label: "Icono respecto al texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "top", label: "Encima del texto" }, { value: "bottom", label: "Debajo del texto" }, { value: "left", label: "A la izquierda del texto" }, { value: "right", label: "A la derecha del texto" }] },
     { key: "iconGap", label: "Separación entre icono y texto", kind: "select", optional: true, options: [{ value: "auto", label: "De serie" }, { value: "s", label: "Poca" }, { value: "l", label: "Amplia" }] },
     {
       key: "items", label: "Elementos", kind: "list", appearance: true, measures: true, max: 12, itemLabel: "Elemento", newItem: { icon: "check", title: "Nueva ventaja", text: "Descríbela en una frase.", linkLabel: "", linkUrl: "" },

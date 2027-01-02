@@ -8,10 +8,10 @@ import type { PageBlock } from "@shared/pageBlocks";
 import { mapBlock, syncSectionColumns } from "@shared/studio/tree";
 import { createSerialQueue } from "@shared/studio/serialQueue";
 import { sameContent } from "@shared/studio/sameContent";
+import { autosaveDelay, isRetryableSaveError, retryDelay } from "@shared/studio/autosave";
 import { withTimeout } from "@shared/studio/withTimeout";
 import { docReducer, initialDoc as initial } from "./history";
 
-const AUTOSAVE_MS = 1500;
 /** Si la red no responde en este tiempo, el guardado falla (botón Reintentar) en vez de quedarse en «Guardando…». */
 const SAVE_TIMEOUT_MS = 20_000;
 /** Tope de las peticiones de las demás operaciones de la cola: una colgada no puede dejar el guardado bloqueado. */
@@ -74,6 +74,10 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
   const savedBlocks = useRef<PageBlock[] | null>(null);
   const inFlight = useRef(false);
   const loadedFor = useRef<string | null>(null);
+  // Primer cambio aún sin enviar (tope de espera del autoguardado) y reintentos automáticos tras un fallo
+  const pendingSince = useRef<number | null>(null);
+  const retries = useRef(0);
+  const retryable = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const slugRef = useRef(slug);
@@ -84,6 +88,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!slug || !editor.data || loadedFor.current === slug || editor.isFetching) return;
     loadedFor.current = slug;
     savedRevision.current = 0;
+    pendingSince.current = null;
+    retries.current = 0;
     savedBlocks.current = editor.data.blocks as PageBlock[];
     tokenRef.current = (editor.data as { token?: string }).token ?? null;
     setConflict(false);
@@ -104,8 +110,8 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     s.revision !== savedRevision.current && (inFlight.current || !savedBlocks.current || !sameContent(s.blocks, savedBlocks.current));
   const dirty = pendingChanges(state);
 
-  // La función de guardar es estable: el autoguardado solo se programa al cambiar el documento (si un guardado falla,
-  // no se reintenta en bucle; se reintenta con el siguiente cambio o con «Guardar»)
+  // La función de guardar es estable: el autoguardado solo se programa al cambiar el documento. Si un guardado falla se
+  // reintenta unas pocas veces (autosave.ts), con el siguiente cambio o con «Guardar»
   const mutateRef = useRef<(v: { slug: string; blocks: PageBlock[]; baseToken?: string | null; force?: boolean }) => Promise<{ token?: string } | unknown>>(saveDraft.mutateAsync);
   mutateRef.current = locale ? (v) => saveTranslation.mutateAsync({ ...v, locale }) : saveDraft.mutateAsync;
 
@@ -132,9 +138,12 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (!target || loadedFor.current !== target) return false;
     if (conflictRef.current && !force) return false;
     if (s.revision === savedRevision.current) return true;
+    // Lo que se escriba a partir de aquí cuenta un plazo nuevo
+    pendingSince.current = null;
     // Deshecho hasta lo último guardado: no hay nada que enviar
     if (!force && savedBlocks.current && sameContent(s.blocks, savedBlocks.current)) {
       savedRevision.current = s.revision;
+      retries.current = 0;
       setError(null);
       setStatus("saved");
       return true;
@@ -149,6 +158,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
       if (force) setConflict(false);
       savedRevision.current = s.revision;
       savedBlocks.current = s.blocks;
+      retries.current = 0;
       setHasDraft(r?.hasDraft ?? true);
       setSavedAt(new Date());
       setError(null);
@@ -161,6 +171,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
         raiseConflict();
         return false;
       }
+      retryable.current = isRetryableSaveError(e);
       setStatus("error");
       setError((e as Error).message || "No se ha podido guardar el borrador");
       // No se sabe qué llegó al servidor: la próxima vez se envía aunque coincida con la foto anterior
@@ -239,9 +250,23 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     // En pausa mientras se pregunta qué hacer con los cambios pendientes
     if (paused || conflict || state.revision === savedRevision.current || loadedFor.current !== slug) return;
     setStatus((st) => (st === "saving" ? st : "pending"));
-    const t = setTimeout(() => void save(), AUTOSAVE_MS);
+    const now = Date.now();
+    pendingSince.current ??= now;
+    const t = setTimeout(() => void save(), autosaveDelay(now, pendingSince.current));
     return () => clearTimeout(t);
   }, [state.revision, slug, save, paused, conflict]);
+
+  // Tras un fallo de red o del servidor se reintenta solo, unas pocas veces y cada vez más tarde
+  useEffect(() => {
+    if (status !== "error" || paused || conflict || offline || !retryable.current || loadedFor.current !== slug) return;
+    const wait = retryDelay(retries.current);
+    if (wait === null) return;
+    const t = setTimeout(() => {
+      retries.current++;
+      void save();
+    }, wait);
+    return () => clearTimeout(t);
+  }, [status, slug, save, paused, conflict, offline]);
 
   /** Descarta lo que aún no se ha guardado: a partir de aquí este editor no escribe nada más. */
   const abandon = useCallback(() => {
@@ -272,6 +297,7 @@ export function useStudioDocument(slug: string | null, locale: string | null = n
     if (token) tokenRef.current = token;
     // `revision`: la que se envió. Lo escrito mientras tanto sigue pendiente y lo recoge el autoguardado.
     savedRevision.current = revision;
+    if (stateRef.current.revision === revision) pendingSince.current = null;
     // Con cambios escritos mientras tanto no se sabe cuál era la foto enviada: manda el número de cambios
     savedBlocks.current = stateRef.current.revision === revision ? stateRef.current.blocks : null;
     setHasDraft(draftRemains);
