@@ -4,6 +4,7 @@
  * Todo con campos y selectores, sin código. Vacío = el botón de siempre.
  */
 import { useContext, useState } from "react";
+import { sanitizeSvg } from "@shared/studio/svgSafe";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { StudioDeviceContext, ScopeBadge } from "@/components/admin/studio/DeviceDesign";
 import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
@@ -23,6 +24,28 @@ type Update = (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void;
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
 const SIDES: ReadonlyArray<[BxSide, string]> = [["t", "Arriba"], ["r", "Derecha"], ["b", "Abajo"], ["l", "Izquierda"]];
 const CORNERS = [["tl", "Arriba izquierda"], ["tr", "Arriba derecha"], ["br", "Abajo derecha"], ["bl", "Abajo izquierda"]] as const;
+
+/** Código SVG propio: se guarda al salir del campo y solo si pasa el mismo saneador que el resto de iconos. */
+function OwnSvgField({ id, value, onSave }: { id: string; value: string; onSave: (svg: string | undefined) => void }) {
+  const tx = useStudioText();
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState("");
+  const save = () => {
+    if (draft.trim() === value) return setError("");
+    if (!draft.trim()) { setError(""); return onSave(undefined); }
+    const r = sanitizeSvg(draft);
+    if (!r.ok) return setError(r.reason);
+    setError("");
+    onSave(r.svg);
+  };
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-xs text-muted-foreground">{tx("Icono propio (código SVG)")}</label>
+      <textarea id={id} rows={3} maxLength={20000} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={save} className="w-full rounded border border-border bg-background p-1.5 font-mono text-xs" />
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 function Sub({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -203,7 +226,8 @@ export function ButtonPrecisionEditor({ block, update }: { block: PageBlock; upd
             {FEATURE_ICONS.map((i) => <option key={i.value} value={i.value}>{i.label}</option>)}
           </select>
         </div>
-        {bx?.icon && (
+        <OwnSvgField key={`${block.id}-${item ?? "all"}-${bx?.svg ?? ""}`} id={`${id}-svg`} value={bx?.svg ?? ""} onSave={(svg) => write((cur) => normalizeButtonPrecision({ ...(cur ?? {}), svg }), "svg")} />
+        {(bx?.icon || bx?.svg) && (
           <>
             <div className="flex items-center gap-1">
               <label htmlFor={`${id}-iside`} className="w-16 shrink-0 text-xs text-muted-foreground">{tx("Posición")}</label>

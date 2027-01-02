@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEVICES } from "@shared/pageBlocks";
 import { DEVICE_MEDIA } from "@shared/studio/responsive";
+import { svgDataUri } from "@shared/studio/svgSafe";
 import { BX_ANY_BUTTON, type ButtonPrecision } from "@shared/studio/buttonPrecision";
 import { FEATURE_ICON_COMPONENTS } from "@/components/site/featureIcons";
 
@@ -26,8 +27,10 @@ function iconUri(key: string): string {
 
 export function bxIconCss(b: { id: string; type: string; bx?: ButtonPrecision }): string {
   const bx = b.bx;
-  if (!bx?.icon || !SAFE_ID.test(b.id)) return "";
-  const uri = iconUri(bx.icon);
+  if (!(bx?.icon || bx?.svg) || !SAFE_ID.test(b.id)) return "";
+  // El dibujo propio manda; se usa como máscara (toma el color del texto del botón), igual que los de la lista
+  const own = bx.svg ? svgDataUri(bx.svg) : "";
+  const uri = own ? `url("${own}")` : bx.icon ? iconUri(bx.icon) : "";
   if (!uri) return "";
   const root = `[data-qr="${b.id}"]`;
   const btn = `:is(${BX_ANY_BUTTON.split(",").map((x) => `${root} ${x}`).join(",")})`;

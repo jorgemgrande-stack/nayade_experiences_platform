@@ -36,3 +36,20 @@ describe("090: posición real del icono de un botón", () => {
     expect(buttonPrecisionCss({ id: "a", type: "cards", bx })).not.toContain("row-reverse");
   });
 });
+
+describe("084: SVG propio en botones", () => {
+  const svg = '<svg viewBox="0 0 24 24" onload="alert(1)"><script>alert(1)</script><path d="M0 0h24v24" fill="currentColor"/></svg>';
+
+  it("pasa por el saneador de siempre y manda sobre el icono de la lista", () => {
+    const bx = normalizeButtonPrecision({ icon: "star", svg })!;
+    expect(bx.svg).toContain("<path");
+    expect(bx.svg).not.toMatch(/script|onload/);
+    const css = bxIconCss({ id: "a", type: "cards", bx });
+    expect(css).toContain('mask:url("data:image/svg+xml;charset=utf-8,');
+    expect(css).not.toContain("<");
+  });
+
+  it("un código que no es un SVG seguro se descarta", () => {
+    expect(normalizeButtonPrecision({ svg: "<div>no</div>" })).toBeUndefined();
+  });
+});

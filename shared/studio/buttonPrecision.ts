@@ -12,6 +12,7 @@ import { DEVICES, type Device } from "../pageBlocks";
 import { DEVICE_MEDIA } from "./responsive";
 import { dimCss, normalizeDim, type Dim } from "./boxModel";
 import { isObj, lenCss, num, oneOf, type Len } from "./lengths";
+import { sanitizeSvg } from "./svgSafe";
 
 export const BX_PAD_UNITS = ["px", "rem", "em"] as const;
 export const BX_RADIUS_UNITS = ["px", "rem", "%"] as const;
@@ -69,6 +70,8 @@ export interface BxState_ { bg?: string; color?: string; border?: string; shadow
 export interface ButtonPrecision {
   /** Clave del icono (misma lista que los bloques de icono) */
   icon?: string;
+  /** Icono vectorial propio, ya reconstruido por la lista blanca de `svgSafe`; sustituye al de la lista */
+  svg?: string;
   /** Botón sin acción (aria-disabled), para mostrar el estado «deshabilitado» */
   disabled?: true;
   devices?: Partial<Record<Device, BxSpec>>;
@@ -217,6 +220,10 @@ export function normalizeButtonPrecision(raw: unknown): ButtonPrecision | undefi
   if (!isObj(raw)) return undefined;
   const out: ButtonPrecision = {};
   if (typeof raw.icon === "string" && ICON_RE.test(raw.icon)) out.icon = raw.icon;
+  if (typeof raw.svg === "string" && raw.svg.trim()) {
+    const r = sanitizeSvg(raw.svg);
+    if (r.ok) out.svg = r.svg;
+  }
   if (raw.disabled === true) out.disabled = true;
   if (isObj(raw.devices)) {
     const devices: NonNullable<ButtonPrecision["devices"]> = {};

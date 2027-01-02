@@ -1750,6 +1750,7 @@ function bxLinkProps(bx: ButtonPrecision | undefined, editing: boolean, index?: 
   return { "data-bx-btn": "", ...(index !== undefined ? { "data-bx-i": String(index) } : {}), ...(bx.disabled ? { "aria-disabled": "true", tabIndex: editing ? undefined : -1, onClick: editing ? undefined : (e: { preventDefault: () => void }) => e.preventDefault() } : {}) };
 }
 function BxIcon({ bx }: { bx: ButtonPrecision | undefined }) {
+  if (bx?.svg) return <span data-bx-icon="" aria-hidden className="inline-block h-4 w-4 shrink-0"><CustomSvgIcon svg={bx.svg} className="block h-full w-full object-contain" /></span>;
   const Icon = bx?.icon ? FEATURE_ICON_COMPONENTS[bx.icon] : undefined;
   return Icon ? <Icon data-bx-icon="" className="h-4 w-4 shrink-0" aria-hidden /> : null;
 }
@@ -2309,7 +2310,7 @@ function ButtonGroupBlock({ b, preview }: { b: BlockOf<"button_group">; preview?
           const link = (
             <SmartLink href={it.url || "#"} preview={preview} className={cn("studio-cta", it.variant === "link" && "inline-flex min-h-11 items-center justify-center border-b border-primary/50 text-base font-semibold text-primary hover:border-primary")} {...bxLinkProps(it.bx ?? d.bx, !!ed, it.bx ? i : undefined)}>
               <Txt k={`items.${i}.label`} value={it.label} placeholder="Texto del botón" />
-              <BxIcon bx={it.bx?.icon ? it.bx : d.bx} />
+              <BxIcon bx={it.bx?.icon || it.bx?.svg ? it.bx : d.bx} />
             </SmartLink>
           );
           return it.variant === "link" ? (
