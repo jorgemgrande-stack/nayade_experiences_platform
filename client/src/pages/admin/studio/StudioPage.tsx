@@ -1066,10 +1066,16 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
   const needsTrial = useMemo(() => confirmPublish && JSON.stringify(blocks).includes("\"type\":\"trial_signup\""), [confirmPublish, blocks]);
   const trialCfg = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: needsTrial, staleTime: 60_000, retry: false });
   const trialOpen = needsTrial && trialCfg.data ? !!trialCfg.data.endpoint : undefined;
+  // Tamaño del resumen publicado: lo mide el servidor al abrir la revisión (las traducciones no tienen ese tope)
+  const { mutate: measureSummary, reset: resetSummary, data: summarySize } = trpc.cms.pageSummarySize.useMutation();
+  useEffect(() => {
+    resetSummary();
+    if (confirmPublish && !lang) measureSummary({ blocks });
+  }, [confirmPublish, blocks, lang, measureSummary, resetSummary]);
   const publishIssues = useMemo((): PublishIssue[] => {
     if (!confirmPublish) return [];
     const compIssues: PublishIssue[] = !globals.loaded ? [] : componentIssues(blocks, (k) => { const e = globals.lookup(k); return e ? { key: e.key, name: e.name, status: e.status, published: e.published } : undefined; }).map((i) => ({ blockId: i.blockId, block: blockLabel("global_ref"), message: i.message, params: i.params, ...(i.blocking ? { blocking: true } : {}) }));
-    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined), ...compIssues];
+    const base = [...prePublishIssues(blocks, priceReview, captchaReady, trialOpen, pagesQ.data ? pages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })) : undefined, summarySize?.bytes), ...compIssues];
     // ES-021: desbordes medidos en el lienzo de la vista activa (solo avisan)
     const m = measureCanvasOverflow();
     if (!m) return base;
@@ -1083,7 +1089,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
     });
     return [...base, ...extra];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup]);
+  }, [confirmPublish, blocks, priceReview, captchaReady, trialOpen, device, pagesQ.data, pages, globals.loaded, globals.lookup, summarySize]);
   // ES-008: estado del formulario seleccionado en la web publicada (solo se pregunta si el bloque lo necesita)
   const selForm = formNeeds(selected);
   const selTrial = trpc.public.studioTrialConfig.useQuery(undefined, { enabled: selForm.trial, staleTime: 60_000, retry: false });
@@ -1994,6 +2000,7 @@ function Studio({ routeSlug, content }: { routeSlug: string | null; content: Ret
                           : l.code === "flipUnseen" ? tx("Tarjeta {n}: la etiqueta, los datos y el precio no se ven con «Anverso y reverso» y no se incluyen.", { n: l.n ?? 0 })
                           : l.code === "blockField" ? tx("El ajuste «{field}» del módulo no tiene equivalente.", { field: fieldName(l.field ?? "") })
                           : l.code === "itemField" ? tx("Elemento {n}: el campo «{field}» no tiene un bloque equivalente.", { n: l.n ?? 0, field: fieldName(l.field ?? "") })
+                          : l.code === "tabBadge" ? tx("Pestaña {n}: la etiqueta pasa como texto destacado, sin su recuadro redondeado.", { n: l.n ?? 0 })
                           : l.code === "badgeState" ? tx("Tarjeta {n}: la insignia de estado no tiene un bloque equivalente.", { n: l.n ?? 0 })
                           : l.code === "rowsLook" ? tx("El fondo y el aspecto del módulo se aplican a la primera fila; el resto de filas llevan solo el espaciado lateral y el ancho.")
                           : l.code === "overlayIcon" ? tx("Tarjeta {n}: el icono pasa a la columna de la tarjeta, sin su posición sobre la foto; si es un archivo de imagen, revisa su tamaño.", { n: l.n ?? 0 })

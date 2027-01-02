@@ -419,6 +419,17 @@ export async function publishPage(slug: string, raw?: unknown, author?: string |
   });
 }
 
+/** HTML resumido que se guarda al publicar, con los bloques globales tal como se ven. Lo usan la publicación y el aviso previo. */
+async function summaryHtmlOf(blocks: PageBlock[]): Promise<string> {
+  const globals = await import("./studioGlobalBlocksSqlRepo");
+  return blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks);
+}
+
+/** Cuánto ocupará el resumen si se publica lo que hay en el editor (no guarda nada). */
+export async function pageSummaryBytes(raw: unknown): Promise<{ bytes: number }> {
+  return { bytes: Buffer.byteLength(await summaryHtmlOf(normalizeBlocks(raw)), "utf8") };
+}
+
 async function publishPageUnlocked(slug: string, raw?: unknown, author?: string | null) {
   const page = await requirePage(slug);
   let blocks: PageBlock[];
@@ -439,7 +450,7 @@ async function publishPageUnlocked(slug: string, raw?: unknown, author?: string 
     if (before?.length) await addVersion(slug, before, { author: null, note: "Versión publicada antes de Elephant Studio", at: page.updatedAt ? new Date(page.updatedAt) : new Date() });
   }
   // El HTML resumido (buscadores, mapa del sitio) lleva el texto de los bloques globales vinculados, tal como se ven; se calcula y se comprueba ANTES de escribir nada (columna TEXT de 64 KB)
-  const summaryHtml = assertSummaryFits(blocksToHtml((await globals.resolvePublicGlobals(blocks)) ?? blocks));
+  const summaryHtml = assertSummaryFits(await summaryHtmlOf(blocks));
   await savePageBlocks(slug, blocks.map((b, i) => ({ blockType: b.type, sortOrder: i, data: blockToRowData(b), isVisible: true })));
   await d.update(staticPages).set({ content: summaryHtml, isPublished: true, updatedAt: new Date() }).where(eq(staticPages.slug, slug));
   await discardPageDraft(slug);

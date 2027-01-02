@@ -59,11 +59,11 @@ import { createLiveCommit, type LiveCommit } from "@/components/admin/studio/liv
 import { bestTextColor, DARK_TEXT, LIGHT_TEXT } from "@shared/studio/contrast";
 import { primaryOf } from "@/lib/colorProbe";
 import { createPortal } from "react-dom";
-import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { useLegalHref } from "@/hooks/useLegalHref";
 import { offerBadgeText, siteUiText } from "@shared/siteUiText";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Bold, Subscript, Superscript, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Bold, Subscript, Superscript, BookmarkPlus, CalendarDays, ChevronDown, Copy, CornerLeftUp, EyeOff, GripVertical, Image as ImageIcon, Italic, Link2, List, MapPin, MoreHorizontal, Navigation, RotateCw, Newspaper, Paintbrush, Pencil, Play, Plus, Quote, ShoppingBag, Star, Trash2, Unlink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { contractHref, hasLinkedPlan, leadsToContract, linkedPriceView, manualPeriodHref, normalizePeriodConfig, readPriceRef, readWithPeriod, type BillingPeriod, type PeriodConfig } from "@shared/priceRef";
 import { applyPeriodFromUrl, registerPeriodControl, useBillingPeriod, usePeriodControlled } from "@/lib/billingPeriod";
@@ -879,7 +879,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
         <div className="container pb-10 md:contents">
           <picture className="contents">
             {d.mobileImageUrl && <MobileSource src={d.mobileImageUrl} />}
-            <img {...responsiveImage(d.imageUrl, "(max-width: 768px) 100vw, 60vw")} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="aspect-[16/10] w-full rounded-2xl object-cover md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:h-full md:w-3/5 md:rounded-none md:[mask-image:linear-gradient(to_right,transparent,#000_45%)]" fetchPriority={first ? "high" : undefined} />
+            <img {...responsiveImage(d.imageUrl, "(max-width: 768px) 100vw, 60vw")} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="aspect-[16/10] w-full rounded-2xl object-cover md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:h-full md:w-3/5 md:rounded-none md:[mask-image:linear-gradient(to_right,transparent,#000_45%)]" fetchPriority={first || d.imagePriority === "high" ? "high" : undefined} />
           </picture>
         </div>
       </section>
@@ -890,7 +890,7 @@ function HeroBlock({ b, first, preview }: { b: BlockOf<"hero">; first: boolean; 
       <section className="relative overflow-hidden">
         <div data-qr-height className={cn("relative container grid items-center gap-8 py-14 text-foreground md:grid-cols-2 md:gap-12 md:py-20", d.textY === "top" ? "md:items-start" : d.textY === "bottom" ? "md:items-end" : "")}>
           <div data-qr-box className="flex min-w-0 flex-col gap-4">{content}</div>
-          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" />
+          <img {...responsiveImage(d.imageUrl, IMAGE_SIZES.half)} alt={d.imageAlt} data-qs-frame="0" data-part={b.parts?.imageUrl ? "imageUrl" : undefined} className="h-auto w-full rounded-3xl border border-foreground/15 object-cover shadow-2xl" fetchPriority={d.imagePriority === "high" ? "high" : undefined} />
         </div>
       </section>
     );
@@ -2418,6 +2418,16 @@ function iconFlow(desktop?: string, tablet?: string, mobile?: string): string {
 const ICON_REST = "group-hover/ic:hidden group-focus-within/ic:hidden";
 const ICON_HOVER = "hidden group-hover/ic:block group-focus-within/ic:block";
 
+/** Cambio entre dos dibujos cuando el alternativo es propio: el SVG propio fija su `display`, así que se oculta la caja que lo envuelve. */
+function IconSwap({ rest: Rest, hover: Hover, className, style }: { rest: ComponentType<{ className?: string; style?: CSSProperties; "aria-hidden"?: boolean }>; hover: ComponentType<{ className?: string; style?: CSSProperties; "aria-hidden"?: boolean }>; className: string; style?: CSSProperties }) {
+  return (
+    <>
+      <span className="flex group-hover/ic:hidden group-focus-within/ic:hidden"><Rest className={className} style={style} aria-hidden /></span>
+      <span data-icon-hover className="hidden group-hover/ic:flex group-focus-within/ic:flex"><Hover className={className} style={style} aria-hidden /></span>
+    </>
+  );
+}
+
 function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const d = b.data;
   const ed = useContext(StudioEditContext);
@@ -2426,12 +2436,16 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
   const colors = iconColors(d);
   const flow = iconFlow(d.layout, d.layoutTablet, d.layoutMobile);
-  const Hover = !d.svg && d.hoverIcon ? FEATURE_ICON_COMPONENTS[d.hoverIcon] : undefined;
+  const Hover = d.hoverSvg ? svgIconComponent(d.hoverSvg) : !d.svg && d.hoverIcon ? FEATURE_ICON_COMPONENTS[d.hoverIcon] : undefined;
   const body = (
     <>
       <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn(flow.includes("flex-row") && "shrink-0", "flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"), colors.className)} style={{ ...own.box, ...colors.vars }}>
-        <Icon className={cn(size.icon, Hover && ICON_REST)} style={own.glyph} aria-hidden />
-        {Hover && <Hover data-icon-hover className={cn(size.icon, ICON_HOVER)} style={own.glyph} aria-hidden />}
+        {Hover && d.hoverSvg ? <IconSwap rest={Icon} hover={Hover} className={size.icon} style={own.glyph} /> : (
+          <>
+            <Icon className={cn(size.icon, Hover && ICON_REST)} style={own.glyph} aria-hidden />
+            {Hover && <Hover data-icon-hover className={cn(size.icon, ICON_HOVER)} style={own.glyph} aria-hidden />}
+          </>
+        )}
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
     </>
@@ -2746,8 +2760,8 @@ function FeaturesBlock({ b, first, preview }: { b: BlockOf<"features">; first: b
           const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
           const sk = skinOf(it.app);
           const pad = ownPad(it.app, `${b.id}-${i}`);
-          const Hover = !it.svg && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
-          const glyph = (
+          const Hover = it.hoverSvg ? svgIconComponent(it.hoverSvg) : !it.svg && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
+          const glyph = Hover && it.hoverSvg ? <IconSwap rest={Icon} hover={Hover} className={size?.icon ?? "h-5 w-5"} style={own.glyph} /> : (
             <>
               <Icon className={cn(size?.icon ?? "h-5 w-5", Hover && ICON_REST)} style={own.glyph} aria-hidden />
               {Hover && <Hover data-icon-hover className={cn(size?.icon ?? "h-5 w-5", ICON_HOVER)} style={own.glyph} aria-hidden />}
@@ -2804,7 +2818,7 @@ function FeaturePills({ b, preview, badge, badgeStyle, glyphClass, glyphStyle }:
       {d.items.map((it, i) => {
         const Icon = it.svg ? svgIconComponent(it.svg) : (FEATURE_ICON_COMPONENTS[it.icon] ?? FEATURE_ICON_COMPONENTS.check);
         const sk = skinOf(it.app);
-        const Hover = !it.svg && !it.imageUrl && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
+        const Hover = it.imageUrl ? undefined : it.hoverSvg ? svgIconComponent(it.hoverSvg) : !it.svg && it.hoverIcon ? FEATURE_ICON_COMPONENTS[it.hoverIcon] : undefined;
         return (
           <div key={i} data-fx="item" data-ia={sk.attr} style={sk.style} className={cn("inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-card px-4 py-2 text-card-foreground shadow-sm", d.iconGap === "s" ? "gap-1" : d.iconGap === "l" ? "gap-4" : "gap-2", Hover && "group/ic", sk.cls)}>
             {sk.layers}
@@ -2812,8 +2826,12 @@ function FeaturePills({ b, preview, badge, badgeStyle, glyphClass, glyphStyle }:
               <img {...partAttrs(ed, b, `items.${i}.imageUrl`)} {...responsiveImage(it.imageUrl, "32px")} alt={it.imageAlt ?? ""} loading="lazy" decoding="async" data-fx="icon" className="h-6 w-6 shrink-0 rounded-full object-cover" />
             ) : (
               <span data-fx="icon" {...partAttrs(ed, b, `items.${i}.icon`)} className={badge} style={badgeStyle}>
-                <Icon className={cn(glyphClass, Hover && ICON_REST)} style={glyphStyle} aria-hidden />
-                {Hover && <Hover data-icon-hover className={cn(glyphClass, ICON_HOVER)} style={glyphStyle} aria-hidden />}
+                {Hover && it.hoverSvg ? <IconSwap rest={Icon} hover={Hover} className={glyphClass} style={glyphStyle} /> : (
+                  <>
+                    <Icon className={cn(glyphClass, Hover && ICON_REST)} style={glyphStyle} aria-hidden />
+                    {Hover && <Hover data-icon-hover className={cn(glyphClass, ICON_HOVER)} style={glyphStyle} aria-hidden />}
+                  </>
+                )}
               </span>
             )}
             <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -4865,6 +4883,15 @@ function TabsSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview
   const chip = !side && (d.tabsStyle === "pills" || d.tabsStyle === "segmented") ? d.tabsStyle : null;
   const bar = !side && d.tabsBarColor ? d.tabsBarColor : undefined;
   const align = side ? "" : TABS_ALIGN[d.tabsAlign ?? "start"] ?? "";
+  // Numeración y señal de la pestaña activa, como en el módulo «Pestañas»; sin ellas, el HTML de siempre
+  const numbered = d.tabsNumbered === "on";
+  const arrow = d.tabsMark === "arrow";
+  const px = (v: string | undefined, min: number, max: number) => {
+    const n = v?.trim() ? Number(v.replace(",", ".")) : NaN;
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : undefined;
+  };
+  const numSize = px(d.tabsNumberSize, 20, 96), numRadius = px(d.tabsNumberRadius, 0, 48);
+  const numberBox = numSize !== undefined || numRadius !== undefined ? { ...(numSize !== undefined ? { width: numSize, height: numSize } : {}), ...(numRadius !== undefined ? { borderRadius: numRadius } : {}) } : undefined;
   const onKey = (e: React.KeyboardEvent) => {
     const next = side ? "ArrowDown" : "ArrowRight";
     const prev = side ? "ArrowUp" : "ArrowLeft";
@@ -4884,6 +4911,7 @@ function TabsSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview
       : side
       ? cn("flex min-h-14 w-full items-center rounded-2xl border px-4 py-3 text-left transition-colors", on ? "border-primary bg-primary/10 text-foreground shadow-sm" : "border-border bg-card/40 text-muted-foreground hover:text-foreground")
       : cn("min-h-11 border-b-2 px-4 py-2 focus-visible:ring-inset", bottom && "border-b-0 border-t-2", on ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"),
+    (numbered || arrow) && (side ? "gap-3" : "inline-flex items-center gap-2"),
   );
   const one = (x: PageBlock) => <BlockList blocks={[x]} parent={b.id} col={0} preview={preview} pageTitle={pageTitle} firstTitled={-1} />;
   const tablist = (
@@ -4902,8 +4930,14 @@ function TabsSection({ b, preview, pageTitle }: { b: BlockOf<"section">; preview
       {items.map((x, i) => {
         const head = x.data.columns.flatMap((c) => c.blocks)[0];
         return (
-          <div key={x.id} role="tab" id={`${uid}-t${i}`} aria-controls={`${uid}-p${i}`} aria-selected={i === current} tabIndex={i === current ? 0 : -1} onClick={() => choose(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(i); } }} className={tabClass(i === current)}>
-            {one(head)}
+          <div key={x.id} role="tab" id={`${uid}-t${i}`} aria-controls={`${uid}-p${i}`} aria-selected={i === current} tabIndex={i === current ? 0 : -1} onClick={() => choose(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); choose(i); } }} className={tabClass(i === current)}>
+            {numbered || arrow ? (
+              <>
+                {numbered && <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold", i === current ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")} style={numberBox}>{String(i + 1).padStart(2, "0")}</span>}
+                <div className="min-w-0 flex-1">{one(head)}</div>
+                {arrow && <ArrowRight className={cn("h-4 w-4 shrink-0", i !== current && "invisible")} aria-hidden="true" />}
+              </>
+            ) : one(head)}
           </div>
         );
       })}

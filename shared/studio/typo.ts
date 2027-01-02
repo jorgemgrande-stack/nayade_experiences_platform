@@ -94,6 +94,8 @@ export interface TypoSet extends TypoDeviceSet {
   inherit?: InheritKey[];
   /** Dispositivos en los que los saltos de línea (<br>) del texto no se aplican */
   hideBr?: Device[];
+  /** Solo en `all`: los saltos escritos en los textos de párrafo del bloque se ven (los textos con formato no cambian) */
+  keepBr?: boolean;
 }
 export interface TypoStyle extends TypoSet { tablet?: TypoDeviceSet; mobile?: TypoDeviceSet }
 export type BlockTypo = Partial<Record<TypoTarget, TypoStyle>>;
@@ -253,6 +255,7 @@ function normalizeStyle(raw: unknown, isColor: ColorCheck): TypoStyle | undefine
     const d = DEVICES.filter((x) => (raw.hideBr as unknown[]).includes(x));
     if (d.length) out.hideBr = d;
   }
+  if (raw.keepBr === true) out.keepBr = true;
   for (const d of ["tablet", "mobile"] as const) {
     const src = raw[d];
     if (isObj(src)) {
@@ -400,12 +403,19 @@ function baseDecls(s: TypoStyle): string {
 const gapRules = (root: string, s: TypoDeviceSet) =>
   s.paragraphGap ? `${root} p+p{margin-top:${s.paragraphGap.v}${s.paragraphGap.u}!important}${root} p:has(+p){margin-bottom:0!important}` : "";
 
+/**
+ * Textos de párrafo cuyos saltos escritos se pueden respetar. Quedan fuera los contenedores de texto con formato (allí los saltos del
+ * código no son del texto). `:not(#_)` solo sube la especificidad para que «Ajuste de línea» no vuelva a juntar las líneas.
+ */
+const KEEP_BR_SEL = `:where(p,li,blockquote,dt,dd,figcaption,.whitespace-pre-line):not(#_):not([class*=":decoration-primary"] *,[data-carousel-free] *)`;
+
 /** Hoja de estilos de la tipografía de un bloque; `""` si no tiene `typo`. Se acota a `[data-qr="id"]` y gana a los estilos de los componentes. */
 export function typoCss(block: { id: string; typo?: BlockTypo }): string {
   const t = block.typo;
   if (!t || !/^[a-z0-9-]{1,40}$/i.test(block.id)) return "";
   const root = `[data-qr="${block.id}"]`;
-  let css = "";
+  const keep = t.all?.keepBr ? `${root} ${KEEP_BR_SEL}` : "";
+  let css = keep ? `${keep}{white-space:pre-line!important}` : "";
   for (const target of TYPO_TARGETS) {
     const s = t[target];
     if (!s) continue;
@@ -419,7 +429,9 @@ export function typoCss(block: { id: string; typo?: BlockTypo }): string {
     for (const d of DEVICES) {
       let dev = "";
       if (d !== "desktop") dev += deviceDecls(s[d] ?? {}, new Set<string>(s.inherit ?? []));
-      const hide = s.hideBr?.includes(d) ? `${root} ${target === "link" ? TARGET_SEL.link : TARGET_SEL[target]} br{display:none!important}` : "";
+      let hide = s.hideBr?.includes(d) ? `${root} ${target === "link" ? TARGET_SEL.link : TARGET_SEL[target]} br{display:none!important}` : "";
+      // Un salto escrito en un texto simple no es un <br>: se ignora devolviendo el espaciado normal (las palabras no se pegan)
+      if (hide && keep && (target === "all" || target === "body" || target === "list" || target === "eyebrow")) hide += `${keep}${target === "all" || target === "body" ? "" : TARGET_SEL[target]}{white-space:normal!important}`;
       const rules = (dev ? `${sel}{${dev}}` : "") + (d !== "desktop" ? spaceRules(root, target, s[d] ?? {}) + gapRules(root, s[d] ?? {}) : "") + hide;
       if (rules) css += `@media ${DEVICE_MEDIA[d]}{${rules}}`;
     }

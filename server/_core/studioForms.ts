@@ -128,6 +128,8 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
   if ((input.website ?? "").trim() !== "") return { kind: "spam" };
   if (typeof input.elapsedMs === "number" && input.elapsedMs < FORM_MIN_FILL_MS) return { kind: "spam" };
   const errors: Record<string, string> = {};
+  // Texto de error propio (el del formulario traducido, si lo hay); vacío, el de serie
+  const msg = (key: "requiredError" | "checkboxError" | "emailError" | "phoneError" | "consentError" | "fileTypeError" | "fileSizeError", std: string) => ctx.localized?.[key]?.trim() || form[key]?.trim() || std;
   const answers: Array<[string, string]> = [];
   let name = "";
   let firstName = "";
@@ -152,9 +154,9 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
         const max = fileMaxBytes(f.maxMb);
         // La extensión debe estar admitida Y el contenido tiene que ser de verdad de ese tipo
         if (!format || !up.data.length || detectContentType(up.data, format.mime) !== format.mime) {
-          errors[key] = `Adjunta un archivo válido (${fileFormatNames(f.accept)}).`;
+          errors[key] = msg("fileTypeError", "Adjunta un archivo válido ({formats}).").replace("{formats}", fileFormatNames(f.accept));
         } else if (up.data.length > max) {
-          errors[key] = `El archivo supera el máximo de ${max / (1024 * 1024)} MB.`;
+          errors[key] = msg("fileSizeError", "El archivo supera el máximo de {mb} MB.").replace("{mb}", String(max / (1024 * 1024)));
         } else {
           value = up.name.replace(/[\u0000-\u001f<>]/g, "").slice(0, 120);
           files.push({ storedName: attachmentName(label, up.name), contentType: format.mime, data: up.data });
@@ -166,7 +168,7 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
         break;
       case "checkbox":
         value = raw === true || raw === "on" || raw === "true" ? "Sí" : "";
-        if (f.required === "on" && !value) errors[key] = "Marca esta casilla para continuar.";
+        if (f.required === "on" && !value) errors[key] = msg("checkboxError", "Marca esta casilla para continuar.");
         if (!value) value = "No";
         break;
       case "multi": {
@@ -184,11 +186,11 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
       }
       case "email":
         value = text(raw, 200).toLowerCase();
-        if (value && !EMAIL_RE.test(value)) errors[key] = "Escribe un correo electrónico válido.";
+        if (value && !EMAIL_RE.test(value)) errors[key] = msg("emailError", "Escribe un correo electrónico válido.");
         break;
       case "phone":
         value = text(raw, 40);
-        if (value && !PHONE_RE.test(value)) errors[key] = "Escribe un teléfono válido.";
+        if (value && !PHONE_RE.test(value)) errors[key] = msg("phoneError", "Escribe un teléfono válido.");
         break;
       case "number":
         value = text(raw, 30);
@@ -208,7 +210,7 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
       default:
         value = text(raw, 300);
     }
-    if (f.required === "on" && f.kind !== "checkbox" && f.kind !== "hidden" && !value && !errors[key]) errors[key] = "Este campo es obligatorio.";
+    if (f.required === "on" && f.kind !== "checkbox" && f.kind !== "hidden" && !value && !errors[key]) errors[key] = msg("requiredError", "Este campo es obligatorio.");
     if (errors[key]) return;
     if (f.role === "name" && value) name = plain(value);
     if (f.role === "first_name" && value) firstName = plain(value);
@@ -219,14 +221,14 @@ export function evaluateFormSubmission(form: BlockDataMap["form"], rawInput: For
     if (value) answers.push([label, value]);
   });
   if (files.length > FORM_FILES_MAX || files.reduce((n, x) => n + x.data.length, 0) > FORM_FILES_TOTAL_BYTES) errors.files = "Los archivos superan el máximo permitido por envío.";
-  if (form.consent === "on" && !input.consent) errors.consent = "Para enviarlo, acepta la política de privacidad.";
+  if (form.consent === "on" && !input.consent) errors.consent = msg("consentError", "Para enviarlo, acepta la política de privacidad.");
   if (Object.keys(errors).length) return { kind: "invalid", errors };
   if (!email) {
     // Sin correo no se puede responder a la persona: el formulario está mal configurado o el correo es opcional y vino vacío
     const hasEmailField = form.fields.some((f) => f.role === "email");
     if (!hasEmailField) throw new FormSubmitError("Este formulario no tiene un campo de correo electrónico. Avisa a la empresa.");
     const i = form.fields.findIndex((f) => f.role === "email");
-    return { kind: "invalid", errors: { [fieldKey(i)]: "Escribe tu correo electrónico para que podamos responderte." } };
+    return { kind: "invalid", errors: { [fieldKey(i)]: msg("requiredError", "Escribe tu correo electrónico para que podamos responderte.") } };
   }
   // Nombre y apellidos por separado (opcional): se unen para el CRM; si hay un campo de nombre completo, manda ese
   if (!name) name = [firstName, lastName].filter(Boolean).join(" ");

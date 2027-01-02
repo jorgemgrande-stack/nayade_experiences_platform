@@ -34,7 +34,10 @@ describe("conversión sin pérdidas de Pestañas y Apartados", () => {
     const r = planConversion([t], "t2");
     expect(r && r.ok).toBe(true);
     if (r && r.ok) {
-      expect(r.losses.map((l) => l.field)).toEqual(expect.arrayContaining(["numbered", "transition"]));
+      expect(r.losses.map((l) => l.field)).toEqual(expect.arrayContaining(["transition"]));
+      // la numeración ya tiene equivalente
+      expect(r.losses.map((l) => l.field)).not.toContain("numbered");
+      expect(r.blocks[0].data).toMatchObject({ tabsNumbered: "on" });
       // la posición lateral ya tiene equivalente
       expect(r.blocks[0].data).toMatchObject({ tabsPosition: "left" });
     }

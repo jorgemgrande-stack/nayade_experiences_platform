@@ -195,6 +195,8 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
 
   const check = (): Record<string, string> => {
     const out: Record<string, string> = {};
+    // Texto de error propio del formulario; vacío, el de serie del idioma de la página
+    const msg = (own: string | undefined, std: string) => own?.trim() || std;
     form.fields.forEach((f, i) => {
       if (!visible[i]) return;
       const k = `f${i}`;
@@ -204,19 +206,19 @@ export function StudioFormFields({ blockId, form, preview, pageTitle, editing, s
         const file = files[k];
         const mb = String(fileMaxBytes(f.maxMb) / (1024 * 1024));
         if (!file) {
-          if (f.required === "on") out[k] = ui.fileRequired;
-        } else if (!formatOfName(file.name, f.accept)) out[k] = ui.fileType.replace("{formats}", fileFormatNames(f.accept));
-        else if (file.size > fileMaxBytes(f.maxMb)) out[k] = ui.fileTooBig.replace("{mb}", mb);
+          if (f.required === "on") out[k] = msg(form.fileRequiredError, ui.fileRequired);
+        } else if (!formatOfName(file.name, f.accept)) out[k] = msg(form.fileTypeError, ui.fileType).replace("{formats}", fileFormatNames(f.accept));
+        else if (file.size > fileMaxBytes(f.maxMb)) out[k] = msg(form.fileSizeError, ui.fileTooBig).replace("{mb}", mb);
         return;
       }
       const empty = v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
-      if (f.required === "on" && empty) out[k] = f.kind === "checkbox" ? ui.checkboxRequired : ui.required;
-      else if (f.kind === "email" && typeof v === "string" && v && !EMAIL_RE.test(v.trim())) out[k] = ui.invalidEmail;
+      if (f.required === "on" && empty) out[k] = f.kind === "checkbox" ? msg(form.checkboxError, ui.checkboxRequired) : msg(form.requiredError, ui.required);
+      else if (f.kind === "email" && typeof v === "string" && v && !EMAIL_RE.test(v.trim())) out[k] = msg(form.emailError, ui.invalidEmail);
     });
     const chosen = form.fields.flatMap((f, i) => (f.kind === "file" && visible[i] && files[`f${i}`] ? [files[`f${i}`]!] : []));
     if (chosen.reduce((n, x) => n + x.size, 0) > FORM_FILES_TOTAL_BYTES) out.files = ui.filesTooBig;
     if (siteKey && !captchaToken) out.captcha = thirdParty ? ui.captchaThirdParty : ui.captchaCookies;
-    if (form.consent === "on" && !consent) out.consent = ui.consentRequired;
+    if (form.consent === "on" && !consent) out.consent = msg(form.consentError, ui.consentRequired);
     return out;
   };
 

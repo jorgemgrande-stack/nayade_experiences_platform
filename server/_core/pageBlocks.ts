@@ -38,7 +38,7 @@ import { COLUMN_PADS, COLUMN_VALIGNS, type ColumnStyle,
   ANCHOR_RE, SCHEDULE_DAY_RE, BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_BACKGROUNDS, BLOCK_BORDERS, BLOCK_GRAD_ANGLES, BLOCK_TONES, BLOCK_FONTS, BLOCK_GRADIENTS, BLOCK_HEADING_COLORS, BLOCK_HEADING_SIZES,
   BLOCK_BG_FITS, BLOCK_BG_MOBILES, BLOCK_BG_MOTIONS, BLOCK_CONTENT_WIDTHS, BLOCK_CONTENT_YS, BLOCK_MARGINS, BLOCK_MIN_HEIGHTS, BLOCK_OVERLAY_DIRS, BLOCK_MOBILE_ALIGNS, BLOCK_MOBILE_SPACINGS, BLOCK_OVERLAYS, BLOCK_RADII, BLOCK_SHADOWS, BLOCK_SPACINGS, BLOCK_TEXT_SIZES, BLOCK_TYPES,
   blockLabel, cleanBlockLabel, DEFAULT_BLOCK_STYLE, defaultBlockData, DEVICES, isDefaultStyle, newBlockId, NOT_NESTABLE, PAGE_LIMITS, SECTION_MAX_DEPTH,
-  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, CUSTOM_RATIO, SPANS_RE, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
+  BLOCK_COLOR_RE, IMAGE_FOCUS, IMAGE_RATIOS, SUMMARY_HTML_MAX_BYTES, CUSTOM_RATIO, SPANS_RE, sectionColumnCount, type BlockDataMap, type BlockStyle, type BlockType, type GalleryImage, type PageBlock, type CarouselMedia
 } from "../../shared/pageBlocks";
 import { GLOBAL_ACCENTS, GLOBAL_KEY_RE } from "../../shared/studio/globalBlocks";
 import { videoEmbedUrl } from "../../shared/videoEmbed";
@@ -58,8 +58,8 @@ import { cleanUpdatedAt, cleanVersionCode, relatedDocs } from "../../shared/stud
 
 export class PageBlocksError extends Error {}
 
-/** `static_pages.content` es TEXT (64 KB). El HTML resumido (buscadores, mapa del sitio) debe caber ANTES de escribir nada. */
-export const SUMMARY_HTML_MAX_BYTES = 65000;
+/** El HTML resumido (buscadores, mapa del sitio) debe caber ANTES de escribir nada. */
+export { SUMMARY_HTML_MAX_BYTES };
 
 export function assertSummaryFits(html: string): string {
   const bytes = Buffer.byteLength(html, "utf8");
