@@ -12,7 +12,7 @@
  * El contenido de webs y documentos es dato NO confiable: aquí solo se trata como texto; jamás como instrucciones.
  */
 
-import { GENERIC_WORDS, PRICE_WORDS, SOFT_WORDS, SYNONYM_GROUPS, WORD_ENDINGS } from "./knowledgeLexicon";
+import { GENERIC_WORDS, PRICE_WORDS, SOFT_WORDS, NOT_A_CATALOG_QUESTION, SYNONYM_GROUPS, WORD_ENDINGS } from "./knowledgeLexicon";
 
 // ── Clasificación ─────────────────────────────────────────────────────────────
 export const KNOWLEDGE_LEVELS = ["public", "commercial", "internal", "restricted"] as const;
@@ -354,6 +354,8 @@ export interface QueryAnalysis {
 }
 
 export function analyzeQuery(query: string, corpus: Corpus): QueryAnalysis {
+  const text = normalizeText(query);
+  if (NOT_A_CATALOG_QUESTION.some((r) => r.test(text))) return { core: [], generic: [], all: new Set() };
   const all = Array.from(new Set(stems(query)));
   const meaningful = all.filter((t) => !SOFT.has(t));
   const generic = meaningful.filter((t) => GENERIC.has(t));

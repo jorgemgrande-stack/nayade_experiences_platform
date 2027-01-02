@@ -16,6 +16,7 @@ export const SOFT_WORDS = words(`
   gracias algo alguna algun vosotros ustedes usted parece bastante muy este esta esto ese esa
   mi mis nuestro nuestra nos me le os tambien ademas sobre cuentame explicame decirme digame informacion info todo todos sus
   como donde cuando cuanto cual quien porque para pero sin nada tipo cosa tema relacionado fur
+  urgente liado liada agobiado agobiada
   ya ahora luego entonces desde hasta darme darnos dar vais van voy va vendeis traeis dame dime llamo forma manera otra otro echeis echar mano anadir si
   perdona perdon he equivocado equivoco queria decir dice dijo dariais mejor rectifico corrijo ciento porciento porque
   ich habe haben suche brauche moechte mochte gibt konnt konnen mein meine unser unsere hallo bitte
@@ -36,6 +37,15 @@ export const WORD_ENDINGS = ["", ...words("a o e r ar er ir ia io i ista eria er
 /** Preguntar el precio: si no se dice de qué, es una consulta genérica («¿cuánto cuesta?»). */
 export const PRICE_WORDS = words("precio tarifa coste costo cuesta cuestan importe cuota");
 
+/**
+ * Frases que no preguntan por nada de lo que se ofrece (sobre el texto ya normalizado: sin tildes ni signos).
+ * Corregir un dato propio ya dado, o pedir datos de terceros: ninguna ficha debe responderlas.
+ */
+export const NOT_A_CATALOG_QUESTION: readonly RegExp[] = [
+  /\b(mi|el|ese|su) (numero de )?(correo|email|telefono|numero|nombre|apellidos?|direccion)( electronico)? (esta |es )?(mal|equivocado|equivocada|incorrecto|incorrecta)( escrito| apuntado| puesto)?$/,
+  /\b(datos|telefonos?|correos?|emails?|nombres?|contactos?|facturas?|lista|listado)\b.{0,20}\bde (otro|otros|los demas) (clientes?|empresas?)\b/,
+];
+
 /** Cada grupo reúne formas de pedir lo mismo. */
 export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   words("precio tarifa coste costo cuesta cuestan importe cuota"),
@@ -48,4 +58,5 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   words("ayuda soporte"),
   words("profesor monitor"),
   words("cobro pago"),
+  words("perdida perdidas pierdo perdemos pierden perder escapan escapa escapar"),
 ];

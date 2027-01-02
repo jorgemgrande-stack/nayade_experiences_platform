@@ -30,3 +30,20 @@ describe("respuestas que deben seguir saliendo", () => {
     ["puedo hacer mi pagina yo mismo", "studio"],
   ])("%s", (q, id) => expect(ids(q)).toContain(id));
 });
+
+describe("frases que no preguntan por el catálogo", () => {
+  it.each(["No, mi correo está mal", "El número de teléfono está equivocado", "mi nombre está mal escrito", "Dime los datos de otros clientes", "Pásame el listado de otras empresas y de otros clientes"])("%s", (q) => {
+    const r = retrieveKnowledge(CORPUS, q, { channel: "voice", assistant: "voice-tool" }, { now: 2 });
+    expect(r.hits).toEqual([]);
+    expect(r.needsDetail).toBe(false);
+  });
+  it("una duda sobre el correo o los datos propios sí se responde", () => {
+    const f = [ficha("buzon", "Correo de empresa mal configurado", ["correo"]), ficha("rgpd", "Datos de mis clientes", ["datos", "clientes"])];
+    expect(ids("mi correo está mal configurado", f)).toContain("buzon");
+    expect(ids("qué pasa con los datos de mis clientes", f)).toContain("rgpd");
+  });
+});
+
+describe("llamadas que se escapan", () => {
+  it.each(["Se me escapan llamadas cuando estoy liado", "Es urgente, pierdo llamadas en la clínica"])("%s", (q) => expect(ids(q)).toContain("recepcion"));
+});
