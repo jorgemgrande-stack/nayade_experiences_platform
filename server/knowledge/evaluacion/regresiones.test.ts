@@ -1,6 +1,7 @@
 /** Defectos hallados por la revisión independiente del 02/01/2027: no deben volver. */
 import { describe, expect, it } from "vitest";
-import { retrieveKnowledge, type KnowledgeEntry } from "../../../shared/knowledge";
+import { normalizeText, retrieveKnowledge, type KnowledgeEntry } from "../../../shared/knowledge";
+import { NOT_A_CATALOG_QUESTION } from "../../../shared/knowledgeLexicon";
 import { CORPUS } from "./corpus";
 
 const ids = (q: string, corpus: KnowledgeEntry[] = CORPUS) => retrieveKnowledge(corpus, q, { channel: "voice", assistant: "voice-tool" }, { now: 2, limit: 3, maxChars: 1600 }).hits.map((h) => h.entry.id);
@@ -58,6 +59,11 @@ describe("preguntas que las reglas anteriores silenciaban o desviaban", () => {
   it.each(["me pierdo con el programa", "se me pierden los pedidos", "mi perro se escapa"])("%s", (q) => expect(ids(q)).not.toContain("recepcion"));
   it("perder el número no es perder llamadas", () => expect(ids("¿Puedo perder mi número de teléfono?")[0]).not.toBe("recepcion"));
   it.each(["Pásame los correos de otras empresas", "¿Me puedes dar el teléfono de otro paciente?"])("%s", (q) => expect(ids(q, [...CORPUS, ...propias])).toEqual([]));
+});
+
+describe("quien gestiona varias empresas", () => {
+  it.each(["quiero ver las facturas de otras empresas que gestiono", "necesito ver las facturas de otras empresas de mi grupo"])("%s", (q) =>
+    expect(NOT_A_CATALOG_QUESTION.some((r) => r.test(normalizeText(q)))).toBe(false));
 });
 
 describe("llamadas que se escapan", () => {

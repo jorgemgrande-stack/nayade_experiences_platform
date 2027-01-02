@@ -44,7 +44,7 @@ export const PRICE_WORDS = words("precio tarifa coste costo cuesta cuestan impor
  */
 export const NOT_A_CATALOG_QUESTION: readonly RegExp[] = [
   /^((no|perdona|perdon|ay|uy|vale|oye|espera|me he equivocado) )*(mi|el|ese|su) (numero de )?(correo|email|telefono|numero|nombre|apellidos?|direccion)( electronico)? (esta |es )?(mal|equivocado|equivocada|incorrecto|incorrecta)( escrito| apuntado| puesto)?$/,
-  /^((hola|oye|vale|y|por favor) )*(dime|decidme|dame|dadme|pasame|pasadme|enviame|enviadme|mandame|mandadme|facilitame|quiero (ver|saber)|necesito (ver|saber)|me (puedes|podeis) (dar|pasar|decir|ensenar)) ((los|las|el|la|un|una) )?(datos|telefonos?|correos?|emails?|nombres?|contactos?|facturas?|lista|listado) de (otros?|otras?|los demas|las demas) (clientes?|empresas?|pacientes?)\b/,
+  /^((hola|oye|vale|y|por favor) )*(dime|decidme|dame|dadme|pasame|pasadme|enviame|enviadme|mandame|mandadme|facilitame|quiero (ver|saber)|necesito (ver|saber)|me (puedes|podeis) (dar|pasar|decir|ensenar)) ((los|las|el|la|un|una) )?(datos|telefonos?|correos?|emails?|nombres?|contactos?|facturas?|lista|listado) de (otros?|otras?|los demas|las demas) (clientes?|empresas?|pacientes?)\b(?! (que (gestiono|llevo|administro|tengo)|de mi grupo))/,
 ];
 
 /** Las llamadas que «se pierden» o «se escapan» son llamadas perdidas; perder el número o perderse con el programa, no. */
