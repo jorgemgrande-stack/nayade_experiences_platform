@@ -216,7 +216,7 @@ export const PANEL_TEXT_DE: Record<string, string> = {
   "Herramientas y conectores": "Werkzeuge und Konnektoren",
   "Comunicaciones y atención al cliente": "Kommunikation und Kundenbetreuung",
   "Marketing y crecimiento": "Marketing und Wachstum",
-  "Inteligencia artificial y automatización": "Künstliche Intelligenz und Automatisierung",
+  "IA y automatización": "Künstliche Intelligenz und Automatisierung",
   "Ventas y operaciones": "Verkauf und Betrieb",
   "Finanzas y administración": "Finanzen und Verwaltung",
   "Equipo y formación": "Team und Weiterbildung",

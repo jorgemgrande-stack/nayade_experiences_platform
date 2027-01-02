@@ -15,7 +15,7 @@ export interface ConnectShelf {
 export const DEFAULT_SHELVES: readonly ConnectShelf[] = [
   { key: "communications", title: "Comunicaciones y atención al cliente" },
   { key: "marketing", title: "Marketing y crecimiento" },
-  { key: "ai", title: "Inteligencia artificial y automatización" },
+  { key: "ai", title: "IA y automatización" },
   { key: "sales", title: "Ventas y operaciones" },
   { key: "finance", title: "Finanzas y administración" },
   { key: "team", title: "Equipo y formación" },

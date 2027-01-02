@@ -497,3 +497,10 @@ function publicCatalog(cat: Record<string, unknown>, policy: boolean): Record<st
   }
   return out;
 }
+
+/** Lo publicado de una ficha sin el orden de presentación que viaja con ello (no es parte del contenido ni del esquema). */
+export function publishedContent<T>(published: T): T {
+  if (!published || typeof published !== "object") return published;
+  const { sortOrder: _order, ...content } = published as Record<string, unknown>;
+  return content as T;
+}
