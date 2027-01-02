@@ -13,7 +13,7 @@ describe("032-034: flechas, indicadores y controles del carrusel", () => {
     const pro = carouselPro({}) as unknown as Record<string, unknown>;
     for (const k of ["arrowAt", "arrowPosBy", "arrowBgAlpha", "arrowBorder", "dotGapPx", "dotHalo", "pausePx", "controlsAlign", "controlsPlace"]) expect(pro).not.toHaveProperty(k);
     const plain = html({});
-    expect(plain).toContain("mt-4 flex flex-wrap items-center gap-3 justify-center");
+    expect(plain).toContain('class="mt-4 flex flex-wrap items-center justify-center gap-3"');
     expect(plain).not.toContain("--pc-hover");
     expect(plain).not.toContain("overflow-x:clip");
   });
@@ -45,7 +45,7 @@ describe("032-034: flechas, indicadores y controles del carrusel", () => {
     expect(out).toContain("justify-start");
     expect(out).toContain("padding-left:22%");
     const mobile = html({ controlsPlaceMobile: "above" }, "mobile");
-    expect(mobile.indexOf("data-pc-controls")).toBeLessThan(mobile.indexOf("cursor-grab"));
+    expect(mobile.indexOf("data-pc-pause")).toBeLessThan(mobile.indexOf("cursor-grab"));
   });
   it("los campos existen en los tres carruseles", () => {
     for (const [type, key] of [["carousel", "arrowPrevX"], ["section", "carArrowPrevX"], ["slideshow", "carArrowPrevX"]]) {

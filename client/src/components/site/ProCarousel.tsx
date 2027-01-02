@@ -351,8 +351,7 @@ export function ProCarousel({ slides, thumbs, label, pro, autoplay, intervalMs, 
   const pauseBox = pro.pausePx !== undefined ? { width: pro.pausePx, height: pro.pausePx } : undefined;
   const controls = many && (pro.progress || (pro.dots && pro.dotsPos === "below") || (arrowsOn && arrowPos === "below") || moving || canRun) && (
     <div
-      data-pc-controls
-      className={cn(controlsAbove ? "mb-4" : "mt-4", "flex flex-wrap items-center gap-3", align === "start" ? "justify-start" : align === "end" ? "justify-end" : "justify-center")}
+      className={cn(controlsAbove ? "mb-4" : "mt-4", "flex flex-wrap items-center", align === "start" ? "justify-start" : align === "end" ? "justify-end" : "justify-center", "gap-3")}
       style={inset && align !== "center" ? (align === "start" ? { paddingLeft: `${inset}%` } : { paddingRight: `${inset}%` }) : undefined}
     >
       {arrowsOn && arrowPos === "below" && arrow(-1)}
