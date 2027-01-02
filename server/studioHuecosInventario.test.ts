@@ -91,6 +91,6 @@ describe("BE-34: icono propio del botón flotante de WhatsApp", () => {
 describe("formulario a medida: la casilla con error anuncia su mensaje", () => {
   it("enlaza aria-describedby", () => {
     const src = readFileSync("client/src/components/site/StudioForm.tsx", "utf8");
-    expect(src).toMatch(/<Checkbox id=\{fid\}[^>]*aria-describedby=\{common\["aria-describedby"\]\}/);
+    expect(src).toContain('aria-invalid={!!err || undefined} aria-describedby={common["aria-describedby"]} className="mt-0.5" />');
   });
 });

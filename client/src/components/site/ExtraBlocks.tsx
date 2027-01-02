@@ -17,7 +17,6 @@ import { parseState } from "@shared/studio/status";
 import { TAB_PARTS, TAB_PARTS_DEFAULT } from "@shared/studio/tabParts";
 import { tabStripCss } from "@shared/studio/tabStrip";
 import { partColorCss } from "@shared/studio/parts";
-import { DEVICE_MEDIA } from "@shared/studio/responsive";
 import { tabStatesCss } from "@shared/studio/tabStates";
 import { fallbackDevices, hasDeviceOrder, hiddenDevices, tabResponsiveCss } from "@shared/studio/tabResponsive";
 import { StatusBadge } from "@/components/site/StatusBadge";
@@ -254,32 +253,23 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     // Para sincronizar elementos decorativos de la página (maqueta móvil, imagen…): `studio:tab` con la pestaña activa
     window.dispatchEvent(new CustomEvent("studio:tab", { detail: { block: blockId ?? "", anchor: a, index: i } }));
   };
-  // 048: tira deslizable en móvil. La lista lateral pasa a horizontal: flechas y orientación la siguen
+  // 048: tira deslizable en móvil (solo CSS, `tabStripCss`). La lista lateral pasa allí a horizontal, así que con la tira valen los dos ejes de flechas
   const strip = d.mobileSelector === "scroll" && d.selector !== "hide";
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    if (!strip || typeof window === "undefined" || !window.matchMedia) return setNarrow(false);
-    const mq = window.matchMedia(DEVICE_MEDIA.mobile);
-    const sync = () => setNarrow(mq.matches);
-    sync();
-    mq.addEventListener?.("change", sync);
-    return () => mq.removeEventListener?.("change", sync);
-  }, [strip]);
-  // La pestaña elegida queda a la vista dentro de la tira, sin desplazar la página
+  // La pestaña elegida queda a la vista dentro de la tira, sin desplazar la página. Si la lista no desborda, no hace nada
   useEffect(() => {
     const el = list.current;
-    if (!strip || !narrow || !el) return;
+    if (!strip || !el || el.scrollWidth <= el.clientWidth) return;
     const tab = el.querySelectorAll<HTMLElement>('[role="tab"]')[current];
     if (!tab) return;
     const a = tab.getBoundingClientRect(), b = el.getBoundingClientRect();
     if (a.left < b.left) el.scrollLeft -= b.left - a.left;
     else if (a.right > b.right) el.scrollLeft += a.right - b.right;
-  }, [strip, narrow, current]);
-  const vertical = side && !(strip && narrow);
+  }, [strip, current]);
   const onKey = (e: KeyboardEvent) => {
-    const next_ = vertical ? "ArrowDown" : "ArrowRight";
-    const prev_ = vertical ? "ArrowUp" : "ArrowLeft";
-    const to = e.key === next_ ? current + 1 : e.key === prev_ ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    const next_ = side ? "ArrowDown" : "ArrowRight";
+    const prev_ = side ? "ArrowUp" : "ArrowLeft";
+    const also = strip && side;
+    const to = e.key === next_ || (also && e.key === "ArrowRight") ? current + 1 : e.key === prev_ || (also && e.key === "ArrowLeft") ? current - 1 : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
     const next = (to + items.length) % items.length;
@@ -431,7 +421,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
       data-anchors={anchors.filter(Boolean).join(" ") || undefined}
       role="tablist"
       {...geo("actions")}
-      aria-orientation={vertical ? "vertical" : "horizontal"}
+      aria-orientation={side ? "vertical" : "horizontal"}
       className={chip ? chipList : cn(side ? "flex flex-col gap-3" : "flex flex-wrap gap-1 border-b border-border", !side && d.selectorAlign === "center" && "justify-center", !side && d.selectorAlign === "end" && "justify-end", d.layout === "bottom" && "border-b-0 border-t border-border", d.layout === "right" && "md:order-2")}
       {...(barColor ? { style: { backgroundColor: barColor }, "data-tabs-bar": "" } : {})}
       onKeyDown={onKey}
