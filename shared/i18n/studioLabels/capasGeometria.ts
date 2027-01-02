@@ -4,6 +4,8 @@ export const STUDIO_DE_CAPAS_GEOMETRIA: Record<string, string> = {
   "El fondo y el borde ocupan la altura indicada": "Hintergrund und Rahmen füllen die angegebene Höhe",
   "Espacio interior dentro de la caja": "Innenabstand innerhalb des Kastens",
   "En bloques con borde, esquinas o sombra, el espacio interior queda dentro de ellos. Vale para los tres tamaños.": "Bei Blöcken mit Rahmen, Ecken oder Schatten liegt der Innenabstand innerhalb davon. Gilt für alle drei Größen.",
+  "Colocación en su contenedor": "Platzierung im Container",
+  "Se mantiene al cambiar la anchura del contenedor. Se nota cuando el bloque tiene una anchura propia.": "Bleibt erhalten, wenn sich die Breite des Containers ändert. Wirkt, wenn der Block eine eigene Breite hat.",
   "Opacidad del borde": "Deckkraft des Rahmens",
   "Opacidad del primer color (%)": "Deckkraft der ersten Farbe (%)",
   "Opacidad del segundo color (%)": "Deckkraft der zweiten Farbe (%)",

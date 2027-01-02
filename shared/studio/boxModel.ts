@@ -26,7 +26,10 @@ export const ALIGNS = ["start", "center", "end", "stretch", "baseline"] as const
 export const JUSTIFIES = ["start", "center", "end", "space-between", "space-around", "space-evenly", "stretch"] as const;
 export const DISPLAYS = ["block", "flex", "grid"] as const;
 
+export const PLACES = ["start", "center", "end"] as const;
 export interface BoxSpec {
+  /** Colocación del bloque en su contenedor: sigue valiendo cuando cambia la anchura del padre (a diferencia de un desplazamiento en px) */
+  place?: (typeof PLACES)[number];
   w?: Dim; h?: Dim; minW?: Dim; maxW?: Dim; minH?: Dim; maxH?: Dim;
   /** Relación de aspecto (anchura:altura) */
   aspect?: { w: number; h: number };
@@ -137,6 +140,8 @@ export function normalizeBoxSpec(raw: unknown): BoxSpec | undefined {
     if (n) b[k] = n;
   }
   if (raw.stretch === true) b.stretch = true;
+  const place = oneOf(PLACES, raw.place);
+  if (place) b.place = place;
   const order = num(raw.order, -50, 50, 0);
   if (order) b.order = order;
   const cols = normalizeContainer(raw.cols);
@@ -190,6 +195,7 @@ export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols
     if (b.colSpan || b.colStart) item.push(`grid-column:${b.colStart ?? "auto"}${b.colSpan ? ` / span ${b.colSpan}` : ""}`);
     if (b.rowSpan || b.rowStart) item.push(`grid-row:${b.rowStart ?? "auto"}${b.rowSpan ? ` / span ${b.rowSpan}` : ""}`);
     if (b.order !== undefined) item.push(`order:${b.order}`);
+    if (b.place) item.push(`margin-left:${b.place === "start" ? "0" : "auto"}`, `margin-right:${b.place === "end" ? "0" : "auto"}`, `align-self:${ALIGN_CSS[b.place]}`);
     let css = "";
     if (item.length) css += `${sel.item}{${imp(item)}}`;
     // Toda la cadena de envoltorios entre el marco y la caja visible (marcada con `data-lay-fill`) hereda la altura

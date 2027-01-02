@@ -10,7 +10,7 @@ import { LenInput, fieldCls } from "@/components/admin/studio/LenInput";
 import type { PageBlock } from "@shared/pageBlocks";
 import type { Len } from "@shared/studio/lengths";
 import { GEO_ALIGNS, GEO_BY_TYPE, GEO_PAD_UNITS, GEO_REGIONS, GEO_SIDES, type GeoAlign, type GeoRegion, type GeoSide, type GeoSpec } from "@shared/studio/innerGeometry";
-import { ALIGNS, DISPLAYS, FLEX_DIRS, JUSTIFIES, TRACK_UNITS, copyBoxToAll, normalizeBoxModel, setBoxSpec, type BoxSpec, type ContainerSpec, type Dim, type Track } from "@shared/studio/boxModel";
+import { ALIGNS, DISPLAYS, FLEX_DIRS, JUSTIFIES, PLACES, TRACK_UNITS, copyBoxToAll, normalizeBoxModel, setBoxSpec, type BoxSpec, type ContainerSpec, type Dim, type Track } from "@shared/studio/boxModel";
 
 const linkClass = "text-xs font-medium text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline";
 const KIND_LABEL: Record<string, string> = { none: "Predeterminado", len: "Valor exacto", "fit-content": "Ajustar al contenido", "min-content": "Mínimo del contenido", "max-content": "Máximo del contenido", auto: "Automático", min: "El menor de dos (mín)", max: "El mayor de dos (máx)", clamp: "Entre un mínimo y un máximo (clamp)" };
@@ -164,6 +164,12 @@ export function BoxEditor({ block, update }: { block: PageBlock; update: (fn: (b
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Medidas exactas para este tamaño. Predeterminado = la medida de siempre. Con «mín», «máx» o «clamp» la medida se adapta sola a la pantalla.")}</p>
       <DimInput id={`${block.id}-${device}-w`} label={tx("Anchura")} value={own.w} onChange={setDim("w")} allowAuto />
       <DimInput id={`${block.id}-${device}-h`} label={tx("Altura")} value={own.h} onChange={setDim("h")} allowAuto />
+      <label className="block space-y-1 text-xs text-muted-foreground">{tx("Colocación en su contenedor")}
+        <select value={own.place ?? ""} onChange={(e) => patch({ place: (e.target.value || undefined) as BoxSpec["place"] }, "place")} className={fieldCls} data-box-place>
+          <option value="">{tx("Predeterminado")}</option>
+          {PLACES.map((p) => <option key={p} value={p}>{tx({ start: "Inicio", center: "Centro", end: "Final" }[p])}</option>)}
+        </select>
+        <span className="block">{tx("Se mantiene al cambiar la anchura del contenedor. Se nota cuando el bloque tiene una anchura propia.")}</span></label>
       {(own.h || own.minH) && (
         <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={!!own.stretch} data-box-stretch onChange={(e) => patch({ stretch: e.target.checked ? true : undefined }, "stretch")} className="accent-primary" />{tx("El fondo y el borde ocupan la altura indicada")}</label>
       )}

@@ -69,3 +69,11 @@ describe("altura que estira el fondo y espacio interior dentro de la caja", () =
     expect(css({ padInBox: true, style: { shadow: "m" } })).toContain('[data-qr="b1"]{margin-top:10px!important}[data-qr="b1"]>[data-qr-inbox]{padding-top:30px!important}');
   });
 });
+
+describe("colocación del bloque en su contenedor", () => {
+  it("centra con márgenes automáticos y descarta valores desconocidos", () => {
+    const [b] = normalizeBlocks([text({ box: { desktop: { place: "center" } } })]);
+    expect(layoutCss(b)).toContain("margin-left:auto!important;margin-right:auto!important;align-self:center!important");
+    expect(normalizeBlocks([text({ box: { desktop: { place: "x" } } })])[0].box).toBeUndefined();
+  });
+});
