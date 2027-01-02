@@ -103,11 +103,16 @@ export async function resolveExpenseSite(user: User, requested?: string | null):
   throw new TRPCError({ code: "BAD_REQUEST", message: "Selecciona la sede del gasto" });
 }
 
-/** Sede de una retirada de caja: la de su turno. */
+/** Sede de una retirada de caja: la de su turno. Nunca falla: el dinero ya salió y el gasto debe quedar (sin sede si no se sabe). */
 export async function expenseSiteOfSession(sessionId: number): Promise<string | null> {
-  if (!(await multiSiteLicensed(false)) || (await companySites()).sites.filter((s) => s.status === "active").length < 2) return null;
-  const [x] = await legacyDb().select({ siteId: cashSessions.siteId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
-  return x?.siteId ?? (await companySites()).primarySiteId;
+  try {
+    if (!(await multiSiteLicensed(false)) || (await companySites()).sites.filter((s) => s.status === "active").length < 2) return null;
+    const [x] = await legacyDb().select({ siteId: cashSessions.siteId }).from(cashSessions).where(eq(cashSessions.id, sessionId));
+    return x?.siteId ?? (await companySites()).primarySiteId;
+  } catch (e) {
+    console.error("[gastos] no se pudo determinar la sede de la retirada de caja", e);
+    return null;
+  }
 }
 
 export async function assertOwnExpense(user: User, expenseId: number): Promise<void> {
