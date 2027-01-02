@@ -125,30 +125,21 @@ describe("ES-039 transformar un componente existente en composición", () => {
     { label: "Dos", text: "Texto dos" },
     { label: "Tres", text: "Texto tres" },
   ] }) as PageBlock, "t1");
-  it("las pestañas pasan a botones + paneles con el mismo contenido y el mismo comportamiento", () => {
+  it("las pestañas pasan a una sección «Pestañas» con el mismo contenido y el mismo comportamiento", () => {
     expect(canCompose(tabs)).toBe(true);
     const comp = toComposition(tabs)!;
     const all = flatBlocks(comp);
     expect(all.some((b) => b.type === "tabs")).toBe(false);
     expect(all.filter((b) => b.type === "button").map((b) => (b.data as { label: string }).label)).toEqual(["Más"]);
     const texts = all.filter((b) => b.type === "text").map((b) => (b.data as { html: string }).html).join("");
-    expect(texts).toContain("Texto uno");
-    expect(texts).toContain("<li>a</li>");
+    for (const s of ["Uno", "Dos", "Tres", "Texto uno", "<li>a</li>"]) expect(texts).toContain(s);
     expect(all.find((b) => b.type === "image")?.data).toMatchObject({ url: "/files/1/a.jpg", alt: "Foto" });
-    // Los selectores son textos pulsables: así conservan la tipografía y la línea de la pestaña activa
-    const selectors = all.filter((b) => b.type === "text" && b.interact?.on?.[0]?.do?.[0]?.kind === "setState");
-    expect(selectors.map((b) => (b.data as { html: string }).html.replace(/<[^>]+>/g, ""))).toEqual(["Uno", "Dos", "Tres"]);
-    expect(selectors.map((b) => b.interact!.on![0].do[0].value)).toEqual(["0", "1", "2"]);
-    const panels = comp.filter((b) => b.type === "section" && b.interact?.react?.length);
-    expect(panels.length).toBe(3);
-    // el primer panel solo se oculta con otra pestaña activa; los demás, también con el estado inicial
-    expect(panels[0].interact!.react!.some((r) => r.is === "" && r.hidden)).toBe(false);
-    expect(panels[1].interact!.react!.some((r) => r.is === "" && r.hidden)).toBe(true);
+    expect(comp[0].data).toMatchObject({ composition: "tabs" });
   });
-  it("sobrevive a guardar y no se queda con ninguna interacción inválida", () => {
+  it("sobrevive a guardar con un contenedor por pestaña", () => {
     const saved = normalizeBlocks(JSON.parse(JSON.stringify(toComposition(tabs)!)));
-    const panels = saved.filter((b) => b.type === "section" && b.interact?.react?.length);
-    expect(panels.length).toBe(3);
+    const columns = (saved[0] as unknown as { data: { columns: Array<{ blocks: Array<{ type: string }> }> } }).data.columns;
+    expect(columns[0].blocks.filter((b) => b.type === "section")).toHaveLength(3);
   });
   it("acordeón, ventajas y tarjetas también se convierten; el bloque original no se toca", () => {
     for (const t of ["accordion", "features", "cards"] as const) {

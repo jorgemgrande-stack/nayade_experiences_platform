@@ -201,7 +201,7 @@ export interface BlockDataMap {
   /** Comparador (CAP-05): `cols` y `rows` (con grupos, d..h y precio enlazado) son el modelo vigente; `plan1..3` y `a..c` se conservan por compatibilidad (shared/studio/comparison.ts) */
   comparison: { title: string; intro: string; plan1: string; plan2: string; plan3: string; rows: ComparisonRowData[]; cols?: ComparisonColData[]; startOpen?: "open" | "closed"; headerStyle?: "soft" | "accent" | "plain"; groupStyle?: "soft" | "accent" | "line" | "caps"; /** CAP-04: las columnas con precio enlazado siguen el periodo del conmutador de la página (de serie sí) */ followPeriod?: "on" | "off"; /** Por debajo de 900 px: desplazar (de serie) o apilar, con o sin cabecera fija */ narrow?: "scroll" | "stack" | "stackHeader" };
   /** Icono suelto, con texto y enlace opcionales */
-  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string };
+  icon: { icon: string; /** ES-013: icono propio (SVG saneado); sustituye al de serie */ svg?: string; label: string; alt: string; linkUrl: string; size: "s" | "m" | "l"; align: "left" | "center"; shape: "none" | "circle"; color: "brand" | "text"; /** 039/046: disposición del texto y colores propios; ausentes = como siempre */ layout?: "stack" | "row"; layoutTablet?: "auto" | "stack" | "row"; layoutMobile?: "auto" | "stack" | "row"; glyphColor?: string; boxColor?: string; boxColor2?: string; /** H75-05: medidas exactas en px (recuadro, dibujo, esquinas); vacío = las de serie */ boxPx?: string; glyphPx?: string; radiusPx?: string; /** Otro icono al pasar el cursor o enfocar; ausente = el mismo */ hoverIcon?: string };
   /** Migas de pan: sin texto propio, salen de los ajustes de la página */
   breadcrumbs: { separator: "chevron" | "slash" };
   /** Hueco vertical con altura a elegir */
@@ -369,8 +369,13 @@ export interface BlockDataMap {
      * «split»: portada dividida, texto en una banda y la foto de la segunda columna a sangre (48/52); en el móvil la foto va primero.
      * «carousel»: cada columna es una diapositiva. «flip»: dos columnas, anverso y reverso, que se giran con un botón.
      * «disclosure»: cada contenedor de la columna es un apartado desplegable (su primer bloque es el título).
+     * «tabs»: cada contenedor de la columna es una pestaña (su primer bloque es la pestaña y el resto, su panel).
      */
-    composition: "default" | "split" | "carousel" | "flip" | "disclosure";
+    composition: "default" | "split" | "carousel" | "flip" | "disclosure" | "tabs";
+    /** Solo con «tabs»: posición, alineación, estilo y fondo del selector, y enlace directo a cada pestaña */
+    tabsPosition?: "top" | "left" | "bottom" | "right"; tabsAlign?: "start" | "center" | "end"; tabsStyle?: "underline" | "pills" | "segmented"; tabsBarColor?: string; tabsDeepLink?: OnOff;
+    /** Solo con «carousel»: «blocks» = cada módulo de las columnas es una diapositiva (sin ello, cada columna) */
+    carSlides?: "columns" | "blocks";
     /** Solo con «disclosure»: comportamiento de los desplegables */
     discFirstOpen?: OnOff; discExclusive?: OnOff; discToggleAll?: OnOff; discCount?: OnOff; discDeepLink?: OnOff; discMarker?: "chevron" | "plus" | "none"; discMarkerColor?: string;
     /**
@@ -650,6 +655,8 @@ export const CARD_IMAGE_FOCUS = ["top", "upper", "center", "lower", "bottom"] as
 export type CardImageFocus = (typeof CARD_IMAGE_FOCUS)[number];
 
 export interface FeatureItem {
+  /** Otro icono al pasar el cursor o enfocar el elemento; ausente = el mismo */
+  hoverIcon?: string;
   /** BE-07: apariencia propia de este elemento (fondo, degradado, imagen, superposición, borde, radio, sombra, texto); ausente = la común del bloque */
   app?: import("./studio/itemAppearance").ItemAppearance;
   /** Enlace opcional de la tarjeta (se pinta solo si hay texto y dirección) */

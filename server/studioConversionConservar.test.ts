@@ -105,7 +105,7 @@ describe("018 fondo y caja del módulo", () => {
     expect(out[0].style).toMatchObject(style);
     const inner = (out[0] as unknown as { data: { columns: Array<{ blocks: PageBlock[] }> } }).data.columns[0].blocks;
     expect(inner.map((x) => x.type)).toEqual(["heading", "section", "section"]);
-    expect(inner[1].style).toMatchObject({ border: "thin", radius: "l" });
+    expect(inner[1].look).toMatchObject({ base: { radius: { tl: 16, tr: 16 }, border: { top: { w: 1 } } } });
     expect(() => normalizeBlocks(JSON.parse(JSON.stringify(out)))).not.toThrow();
   });
   it("apartados dentro de una columna: también se envuelven, sin perder el fondo", () => {
@@ -121,10 +121,12 @@ describe("018 fondo y caja del módulo", () => {
     expect(codes(cards([card], {}, { style }))).not.toContain("headerLook");
     expect(plan(cards([card], {}, { style }), { nested: true }).losses.map((l) => l.code)).toContain("headerLook");
   });
-  it("012/015: los apartados convertidos siguen siendo desplegables; las pestañas avisan de su semántica", () => {
+  it("012/015: apartados y pestañas convertidos siguen siendo desplegables y pestañas", () => {
     expect((plan(acc({})).blocks[0] as unknown as { data: { composition: string } }).data.composition).toBe("disclosure");
     expect(codes(acc({}))).toEqual([]);
-    expect(codes(block("tabs", { items: [{ label: "A", title: "A", text: "x" }] }))).toContain("tabsSemantics");
+    const tabs = block("tabs", { items: [{ label: "A", title: "A", text: "x" }] });
+    expect((plan(tabs).blocks[0] as unknown as { data: { composition: string } }).data.composition).toBe("tabs");
+    expect(codes(tabs)).toEqual([]);
   });
 });
 

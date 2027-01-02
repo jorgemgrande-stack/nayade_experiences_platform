@@ -5,8 +5,8 @@
  * composición» lo sustituye por bloques normales —secciones, títulos, textos, imágenes, botones, iconos— que ya se pueden
  * reordenar, mover, estilar y exponer como propiedades de un componente. Es una operación pura y sin pérdida de contenido:
  * el texto, las imágenes y los enlaces del módulo pasan a los bloques nuevos; el resto del módulo (su aspecto de serie) se
- * sustituye por el de los bloques. Las pestañas conservan su comportamiento con el motor de interacciones (ES-038): cada
- * botón elige una pestaña y cada panel solo se ve cuando su pestaña está activa.
+ * sustituye por el de los bloques. Pestañas y apartados conservan su semántica y su teclado como modos de la sección
+ * («Composición»: «Pestañas» y «Desplegables»; ver compositionLossless.ts).
  */
 import { createBlock, type BlockDataMap, type PageBlock, type SectionLayout, hasOwnH1 } from "../pageBlocks";
 import { checkConversion, losslessPlan, type ConversionCheck } from "./compositionLossless";

@@ -73,7 +73,7 @@ describe("expansión de referencias", () => {
     const page = [text("Antes", "p1"), ref("cta", "r1"), text("Después", "p2")];
     const out = expandGlobalRefs(page, lookupOf(entry("cta", "published", cta)), "flat");
     expect(out.map((b) => (b.data as { title: string }).title)).toEqual(["Antes", "Llámanos", "Escríbenos", "Después"]);
-    expect(out.map((b) => b.id)).toEqual(["p1", "r1.a", "r1.b", "p2"]);
+    expect(out.map((b) => b.id)).toEqual(["p1", "r1-a", "r1-b", "p2"]);
   });
 
   it("el mismo global usado dos veces en una página no repite identificadores", () => {
@@ -95,7 +95,7 @@ describe("expansión de referencias", () => {
     const out = expandGlobalRefs(page, lookupOf(entry("cta", "published", cta), entry("retirado", "unpublished", cta)), "annotate");
     const d = out.map((b) => b.data as { status?: string; name?: string; resolved?: PageBlock[] });
     expect(d[0]).toMatchObject({ status: "ok", name: "Global cta" });
-    expect(d[0].resolved?.map((b) => b.id)).toEqual(["r1.a", "r1.b"]);
+    expect(d[0].resolved?.map((b) => b.id)).toEqual(["r1-a", "r1-b"]);
     expect(d[1]).toMatchObject({ status: "unpublished" });
     expect(d[1].resolved).toBeUndefined();
     expect(d[2]).toMatchObject({ status: "missing" });
