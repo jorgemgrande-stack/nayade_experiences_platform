@@ -204,6 +204,18 @@ export const ELEA_RESULT_SCHEMA = {
   },
 } as const;
 
+/**
+ * Turnos para quien dicta: tras un número se espera más antes de contestar (de serie, 0,5 s) y, si la asistente acaba de
+ * preguntar por teléfono o correo, hasta 3 s. El resto, como de serie.
+ */
+export const DICTATION_SPEAKING_PLAN = {
+  waitSeconds: 0.4,
+  transcriptionEndpointingPlan: { onPunctuationSeconds: 0.1, onNoPunctuationSeconds: 1.5, onNumberSeconds: 1.5 },
+  customEndpointingRules: [
+    { type: "assistant", regex: "((tu|su|un) (tel[eé]fono|n[uú]mero|correo|e-?mail)|deletr)[^.?!]*\\?", regexOptions: [{ type: "ignore-case", enabled: true }], timeoutSeconds: 3 },
+  ],
+} as const;
+
 /** Cuerpo de POST/PATCH /assistant (https://docs.vapi.ai/api-reference/assistants/create). */
 export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<string, unknown> {
   const tools = connectedTools(p);
@@ -213,6 +225,7 @@ export function buildEleaAssistant(p: AssistantProfile = ELEA_PROFILE): Record<s
     firstMessageMode: "assistant-speaks-first",
     endCallMessage: p.endCallMessage,
     maxDurationSeconds: 600,
+    startSpeakingPlan: DICTATION_SPEAKING_PLAN,
     transcriber: { provider: "deepgram", model: "nova-2", language: p.language.slice(0, 2).toLowerCase() },
     model: { provider: "openai", model: "gpt-4o-mini", temperature: 0.4, maxTokens: 250, messages: [{ role: "system", content: p.systemPrompt ?? buildPrompt(p) }], ...(tools.length ? { tools } : {}) },
     voice: { provider: "azure", voiceId: p.voiceId },

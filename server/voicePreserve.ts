@@ -51,6 +51,8 @@ export function preserveLiveAssistant(body: Record<string, unknown>, live: unkno
     else if (voice.provider === next.voice.provider) out.voice = { ...voice, ...next.voice };
   }
   if (obj(cur.transcriber) && !relocated) out.transcriber = cur.transcriber;
+  // Turnos ajustados en Vapi: mandan sobre los de la plataforma
+  if (obj(cur.startSpeakingPlan)) out.startSpeakingPlan = cur.startSpeakingPlan;
 
   const model = obj(cur.model);
   if (model && next.model) {

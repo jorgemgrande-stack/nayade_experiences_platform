@@ -150,3 +150,11 @@ describe("PHONE-04: casos de la revisión", () => {
     expect(JSON.parse(gunzipSync(Buffer.from(packed.slice(5), "base64")).toString()).assistant.voice.speed).toBe(1.21);
   });
 });
+
+describe("turnos para quien dicta", () => {
+  it("la plataforma envía su plan y no pisa uno ajustado en Vapi", () => {
+    const ours = { startSpeakingPlan: { waitSeconds: 0.4 } };
+    expect((preserveLiveAssistant({ ...ours }, {}) as any).startSpeakingPlan).toEqual({ waitSeconds: 0.4 });
+    expect((preserveLiveAssistant({ ...ours }, { startSpeakingPlan: { waitSeconds: 0.9 } }) as any).startSpeakingPlan).toEqual({ waitSeconds: 0.9 });
+  });
+});
