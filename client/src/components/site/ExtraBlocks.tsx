@@ -4,6 +4,7 @@
  * pasa ya montados, y los enlaces, a través de `renderLink` (así respetan la vista previa y el editor).
  */
 import { responsiveImage } from "@shared/studio/responsiveImage";
+import { partLookCss, tabsPartSelectors, type PartLooks } from "@shared/studio/partLooks";
 import { useIxTab } from "@/lib/interactions/IxRuntime";
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Check, Minus, X } from "lucide-react";
@@ -209,7 +210,7 @@ export function numberStyle(color: string | undefined, active: boolean, color2?:
 
 /** Pestañas: nombre, título, descripción, puntos, imagen, etiqueta y enlace por pestaña; arriba o lista lateral con panel. */
 const NO_GEO = () => ({});
-export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO, activeIndex, partIndex, onIndex }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean; /** Editor (053): pestaña en la que se trabaja en el inspector, la de la parte seleccionada y aviso al elegir otra en el lienzo. En la web no se pasan */ activeIndex?: number; partIndex?: number; onIndex?: (index: number) => void }) {
+export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepLinks = false, geo = NO_GEO, activeIndex, partIndex, onIndex, looks }: { d: BlockDataMap["tabs"]; renderLink?: RenderLink; parts?: InnerParts; blockId?: string; /** Marcas de «Medidas interiores» (vacías sin ellas) */ geo?: (part: "content" | "pad" | "row" | "actions") => { "data-geo"?: string }; /** Web publicada: lee #ancla, actualiza la dirección y avisa con un evento (no en el editor ni en la vista previa) */ deepLinks?: boolean; /** Editor (053): pestaña en la que se trabaja en el inspector, la de la parte seleccionada y aviso al elegir otra en el lienzo. En la web no se pasan */ activeIndex?: number; partIndex?: number; onIndex?: (index: number) => void; /** Estilos y efectos de partes (`block.partLooks`) */ looks?: PartLooks }) {
   const items = d.items;
   const side = d.layout === "side" || d.layout === "right";
   const numbered = d.numbered === "on";
@@ -273,6 +274,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
   const hideSelector = d.selector === "hide";
   // ES-039: colores por estado (globales y por pestaña), con selectores que no dependen de las clases del tema
   const stateCss = tabStatesCssFor(id, d.stateColors, items.map((t) => t.stateColors));
+  const partCssText = partLookCss(looks, tabsPartSelectors(id, numbered));
   // BE-03: selector oculto por dispositivo y orden por dispositivo: solo CSS (el mismo componente, la pestaña elegida no se reinicia al cambiar de tamaño)
   const devOrder = hasDeviceOrder(d, items);
   const covered = ixTab.altDevices;
@@ -434,6 +436,7 @@ export function Tabs({ d, renderLink, parts: inner = PLAIN_PARTS, blockId, deepL
     <div data-tabs={id} {...geo("content")} className={cn("mx-auto", side ? "max-w-6xl" : "max-w-3xl")}>
       {anim && <style>{TAB_ANIM_CSS}</style>}
       {stateCss && <style>{stateCss}</style>}
+      {partCssText && <style>{partCssText}</style>}
       {respCss && <style>{respCss}</style>}
       {fallback}
       <div {...(partial ? { "data-tabs-wrap": "" } : {})} {...(side && !hideSelector && geo("content")["data-geo"] ? { "data-geo-side": d.layout === "right" ? "right" : "left" } : {})} className={cn(side && !hideSelector && "grid items-start gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10", side && !hideSelector && d.layout === "right" && "md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>

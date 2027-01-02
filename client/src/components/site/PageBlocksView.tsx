@@ -111,6 +111,7 @@ import { knownEmptyFrom, useServerBlockState } from "@/lib/blockStates";
 import { retryKeepFocus } from "@/lib/retryKeepFocus";
 import { onlinePayable } from "@shared/purchaseState";
 import { IMAGE_SIZES, ratioDimensions, responsiveImage } from "@shared/studio/responsiveImage";
+import { iconPartSelectors, imagePartSelectors, partLookCss } from "@shared/studio/partLooks";
 
 // ─── Contexto de edición (lienzo de Elephant Studio) ──────────────────────────
 
@@ -1115,7 +1116,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
   const showBroken = !!ed && broken === b.data.url;
   return (
     <section className="container py-6">
-      <figure {...geoAttr(b, "content")} className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
+      <figure {...geoAttr(b, "content")} {...(b.partLooks ? { "data-img-look": b.id } : {})} className={cn("mx-auto", b.data.shape === "circle" ? "max-w-md" : b.data.frame === "phone" ? "max-w-xs" : b.data.size === "wide" ? "max-w-6xl" : "max-w-3xl")} style={{ "--img-x": `${b.data.focusX ?? "50"}%`, "--img-y": `${b.data.focusY ?? "50"}%` } as CSSProperties}>
         <ImageSlot k="url" filled={!!b.data.url && !showBroken}>
           {!b.data.url ? (
             <EmptyMedia>
@@ -1135,6 +1136,7 @@ function ImageBlock({ b, first }: { b: BlockOf<"image">; first: boolean }) {
         </ImageSlot>
         <Txt k="caption" value={b.data.caption} as="figcaption" className="mt-2 block text-center text-sm text-muted-foreground" placeholder="Pie de foto (opcional)" />
       </figure>
+      {b.partLooks && <style>{partLookCss(b.partLooks, imagePartSelectors(b.id))}</style>}
     </section>
   );
 }
@@ -2243,7 +2245,7 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   const own = iconMeasures(d.boxPx, d.glyphPx, d.radiusPx);
   const body = (
     <>
-      <span className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
+      <span {...(b.partLooks ? { "data-pl": "icon" } : {})} className={cn("flex items-center justify-center rounded-full", size.box, d.color === "text" ? "text-foreground" : "text-primary", d.shape === "circle" && (d.color === "text" ? "bg-muted" : "bg-primary/10"))} style={own.box}>
         <Icon className={size.icon} style={own.glyph} aria-hidden />
       </span>
       <Txt k="label" value={d.label} className="text-sm font-medium text-foreground" placeholder="Texto (opcional)" />
@@ -2251,7 +2253,8 @@ function IconBlock({ b, preview }: { b: BlockOf<"icon">; preview?: boolean }) {
   );
   const box = cn("inline-flex flex-col items-center gap-2", d.linkUrl && "min-h-11 min-w-11");
   return (
-    <section className={cn("container py-4", d.align === "center" && "text-center")}>
+    <section {...(b.partLooks ? { "data-icon-look": b.id } : {})} className={cn("container py-4", d.align === "center" && "text-center")}>
+      {b.partLooks && <style>{partLookCss(b.partLooks, iconPartSelectors(b.id))}</style>}
       {d.linkUrl && !ed ? (
         <SmartLink href={d.linkUrl} preview={preview} className={box}>
           {body}
@@ -2624,7 +2627,7 @@ function ExtraBlock({ b, first, preview }: { b: BlockOf<"before_after" | "announ
     hidden: (k) => partGone(b, k),
     idle: (k) => partIdle(b, k),
     plain: (k) => !ed && partIdle(b, k),
-  }} blockId={b.id} deepLinks={!ed && !preview} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} partIndex={selectedTab(ed, b.id)} onIndex={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined} /> : empty("Añade pestañas en el panel de la derecha");
+  }} blockId={b.id} deepLinks={!ed && !preview} activeIndex={ed?.itemFocus?.blockId === b.id ? ed.itemFocus.index : undefined} partIndex={selectedTab(ed, b.id)} onIndex={ed ? (i) => ed.onItemFocus?.(b.id, i) : undefined} looks={b.partLooks} /> : empty("Añade pestañas en el panel de la derecha");
   if (b.type === "timeline") body = b.data.items.length ? <Timeline items={b.data.items} /> : empty("Añade hitos en el panel de la derecha");
   if (b.type === "comparison") body = b.data.rows.length && (b.data.cols?.length || b.data.plan1 || b.data.plan2 || b.data.plan3) ? <AdvancedComparison d={b.data} blockId={b.id} lang={lang} /> : empty("Añade las opciones y sus características en el panel de la derecha");
   // Sin contenido, en la web publicada no queda un hueco con solo el título

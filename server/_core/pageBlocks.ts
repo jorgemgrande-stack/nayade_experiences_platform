@@ -25,6 +25,7 @@ import { normalizeAnim } from "../../shared/studio/anim";
 import { isPartColor } from "../../shared/studio/parts";
 import { normalizeComp } from "../../shared/studio/components";
 import { normalizeParts } from "../../shared/studio/parts";
+import { normalizePartLooks } from "../../shared/studio/partLooks";
 import { normalizeEffects } from "../../shared/studio/effects";
 import { normalizeSectionDevices } from "../../shared/studio/sectionDevices";
 import { madridDateKey } from "../utils/timezone";
@@ -574,6 +575,7 @@ function normalizeList(raw: unknown[], ctx: NormalizeCtx, depth: number): PageBl
 const EXT_NORMALIZERS: Record<string, (raw: unknown, h: { isColor: (v: unknown) => boolean; safeUrl: (v: unknown) => string }) => unknown> = {
   typo: normalizeTypo,
   look: normalizeLook,
+  partLooks: normalizePartLooks,
   pos: normalizePosition,
   box: normalizeBoxModel,
   vec: normalizeVector,

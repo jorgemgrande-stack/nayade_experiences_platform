@@ -64,6 +64,10 @@ export interface LookState {
   filters?: Partial<Record<LookFilterKey, number>>;
   /** `image`: máscara propia (PNG o SVG con transparencia, de la biblioteca o por https) que recorta el elemento */
   mask?: { kind: LookMaskKind; size: number; image?: string };
+  /** Contorno por fuera del borde (no mueve nada); sirve de anillo de foco propio */
+  outline?: { w: number; color: string; offset?: number };
+  /** Desplazar (px) y escalar (%) sin afectar a lo de alrededor */
+  shift?: { x: number; y: number; scale?: number };
 }
 
 export interface LookVideo { url: string; poster?: string; mobile: "hide" | "show" }
@@ -197,6 +201,14 @@ export function normalizeLookState(raw: unknown, h: Helpers): LookState | undefi
     const kind = oneOf(LOOK_MASKS, raw.mask.kind);
     const image = kind === "image" ? h.safeUrl(raw.mask.image) : "";
     if (kind && (kind !== "image" || image)) out.mask = { kind, size: rng(raw.mask.size, 0, 100, 0) ?? 30, ...(image ? { image } : {}) };
+  }
+  if (isObj(raw.outline) && h.isColor(raw.outline.color)) {
+    const w = rng(raw.outline.w, 0, 16, 1), offset = rng(raw.outline.offset, -16, 32, 1);
+    if (w !== undefined) out.outline = { w, color: raw.outline.color as string, ...(offset ? { offset } : {}) };
+  }
+  if (isObj(raw.shift)) {
+    const x = rng(raw.shift.x, -100, 100, 1) ?? 0, y = rng(raw.shift.y, -100, 100, 1) ?? 0, scale = rng(raw.shift.scale, 50, 200, 1);
+    out.shift = { x, y, ...(scale !== undefined && scale !== 100 ? { scale } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
 }

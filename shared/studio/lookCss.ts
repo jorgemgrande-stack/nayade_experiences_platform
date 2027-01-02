@@ -78,6 +78,9 @@ export function lookDeclarations(s: LookState, base: LookState | undefined, plat
     out.push(`-webkit-backdrop-filter:${v}`, `backdrop-filter:${v}`);
   }
   if (s.blend) out.push(`mix-blend-mode:${s.blend}`);
+  if (s.outline) out.push(`outline:${n(s.outline.w)}px solid ${color(s.outline.color)}`, `outline-offset:${n(s.outline.offset ?? 0)}px`);
+  // `translate` y `scale` son propiedades propias: no pisan el `transform` de posición o giro
+  if (s.shift) out.push(`translate:${n(s.shift.x)}px ${n(s.shift.y)}px`, `scale:${n((s.shift.scale ?? 100) / 100)}`);
   if (s.mask) {
     const v = s.mask.kind === "image" && s.mask.image ? `url("${s.mask.image.replace(/["\\()\s]/g, (c) => encodeURIComponent(c))}")` : maskCss(s.mask.kind, s.mask.size);
     out.push(`-webkit-mask-image:${v}`, `mask-image:${v}`);
@@ -150,6 +153,7 @@ export function lookCss(look: BlockLook | undefined, id: string): string {
   if (hasStates || look.transition) {
     const t = look.transition ?? { ms: 200, ease: "ease" as const };
     const props = ["opacity", "background-color", "border-color", "border-radius", "box-shadow", "filter", "-webkit-backdrop-filter", "backdrop-filter"];
+    if ([base, look.hover, look.active, look.focus, look.disabled, look.selected, look.open, look.closed].some((s) => !!s?.shift)) props.push("translate", "scale");
     rule(sel, [`transition:${t.ms === 0 ? "none" : props.map((p) => `${p} ${t.ms}ms ${t.ease}`).join(", ")}`]);
     css.push(`@media (prefers-reduced-motion:reduce){${sel}{transition:none}}`);
   }
