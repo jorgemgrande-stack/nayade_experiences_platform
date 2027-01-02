@@ -272,6 +272,13 @@ const requestPhone = (raw: string | null): string | null => {
 const MAX_READS = 3;
 const timesRead = (prior: string[], label: string): number => prior.filter((m) => m.includes(`: ${READBACK}`) && m.includes(`${label} `)).length;
 
+/** Marca de una ficha cuyos datos se leyeron al cliente y no llegó a confirmar: nada de ello está registrado. */
+const UNCONFIRMED = "DATOS SIN CONFIRMAR, solicitud no registrada.";
+
+/** Los datos de contacto que dio el cliente, en el texto de la solicitud: si el CRM ya tiene ese lead, su ficha no cambia. */
+const contactData = (name: string, phone: string | null, email: string | null): string =>
+  ` · Datos de contacto: ${[name, phone, email].filter(Boolean).join(", ")}`;
+
 const argInt = (a: Record<string, unknown>, k: string) => {
   const n = Number(a[k]);
   return Number.isInteger(n) && n > 0 && n < 10_000 ? n : null;
@@ -707,7 +714,7 @@ export class ReceptionService {
       const before = earlier.slice(0, 700);
       if (conv && unread.length) {
         const pending = `${intent.label} sin confirmar: ${argStr(a, "motivo", 600) ?? "Sin detalle"}${before}`;
-        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
+        if (conv.outcomeSource !== "manual") await this.d.store.updateConversation(conv.id, { outcome: "review", customerName: nombre, customerPhone: phone.slice(0, 32), ...(email || !conv.leadId ? { customerEmail: email } : {}), ...(conv.leadId ? {} : { summary: pending }) });
         if (unread.some(([label]) => timesRead(heard, label) >= MAX_READS)) {
           return `No vuelvas a leer los datos ni insistas. ${settings.callbackEnabled && turn.caller ? "Discúlpate en una frase y ofrece que le llamen al número desde el que llama: si acepta, llama a la herramienta con tipo=llamada, sin telefono y confirmado=true." : "Dile que el equipo revisará sus datos."} La solicitud todavía no está registrada.`;
         }
@@ -743,7 +750,7 @@ export class ReceptionService {
           name: nombre,
           email: email ?? placeholderEmail("recepcion", `${Date.now()}`),
           phone,
-          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}`,
+          message: `[Recepcionista IA · llamada] ${label}: ${motivo}${fecha ? ` · Fecha: ${fecha}` : ""}${personas ? ` · Personas: ${personas}` : ""}${contactData(nombre, phone, email)}`,
           source: "recepcion_ia_voz",
           preferredDate: fecha && isDay(fecha) ? fecha : undefined,
           numberOfPersons: personas ?? undefined,
@@ -803,10 +810,11 @@ export class ReceptionService {
     // Marcar no confirma que contestaran: si además pidió una persona, no se da por «devolver la llamada» ni por
     // transferida; queda por revisar. Una solicitud ya registrada o una llamada fallida no cambian
     if (keys.some(isExpected) && outcomeFromCallReport(conv.outcome, endedReason, duration) === "review") outcome = outcome === "callback" || conv.outcome === "review" ? "review" : "derived";
+    const unconfirmed = !conv.leadId && /^(DATOS SIN CONFIRMAR|.+? sin confirmar:)/.test(conv.summary ?? "");
     await this.d.store.updateConversation(conv.id, {
       endedReason,
       durationSeconds: duration,
-      ...(summary ? { summary } : {}),
+      ...(summary ? { summary: unconfirmed ? `${UNCONFIRMED} ${summary}` : summary } : {}),
       ...(!conv.customerPhone && phone ? { customerPhone: phone } : {}),
       ...(conv.outcomeSource === "manual" ? {} : { outcome }),
     });
@@ -912,7 +920,7 @@ export class ReceptionService {
     const note = cleanText(f.note, RECEPTION_LIMITS.noteMax);
     const msgs = (await this.d.store.messages(conv.id, 10)).filter((m) => m.role !== "tool");
     const transcript = msgs.map((m) => `${m.role === "user" ? "Cliente" : "IA"}: ${oneLine(m.content).slice(0, 200)}`).join(" | ");
-    const message = `[Recepcionista IA · chat web] ${isCallback ? "Pide que le llamen" : "Solicitud de información"}${note ? `: ${note}` : ""}${transcript ? `\nConversación: ${transcript}` : ""}`.slice(0, 2500);
+    const message = `[Recepcionista IA · chat web] ${isCallback ? "Pide que le llamen" : "Solicitud de información"}${contactData(name, phone, email)}${note ? `: ${note}` : ""}${transcript ? `\nConversación: ${transcript}` : ""}`.slice(0, 2500);
     // Tope diario de solicitudes desde el chat por empresa (reserva atómica justo antes de crearla): al superarlo no se
     // crea nada en el CRM; si la creación falla, la plaza vuelve al cupo
     const day = this.today(settings);

@@ -518,6 +518,29 @@ describe("servicio: configuración, conocimiento y voz", () => {
       expect(w2.leads.map((l) => l.message.split(": ")[0])).toEqual(["[Recepcionista IA · llamada] Información", "[Recepcionista IA · llamada] Devolver la llamada", "[Recepcionista IA · llamada] Presupuesto"]);
     });
 
+    it("sin confirmar: la ficha lo dice tras el informe final y no guarda el correo de un intento anterior", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      const base = { nombre: "Ana Prueba", motivo: "Precio" };
+      await turn(w2.svc, { ...base, tipo: "presupuesto", telefono: "611000000", email: "mal@ejemplo.es" });
+      await turn(w2.svc, { ...base, tipo: "llamada", telefono: "611000001" });
+      expect(w2.store.convs[0].customerEmail).toBeNull();
+      const end = { message: { type: "end-of-call-report", call: { id: w2.store.convs[0].externalRef, assistantId: "asst_voz_1" }, endedReason: "customer-ended-call", durationSeconds: 60, summary: "Quería precios." } };
+      await w2.svc.recordCallReport(end);
+      await w2.svc.recordCallReport(end);
+      expect(w2.store.convs[0].summary).toBe("DATOS SIN CONFIRMAR, solicitud no registrada. Quería precios.");
+      expect(w2.leads).toHaveLength(0);
+    });
+
+    it("la solicitud lleva los datos de contacto dados, y registrada no queda marcada", async () => {
+      const w2 = world(undefined, connected);
+      await w2.svc.saveSettings(input(), 1);
+      await ask(w2.svc, { tipo: "presupuesto", nombre: "Ana Prueba", telefono: "611000000", email: "ana@ejemplo.es", motivo: "Precio", confirmado: true });
+      expect(w2.leads[0].message).toContain("Datos de contacto: Ana Prueba, +34611000000, ana@ejemplo.es");
+      await w2.svc.recordCallReport({ message: { type: "end-of-call-report", call: { id: w2.store.convs[0].externalRef, assistantId: "asst_voz_1" }, endedReason: "customer-ended-call", durationSeconds: 60, summary: "Quería precios." } });
+      expect(w2.store.convs[0].summary).toBe("Quería precios.");
+    });
+
     it("respeta las opciones de la empresa y la recepcionista apagada", async () => {
       const w2 = world(undefined, connected);
       await w2.svc.saveSettings(input({ leadEnabled: false, callbackEnabled: false }), 1);
@@ -765,6 +788,7 @@ describe("servicio: chat de la web", () => {
     expect(await w.svc.chatLead(s, T, base)).toEqual({ leadId: 101, already: false });
     expect(w.leads[0]).toMatchObject({ name: "Luis Prueba", email: "luis@cliente.example", source: "recepcion_ia_chat" });
     expect(w.leads[0].message).toContain("Cliente: Quiero reservar buceo para 4");
+    expect(w.leads[0].message).toContain("Datos de contacto: Luis Prueba, luis@cliente.example");
     expect(await w.svc.chatLead(s, T, base)).toEqual({ leadId: 101, already: true });
     expect(w.leads).toHaveLength(1);
     expect(w.store.convs[0]).toMatchObject({ outcome: "lead_created", leadId: 101 });
