@@ -9,6 +9,7 @@
  */
 import { DEVICES, type Device } from "../pageBlocks";
 import { DEVICE_MEDIA } from "./responsive";
+import { MAX_WIDTH_RULES, rangeQuery, widthPx } from "./breakpointRules";
 import { isObj, lenCss, normalizeLen, num, oneOf, type Len } from "./lengths";
 import { normalizeInnerGeometry, type InnerGeometry } from "./innerGeometry";
 
@@ -26,6 +27,19 @@ export const ALIGNS = ["start", "center", "end", "stretch", "baseline"] as const
 export const JUSTIFIES = ["start", "center", "end", "space-between", "space-around", "space-evenly", "stretch"] as const;
 export const DISPLAYS = ["block", "flex", "grid"] as const;
 
+/** Columnas de una sección en un intervalo de anchura de pantalla (px, ambos incluidos; sin `to`, sin límite). */
+export interface ColumnRange { from: number; to?: number; columns: number }
+
+export function normalizeColumnRange(raw: unknown): ColumnRange | undefined {
+  if (!isObj(raw)) return undefined;
+  const from = widthPx(raw.from);
+  const columns = num(raw.columns, 1, 12, 0);
+  if (from === undefined || columns === undefined) return undefined;
+  if (raw.to === undefined || raw.to === "") return { from, columns };
+  const to = widthPx(raw.to);
+  return to === undefined || to < from ? undefined : { from, to, columns };
+}
+
 export const PLACES = ["start", "center", "end"] as const;
 export interface BoxSpec {
   /** Colocación del bloque en su contenedor: sigue valiendo cuando cambia la anchura del padre (a diferencia de un desplazamiento en px) */
@@ -41,6 +55,8 @@ export interface BoxSpec {
   inner?: ContainerSpec;
   /** El fondo y el borde del bloque ocupan la altura (o altura mínima) indicada. Solo `true`; ausente = como siempre. */
   stretch?: true;
+  /** Secciones: columnas según la anchura exacta de la pantalla. Se guarda en el tamaño «desktop» y vale para cualquier anchura. */
+  ranges?: ColumnRange[];
   /** Ancho máximo del contenido de una sección, independiente de su fondo */
   contentMax?: Dim;
   /** Medidas de las partes de dentro del bloque (marco, contenido, tarjetas, filas y botones): `innerGeometry.ts` */
@@ -140,6 +156,10 @@ export function normalizeBoxSpec(raw: unknown): BoxSpec | undefined {
     if (n) b[k] = n;
   }
   if (raw.stretch === true) b.stretch = true;
+  if (Array.isArray(raw.ranges)) {
+    const ranges = raw.ranges.map(normalizeColumnRange).filter((r): r is ColumnRange => !!r).slice(0, MAX_WIDTH_RULES);
+    if (ranges.length) b.ranges = ranges;
+  }
   const place = oneOf(PLACES, raw.place);
   if (place) b.place = place;
   const order = num(raw.order, -50, 50, 0);
@@ -185,7 +205,7 @@ function containerDecl(c: ContainerSpec): string {
 /** CSS de un bloque. `item` = el bloque; `cols` = la rejilla de columnas de una sección; `col` = cada columna (contenedor de sus módulos). */
 export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols: string; col: string; fill?: string }): string {
   if (!box) return "";
-  return DEVICES.map((dv) => {
+  const byDevice = DEVICES.map((dv) => {
     const b = box[dv];
     if (!b) return "";
     const item: string[] = [];
@@ -207,6 +227,11 @@ export function boxCss(box: BlockBoxModel | undefined, sel: { item: string; cols
     if (b.contentMax) css += `${sel.cols}{${imp([`max-width:${dimCss(b.contentMax)}`, "margin-left:auto", "margin-right:auto"])}}`;
     return css ? `@media ${DEVICE_MEDIA[dv]}{${css}}` : "";
   }).join("");
+  // Los intervalos van después: mandan sobre el reparto por tamaño. Cada módulo pasa a ocupar una columna.
+  const byWidth = (box.desktop?.ranges ?? [])
+    .map((r) => `@media ${rangeQuery({ min: r.from, max: r.to ?? Infinity })}{${sel.cols}{display:grid!important;grid-template-columns:repeat(${r.columns},minmax(0,1fr))!important}${sel.cols}>*{grid-column:auto!important}}`)
+    .join("");
+  return byDevice + byWidth;
 }
 
 export function setBoxSpec(box: BlockBoxModel | undefined, device: Device, spec: BoxSpec | undefined): BlockBoxModel | undefined {
@@ -214,5 +239,8 @@ export function setBoxSpec(box: BlockBoxModel | undefined, device: Device, spec:
 }
 export function copyBoxToAll(box: BlockBoxModel | undefined, from: Device): BlockBoxModel | undefined {
   const src = box?.[from];
-  return src ? normalizeBoxModel(Object.fromEntries(DEVICES.map((d) => [d, src]))) : box;
+  if (!src) return box;
+  // Los intervalos por anchura no son de un tamaño: se quedan donde están
+  const { ranges: _own, ...rest } = src;
+  return normalizeBoxModel(Object.fromEntries(DEVICES.map((d) => [d, d === "desktop" ? { ...rest, ranges: box?.desktop?.ranges } : rest])));
 }

@@ -11,6 +11,8 @@ import { DEVICES, type Device, type PageBlock } from "../pageBlocks";
 import { copySource, itemKey } from "./itemKeys";
 import { DEVICE_MEDIA } from "./responsive";
 import { buttonCss, normalizeButton, setButtonProp, type PartButton } from "./buttonStyle";
+import { normalizePartBox, partBoxCss, type PartBox, type PartBoxProp } from "./partBox";
+import type { Len } from "./lengths";
 import { fxCss, imageFxCss, normalizeFx, setFxProp, type PartFx } from "./visualFx";
 import { logoBoxCss, normalizeLogoBox, normalizeType, setLogoProp, setTypeProp, typeCss, type LogoBox, type PartType, type TypeValue } from "./typography";
 
@@ -56,7 +58,7 @@ export interface PartExtras {
   hoverBg?: string;
   hoverColor?: string;
 }
-export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType; /** Medidas exactas del logotipo (solo partes de logo) */ logo?: LogoBox; /** Sombra, transformación y subrayado de enlaces exactos */ fx?: PartFx; /** Botón exacto: variante, radio, borde, relleno y ancho */ button?: PartButton }
+export interface PartDeviceStyle { align?: PartAlign; size?: PartSize; /** Tipografía exacta (opcional; sustituye a los predefinidos) */ type?: PartType; /** Medidas exactas del logotipo (solo partes de logo) */ logo?: LogoBox; /** Sombra, transformación y subrayado de enlaces exactos */ fx?: PartFx; /** Botón exacto: variante, radio, borde, relleno y ancho */ button?: PartButton; /** Anchura, altura y márgenes propios de la parte */ box?: PartBox }
 /** `color`: `#rrggbb` o el nombre de un color del tema. Los valores de `tablet` y `mobile` sustituyen a los base en ese dispositivo. */
 export interface PartStyle extends PartDeviceStyle, PartExtras {
   color?: string;
@@ -103,6 +105,8 @@ function normalizeDevice(raw: unknown): PartDeviceStyle | undefined {
   if (fx) out.fx = fx;
   const button = normalizeButton(r.button, isPartColor);
   if (button) out.button = button;
+  const box = normalizePartBox(r.box);
+  if (box) out.box = box;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -272,6 +276,8 @@ export function partCssWith(parts: PartStyles, resolve: (key: string) => { sel: 
         const t = typeCss({ ...(p.type ?? {}), ...(own.type ?? {}) });
         if (t) byDevice[d] += `${tsel}{${t}}`;
       }
+      // Medidas y márgenes propios: van los últimos para que manden sobre la alineación
+      if (kind !== "logo" && (p.box || own.box)) byDevice[d] += partBoxCss(kind === "button" ? res.btn ?? sel : sel, { ...(p.box ?? {}), ...(own.box ?? {}) }, kind === "image" || kind === "icon");
     }
   }
   return base + DEVICES.map((d) => (byDevice[d] ? `@media ${DEVICE_MEDIA[d]}{${byDevice[d]}}` : "")).join("");
@@ -320,7 +326,7 @@ const clean = (p: PartStyle): PartStyle | undefined => {
   const out: PartStyle = { ...p };
   for (const d of ["tablet", "mobile"] as const) {
     const v = out[d];
-    if (v && !v.align && !v.size && !v.type && !v.logo && !v.fx && !v.button) delete out[d];
+    if (v && !v.align && !v.size && !v.type && !v.logo && !v.fx && !v.button && !v.box) delete out[d];
   }
   for (const k of Object.keys(out) as Array<keyof PartStyle>) if (out[k] === undefined) delete out[k];
   return Object.keys(out).length ? out : undefined;
@@ -391,6 +397,15 @@ export function setPartLogo<T extends WithParts>(block: T, key: string, device: 
   const base = device === "desktop" ? cur.logo : cur[device]?.logo;
   const logo = setLogoProp(base, prop, value);
   const next: PartStyle = device === "desktop" ? { ...cur, logo } : { ...cur, [device]: { ...(cur[device] ?? {}), logo } };
+  return withPart(block, key, clean(next));
+}
+
+/** Cambia la anchura, la altura o un margen de la parte en el dispositivo activo (`undefined` lo quita). */
+export function setPartBox<T extends WithParts>(block: T, key: string, device: Device, prop: PartBoxProp, value: Len | undefined): T {
+  const cur = currentPart(block, key);
+  const base = device === "desktop" ? cur.box : cur[device]?.box;
+  const box = normalizePartBox({ ...(base ?? {}), [prop]: value });
+  const next: PartStyle = device === "desktop" ? { ...cur, box } : { ...cur, [device]: { ...(cur[device] ?? {}), box } };
   return withPart(block, key, clean(next));
 }
 

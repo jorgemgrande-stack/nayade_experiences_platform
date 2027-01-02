@@ -7,7 +7,7 @@ import ImageUploader from "@/components/ImageUploader";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
 import { cn } from "@/lib/utils";
 import type { PageBlock } from "@shared/pageBlocks";
-import { GRADIENT_SHAPES, LAYERS_MAX, LAYER_BLENDS, LAYER_FITS, LAYER_POSITIONS, type BgLayer, type LayerKind } from "@shared/studio/layers";
+import { GRADIENT_SHAPES, LAYERS_MAX, LAYER_BLENDS, LAYER_CENTER_MAX, LAYER_CENTER_MIN, LAYER_DEVICES, LAYER_FITS, LAYER_POSITIONS, LAYER_SPAN_MAX, layersSpan, withLayersSpan, type BgLayer, type LayerKind } from "@shared/studio/layers";
 import { PART_TOKENS, isPartColor } from "@shared/studio/parts";
 
 const KIND_LABEL: Record<LayerKind, string> = { color: "Color", gradient: "Degradado", image: "Imagen" };
@@ -19,6 +19,7 @@ const NEW_LAYER: Record<LayerKind, BgLayer> = {
   gradient: { kind: "gradient", color: "primary", color2: "background", angle: 180, opacity: 60, blend: "normal" },
   image: { kind: "image", url: "", fit: "cover", position: "center", opacity: 100, blend: "normal" },
 };
+const DEVICE_LABEL: Record<string, string> = { desktop: "Escritorio", tablet: "Tableta", mobile: "Móvil" };
 const SHAPE_LABEL: Record<string, string> = { linear: "Lineal", radial: "Radial", conic: "Cónico" };
 const field = "h-8 w-full min-w-0 rounded border border-border bg-background px-1.5 text-sm";
 
@@ -101,8 +102,8 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
                   </div>
                   {l.shape && (
                     <div className="grid grid-cols-2 gap-2">
-                      <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={0} max={100} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
-                      <label className="text-xs text-muted-foreground">{tx("Centro vertical (%)")}<input type="number" min={0} max={100} step="1" value={l.cy ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cy: Number(e.target.value) })} className={field} /></label>
+                      <label className="text-xs text-muted-foreground">{tx("Centro horizontal (%)")}<input type="number" min={LAYER_CENTER_MIN} max={LAYER_CENTER_MAX} step="1" value={l.cx ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cx: Number(e.target.value) })} className={field} /></label>
+                      <label className="text-xs text-muted-foreground">{tx("Centro vertical (%)")}<input type="number" min={LAYER_CENTER_MIN} max={LAYER_CENTER_MAX} step="1" value={l.cy ?? 50} onChange={(e) => e.target.value !== "" && patch(i, { cy: Number(e.target.value) })} className={field} /></label>
                     </div>
                   )}
                 </>
@@ -116,6 +117,16 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
           <div className="flex items-center gap-2">
             <label className="w-24 shrink-0 text-xs text-muted-foreground" htmlFor={`${idp}-b-${i}`}>{tx("Mezcla")}</label>
             <select id={`${idp}-b-${i}`} value={l.blend} onChange={(e) => patch(i, { blend: e.target.value as BgLayer["blend"] })} className={field}>{LAYER_BLENDS.map((m) => <option key={m} value={m}>{tx(BLEND_LABEL[m])}</option>)}</select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tx("Ocultar esta capa en")} data-layer-hide>
+            <span className="text-xs text-muted-foreground">{tx("Ocultar esta capa en")}</span>
+            {LAYER_DEVICES.map((d) => (
+              <label key={d} className="flex items-center gap-1 text-xs">
+                <input type="checkbox" className="accent-primary" checked={!!l.hideOn?.includes(d)}
+                  onChange={(e) => { const next = LAYER_DEVICES.filter((x) => (x === d ? e.target.checked : l.hideOn?.includes(x))); patch(i, { hideOn: next.length ? next : undefined }); }} />
+                {tx(DEVICE_LABEL[d])}
+              </label>
+            ))}
           </div>
         </fieldset>
       ))}
@@ -133,8 +144,10 @@ export function LayerListEditor({ layers, onChange, idp = "ly" }: { layers: BgLa
 export function LayersEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const layers = block.layers ?? [];
-  const set = (next: BgLayer[], key: string) =>
+  const span = layersSpan(layers);
+  const set = (list: BgLayer[], key: string, nextSpan = span) =>
     update((b) => {
+      const next = withLayersSpan(list, nextSpan);
       const { layers: _old, ...rest } = b as PageBlock & { layers?: unknown };
       return (next.length ? { ...rest, layers: next } : rest) as PageBlock;
     }, `${block.id}:layers:${key}`);
@@ -142,7 +155,17 @@ export function LayersEditor({ block, update }: { block: PageBlock; update: (fn:
     <section className="space-y-3 rounded-lg border border-border bg-card p-3" aria-label={tx("Capas de fondo")} data-studio-layers>
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tx("Capas de fondo")}</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{tx("Capas extra sobre el fondo del bloque y detrás del contenido. La primera queda abajo; máximo 5.")}</p>
-      <LayerListEditor layers={layers} onChange={set} />
+      <LayerListEditor layers={layers} onChange={(next, key) => set(next, key)} />
+      {layers.length > 0 && (
+        <label className="block space-y-1 text-xs">
+          <span>{tx("Continuar este fondo en los bloques siguientes")}</span>
+          <select value={span} onChange={(e) => set(layers, "span", Number(e.target.value))} className={field} data-layers-span>
+            <option value={0}>{tx("No: solo en este bloque")}</option>
+            {Array.from({ length: LAYER_SPAN_MAX }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+          </select>
+          <span className="block text-muted-foreground">{tx("Las capas se pintan una sola vez detrás de este bloque y de los siguientes de la misma columna o de la página. Los bloques con fondo propio lo tapan.")}</span>
+        </label>
+      )}
       <label className="flex items-start gap-1.5 text-xs">
         <input type="checkbox" checked={!!block.unclip} className="mt-0.5 accent-primary" data-layers-unclip
           onChange={(e) => update((b) => { const { unclip: _old, ...rest } = b as PageBlock; return (e.target.checked ? { ...rest, unclip: true } : rest) as PageBlock; }, `${block.id}:unclip`)} />
