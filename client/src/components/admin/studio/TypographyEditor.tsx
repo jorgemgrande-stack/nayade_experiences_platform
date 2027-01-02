@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { useStudioText } from "@/components/admin/studio/useStudioText";
+import { useFollowedDevice } from "@/components/admin/studio/DeviceDesign";
 import { cn } from "@/lib/utils";
 import { DEVICES, type Device, type PageBlock } from "@shared/pageBlocks";
 import { PART_TOKENS, isPartColor } from "@shared/studio/parts";
@@ -190,7 +191,7 @@ function Effective({ blockId, target, typo }: { blockId: string; target: TypoTar
 export function TypographyEditor({ block, update }: { block: PageBlock; update: (fn: (b: PageBlock) => PageBlock, coalesceKey?: string) => void }) {
   const tx = useStudioText();
   const [target, setTarget] = useState<TypoTarget>("title");
-  const [device, setDevice] = useState<Device>("desktop");
+  const [device, setDevice] = useFollowedDevice();
   const typo = block.typo;
   const cur = resolveTypo(typo, target, "desktop");
   const mine: TypoDeviceSet = device === "desktop" ? cur : (typo?.[target]?.[device] ?? {});

@@ -12,6 +12,8 @@
  */
 import { normalizeBlocks as normalizeBlocksRaw, PageBlocksError } from "./_core/pageBlocks";
 import type { PageBlock } from "../shared/pageBlocks";
+import { canonical, sameContent } from "../shared/studio/sameContent";
+import { translationHasChanges } from "../shared/contentVersions";
 import { siteUiText } from "../shared/siteUiText";
 import {
   DEFAULT_LOCALE, MAX_LOCALES, isSafeRedirectTarget, publicLocales, buildConfig, contentHash, decideServing, isConfiguredLocale, isMultilingual, isReservedSlug,
@@ -370,12 +372,30 @@ async function requireTranslation(repo: I18nRepo, pageId: number, rawLocale: unk
   return { locale, cfg, page, row };
 }
 
+/** Versión de lo que el editor tiene delante en ese idioma: huella de sus bloques (sin columnas nuevas en la base de datos). */
+export const translationToken = (row: Pick<PageTranslationRow, "pageId" | "locale" | "draftBlocks" | "publishedBlocks">): string =>
+  `${row.pageId}:${row.locale}:${contentHash(canonical(row.draftBlocks ?? row.publishedBlocks ?? []))}`;
+
+export type TranslationGuard = { baseToken?: string | null; force?: boolean };
+
+/** Otra sesión ha cambiado esta versión de idioma: no se sobrescribe sin que la persona lo decida (como en la principal). */
+export class TranslationConflictError extends Error {
+  constructor(readonly token: string) {
+    super("La página ha cambiado en otra pestaña o por otra persona. Tus cambios no se han guardado.");
+    this.name = "PageConflictError";
+  }
+}
+
 /** Autoguardado del lienzo: solo los bloques del borrador de ese idioma. Título, dirección y publicado no se tocan. */
-export async function saveTranslationBlocks(repo: I18nRepo, pageId: number, rawLocale: unknown, blocks: unknown) {
-  const { row } = await requireTranslation(repo, pageId, rawLocale);
-  const draftBlocks = normalizeBlocks(blocks);
+export async function saveTranslationBlocks(repo: I18nRepo, pageId: number, rawLocale: unknown, blocks: unknown, guard?: TranslationGuard) {
+  const { row, locale } = await requireTranslation(repo, pageId, rawLocale);
+  if (guard && !guard.force && guard.baseToken != null && guard.baseToken !== translationToken(row)) throw new TranslationConflictError(translationToken(row));
+  const normalized = normalizeBlocks(blocks);
+  // Deshecho todo: el borrador vuelve a ser exactamente lo publicado y no queda ningún cambio pendiente
+  const draftBlocks = row.publishedBlocks && sameContent(normalized, row.publishedBlocks) ? row.publishedBlocks : normalized;
   await repo.savePageTranslation({ ...row, draftBlocks, updatedAt: new Date() });
-  return { success: true, blocks: draftBlocks };
+  const stored = (await repo.pageTranslation(pageId, locale)) ?? { ...row, draftBlocks };
+  return { success: true, blocks: draftBlocks, token: translationToken(stored), hasDraft: stored.status !== "validated" || translationHasChanges(stored) };
 }
 
 /** Descarta los cambios sin publicar: el borrador vuelve a ser exactamente lo publicado en ese idioma. */

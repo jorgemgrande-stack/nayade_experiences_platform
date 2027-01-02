@@ -63,6 +63,27 @@ describe.skipIf(!URL_)("Studio — control de concurrencia de borradores", () =>
     expect(errCode(await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks("Tarde"), baseToken: fresh }, adm))).toBe("CONFLICT");
   });
 
+  it("una versión de idioma tampoco se pisa en silencio, ni con dos guardados a la vez", async () => {
+    data(await ess.m("a", "cms.i18nAddLocale", { locale: "fr" }, adm));
+    data(await ess.m("a", "cms.createPageVersion", { slug: "prueba", locale: "fr", mode: "copy" }, adm));
+    const base = data(await ess.q("a", "cms.translationStudio", { slug: "prueba", locale: "fr" }, adm)).version.token;
+    const save = (title: string) => ess.m("a", "cms.saveTranslationBlocks", { slug: "prueba", locale: "fr", blocks: blocks(title), baseToken: base }, adm);
+    const [x, y] = await Promise.all([save("X"), save("Y")]);
+    expect([x.status, y.status].filter((s) => s === 200)).toHaveLength(1);
+    expect([errCode(x), errCode(y)]).toContain("CONFLICT");
+    expect(errCode(await ess.m("a", "cms.publishPageTranslation", { slug: "prueba", locale: "fr", blocks: blocks("Tarde"), baseToken: base }, adm))).toBe("CONFLICT");
+  });
+
+  it("guardar lo mismo que está publicado no deja un borrador sin publicar", async () => {
+    data(await ess.m("a", "cms.publishPage", { slug: "prueba", blocks: blocks("Igual") }, adm));
+    const cur = data(await ess.q("a", "cms.pageEditor", { slug: "prueba" }, adm));
+    const changed = data(await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: blocks("Otro"), baseToken: cur.token }, adm));
+    expect(changed.hasDraft).toBe(true);
+    const back = data(await ess.m("a", "cms.savePageDraft", { slug: "prueba", blocks: cur.blocks, baseToken: changed.token }, adm));
+    expect(back.hasDraft).toBe(false);
+    expect(data(await ess.q("a", "cms.pageEditor", { slug: "prueba" }, adm)).source).toBe("published");
+  });
+
   it("dos guardados simultáneos con la misma base: solo uno pasa", async () => {
     const base = data(await ess.q("a", "cms.pageEditor", { slug: "prueba" }, adm)).token;
     const [x, y] = await Promise.all([

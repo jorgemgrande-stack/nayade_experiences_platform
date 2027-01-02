@@ -67,8 +67,9 @@ export function mapBlock(blocks: PageBlock[], id: string, fn: (b: PageBlock) => 
   let changed = false;
   const next = blocks.map((b) => {
     if (b.id === id) {
-      changed = true;
-      return fn(b);
+      const out = fn(b);
+      if (out !== b) changed = true;
+      return out;
     }
     const cols = columnsOf(b);
     if (!cols) return b;
